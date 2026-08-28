@@ -1,0 +1,84 @@
+.pipeline-revision-viewer {
+  width: min(1180px, calc(100vw - 48px));
+}
+
+.pipeline-revision-viewer__metadata {
+  align-items: center;
+  border-bottom: 1px solid var(--pipeline-border, #d8e1e8);
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 16px;
+  padding-bottom: 12px;
+}
+
+.pipeline-revision-viewer__metadata code {
+  color: var(--pipeline-text-muted, #5f6b7c);
+  display: block;
+  font-size: 11px;
+  margin-top: 4px;
+}
+
+.pipeline-revision-viewer__loading {
+  align-items: center;
+  display: flex;
+  justify-content: center;
+  min-height: 420px;
+}
+
+.pipeline-revision-viewer__split {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.pipeline-revision-viewer__graph {
+  border: 1px solid var(--pipeline-border, #d8e1e8);
+  border-radius: 4px;
+  overflow: hidden;
+  position: relative;
+}
+
+.pipeline-revision-viewer__graph h3 {
+  margin: 12px 14px 0;
+}
+
+.pipeline-revision-viewer__summary {
+  display: flex;
+  gap: 6px;
+  padding: 10px 14px;
+}
+
+.pipeline-revision-viewer__graph svg {
+  background:
+    linear-gradient(#eef2f6 1px, transparent 1px),
+    linear-gradient(90deg, #eef2f6 1px, transparent 1px);
+  background-size: 24px 24px;
+  display: block;
+  width: 100%;
+}
+
+.pipeline-revision-viewer__graph line {
+  stroke: #8a9ba8;
+  stroke-width: 2;
+}
+
+.pipeline-revision-viewer__graph rect {
+  fill: #fff;
+  stroke: #738694;
+}
+
+.pipeline-revision-viewer__graph g.is-changed rect {
+  fill: #fff3bf;
+  stroke: #c87619;
+  stroke-width: 2;
+}
+
+.pipeline-revision-viewer__graph text {
+  fill: #182026;
+  font-size: 12px;
+}
+
+.pipeline-revision-viewer__graph .pipeline-revision-viewer__node-kind {
+  fill: #5f6b7c;
+  font-size: 10px;
+}

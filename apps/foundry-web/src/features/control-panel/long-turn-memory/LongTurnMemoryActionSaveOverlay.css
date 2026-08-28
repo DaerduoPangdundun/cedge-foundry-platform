@@ -1,0 +1,47 @@
+.aip-control-long-turn-action-save-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 72;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgb(18 26 36 / 68%);
+}
+
+.aip-control-long-turn-action-save-modal {
+  display: grid;
+  grid-template-rows: auto auto auto;
+  width: min(520px, calc(100vw - 48px));
+  overflow: hidden;
+  border: 1px solid #ccd6e2;
+  border-radius: 6px;
+  background: #ffffff;
+  box-shadow: 0 24px 70px rgb(15 23 42 / 32%);
+}
+
+.aip-control-long-turn-action-save-modal > header,
+.aip-control-long-turn-action-save-modal > footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+}
+
+.aip-control-long-turn-action-save-modal > header {
+  border-bottom: 1px solid #d7e0ec;
+}
+
+.aip-control-long-turn-action-save-modal > div {
+  padding: 18px 16px;
+}
+
+.aip-control-long-turn-action-save-modal p {
+  margin: 0;
+  color: #26364d;
+}
+
+.aip-control-long-turn-action-save-modal > footer {
+  justify-content: flex-end;
+  border-top: 1px solid #d7e0ec;
+}

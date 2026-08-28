@@ -1,0 +1,594 @@
+.contour-calculation-board {
+  position: relative;
+  z-index: 10;
+  flex: 0 0 auto;
+  width: min(1744px, calc(100% - 64px));
+  min-width: 0;
+  height: clamp(330px, 42vh, 460px);
+  margin: 0 auto 8px;
+  border: 2px solid #4c91d7;
+  background: #ffffff;
+  box-shadow: 0 2px 8px rgba(16, 24, 32, 0.1);
+}
+
+.contour-calculation-board.has-secondary {
+  height: clamp(315px, 31vh, 345px);
+}
+
+.contour-calculation-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 286px;
+  height: calc(100% - 66px);
+  min-width: 0;
+  min-height: 0;
+}
+
+.contour-calculation-result {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: stretch;
+  min-width: 0;
+  padding: 0 20px;
+  color: #17212b;
+}
+
+.contour-calculation-result.has-secondary {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px;
+  padding: 8px 10px 28px 20px;
+}
+
+.contour-calculation-result-card {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 22px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.contour-calculation-result.has-secondary .contour-calculation-result-card {
+  justify-items: start;
+  place-items: center start;
+  border: 1px solid #d6dee8;
+  border-radius: 4px;
+  padding: 0 16px;
+}
+
+.contour-calculation-result span {
+  color: #4b5563;
+  font-size: 14px;
+}
+
+.contour-calculation-result strong {
+  font-size: 34px;
+  line-height: 1;
+}
+
+.contour-calculation-result small {
+  color: #697586;
+  font-size: 12px;
+}
+
+.contour-calculation-result.has-secondary small {
+  display: none;
+}
+
+.contour-calculation-config {
+  display: grid;
+  grid-template-rows: 40px auto auto minmax(0, 1fr) 42px;
+  min-width: 0;
+  min-height: 0;
+  border-left: 1px solid #d6dee8;
+  background: #ffffff;
+  overflow-y: auto;
+}
+
+.contour-calculation-config nav {
+  display: flex;
+  align-items: end;
+  border-bottom: 1px solid #d6dee8;
+  padding: 0 10px;
+}
+
+.contour-calculation-config nav button {
+  min-height: 35px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: #374151;
+  cursor: pointer;
+  font: inherit;
+  padding: 0 10px;
+}
+
+.contour-calculation-config nav button.active {
+  border-bottom-color: #2f7fc4;
+  color: #17212b;
+  font-weight: var(--weight-heading);
+}
+
+.contour-calculation-add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 28px;
+  margin: 10px 12px 0;
+  border: 1px solid #cfd8e3;
+  background: #e7ebf1;
+  color: #263847;
+  cursor: pointer;
+  font: inherit;
+}
+
+.contour-calculation-add:hover,
+.contour-calculation-add:focus-visible {
+  background: #dce3ec;
+  outline: none;
+}
+
+.contour-calculation-config section {
+  border-bottom: 1px solid #e3e8ef;
+  padding: 10px 12px 14px;
+}
+
+.contour-calculation-config section header {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto auto auto auto;
+  gap: 4px;
+  align-items: center;
+  min-height: 28px;
+  margin-bottom: 14px;
+}
+
+.contour-calculation-config section header strong {
+  min-width: 0;
+  overflow: hidden;
+  color: #17212b;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.contour-calculation-config label {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.contour-calculation-config label > span {
+  color: #374151;
+  font-size: 12px;
+  font-weight: var(--weight-heading);
+}
+
+.contour-calculation-config label > button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 18px;
+  align-items: center;
+  min-height: 34px;
+  border: 1px solid #cfd8e3;
+  background: #f7fafc;
+  color: #52606d;
+  cursor: pointer;
+  font: inherit;
+  padding: 0 8px;
+  text-align: left;
+}
+
+.contour-calculation-config label > button:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
+.contour-calculation-config label > button span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.contour-calculation-column-picker {
+  position: relative;
+  min-width: 0;
+}
+
+.contour-calculation-select-button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 18px;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  min-height: 34px;
+  border: 1px solid #cfd8e3;
+  border-radius: 0;
+  background: #f7fafc;
+  color: #17212b;
+  cursor: pointer;
+  font: inherit;
+  padding: 0 8px;
+  text-align: left;
+}
+
+.contour-calculation-select-button:disabled {
+  color: #697586;
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
+.contour-calculation-select-button:hover:not(:disabled),
+.contour-calculation-select-button:focus-visible {
+  border-color: #7fa8d4;
+  outline: none;
+}
+
+.contour-calculation-select-button span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.contour-calculation-column-menu {
+  position: absolute;
+  top: calc(100% + 2px);
+  right: 0;
+  z-index: 20;
+  display: grid;
+  width: 410px;
+  max-width: min(410px, calc(100vw - 80px));
+  border: 1px solid #8ea7c2;
+  background: #ffffff;
+  box-shadow: 0 3px 10px rgba(17, 27, 39, 0.22);
+}
+
+.contour-calculation-column-search {
+  display: flex !important;
+  align-items: center;
+  gap: 7px !important;
+  min-height: 32px;
+  margin: 4px !important;
+  border: 1px solid #95a7bb;
+  background: #ffffff;
+  padding: 0 8px;
+  color: #667789;
+}
+
+.contour-calculation-column-search input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: #17212b;
+  font: inherit;
+  outline: none;
+}
+
+.contour-calculation-column-options {
+  display: grid;
+  max-height: 154px;
+  overflow-y: auto;
+}
+
+.contour-calculation-column-options button {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  gap: 6px;
+  align-items: center;
+  min-height: 32px;
+  border: 0;
+  background: #ffffff;
+  color: #17212b;
+  cursor: pointer;
+  font: inherit;
+  padding: 0 10px;
+  text-align: left;
+}
+
+.contour-calculation-column-options button:hover,
+.contour-calculation-column-options button:focus-visible,
+.contour-calculation-column-options button.active {
+  background: #2c70c8;
+  color: #ffffff;
+  outline: none;
+}
+
+.contour-calculation-column-options button span:last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.contour-calculation-column-type {
+  display: inline-grid;
+  place-items: center;
+  color: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  opacity: 0.78;
+}
+
+.contour-calculation-column-empty {
+  padding: 10px;
+  color: #697586;
+  font-size: 12px;
+}
+
+.contour-calculation-select {
+  width: 100%;
+  min-width: 0;
+  min-height: 34px;
+  border: 1px solid #cfd8e3;
+  border-radius: 0;
+  background: #f7fafc;
+  color: #17212b;
+  font: inherit;
+  padding: 0 8px;
+}
+
+.contour-calculation-select:disabled {
+  color: #697586;
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
+.contour-calculation-select:focus-visible {
+  border-color: #2f7fc4;
+  outline: 2px solid rgba(47, 127, 196, 0.18);
+  outline-offset: 0;
+}
+
+.contour-calculation-collapsed header {
+  margin-bottom: 0 !important;
+}
+
+.contour-calculation-labels,
+.contour-calculation-numeric {
+  display: grid;
+  gap: 8px;
+  padding-bottom: 48px !important;
+}
+
+.contour-calculation-labels header,
+.contour-calculation-numeric header {
+  grid-template-columns: 14px minmax(0, 1fr) !important;
+  margin-bottom: 2px !important;
+}
+
+.contour-calculation-labels label,
+.contour-calculation-numeric label {
+  margin-bottom: 0;
+}
+
+.contour-calculation-labels input,
+.contour-calculation-numeric input {
+  width: 100%;
+  min-width: 0;
+  min-height: 31px;
+  border: 1px solid #cfd8e3;
+  background: #ffffff;
+  color: #17212b;
+  font: inherit;
+  padding: 0 8px;
+}
+
+.contour-calculation-numeric input {
+  background: #e8edf3;
+  color: #7a8492;
+}
+
+.contour-calculation-numeric-note {
+  color: #17212b;
+  font-size: 12px;
+}
+
+.contour-calculation-format {
+  display: grid;
+  gap: 12px;
+  border-bottom: 1px solid #e3e8ef;
+}
+
+.contour-calculation-format label {
+  margin-bottom: 0;
+}
+
+.contour-calculation-format input {
+  width: 100%;
+  min-width: 0;
+  min-height: 31px;
+  border: 1px solid #cfd8e3;
+  background: #ffffff;
+  color: #17212b;
+  font: inherit;
+  padding: 0 8px;
+}
+
+.contour-calculation-format input::placeholder {
+  color: #4f5f70;
+}
+
+.contour-calculation-format-rule {
+  display: grid;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.contour-calculation-format-rule header {
+  grid-template-columns: 14px minmax(0, 1fr) !important;
+  min-height: 24px !important;
+  margin-bottom: 0 !important;
+}
+
+.contour-calculation-format-rule button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 31px;
+  border: 1px solid #cfd8e3;
+  background: #f3f6f9;
+  color: #263847;
+  cursor: pointer;
+  font: inherit;
+}
+
+.contour-calculation-spinner {
+  display: block;
+  width: 44px;
+  height: 44px;
+  border: 4px solid #d7dbe0;
+  border-top-color: #737b84;
+  border-radius: 50%;
+  animation: contour-calculation-spin 900ms linear infinite;
+}
+
+@keyframes contour-calculation-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.contour-calculation-compute.bp6-button {
+  grid-row: 5;
+  position: sticky;
+  bottom: 10px;
+  z-index: 3;
+  align-self: end;
+  min-height: 34px;
+  margin: 8px 12px 10px;
+  background: #98b8eb;
+  color: #ffffff;
+}
+
+.contour-calculation-compute.bp6-button:not(:disabled) {
+  background: #2468c9;
+}
+
+.contour-calculation-compute.bp6-button.is-computing,
+.contour-calculation-compute.bp6-button.is-computing:disabled {
+  background: #2468c9;
+  color: #ffffff;
+  opacity: 1;
+}
+
+.contour-analysis-board {
+  position: relative;
+  display: grid;
+  grid-template-rows: 30px 42px minmax(0, 1fr);
+  flex: 1 1 180px;
+  width: min(1040px, calc(100% - 64px));
+  min-width: 0;
+  min-height: 156px;
+  margin: 0 auto;
+}
+
+.contour-analysis-board.has-upstream-board {
+  flex: 0 0 auto;
+}
+
+.contour-analysis-app.is-notional-contour .contour-analysis-board {
+  margin-top: 14px;
+}
+
+.contour-analysis-board-heading {
+  display: grid;
+  grid-template-columns: minmax(190px, 1fr) auto minmax(190px, 1fr);
+  gap: 10px;
+  color: #52606d;
+  font-size: 13px;
+}
+
+.contour-analysis-board-heading strong {
+  justify-self: center;
+  color: #17212b;
+}
+
+.contour-analysis-board-heading > .bp6-button {
+  justify-self: end;
+}
+
+.contour-analysis-find-board {
+  position: relative;
+  gap: 7px;
+}
+
+.contour-analysis-find-shortcut {
+  position: absolute;
+  top: 28px;
+  left: 0;
+  z-index: 9;
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  border-radius: 2px;
+  background: rgb(37 45 54 / 94%);
+  box-shadow: 0 2px 6px rgb(15 23 31 / 22%);
+  color: #dfe7ef;
+  font-size: 11px;
+  line-height: 1;
+  opacity: 0;
+  padding: 7px 9px;
+  pointer-events: none;
+  transform: translateY(-2px);
+  transition: opacity 120ms ease, transform 120ms ease;
+}
+
+.contour-analysis-find-shortcut kbd {
+  min-width: 18px;
+  border: 0;
+  border-radius: 1px;
+  background: rgb(17 24 32 / 45%);
+  color: inherit;
+  font: inherit;
+  line-height: 1;
+  padding: 3px 5px;
+  text-align: center;
+}
+
+.contour-analysis-find-board:hover .contour-analysis-find-shortcut {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.contour-analysis-toolbar {
+  position: relative;
+  z-index: 6;
+  align-self: start;
+  border: 1px solid #d6dee8;
+  background: #ffffff;
+}
+
+.contour-analysis-toolbar button {
+  display: inline-flex;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-width: 118px;
+  min-height: 42px;
+  border: 0;
+  border-right: 1px solid #d6dee8;
+  background: #ffffff;
+  color: #263847;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.contour-analysis-toolbar button:last-child {
+  border-right: 0;
+}
+
+.contour-analysis-toolbar button:hover,
+.contour-analysis-toolbar button:focus-visible {
+  background: #f6f9fc;
+  outline: none;
+}
+
+.contour-analysis-toolbar button.active {
+  background: #edf4fb;
+}
+

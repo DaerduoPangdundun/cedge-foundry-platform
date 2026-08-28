@@ -1,0 +1,802 @@
+.sql-studio-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  background: rgba(22, 28, 36, 0.62);
+}
+
+.sql-studio-project-dialog,
+.sql-studio-save-dialog {
+  display: grid;
+  min-width: 0;
+  border-radius: 6px;
+  background: #ffffff;
+  box-shadow: 0 16px 48px rgba(14, 24, 35, 0.32);
+}
+
+.sql-studio-project-dialog {
+  grid-template-rows: 52px minmax(0, 548px) 46px;
+  width: min(1002px, calc(100vw - 64px));
+  max-height: calc(100vh - 80px);
+}
+
+.sql-studio-project-dialog header,
+.sql-studio-project-dialog footer,
+.sql-studio-save-dialog header,
+.sql-studio-save-dialog footer {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-bottom: 1px solid #d6dce4;
+  padding: 0 14px;
+}
+
+.sql-studio-project-dialog header .bp6-input-group {
+  width: min(360px, 40vw);
+  margin-left: auto;
+}
+
+.sql-studio-project-dialog header.sql-studio-project-dialog-header {
+  display: grid;
+  grid-template-columns: 230px 58px minmax(260px, 342px) minmax(0, 1fr) 32px;
+  gap: 8px;
+  padding: 0 10px 0 14px;
+}
+
+.sql-studio-project-dialog header.sql-studio-project-dialog-header .bp6-input-group {
+  width: 100%;
+  margin-left: 0;
+}
+
+.sql-studio-project-dialog-nav {
+  display: flex;
+  justify-content: flex-end;
+  gap: 2px;
+}
+
+.sql-studio-project-dialog main {
+  display: grid;
+  grid-template-columns: 240px minmax(280px, 1fr) 300px;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.sql-studio-project-dialog aside {
+  min-width: 0;
+  overflow: auto;
+  border-right: 1px solid #d6dce4;
+  background: #f7f9fc;
+  padding: 10px;
+}
+
+.sql-studio-project-browser-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sql-studio-project-dialog aside button,
+.sql-studio-project-list button {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: #263545;
+  cursor: pointer;
+  font: inherit;
+  padding: 8px;
+  text-align: left;
+}
+
+.sql-studio-project-dialog aside button.sql-studio-space-selector {
+  grid-template-columns: 20px minmax(0, 1fr) 16px;
+  min-height: 30px;
+  border: 1px solid #c9d3df;
+  border-radius: 3px;
+  background: #ffffff;
+  padding: 0 7px;
+}
+
+.sql-studio-space-menu {
+  display: grid;
+  gap: 2px;
+  border: 1px solid #c8d2df;
+  border-radius: 3px;
+  background: #ffffff;
+  box-shadow: 0 4px 10px rgba(31, 44, 60, 0.08);
+  padding: 4px;
+}
+
+.sql-studio-project-dialog aside .sql-studio-space-menu button {
+  grid-template-columns: 18px minmax(0, 1fr);
+  min-height: 28px;
+  padding: 0 6px;
+}
+
+.sql-studio-project-dialog aside .sql-studio-space-menu button:hover,
+.sql-studio-project-dialog aside .sql-studio-space-menu button:focus-visible,
+.sql-studio-project-dialog aside .sql-studio-space-menu button.is-active {
+  background: #edf4fc;
+  outline: none;
+}
+
+.sql-studio-project-nav-group {
+  display: grid;
+  gap: 2px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid #e0e6ef;
+}
+
+.sql-studio-project-nav-user {
+  padding-bottom: 10px;
+}
+
+.sql-studio-project-dialog aside button.is-active,
+.sql-studio-project-list button.is-selected,
+.sql-studio-project-list button:hover,
+.sql-studio-project-list button:focus-visible {
+  background: #e5ebf4;
+  outline: none;
+}
+
+.sql-studio-project-filter-group {
+  display: grid;
+  align-content: start;
+  gap: 7px;
+  color: #3f4f60;
+  font-size: 13px;
+}
+
+.sql-studio-project-filter-group > strong,
+.sql-studio-project-tags > strong {
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.sql-studio-project-type-filter {
+  display: grid;
+  grid-template-columns: 18px 18px minmax(0, 1fr) 18px 52px;
+  align-items: center;
+  gap: 5px;
+  min-height: 25px;
+  border-radius: 3px;
+  padding: 2px 3px;
+}
+
+.sql-studio-project-type-filter input,
+.sql-studio-project-list-toolbar input {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+}
+
+.sql-studio-project-type-filter.is-active {
+  background: #e5ebf4;
+}
+
+.sql-studio-project-type-filter small {
+  color: #5d6b7b;
+  text-align: right;
+}
+
+.sql-studio-project-type-filter b {
+  position: relative;
+  height: 14px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: #e7edf6;
+}
+
+.sql-studio-project-type-filter i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #2d72d2;
+}
+
+.sql-studio-project-show-more {
+  display: inline-flex !important;
+  grid-template-columns: none !important;
+  align-items: center;
+  justify-self: center;
+  width: auto !important;
+  color: #2f5f8f !important;
+  padding: 3px 8px !important;
+  white-space: nowrap;
+}
+
+.sql-studio-project-tags {
+  display: grid;
+  gap: 6px;
+}
+
+.sql-studio-project-tags > button {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) 16px;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  border: 1px solid #c9d3df;
+  border-radius: 3px;
+  background: #ffffff;
+  color: #526577;
+  cursor: pointer;
+  font-size: 12px;
+  font: inherit;
+  padding: 0 7px;
+  text-align: left;
+}
+
+.sql-studio-project-tags > button:hover,
+.sql-studio-project-tags > button:focus-visible,
+.sql-studio-project-tags > button.is-active {
+  border-color: #b8c7d8;
+  background: #edf4fc;
+  outline: none;
+}
+
+.sql-studio-project-tag-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.sql-studio-project-tag-options button {
+  min-height: 22px;
+  border: 1px solid #c8d2df;
+  border-radius: 3px;
+  background: #ffffff;
+  color: #33485f;
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  padding: 1px 7px;
+}
+
+.sql-studio-project-tag-options button:hover,
+.sql-studio-project-tag-options button:focus-visible,
+.sql-studio-project-tag-options button.is-active {
+  border-color: #9db8d6;
+  background: #e7f0fb;
+  color: #1f5f9f;
+  outline: none;
+}
+
+.sql-studio-project-tags span,
+.sql-studio-project-type-filter span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sql-studio-project-browser-main {
+  display: grid;
+  grid-template-rows: 34px minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: #ffffff;
+}
+
+.sql-studio-project-list-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+  border-bottom: 1px solid #d6dce4;
+  padding: 0 10px 0 14px;
+  color: #526274;
+  font-size: 13px;
+}
+
+.sql-studio-project-list-toolbar span,
+.sql-studio-project-list-toolbar label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.sql-studio-project-list-toolbar > div {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  white-space: nowrap;
+}
+
+.sql-studio-project-clear-filters,
+.sql-studio-project-list-empty button {
+  border: 0;
+  background: transparent;
+  color: #245f9f;
+  cursor: pointer;
+  font: inherit;
+  padding: 0;
+}
+
+.sql-studio-project-clear-filters:hover,
+.sql-studio-project-clear-filters:focus-visible,
+.sql-studio-project-list-empty button:hover,
+.sql-studio-project-list-empty button:focus-visible {
+  color: #174c82;
+  outline: none;
+  text-decoration: underline;
+}
+
+.sql-studio-project-list {
+  min-height: 0;
+  overflow: auto;
+  padding: 8px 8px 10px;
+}
+
+.sql-studio-project-list button {
+  grid-template-columns: 22px minmax(0, 1fr) 42px;
+  min-height: 52px;
+  border-radius: 2px;
+  padding: 6px 8px;
+}
+
+.sql-studio-project-list small {
+  grid-column: 2;
+  min-width: 0;
+  overflow: hidden;
+  color: #667789;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sql-studio-project-row-action {
+  color: #1f5c99;
+  font-weight: 600;
+  text-align: right;
+}
+
+.sql-studio-project-list-empty {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 8px;
+  min-height: 190px;
+  color: #5f6f80;
+  font-size: 13px;
+  text-align: center;
+}
+
+.sql-studio-filter-skeleton,
+.sql-studio-project-list-skeleton {
+  display: grid;
+  gap: 12px;
+}
+
+.sql-studio-filter-skeleton span,
+.sql-studio-project-list-skeleton span,
+.sql-studio-project-list-skeleton b,
+.sql-studio-project-list-skeleton em {
+  display: block;
+  border-radius: 3px;
+  background: #eef2f7;
+}
+
+.sql-studio-filter-skeleton span {
+  height: 18px;
+}
+
+.sql-studio-project-list-skeleton {
+  padding: 18px 16px;
+}
+
+.sql-studio-project-list-skeleton div {
+  display: grid;
+  grid-template-columns: 18px minmax(150px, 52%) minmax(120px, 1fr);
+  align-items: center;
+  gap: 12px;
+}
+
+.sql-studio-project-list-skeleton span {
+  width: 16px;
+  height: 16px;
+}
+
+.sql-studio-project-list-skeleton b {
+  height: 12px;
+}
+
+.sql-studio-project-list-skeleton em {
+  height: 12px;
+  opacity: 0.78;
+}
+
+.sql-studio-project-details {
+  border-right: 0 !important;
+  border-left: 1px solid #d6dce4;
+  background: #ffffff !important;
+  padding: 0 !important;
+}
+
+.sql-studio-project-details h3 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 42px;
+  margin: 0;
+  border-bottom: 1px solid #e1e7ef;
+  color: #28415d;
+  font-size: 13px;
+  padding: 0 12px;
+}
+
+.sql-studio-project-details p {
+  margin: 0;
+  border-bottom: 1px solid #e1e7ef;
+  color: #536475;
+  font-size: 13px;
+  padding: 16px 12px;
+}
+
+.sql-studio-project-details dl {
+  display: grid;
+  grid-template-columns: 78px minmax(0, 1fr);
+  gap: 14px 12px;
+  margin: 0;
+  font-size: 13px;
+  padding: 16px 12px;
+}
+
+.sql-studio-project-details dt {
+  color: #657586;
+}
+
+.sql-studio-project-details dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.sql-studio-project-details dd button {
+  display: inline-block;
+  width: auto;
+  min-height: auto;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: #245f9f;
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+  padding: 0 0 0 4px;
+  white-space: nowrap;
+}
+
+.sql-studio-project-details dd .sql-studio-project-rid {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  border: 1px solid #d6dce4;
+  border-radius: 3px;
+  background: #ffffff;
+  padding: 5px 7px;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+  font: inherit;
+}
+
+.sql-studio-project-details dd .sql-studio-project-rid:hover,
+.sql-studio-project-details dd .sql-studio-project-rid:focus-visible {
+  border-color: #b9c8d8;
+  background: #eef5fb;
+  outline: none;
+}
+
+.sql-studio-project-copy-link {
+  border: 0;
+  background: transparent;
+  color: #245f9f;
+  cursor: pointer;
+  font: inherit;
+  padding: 0 0 0 4px;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.sql-studio-project-copy-link:hover,
+.sql-studio-project-copy-link:focus-visible {
+  color: #1e5378;
+  outline: none;
+}
+
+.sql-studio-project-dialog footer,
+.sql-studio-save-dialog footer {
+  justify-content: flex-end;
+  border-top: 1px solid #d6dce4;
+  border-bottom: 0;
+}
+
+.sql-studio-save-dialog {
+  width: min(500px, calc(100vw - 40px));
+}
+
+.sql-studio-save-dialog header {
+  justify-content: space-between;
+  height: 44px;
+}
+
+.sql-studio-save-scope {
+  display: grid;
+  gap: 7px;
+  border-bottom: 1px solid #e1e7ef;
+  padding: 14px 14px 0;
+}
+
+.sql-studio-save-scope > span {
+  color: #27384a;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.sql-studio-save-scope > div {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.sql-studio-save-scope button {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  align-items: start;
+  gap: 8px;
+  min-height: 58px;
+  border: 1px solid #c6d2de;
+  border-radius: 4px;
+  background: #ffffff;
+  color: #263545;
+  cursor: pointer;
+  font: inherit;
+  padding: 8px;
+  text-align: left;
+}
+
+.sql-studio-save-scope button:hover,
+.sql-studio-save-scope button:focus-visible {
+  border-color: #9bb8d7;
+  background: #f4f8fd;
+  outline: none;
+}
+
+.sql-studio-save-scope button.is-active {
+  border-color: #2d72d2;
+  background: #edf4fc;
+  box-shadow: inset 3px 0 0 #2d72d2;
+}
+
+.sql-studio-save-scope button > span {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.sql-studio-save-scope strong {
+  color: #1f3246;
+  font-size: 13px;
+}
+
+.sql-studio-save-scope small {
+  color: #5f6f80;
+  font-size: 12px;
+  line-height: 1.25;
+}
+
+.sql-studio-save-dialog label {
+  display: grid;
+  gap: 6px;
+  padding: 14px;
+}
+
+.sql-studio-save-dialog label span {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.sql-studio-save-dialog .bp6-input-group {
+  width: 100%;
+}
+
+.sql-studio-save-name-input.is-invalid .bp6-input {
+  border-color: #b84a62 !important;
+  box-shadow: inset 0 0 0 1px #b84a62, 0 0 0 1px #b84a62 !important;
+}
+
+.sql-studio-save-valid-icon {
+  align-self: center;
+  margin-right: 8px;
+  color: #238551;
+}
+
+.sql-studio-save-name-error {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #a43d50;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.sql-studio-save-location-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 84px;
+  gap: 8px;
+}
+
+.sql-studio-save-location-row.is-loading {
+  grid-template-columns: minmax(0, 1fr) 84px;
+}
+
+.sql-studio-location-skeleton {
+  display: block;
+  height: 34px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, #edf1f5 0%, #f6f8fb 45%, #edf1f5 100%);
+}
+
+.sql-studio-location-skeleton.is-short {
+  width: 100%;
+}
+
+.sql-studio-save-location-field {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  border: 1px solid #c6d2de;
+  border-radius: 4px;
+  background: #ffffff;
+  padding: 0 8px;
+  color: #263545;
+  font-size: 13px;
+}
+
+.sql-studio-save-location-field span {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sql-studio-save-location-field select {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.sql-studio-save-browse {
+  justify-content: center;
+}
+
+.sql-studio-save-browse-picker {
+  position: relative;
+  min-width: 0;
+}
+
+.sql-studio-save-location-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 70;
+  display: grid;
+  min-width: 190px;
+  border: 1px solid #cbd6e2;
+  border-radius: 4px;
+  background: #ffffff;
+  box-shadow: 0 8px 18px rgba(27, 39, 54, 0.16);
+  padding: 5px;
+}
+
+.sql-studio-save-location-menu button {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: #27384a;
+  cursor: pointer;
+  font: inherit;
+  padding: 0 7px;
+  text-align: left;
+}
+
+.sql-studio-save-location-menu button:hover,
+.sql-studio-save-location-menu button:focus-visible,
+.sql-studio-save-location-menu button.is-active {
+  background: #edf4fc;
+  outline: none;
+}
+
+.sql-studio-save-location-menu span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sql-studio-save-dialog select {
+  height: 34px;
+  border: 1px solid #c6d2de;
+  border-radius: 4px;
+  background: #ffffff;
+  padding: 0 8px;
+  font: inherit;
+}
+
+@media (max-width: 1100px) {
+  .sql-studio-workbench {
+    grid-template-columns: 44px minmax(220px, 320px) minmax(0, 1fr);
+  }
+
+  .sql-studio-dataset-main,
+  .sql-studio-build-view,
+  .sql-studio-history-view {
+    grid-template-columns: 1fr;
+  }
+
+  .sql-studio-dataset-about,
+  .sql-studio-build-view aside,
+  .sql-studio-history-view aside {
+    max-height: 280px;
+    border-right: 0;
+    border-bottom: 1px solid #d6dce4;
+  }
+
+  .sql-studio-project-dialog main {
+    grid-template-columns: 210px minmax(0, 1fr);
+  }
+
+  .sql-studio-project-details {
+    display: none;
+  }
+}
+.sql-studio-publish-function-dialog {
+  width: min(520px, calc(100vw - 32px));
+}
+
+.sql-studio-publish-function-dialog > .bp6-callout,
+.sql-studio-publish-function-dialog > .bp5-callout {
+  margin: 18px 20px 4px;
+}
+
+.sql-studio-publish-function-dialog > .bp6-form-group,
+.sql-studio-publish-function-dialog > .bp5-form-group {
+  margin: 14px 20px 0;
+}
+
+.sql-studio-function-parameters {
+  display: grid;
+  gap: 8px;
+  margin: 16px 20px;
+}
+
+.sql-studio-function-parameters > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.sql-studio-function-parameters code {
+  background: var(--sql-studio-surface-muted, rgb(245 247 249));
+  border: 1px solid var(--sql-studio-border, rgb(215 221 227));
+  border-radius: 3px;
+  padding: 3px 7px;
+}

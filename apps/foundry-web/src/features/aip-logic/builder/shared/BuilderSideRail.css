@@ -1,0 +1,93 @@
+.logic-builder-side-rail {
+  grid-area: rail;
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  gap: 3px;
+  padding: 7px 0;
+  background: #f3f5f8;
+}
+
+.logic-builder-side-rail .bp6-button {
+  display: grid;
+  grid-template-rows: 18px auto;
+  align-content: center;
+  align-items: center;
+  justify-items: center;
+  row-gap: 4px;
+  width: 56px;
+  min-height: 54px;
+  margin: 0 auto;
+  padding: 5px 0;
+  text-align: center;
+}
+
+.logic-builder-side-rail .bp6-button-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  justify-items: center;
+  width: 100%;
+  gap: 7px;
+  text-align: center;
+}
+
+.logic-builder-side-rail .bp6-button .bp6-icon {
+  flex: 0 0 auto;
+  margin: 0;
+  justify-self: center;
+  width: 16px;
+}
+
+.logic-builder-side-rail .bp6-button .bp6-button-text {
+  display: block;
+  min-width: 0;
+  width: 56px;
+  margin: 0;
+  text-align: center;
+}
+
+.logic-builder-rail-label {
+  display: block;
+  width: 100%;
+  color: #5e6d7d;
+  font-size: 11px;
+  line-height: 1.08;
+  text-align: center;
+  white-space: nowrap;
+  word-break: keep-all;
+  overflow-wrap: normal;
+  transform: translateX(0);
+}
+
+.bp6-dark .aip-logic-page {
+  background: #111923;
+  color: #edf3f8;
+}
+
+.bp6-dark .aip-logic-canvas {
+  background: #0f1721;
+}
+
+.bp6-dark .aip-logic-create-card,
+.bp6-dark .aip-logic-list-card,
+.bp6-dark .aip-logic-detail-card {
+  border-color: #2a3a4b;
+  background: #172231;
+}
+
+.bp6-dark .aip-logic-create-panel,
+.bp6-dark .aip-logic-detail-card__header,
+.bp6-dark .aip-logic-side-details,
+.bp6-dark .aip-logic-detail-group,
+.bp6-dark .aip-logic-row {
+  border-color: #2a3a4b;
+}
+
+.bp6-dark .aip-logic-block-list button,
+.bp6-dark .aip-logic-param-list span {
+  border-color: #2a3a4b;
+  background: #131d29;
+}
+

@@ -1,0 +1,35 @@
+from cad.schema.cad_schema_field import field
+
+
+PROXY_SCHEMAS = {
+    "proxy_entities": [
+        field("drawingId", "CHAR"),
+        field("entityId", "CHAR"),
+        field("handle", "CHAR"),
+        field("ownerHandle", "CHAR"),
+        field("containerType", "CHAR"),
+        field("containerName", "CHAR"),
+        field("layer", "CHAR"),
+        field("proxyKind", "CHAR"),
+        field("proxyBaseClassId", "DOUBLE"),
+        field("proxyApplicationClassId", "DOUBLE"),
+        field("classResolved", "BOOLEAN"),
+        field("proxyClassName", "CHAR"),
+        field("proxyCppClassName", "CHAR"),
+        field("proxyApplicationName", "CHAR"),
+        field("proxyCapabilities", "DOUBLE"),
+        field("graphicsDeclaredBytes", "DOUBLE"),
+        field("graphicsBytes", "DOUBLE"),
+        field("entityDataDeclaredBytes", "DOUBLE"),
+        field("entityDataBytes", "DOUBLE"),
+        field("objectIdCount", "DOUBLE"),
+        field("originalDwgFormat", "DOUBLE"),
+        field("originalDataFormat", "DOUBLE"),
+        field("virtualizationStatus", "CHAR"),
+        field("virtualEntityCount", "DOUBLE"),
+        field("virtualEntityTypesJson", "CHAR"),
+        field("rawTagCount", "DOUBLE"),
+        field("rawTagsSha256", "CHAR"),
+        field("evidenceComplete", "BOOLEAN"),
+    ],
+}

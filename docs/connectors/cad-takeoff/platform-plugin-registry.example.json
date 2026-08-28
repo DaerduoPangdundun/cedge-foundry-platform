@@ -1,0 +1,13 @@
+{
+  "kind": "platform_plugin_registry",
+  "version": "2026-05-18.platform-plugin-registry.v1",
+  "plugins": [
+    {
+      "id": "cad-takeoff-connector",
+      "module": "appRoot:apps/api/dist/plugins/cad_takeoff_connector.js",
+      "exportName": "cadTakeoffConnectorPlugin",
+      "enabled": true,
+      "builtIn": true
+    }
+  ]
+}

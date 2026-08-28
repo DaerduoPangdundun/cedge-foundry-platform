@@ -1,0 +1,11 @@
+/*
+ * Contour workspace styles are owned by the lazy workspace component.
+ * The Analysis home and object explorer must not download the full board,
+ * picker, chart, and join surface before a workspace is opened.
+ */
+@import "./styles/contour-workspace-shell.css";
+@import "./styles/contour-workspace-boards.css";
+@import "./styles/contour-join-picker.css";
+@import "./styles/contour-picker-panels.css";
+@import "./styles/contour-chart-dashboard.css";
+@import "./styles/contour-responsive.css";

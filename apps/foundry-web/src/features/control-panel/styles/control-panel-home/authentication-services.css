@@ -1,0 +1,372 @@
+.control-panel-auth-check {
+  display: flex !important;
+  grid-column: 1 / -1;
+  grid-template-columns: auto minmax(0, 1fr) !important;
+  align-items: center;
+  gap: 8px !important;
+}
+
+.control-panel-auth-check input {
+  width: auto;
+  min-height: auto;
+  margin: 0;
+}
+
+.control-panel-auth-check-hint {
+  grid-column: 1 / -1;
+  margin-top: -8px;
+  color: #647386;
+  font-size: 12px;
+}
+
+.control-panel-permission-role-grid,
+.control-panel-permission-create-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  padding: 16px;
+}
+
+.control-panel-permission-create-grid.is-single {
+  grid-template-columns: minmax(0, 1fr);
+  padding: 0;
+}
+
+.control-panel-permissions-tabs {
+  padding: 0 14px;
+  border: 1px solid #d8dee7;
+  border-radius: 4px;
+  background: #ffffff;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 5%);
+}
+
+.control-panel-permissions-tabs .bp6-tab-list {
+  min-height: 48px;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.control-panel-permissions-tabs .bp6-tab {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 10px;
+  color: #526174;
+  font-weight: 600;
+}
+
+.control-panel-permission-role-card {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  min-height: 116px;
+  padding: 12px 14px;
+  border: 1px solid #dbe2eb;
+  border-radius: 4px;
+  background: #ffffff;
+  box-shadow: none;
+}
+
+.control-panel-permission-role-card strong,
+.control-panel-permission-role-card span,
+.control-panel-permission-role-card p,
+.control-panel-permission-role-card em {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.control-panel-permission-role-card strong {
+  color: #26313d;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.control-panel-permission-role-card span,
+.control-panel-permission-role-card em {
+  color: #647386;
+  font-size: 12px;
+  font-style: normal;
+  white-space: nowrap;
+}
+
+.control-panel-permission-role-card p {
+  display: -webkit-box;
+  margin: 0;
+  color: #526174;
+  line-height: 1.35;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.control-panel-service-layout {
+  display: grid;
+  gap: 14px;
+}
+
+.control-panel-service-list-panel {
+  min-width: 0;
+}
+
+.control-panel-service-list {
+  display: grid;
+  gap: 0;
+}
+
+.control-panel-service-card {
+  display: grid;
+  min-width: 0;
+  border-top: 1px solid #edf1f5;
+  background: #ffffff;
+}
+
+.control-panel-service-card:first-child {
+  border-top: 0;
+}
+
+.control-panel-service-card.is-selected {
+  background: #fbfdff;
+  box-shadow: inset 3px 0 0 #2d6dcc;
+}
+
+.control-panel-service-list-item {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) minmax(120px, auto);
+  gap: 12px;
+  align-items: center;
+  width: 100%;
+  min-height: 78px;
+  padding: 12px 14px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.bp6-card.control-panel-service-list-item {
+  box-shadow: none;
+  border-radius: 0;
+}
+
+.control-panel-service-list-item:hover,
+.control-panel-service-list-item:focus-visible {
+  background: #f7faff;
+}
+
+.control-panel-service-list-item > span:nth-child(2) {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.control-panel-service-list-item strong,
+.control-panel-service-list-item em,
+.control-panel-service-list-item small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.control-panel-service-list-item strong {
+  color: #26313d;
+}
+
+.control-panel-service-list-item em {
+  color: #607184;
+  font-size: 12px;
+  font-style: normal;
+}
+
+.control-panel-service-list-item small {
+  color: #728197;
+}
+
+.control-panel-service-card-meta {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: flex-end;
+  color: #5b6b7f;
+}
+
+.control-panel-service-detail {
+  display: grid;
+  gap: 16px;
+  padding: 16px 18px 18px 63px;
+  border-top: 1px solid #edf1f5;
+}
+
+.control-panel-service-detail-heading {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.control-panel-service-detail-heading h3 {
+  margin: 0;
+  color: #1f2d3d;
+  font-size: 16px;
+}
+
+.control-panel-service-detail-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.control-panel-service-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.control-panel-service-summary > span {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid #e1e6ee;
+  border-radius: 4px;
+  background: #fbfcfe;
+}
+
+.control-panel-service-summary strong {
+  color: #526174;
+  font-size: 12px;
+}
+
+.control-panel-service-summary code,
+.control-panel-service-summary em {
+  overflow: hidden;
+  color: #26313d;
+  font-style: normal;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.control-panel-service-edit-form {
+  padding: 0;
+}
+
+.control-panel-service-keys {
+  display: grid;
+  gap: 12px;
+  padding-top: 14px;
+  border-top: 1px solid #edf1f5;
+}
+
+.control-panel-service-keys > header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.control-panel-service-keys h3 {
+  margin: 0;
+  color: #26313d;
+  font-size: 15px;
+}
+
+.control-panel-service-keys header span {
+  color: #647386;
+  font-size: 12px;
+}
+
+.control-panel-service-key-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(180px, 220px) auto;
+  gap: 10px;
+  align-items: center;
+}
+
+.control-panel-service-token {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  margin-top: 8px;
+}
+
+.control-panel-service-token code {
+  overflow: auto;
+  padding: 8px;
+  border: 1px solid #d8dee7;
+  border-radius: 4px;
+  background: #ffffff;
+  white-space: nowrap;
+}
+
+.control-panel-service-key-list {
+  display: grid;
+  border: 1px solid #e1e6ee;
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.control-panel-service-key-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(120px, .75fr) minmax(120px, .75fr) auto auto;
+  gap: 10px;
+  align-items: center;
+  min-height: 52px;
+  padding: 10px 12px;
+  border-top: 1px solid #edf1f5;
+  background: #ffffff;
+}
+
+.control-panel-service-key-row:first-child {
+  border-top: 0;
+}
+
+.control-panel-service-key-row.is-header {
+  min-height: 34px;
+  padding-block: 7px;
+  border-top: 0;
+  background: #f6f8fa;
+  color: #536372;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .02em;
+  text-transform: uppercase;
+}
+
+.control-panel-service-key-row.is-header > span:first-child {
+  display: block;
+}
+
+.control-panel-service-key-row > span:first-child {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.control-panel-service-key-row strong,
+.control-panel-service-key-row em,
+.control-panel-service-key-row > span:not(:first-child) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.control-panel-service-key-row em,
+.control-panel-service-key-row > span:not(:first-child) {
+  color: #647386;
+  font-size: 12px;
+  font-style: normal;
+}
+
+.control-panel-service-key-status {
+  display: grid;
+  justify-items: start;
+  gap: 3px;
+}
+
+.control-panel-service-key-status small {
+  color: #738091;
+  font-size: 10px;
+  white-space: nowrap;
+}

@@ -1,0 +1,45 @@
+.ontology-blueprint-import {
+  width: min(680px, calc(100vw - 32px));
+}
+
+.ontology-blueprint-import__file {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.ontology-blueprint-import__choose,
+.ontology-blueprint-import__callout {
+  margin-top: 12px;
+}
+
+.ontology-blueprint-import__summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ontology-blueprint-import__callout p {
+  margin: 8px 0 0;
+}
+
+.ontology-blueprint-import__updates {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--bp6-divider-black, rgba(17, 20, 24, 0.15));
+}
+
+.ontology-blueprint-import__updates ul {
+  margin: 8px 0;
+  padding-left: 20px;
+}
+
+.ontology-blueprint-import__updates .bp6-control {
+  margin-bottom: 0;
+}

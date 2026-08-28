@@ -1,0 +1,82 @@
+.code-lineage-page {
+  display: block;
+}
+
+.code-lineage-graph {
+  min-height: 380px;
+  border: 1px solid #d8dde3;
+  border-radius: 3px;
+  background: #fbfcfd;
+  overflow: auto;
+}
+
+.code-lineage-graph svg {
+  display: block;
+  min-width: 780px;
+  width: 100%;
+  height: 380px;
+}
+
+.lineage-node rect {
+  stroke: #c8d3df;
+  stroke-width: 1;
+}
+
+.lineage-node.dataset rect {
+  fill: #ffffff;
+}
+
+.lineage-node.transform {
+  cursor: pointer;
+}
+
+.lineage-node.transform rect {
+  fill: #eef6ff;
+  stroke: #5d8cc1;
+}
+
+.lineage-node-title {
+  fill: #202b33;
+  font-size: 13px;
+  font-weight: var(--weight-heading);
+}
+
+.lineage-node-kind {
+  fill: #5f6d7a;
+  font-size: 11px;
+  text-transform: uppercase;
+}
+
+.code-lineage-detail-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(260px, 0.8fr);
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.code-lineage-detail-grid section {
+  min-width: 0;
+  border: 1px solid #d8dde3;
+  border-radius: 3px;
+  background: #ffffff;
+}
+
+.code-lineage-detail-grid h3 {
+  min-height: 38px;
+  margin: 0;
+  border-bottom: 1px solid #edf0f4;
+  padding: 10px 12px 0;
+  font-size: 14px;
+  font-weight: var(--weight-heading);
+}
+
+.code-lineage-list.compact {
+  max-height: 280px;
+  overflow: auto;
+}
+
+.code-lineage-diagnostics {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+}

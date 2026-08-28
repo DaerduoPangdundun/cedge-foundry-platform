@@ -1,0 +1,100 @@
+.dc-canvas-pane {
+  display: grid;
+  grid-template-rows: 42px minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+  background: #e9f0f5;
+}
+
+.dc-canvas-toolbar {
+  justify-content: space-between;
+  border-bottom: 1px solid #cfd8e3;
+  background: #f7fafc;
+  padding: 0 10px;
+  overflow-x: auto;
+}
+
+.dc-canvas-toolbar > div {
+  align-items: center;
+  display: flex;
+  flex: 0 0 auto;
+  gap: 6px;
+  min-width: max-content;
+}
+
+.dc-canvas-toolbar .bp6-button,
+.dc-detail-actions .bp6-button,
+.dc-top-actions .bp6-button {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.dc-canvas-toolbar .bp6-button-text,
+.dc-detail-actions .bp6-button-text,
+.dc-top-actions .bp6-button-text {
+  white-space: nowrap;
+}
+
+.dc-status-filter {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  border: 1px solid #d8e0e8;
+  border-radius: 4px;
+  background: #ffffff;
+  padding: 2px;
+}
+
+.dc-status-filter button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 22px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: #52606d;
+  cursor: pointer;
+  font: inherit;
+  font-size: 11px;
+  padding: 2px 7px;
+  white-space: nowrap;
+}
+
+.dc-status-filter button strong {
+  min-width: 16px;
+  border-radius: 999px;
+  background: #edf2f7;
+  color: #384b5f;
+  font-size: 10px;
+  font-weight: var(--weight-label);
+  line-height: 15px;
+  text-align: center;
+}
+
+.dc-status-filter button:disabled {
+  cursor: not-allowed;
+  color: #9aa8b5;
+}
+
+.dc-status-filter button:disabled strong {
+  background: #f4f6f8;
+  color: #a9b4bf;
+}
+
+.dc-status-filter button.active,
+.dc-status-filter button:not(:disabled):hover {
+  background: #eaf3fb;
+  color: #1f5f99;
+}
+
+.dc-canvas-toolbar select {
+  flex: 0 0 auto;
+  height: 28px;
+  border: 1px solid #c8d3df;
+  border-radius: 4px;
+  background: #ffffff;
+  color: #202b33;
+  font-size: 12px;
+}
+

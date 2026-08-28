@@ -1,0 +1,212 @@
+.map-application__layer-stack {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.map-application__layer-list {
+  min-height: 0;
+  padding: 2px 6px 6px;
+}
+
+.map-application__layer-list > section {
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid #e5e8eb;
+  background: transparent;
+  color: #5f6b7c;
+}
+
+.map-application__layer-row {
+  display: grid;
+  grid-template-columns: 14px 18px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 7px;
+  text-align: left;
+}
+
+.map-application__layer-list > section.is-drop-target {
+  box-shadow: inset 0 2px #2d72d2;
+}
+
+.map-application__layer-list > section:hover {
+  background: #edf4fb;
+}
+
+.map-application__layer-list > section:not(.is-visible) {
+  opacity: 0.58;
+}
+
+.map-application__layer-copy {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.map-application__layer-copy .bp6-editable-text {
+  min-width: 0;
+  color: #182026;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.map-application__layer-drag-handle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #8f99a8;
+  cursor: grab;
+}
+
+.map-application__layer-drag-handle:active {
+  cursor: grabbing;
+}
+
+.map-application__layer-list strong,
+.map-application__layer-list small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.map-application__layer-list strong {
+  color: #182026;
+  font-size: 12px;
+}
+
+.map-application__layer-list small {
+  font-size: 10px;
+}
+
+.map-application__layer-swatch {
+  width: 10px;
+  height: 10px;
+  border: 1px solid rgb(255 255 255 / 90%);
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgb(17 20 24 / 18%);
+}
+
+.map-application__layer-color {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid #aeb8c2;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+}
+
+.map-application__layer-color::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+
+.map-application__layer-color::-webkit-color-swatch {
+  border: 0;
+  border-radius: 50%;
+}
+
+.map-application__layer-actions {
+  display: flex;
+  align-items: center;
+}
+
+.map-application__layer-style {
+  display: grid;
+  gap: 9px;
+  padding: 8px 12px 12px 40px;
+  border-top: 1px solid #d8e1eb;
+  background: #f6f8fa;
+}
+
+.map-application__layer-style label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 3px 8px;
+  color: #394b59;
+  font-size: 11px;
+}
+
+.map-application__layer-style input {
+  grid-column: 1 / -1;
+  width: 100%;
+}
+
+.map-application__layer-style output {
+  color: #5f6b7c;
+  font-variant-numeric: tabular-nums;
+}
+
+.map-application__exploration-layer {
+  display: grid;
+  margin: 6px 2px;
+  border: 1px solid #c8b5d4;
+  border-radius: 2px;
+  background: #faf7fc;
+}
+
+.map-application__exploration-layer > header {
+  display: grid;
+  grid-template-columns: 10px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 7px;
+  border-bottom: 1px solid #dfd2e6;
+}
+
+.map-application__exploration-layer > header > span:first-child {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #8f398f;
+}
+
+.map-application__exploration-layer > header > span:nth-child(2),
+.map-application__exploration-layer > div > button > span {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.map-application__exploration-layer strong,
+.map-application__exploration-layer small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.map-application__exploration-layer strong {
+  color: #182026;
+  font-size: 11px;
+}
+
+.map-application__exploration-layer small {
+  color: #5f6b7c;
+  font-size: 10px;
+}
+
+.map-application__exploration-layer > div {
+  display: grid;
+  max-height: 150px;
+  overflow-y: auto;
+}
+
+.map-application__exploration-layer > div > button {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 7px;
+  padding: 7px 9px;
+  border: 0;
+  border-bottom: 1px solid #ebe3ef;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.map-application__exploration-layer > div > button:hover {
+  background: #f0e8f4;
+}
+

@@ -1,0 +1,150 @@
+.dc-connection-type-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  align-items: start;
+  width: min(760px, 100%);
+}
+
+.dc-connection-type-card {
+  display: grid;
+  grid-template-rows: 26px auto auto minmax(142px, auto) auto;
+  min-width: 0;
+  min-height: 536px;
+  border: 1px solid #cfd8e3;
+  border-radius: 4px;
+  background: #ffffff;
+  box-shadow: 0 1px 4px rgba(31, 41, 51, 0.06);
+  overflow: hidden;
+}
+
+.dc-connection-type-card.selected {
+  border-color: #9db8d0;
+  box-shadow: 0 5px 20px rgba(31, 41, 51, 0.16);
+}
+
+.dc-connection-type-radio {
+  display: flex;
+  align-items: center;
+  padding: 12px 14px 0;
+}
+
+.dc-connection-type-radio input {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+}
+
+.dc-connection-type-card-hero {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  border-bottom: 1px solid #d8e0e8;
+  padding: 4px 18px 18px;
+  text-align: center;
+}
+
+.dc-connection-type-card-hero strong {
+  color: #202b33;
+  font-size: 14px;
+  font-weight: var(--weight-heading);
+}
+
+.dc-connection-type-card-hero p {
+  margin: 0;
+  color: #3e4c59;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.dc-connection-type-diagram {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 34px;
+}
+
+.dc-connection-type-diagram-node {
+  display: inline-flex;
+  align-items: center;
+  color: #5f6f7f;
+}
+
+.dc-connection-type-diagram-node i {
+  display: inline-block;
+  width: 26px;
+  margin: 0 6px;
+  border-top: 1px dashed #9fb3c8;
+}
+
+.dc-connection-type-diagram .bp6-icon {
+  width: 24px;
+  height: 24px;
+}
+
+.dc-connection-type-rows {
+  display: grid;
+  min-width: 0;
+}
+
+.dc-connection-type-row {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  align-items: start;
+  gap: 9px;
+  min-width: 0;
+  border-bottom: 1px solid #edf1f5;
+  padding: 12px 16px;
+}
+
+.dc-connection-type-row span {
+  min-width: 0;
+  color: #202b33;
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.dc-connection-type-row-icon.success {
+  color: #1f9d55;
+}
+
+.dc-connection-type-row-icon.danger {
+  color: #b83232;
+}
+
+.dc-connection-type-row-icon.neutral {
+  color: #1f2933;
+}
+
+.dc-connection-type-requirements {
+  display: grid;
+  align-content: start;
+  gap: 9px;
+  border-bottom: 1px solid #edf1f5;
+  padding: 14px 18px;
+}
+
+.dc-connection-type-requirements strong {
+  color: #3e4c59;
+  font-size: 12px;
+  font-weight: var(--weight-heading);
+}
+
+.dc-connection-type-requirements ul {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding-left: 18px;
+}
+
+.dc-connection-type-requirements li {
+  color: #202b33;
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.dc-connection-type-card > .bp6-button {
+  align-self: end;
+  margin: 12px 16px 16px;
+}
+

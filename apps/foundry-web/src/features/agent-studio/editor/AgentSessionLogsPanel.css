@@ -1,0 +1,21 @@
+.agent-session-logs { display: grid; gap: 12px; padding: 14px; }
+.agent-session-logs > header span, .agent-session-logs__timeline > header { align-items: center; display: flex; gap: 8px; }
+.agent-session-logs h2, .agent-session-logs p { margin: 0; }
+.agent-session-logs > p { color: #5f6b7c; line-height: 1.45; }
+.agent-session-logs__loading { align-items: center; display: flex; gap: 8px; }
+.agent-session-logs__layout { display: grid; gap: 12px; min-width: 0; }
+.agent-session-logs__layout > nav { display: grid; gap: 4px; }
+.agent-session-logs__layout > nav button { background: #f6f8fa; border: 1px solid #d8e1e8; border-radius: 3px; display: grid; gap: 3px; padding: 8px; text-align: left; }
+.agent-session-logs__layout > nav button.active { background: #eaf2fb; border-color: #2d72d2; }
+.agent-session-logs__layout small, .agent-session-logs time { color: #5f6b7c; font-size: 11px; }
+.agent-session-logs__timeline { display: grid; gap: 8px; min-width: 0; }
+.agent-session-logs__timeline > header { justify-content: space-between; }
+.agent-session-logs__timeline > header code { overflow: hidden; text-overflow: ellipsis; }
+.agent-session-logs__timeline article { border: 1px solid #d8e1e8; border-left: 3px solid #5c7080; border-radius: 3px; display: grid; gap: 7px; padding: 9px; }
+.agent-session-logs__timeline article > header { align-items: center; display: flex; justify-content: space-between; }
+.agent-session-logs__timeline dl { display: grid; gap: 4px; margin: 0; }
+.agent-session-logs__timeline dl div { display: grid; gap: 6px; grid-template-columns: 76px minmax(0, 1fr); }
+.agent-session-logs__timeline dt { color: #5f6b7c; }
+.agent-session-logs__timeline dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.agent-session-logs__timeline details summary { color: #2d72d2; cursor: pointer; }
+.agent-session-logs__timeline pre { background: #f6f8fa; max-height: 240px; overflow: auto; padding: 8px; white-space: pre-wrap; }

@@ -1,0 +1,138 @@
+.pipeline-manage-branches-dialog {
+  width: min(760px, calc(100vw - 48px));
+}
+
+.pipeline-manage-branches-dialog .bp6-tab-panel {
+  margin-top: 18px;
+  min-height: 330px;
+}
+
+.pipeline-manage-branches-dialog__list {
+  border: 1px solid var(--pipeline-border, #d8e1e8);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.pipeline-manage-branches-dialog__list article {
+  align-items: center;
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  padding: 13px 15px;
+}
+
+.pipeline-manage-branches-dialog__list article + article {
+  border-top: 1px solid var(--pipeline-border, #d8e1e8);
+}
+
+.pipeline-manage-branches-dialog__list article > div {
+  min-width: 0;
+}
+
+.pipeline-manage-branches-dialog__list small {
+  color: var(--pipeline-text-muted, #5f6b7c);
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pipeline-manage-branches-dialog__settings h3 {
+  margin: 0 0 6px;
+}
+
+.pipeline-manage-branches-dialog__settings > p {
+  color: var(--pipeline-text-muted, #5f6b7c);
+  margin: 0 0 18px;
+}
+
+.pipeline-manage-branches-dialog__branch-checks {
+  border: 1px solid var(--pipeline-border, #d8e1e8);
+  border-radius: 4px;
+  margin-bottom: 18px;
+  max-height: 180px;
+  overflow: auto;
+  padding: 12px 14px 4px;
+}
+
+.pipeline-manage-branches-dialog__hint {
+  font-size: 12px;
+  margin-left: 26px !important;
+}
+
+.pipeline-manage-branches-dialog__fallback-list {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 14px;
+  max-height: 260px;
+  overflow: auto;
+}
+
+.pipeline-manage-branches-dialog__fallback-list article {
+  border: 1px solid var(--pipeline-border, #d8e1e8);
+  border-radius: 4px;
+  padding: 12px;
+}
+
+.pipeline-manage-branches-dialog__fallback-list header,
+.pipeline-manage-branches-dialog__fallback-order > div {
+  align-items: center;
+  display: grid;
+  gap: 8px;
+}
+
+.pipeline-manage-branches-dialog__fallback-list header {
+  grid-template-columns: minmax(0, 1fr) auto;
+  margin-bottom: 10px;
+}
+
+.pipeline-manage-branches-dialog__fallback-list header small {
+  color: var(--pipeline-text-muted, #5f6b7c);
+  display: block;
+}
+
+.pipeline-manage-branches-dialog__fallback-order {
+  display: grid;
+  gap: 4px;
+  margin-bottom: 10px;
+}
+
+.pipeline-manage-branches-dialog__fallback-order > div {
+  background: rgba(143, 153, 168, 0.1);
+  border-radius: 3px;
+  grid-template-columns: 24px minmax(0, 1fr) auto auto auto;
+  min-height: 34px;
+  padding: 2px 4px 2px 8px;
+}
+
+.pipeline-manage-branches-dialog__fallback-order > p {
+  color: var(--pipeline-text-muted, #5f6b7c);
+  margin: 4px 0 10px;
+}
+
+.pipeline-manage-branches-dialog__fallback-index {
+  color: var(--pipeline-text-muted, #5f6b7c);
+  font-variant-numeric: tabular-nums;
+}
+
+.pipeline-manage-branches-dialog__fallback-add {
+  align-items: center;
+  display: grid;
+  gap: 8px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  margin-top: 8px;
+}
+
+.pipeline-manage-branches-dialog__fallback-hint {
+  margin: 10px 0 0 !important;
+}
+
+.pipeline-manage-branches-dialog__empty {
+  align-items: center;
+  color: var(--pipeline-text-muted, #5f6b7c);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  justify-content: center;
+  min-height: 260px;
+}

@@ -1,0 +1,106 @@
+.aip-control-long-turn-workspace-grid {
+  display: grid;
+  grid-template-columns: minmax(190px, 0.28fr) minmax(360px, 1fr) minmax(240px, 0.36fr);
+  min-height: 440px;
+  border: 1px solid #dbe2eb;
+  background: #ffffff;
+}
+
+.aip-control-long-turn-workspace-canvas {
+  display: grid;
+  position: relative;
+  grid-template-rows: auto minmax(260px, 1fr) auto;
+  min-width: 0;
+  border-inline: 1px solid #dbe2eb;
+  background: #ffffff;
+}
+
+.aip-control-long-turn-session-rail {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+  min-width: 0;
+  padding: 18px;
+  background: #ffffff;
+}
+
+.aip-control-long-turn-session-rail header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.aip-control-long-turn-session-rail > span {
+  color: #647386;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.aip-control-long-turn-session-item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px 10px;
+  min-width: 0;
+  padding: 12px;
+  border: 0;
+  border-radius: 6px;
+  background: #eef2f7;
+  color: #25313d;
+  text-align: left;
+}
+
+.aip-control-long-turn-session-item .bp6-button-text {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.aip-control-long-turn-session-item em {
+  overflow: hidden;
+  color: #647386;
+  font-style: normal;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aip-control-long-turn-workspace-banner {
+  justify-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100% - 32px);
+  margin-top: 16px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: #f0f4f8;
+  color: #25313d;
+  font-weight: 700;
+}
+
+.aip-control-long-turn-workspace-input {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  gap: 8px;
+  align-items: end;
+  margin: 0 10% 22px;
+  padding: 12px;
+  border: 1px solid #2f6fb3;
+  border-radius: 8px;
+  background: #ffffff;
+}
+
+.aip-control-long-turn-workspace-input textarea {
+  min-height: 64px;
+  border: 0;
+  box-shadow: none;
+  resize: none;
+}
+
+.aip-control-long-turn-workspace-input > span {
+  grid-column: 1 / -1;
+  justify-self: center;
+  color: #8a96a8;
+  font-size: 12px;
+}

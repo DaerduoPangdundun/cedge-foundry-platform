@@ -1,0 +1,328 @@
+{
+  "name": "@foundry-platform/api",
+  "version": "0.1.0",
+  "type": "module",
+  "engines": {
+    "node": "^22.12.0 || >=24.0.0"
+  },
+  "main": "dist/server.js",
+  "imports": {
+    "#agent": {
+      "types": "@foundry-platform/agent",
+      "default": "@foundry-platform/agent"
+    },
+    "#osdk-generator": {
+      "types": "@foundry-platform/osdk-generator",
+      "default": "@foundry-platform/osdk-generator"
+    },
+    "#shared": {
+      "types": "@foundry-platform/shared",
+      "default": "@foundry-platform/shared"
+    },
+    "#shared/ai": {
+      "types": "@foundry-platform/shared/ai",
+      "default": "@foundry-platform/shared/ai"
+    },
+    "#shared/actions": {
+      "types": "@foundry-platform/shared/actions",
+      "default": "@foundry-platform/shared/actions"
+    },
+    "#shared/action-test-runs": {
+      "types": "@foundry-platform/shared/action-test-runs",
+      "default": "@foundry-platform/shared/action-test-runs"
+    },
+    "#shared/agents": {
+      "types": "@foundry-platform/shared/agents",
+      "default": "@foundry-platform/shared/agents"
+    },
+    "#shared/applications": {
+      "types": "@foundry-platform/shared/applications",
+      "default": "@foundry-platform/shared/applications"
+    },
+    "#shared/developer-applications": {
+      "types": "@foundry-platform/shared/developer-applications",
+      "default": "@foundry-platform/shared/developer-applications"
+    },
+    "#shared/asset-graph": {
+      "types": "@foundry-platform/shared/asset-graph",
+      "default": "@foundry-platform/shared/asset-graph"
+    },
+    "#shared/code": {
+      "types": "@foundry-platform/shared/code",
+      "default": "@foundry-platform/shared/code"
+    },
+    "#shared/aip-control": {
+      "types": "@foundry-platform/shared/aip-control",
+      "default": "@foundry-platform/shared/aip-control"
+    },
+    "#shared/control-panel": {
+      "types": "@foundry-platform/shared/control-panel",
+      "default": "@foundry-platform/shared/control-panel"
+    },
+    "#shared/identity": {
+      "types": "@foundry-platform/shared/identity",
+      "default": "@foundry-platform/shared/identity"
+    },
+    "#shared/foundry-config": {
+      "types": "@foundry-platform/shared/foundry-config",
+      "default": "@foundry-platform/shared/foundry-config"
+    },
+    "#shared/marketplace": {
+      "types": "@foundry-platform/shared/marketplace",
+      "default": "@foundry-platform/shared/marketplace"
+    },
+    "#shared/memory": {
+      "types": "@foundry-platform/shared/memory",
+      "default": "@foundry-platform/shared/memory"
+    },
+    "#shared/mcp": {
+      "types": "@foundry-platform/shared/mcp",
+      "default": "@foundry-platform/shared/mcp"
+    },
+    "#shared/mcp-protocol": {
+      "types": "@foundry-platform/shared/mcp-protocol",
+      "default": "@foundry-platform/shared/mcp-protocol"
+    },
+    "#shared/models": {
+      "types": "@foundry-platform/shared/models",
+      "default": "@foundry-platform/shared/models"
+    },
+    "#shared/model-resources": {
+      "types": "@foundry-platform/shared/model-resources",
+      "default": "@foundry-platform/shared/model-resources"
+    },
+    "#shared/vector-store": {
+      "types": "@foundry-platform/shared/vector-store",
+      "default": "@foundry-platform/shared/vector-store"
+    },
+    "#shared/quality": {
+      "types": "@foundry-platform/shared/quality",
+      "default": "@foundry-platform/shared/quality"
+    },
+    "#shared/plm": {
+      "types": "@foundry-platform/shared/plm",
+      "default": "@foundry-platform/shared/plm"
+    },
+    "#shared/ontology": {
+      "types": "@foundry-platform/shared/ontology",
+      "default": "@foundry-platform/shared/ontology"
+    },
+    "#shared/ontology-property-types": {
+      "types": "@foundry-platform/shared/ontology-property-types",
+      "default": "@foundry-platform/shared/ontology-property-types"
+    },
+    "#shared/spatial": {
+      "types": "@foundry-platform/shared/spatial",
+      "default": "@foundry-platform/shared/spatial"
+    },
+    "#shared/map-geocoding": {
+      "types": "@foundry-platform/shared/map-geocoding",
+      "default": "@foundry-platform/shared/map-geocoding"
+    },
+    "#shared/map-basemaps": {
+      "types": "@foundry-platform/shared/map-basemaps",
+      "default": "@foundry-platform/shared/map-basemaps"
+    },
+    "#shared/map-object-tiles": {
+      "types": "@foundry-platform/shared/map-object-tiles",
+      "default": "@foundry-platform/shared/map-object-tiles"
+    },
+    "#shared/map-choropleth": {
+      "types": "@foundry-platform/shared/map-choropleth",
+      "default": "@foundry-platform/shared/map-choropleth"
+    },
+    "#shared/objects": {
+      "types": "@foundry-platform/shared/objects",
+      "default": "@foundry-platform/shared/objects"
+    },
+    "#shared/projects": {
+      "types": "@foundry-platform/shared/projects",
+      "default": "@foundry-platform/shared/projects"
+    },
+    "#shared/notepad": {
+      "types": "@foundry-platform/shared/notepad",
+      "default": "@foundry-platform/shared/notepad"
+    },
+    "#shared/notepad-ai": {
+      "types": "@foundry-platform/shared/notepad-ai",
+      "default": "@foundry-platform/shared/notepad-ai"
+    },
+    "#notepad-runtime/transformer": {
+      "types": "@foundry-platform/notepad-runtime/transformer",
+      "default": "@foundry-platform/notepad-runtime/transformer"
+    },
+    "#notepad-runtime/docx": {
+      "types": "@foundry-platform/notepad-runtime/docx",
+      "default": "@foundry-platform/notepad-runtime/docx"
+    },
+    "#shared/resource-management": {
+      "types": "@foundry-platform/shared/resource-management",
+      "default": "@foundry-platform/shared/resource-management"
+    },
+    "#shared/business-capability": {
+      "types": "@foundry-platform/shared/business-capability",
+      "default": "@foundry-platform/shared/business-capability"
+    },
+    "#shared/analysis": {
+      "types": "@foundry-platform/shared/analysis",
+      "default": "@foundry-platform/shared/analysis"
+    },
+    "#shared/content": {
+      "types": "@foundry-platform/shared/content",
+      "default": "@foundry-platform/shared/content"
+    },
+    "#shared/data-connection": {
+      "types": "@foundry-platform/shared/data-connection",
+      "default": "@foundry-platform/shared/data-connection"
+    },
+    "#shared/platform-dataset-kernel": {
+      "types": "@foundry-platform/shared/platform-dataset-kernel",
+      "default": "@foundry-platform/shared/platform-dataset-kernel"
+    },
+    "#shared/platform-mirror-kernel": {
+      "types": "@foundry-platform/shared/platform-mirror-kernel",
+      "default": "@foundry-platform/shared/platform-mirror-kernel"
+    },
+    "#shared/platform-storage-kernel": {
+      "types": "@foundry-platform/shared/platform-storage-kernel",
+      "default": "@foundry-platform/shared/platform-storage-kernel"
+    },
+    "#shared/pipeline": {
+      "types": "@foundry-platform/shared/pipeline",
+      "default": "@foundry-platform/shared/pipeline"
+    },
+    "#shared/pipeline_custom_functions": {
+      "types": "@foundry-platform/shared/pipeline_custom_functions",
+      "default": "@foundry-platform/shared/pipeline_custom_functions"
+    },
+    "#shared/pipeline_parameters": {
+      "types": "@foundry-platform/shared/pipeline_parameters",
+      "default": "@foundry-platform/shared/pipeline_parameters"
+    },
+    "#shared/calculation": {
+      "types": "@foundry-platform/shared/calculation",
+      "default": "@foundry-platform/shared/calculation"
+    },
+    "#shared/calculation-parser": {
+      "types": "@foundry-platform/shared/calculation-parser",
+      "default": "@foundry-platform/shared/calculation-parser"
+    },
+    "#shared/calculation-validation": {
+      "types": "@foundry-platform/shared/calculation-validation",
+      "default": "@foundry-platform/shared/calculation-validation"
+    },
+    "#shared/calculation-aggregation": {
+      "types": "@foundry-platform/shared/calculation-aggregation",
+      "default": "@foundry-platform/shared/calculation-aggregation"
+    },
+    "#shared/calculation-units": {
+      "types": "@foundry-platform/shared/calculation-units",
+      "default": "@foundry-platform/shared/calculation-units"
+    },
+    "#shared/calculation-table": {
+      "types": "@foundry-platform/shared/calculation-table",
+      "default": "@foundry-platform/shared/calculation-table"
+    },
+    "#shared/calculation-text-projection": {
+      "types": "@foundry-platform/shared/calculation-text-projection",
+      "default": "@foundry-platform/shared/calculation-text-projection"
+    },
+    "#shared/calculation-analysis": {
+      "types": "@foundry-platform/shared/calculation-analysis",
+      "default": "@foundry-platform/shared/calculation-analysis"
+    },
+    "#shared/runtime": {
+      "types": "@foundry-platform/shared/runtime",
+      "default": "@foundry-platform/shared/runtime"
+    },
+    "#shared/secrets": {
+      "types": "@foundry-platform/shared/secrets",
+      "default": "@foundry-platform/shared/secrets"
+    },
+    "#shared/sql-studio": {
+      "types": "@foundry-platform/shared/sql-studio",
+      "default": "@foundry-platform/shared/sql-studio"
+    },
+    "#shared/simulation": {
+      "types": "@foundry-platform/shared/simulation",
+      "default": "@foundry-platform/shared/simulation"
+    },
+    "#shared/workflow-lineage": {
+      "types": "@foundry-platform/shared/workflow-lineage",
+      "default": "@foundry-platform/shared/workflow-lineage"
+    },
+    "#shared/machinery": {
+      "types": "@foundry-platform/shared/machinery",
+      "default": "@foundry-platform/shared/machinery"
+    },
+    "#shared/machinery-maritime": {
+      "types": "@foundry-platform/shared/machinery-maritime",
+      "default": "@foundry-platform/shared/machinery-maritime"
+    },
+    "#shared/vertex": {
+      "types": "@foundry-platform/shared/vertex",
+      "default": "@foundry-platform/shared/vertex"
+    },
+    "#shared/workshop-resource": {
+      "types": "@foundry-platform/shared/workshop-resource",
+      "default": "@foundry-platform/shared/workshop-resource"
+    },
+    "#shared/workshop": {
+      "types": "@foundry-platform/shared/workshop",
+      "default": "@foundry-platform/shared/workshop"
+    },
+    "#shared/workshop-bindings": {
+      "types": "@foundry-platform/shared/workshop-bindings",
+      "default": "@foundry-platform/shared/workshop-bindings"
+    },
+    "#shared/evidence": {
+      "types": "@foundry-platform/shared/evidence",
+      "default": "@foundry-platform/shared/evidence"
+    },
+    "#shared/logic": {
+      "types": "@foundry-platform/shared/logic",
+      "default": "@foundry-platform/shared/logic"
+    }
+  },
+  "dependencies": {
+    "@foundry-platform/agent": "file:../../packages/agent",
+    "@foundry-platform/notepad-runtime": "file:../../packages/notepad-runtime",
+    "@foundry-platform/osdk-generator": "file:../../packages/osdk-generator",
+    "@foundry-platform/shared": "file:../../packages/shared",
+    "@hocuspocus/extension-redis": "4.3.0",
+    "@hocuspocus/server": "4.3.0",
+    "@shanghaikid/parquetjs": "1.8.8",
+    "busboy": "1.6.0",
+    "proj4": "2.21.0",
+    "source-map-js": "^1.2.1",
+    "ws": "8.21.1",
+    "yjs": "13.6.31"
+  },
+  "scripts": {
+    "dev": "npm run build && npm run start",
+    "pretest": "npm run build",
+    "test": "cd ../.. && node tools/quality/run_test_shard.mjs --suite api --shard 1/1",
+    "test:postgres-persistence": "cd ../.. && tsx --test --test-concurrency=8 \"apps/api/src/core/persistence/postgres/tests/*.test.ts\"",
+    "test:postgres-simulation": "cd ../.. && tsx --test \"apps/api/src/platform/simulation/postgres_simulation_store.integration.test.ts\" \"apps/api/src/platform/simulation/postgres_simulation_worker_store.integration.test.ts\" \"apps/api/src/platform/simulation/postgres_simulation_scheduler_state_store.integration.test.ts\" \"apps/api/src/platform/simulation/postgres_simulation_retry_state_provider.integration.test.ts\" \"apps/api/src/platform/simulation/postgres_simulation_output_replay_source.integration.test.ts\" \"apps/api/src/platform/simulation/postgres_simulation_worker_fleet_sampler_coordinator.integration.test.ts\" \"apps/api/src/routes/simulation_postgres.integration.test.ts\" \"apps/api/src/presets/core/platform_core_runtime_simulation_postgres.integration.test.ts\"",
+    "test:postgres-agent-smoke": "cd ../.. && tsx --test \"apps/api/src/core/persistence/postgres/tests/platform_agent_postgres_*_smoke.test.ts\"",
+    "test:postgres-notepad": "cd ../.. && tsx --test \"apps/api/src/notepad/collaboration/persistence/platform_notepad_collaboration_postgres.integration.test.ts\" \"apps/api/src/notepad/collaboration/redis/platform_notepad_collaboration_redis.integration.test.ts\"",
+    "test:infrastructure": "npm run test:postgres-persistence && npm run test:postgres-simulation && npm run test:postgres-notepad",
+    "build": "npm --prefix ../../packages/shared run build && npm --prefix ../../packages/notepad-runtime run build && npm --prefix ../../packages/agent run build && npm --prefix ../../packages/osdk-generator run build && node ../../tools/deployment/sync_api_workspace_dependencies.mjs && npm run compile",
+    "compile": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "postgres:benchmark": "cd ../.. && tsx apps/api/src/core/persistence/postgres/platform_persistence_postgres_benchmark.ts",
+    "postgres:benchmark:dry-run": "cd ../.. && tsx apps/api/src/core/persistence/postgres/platform_persistence_postgres_benchmark.ts --dry-run --batches 2 --batch-size 3",
+    "postgres:benchmark:current-schema": "cd ../.. && tsx apps/api/src/core/persistence/postgres/platform_persistence_postgres_benchmark.ts --assume-schema-current --batches 3 --batch-size 1000",
+    "postgres:benchmark:cleanup:dry-run": "cd ../.. && tsx apps/api/src/core/persistence/postgres/platform_persistence_postgres_benchmark.ts --cleanup --dry-run",
+    "postgres:benchmark:help": "cd ../.. && tsx apps/api/src/core/persistence/postgres/platform_persistence_postgres_benchmark.ts --help",
+    "postgres:governed-task-claim-benchmark": "cd ../.. && tsx apps/api/src/core/persistence/postgres/platform_governed_external_task_claim_benchmark.ts",
+    "postgres:governed-task-claim-benchmark:dry-run": "cd ../.. && tsx apps/api/src/core/persistence/postgres/platform_governed_external_task_claim_benchmark.ts --dry-run",
+    "postgres:governed-task-claim-benchmark:gate": "cd ../.. && tsx apps/api/src/core/persistence/postgres/platform_governed_external_task_claim_benchmark.ts --yes --max-p95-ms 300 --min-throughput 75",
+    "start": "cd ../.. && node tools/deployment/start_foundry_platform_api.mjs",
+    "start:functions-worker": "cd ../.. && node tools/deployment/start_foundry_functions_deployment_worker.mjs"
+  },
+  "devDependencies": {
+    "@types/busboy": "1.5.4",
+    "@types/ws": "8.18.1"
+  }
+}

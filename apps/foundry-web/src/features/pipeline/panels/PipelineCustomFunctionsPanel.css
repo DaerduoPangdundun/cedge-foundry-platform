@@ -1,0 +1,27 @@
+.pipeline-custom-function-arguments {
+  display: grid;
+  gap: 8px;
+}
+
+.pipeline-custom-function-arguments > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 6px;
+  align-items: center;
+}
+.pipeline-custom-function-step-selection {
+  display: grid;
+  gap: 6px;
+  margin-top: 10px;
+  padding: 10px;
+  border: 1px solid var(--pt-divider-black);
+  border-radius: 3px;
+  background: rgba(17, 20, 24, 0.025);
+}
+
+.pipeline-custom-function-source-columns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0;
+}

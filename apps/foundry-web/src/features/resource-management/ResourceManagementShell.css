@@ -1,0 +1,168 @@
+.resource-management-page {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+  height: 100%;
+  min-height: 0;
+  background: #f5f7fa;
+  color: #202b38;
+}
+
+.resource-management-sidebar {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  border-right: 1px solid #d8dee8;
+  background: #ffffff;
+}
+
+.resource-management-brand {
+  display: grid;
+  place-items: center;
+  min-height: 66px;
+  border-bottom: 1px solid #e1e5eb;
+}
+
+.resource-management-brand-mark {
+  position: relative;
+  flex: 0 0 auto;
+  width: 23px;
+  height: 23px;
+  border-radius: 2px;
+  background:
+    linear-gradient(90deg, #356ba5 0 47%, transparent 47% 53%, #8fb5dc 53%),
+    linear-gradient(#356ba5 0 47%, transparent 47% 53%, #8fb5dc 53%);
+}
+
+.resource-management-navigation {
+  flex: 1 1 auto;
+  overflow: auto;
+  padding: 10px 0 18px;
+}
+
+.resource-management-nav-group + .resource-management-nav-group {
+  margin-top: 8px;
+}
+
+.resource-management-side-label {
+  width: 28px;
+  height: 1px;
+  margin: 8px auto;
+  border-top: 1px solid #dce2e9;
+}
+
+.resource-management-nav-group:first-child .resource-management-side-label {
+  display: none;
+}
+
+.resource-management-side-nav {
+  display: grid;
+  gap: 2px;
+  padding: 0;
+}
+
+.resource-management-side-nav button {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  min-height: 38px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: #39485a;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.resource-management-side-nav button:hover {
+  background: #f0f3f7;
+}
+
+.resource-management-side-nav button.is-active {
+  background: #dceafb;
+  box-shadow: inset 3px 0 #2f6fbd;
+  color: #1d5a99;
+}
+
+.resource-management-side-nav .bp6-icon {
+  color: #718096;
+}
+
+.resource-management-side-nav button.is-active .bp6-icon {
+  color: #2f6fbd;
+}
+
+.resource-management-sidebar-footer {
+  padding: 7px 0;
+  border-top: 1px solid #e1e5eb;
+}
+
+.resource-management-sidebar-footer .bp6-button {
+  justify-content: center;
+  color: #526276;
+}
+
+.resource-management-main {
+  min-width: 0;
+  overflow: auto;
+  background: #f5f7fa;
+}
+
+.resource-management-context-actions {
+  display: inline-flex;
+  gap: 10px;
+  align-items: center;
+  min-width: 0;
+}
+
+.resource-management-context-actions > .bp6-tag {
+  max-width: 170px;
+  overflow: hidden;
+  color: #536276;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.resource-management-search {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  width: clamp(220px, 24vw, 410px);
+  min-height: 30px;
+  padding: 0 9px;
+  border: 1px solid #b8c2cf;
+  border-radius: 2px;
+  background: #ffffff;
+}
+
+.resource-management-search input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  color: #253242;
+  font: inherit;
+}
+
+.resource-management-search kbd {
+  color: #98a3b1;
+  font-family: inherit;
+  font-size: 10px;
+}
+
+.resource-management-global-notice {
+  position: sticky;
+  z-index: 3;
+  top: 0;
+  margin: 12px 28px -2px;
+  padding: 9px 12px;
+  border: 1px solid #bfd1e5;
+  background: #edf5fd;
+  color: #315a88;
+  font-size: 12px;
+}

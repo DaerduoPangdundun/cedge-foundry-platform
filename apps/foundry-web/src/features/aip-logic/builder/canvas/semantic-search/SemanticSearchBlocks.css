@@ -1,0 +1,777 @@
+.logic-builder-semantic-block {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  gap: 12px;
+  box-sizing: border-box;
+  width: min(920px, 100%);
+  margin: 0 auto 18px;
+  border: 1px solid #8bb6d9;
+  border-radius: 2px;
+  background: #ffffff;
+  padding: 0 10px 14px;
+  box-shadow: 0 0 0 1px rgba(45, 129, 192, 0.12);
+}
+
+.logic-builder-semantic-block.is-configured {
+  margin-bottom: 28px;
+  border-color: #c6a35f;
+  box-shadow: 0 0 0 1px rgba(198, 163, 95, 0.16);
+}
+
+.logic-builder-formatted-block {
+  gap: 10px;
+  margin-bottom: 28px;
+  padding-bottom: 12px;
+}
+
+.logic-builder-formatted-block .logic-builder-semantic-title strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.logic-builder-formatted-block .logic-builder-block-tools {
+  grid-column: auto;
+  justify-content: flex-end;
+  margin-top: 0;
+}
+
+.logic-builder-formatted-block .logic-builder-semantic-title .bp6-icon {
+  color: #3f7fbd;
+}
+
+.logic-builder-semantic-body {
+  display: grid;
+  gap: 12px;
+}
+
+.logic-builder-citation-contract {
+  border: 1px solid rgba(17, 20, 24, 0.15);
+  border-radius: 4px;
+  padding: 12px;
+}
+
+.logic-builder-citation-contract-fields {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.logic-builder-citation-contract-fields > p {
+  color: #5f6b7c;
+  font-size: 12px;
+  margin: 0 0 4px;
+}
+
+.logic-builder-citation-property {
+  display: grid;
+  gap: 4px;
+}
+
+.logic-builder-citation-property > span {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.logic-builder-citation-property small {
+  color: #738091;
+  font-weight: 400;
+}
+
+.logic-builder-citation-property select,
+.logic-builder-citation-property input {
+  border: 1px solid #a7b6c2;
+  border-radius: 3px;
+  min-height: 30px;
+  padding: 4px 8px;
+  width: 100%;
+}
+
+.logic-builder-formatted-block .logic-builder-semantic-body {
+  gap: 10px;
+}
+
+.logic-builder-toggle-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #26313d;
+  font-weight: 600;
+}
+
+.logic-builder-toggle-row input {
+  margin: 0;
+}
+
+.logic-builder-formatted-add {
+  display: flex;
+  justify-content: center;
+  border-top: 1px solid #e8edf3;
+  padding-top: 8px;
+}
+
+.logic-builder-connector-line {
+  width: 1px;
+  height: 28px;
+  margin: -28px auto 0;
+  background: #cfd6df;
+}
+
+.logic-builder-block-description {
+  position: absolute;
+  top: -22px;
+  left: 0;
+  color: #a5afba;
+}
+
+.logic-builder-block-handle {
+  position: absolute;
+  top: 8px;
+  left: -18px;
+  color: #a1acb9;
+  letter-spacing: -2px;
+  writing-mode: vertical-rl;
+}
+
+.logic-builder-semantic-block > header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  min-height: 36px;
+  border-bottom: 1px solid #edf1f5;
+}
+
+.logic-builder-semantic-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.logic-builder-semantic-title .bp6-icon {
+  color: #c55c45;
+}
+
+.logic-builder-semantic-title input {
+  width: 132px;
+  min-width: 0;
+  border: 1px solid #cfd6df;
+  border-radius: 2px;
+  background: #ffffff;
+  padding: 3px 6px;
+  color: #26313d;
+  font: inherit;
+  font-weight: 700;
+}
+
+.logic-builder-semantic-title .logic-builder-block-title-display,
+.logic-builder-semantic-title .logic-builder-block-title-input {
+  flex: 0 1 auto;
+  width: min(260px, 100%);
+}
+
+.logic-builder-semantic-title .bp6-tag {
+  flex: 0 0 auto;
+}
+
+.logic-builder-semantic-title strong {
+  font-weight: 700;
+}
+
+.logic-builder-output-badge {
+  position: absolute;
+  top: -20px;
+  right: -1px;
+  border-color: #8bb6d9;
+  background: #edf6ff;
+}
+
+.logic-builder-block-tools {
+  position: relative;
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: flex-end;
+  gap: 2px;
+  margin-top: -34px;
+  pointer-events: none;
+}
+
+.logic-builder-block-tools .bp6-button {
+  pointer-events: auto;
+}
+
+.logic-builder-block-tools .bp6-button.bp6-active {
+  background: #e8f2fb;
+  color: #1f5f9f;
+}
+
+.logic-builder-block-toast {
+  position: absolute;
+  top: 30px;
+  right: 0;
+  z-index: 6;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  max-width: min(280px, 80vw);
+  border: 1px solid #bfd9bd;
+  border-radius: 3px;
+  background: #f5fbf3;
+  box-shadow: 0 4px 12px rgba(16, 24, 32, 0.14);
+  color: #245a28;
+  font-size: 12px;
+  line-height: 1.25;
+  padding: 0 9px;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.logic-builder-block-toast .bp6-icon {
+  color: #2f8f3a;
+}
+
+.logic-builder-block-status {
+  margin: -4px 0 0;
+  border-left: 3px solid #3f7fbd;
+  background: #f4f8fc;
+  padding: 6px 8px;
+  color: #4d5c6d;
+  font-size: 12px;
+}
+
+.logic-builder-semantic-block.is-collapsed .logic-builder-semantic-body,
+.logic-builder-semantic-block.is-hidden .logic-builder-semantic-body,
+.logic-builder-llm-block.is-collapsed .logic-builder-llm-body,
+.logic-builder-llm-block.is-hidden .logic-builder-llm-body {
+  display: none;
+}
+
+.logic-builder-semantic-block.is-disabled,
+.logic-builder-llm-block.is-disabled {
+  border-style: dashed;
+  background: #f9fbfd;
+}
+
+.logic-builder-semantic-block.is-disabled .logic-builder-block-status,
+.logic-builder-llm-block.is-disabled .logic-builder-block-status {
+  border-left-color: #758195;
+  background: #f1f3f6;
+}
+
+.logic-builder-semantic-block.is-hidden,
+.logic-builder-llm-block.is-hidden {
+  box-shadow: 0 0 0 1px rgba(117, 129, 149, 0.18);
+}
+
+.logic-builder-semantic-block.is-hidden > header,
+.logic-builder-llm-block.is-hidden > header {
+  opacity: 0.72;
+}
+
+.logic-builder-semantic-block.is-swapped .logic-builder-semantic-title,
+.logic-builder-llm-block.is-swapped .logic-builder-semantic-title {
+  flex-direction: row-reverse;
+  justify-content: flex-end;
+}
+
+.logic-builder-semantic-block.is-swapped .logic-builder-semantic-title input {
+  text-align: right;
+}
+
+.logic-builder-block-removed {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  box-sizing: border-box;
+  width: min(920px, 100%);
+  margin: 0 auto 18px;
+  border: 1px dashed #aab5c2;
+  border-radius: 2px;
+  background: #f9fbfd;
+  padding: 12px 14px;
+  color: #4d5c6d;
+}
+
+.logic-builder-block-removed > .bp6-icon {
+  color: #758195;
+}
+
+.logic-builder-block-removed > div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.logic-builder-block-removed strong {
+  color: #26313d;
+}
+
+.logic-builder-block-removed span,
+.logic-builder-block-removed small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.logic-builder-semantic-field {
+  display: grid;
+  gap: 5px;
+  color: #26313d;
+  font-weight: 700;
+}
+
+.logic-builder-semantic-field > div {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 5px;
+  min-height: 30px;
+  border: 1px solid #d8dee6;
+  border-radius: 2px;
+  background: #ffffff;
+  padding: 0 8px;
+}
+
+.logic-builder-semantic-field select {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: #677789;
+  font: inherit;
+  appearance: none;
+}
+
+.logic-builder-semantic-field strong {
+  color: #26313d;
+  font-weight: 600;
+}
+
+.logic-builder-semantic-object-field {
+  position: relative;
+  display: grid;
+  gap: 5px;
+  color: #26313d;
+  font-weight: 700;
+}
+
+.logic-builder-semantic-object-trigger {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  border: 1px solid #d8dee6;
+  border-radius: 2px;
+  background: #ffffff;
+  padding: 0 8px;
+  color: #26313d;
+  font: inherit;
+  text-align: left;
+}
+
+.logic-builder-semantic-object-trigger:disabled {
+  color: #758195;
+  cursor: not-allowed;
+}
+
+.logic-builder-semantic-object-trigger strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.logic-builder-semantic-object-trigger small {
+  border-left: 1px solid #e4e9ef;
+  color: #677789;
+  font-size: 11px;
+  font-weight: 500;
+  padding-left: 8px;
+  text-transform: uppercase;
+}
+
+.logic-builder-semantic-object-hint {
+  color: #677789;
+  font-weight: 500;
+}
+
+.logic-builder-semantic-object-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 12;
+  display: grid;
+  width: min(660px, calc(100vw - 56px));
+  border: 1px solid #c6ced8;
+  border-radius: 2px;
+  background: #ffffff;
+  box-shadow: 0 12px 28px rgba(16, 24, 32, 0.18);
+  color: #26313d;
+}
+
+.logic-builder-semantic-object-menu header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  border-bottom: 1px solid #e1e7ee;
+  padding: 8px;
+}
+
+.logic-builder-semantic-object-menu header label {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 7px;
+  min-height: 30px;
+  border: 1px solid #d8dee6;
+  border-radius: 2px;
+  padding: 0 8px;
+}
+
+.logic-builder-semantic-object-menu header input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  outline: 0;
+}
+
+.logic-builder-semantic-object-menu header button {
+  border: 0;
+  background: transparent;
+  color: #677789;
+}
+
+.logic-builder-semantic-object-menu__body {
+  display: grid;
+  grid-template-columns: minmax(220px, 1fr) minmax(260px, 1.1fr);
+  min-height: 230px;
+}
+
+.logic-builder-semantic-object-menu section,
+.logic-builder-semantic-object-menu aside {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  padding: 10px;
+}
+
+.logic-builder-semantic-object-menu section + section {
+  border-left: 1px solid #e1e7ee;
+}
+
+.logic-builder-semantic-object-menu section > strong,
+.logic-builder-semantic-object-menu aside > strong {
+  color: #4d5c6d;
+  font-size: 11px;
+  text-transform: uppercase;
+}
+
+.logic-builder-semantic-object-menu section label {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  border: 1px solid #d8dee6;
+  border-radius: 2px;
+  padding: 0 8px;
+}
+
+.logic-builder-semantic-object-menu section label input {
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: #26313d;
+  font: inherit;
+  outline: 0;
+}
+
+.logic-builder-semantic-object-menu section button {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 4px 8px;
+  align-items: center;
+  min-height: 46px;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  color: #26313d;
+  font: inherit;
+  padding: 7px 8px;
+  text-align: left;
+}
+
+.logic-builder-semantic-object-menu section button:hover,
+.logic-builder-semantic-object-menu section button:focus {
+  background: #eef5ff;
+}
+
+.logic-builder-semantic-object-menu section button .bp6-icon {
+  grid-row: span 2;
+  color: #3f7fbd;
+}
+
+.logic-builder-semantic-object-menu section button span,
+.logic-builder-semantic-object-menu section button small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.logic-builder-semantic-object-menu section button small {
+  grid-column: 2 / 3;
+  color: #677789;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.logic-builder-semantic-property-field {
+  position: relative;
+  display: grid;
+  gap: 5px;
+  color: #26313d;
+  font-weight: 700;
+}
+
+.logic-builder-semantic-property-field > button {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 5px;
+  min-height: 30px;
+  border: 1px solid #d8dee6;
+  border-radius: 2px;
+  background: #ffffff;
+  color: #677789;
+  font: inherit;
+  padding: 0 8px;
+  text-align: left;
+}
+
+.logic-builder-semantic-property-field > button span:nth-child(3) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.logic-builder-semantic-property-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 11;
+  display: grid;
+  border: 1px solid #c6ced8;
+  border-radius: 2px;
+  background: #ffffff;
+  box-shadow: 0 12px 28px rgba(16, 24, 32, 0.18);
+}
+
+.logic-builder-semantic-property-menu label {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  border-bottom: 1px solid #e6edf4;
+  padding: 0 8px;
+}
+
+.logic-builder-semantic-property-menu input {
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  color: #26313d;
+  font: inherit;
+}
+
+.logic-builder-semantic-property-menu > div {
+  display: grid;
+  max-height: 230px;
+  overflow: auto;
+}
+
+.logic-builder-semantic-property-menu button {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  border: 0;
+  border-bottom: 1px solid #edf1f5;
+  background: transparent;
+  color: #26313d;
+  cursor: pointer;
+  font: inherit;
+  padding: 0 8px;
+  text-align: left;
+}
+
+.logic-builder-semantic-property-menu button:hover {
+  background: #eef6ff;
+}
+
+.logic-builder-property-type {
+  color: #697789;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.logic-builder-semantic-returned-field,
+.logic-builder-semantic-number-field,
+.logic-builder-semantic-query-field {
+  position: relative;
+  display: grid;
+  gap: 5px;
+  color: #26313d;
+  font-weight: 700;
+}
+
+.logic-builder-semantic-returned-field > button,
+.logic-builder-semantic-query-field > button {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 5px;
+  min-height: 30px;
+  border: 1px solid #d8dee6;
+  border-radius: 2px;
+  background: #ffffff;
+  color: #677789;
+  font: inherit;
+  padding: 0 8px;
+  text-align: left;
+}
+
+.logic-builder-semantic-query-field.is-filled > button {
+  color: #26313d;
+}
+
+.logic-builder-semantic-query-field > button span:nth-child(2),
+.logic-builder-semantic-query-field > button strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.logic-builder-semantic-value-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 10;
+  display: grid;
+  border: 1px solid #c6ced8;
+  border-radius: 2px;
+  background: #ffffff;
+  box-shadow: 0 12px 28px rgba(16, 24, 32, 0.18);
+}
+
+.logic-builder-semantic-value-menu label {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  border-bottom: 1px solid #e6edf4;
+  padding: 0 8px;
+}
+
+.logic-builder-semantic-value-menu input {
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  color: #26313d;
+  font: inherit;
+}
+
+.logic-builder-semantic-value-menu button {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  border: 0;
+  border-bottom: 1px solid #edf1f5;
+  background: transparent;
+  color: #26313d;
+  cursor: pointer;
+  font: inherit;
+  padding: 0 8px;
+  text-align: left;
+}
+
+.logic-builder-semantic-value-menu button:hover {
+  background: #eef6ff;
+}
+
+.logic-builder-semantic-value-menu button small {
+  color: #697789;
+}
+
+.logic-builder-semantic-value-menu strong {
+  border-bottom: 1px solid #edf1f5;
+  background: #f7f9fc;
+  color: #697789;
+  font-size: 11px;
+  padding: 7px 8px;
+}
+
+.logic-builder-semantic-number-field > div {
+  display: grid;
+  grid-template-columns: minmax(96px, 0.2fr) minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 5px;
+  min-height: 30px;
+  border: 1px solid #d8dee6;
+  border-radius: 2px;
+  background: #ffffff;
+  padding: 0 4px 0 8px;
+}
+
+.logic-builder-semantic-number-field select,
+.logic-builder-semantic-number-field input {
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: #26313d;
+  font: inherit;
+}
+
+.logic-builder-semantic-object-menu aside span,
+.logic-builder-semantic-object-menu aside small {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  color: #26313d;
+  font-weight: 500;
+}
+
+.logic-builder-semantic-object-menu aside .is-muted {
+  color: #7e8a98;
+}
+
+.logic-builder-field-icon,
+.logic-builder-field-prefix {
+  min-width: 0;
+}
+
+.logic-builder-stepper {
+  display: grid;
+  gap: 0;
+}
+
+.logic-builder-stepper .bp6-icon {
+  height: 10px;
+}
+

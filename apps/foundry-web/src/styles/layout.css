@@ -1,0 +1,93 @@
+@import "./layout/AppGrid.css";
+@import "./layout/ProductTopBar.css";
+@import "./layout/ProductContextBar.css";
+@import "./layout/ProductRail.css";
+@import "./layout/AppPanes.css";
+@import "./layout/WorkspaceNavigation.css";
+@import "./layout/WorkspaceBanner.css";
+@import "./layout/WorkspaceAdaptiveLayout.css";
+
+.main-grid.home-app-grid .product-rail {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.app-shell.home-shell .product-rail {
+  border-right: 1px solid #cad1d8;
+  background: #081620;
+  padding: 7px 6px;
+}
+
+.app-shell.home-shell .product-rail__item span {
+  display: block;
+}
+
+.home-app-robot-icon {
+  display: grid;
+}
+
+.app-error-boundary {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  background: #eef2f7;
+  color: #18212b;
+  padding: 32px;
+}
+
+.app-error-boundary__panel {
+  width: min(760px, 100%);
+  border: 1px solid #cbd5e1;
+  background: #fff;
+  box-shadow: 0 18px 44px rgba(15, 23, 42, 0.14);
+  padding: 24px;
+}
+
+.app-error-boundary__eyebrow {
+  margin: 0 0 8px;
+  color: #5b6b80;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.app-error-boundary__panel h1 {
+  margin: 0 0 8px;
+  font-size: 22px;
+}
+
+.app-error-boundary__panel p {
+  margin: 0 0 16px;
+  color: #42526a;
+}
+
+.app-error-boundary__actions {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.app-error-boundary__actions button {
+  border: 1px solid #b8c4d2;
+  background: #f8fafc;
+  color: #18212b;
+  padding: 6px 12px;
+  font: inherit;
+  cursor: pointer;
+}
+
+.app-error-boundary__actions button:first-child {
+  border-color: #1f6fd1;
+  background: #1f6fd1;
+  color: #fff;
+}
+
+.app-error-boundary__panel pre {
+  max-height: 220px;
+  overflow: auto;
+  border: 1px solid #d9e1ea;
+  background: #f8fafc;
+  padding: 12px;
+  color: #18212b;
+  white-space: pre-wrap;
+}

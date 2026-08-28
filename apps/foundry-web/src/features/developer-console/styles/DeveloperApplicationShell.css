@@ -1,0 +1,465 @@
+/* Application detail shell and navigation. */
+.developer-console-detail__shell {
+  display: grid;
+  min-height: 100%;
+  grid-template-columns: 244px minmax(0, 1fr);
+  background: #f4f6f9;
+}
+
+.developer-console-detail__sidebar {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  align-self: start;
+  overflow-y: auto;
+  border-right: 1px solid #d5dbe3;
+  background: #fff;
+}
+
+.developer-console-detail__sidebar > .bp6-button {
+  min-height: 52px;
+  border-bottom: 1px solid #d5dbe3;
+  border-radius: 0;
+  padding-inline: 16px;
+}
+
+.developer-console-detail__main {
+  min-width: 0;
+}
+
+.developer-console-detail__header {
+  display: flex;
+  min-height: 52px;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid #d7dde5;
+  background: #fff;
+  padding: 7px 18px;
+  gap: 24px;
+}
+
+.developer-console-detail__identity {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 9px;
+}
+
+.developer-console-detail__identity > .developer-console__application-icon {
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+}
+
+.developer-console-detail__identity h1 {
+  margin: 0;
+  color: #151b22;
+  overflow: hidden;
+  max-width: min(44vw, 620px);
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.developer-console-detail__header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.developer-console-detail__metadata {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  color: #68717d;
+  font-size: 12px;
+  gap: 10px;
+}
+
+.developer-console-detail__metadata code,
+.developer-console-detail__card code,
+.developer-console-detail__list-card code {
+  color: #425162;
+  font-family: "IBM Plex Mono", Consolas, monospace;
+  font-size: 11px;
+}
+
+.developer-console-detail__tabs {
+  display: block;
+  min-height: 0;
+  overflow: visible;
+  border-bottom: 0;
+  background: #fff;
+  padding: 10px 8px 24px;
+  white-space: normal;
+}
+
+.developer-console-detail__nav-group {
+  display: grid;
+  border-bottom: 1px solid #e1e5ea;
+  padding: 8px 0;
+  gap: 2px;
+}
+
+.developer-console-detail__nav-group:last-child {
+  border-bottom: 0;
+}
+
+.developer-console-detail__nav-group h2 {
+  margin: 0;
+  padding: 5px 10px 4px;
+  color: #4c5664;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+
+.developer-console-detail__tabs .bp6-button {
+  min-height: 38px;
+  border-radius: 2px;
+  border-left: 3px solid transparent;
+  padding-inline: 10px;
+  white-space: nowrap;
+}
+
+.developer-console-detail__tabs .bp6-button-text {
+  white-space: nowrap;
+}
+
+.developer-console-detail__tabs .bp6-button.bp6-active {
+  border-left-color: #286faf;
+  background: #e9eef4;
+  color: #1f4f7a;
+}
+
+.developer-console-detail__tab-tooltip-target {
+  display: block;
+  min-height: 38px;
+  outline: none;
+}
+
+.developer-console-detail__tab-tooltip-target .bp6-button {
+  width: 100%;
+}
+
+.developer-console-detail__tab-tooltip-target:focus-visible {
+  box-shadow: inset 0 0 0 2px #2f6f9f;
+}
+
+.developer-console-detail__tab-tooltip-target .bp6-button {
+  color: #8a949f;
+}
+
+.developer-console-detail__body {
+  display: grid;
+  width: 100%;
+  margin: 0;
+  padding: 28px 28px 64px;
+  gap: 20px;
+}
+
+.developer-console-detail__loading {
+  display: flex;
+  min-height: 240px;
+  align-items: center;
+  justify-content: center;
+  color: #68717d;
+  gap: 12px;
+}
+
+.developer-console-detail__overview {
+  display: grid;
+  gap: 20px;
+}
+
+.developer-console-detail__setup-card {
+  overflow: hidden;
+  border: 1px solid #ccd3dc;
+  border-top: 4px solid #2d9d87;
+  border-radius: 2px;
+  padding: 14px;
+  box-shadow: none;
+}
+
+.developer-console-detail__setup-card > header {
+  display: grid;
+  padding: 3px 2px 14px;
+  gap: 5px;
+}
+
+.developer-console-detail__setup-card > header p {
+  margin: 0;
+  color: #68717d;
+}
+
+.developer-console-detail__setup-action.bp6-button {
+  min-height: 64px;
+  justify-content: flex-start;
+  border: 1px solid #d1d7df;
+  border-radius: 2px;
+  background: #fff;
+}
+
+.developer-console-detail__setup-action .bp6-button-text {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 12px;
+}
+
+.developer-console-detail__setup-action .bp6-tag {
+  width: 30px;
+  height: 30px;
+  justify-content: center;
+  font-weight: 700;
+}
+
+.developer-console-detail__metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border: 1px solid #ccd3dc;
+  background: #fff;
+}
+
+.developer-console-detail__metrics article {
+  display: grid;
+  min-height: 100px;
+  grid-template-columns: 24px minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  align-content: center;
+  border-right: 1px solid #e0e4e9;
+  padding: 18px;
+  gap: 6px 10px;
+}
+
+.developer-console-detail__metrics article:last-child {
+  border-right: 0;
+}
+
+.developer-console-detail__metrics article > .bp6-icon {
+  grid-row: 1 / 3;
+  align-self: center;
+  color: #54718d;
+}
+
+.developer-console-detail__metrics span {
+  color: #65707c;
+  font-size: 11px;
+  text-transform: uppercase;
+}
+
+.developer-console-detail__metrics strong {
+  color: #171d25;
+  font-size: 24px;
+  font-weight: 600;
+}
+
+.developer-console-detail__grid,
+.developer-console-detail__operations-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.developer-console-detail__card {
+  min-height: 260px;
+  border: 1px solid #ccd3dc;
+  border-radius: 2px;
+  box-shadow: none;
+  padding: 0;
+}
+
+.developer-console-detail__application-metadata {
+  min-height: 0;
+}
+
+.developer-console-detail__application-metadata dl {
+  padding-top: 14px;
+  padding-bottom: 14px;
+}
+
+.developer-console-detail__application-metadata dl div {
+  grid-template-columns: 140px minmax(0, 1fr);
+  border-bottom: 0;
+  padding: 7px 0;
+}
+
+.developer-console-detail__application-metadata dd {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  border: 1px solid #d5dbe2;
+  border-radius: 2px;
+  background: #fbfcfd;
+  padding: 4px 4px 4px 10px;
+  gap: 8px;
+}
+
+.developer-console-detail__application-metadata dl div:nth-child(-n+2) dd {
+  justify-content: flex-start;
+  border: 0;
+  background: transparent;
+  padding: 0;
+}
+
+.developer-console-detail__application-metadata dd code {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.developer-console-ontology-sdk {
+  display: grid;
+  gap: 20px;
+}
+
+.developer-console-ontology-sdk > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.developer-console-ontology-sdk > header h1 {
+  margin: 0;
+  color: #171d25;
+  font-size: 24px;
+}
+
+.developer-console-ontology-sdk__empty {
+  display: grid;
+  min-height: 360px;
+  align-content: center;
+  justify-items: center;
+  border: 1px solid #ccd3dc;
+  border-radius: 2px;
+  padding: 44px;
+  text-align: center;
+  box-shadow: none;
+  gap: 10px;
+}
+
+.developer-console-ontology-sdk__visual {
+  position: relative;
+  display: grid;
+  width: 118px;
+  height: 82px;
+  margin-bottom: 6px;
+  border: 1px solid #83c9ba;
+  border-radius: 50% 50% 44% 44%;
+  background: #effaf7;
+  color: #429b88;
+  place-items: center;
+}
+
+.developer-console-ontology-sdk__visual > .bp6-icon:first-child {
+  transform: scale(1.5);
+}
+
+.developer-console-ontology-sdk__visual > .bp6-icon:nth-child(2),
+.developer-console-ontology-sdk__visual > .bp6-icon:nth-child(3) {
+  position: absolute;
+  display: grid;
+  width: 30px;
+  height: 30px;
+  border: 1px solid #c8d2dc;
+  background: #fff;
+  color: #627b91;
+  place-items: center;
+}
+
+.developer-console-ontology-sdk__visual > .bp6-icon:nth-child(2) {
+  top: -11px;
+  left: -18px;
+}
+
+.developer-console-ontology-sdk__visual > .bp6-icon:nth-child(3) {
+  top: -18px;
+  right: -13px;
+}
+
+.developer-console-ontology-sdk__empty h2 {
+  margin: 0;
+  font-size: 20px;
+}
+
+.developer-console-ontology-sdk__empty h2 span {
+  color: #8a929b;
+  font-weight: 400;
+}
+
+.developer-console-ontology-sdk__empty > p {
+  max-width: 600px;
+  margin: 0;
+  color: #68717d;
+  line-height: 1.5;
+}
+
+.developer-console-ontology-sdk__select-row {
+  display: grid;
+  width: min(600px, 100%);
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  margin-top: 6px;
+  border: 1px solid #d1d7df;
+  border-radius: 2px;
+  padding: 10px 12px;
+  text-align: left;
+  gap: 10px;
+}
+
+.developer-console-ontology-sdk__select-row > .bp6-icon {
+  color: #3478ae;
+}
+
+.developer-console-ontology-dialog {
+  width: min(500px, calc(100vw - 32px));
+}
+
+.developer-console-ontology-dialog .bp6-dialog-body > p {
+  margin: 0 0 14px;
+  color: #394b59;
+}
+
+.developer-console-ontology-dialog__select {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  border: 1px solid #c8d0d9;
+  border-radius: 3px;
+  padding-left: 10px;
+  color: #2f78b7;
+  gap: 8px;
+}
+
+.developer-console-ontology-dialog__select .bp6-html-select,
+.developer-console-ontology-dialog__select select {
+  width: 100%;
+}
+
+.developer-console-ontology-dialog__select select {
+  border: 0;
+  box-shadow: none;
+}
+
+.developer-console-ontology-toast,
+.developer-console-resource-save-toast {
+  position: fixed;
+  z-index: 50;
+  top: 18px;
+  left: 50%;
+  width: min(340px, calc(100vw - 32px));
+  transform: translateX(-50%);
+}
+
+.developer-console-ontology-toast .bp6-toast,
+.developer-console-resource-save-toast .bp6-toast {
+  width: 100%;
+}
+

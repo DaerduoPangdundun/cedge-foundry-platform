@@ -1,0 +1,27 @@
+.agent-operational-panel { display: grid; gap: 12px; padding: 14px; }
+.agent-operational-panel > header { align-items: center; display: flex; justify-content: space-between; gap: 8px; }
+.agent-operational-panel > header span { align-items: center; display: flex; gap: 8px; }
+.agent-operational-panel h2, .agent-operational-panel p { margin: 0; }
+.agent-operational-panel > p, .agent-operational-panel__scope { color: #5f6b7c; line-height: 1.45; }
+.agent-operational-panel__scope { font-size: 12px; }
+.agent-operational-panel__loading { align-items: center; display: flex; gap: 8px; }
+.agent-operational-panel__grid { display: grid; gap: 8px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.agent-operational-panel__metric { background: #f6f8fa; border: 1px solid #d8e1e8; border-radius: 3px; display: grid; gap: 3px; padding: 9px; }
+.agent-operational-panel__metric span { color: #5f6b7c; font-size: 12px; }
+.agent-operational-panel__metric strong { font-size: 18px; }
+.agent-operational-panel__section { border-top: 1px solid #d8e1e8; display: grid; gap: 8px; padding-top: 10px; }
+.agent-operational-panel__section > header { align-items: center; display: flex; justify-content: space-between; }
+.agent-operational-panel__section h3 { font-size: 14px; margin: 0; }
+.agent-operational-panel__runs { display: grid; gap: 6px; }
+.agent-operational-panel__run { border: 1px solid #d8e1e8; border-radius: 3px; display: grid; gap: 5px; padding: 8px; }
+.agent-operational-panel__run > header { align-items: center; display: flex; gap: 8px; justify-content: space-between; }
+.agent-operational-panel__run > header code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agent-operational-panel__run p { color: #394b59; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agent-operational-panel__run small { color: #5f6b7c; }
+.agent-operational-panel__provider { border: 1px solid #d8e1e8; border-radius: 3px; display: grid; gap: 8px; padding: 9px; }
+.agent-operational-panel__provider header { align-items: center; display: flex; gap: 8px; justify-content: space-between; }
+.agent-operational-panel__provider header strong { overflow: hidden; text-overflow: ellipsis; }
+.agent-operational-panel__provider dl { display: grid; gap: 4px; margin: 0; }
+.agent-operational-panel__provider dl div { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr) auto; }
+.agent-operational-panel__provider dt { color: #5f6b7c; }
+.agent-operational-panel__provider dd { margin: 0; }

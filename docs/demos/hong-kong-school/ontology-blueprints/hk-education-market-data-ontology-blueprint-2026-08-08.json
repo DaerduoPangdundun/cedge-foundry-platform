@@ -1,0 +1,95 @@
+{
+  "version": "2026-08-08.hk-education.1",
+  "projectId": "project-item-5d38fcb6",
+  "projectName": "Hong Kong Education Market",
+  "storyId": "HK-EDUCATION-DATA-001",
+  "policy": {
+    "publishMode": "draft_then_approval",
+    "defaultGeneratedActionKinds": [],
+    "productionWriteback": false,
+    "syntheticRecordsMustBeMarked": true
+  },
+  "objects": [
+    {
+      "apiName": "HongKongSchool",
+      "displayName": "Hong Kong School",
+      "pluralDisplayName": "Hong Kong Schools",
+      "description": "Read-only school objects generated from the official Hong Kong EDB school location and information source.",
+      "primaryKey": "schoolNo",
+      "titleProperty": "englishName",
+      "generatedActionKinds": [],
+      "source": {
+        "kind": "data_connection_output",
+        "outputName": "HongKongSchool",
+        "resourceId": "data-connection-mirror-project-item-5d38fcb6-data-connection-project-item-5d38fcb-data-connection-project-item-5d38fcb6-source-492-6083bdbd",
+        "sourceId": "data-connection-project-item-5d38fcb6-source-492a7879-9676-43c1-a743-e1ee6362c32f",
+        "syncId": "data-connection-project-item-5d38fcb6-source-492a7879-9676-43c1-a743-e1ee6362c32f:sync-rest-records",
+        "deploymentStatus": "deployed",
+        "dataClass": "public",
+        "recordCount": 3489
+      },
+      "properties": [
+        { "id": "schoolNo", "label": "School number", "type": "long", "required": true, "sourceField": "SCHOOL NO." },
+        { "id": "englishCategory", "label": "English category", "type": "string", "required": false, "sourceField": "ENGLISH CATEGORY" },
+        { "id": "englishName", "label": "English name", "type": "string", "required": true, "sourceField": "ENGLISH NAME" },
+        { "id": "englishAddress", "label": "English address", "type": "string", "required": false, "sourceField": "ENGLISH ADDRESS" },
+        { "id": "longitude", "label": "Longitude", "type": "double", "required": false, "sourceField": "LONGITUDE", "renderHints": ["searchable"] },
+        { "id": "latitude", "label": "Latitude", "type": "double", "required": false, "sourceField": "LATITUDE", "renderHints": ["searchable"] },
+        { "id": "easting", "label": "Easting", "type": "long", "required": false, "sourceField": "EASTING" },
+        { "id": "northing", "label": "Northing", "type": "long", "required": false, "sourceField": "NORTHING" },
+        { "id": "studentsGender", "label": "Students gender", "type": "string", "required": false, "sourceField": "STUDENTS GENDER" },
+        { "id": "session", "label": "Session", "type": "string", "required": false, "sourceField": "SESSION" },
+        { "id": "district", "label": "District", "type": "string", "required": false, "sourceField": "DISTRICT" },
+        { "id": "financeType", "label": "Finance type", "type": "string", "required": false, "sourceField": "FINANCE TYPE" },
+        { "id": "schoolLevel", "label": "School level", "type": "string", "required": false, "sourceField": "SCHOOL LEVEL" },
+        { "id": "telephone", "label": "Telephone", "type": "string", "required": false, "sourceField": "TELEPHONE" },
+        { "id": "faxNumber", "label": "Fax number", "type": "string", "required": false, "sourceField": "FAX NUMBER" },
+        { "id": "website", "label": "Website", "type": "string", "required": false, "sourceField": "WEBSITE" },
+        { "id": "religion", "label": "Religion", "type": "string", "required": false, "sourceField": "RELIGION" }
+      ],
+      "spatial": {
+        "pointBindings": [
+          {
+            "bindingId": "school-position",
+            "longitudePropertyId": "longitude",
+            "latitudePropertyId": "latitude",
+            "spatialReference": {
+              "srid": 4326,
+              "axisOrder": "longitude_latitude"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "apiName": "HongKongKindergartenVacancy",
+      "displayName": "Hong Kong Kindergarten Vacancy",
+      "pluralDisplayName": "Hong Kong Kindergarten Vacancies",
+      "description": "Read-only vacancy status objects generated from the official Hong Kong EDB 2026/27 K1-K3 vacancy CSV.",
+      "primaryKey": "scrn",
+      "titleProperty": "englishName",
+      "generatedActionKinds": [],
+      "source": {
+        "kind": "data_connection_output",
+        "outputName": "HongKongKindergartenVacancy",
+        "resourceId": "data-connection-mirror-project-item-5d38fcb6-data-connection-project-item-5d38fcb-data-connection-project-item-5d38fcb6-source-133-92e26d12",
+        "sourceId": "data-connection-project-item-5d38fcb6-source-133351af-9a6f-4218-bc07-1cef21af24fb",
+        "syncId": "data-connection-project-item-5d38fcb6-source-133351af-9a6f-4218-bc07-1cef21af24fb:sync-rest-records",
+        "deploymentStatus": "deployed",
+        "dataClass": "public",
+        "recordCount": 708
+      },
+      "properties": [
+        { "id": "scrn", "label": "SCRN", "type": "string", "required": true, "sourceField": "SCRN" },
+        { "id": "district", "label": "District", "type": "string", "required": false, "sourceField": "District" },
+        { "id": "englishName", "label": "School English name", "type": "string", "required": true, "sourceField": "School English Name" },
+        { "id": "chineseName", "label": "School Chinese name", "type": "string", "required": false, "sourceField": "School Chinese Name" },
+        { "id": "k1VacancyStatus", "label": "K1 vacancy status", "type": "string", "required": false, "sourceField": "K1 Vacancy Status" },
+        { "id": "k2VacancyStatus", "label": "K2 vacancy status", "type": "string", "required": false, "sourceField": "K2 Vacancy Status" },
+        { "id": "k3VacancyStatus", "label": "K3 vacancy status", "type": "string", "required": false, "sourceField": "K3 Vacancy Status" },
+        { "id": "asAtDate", "label": "As at date", "type": "string", "required": false, "sourceField": "As At Date" }
+      ]
+    }
+  ],
+  "links": []
+}

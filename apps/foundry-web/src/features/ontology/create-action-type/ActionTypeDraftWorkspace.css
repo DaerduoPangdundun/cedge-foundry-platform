@@ -1,0 +1,74 @@
+.action-type-draft-workspace {
+  min-height: calc(100vh - 120px);
+}
+
+.action-type-draft-selected .object-detail-selected__icon,
+.action-type-draft-main .object-detail-title__icon {
+  border-color: rgba(95, 107, 122, 0.28);
+  background: #eef2f7;
+  color: #5f6b7a;
+}
+
+.action-type-draft-issue {
+  color: #a82a2a;
+}
+
+.action-type-draft-main {
+  background: var(--bg);
+}
+
+.action-type-draft-overview {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 24px;
+  max-width: 1100px;
+  margin: 18px auto 0;
+}
+
+.action-type-draft-fields,
+.action-type-draft-status {
+  border: 1px solid var(--line-soft);
+  background: var(--surface);
+}
+
+.action-type-draft-fields {
+  display: grid;
+}
+
+.action-type-draft-fields > div,
+.action-type-draft-status > div {
+  display: grid;
+  gap: 5px;
+  min-height: 56px;
+  border-bottom: 1px solid var(--line-soft);
+  padding: 12px 14px;
+}
+
+.action-type-draft-fields > div:last-child,
+.action-type-draft-status > div:last-child {
+  border-bottom: 0;
+}
+
+.action-type-draft-fields span,
+.action-type-draft-status span {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: var(--weight-label);
+}
+
+.action-type-draft-fields strong,
+.action-type-draft-status strong {
+  color: var(--text);
+  font-size: 13px;
+  font-weight: var(--weight-ui);
+}
+
+.action-type-draft-status {
+  align-self: start;
+}
+
+@media (max-width: 980px) {
+  .action-type-draft-overview {
+    grid-template-columns: 1fr;
+  }
+}

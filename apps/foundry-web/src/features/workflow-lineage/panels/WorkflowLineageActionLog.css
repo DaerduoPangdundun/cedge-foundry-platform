@@ -1,0 +1,73 @@
+.workflow-lineage-action-log {
+  border-top: 1px solid #dfe5ec;
+  background: #ffffff;
+}
+
+.workflow-lineage-action-log > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 38px;
+  padding: 4px 10px 4px 12px;
+}
+
+.workflow-lineage-action-log > header > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  color: #394b59;
+}
+
+.workflow-lineage-action-log > p {
+  margin: 0;
+  border-top: 1px solid #edf0f4;
+  padding: 10px 12px;
+  color: #687785;
+  line-height: 1.45;
+}
+
+.workflow-lineage-action-log > p.error {
+  color: #c23030;
+}
+
+.workflow-lineage-action-log-list {
+  display: grid;
+  max-height: 300px;
+  overflow: auto;
+  border-top: 1px solid #edf0f4;
+}
+
+.workflow-lineage-action-log-list > article {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 8px;
+  min-width: 0;
+  padding: 9px 12px;
+  border-bottom: 1px solid #edf0f4;
+}
+
+.workflow-lineage-action-log-list > article > span {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.workflow-lineage-action-log-list > article > span:last-child {
+  justify-items: end;
+}
+
+.workflow-lineage-action-log-list strong,
+.workflow-lineage-action-log-list small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workflow-lineage-action-log-list small,
+.workflow-lineage-action-log-list time {
+  color: #73808e;
+  font-size: 10px;
+}

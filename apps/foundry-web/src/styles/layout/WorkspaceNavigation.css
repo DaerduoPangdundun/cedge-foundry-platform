@@ -1,0 +1,474 @@
+.workspace-mark {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  margin-bottom: 14px;
+}
+
+.manager-nav-title {
+  display: flex;
+  align-items: center;
+  min-height: 34px;
+  margin: 0 2px 6px;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: var(--weight-title);
+}
+
+.ontology-context {
+  display: grid;
+  width: 100%;
+  gap: 6px;
+  border: 0;
+  border-bottom: 1px solid var(--line-soft);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  margin-bottom: 0;
+  padding: 4px 8px 10px;
+  text-align: left;
+}
+
+.ontology-context-shell {
+  position: relative;
+  margin-bottom: 8px;
+}
+
+.ontology-context:hover,
+.ontology-context:focus-visible {
+  background: var(--surface-2);
+  outline: none;
+}
+
+.ontology-context__name,
+.ontology-context__space {
+  display: grid;
+  align-items: center;
+  min-width: 0;
+}
+
+.ontology-context__name {
+  grid-template-columns: minmax(0, 1fr) 16px;
+  gap: 8px;
+}
+
+.ontology-context__name strong,
+.ontology-context__space span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ontology-context__name strong {
+  color: var(--text);
+  font-size: 12px;
+  font-weight: var(--weight-heading);
+}
+
+.ontology-context__name .bp6-icon {
+  color: var(--muted);
+}
+
+.ontology-context:hover .ontology-context__name .bp6-icon,
+.ontology-context:focus-visible .ontology-context__name .bp6-icon {
+  color: var(--blue);
+}
+
+.ontology-context__space {
+  grid-template-columns: 18px minmax(0, 1fr);
+  gap: 7px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: var(--weight-ui);
+}
+
+.ontology-context-switcher {
+  display: grid;
+  gap: 2px;
+  margin: 6px 0 10px;
+  border: 1px solid var(--line-soft);
+  border-radius: 6px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  padding: 4px;
+}
+
+.ontology-context-option {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) 16px;
+  gap: 8px;
+  align-items: center;
+  min-height: 38px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  padding: 6px;
+  text-align: left;
+}
+
+.ontology-context-option:hover,
+.ontology-context-option:focus-visible,
+.ontology-context-option.active {
+  background: var(--surface-2);
+  outline: none;
+}
+
+.ontology-context-option.active {
+  color: var(--blue);
+}
+
+.ontology-context-option__icon {
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+}
+
+.ontology-context-option__body {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.ontology-context-option__body strong,
+.ontology-context-option__body small {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ontology-context-option__body strong {
+  font-size: 12px;
+  font-weight: var(--weight-heading);
+}
+
+.ontology-context-option__body small {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.workspace-icon {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  border: 1px solid #46606d;
+  border-radius: 6px;
+  background: #1d2c34;
+  color: #9ad6cf;
+}
+
+.app-shell[data-theme="light"] .workspace-icon {
+  border-color: #c8d3df;
+  background: #eef5ff;
+  color: #2f6fa7;
+}
+
+.workspace-name {
+  color: var(--text);
+  font-size: 14px;
+  font-weight: var(--weight-title);
+}
+
+.workspace-subtitle,
+.branch-card__label,
+.eyebrow,
+.muted,
+.mini-stat span,
+.metric-card span,
+.nav-item small,
+.object-type-row small,
+.graph-node small,
+.data-table small {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.branch-card {
+  display: grid;
+  gap: 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface-2);
+  padding: 12px;
+  margin-bottom: 14px;
+}
+
+.app-shell[data-theme="light"] .branch-card {
+  background: #ffffff;
+}
+
+.branch-card__value {
+  color: var(--text);
+  font-size: 13px;
+  font-weight: var(--weight-heading);
+}
+
+.manager-quick-nav {
+  display: grid;
+  gap: 2px;
+  border-bottom: 1px solid var(--line-soft);
+  margin-bottom: 10px;
+  padding-bottom: 8px;
+}
+
+.manager-quick-link {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: 9px;
+  align-items: center;
+  width: 100%;
+  min-height: 32px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text);
+  padding: 5px 8px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.manager-quick-link .bp6-icon {
+  color: var(--muted);
+}
+
+.manager-quick-link span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: var(--weight-label);
+}
+
+.manager-quick-link:hover,
+.manager-quick-link.active {
+  border-color: var(--line);
+  background: var(--surface-2);
+}
+
+.manager-quick-link.active {
+  box-shadow: inset 3px 0 0 var(--blue);
+}
+
+.manager-quick-link.active .bp6-icon,
+.manager-quick-link.active span {
+  color: var(--blue);
+}
+
+.app-shell[data-theme="light"] .manager-quick-link:hover,
+.app-shell[data-theme="light"] .manager-quick-link.active {
+  border-color: #c8d7ea;
+  background: #edf5ff;
+}
+
+.section-nav-label {
+  margin: 0 6px 7px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: var(--weight-heading);
+}
+
+.section-nav {
+  display: grid;
+  gap: 2px;
+}
+
+.nav-item {
+  width: 100%;
+  min-height: 42px;
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  gap: 9px;
+  align-items: center;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  padding: 7px 8px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.nav-item span {
+  min-width: 0;
+}
+
+.nav-item .manager-interface-nav-icon {
+  align-items: center;
+  border: 1px dashed currentColor;
+  border-radius: 3px;
+  display: inline-flex;
+  height: 20px;
+  justify-content: center;
+  width: 20px;
+}
+
+.nav-item .manager-interface-nav-icon .bp6-icon {
+  height: 12px;
+  width: 12px;
+}
+
+.nav-item strong,
+.nav-item small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nav-item strong {
+  font-weight: var(--weight-label);
+}
+
+.nav-item:hover,
+.nav-item.active {
+  background: var(--surface-2);
+  border-color: var(--line);
+}
+
+.nav-item:disabled,
+.nav-item--disabled {
+  color: var(--muted-2);
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
+.nav-item:disabled:hover,
+.nav-item--disabled:hover {
+  border-color: transparent;
+  background: transparent;
+}
+
+.nav-item--separated {
+  margin-top: 7px;
+  padding-top: 7px;
+  border-top-color: var(--line-soft);
+}
+
+.nav-item--nested {
+  margin-left: 26px;
+  width: calc(100% - 26px);
+  position: relative;
+}
+
+.nav-item--nested::before {
+  border-bottom: 1px solid var(--border);
+  border-left: 1px solid var(--border);
+  content: "";
+  height: 18px;
+  left: -14px;
+  position: absolute;
+  top: -6px;
+  width: 10px;
+}
+
+.nav-item.active {
+  box-shadow: inset 3px 0 0 var(--teal);
+}
+
+.object-context-nav {
+  gap: 8px;
+}
+
+.object-context-card {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 9px;
+  min-height: 58px;
+  border: 1px solid var(--line-soft);
+  border-radius: 4px;
+  background: var(--surface-2);
+  padding: 8px;
+}
+
+.object-context-card__icon {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border: 1px solid color-mix(in srgb, var(--object-context-icon-color, var(--blue)) 32%, transparent);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--object-context-icon-color, var(--blue)) 12%, transparent);
+  color: var(--object-context-icon-color, var(--blue));
+}
+
+.object-context-card strong,
+.object-context-card small {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.object-context-card strong {
+  color: var(--text);
+  font-size: 13px;
+  font-weight: var(--weight-heading);
+}
+
+.object-context-card small {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.object-context-card__status {
+  color: var(--green);
+}
+
+.rail-footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line-soft);
+}
+
+.assist-launch {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: 9px;
+  align-items: center;
+  width: 100%;
+  min-height: 42px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface-2);
+  color: var(--text);
+  padding: 7px 8px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.assist-launch:hover {
+  border-color: var(--blue);
+  background: var(--surface-3);
+}
+
+.assist-launch strong,
+.assist-launch small {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.assist-launch strong {
+  font-weight: var(--weight-heading);
+}
+
+.assist-launch small {
+  color: var(--muted);
+  font-size: 12px;
+}
+

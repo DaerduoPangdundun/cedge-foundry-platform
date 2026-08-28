@@ -1,0 +1,12 @@
+.pipeline-build-settings-dialog {
+  width: min(560px, calc(100vw - 32px));
+}
+
+.pipeline-build-settings-dialog .bp6-form-group {
+  margin-bottom: 18px;
+}
+
+.pipeline-build-settings-dialog__hint {
+  color: var(--pipeline-text-muted, #5f6b7c);
+  margin: -6px 0 0 26px;
+}

@@ -1,0 +1,322 @@
+.logic-publish-config-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+  overflow: auto;
+  background: #ffffff;
+  color: #1f2a37;
+  font-size: 12px;
+}
+
+.logic-publish-config-section {
+  padding: 12px 12px 14px;
+  border-bottom: 1px solid #e4e9f0;
+}
+
+.logic-publish-config-section h3 {
+  margin: 0 0 10px;
+  color: #1f2a37;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.logic-publish-field {
+  display: grid;
+  gap: 5px;
+  margin-bottom: 12px;
+}
+
+.logic-publish-field:last-child {
+  margin-bottom: 0;
+}
+
+.logic-publish-field span,
+.logic-publish-security-label {
+  color: #25313f;
+  font-weight: 700;
+}
+
+.logic-publish-field input,
+.logic-publish-field select,
+.logic-publish-field textarea {
+  width: 100%;
+  min-height: 30px;
+  border: 1px solid #b8c4d2;
+  border-radius: 2px;
+  background: #ffffff;
+  padding: 5px 8px;
+  color: #1f2a37;
+  font: inherit;
+}
+
+.logic-publish-field textarea {
+  min-height: 74px;
+  resize: vertical;
+}
+
+.logic-publish-field input:focus,
+.logic-publish-field select:focus,
+.logic-publish-field textarea:focus {
+  outline: 2px solid rgba(45, 114, 210, 0.24);
+  border-color: #2d72d2;
+}
+
+.logic-publish-field input.is-invalid,
+.logic-publish-field select.is-invalid {
+  border-color: #d33d17;
+  background: #fff5f2;
+}
+
+.logic-publish-field small {
+  color: #5f6f82;
+  line-height: 1.25;
+}
+
+.logic-publish-field small.is-error {
+  color: #b83211;
+}
+
+.logic-publish-object-bindings {
+  display: grid;
+  gap: 7px;
+  border: 1px solid #e0e7f0;
+  background: #f9fbfd;
+  padding: 9px;
+}
+
+.logic-publish-object-bindings > span {
+  color: #25313f;
+  font-weight: 700;
+}
+
+.logic-publish-object-bindings > small,
+.logic-publish-object-bindings > p {
+  margin: 0;
+  color: #5f6f82;
+  line-height: 1.25;
+}
+
+.logic-publish-object-bindings > div {
+  display: grid;
+  gap: 6px;
+}
+
+.logic-publish-object-bindings article {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  gap: 4px 7px;
+  align-items: center;
+  border: 1px solid #d5deea;
+  background: #ffffff;
+  padding: 7px;
+}
+
+.logic-publish-object-bindings article .bp6-icon {
+  grid-row: span 2;
+  color: #2d72d2;
+}
+
+.logic-publish-object-bindings article strong,
+.logic-publish-object-bindings article small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.logic-publish-object-bindings article small {
+  color: #5f6f82;
+}
+
+.logic-publish-section-help {
+  margin: -3px 0 10px;
+  color: #5f6f82;
+  line-height: 1.3;
+}
+
+.logic-publish-section-help.is-error {
+  color: #b83211;
+}
+
+.logic-publish-surface-options {
+  display: grid;
+  gap: 8px;
+}
+
+.logic-publish-surface-option {
+  display: grid;
+  grid-template-columns: 16px 18px minmax(0, 1fr);
+  align-items: start;
+  gap: 8px;
+  border: 1px solid #d5deea;
+  border-radius: 4px;
+  background: #ffffff;
+  padding: 9px 10px;
+  cursor: pointer;
+}
+
+.logic-publish-surface-option:hover {
+  border-color: #a8bfdd;
+  background: #f8fbff;
+}
+
+.logic-publish-surface-option.is-selected {
+  border-color: #2d72d2;
+  background: #f7fbff;
+  box-shadow: inset 0 0 0 1px rgba(45, 114, 210, 0.32);
+}
+
+.logic-publish-surface-option.is-disabled {
+  color: #8793a2;
+  cursor: not-allowed;
+  opacity: 0.72;
+}
+
+.logic-publish-surface-option input {
+  margin: 2px 0 0;
+}
+
+.logic-publish-surface-option > .bp6-icon {
+  margin-top: 1px;
+  color: #526172;
+}
+
+.logic-publish-surface-option > span {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.logic-publish-surface-option strong,
+.logic-publish-surface-option small {
+  line-height: 1.25;
+}
+
+.logic-publish-surface-option small {
+  color: #5f6f82;
+}
+
+.logic-publish-object-action-cards {
+  display: grid;
+  gap: 10px;
+}
+
+.logic-publish-object-action-card {
+  border: 1px solid #d1dae6;
+  border-radius: 4px;
+  background: #f9fbfd;
+  padding: 10px;
+}
+
+.logic-publish-object-action-card header {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 9px;
+  color: #1f2a37;
+}
+
+.logic-publish-object-action-card header .bp6-icon {
+  color: #2d72d2;
+}
+
+.logic-publish-object-action-card dl {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+
+.logic-publish-object-action-card dl > div {
+  display: grid;
+  gap: 3px;
+}
+
+.logic-publish-object-action-card dt {
+  color: #526172;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+}
+
+.logic-publish-object-action-card dd {
+  margin: 0;
+  color: #1f2a37;
+  line-height: 1.35;
+}
+
+.logic-publish-security-options {
+  display: grid;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.logic-publish-security-card {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) 18px;
+  align-items: start;
+  gap: 9px;
+  width: 100%;
+  border: 1px solid #d1dae6;
+  border-radius: 4px;
+  background: #ffffff;
+  padding: 12px 10px;
+  color: #1f2a37;
+  text-align: left;
+  cursor: pointer;
+}
+
+.logic-publish-security-card:hover {
+  border-color: #9bb8dc;
+  background: #f8fbff;
+}
+
+.logic-publish-security-card.is-selected {
+  border-color: #2d72d2;
+  box-shadow: inset 0 0 0 1px #2d72d2;
+}
+
+.logic-publish-security-card > .bp6-icon {
+  margin-top: 1px;
+  color: #5f6f82;
+}
+
+.logic-publish-security-card > span:not(.logic-publish-radio) {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.logic-publish-security-card strong {
+  font-size: 12px;
+  line-height: 1.25;
+}
+
+.logic-publish-security-card small {
+  color: #4f5f72;
+  line-height: 1.25;
+}
+
+.logic-publish-radio {
+  width: 13px;
+  height: 13px;
+  margin-top: 1px;
+  border: 1px solid #aeb9c7;
+  border-radius: 50%;
+}
+
+.logic-publish-security-card.is-selected .logic-publish-radio {
+  border: 4px solid #2d72d2;
+}
+
+.logic-publish-config-footer {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: auto;
+  border-top: 1px solid #d8e0ea;
+  background: #ffffff;
+  padding: 10px 12px;
+}

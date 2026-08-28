@@ -1,0 +1,229 @@
+.workflow-lineage-marketplace-panel {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  max-height: min(720px, calc(100% - 24px));
+  overflow: auto;
+}
+
+.workflow-lineage-marketplace-panel > header strong {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.workflow-lineage-marketplace-panel > header strong .bp6-icon {
+  color: #2d72d2;
+}
+
+.workflow-lineage-marketplace-store-select,
+.workflow-lineage-marketplace-product-picker,
+.workflow-lineage-marketplace-products {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+}
+
+.workflow-lineage-marketplace-store-select > span,
+.workflow-lineage-marketplace-section-title strong {
+  color: #3f4b5a;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.workflow-lineage-marketplace-store-select .bp6-select,
+.workflow-lineage-marketplace-store-select select {
+  width: 100%;
+}
+
+.workflow-lineage-marketplace-section-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.workflow-lineage-marketplace-product-picker {
+  border-top: 1px solid #e1e6ed;
+  padding-top: 9px;
+}
+
+.workflow-lineage-marketplace-product-picker .bp6-control {
+  margin: 0;
+  min-width: 0;
+}
+
+.workflow-lineage-marketplace-product-option {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.workflow-lineage-marketplace-product-option strong,
+.workflow-lineage-marketplace-product-option small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workflow-lineage-marketplace-product-option strong {
+  color: #2d3a49;
+}
+
+.workflow-lineage-marketplace-product-option small,
+.workflow-lineage-marketplace-muted {
+  color: #6d7988;
+  font-size: 11px;
+}
+
+.workflow-lineage-marketplace-summary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border: 1px solid #dbe1e8;
+  border-radius: 3px;
+  background: #f8fafc;
+  overflow: hidden;
+}
+
+.workflow-lineage-marketplace-summary > span {
+  display: grid;
+  gap: 1px;
+  padding: 8px;
+  border-bottom: 1px solid #e4e8ed;
+  text-align: center;
+}
+
+.workflow-lineage-marketplace-summary > span:nth-child(odd) {
+  border-right: 1px solid #e4e8ed;
+}
+
+.workflow-lineage-marketplace-summary > span:nth-last-child(-n + 2) {
+  border-bottom: 0;
+}
+
+.workflow-lineage-marketplace-summary strong {
+  color: #283747;
+  font-size: 16px;
+}
+
+.workflow-lineage-marketplace-summary small {
+  color: #6a7787;
+  font-size: 10px;
+}
+
+.workflow-lineage-marketplace-products article {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+  border: 1px solid #d8dee6;
+  border-left: 3px solid #d9822b;
+  border-radius: 3px;
+  background: #ffffff;
+  padding: 9px;
+}
+
+.workflow-lineage-marketplace-products article.complete {
+  border-left-color: #238551;
+}
+
+.workflow-lineage-marketplace-products article > header,
+.workflow-lineage-marketplace-products article > header > span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.workflow-lineage-marketplace-products article > header {
+  justify-content: space-between;
+}
+
+.workflow-lineage-marketplace-products article > header strong {
+  overflow: hidden;
+  color: #2d3a49;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workflow-lineage-marketplace-products article > small {
+  color: #6d7988;
+}
+
+.workflow-lineage-marketplace-checks {
+  display: grid;
+  gap: 4px;
+  color: #566474;
+  font-size: 11px;
+}
+
+.workflow-lineage-marketplace-checks span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.workflow-lineage-marketplace-missing-list {
+  display: grid;
+  gap: 4px;
+}
+
+.workflow-lineage-marketplace-missing-list strong {
+  color: #5c6877;
+  font-size: 10px;
+  text-transform: uppercase;
+}
+
+.workflow-lineage-marketplace-missing-list p {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0;
+}
+
+.workflow-lineage-marketplace-missing-list code {
+  max-width: 100%;
+  overflow: hidden;
+  border-radius: 2px;
+  background: #eef2f6;
+  color: #4e5d6c;
+  padding: 2px 4px;
+  font-size: 10px;
+  text-overflow: ellipsis;
+}
+
+.workflow-lineage-marketplace-audit-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.workflow-lineage-marketplace-add-nodes {
+  width: 100%;
+}
+
+.workflow-lineage-marketplace-error {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+
+.workflow-lineage-marketplace-error .bp6-button {
+  justify-self: start;
+}
+
+.workflow-lineage-marketplace-empty {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  min-height: 120px;
+  padding: 16px;
+  color: #667487;
+  text-align: center;
+}
+
+.workflow-lineage-marketplace-empty .bp6-icon {
+  color: #8a96a5;
+}
+
+.workflow-lineage-marketplace-loading .bp6-icon {
+  animation: workflow-lineage-spin 1s linear infinite;
+}

@@ -1,0 +1,44 @@
+.dc-external-card-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  max-width: 1180px;
+  margin: 0 auto;
+}
+
+.dc-external-card {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: start;
+  border: 1px solid #d8e0e8;
+  border-radius: 6px;
+  background: #ffffff;
+  padding: 16px;
+  box-shadow: 0 2px 8px rgba(31, 41, 51, 0.05);
+}
+
+.dc-external-card > .bp6-button {
+  grid-column: 2 / -1;
+  justify-self: start;
+}
+
+.dc-external-card strong {
+  display: block;
+  color: #202b33;
+  font-weight: var(--weight-heading);
+}
+
+.dc-external-card p {
+  margin: 6px 0 0;
+  color: #52606d;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.dc-builder-name {
+  margin-left: auto;
+  color: #202b33;
+  font-weight: var(--weight-label);
+}
+

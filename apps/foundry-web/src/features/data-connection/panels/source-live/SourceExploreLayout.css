@@ -1,0 +1,806 @@
+.dc-explore-source-layout {
+  display: grid;
+  grid-template-columns: 238px minmax(0, 1fr) 320px;
+  gap: 4px;
+  min-width: 0;
+  min-height: 0;
+  padding: 4px;
+}
+
+.dc-explore-source-layout.sync-pane-collapsed {
+  grid-template-columns: 238px minmax(0, 1fr) 46px;
+}
+
+.dc-explore-folder-pane,
+.dc-explore-preview-pane,
+.dc-explore-sync-pane {
+  min-width: 0;
+  min-height: 0;
+  border: 1px solid #d8e0e8;
+  background: #ffffff;
+}
+
+.dc-explore-folder-pane {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  overflow: hidden;
+}
+
+.dc-explore-help {
+  border-bottom: 1px solid #d8e0e8;
+  padding: 12px;
+}
+
+.dc-explore-help strong {
+  display: block;
+  color: #202b33;
+  font-weight: var(--weight-heading);
+}
+
+.dc-explore-help p {
+  margin: 7px 0 0;
+  color: #52606d;
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.dc-explore-step {
+  display: grid;
+  align-content: start;
+}
+
+.dc-explore-step header,
+.dc-explore-sync-pane header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  border-bottom: 1px solid #d8e0e8;
+  background: #f8fafc;
+  padding: 0 10px;
+}
+
+.dc-explore-sync-pane.collapsed header {
+  justify-content: center;
+  padding: 0 4px;
+}
+
+.dc-explore-step header span,
+.dc-explore-step-number {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #d8e0e8;
+  color: #384b5f;
+  font-size: 11px;
+  font-weight: var(--weight-label);
+}
+
+.dc-explore-folder-input {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  margin: 10px;
+  border: 1px solid #c8d3df;
+  border-radius: 3px;
+  background: #ffffff;
+  padding: 0 8px;
+}
+
+.dc-explore-folder-input .bp6-icon {
+  color: #2f7d5b;
+}
+
+.dc-explore-folder-row {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  border: 0;
+  background: transparent;
+  color: #202b33;
+  cursor: pointer;
+  font: inherit;
+  padding: 0 12px;
+  text-align: left;
+}
+
+.dc-explore-folder-row.active,
+.dc-explore-folder-row:hover {
+  background: #2f6fbd;
+  color: #ffffff;
+}
+
+.dc-explore-scope-list {
+  display: grid;
+  gap: 3px;
+  margin-top: 8px;
+  border-top: 1px solid #edf1f5;
+  padding: 8px 8px 0;
+}
+
+.dc-explore-scope-row {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 42px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: transparent;
+  color: #202b33;
+  cursor: pointer;
+  font: inherit;
+  padding: 5px 7px;
+  text-align: left;
+}
+
+.dc-explore-scope-row:hover {
+  border-color: #c9d8e6;
+  background: #f6f9fc;
+}
+
+.dc-explore-scope-row span,
+.dc-explore-scope-row strong,
+.dc-explore-scope-row small {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dc-explore-scope-row strong {
+  font-size: 12px;
+  font-weight: var(--weight-label);
+}
+
+.dc-explore-scope-row small {
+  color: #657687;
+  font-size: 11px;
+}
+
+.dc-postgres-explore-previewing {
+  display: grid;
+  grid-template-columns: 238px minmax(0, 1fr) 320px;
+  gap: 4px;
+  min-width: 0;
+  min-height: 0;
+  padding: 4px;
+}
+
+.dc-postgres-explore-preview-sidebar,
+.dc-postgres-explore-preview-empty,
+.dc-postgres-explore-sync-target {
+  min-width: 0;
+  min-height: 0;
+  border: 1px solid #d8e0e8;
+  background: #ffffff;
+}
+
+.dc-postgres-explore-preview-sidebar {
+  display: grid;
+  grid-template-rows: max-content max-content max-content minmax(0, 1fr);
+  align-content: start;
+}
+
+.dc-postgres-explore-preview-sidebar header,
+.dc-postgres-explore-sync-target header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 38px;
+  border-bottom: 1px solid #d8e0e8;
+  background: #f8fafc;
+  padding: 0 10px;
+}
+
+.dc-postgres-explore-preview-sidebar header strong,
+.dc-postgres-explore-sync-target header strong {
+  color: #202b33;
+  font-weight: var(--weight-heading);
+}
+
+.dc-postgres-explore-preview-sidebar p {
+  margin: 0;
+  color: #52606d;
+  font-size: 11px;
+  line-height: 1.35;
+  padding: 10px 12px;
+}
+
+.dc-postgres-explore-preview-sidebar .bp6-input-group {
+  margin: 0 10px 10px;
+}
+
+.dc-postgres-explore-skeleton-list {
+  display: grid;
+  align-content: start;
+  gap: 11px;
+  border-top: 1px solid #edf1f5;
+  padding: 12px;
+}
+
+.dc-postgres-explore-skeleton-list span {
+  display: block;
+  height: 10px;
+  border-radius: 2px;
+  background: #e8eef4;
+}
+
+.dc-postgres-explore-preview-empty {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 8px;
+  color: #52606d;
+  padding: 32px;
+  text-align: center;
+}
+
+.dc-postgres-explore-preview-empty > .bp6-icon {
+  color: #c4d0dd;
+}
+
+.dc-postgres-explore-preview-empty strong {
+  color: #202b33;
+  font-weight: var(--weight-heading);
+}
+
+.dc-postgres-explore-preview-empty p {
+  max-width: 420px;
+  margin: 0;
+  color: #52606d;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.dc-postgres-explore-sync-target {
+  display: grid;
+  grid-template-rows: 38px minmax(0, 1fr);
+}
+
+.dc-postgres-explore-live {
+  display: grid;
+  grid-template-rows: 48px minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+}
+
+.dc-postgres-explore-live-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  border-bottom: 1px solid #d4dfeb;
+  background: #dfeafb;
+  color: #24527a;
+  font-size: 15px;
+  padding: 0 18px;
+}
+
+.dc-postgres-explore-live-banner .bp6-icon {
+  flex: 0 0 auto;
+  color: #2f6fbd;
+}
+
+.dc-postgres-explore-live-layout {
+  display: grid;
+  grid-template-columns: 370px minmax(0, 1fr) 336px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.dc-postgres-explore-live-sidebar {
+  border-top: 0;
+  border-bottom: 0;
+  border-left: 0;
+}
+
+.dc-postgres-explore-live-sidebar header {
+  min-height: 66px;
+  background: #ffffff;
+}
+
+.dc-postgres-explore-live-sidebar header strong,
+.dc-postgres-explore-sync-target header strong {
+  font-size: 18px;
+}
+
+.dc-postgres-explore-tree {
+  display: grid;
+  align-content: start;
+  border-top: 1px solid #e1e7ec;
+}
+
+.dc-postgres-explore-schema {
+  display: grid;
+  grid-template-columns: 18px 24px minmax(0, 1fr);
+  align-items: center;
+  gap: 5px;
+  min-height: 38px;
+  border: 0;
+  background: #ffffff;
+  color: #202b33;
+  cursor: pointer;
+  font: inherit;
+  padding: 0 16px;
+  text-align: left;
+}
+
+.dc-postgres-explore-resource {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 34px;
+  align-items: center;
+  min-height: 38px;
+  border: 1px solid transparent;
+  border-left: 0;
+  border-right: 0;
+}
+
+.dc-postgres-explore-resource.active {
+  border-color: #7db6e8;
+  background: #eef7ff;
+}
+
+.dc-postgres-sync-toggle.synced .bp6-icon {
+  color: #2f6fbd;
+}
+
+.dc-postgres-explore-resource > button:first-child {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 36px;
+  border: 0;
+  background: transparent;
+  color: #202b33;
+  cursor: pointer;
+  font: inherit;
+  padding: 0 16px 0 48px;
+  text-align: left;
+}
+
+.dc-postgres-explore-live-main {
+  display: grid;
+  grid-template-rows: minmax(230px, 46%) minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+  border-right: 1px solid #d8e0e8;
+}
+
+.dc-postgres-explore-data-preview {
+  display: grid;
+  grid-template-rows: 52px minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+  background: #ffffff;
+}
+
+.dc-postgres-explore-data-preview header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  border-bottom: 1px solid #d8e0e8;
+  padding: 0 8px 0 16px;
+}
+
+.dc-postgres-explore-data-preview header span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  overflow: hidden;
+  color: #202b33;
+  font-size: 17px;
+  font-weight: var(--weight-heading);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dc-postgres-explore-data-preview header .dc-postgres-explore-added {
+  justify-content: flex-end;
+  color: #2f7d5b;
+  font-weight: var(--weight-heading);
+}
+
+.dc-postgres-explore-data-table {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  background: #f7f9fb;
+}
+
+.dc-postgres-explore-data-table table {
+  min-width: 100%;
+  border-collapse: collapse;
+  background: #ffffff;
+  font-size: 14px;
+}
+
+.dc-postgres-explore-data-table th,
+.dc-postgres-explore-data-table td {
+  min-width: 140px;
+  border-right: 1px solid #d8e0e8;
+  border-bottom: 1px solid #d8e0e8;
+  color: #1f2933;
+  padding: 4px 8px;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.dc-postgres-explore-data-table thead th {
+  background: #f1f4f8;
+  color: #536579;
+  font-weight: var(--weight-label);
+}
+
+.dc-postgres-explore-data-table thead th strong,
+.dc-postgres-explore-data-table thead th span {
+  display: block;
+}
+
+.dc-postgres-explore-data-table tbody th,
+.dc-postgres-explore-data-table thead th:first-child {
+  min-width: 42px;
+  width: 42px;
+  color: #5c7080;
+  font-weight: var(--weight-label);
+  text-align: right;
+}
+
+.dc-postgres-explore-graph {
+  display: grid;
+  grid-template-rows: 44px 44px minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+  border-top: 1px solid #d8e0e8;
+  background: #eef1f5;
+}
+
+.dc-postgres-explore-graph > header,
+.dc-postgres-explore-graph-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  border-bottom: 1px solid #d8e0e8;
+  background: #f8fafc;
+  padding: 0 12px;
+}
+
+.dc-postgres-explore-graph-toolbar .bp6-input-group {
+  width: 140px;
+}
+
+.dc-postgres-explore-graph-toolbar span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #384b5f;
+}
+
+.dc-postgres-explore-graph-canvas {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 0;
+}
+
+.dc-postgres-explore-graph-node {
+  display: grid;
+  width: 390px;
+  border: 1px solid #c8d3df;
+  border-radius: 6px;
+  background: #ffffff;
+  box-shadow: 0 8px 24px rgb(16 22 26 / 16%);
+  overflow: hidden;
+}
+
+.dc-postgres-explore-graph-node + .dc-postgres-explore-graph-node {
+  margin-top: -12px;
+}
+
+.dc-postgres-explore-graph-node.selected {
+  z-index: 2;
+  border-color: #c9822e;
+  box-shadow:
+    0 0 0 1px #c9822e,
+    0 10px 28px rgb(16 22 26 / 18%);
+}
+
+.dc-postgres-explore-graph-node header {
+  display: grid;
+  grid-template-columns: 54px minmax(0, 1fr) 34px;
+  align-items: center;
+  gap: 12px;
+  padding: 16px;
+}
+
+.dc-postgres-explore-graph-node header > .bp6-icon {
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  border-radius: 6px;
+  background: #dde5ed;
+  color: #5c7080;
+}
+
+.dc-postgres-explore-graph-node strong,
+.dc-postgres-explore-graph-node span {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dc-postgres-explore-graph-node strong {
+  color: #111827;
+  font-size: 28px;
+  line-height: 1.1;
+}
+
+.dc-postgres-explore-graph-node span {
+  color: #657687;
+  font-size: 22px;
+}
+
+.dc-postgres-explore-graph-node footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 58px;
+  border-top: 1px solid #d8e0e8;
+  color: #5c7080;
+  padding: 0 18px;
+}
+
+.dc-postgres-explore-live-layout > .dc-postgres-explore-sync-target {
+  border-top: 0;
+  border-right: 0;
+  border-bottom: 0;
+}
+
+.dc-postgres-explore-live-layout > .dc-postgres-explore-sync-target header {
+  min-height: 66px;
+  background: #ffffff;
+}
+
+.dc-postgres-sync-workflow {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  min-width: 0;
+  overflow: auto;
+  padding: 16px;
+}
+
+.dc-postgres-sync-workflow p {
+  margin: 0;
+  color: #384b5f;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.dc-postgres-sync-run-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #3e4c59;
+  font-size: 13px;
+}
+
+.dc-postgres-sync-run-toggle input {
+  position: relative;
+  width: 34px;
+  height: 20px;
+  flex: 0 0 auto;
+  appearance: none;
+  border: 1px solid #8ea6bd;
+  border-radius: 999px;
+  background: #f4f7fa;
+  cursor: pointer;
+}
+
+.dc-postgres-sync-run-toggle input::after {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgb(16 22 26 / 24%);
+  content: "";
+}
+
+.dc-postgres-sync-run-toggle input:checked {
+  border-color: #2f6fbd;
+  background: #2f6fbd;
+}
+
+.dc-postgres-sync-run-toggle input:checked::after {
+  left: 16px;
+}
+
+.dc-postgres-sync-destination {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.dc-postgres-sync-destination strong {
+  min-width: 0;
+  color: #1f5f99;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.dc-postgres-sync-selected-list {
+  display: grid;
+  min-width: 0;
+  margin: 8px -16px 0;
+  border-top: 1px solid #d8e0e8;
+}
+
+.dc-postgres-sync-selected-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 44px;
+  border-bottom: 1px solid #edf1f5;
+  padding: 0 8px;
+}
+
+.dc-postgres-sync-selected-row > span,
+.dc-postgres-sync-selected-row > div {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.dc-postgres-sync-selected-row > span {
+  gap: 8px;
+}
+
+.dc-postgres-sync-selected-name {
+  min-width: 0;
+  overflow: hidden;
+  border: 0;
+  background: transparent;
+  color: #202b33;
+  cursor: text;
+  font: inherit;
+  font-weight: var(--weight-heading);
+  padding: 0;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dc-postgres-sync-selected-row input {
+  width: 100%;
+  min-width: 0;
+  height: 34px;
+  border: 2px solid #3f82d7;
+  border-radius: 3px;
+  background: #ffffff;
+  color: #202b33;
+  font: inherit;
+  font-weight: var(--weight-heading);
+  outline: 0;
+  padding: 0 8px;
+}
+
+.dc-postgres-sync-selected-row strong,
+.dc-postgres-sync-selected-row input {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dc-postgres-explore-error {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 0;
+  background: #f3f6f9;
+  padding: 32px;
+}
+
+.dc-postgres-explore-error section {
+  display: grid;
+  justify-items: center;
+  gap: 9px;
+  width: min(520px, 100%);
+  color: #3e4c59;
+  text-align: center;
+}
+
+.dc-postgres-explore-error-flow {
+  display: grid;
+  grid-template-columns: 34px 34px 34px 34px 34px;
+  align-items: center;
+  color: #7b8794;
+}
+
+.dc-postgres-explore-error-flow span {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid #cbd6e2;
+  border-radius: 50%;
+  background: #ffffff;
+}
+
+.dc-postgres-explore-error-flow span.warning {
+  border-color: #c97b76;
+  color: #b33a3a;
+}
+
+.dc-postgres-explore-error-flow i {
+  display: block;
+  height: 1px;
+  background: #cbd6e2;
+}
+
+.dc-postgres-explore-error strong {
+  color: #202b33;
+  font-size: 15px;
+  font-weight: var(--weight-heading);
+}
+
+.dc-postgres-explore-error p {
+  margin: 0;
+  color: #3e4c59;
+  font-size: 12px;
+}
+
+.dc-postgres-explore-error code {
+  max-width: 420px;
+  color: #52606d;
+  font-family: var(--mono-font, monospace);
+  font-size: 11px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.dc-postgres-explore-error-details {
+  border: 0;
+  background: transparent;
+  color: #1f5f99;
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  padding: 0;
+}
+
+.dc-postgres-explore-error-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 7px;
+  margin-top: 4px;
+}
+

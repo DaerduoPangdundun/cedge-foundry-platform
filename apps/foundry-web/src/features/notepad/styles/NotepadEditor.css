@@ -1,0 +1,3389 @@
+.notepad-editor {
+  background: #e9edf3;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.notepad-editor-context-crumb {
+  align-items: center;
+  display: flex;
+  gap: 7px;
+  min-width: 0;
+}
+
+.notepad-editor-context-crumb__home {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  color: #536071;
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  gap: 6px;
+  margin: 0;
+  min-width: 0;
+  padding: 2px 3px;
+}
+
+.notepad-editor-context-crumb__home:hover,
+.notepad-editor-context-crumb__home:focus-visible {
+  background: #edf2f7;
+  border-radius: 2px;
+  color: #0e5487;
+  outline: none;
+}
+
+.notepad-editor-context-crumb__home span,
+.notepad-editor-context-crumb strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.notepad-editor-context-crumb strong {
+  color: #26313d;
+  font-weight: 600;
+}
+
+.notepad-loading {
+  display: grid;
+  min-height: 320px;
+  place-items: center;
+}
+
+.notepad-ribbon {
+  background: #fff;
+  border-bottom: 1px solid #cfd5dc;
+  box-shadow: 0 1px 2px rgba(17, 20, 24, 0.05);
+  position: relative;
+  z-index: 5;
+}
+
+.notepad-ribbon-tabs {
+  align-items: end;
+  border-bottom: 1px solid #e3e6ea;
+  display: flex;
+  gap: 2px;
+  height: 35px;
+  padding: 0 14px;
+}
+
+.notepad-ribbon-tab-actions {
+  align-items: center;
+  display: flex;
+  gap: 1px;
+  margin-left: auto;
+  padding-bottom: 1px;
+}
+
+.notepad-ribbon-tab-actions .bp6-button,
+.notepad-ribbon-tab-actions .bp5-button {
+  min-height: 28px;
+}
+
+.notepad-ribbon-tab.bp6-button,
+.notepad-ribbon-tab.bp5-button {
+  border-radius: 0;
+  color: #344050;
+  font-size: 13px;
+  height: 34px;
+  padding-inline: 13px;
+  position: relative;
+}
+
+.notepad-ribbon-tab.bp6-active::after,
+.notepad-ribbon-tab.bp5-active::after {
+  background: #1769aa;
+  bottom: -1px;
+  content: "";
+  height: 2px;
+  left: 8px;
+  position: absolute;
+  right: 8px;
+}
+
+.notepad-toolbar {
+  align-items: stretch;
+  display: flex;
+  gap: 0;
+  min-height: 84px;
+  overflow-x: auto;
+  padding: 5px 8px 4px;
+}
+
+.notepad-ribbon-group {
+  align-items: stretch;
+  border-right: 1px solid #e0e4e8;
+  display: grid;
+  flex: 0 0 auto;
+  grid-template-rows: 1fr 18px;
+  min-width: 78px;
+  padding: 0 6px;
+  position: relative;
+}
+
+.notepad-ribbon-group:first-child {
+  padding-left: 2px;
+}
+
+.notepad-ribbon-group:last-child {
+  border-right: 0;
+}
+
+.notepad-ribbon-group--font {
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  order: 2;
+  width: clamp(320px, 21vw, 360px);
+}
+
+.notepad-ribbon-group--font .notepad-ribbon-group-controls {
+  align-content: center;
+  display: grid;
+  gap: 2px;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 24px 24px;
+  min-width: 0;
+  width: 100%;
+}
+
+.notepad-ribbon-group--font .notepad-ribbon-group-controls > .bp6-button-group,
+.notepad-ribbon-group--font .notepad-ribbon-group-controls > .bp5-button-group {
+  height: 24px;
+}
+
+.notepad-ribbon-group--clipboard {
+  order: 1;
+  width: 164px;
+}
+
+.notepad-ribbon-group--paragraph {
+  order: 3;
+  width: 300px;
+}
+
+.notepad-ribbon-group--styles {
+  order: 4;
+  width: clamp(330px, 25vw, 430px);
+}
+
+.notepad-toolbar--home .notepad-ribbon-group--pagination {
+  order: 5;
+  width: 235px;
+}
+
+.notepad-ribbon-group--editing {
+  order: 5;
+  width: 112px;
+}
+
+.notepad-ribbon-group--voice {
+  min-width: 0;
+  order: 6;
+  width: 66px;
+}
+
+.notepad-ribbon-group--editor {
+  min-width: 0;
+  order: 7;
+  width: 66px;
+}
+
+.notepad-ribbon-group--addins {
+  min-width: 0;
+  order: 8;
+  width: 66px;
+}
+
+.notepad-toolbar--review .notepad-ribbon-group--review-comments {
+  width: 210px;
+}
+
+.notepad-toolbar--review .notepad-ribbon-group--review-tracking {
+  width: 155px;
+}
+
+.notepad-toolbar--review .notepad-ribbon-group--review-changes {
+  width: 250px;
+}
+
+.notepad-toolbar--review .notepad-ribbon-group-controls > .bp6-tag,
+.notepad-toolbar--review .notepad-ribbon-group-controls > .bp5-tag {
+  font-size: 10px;
+  justify-self: start;
+}
+
+.notepad-editor.is-format-painter-active .notepad-prosemirror {
+  cursor: crosshair;
+}
+
+.notepad-editor.is-format-painter-locked .notepad-prosemirror {
+  cursor: cell;
+}
+
+.notepad-word-clipboard {
+  display: grid;
+  gap: 1px 3px;
+  grid-template-columns: 56px minmax(82px, 1fr);
+  grid-template-rows: repeat(3, 24px);
+}
+
+.notepad-word-clipboard > .bp6-button:not(.notepad-word-paste),
+.notepad-word-clipboard > .bp5-button:not(.notepad-word-paste) {
+  justify-content: flex-start;
+  min-width: 0;
+  padding-inline: 4px;
+}
+
+.notepad-word-paste {
+  grid-row: 1 / 4;
+}
+
+.notepad-word-paste.bp6-button,
+.notepad-word-paste.bp5-button {
+  align-items: center;
+  flex-direction: column;
+  justify-content: center;
+  padding: 4px;
+  text-align: center;
+}
+
+.notepad-word-paste.bp6-button .bp6-icon,
+.notepad-word-paste.bp5-button .bp5-icon {
+  margin: 0 0 4px;
+}
+
+.notepad-ribbon-group--editing .notepad-ribbon-group-controls,
+.notepad-ribbon-group--editing .bp6-button-group,
+.notepad-ribbon-group--editing .bp5-button-group {
+  align-content: center;
+  display: grid;
+  grid-template-rows: repeat(3, 24px);
+  min-width: 0;
+  width: 100%;
+}
+
+.notepad-ribbon-group--editing .bp6-button,
+.notepad-ribbon-group--editing .bp5-button {
+  justify-content: flex-start;
+  min-width: 0;
+  padding-inline: 6px;
+  width: 100%;
+}
+
+.notepad-ribbon-group--editing .bp6-button-text,
+.notepad-ribbon-group--editing .bp5-button-text {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: nowrap;
+}
+
+.notepad-ribbon-group--voice .notepad-ribbon-group-controls,
+.notepad-ribbon-group--editor .notepad-ribbon-group-controls,
+.notepad-ribbon-group--addins .notepad-ribbon-group-controls {
+  align-items: center;
+  display: flex;
+  justify-content: center;
+  min-width: 0;
+}
+
+.notepad-ribbon-group--voice .bp6-button,
+.notepad-ribbon-group--voice .bp5-button,
+.notepad-ribbon-group--editor .bp6-button,
+.notepad-ribbon-group--editor .bp5-button,
+.notepad-ribbon-group--addins .bp6-button,
+.notepad-ribbon-group--addins .bp5-button {
+  align-items: center;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 58px;
+  min-width: 0;
+  padding: 4px 2px;
+  text-align: center;
+  width: 100%;
+}
+
+.notepad-ribbon-group--voice .bp6-icon,
+.notepad-ribbon-group--voice .bp5-icon,
+.notepad-ribbon-group--editor .bp6-icon,
+.notepad-ribbon-group--editor .bp5-icon,
+.notepad-ribbon-group--addins .bp6-icon,
+.notepad-ribbon-group--addins .bp5-icon {
+  margin: 0 0 4px;
+}
+
+.notepad-ribbon-group--voice .bp6-button-text,
+.notepad-ribbon-group--voice .bp5-button-text,
+.notepad-ribbon-group--editor .bp6-button-text,
+.notepad-ribbon-group--editor .bp5-button-text,
+.notepad-ribbon-group--addins .bp6-button-text,
+.notepad-ribbon-group--addins .bp5-button-text {
+  line-height: 13px;
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+}
+
+.notepad-font-advanced-toggle.bp6-button,
+.notepad-font-advanced-toggle.bp5-button {
+  margin-left: auto;
+}
+
+.notepad-change-case-select select {
+  font-size: 11px;
+  height: 24px;
+  padding-inline: 7px 20px;
+  width: 52px;
+}
+
+.notepad-toolbar--layout > .notepad-ribbon-group {
+  display: none;
+}
+
+.notepad-toolbar--layout > .notepad-ribbon-group--layout-paper,
+.notepad-toolbar--layout > .notepad-ribbon-group--layout-orientation,
+.notepad-toolbar--layout > .notepad-ribbon-group--layout-margins,
+.notepad-toolbar--layout > .notepad-ribbon-group--layout-columns,
+.notepad-toolbar--layout > .notepad-ribbon-group--layout-breaks,
+.notepad-toolbar--layout > .notepad-ribbon-group--layout-paragraph,
+.notepad-toolbar--layout > .notepad-ribbon-group--arrange {
+  display: flex;
+}
+
+.notepad-toolbar--layout > .notepad-ribbon-group--layout-paper {
+  width: 180px;
+}
+
+.notepad-toolbar--layout > .notepad-ribbon-group--layout-orientation {
+  width: 120px;
+}
+
+.notepad-toolbar--layout > .notepad-ribbon-group--layout-margins {
+  width: 220px;
+}
+
+.notepad-toolbar--layout > .notepad-ribbon-group--layout-columns {
+  width: 230px;
+}
+
+.notepad-toolbar--layout > .notepad-ribbon-group--layout-breaks {
+  width: 190px;
+}
+
+.notepad-toolbar--layout > .notepad-ribbon-group--layout-paragraph {
+  width: 320px;
+}
+
+.notepad-toolbar--layout .notepad-paragraph-format-controls {
+  grid-template-columns: repeat(2, minmax(140px, 1fr));
+}
+
+.notepad-toolbar--layout .notepad-paragraph-format-controls > * {
+  display: none;
+}
+
+.notepad-toolbar--layout .notepad-paragraph-format-controls > :nth-child(8),
+.notepad-toolbar--layout .notepad-paragraph-format-controls > :nth-child(9),
+.notepad-toolbar--layout .notepad-paragraph-format-controls > :nth-child(11),
+.notepad-toolbar--layout .notepad-paragraph-format-controls > :nth-child(12) {
+  display: inline-flex;
+}
+
+.notepad-ribbon-group--arrange {
+  width: 250px;
+}
+
+.notepad-toolbar--insert .notepad-ribbon-group--insert-pages {
+  width: 170px;
+}
+
+.notepad-toolbar--insert .notepad-ribbon-group--insert-tables {
+  width: 145px;
+}
+
+.notepad-toolbar--insert .notepad-ribbon-group--insert-illustrations {
+  width: 290px;
+}
+
+.notepad-toolbar--insert .notepad-ribbon-group--insert-links {
+  width: 160px;
+}
+
+.notepad-toolbar--insert .notepad-ribbon-group--insert-header-footer {
+  width: 175px;
+}
+
+.notepad-toolbar--insert .notepad-ribbon-group--insert-text {
+  width: 410px;
+}
+
+.notepad-toolbar--insert .notepad-ribbon-group--insert-symbols {
+  width: 105px;
+}
+
+.notepad-toolbar--insert:not(.has-insert-table-tools) .notepad-ribbon-group--table-tools {
+  display: none;
+}
+
+.notepad-toolbar--insert.has-insert-table-tools .notepad-ribbon-group--table-tools {
+  background: #f6f2fb;
+  border-color: #b99bd1;
+}
+
+.notepad-toolbar--file {
+  justify-content: flex-start;
+}
+
+.notepad-toolbar--file .notepad-ribbon-group--file-info {
+  flex: 1 1 auto;
+  min-width: 260px;
+}
+
+.notepad-interchange-file-input {
+  display: none;
+}
+
+.notepad-interchange-summary {
+  display: grid;
+  gap: 3px;
+  min-width: 240px;
+  padding: 2px 8px;
+}
+
+.notepad-interchange-summary span {
+  color: #697683;
+  font-size: 11px;
+}
+
+.notepad-interchange-dialog {
+  width: min(720px, calc(100vw - 32px));
+}
+
+.notepad-interchange-metadata {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.notepad-interchange-metadata > span:last-child {
+  color: #697683;
+  margin-left: auto;
+}
+
+.notepad-interchange-preview {
+  font-family: "IBM Plex Mono", Consolas, monospace;
+  font-size: 12px;
+  margin-top: 10px;
+  max-height: 360px;
+  resize: vertical;
+}
+
+.notepad-ribbon-group-controls {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  min-height: 40px;
+}
+
+.notepad-ribbon-group-controls .bp6-button,
+.notepad-ribbon-group-controls .bp5-button {
+  font-size: 11px;
+  min-height: 24px;
+  padding: 3px 6px;
+}
+
+.notepad-toolbar--home .notepad-ribbon-group-controls .bp6-icon svg,
+.notepad-toolbar--home .notepad-ribbon-group-controls .bp5-icon svg {
+  height: 13px;
+  width: 13px;
+}
+
+.notepad-font-controls {
+  align-items: center;
+  display: grid;
+  flex: 0 0 684px;
+  gap: 3px;
+  grid-template-columns: repeat(6, minmax(96px, 1fr));
+  width: 684px;
+}
+
+.notepad-font-controls--word:not(.is-expanded) {
+  flex-basis: 100%;
+  grid-template-columns: minmax(132px, 1fr) 58px 64px 64px;
+  max-width: 100%;
+  min-width: 0;
+  width: 100%;
+}
+
+.notepad-font-controls--word:not(.is-expanded) > :nth-child(2),
+.notepad-font-controls--word:not(.is-expanded) > :nth-child(n + 6) {
+  display: none;
+}
+
+.notepad-font-dialog {
+  width: min(680px, calc(100vw - 32px));
+}
+
+.notepad-ribbon-split-command {
+  display: grid;
+  grid-template-columns: minmax(24px, 1fr) 18px;
+  min-width: 0;
+}
+
+.notepad-ribbon-split-command .bp6-button,
+.notepad-ribbon-split-command .bp5-button {
+  min-width: 0;
+  padding-inline: 2px;
+}
+
+.notepad-ribbon-split-command .bp6-button + .bp6-button,
+.notepad-ribbon-split-command .bp5-button + .bp5-button {
+  border-left: 1px solid #d3d8de;
+}
+
+.notepad-list-split-command .notepad-list-split-select,
+.notepad-underline-split-command .notepad-underline-split-select {
+  border-left: 1px solid #d3d8de;
+  min-width: 0;
+  overflow: hidden;
+  width: 18px;
+}
+
+.notepad-font-color-split .notepad-color-split-select {
+  border-left: 1px solid #d3d8de;
+  min-width: 0;
+  overflow: hidden;
+  width: 18px;
+}
+
+.notepad-font-controls .notepad-font-color-split .notepad-color-split-select select {
+  color: transparent;
+  font-size: 0;
+  height: 24px;
+  min-width: 0;
+  padding: 0;
+  width: 18px;
+}
+
+.notepad-font-controls .notepad-font-color-split .notepad-color-split-select option {
+  color: #20252b;
+  font-size: 12px;
+}
+
+.notepad-font-controls--word:not(.is-expanded) .notepad-font-color-split .notepad-color-split-select::after {
+  right: 4px;
+}
+
+.notepad-font-color-split .notepad-color-split-select .bp6-icon,
+.notepad-font-color-split .notepad-color-split-select .bp5-icon {
+  right: 1px;
+}
+
+.notepad-font-color-main {
+  font-size: 14px;
+  font-weight: 600;
+  position: relative;
+}
+
+.notepad-font-color-main::after {
+  background: var(--notepad-quick-font-color, #20252b);
+  bottom: 2px;
+  content: "";
+  height: 3px;
+  left: 6px;
+  position: absolute;
+  right: 6px;
+}
+
+.notepad-highlight-color-main .bp6-button-text,
+.notepad-highlight-color-main .bp5-button-text {
+  background: var(--notepad-quick-highlight-color, #fff2a8);
+  font-size: 11px;
+  padding-inline: 1px;
+}
+
+.notepad-list-split-command .notepad-list-split-select select,
+.notepad-underline-split-command .notepad-underline-split-select select {
+  color: transparent;
+  font-size: 0;
+  height: 24px;
+  min-width: 0;
+  padding: 0;
+  width: 18px;
+}
+
+.notepad-list-split-command .notepad-list-split-select option,
+.notepad-underline-split-command .notepad-underline-split-select option {
+  color: #20252b;
+  font-size: 12px;
+}
+
+.notepad-list-split-command .notepad-list-split-select .bp6-icon,
+.notepad-list-split-command .notepad-list-split-select .bp5-icon,
+.notepad-underline-split-command .notepad-underline-split-select .bp6-icon,
+.notepad-underline-split-command .notepad-underline-split-select .bp5-icon {
+  right: 1px;
+}
+
+.notepad-paragraph-decoration-dialog {
+  width: min(620px, calc(100vw - 32px));
+}
+
+.notepad-paragraph-decoration-dialog-tabs {
+  border-bottom: 1px solid #c8cdd3;
+  display: flex;
+  gap: 2px;
+  margin: -4px 0 14px;
+}
+
+.notepad-paragraph-decoration-dialog-tabs .bp6-button,
+.notepad-paragraph-decoration-dialog-tabs .bp5-button {
+  border-radius: 2px 2px 0 0;
+  box-shadow: none;
+  min-width: 112px;
+}
+
+.notepad-paragraph-decoration-dialog-tabs .bp6-button[aria-selected="true"],
+.notepad-paragraph-decoration-dialog-tabs .bp5-button[aria-selected="true"] {
+  background: #fff;
+  border: 1px solid #c8cdd3;
+  border-bottom-color: #fff;
+  margin-bottom: -1px;
+}
+
+.notepad-paragraph-decoration-dialog-content {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: 150px minmax(0, 1fr);
+}
+
+.notepad-paragraph-decoration-setting,
+.notepad-paragraph-decoration-preview {
+  border: 1px solid #d8dde3;
+  margin: 0;
+  min-width: 0;
+  padding: 10px 12px 12px;
+}
+
+.notepad-paragraph-decoration-setting legend,
+.notepad-paragraph-decoration-preview legend {
+  color: #394b59;
+  font-size: 12px;
+  font-weight: 600;
+  padding-inline: 5px;
+}
+
+.notepad-paragraph-decoration-setting .bp6-button,
+.notepad-paragraph-decoration-setting .bp5-button {
+  display: flex;
+  margin-bottom: 8px;
+  width: 100%;
+}
+
+.notepad-paragraph-decoration-dialog-grid {
+  display: grid;
+  gap: 10px 12px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.notepad-paragraph-decoration-dialog-field {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+
+.notepad-paragraph-decoration-dialog-field > span {
+  color: #5f6b7c;
+  font-size: 12px;
+}
+
+.notepad-paragraph-decoration-dialog-field .bp6-html-select,
+.notepad-paragraph-decoration-dialog-field .bp5-html-select,
+.notepad-paragraph-decoration-dialog-field select {
+  width: 100%;
+}
+
+.notepad-paragraph-decoration-shading-field {
+  margin: 0 auto;
+  max-width: 360px;
+}
+
+.notepad-paragraph-decoration-preview {
+  margin-top: 16px;
+}
+
+.notepad-paragraph-decoration-preview > div {
+  box-sizing: border-box;
+  margin: 8px auto;
+  max-width: 420px;
+  min-height: 68px;
+  width: 100%;
+}
+
+.notepad-font-dialog-tabs {
+  border-bottom: 1px solid #c8cdd3;
+  display: flex;
+  gap: 2px;
+  margin: -4px 0 12px;
+}
+
+.notepad-font-dialog-tabs .bp6-button,
+.notepad-font-dialog-tabs .bp5-button {
+  border-radius: 2px 2px 0 0;
+  box-shadow: none;
+  min-width: 112px;
+}
+
+.notepad-font-dialog-tabs .bp6-button[aria-selected="true"],
+.notepad-font-dialog-tabs .bp5-button[aria-selected="true"] {
+  background: #fff;
+  border: 1px solid #c8cdd3;
+  border-bottom-color: #fff;
+  margin-bottom: -1px;
+}
+
+.notepad-font-dialog-grid {
+  display: grid;
+  gap: 10px 12px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.notepad-font-dialog-grid.is-three-column {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.notepad-font-dialog-field {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+
+.notepad-font-dialog-field > span {
+  color: #5f6b7c;
+  font-size: 12px;
+}
+
+.notepad-font-dialog-field .bp6-html-select,
+.notepad-font-dialog-field .bp5-html-select,
+.notepad-font-dialog-field select {
+  width: 100%;
+}
+
+.notepad-font-dialog-section,
+.notepad-font-dialog-preview {
+  border: 1px solid #d8dde3;
+  margin: 14px 0 0;
+  min-width: 0;
+  padding: 10px 12px 12px;
+}
+
+.notepad-font-dialog-section legend,
+.notepad-font-dialog-preview legend {
+  color: #394b59;
+  font-size: 12px;
+  font-weight: 600;
+  padding-inline: 5px;
+}
+
+.notepad-font-dialog-effects {
+  align-items: end;
+  display: grid;
+  gap: 10px 12px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.notepad-font-dialog-preview {
+  align-items: center;
+  display: flex;
+  justify-content: center;
+  min-height: 74px;
+  overflow: hidden;
+}
+
+.notepad-font-dialog-preview > span {
+  font-size: 18px;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+.notepad-font-dialog .bp6-callout,
+.notepad-font-dialog .bp5-callout {
+  margin-top: 12px;
+}
+
+.notepad-font-controls + .bp6-button-group,
+.notepad-font-controls + .bp5-button-group {
+  flex-basis: 100%;
+}
+
+.notepad-font-controls .bp6-html-select select,
+.notepad-font-controls .bp5-html-select select {
+  font-size: 11px;
+  height: 24px;
+  min-width: 0;
+  padding-inline: 8px 22px;
+  width: 100%;
+}
+
+.notepad-font-size-input input {
+  font-size: 11px;
+  height: 24px;
+  min-height: 24px;
+  padding-inline: 6px;
+}
+
+.notepad-font-size-combo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 18px;
+  min-width: 0;
+}
+
+.notepad-font-size-combo .notepad-font-size-input input {
+  appearance: textfield;
+  border-bottom-right-radius: 0;
+  border-top-right-radius: 0;
+  min-width: 0;
+  width: 100%;
+}
+
+.notepad-font-size-combo .notepad-font-size-input input::-webkit-inner-spin-button,
+.notepad-font-size-combo .notepad-font-size-input input::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
+}
+
+.notepad-font-size-combo .notepad-font-size-presets {
+  border-left: 1px solid #d3d8de;
+  min-width: 0;
+  overflow: hidden;
+  width: 18px;
+}
+
+.notepad-font-controls .notepad-font-size-combo .notepad-font-size-presets select {
+  color: transparent;
+  font-size: 0;
+  height: 24px;
+  min-width: 0;
+  padding: 0;
+  width: 18px;
+}
+
+.notepad-font-controls .notepad-font-size-combo .notepad-font-size-presets option {
+  color: #20252b;
+  font-size: 12px;
+}
+
+.notepad-font-size-combo .notepad-font-size-presets .bp6-icon,
+.notepad-font-size-combo .notepad-font-size-presets .bp5-icon {
+  right: 1px;
+}
+
+.notepad-font-controls--word:not(.is-expanded) .bp6-html-select,
+.notepad-font-controls--word:not(.is-expanded) .bp5-html-select {
+  position: relative;
+}
+
+.notepad-font-controls--word:not(.is-expanded) .bp6-html-select .bp6-icon,
+.notepad-font-controls--word:not(.is-expanded) .bp5-html-select .bp5-icon {
+  display: none;
+}
+
+.notepad-font-controls--word:not(.is-expanded) .bp6-html-select::after,
+.notepad-font-controls--word:not(.is-expanded) .bp5-html-select::after {
+  color: #59636f;
+  content: "▾";
+  font-size: 10px;
+  pointer-events: none;
+  position: absolute;
+  right: 6px;
+  top: 5px;
+}
+
+.notepad-font-controls .bp6-html-select:first-child select,
+.notepad-font-controls .bp5-html-select:first-child select {
+  min-width: 0;
+}
+
+@media (max-width: 680px) {
+  .notepad-paragraph-decoration-dialog-content,
+  .notepad-paragraph-decoration-dialog-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .notepad-font-dialog-grid,
+  .notepad-font-dialog-grid.is-three-column,
+  .notepad-font-dialog-effects {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .notepad-font-dialog-tabs .bp6-button,
+  .notepad-font-dialog-tabs .bp5-button,
+  .notepad-paragraph-decoration-dialog-tabs .bp6-button,
+  .notepad-paragraph-decoration-dialog-tabs .bp5-button {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+}
+
+.notepad-ribbon-group--paragraph {
+  position: relative;
+}
+
+.notepad-word-paragraph-matrix {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+}
+
+.notepad-word-paragraph-matrix .bp6-button-group,
+.notepad-word-paragraph-matrix .bp5-button-group {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(30px, 1fr));
+}
+
+.notepad-word-paragraph-matrix .bp6-button,
+.notepad-word-paragraph-matrix .bp5-button {
+  min-width: 28px;
+  padding-inline: 4px;
+}
+
+.notepad-word-paragraph-matrix .notepad-ribbon-split-command {
+  grid-template-columns: minmax(0, 1fr) 18px;
+}
+
+.notepad-word-paragraph-matrix .notepad-ribbon-split-command > .bp6-button,
+.notepad-word-paragraph-matrix .notepad-ribbon-split-command > .bp5-button {
+  min-width: 0;
+}
+
+.notepad-word-paragraph-matrix .notepad-line-spacing-quick {
+  min-width: 0;
+  width: 100%;
+}
+
+.notepad-word-paragraph-matrix .notepad-line-spacing-quick select {
+  font-size: 10px;
+  height: 24px;
+  min-width: 0;
+  padding: 0 14px 0 3px;
+  width: 100%;
+}
+
+.notepad-style-gallery {
+  align-items: stretch;
+  display: grid;
+  gap: 2px;
+  grid-template-columns: minmax(0, 1fr) 22px;
+  max-width: 100%;
+  min-width: 0;
+  width: 100%;
+}
+
+.notepad-style-gallery-grid {
+  display: grid;
+  gap: 2px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  min-width: 0;
+}
+
+.notepad-ribbon-group--styles .notepad-ribbon-group-controls {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.notepad-style-gallery-grid .bp6-button,
+.notepad-style-gallery-grid .bp5-button {
+  background: #fff;
+  border: 1px solid #d7dce2;
+  font-family: Georgia, "Times New Roman", "SimSun", serif;
+  font-size: 12px;
+  justify-content: center;
+  min-height: 34px;
+  min-width: 0;
+  overflow: hidden;
+  padding-inline: 7px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.notepad-style-gallery .notepad-style-gallery-more {
+  height: 100%;
+  min-width: 22px;
+  width: 22px;
+}
+
+.notepad-style-gallery .notepad-style-gallery-more select {
+  color: transparent;
+  height: 100%;
+  min-width: 22px;
+  padding: 0;
+  width: 22px;
+}
+
+.notepad-style-gallery .notepad-style-gallery-more option {
+  color: #182026;
+}
+
+.notepad-style-gallery .notepad-style-gallery-more .bp6-icon,
+.notepad-style-gallery .notepad-style-gallery-more .bp5-icon {
+  inset-inline-end: 4px;
+}
+
+.notepad-style-gallery .notepad-style-card--heading1,
+.notepad-style-gallery .notepad-style-card--heading2,
+.notepad-style-gallery .notepad-style-card--heading3 {
+  color: #2f6f9f;
+  font-size: 14px;
+}
+
+.notepad-style-gallery .notepad-style-card--title {
+  font-size: 16px;
+}
+
+.notepad-style-gallery .notepad-style-card--subtitle,
+.notepad-style-gallery .notepad-style-card--caption {
+  color: #6a7179;
+  font-size: 11px;
+}
+
+@media (max-width: 1680px) {
+  .notepad-toolbar--home {
+    min-height: 108px;
+  }
+
+  .notepad-ribbon-group--font {
+    width: 323px;
+  }
+
+  .notepad-ribbon-group--font .notepad-ribbon-group-controls {
+    grid-template-rows: 51px 24px;
+  }
+
+  .notepad-font-controls--word:not(.is-expanded) {
+    flex-basis: 100%;
+    grid-template-columns: minmax(0, 1fr) 82px;
+    width: 100%;
+  }
+
+  .notepad-ribbon-group--styles {
+    width: 330px;
+  }
+
+  .notepad-ribbon-group--paragraph {
+    width: 302px;
+  }
+
+  .notepad-ribbon-group--voice {
+    width: 60px;
+  }
+
+  .notepad-ribbon-group--editor {
+    width: 60px;
+  }
+
+  .notepad-ribbon-group--addins {
+    width: 60px;
+  }
+
+}
+
+@media (max-width: 1430px) {
+  .notepad-toolbar--home .notepad-ribbon-group--clipboard {
+    flex: 0 1 150px;
+    min-width: 120px;
+    width: auto;
+  }
+
+  .notepad-toolbar--home .notepad-ribbon-group--font {
+    flex: 1 1 323px;
+    min-width: 323px;
+    width: auto;
+  }
+
+  .notepad-toolbar--home .notepad-ribbon-group--paragraph {
+    flex: 1 1 302px;
+    min-width: 302px;
+    width: auto;
+  }
+
+  .notepad-toolbar--home .notepad-ribbon-group--styles {
+    flex: 1 1 240px;
+    min-width: 220px;
+    width: auto;
+  }
+
+  .notepad-toolbar--home .notepad-ribbon-group--editing {
+    flex: 0 0 90px;
+    width: 90px;
+  }
+
+  .notepad-toolbar--home .notepad-ribbon-group--voice,
+  .notepad-toolbar--home .notepad-ribbon-group--editor,
+  .notepad-toolbar--home .notepad-ribbon-group--addins {
+    display: none;
+  }
+}
+
+@media (max-width: 1150px) {
+  .notepad-toolbar--home .notepad-ribbon-group--editing {
+    display: none;
+  }
+}
+
+@media (max-width: 1000px) {
+  .notepad-toolbar--home .notepad-ribbon-group--styles {
+    display: none;
+  }
+}
+
+@media (max-width: 760px) {
+  .notepad-toolbar--home .notepad-ribbon-group--clipboard {
+    display: none;
+  }
+}
+
+.notepad-paragraph-format-controls {
+  align-items: center;
+  display: grid;
+  gap: 3px;
+  grid-template-columns: repeat(3, minmax(88px, 1fr));
+}
+
+.notepad-paragraph-number-input input {
+  font-size: 11px;
+  height: 24px;
+  min-height: 24px;
+  min-width: 0;
+  padding-inline: 6px;
+}
+
+.notepad-paragraph-dialog-launcher.bp6-button,
+.notepad-paragraph-dialog-launcher.bp5-button,
+.notepad-page-setup-dialog-launcher.bp6-button,
+.notepad-page-setup-dialog-launcher.bp5-button {
+  bottom: 0;
+  font-size: 11px;
+  min-height: 16px;
+  min-width: 16px;
+  padding: 0;
+  position: absolute;
+  right: 3px;
+  z-index: 1;
+}
+
+.notepad-paragraph-dialog {
+  width: min(560px, calc(100vw - 32px));
+}
+
+.notepad-paragraph-dialog-tabs {
+  border-bottom: 1px solid #c8cdd3;
+  display: flex;
+  gap: 2px;
+  margin: -4px 0 12px;
+}
+
+.notepad-paragraph-dialog-tabs .bp6-button,
+.notepad-paragraph-dialog-tabs .bp5-button {
+  border-radius: 2px 2px 0 0;
+  margin-bottom: -1px;
+  min-height: 30px;
+}
+
+.notepad-paragraph-dialog-tabs .bp6-button[aria-selected="true"],
+.notepad-paragraph-dialog-tabs .bp5-button[aria-selected="true"] {
+  background: #fff;
+  border: 1px solid #c8cdd3;
+  border-bottom-color: #fff;
+}
+
+.notepad-paragraph-dialog-grid {
+  display: grid;
+  gap: 10px 14px;
+}
+
+.notepad-paragraph-dialog-grid.is-two-column {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.notepad-paragraph-dialog-section {
+  border: 1px solid #d8dde3;
+  margin: 14px 0 0;
+  min-width: 0;
+  padding: 10px 12px 12px;
+}
+
+.notepad-paragraph-dialog-section legend {
+  color: #394b59;
+  font-size: 12px;
+  font-weight: 600;
+  padding-inline: 5px;
+}
+
+.notepad-paragraph-dialog-field {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+
+.notepad-paragraph-dialog-field > span {
+  color: #5f6b7c;
+  font-size: 12px;
+}
+
+.notepad-paragraph-dialog-field .bp6-html-select,
+.notepad-paragraph-dialog-field .bp5-html-select,
+.notepad-paragraph-dialog-field select {
+  width: 100%;
+}
+
+.notepad-paragraph-dialog-metric {
+  align-items: center;
+  display: grid;
+  gap: 7px;
+  grid-template-columns: minmax(0, 1fr) 24px;
+}
+
+.notepad-paragraph-dialog-metric > span {
+  color: #697584;
+  font-size: 11px;
+}
+
+.notepad-paragraph-dialog .bp6-callout,
+.notepad-paragraph-dialog .bp5-callout {
+  margin-top: 12px;
+}
+
+.notepad-paragraph-pagination-options {
+  display: grid;
+  gap: 8px 16px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.notepad-paragraph-compact-spacing {
+  margin: 10px 0 0;
+}
+
+.notepad-paragraph-tabs-button.bp6-button,
+.notepad-paragraph-tabs-button.bp5-button {
+  margin-right: auto;
+}
+
+.notepad-tab-stop-dialog {
+  width: min(520px, calc(100vw - 32px));
+}
+
+.notepad-tab-stop-dialog-metrics {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.notepad-tab-stop-dialog-workspace {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(150px, 0.9fr) minmax(220px, 1.4fr);
+  margin-top: 14px;
+}
+
+.notepad-tab-stop-dialog-label {
+  color: #4d5662;
+  display: block;
+  font-size: 12px;
+  margin-bottom: 5px;
+}
+
+.notepad-tab-stop-list {
+  border: 1px solid #aeb7c2;
+  border-radius: 2px;
+  display: flex;
+  flex-direction: column;
+  height: 174px;
+  overflow-y: auto;
+  padding: 3px;
+}
+
+.notepad-tab-stop-list-empty {
+  color: #7a8491;
+  font-size: 12px;
+  padding: 8px;
+}
+
+.notepad-tab-stop-options {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.notepad-tab-stop-choice-group {
+  border: 1px solid #d8dde3;
+  display: grid;
+  gap: 7px;
+  margin: 0;
+  min-width: 0;
+  padding: 8px 10px 10px;
+}
+
+.notepad-tab-stop-choice-group legend {
+  color: #4d5662;
+  font-size: 12px;
+  padding-inline: 4px;
+}
+
+.notepad-tab-stop-choice-group label {
+  align-items: center;
+  color: #252a31;
+  display: flex;
+  font-size: 12px;
+  gap: 6px;
+}
+
+.notepad-tab-stop-dialog-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+@media (max-width: 560px) {
+  .notepad-paragraph-dialog-grid.is-two-column {
+    grid-template-columns: 1fr;
+  }
+
+  .notepad-paragraph-pagination-options {
+    grid-template-columns: 1fr;
+  }
+
+  .notepad-tab-stop-dialog-metrics,
+  .notepad-tab-stop-dialog-workspace,
+  .notepad-tab-stop-options {
+    grid-template-columns: 1fr;
+  }
+
+  .notepad-tab-stop-list {
+    height: 110px;
+  }
+}
+
+.notepad-paragraph-format-controls .bp6-html-select select,
+.notepad-paragraph-format-controls .bp5-html-select select {
+  font-size: 12px;
+  height: 26px;
+  min-width: 88px;
+  padding-inline: 6px 20px;
+}
+
+.notepad-ribbon-group > span {
+  align-self: end;
+  color: #7a8491;
+  font-size: 10px;
+  line-height: 14px;
+  overflow: hidden;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.notepad-sort-dialog {
+  width: min(440px, calc(100vw - 32px));
+}
+
+.notepad-sort-dialog .bp6-dialog-body,
+.notepad-sort-dialog .bp5-dialog-body {
+  display: grid;
+  gap: 14px;
+}
+
+.notepad-sort-dialog p {
+  color: #3f4854;
+  margin: 0;
+}
+
+.notepad-sort-direction {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.notepad-sort-direction .bp6-button,
+.notepad-sort-direction .bp5-button {
+  justify-content: flex-start;
+  min-height: 38px;
+}
+
+.notepad-sort-hint {
+  color: #6a7480;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.notepad-page-setup-dialog {
+  width: min(520px, calc(100vw - 32px));
+}
+
+.notepad-line-number-dialog {
+  width: min(440px, calc(100vw - 32px));
+}
+
+.notepad-column-dialog {
+  width: min(460px, calc(100vw - 32px));
+}
+
+.notepad-column-dialog .bp6-dialog-body,
+.notepad-column-dialog .bp5-dialog-body {
+  display: grid;
+  gap: 14px;
+}
+
+.notepad-column-dialog p {
+  color: #3f4854;
+  margin: 0;
+}
+
+.notepad-column-dialog-grid {
+  display: grid;
+  gap: 10px 14px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.notepad-column-width-grid {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.notepad-column-dialog-field {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+
+.notepad-column-dialog-field > span {
+  color: #5f6b7c;
+  font-size: 12px;
+}
+
+.notepad-line-number-dialog .bp6-dialog-body,
+.notepad-line-number-dialog .bp5-dialog-body {
+  display: grid;
+  gap: 14px;
+}
+
+.notepad-line-number-dialog p {
+  color: #3f4854;
+  margin: 0;
+}
+
+.notepad-line-number-grid {
+  display: grid;
+  gap: 10px 14px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.notepad-line-number-field {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+
+.notepad-line-number-field-wide {
+  grid-column: 1 / -1;
+}
+
+.notepad-line-number-field > span,
+.notepad-line-number-hint {
+  color: #5f6b7c;
+  font-size: 12px;
+}
+
+.notepad-page-setup-dialog .bp6-dialog-body,
+.notepad-page-setup-dialog .bp5-dialog-body {
+  display: grid;
+  gap: 14px;
+}
+
+.notepad-page-setup-dialog p {
+  color: #3f4854;
+  margin: 0;
+}
+
+.notepad-page-setup-dialog-tabs {
+  border-bottom: 1px solid #c8cdd3;
+  display: flex;
+  gap: 2px;
+}
+
+.notepad-page-setup-dialog-tabs .bp6-button,
+.notepad-page-setup-dialog-tabs .bp5-button {
+  border-radius: 2px 2px 0 0;
+  margin-bottom: -1px;
+  min-height: 30px;
+}
+
+.notepad-page-setup-dialog-tabs .bp6-button[aria-selected="true"],
+.notepad-page-setup-dialog-tabs .bp5-button[aria-selected="true"] {
+  background: #fff;
+  border: 1px solid #c8cdd3;
+  border-bottom-color: #fff;
+}
+
+.notepad-page-setup-dialog-content {
+  display: grid;
+  gap: 12px;
+}
+
+.notepad-page-margin-grid {
+  display: grid;
+  gap: 10px 14px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.notepad-page-margin-field {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+
+.notepad-page-margin-field > span,
+.notepad-page-margin-unit,
+.notepad-page-setup-paper-field > span {
+  color: #5f6b7c;
+  font-size: 12px;
+}
+
+.notepad-page-setup-orientation {
+  align-items: center;
+  border: 1px solid #d3d8de;
+  display: flex;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 10px 10px;
+}
+
+.notepad-page-setup-orientation legend {
+  color: #5f6b7c;
+  font-size: 12px;
+  padding-inline: 4px;
+}
+
+.notepad-page-setup-header-footer {
+  border: 1px solid #d3d8de;
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 10px 12px 12px;
+}
+
+.notepad-page-setup-header-footer legend {
+  color: #5f6b7c;
+  font-size: 12px;
+  padding-inline: 4px;
+}
+
+.notepad-page-setup-paper-field {
+  display: grid;
+  gap: 5px;
+}
+
+.notepad-page-setup-custom-paper-grid,
+.notepad-page-setup-region-distance-grid {
+  display: grid;
+  gap: 10px 14px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@media (max-width: 480px) {
+  .notepad-column-width-grid,
+  .notepad-column-dialog-grid,
+  .notepad-line-number-grid,
+  .notepad-page-margin-grid,
+  .notepad-page-setup-custom-paper-grid,
+  .notepad-page-setup-region-distance-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.notepad-ruler {
+  align-self: center;
+  background: #f9fafb;
+  border: 1px solid #d3d8de;
+  border-top: 0;
+  display: block;
+  flex: 0 0 22px;
+  height: 22px;
+  margin-right: 14px;
+  position: relative;
+  touch-action: none;
+  user-select: none;
+  width: min(794px, calc(100% - 64px));
+  z-index: 3;
+}
+
+.notepad-ruler-margin {
+  background: #e2e6ea;
+  bottom: 0;
+  position: absolute;
+  top: 0;
+}
+
+.notepad-ruler-margin.is-left {
+  left: 0;
+}
+
+.notepad-ruler-margin.is-right {
+  right: 0;
+}
+
+.notepad-ruler-scale {
+  background-image:
+    repeating-linear-gradient(to right, transparent 0, transparent 7px, #8d98a4 7px, #8d98a4 8px),
+    repeating-linear-gradient(to right, transparent 0, transparent 39px, #56616d 39px, #56616d 40px);
+  background-position: left bottom;
+  background-repeat: repeat-x;
+  background-size: auto 6px, auto 11px;
+  bottom: 0;
+  position: absolute;
+  top: 0;
+}
+
+.notepad-ruler-marker {
+  appearance: none;
+  background: #4f5f70;
+  border: 0;
+  cursor: ew-resize;
+  margin: 0;
+  padding: 0;
+  position: absolute;
+  transform: translateX(-50%);
+  width: 10px;
+  z-index: 4;
+}
+
+.notepad-ruler-marker.is-firstLine {
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  height: 7px;
+  top: 0;
+}
+
+.notepad-ruler-marker.is-hanging,
+.notepad-ruler-marker.is-right {
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+  height: 7px;
+  top: 8px;
+}
+
+.notepad-ruler-marker.is-left {
+  border-radius: 1px;
+  height: 5px;
+  top: 16px;
+  width: 10px;
+}
+
+.notepad-ruler-marker.is-right {
+  top: 13px;
+}
+
+.notepad-ruler-marker.is-tab-stop {
+  background: transparent;
+  border-bottom: 2px solid #4f5f70;
+  border-left: 2px solid #4f5f70;
+  cursor: pointer;
+  height: 8px;
+  top: 12px;
+  width: 8px;
+}
+
+.notepad-ruler-marker.is-tab-center,
+.notepad-ruler-marker.is-tab-decimal {
+  border-left: 0;
+}
+
+.notepad-ruler-marker.is-tab-center::before,
+.notepad-ruler-marker.is-tab-decimal::before {
+  border-left: 2px solid currentColor;
+  content: "";
+  height: 8px;
+  left: 3px;
+  position: absolute;
+  top: 0;
+}
+
+.notepad-ruler-marker.is-tab-right {
+  border-left: 0;
+  border-right: 2px solid #4f5f70;
+}
+
+.notepad-ruler-marker.is-tab-decimal::after {
+  background: currentColor;
+  border-radius: 50%;
+  content: "";
+  height: 2px;
+  position: absolute;
+  right: 0;
+  top: 3px;
+  width: 2px;
+}
+
+.notepad-ruler-marker.is-tab-stop:hover,
+.notepad-ruler-marker.is-tab-stop:focus-visible {
+  background: transparent;
+  border-color: #106ba3;
+}
+
+.notepad-ruler-marker.is-tab-right:hover,
+.notepad-ruler-marker.is-tab-right:focus-visible {
+  border-right-color: #106ba3;
+}
+
+.notepad-ruler-marker:hover,
+.notepad-ruler-marker:focus-visible,
+.notepad-ruler-marker.is-dragging {
+  background: #106ba3;
+  outline: none;
+}
+
+.notepad-ruler-marker:focus-visible {
+  filter: drop-shadow(0 0 1px #ffffff) drop-shadow(0 0 2px #106ba3);
+}
+
+.notepad-ruler-marker:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.notepad-ruler.is-disabled .notepad-ruler-scale {
+  opacity: 0.65;
+}
+
+.notepad-editor-workspace {
+  background: #e9edf3;
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.notepad-editor-document-area {
+  box-sizing: border-box;
+  flex: 1 1 auto;
+  min-height: 100%;
+  min-width: 0;
+  overflow: auto;
+  padding: 18px 48px 64px;
+}
+
+.notepad-navigation-pane {
+  background: #fff;
+  border-right: 1px solid #cfd5dc;
+  box-sizing: border-box;
+  color: #293542;
+  flex: 0 0 300px;
+  overflow: auto;
+  padding: 10px 12px 24px;
+}
+
+.notepad-review-pane {
+  background: #f8f9fb;
+  border-left: 1px solid #cfd5dc;
+  box-sizing: border-box;
+  color: #293542;
+  flex: 0 0 340px;
+  overflow: auto;
+  padding: 10px 12px 24px;
+}
+
+.notepad-review-header,
+.notepad-review-summary,
+.notepad-review-thread-anchor {
+  align-items: center;
+  display: flex;
+  justify-content: space-between;
+}
+
+.notepad-review-header {
+  border-bottom: 1px solid #e1e5ea;
+  min-height: 34px;
+}
+
+.notepad-review-compose,
+.notepad-review-threads {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.notepad-review-compose > span,
+.notepad-review-summary,
+.notepad-review-thread-anchor span {
+  color: #687587;
+  font-size: 12px;
+}
+
+.notepad-review-summary {
+  border-bottom: 1px solid #e1e5ea;
+  padding: 10px 0;
+}
+
+.notepad-review-thread {
+  background: #fff;
+  border: 1px solid #d8dee7;
+  border-left: 3px solid #d9822b;
+  border-radius: 3px;
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+}
+
+.notepad-review-thread.is-resolved {
+  border-left-color: #0f9960;
+  opacity: .78;
+}
+
+.notepad-review-thread-anchor {
+  background: transparent;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  padding: 0;
+  text-align: left;
+}
+
+.notepad-review-thread p,
+.notepad-review-reply p {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.notepad-review-reply {
+  background: #f2f5f8;
+  border-left: 2px solid #8a9ba8;
+  display: grid;
+  gap: 4px;
+  padding: 7px 8px;
+}
+
+.notepad-comment-anchor {
+  background: linear-gradient(to top, rgba(255, 190, 65, .52) 0 42%, transparent 42% 100%);
+  border-bottom: 1px solid #d9822b;
+  cursor: pointer;
+}
+
+.notepad-tracked-insertion {
+  background: rgba(15, 153, 96, .12);
+  border-bottom: 2px solid #0f9960;
+  color: #0a6b43;
+  text-decoration: underline;
+  text-decoration-color: #0f9960;
+}
+
+.notepad-tracked-deletion {
+  background: rgba(219, 55, 55, .08);
+  color: #a82a2a;
+  text-decoration: line-through;
+}
+
+.notepad-prosemirror :is(h1, h2, h3)[data-notepad-outline-number]::before {
+  color: inherit;
+  content: attr(data-notepad-outline-number) "\00a0";
+  font-variant-numeric: tabular-nums;
+}
+
+.notepad-column-separator {
+  border-left: 1px solid #c7cdd5;
+  pointer-events: none;
+  position: absolute;
+  width: 0;
+  z-index: 1;
+}
+
+.notepad-paragraph-decoration-controls {
+  align-content: center;
+  display: grid;
+  gap: 3px;
+  grid-template-columns: repeat(3, minmax(82px, auto));
+}
+
+.notepad-change-compose {
+  border-top: 1px solid #e1e5ea;
+  padding-top: 10px;
+}
+
+.notepad-change-card {
+  border-left-color: #7157d9;
+}
+
+.notepad-change-card.is-accepted {
+  border-left-color: #0f9960;
+}
+
+.notepad-change-card.is-rejected {
+  border-left-color: #db3737;
+}
+
+.notepad-change-card del {
+  color: #a82a2a;
+}
+
+.notepad-change-card ins {
+  color: #0a6b43;
+  text-decoration: underline;
+}
+
+.notepad-navigation-header,
+.notepad-find-summary,
+.notepad-find-options {
+  align-items: center;
+  display: flex;
+  justify-content: space-between;
+}
+
+.notepad-navigation-header {
+  border-bottom: 1px solid #e1e5ea;
+  margin-bottom: 10px;
+  min-height: 34px;
+}
+
+.notepad-find-panel,
+.notepad-outline {
+  display: grid;
+  gap: 8px;
+}
+
+.notepad-find-options {
+  justify-content: flex-start;
+  gap: 5px;
+}
+
+.notepad-find-summary {
+  color: #697584;
+  font-size: 12px;
+}
+
+.notepad-find-results {
+  border-bottom: 1px solid #e1e5ea;
+  display: grid;
+  gap: 2px;
+  max-height: 190px;
+  overflow: auto;
+  padding-bottom: 10px;
+}
+
+.notepad-find-results .bp6-button,
+.notepad-find-results .bp5-button {
+  font-size: 11px;
+  min-height: 28px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.notepad-outline {
+  margin-top: 4px;
+}
+
+.notepad-outline > span {
+  color: #7a8491;
+  font-size: 12px;
+}
+
+.notepad-outline .bp6-button,
+.notepad-outline .bp5-button {
+  font-size: 12px;
+  justify-content: flex-start;
+  min-height: 28px;
+}
+
+.notepad-outline-level-2 {
+  padding-left: 20px !important;
+}
+
+.notepad-outline-level-3 {
+  padding-left: 34px !important;
+}
+
+.notepad-reference-panel {
+  border-top: 1px solid #e1e5ea;
+  display: grid;
+  gap: 7px;
+  margin-top: 12px;
+  padding-top: 12px;
+}
+
+.notepad-note-panel {
+  border-top: 1px solid #e1e5ea;
+  display: grid;
+  gap: 7px;
+  margin-top: 12px;
+  padding-top: 12px;
+}
+
+.notepad-caption-panel {
+  border-top: 1px solid #e1e5ea;
+  display: grid;
+  gap: 7px;
+  margin-top: 12px;
+  padding-top: 12px;
+}
+
+.notepad-citation-panel {
+  border-top: 1px solid #e1e5ea;
+  display: grid;
+  gap: 7px;
+  margin-top: 12px;
+  padding-top: 12px;
+}
+
+.notepad-reference-panel,
+.notepad-note-panel,
+.notepad-caption-panel,
+.notepad-citation-panel {
+  border-radius: 3px;
+  scroll-margin-block: 12px;
+  transition: background-color 120ms ease, box-shadow 120ms ease;
+}
+
+.notepad-reference-panel.is-ribbon-target,
+.notepad-note-panel.is-ribbon-target,
+.notepad-caption-panel.is-ribbon-target,
+.notepad-citation-panel.is-ribbon-target {
+  background: #f1f7fd;
+  box-shadow: 0 0 0 2px #8abbda;
+  padding: 12px 8px 8px;
+}
+
+.notepad-citation-panel > span {
+  color: #697584;
+  font-size: 11px;
+}
+
+.notepad-citation {
+  color: #0e5487;
+}
+
+.notepad-citation.is-missing {
+  background: #fff0f0;
+  color: #a82a2a;
+}
+
+.notepad-bibliography {
+  margin: 22px 0;
+}
+
+.notepad-bibliography-title {
+  display: block;
+  font-size: 18px;
+  margin-bottom: 10px;
+}
+
+.notepad-bibliography ol {
+  margin: 0;
+  padding-left: 28px;
+}
+
+.notepad-bibliography li {
+  line-height: 1.55;
+  margin-bottom: 6px;
+  padding-left: 4px;
+}
+
+.notepad-caption {
+  color: #3d4854;
+  line-height: 1.5;
+  margin: 8px 0 14px;
+  text-align: center;
+}
+
+.notepad-caption-label {
+  font-weight: 600;
+  user-select: none;
+}
+
+.notepad-caption[data-notepad-caption="table"] {
+  margin: 14px 0 8px;
+}
+
+.notepad-caption[data-notepad-caption="equation"] {
+  font-family: "Times New Roman", SimSun, serif;
+}
+
+.notepad-caption-index {
+  border: 1px solid #d7dde5;
+  border-radius: 3px;
+  margin: 18px 0;
+  padding: 16px 18px;
+}
+
+.notepad-caption-index-title {
+  display: block;
+  font-size: 18px;
+  margin-bottom: 10px;
+}
+
+.notepad-caption-index ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.notepad-caption-index li {
+  align-items: baseline;
+  display: flex;
+  line-height: 1.7;
+}
+
+.notepad-caption-index-entry {
+  display: flex;
+  flex: 1 1 auto;
+}
+
+.notepad-caption-index-entry::after {
+  border-bottom: 1px dotted #9aa5b1;
+  content: "";
+  flex: 1 1 auto;
+  margin: 0 6px 5px;
+}
+
+.notepad-caption-index-page {
+  flex: 0 0 auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.notepad-note-reference {
+  color: #0e5487;
+  cursor: help;
+  font-size: 0.75em;
+  line-height: 0;
+  vertical-align: super;
+}
+
+.notepad-page-footnotes {
+  background: #fff;
+  border-top: 1px solid #4f5b66;
+  bottom: var(--notepad-margin-bottom, 20mm);
+  box-sizing: border-box;
+  color: #293542;
+  font-size: 10px;
+  left: var(--notepad-margin-left, 20mm);
+  line-height: 1.35;
+  max-height: 38%;
+  overflow: hidden;
+  padding-top: 5px;
+  position: absolute;
+  right: var(--notepad-margin-right, 20mm);
+  text-align: left;
+  z-index: 4;
+}
+
+.notepad-page-footnotes ol {
+  margin: 0;
+  padding-left: 22px;
+}
+
+.notepad-page-footnotes li {
+  padding-left: 3px;
+}
+
+.notepad-page-footnotes em {
+  color: #697584;
+  font-style: normal;
+  font-weight: 600;
+}
+
+.notepad-notes-region {
+  background: #fff;
+  border-top: 1px solid #9aa5b1;
+  box-shadow: 0 2px 12px rgba(29, 39, 51, 0.12);
+  margin: 18px auto 0;
+  max-width: 794px;
+  padding: 14px 20px;
+}
+
+.notepad-note-collection + .notepad-note-collection {
+  border-top: 1px solid #e1e5ea;
+  margin-top: 12px;
+  padding-top: 12px;
+}
+
+.notepad-note-collection ol {
+  margin: 8px 0 0;
+  padding-left: 28px;
+}
+
+.notepad-note-collection li {
+  font-size: 12px;
+  line-height: 1.55;
+  padding-left: 4px;
+}
+
+.notepad-reference-panel > span {
+  color: #697584;
+  font-size: 11px;
+}
+
+.notepad-reference-panel > span.has-missing {
+  color: #a82a2a;
+}
+
+.notepad-bookmark {
+  border-left: 2px solid #1769aa;
+  display: inline-block;
+  height: 1em;
+  margin-inline: 1px;
+  width: 2px;
+}
+
+.notepad-prosemirror a[href] {
+  color: #106ba3;
+  cursor: text;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+}
+
+.notepad-link-helper {
+  color: #5f6b7c;
+  margin: 0 0 14px;
+}
+
+.notepad-link-field {
+  display: grid;
+  gap: 5px;
+  margin-bottom: 12px;
+}
+
+.notepad-link-field > span,
+.notepad-link-selection > span {
+  color: #394b59;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.notepad-link-selection {
+  background: #f6f7f9;
+  border: 1px solid #d8dde3;
+  display: grid;
+  gap: 4px;
+  margin-bottom: 12px;
+  max-height: 82px;
+  overflow: auto;
+  padding: 8px 10px;
+}
+
+.notepad-link-selection strong {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.notepad-cross-reference {
+  color: #0e5487;
+  cursor: default;
+  text-decoration: underline dotted;
+  text-underline-offset: 2px;
+}
+
+.notepad-cross-reference.is-missing {
+  background: #fff0f0;
+  color: #a82a2a;
+}
+
+.notepad-page {
+  background: #fff;
+  box-shadow: 0 2px 12px rgba(29, 39, 51, 0.18);
+  box-sizing: border-box;
+  margin: 0 auto;
+  min-height: 1123px;
+  padding:
+    var(--notepad-margin-top, 20mm)
+    var(--notepad-margin-right, 20mm)
+    var(--notepad-margin-bottom, 20mm)
+    var(--notepad-margin-left, 20mm);
+  position: relative;
+  width: 794px;
+  zoom: var(--notepad-zoom, 1);
+}
+
+.notepad-page-decoration-controls {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.notepad-page-stack {
+  margin: 0 auto;
+  position: relative;
+  zoom: var(--notepad-zoom, 1);
+}
+
+.notepad-page-stack > .notepad-page {
+  margin: 0;
+  padding: 0;
+  zoom: 1;
+}
+
+.notepad-page-stack > .notepad-page.is-current {
+  box-shadow: 0 2px 14px rgba(18, 67, 105, 0.24);
+}
+
+.notepad-line-number {
+  color: #7a8696;
+  font-family: Arial, sans-serif;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  position: absolute;
+  text-align: right;
+  user-select: none;
+  width: 28px;
+  z-index: 1;
+}
+
+.notepad-pagination-editor-layer {
+  inset: 0;
+  position: absolute;
+  z-index: 2;
+}
+
+.notepad-pagination-editor-layer .notepad-prosemirror {
+  background: transparent;
+  min-height: 0;
+  position: relative;
+}
+
+.notepad-pagination-split {
+  display: block;
+  font-size: 0;
+  line-height: 0;
+  margin: 0;
+  pointer-events: none;
+  user-select: none;
+  width: 100%;
+}
+
+.notepad-prosemirror tr.notepad-pagination-table-split > td {
+  background: transparent;
+  border: 0;
+  height: auto;
+  padding: 0;
+}
+
+.notepad-pagination-table-gap {
+  display: block;
+  pointer-events: none;
+  width: 100%;
+}
+
+.notepad-prosemirror table.notepad-pagination-repeat-header {
+  border-collapse: collapse;
+  margin: 0;
+  table-layout: fixed;
+  width: 100%;
+}
+
+.notepad-pagination-repeat-header th {
+  background: #f1f4f7;
+  color: #293542;
+  font-weight: 600;
+}
+
+.notepad-active-page-regions {
+  pointer-events: none;
+  z-index: 3;
+}
+
+.notepad-active-page-regions .notepad-page-region {
+  pointer-events: auto;
+}
+
+.notepad-page-region-preview {
+  color: #697584;
+  font-size: 12px;
+  left: var(--notepad-margin-left, 20mm);
+  line-height: 1.45;
+  overflow: hidden;
+  position: absolute;
+  right: var(--notepad-margin-right, 20mm);
+  text-overflow: ellipsis;
+  white-space: pre-wrap;
+}
+
+.notepad-page-region-preview.is-header {
+  max-height: 12mm;
+  top: var(--notepad-header-distance, 12.7mm);
+}
+
+.notepad-page-region-preview.is-footer {
+  bottom: var(--notepad-footer-distance, 12.7mm);
+  max-height: 12mm;
+}
+
+.notepad-page-number {
+  bottom: 2mm;
+  color: #99a2ac;
+  font-size: 10px;
+  position: absolute;
+  right: 4mm;
+}
+
+.notepad-page[data-page-size="Letter"] {
+  min-height: 1056px;
+  width: 816px;
+}
+
+.notepad-page[data-page-size="A4"][data-page-orientation="landscape"] {
+  min-height: 794px;
+  width: 1123px;
+}
+
+.notepad-page[data-page-size="Letter"][data-page-orientation="landscape"] {
+  min-height: 816px;
+  width: 1056px;
+}
+
+.notepad-editor-workspace.is-web-view .notepad-editor-document-area {
+  min-width: 0;
+  padding: 14px 24px 48px;
+}
+
+.notepad-editor-workspace.is-web-view .notepad-page {
+  box-shadow: none;
+  margin: 0 auto;
+  min-height: calc(100vh - 270px);
+  width: min(100%, 1040px);
+}
+
+.notepad-prosemirror {
+  color: #20252b;
+  font-family: "IBM Plex Sans SC", "IBM Plex Sans", sans-serif;
+  font-size: 15px;
+  line-height: 1.65;
+  min-height: 760px;
+  outline: none;
+}
+
+.notepad-page-region {
+  color: #697584;
+  font-size: 12px;
+  left: var(--notepad-margin-left, 20mm);
+  min-height: 24px;
+  position: absolute;
+  right: var(--notepad-margin-right, 20mm);
+  z-index: 2;
+}
+
+.notepad-page-region.is-header {
+  border-bottom: 1px solid transparent;
+  top: var(--notepad-header-distance, 12.7mm);
+}
+
+.notepad-page-region.is-footer {
+  border-top: 1px solid transparent;
+  bottom: var(--notepad-footer-distance, 12.7mm);
+}
+
+.notepad-page-region:focus-within {
+  border-color: #9eb7ce;
+}
+
+.notepad-page-region.is-ribbon-target {
+  background: #f1f7fd;
+  border-color: #8abbda;
+  box-shadow: 0 0 0 2px #8abbda;
+  scroll-margin-block: 120px;
+}
+
+.notepad-page-region.is-ribbon-target .notepad-page-field-controls {
+  display: inline-flex;
+}
+
+.notepad-page-region[data-empty="true"]::before {
+  color: #98a2ad;
+  content: attr(data-placeholder);
+  left: 0;
+  pointer-events: none;
+  position: absolute;
+  top: 2px;
+}
+
+.notepad-page-region-editor {
+  font-size: 12px;
+  line-height: 1.45;
+  min-height: 22px;
+  padding: 2px 0;
+}
+
+.notepad-page-region-editor p {
+  margin: 0;
+}
+
+.notepad-page-field::before {
+  content: var(--notepad-page-field-number, "1");
+}
+
+.notepad-page-field[data-notepad-page-field="pageCount"]::before {
+  content: var(--notepad-page-field-count, "1");
+}
+
+.notepad-page-field {
+  background: rgb(19 124 189 / 8%);
+  border-radius: 2px;
+  padding: 0 2px;
+}
+
+.notepad-page-field-controls {
+  display: none;
+  position: absolute;
+  right: 0;
+  top: -28px;
+}
+
+.notepad-page-numbering-controls {
+  align-items: center;
+  display: flex;
+  gap: 4px;
+}
+
+.notepad-page-numbering-controls .bp6-input-group {
+  width: 72px;
+}
+
+.notepad-watermark-controls {
+  align-items: center;
+  display: flex;
+  gap: 4px;
+}
+
+.notepad-watermark-controls .bp6-input-group {
+  width: 160px;
+}
+
+.notepad-watermark {
+  font-weight: 600;
+  left: 50%;
+  letter-spacing: 0.08em;
+  max-width: 80%;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  position: absolute;
+  text-align: center;
+  top: 48%;
+  transform: translate(-50%, -50%) rotate(-35deg);
+  transform-origin: center;
+  user-select: none;
+  white-space: nowrap;
+  z-index: 0;
+}
+
+.notepad-watermark[data-watermark-layout="horizontal"] {
+  transform: translate(-50%, -50%);
+}
+
+.notepad-ruby-controls {
+  align-items: center;
+  display: flex;
+  gap: 4px;
+}
+
+.notepad-ruby-controls .bp6-input-group {
+  width: 150px;
+}
+
+.notepad-ruby {
+  ruby-align: center;
+  ruby-position: over;
+}
+
+.notepad-ruby rt {
+  color: #536273;
+  font-size: 0.55em;
+  font-weight: 400;
+  letter-spacing: 0.02em;
+}
+
+.notepad-custom-paper-controls {
+  display: flex;
+  gap: 4px;
+  margin-top: 3px;
+}
+
+.notepad-custom-paper-controls .bp6-input-group {
+  width: 82px;
+}
+
+.notepad-page-region:hover .notepad-page-field-controls,
+.notepad-page-region:focus-within .notepad-page-field-controls {
+  display: inline-flex;
+}
+
+.notepad-prosemirror h1 {
+  font-size: 30px;
+  line-height: 1.25;
+  margin: 0 0 24px;
+}
+
+.notepad-prosemirror h2 {
+  font-size: 21px;
+  line-height: 1.35;
+  margin: 28px 0 12px;
+}
+
+.notepad-prosemirror h3 {
+  font-size: 17px;
+  line-height: 1.4;
+  margin: 22px 0 10px;
+}
+
+.notepad-prosemirror [data-notepad-paragraph-style="title"] {
+  font-family: "Microsoft YaHei", "PingFang SC", "IBM Plex Sans SC", sans-serif;
+  font-size: 28pt;
+  font-weight: 600;
+  line-height: 1.15;
+  margin: 12pt 0 18pt;
+  text-align: center;
+}
+
+.notepad-prosemirror [data-notepad-paragraph-style="subtitle"] {
+  color: #526579;
+  font-size: 14pt;
+  line-height: 1.35;
+  margin: -8pt 0 20pt;
+  text-align: center;
+}
+
+.notepad-prosemirror h1[data-notepad-paragraph-style="heading1"] {
+  font-size: 20pt;
+  margin: 18pt 0 10pt;
+}
+
+.notepad-prosemirror h2[data-notepad-paragraph-style="heading2"] {
+  font-size: 16pt;
+  margin: 14pt 0 8pt;
+}
+
+.notepad-prosemirror h3[data-notepad-paragraph-style="heading3"] {
+  font-size: 13pt;
+  margin: 12pt 0 6pt;
+}
+
+.notepad-prosemirror p[data-notepad-paragraph-style="normal"] {
+  font-size: 11pt;
+}
+
+.notepad-prosemirror p[data-notepad-paragraph-style="bodyText"],
+.notepad-prosemirror p[data-notepad-paragraph-style="bodyFirstLine"] {
+  font-family: "SimSun", "Songti SC", "Microsoft YaHei", "IBM Plex Sans SC", serif;
+  font-size: 12pt;
+  line-break: strict;
+  line-height: 1.7;
+  margin: 0 0 6pt;
+  text-align: justify;
+  text-autospace: normal;
+  text-justify: inter-character;
+  text-spacing-trim: trim-start;
+}
+
+.notepad-prosemirror p[data-notepad-paragraph-style="bodyFirstLine"] {
+  text-indent: 2em;
+}
+
+.notepad-prosemirror p[data-notepad-paragraph-style="quote"] {
+  border-left: 3px solid #8aa4be;
+  color: #46596d;
+  font-style: italic;
+  margin: 12pt 0;
+  padding: 2pt 0 2pt 12pt;
+}
+
+.notepad-prosemirror p[data-notepad-paragraph-style="caption"] {
+  color: #617184;
+  font-size: 9pt;
+  line-height: 1.3;
+  margin: 5pt 0 10pt;
+  text-align: center;
+}
+
+.notepad-prosemirror p {
+  margin: 0 0 8pt;
+}
+
+.notepad-image {
+  box-sizing: border-box;
+  max-width: 100%;
+  position: relative;
+}
+
+.notepad-image img {
+  display: block;
+  height: auto;
+  max-width: 100%;
+  width: 100%;
+}
+
+.notepad-image.ProseMirror-selectednode {
+  outline: 2px solid #2d72d2;
+  outline-offset: 2px;
+}
+
+.notepad-prosemirror p:has(.notepad-image[data-notepad-image-wrap="square"])::after {
+  clear: both;
+  content: "";
+  display: block;
+}
+
+.notepad-image-upload-error {
+  color: #c23030;
+  display: block;
+  font-size: 11px;
+  line-height: 1.25;
+  max-width: 140px;
+}
+
+.notepad-prosemirror ol[data-notepad-multilevel="true"],
+.notepad-prosemirror ol[data-notepad-multilevel="true"] ol {
+  counter-reset: notepad-multilevel-item;
+  list-style: none;
+}
+
+.notepad-prosemirror ol[data-notepad-multilevel="true"] li {
+  counter-increment: notepad-multilevel-item;
+}
+
+.notepad-prosemirror ol[data-notepad-multilevel="true"] li::before {
+  content: counters(notepad-multilevel-item, ".") ".\00a0";
+  font-variant-numeric: tabular-nums;
+}
+
+.notepad-prosemirror ol[data-notepad-multilevel="true"] li > p {
+  display: inline;
+}
+
+.notepad-prosemirror ol[data-notepad-multilevel="true"] li > :is(ol, ul) {
+  display: block;
+}
+
+.notepad-tab-character {
+  display: inline-block;
+  font-size: 0;
+  overflow: hidden;
+  position: relative;
+  vertical-align: baseline;
+  white-space: pre;
+}
+
+.notepad-format-space {
+  background-repeat: no-repeat;
+}
+
+.notepad-format-nonbreaking-space {
+  background-repeat: no-repeat;
+}
+
+.notepad-format-tab {
+  position: relative;
+  white-space: pre;
+}
+
+.notepad-hard-break-marker {
+  display: none;
+}
+
+.notepad-editor-workspace.is-showing-format-marks .notepad-format-space {
+  background-image: radial-gradient(circle, #137cbd 0 1px, transparent 1.15px);
+  background-position: center 58%;
+  background-size: 3px 3px;
+}
+
+.notepad-editor-workspace.is-showing-format-marks .notepad-format-nonbreaking-space {
+  background-image: radial-gradient(circle, transparent 0 1.7px, #137cbd 1.8px 2.5px, transparent 2.6px);
+  background-position: center 58%;
+  background-size: 6px 6px;
+}
+
+.notepad-editor-workspace.is-showing-format-marks .notepad-format-tab:not(.notepad-tab-character)::after {
+  color: #137cbd;
+  content: "\2192";
+  font-family: "IBM Plex Sans", sans-serif;
+  font-size: 10px;
+  left: 2px;
+  opacity: 0.72;
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.notepad-editor-workspace.is-showing-format-marks .notepad-hard-break-marker {
+  color: #137cbd;
+  display: inline;
+  font-family: "IBM Plex Sans", sans-serif;
+  font-size: 0.72em;
+  font-style: normal;
+  font-weight: 500;
+  opacity: 0.72;
+  text-decoration: none;
+}
+
+.notepad-editor-workspace.is-showing-format-marks .notepad-hard-break-marker::after {
+  content: "\21b5";
+}
+
+.notepad-tab-character[data-notepad-tab-leader="dots"] {
+  background-image: radial-gradient(circle, currentColor 0 0.8px, transparent 1px);
+  background-position: left 72%;
+  background-repeat: repeat-x;
+  background-size: 4px 2px;
+}
+
+.notepad-tab-character[data-notepad-tab-leader="dashes"] {
+  background-image: repeating-linear-gradient(to right, currentColor 0 4px, transparent 4px 7px);
+  background-position: left 72%;
+  background-repeat: repeat-x;
+  background-size: auto 1px;
+}
+
+.notepad-tab-character[data-notepad-tab-leader="line"] {
+  background-image: linear-gradient(to right, currentColor, currentColor);
+  background-position: left 72%;
+  background-repeat: no-repeat;
+  background-size: 100% 1px;
+}
+
+.notepad-editor-workspace.is-showing-format-marks .notepad-tab-character {
+  overflow: visible;
+  position: relative;
+}
+
+.notepad-editor-workspace.is-showing-format-marks .notepad-tab-character::after {
+  color: #137cbd;
+  content: "\2192";
+  font-family: "IBM Plex Sans", sans-serif;
+  font-size: 10px;
+  left: 2px;
+  opacity: 0.72;
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.notepad-editor-workspace.is-showing-format-marks .notepad-prosemirror :is(p, h1, h2, h3)::after {
+  color: #137cbd;
+  content: "\00a0\00b6";
+  font-family: "IBM Plex Sans", sans-serif;
+  font-size: 0.72em;
+  font-style: normal;
+  font-weight: 500;
+  opacity: 0.72;
+  text-decoration: none;
+}
+
+.notepad-prosemirror p[data-notepad-drop-cap]::first-letter {
+  float: left;
+  font-size: calc(var(--notepad-drop-cap-lines, 3) * 1em);
+  font-weight: 600;
+  line-height: 0.82;
+  margin: 0.06em 0.12em 0 0;
+}
+
+.notepad-prosemirror p[data-notepad-drop-cap="inMargin"]::first-letter {
+  margin-left: -0.72em;
+  margin-right: 0.16em;
+}
+
+.notepad-prosemirror blockquote {
+  border-left: 3px solid #8aa4be;
+  color: #536273;
+  margin: 16px 0;
+  padding: 3px 0 3px 16px;
+}
+
+.notepad-prosemirror hr {
+  border: 0;
+  border-top: 1px solid #aeb7c2;
+  margin: 24px 0;
+}
+
+.notepad-page-break {
+  border-top: 1px dashed #7d8b99;
+  break-after: page;
+  cursor: default;
+  height: 34px;
+  margin: 36px calc(0px - var(--notepad-margin-right, 20mm)) 22px calc(0px - var(--notepad-margin-left, 20mm));
+  page-break-after: always;
+  position: relative;
+}
+
+.notepad-page-break::after {
+  background: #fff;
+  border: 1px solid #7d8b99;
+  border-radius: 1px;
+  box-shadow: 3px 3px 0 #dce3ea;
+  content: "";
+  height: 20px;
+  left: calc(50% - 9px);
+  position: absolute;
+  top: -11px;
+  width: 16px;
+}
+
+.notepad-page-break.ProseMirror-selectednode {
+  border-top-color: #1769aa;
+  outline: none;
+}
+
+.notepad-page-break.ProseMirror-selectednode::after {
+  background: #d9ecff;
+  border-color: #1769aa;
+  box-shadow: 3px 3px 0 #9dc9ef;
+}
+
+.notepad-editor-workspace.is-web-view .notepad-page-break {
+  margin-left: 0;
+  margin-right: 0;
+}
+
+.notepad-column-break {
+  border-top: 1px dotted #7d8b99;
+  break-after: column;
+  cursor: default;
+  height: 34px;
+  margin: 36px 0 22px;
+  position: relative;
+}
+
+.notepad-column-break::after {
+  align-items: center;
+  background: #fff;
+  border: 1px solid #7d8b99;
+  border-radius: 2px;
+  color: #566472;
+  content: "\21e5";
+  display: flex;
+  font-size: 14px;
+  height: 20px;
+  justify-content: center;
+  left: calc(50% - 14px);
+  position: absolute;
+  top: -11px;
+  width: 28px;
+}
+
+.notepad-column-break.ProseMirror-selectednode {
+  border-top-color: #1769aa;
+  outline: none;
+}
+
+.notepad-column-break.ProseMirror-selectednode::after {
+  background: #d9ecff;
+  border-color: #1769aa;
+  color: #0e5487;
+}
+
+.notepad-section-break {
+  border-top: 3px double #7d8b99;
+  cursor: default;
+  height: 34px;
+  margin: 36px calc(0px - var(--notepad-margin-right, 20mm)) 22px calc(0px - var(--notepad-margin-left, 20mm));
+  position: relative;
+}
+
+.notepad-section-break.is-next-page,
+.notepad-section-break.is-odd-page,
+.notepad-section-break.is-even-page {
+  break-after: page;
+  page-break-after: always;
+}
+
+.notepad-section-break.is-odd-page {
+  break-after: recto;
+}
+
+.notepad-section-break.is-even-page {
+  break-after: verso;
+}
+
+.notepad-section-break.is-continuous {
+  border-top-style: dotted;
+}
+
+.notepad-section-break::after {
+  align-items: center;
+  background: #fff;
+  border: 1px solid #7d8b99;
+  border-radius: 50%;
+  color: #566472;
+  content: "§";
+  display: flex;
+  font-family: Georgia, serif;
+  font-size: 13px;
+  height: 22px;
+  justify-content: center;
+  left: calc(50% - 12px);
+  position: absolute;
+  top: -13px;
+  width: 22px;
+}
+
+.notepad-section-break.ProseMirror-selectednode {
+  border-top-color: #1769aa;
+  outline: none;
+}
+
+.notepad-section-break.ProseMirror-selectednode::after {
+  background: #d9ecff;
+  border-color: #1769aa;
+  color: #0e5487;
+}
+
+.notepad-editor-workspace.is-web-view .notepad-section-break {
+  margin-left: 0;
+  margin-right: 0;
+}
+
+.notepad-prosemirror table {
+  border-collapse: collapse;
+  margin: 18px 0;
+  table-layout: fixed;
+  width: 100%;
+}
+
+.notepad-prosemirror td,
+.notepad-prosemirror th {
+  border: 1px solid #c5cbd3;
+  min-width: 80px;
+  padding: 8px 10px;
+  vertical-align: top;
+}
+
+.notepad-prosemirror table[data-notepad-table-style="headerAccent"] th {
+  background: #d9ecff;
+  border-color: #8abbff;
+  color: #0e5487;
+  font-weight: 600;
+}
+
+.notepad-prosemirror table[data-notepad-table-style="bandedRows"] tr:nth-child(even) td {
+  background: #f3f6f9;
+}
+
+.notepad-table-format-controls {
+  align-items: center;
+  display: grid;
+  gap: 4px;
+  grid-template-columns: repeat(3, minmax(92px, auto));
+}
+
+.notepad-table-format-controls .bp6-html-select select {
+  max-width: 150px;
+}
+
+.notepad-foundry-widget {
+  background: #eef6ff;
+  border: 1px solid #8abbff;
+  border-radius: 4px;
+  color: #184a90;
+  margin: 16px 0;
+  padding: 14px 16px;
+}
+
+.notepad-table-of-contents {
+  border: 1px solid #d7dde5;
+  border-radius: 3px;
+  margin: 18px 0;
+  padding: 16px 18px;
+}
+
+.notepad-toc-title {
+  display: block;
+  font-size: 18px;
+  margin-bottom: 10px;
+}
+
+.notepad-table-of-contents ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.notepad-table-of-contents li {
+  align-items: baseline;
+  display: flex;
+  gap: 8px;
+  line-height: 1.7;
+}
+
+.notepad-table-of-contents li[data-notepad-toc-level="2"] {
+  padding-left: 18px;
+}
+
+.notepad-table-of-contents li[data-notepad-toc-level="3"] {
+  padding-left: 36px;
+}
+
+.notepad-toc-entry-title {
+  display: flex;
+  flex: 1 1 auto;
+}
+
+.notepad-toc-entry-title::after {
+  border-bottom: 1px dotted #9aa5b1;
+  content: "";
+  flex: 1 1 auto;
+  margin: 0 6px 5px;
+}
+
+.notepad-toc-page-number {
+  flex: 0 0 auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.notepad-statusbar {
+  align-items: center;
+  background: #fff;
+  border-top: 1px solid #ccd2d9;
+  color: #5f6b7c;
+  display: grid;
+  flex: 0 0 30px;
+  font-size: 12px;
+  grid-template-columns: auto minmax(0, 1fr) auto minmax(120px, 1fr);
+  min-height: 30px;
+  padding: 0 10px 0 16px;
+  position: relative;
+  z-index: 6;
+}
+
+.notepad-statusbar-runtime {
+  color: #7a8491;
+}
+
+.notepad-statusbar-document-state {
+  align-items: center;
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.notepad-statusbar-statistics.bp6-button,
+.notepad-statusbar-statistics.bp5-button {
+  color: #485463;
+  min-height: 24px;
+}
+
+.notepad-statistics-description {
+  color: #5f6b7c;
+  margin: 0 0 14px;
+}
+
+.notepad-statistics-grid {
+  display: grid;
+  gap: 0;
+  margin: 0;
+}
+
+.notepad-statistics-grid > div {
+  align-items: center;
+  border-bottom: 1px solid #e5e8eb;
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) auto;
+  min-height: 34px;
+}
+
+.notepad-statistics-grid dt {
+  color: #394b59;
+}
+
+.notepad-statistics-grid dd {
+  color: #182026;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  margin: 0;
+}
+
+.notepad-selection-statistics {
+  align-items: center;
+  background: #f1f7fd;
+  border: 1px solid #c5dcf3;
+  display: flex;
+  justify-content: space-between;
+  margin-top: 14px;
+  padding: 10px 12px;
+}
+
+.notepad-statusbar-accessory {
+  align-items: center;
+  align-self: stretch;
+  border-right: 1px solid #e0e4e8;
+  display: flex;
+  margin-right: 10px;
+  padding-right: 10px;
+}
+
+.notepad-zoom-controls {
+  align-items: center;
+  display: flex;
+  justify-self: end;
+}
+
+.notepad-zoom-value {
+  background: transparent;
+  border: 0;
+  color: #4f5a66;
+  cursor: pointer;
+  font: inherit;
+  min-width: 44px;
+  padding: 4px 5px;
+}
+
+@media print {
+  .notepad-ribbon,
+  .notepad-ruler,
+  .notepad-statusbar,
+  .notepad-editor-notice {
+    display: none !important;
+  }
+
+  .notepad-editor,
+  .notepad-editor-workspace,
+  .notepad-editor-document-area {
+    background: #fff;
+    min-height: 0;
+    overflow: visible;
+  }
+
+  .notepad-editor-document-area {
+    min-width: 0;
+    padding: 0;
+  }
+
+  .notepad-page,
+  .notepad-editor-workspace.is-web-view .notepad-page {
+    box-shadow: none;
+    margin: 0;
+    min-height: 0;
+    width: auto;
+    zoom: 1;
+  }
+
+  .notepad-page-stack {
+    height: auto !important;
+    width: auto !important;
+    zoom: 1;
+  }
+
+  .notepad-page-stack > .notepad-page,
+  .notepad-active-page-regions {
+    display: none !important;
+  }
+
+  .notepad-pagination-editor-layer {
+    position: static;
+  }
+
+  .notepad-pagination-editor-layer .notepad-prosemirror > * {
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+    width: auto !important;
+  }
+
+  .notepad-pagination-split {
+    display: none !important;
+  }
+
+  .notepad-pagination-table-split {
+    display: none !important;
+  }
+
+  .notepad-page-break {
+    border: 0;
+    break-after: page;
+    height: 0;
+    margin: 0;
+    page-break-after: always;
+  }
+
+  .notepad-page-break::after {
+    display: none;
+  }
+
+  .notepad-column-break {
+    border: 0;
+    break-after: column;
+    height: 0;
+    margin: 0;
+  }
+
+  .notepad-column-break::after {
+    display: none;
+  }
+
+  .notepad-section-break {
+    border: 0;
+    height: 0;
+    margin: 0;
+  }
+
+  .notepad-section-break.is-next-page,
+  .notepad-section-break.is-odd-page,
+  .notepad-section-break.is-even-page {
+    break-after: page;
+    page-break-after: always;
+  }
+
+  .notepad-section-break.is-odd-page {
+    break-after: recto;
+  }
+
+  .notepad-section-break.is-even-page {
+    break-after: verso;
+  }
+
+  .notepad-section-break.is-continuous {
+    break-after: auto;
+    page-break-after: auto;
+  }
+
+  .notepad-section-break::after {
+    display: none;
+  }
+}
+
+@media (max-width: 900px) {
+  .notepad-ribbon-tabs {
+    overflow-x: auto;
+    padding-inline: 8px;
+  }
+
+  .notepad-toolbar {
+    padding-inline: 8px;
+  }
+
+  .notepad-ruler {
+    grid-template-columns: 40px minmax(280px, 1fr) 40px;
+    margin-right: 0;
+    width: calc(100% - 32px);
+  }
+
+  .notepad-editor-document-area {
+    padding: 16px 18px 48px;
+  }
+
+  .notepad-page {
+    max-width: calc(100vw - 54px);
+    padding-left: min(var(--notepad-margin-left, 20mm), 12vw);
+    padding-right: min(var(--notepad-margin-right, 20mm), 12vw);
+  }
+
+  .notepad-statusbar {
+    grid-template-columns: 1fr auto;
+  }
+
+  .notepad-statusbar-runtime {
+    display: none;
+  }
+
+  .notepad-statusbar-document-state > span {
+    display: none;
+  }
+}

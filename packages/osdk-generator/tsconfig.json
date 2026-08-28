@@ -1,0 +1,12 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist",
+    "baseUrl": "../..",
+    "paths": {
+      "#shared/developer-applications": ["packages/shared/dist/developer_applications.d.ts"]
+    }
+  },
+  "include": ["src/**/*.ts"]
+}

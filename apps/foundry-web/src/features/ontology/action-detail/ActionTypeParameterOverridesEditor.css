@@ -1,0 +1,132 @@
+.action-parameter-overrides-editor {
+  display: grid;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.action-parameter-editor-dialog.bp6-dialog {
+  width: min(1120px, calc(100vw - 48px));
+  height: min(1040px, calc(100vh - 48px));
+  max-height: calc(100vh - 48px);
+  margin-block: 24px;
+}
+
+.action-parameter-editor-dialog > .bp6-dialog-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding-right: 6px;
+}
+
+.action-parameter-editor-dialog > .bp6-dialog-footer {
+  flex: 0 0 auto;
+}
+
+.action-parameter-overrides-editor > header,
+.action-parameter-override-block > header,
+.action-parameter-override-group > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.action-parameter-overrides-editor > header > div,
+.action-parameter-override-block > header > span:first-child {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+}
+
+.action-parameter-overrides-editor > header > div {
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.action-parameter-overrides-editor small,
+.action-parameter-override-block small {
+  color: var(--text-muted);
+}
+
+.action-parameter-override-block {
+  display: grid;
+  gap: 12px;
+  padding: 12px;
+}
+
+.action-parameter-override-block__section {
+  display: grid;
+  gap: 8px;
+  border-top: 1px solid var(--border-subtle);
+  padding-top: 10px;
+}
+
+.action-parameter-override-block__then {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.action-parameter-override-block__then > strong {
+  grid-column: 1 / -1;
+}
+
+.action-parameter-override-group {
+  display: grid;
+  gap: 8px;
+  border-left: 3px solid var(--border-strong, #a7b0bd);
+  padding: 8px;
+}
+
+.action-parameter-override-group .action-parameter-override-group {
+  margin-left: 16px;
+}
+
+.action-parameter-override-condition {
+  display: grid;
+  grid-template-columns: minmax(120px, 0.8fr) minmax(140px, 1fr) minmax(110px, 0.7fr) minmax(120px, 0.8fr) minmax(140px, 1fr) auto;
+  gap: 6px;
+  align-items: center;
+}
+
+.action-parameter-override-object-default {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.action-parameter-override-constraints {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.action-parameter-override-constraints > small {
+  color: var(--text-muted);
+}
+
+.action-parameter-override-constraints > div {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 12px;
+}
+
+@media (max-width: 900px) {
+  .action-parameter-editor-dialog.bp6-dialog {
+    width: calc(100vw - 24px);
+    height: calc(100vh - 24px);
+    max-height: calc(100vh - 24px);
+    margin-block: 12px;
+  }
+
+  .action-parameter-override-block__then,
+  .action-parameter-override-condition,
+  .action-parameter-override-object-default,
+  .action-parameter-override-constraints > div {
+    grid-template-columns: 1fr;
+  }
+}

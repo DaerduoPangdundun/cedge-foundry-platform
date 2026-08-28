@@ -1,0 +1,202 @@
+@container marketplace (max-width: 1180px) {
+  .marketplace-main {
+    width: min(1040px, 100%);
+    padding: 28px 32px 40px;
+  }
+
+  .marketplace-home {
+    width: min(920px, 100%);
+  }
+
+  .marketplace-storefront-grid {
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  }
+
+  .marketplace-product-page__body {
+    grid-template-columns: minmax(0, 1fr) minmax(250px, 300px);
+  }
+}
+
+@container marketplace (max-width: 860px) {
+  .marketplace-help-panel {
+    grid-template-columns: 1fr;
+    align-items: stretch;
+    padding: 16px;
+  }
+
+  .marketplace-context-actions {
+    min-width: 0;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+
+  .marketplace-product-menu {
+    right: 0;
+    width: min(560px, calc(100vw - 32px));
+  }
+
+  .marketplace-context-actions .bp6-input-group {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+
+  .marketplace-help-panel__steps,
+  .marketplace-home__hero,
+  .marketplace-product-gallery,
+  .marketplace-product-page__body {
+    grid-template-columns: 1fr;
+  }
+
+  .marketplace-home__diagram {
+    min-height: 84px;
+  }
+
+  .marketplace-help-panel__actions,
+  .marketplace-product-page__header {
+    justify-content: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .marketplace-main {
+    width: 100%;
+    padding: 24px 18px 32px;
+  }
+
+  .marketplace-storefront__header {
+    grid-template-columns: 52px minmax(0, 1fr);
+  }
+
+  .marketplace-store-home__header {
+    grid-template-columns: 52px minmax(0, 1fr);
+  }
+
+  .marketplace-store-home__header .bp6-tag {
+    grid-column: 2;
+    justify-self: start;
+  }
+
+  .marketplace-storefront__icon {
+    width: 52px;
+    height: 52px;
+  }
+
+  .marketplace-storefront-grid {
+    grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+    gap: 16px;
+  }
+
+  .marketplace-store-table__head,
+  .marketplace-store-table__row,
+  .marketplace-store-product-table__head,
+  .marketplace-store-product-table__row {
+    grid-template-columns: minmax(0, 1fr) 128px 112px;
+  }
+
+  .marketplace-store-table__head span:nth-child(3),
+  .marketplace-store-table__row > span:nth-child(3),
+  .marketplace-store-product-table__head span:nth-child(3),
+  .marketplace-store-product-table__row > span:nth-child(3) {
+    display: none;
+  }
+
+  .marketplace-dialog__body--install,
+  .marketplace-install-steps {
+    grid-template-columns: 1fr;
+  }
+
+  .marketplace-install-inputs__toolbar,
+  .marketplace-install-inputs__bulk,
+  .marketplace-install-inputs__actions {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .marketplace-install-steps {
+    gap: 8px;
+  }
+
+  .marketplace-installation-row {
+    grid-template-columns: 24px minmax(0, 1fr) auto;
+  }
+
+  .marketplace-installation-row > small {
+    display: none;
+  }
+}
+
+@container marketplace (max-width: 620px) {
+  .marketplace-product-menu__body {
+    grid-template-columns: 1fr;
+  }
+
+  .marketplace-product-menu__categories {
+    display: flex;
+    overflow-x: auto;
+    border-right: 0;
+    border-bottom: 1px solid #d8dde3;
+  }
+
+  .marketplace-product-menu__categories button {
+    flex: 0 0 auto;
+  }
+
+  .marketplace-product-menu__option {
+    grid-template-columns: 22px minmax(0, 1fr);
+  }
+
+  .marketplace-product-menu__option .bp6-tag {
+    display: none;
+  }
+
+  .marketplace-home__section-heading {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .marketplace-home__section-heading .bp6-input-group {
+    width: 100%;
+  }
+
+  .marketplace-home-actions,
+  .marketplace-storefront-grid,
+  .marketplace-content-grid,
+  .marketplace-output-list {
+    grid-template-columns: 1fr;
+  }
+
+  .marketplace-version-row {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .marketplace-version-row > .bp6-tag {
+    justify-self: start;
+  }
+
+  .marketplace-store-table__head,
+  .marketplace-store-product-table__head {
+    display: none;
+  }
+
+  .marketplace-store-table__row,
+  .marketplace-store-product-table__row {
+    grid-template-columns: 1fr;
+    align-items: start;
+  }
+
+  .marketplace-store-table__row > span:nth-child(2),
+  .marketplace-store-product-table__row > span:nth-child(2) {
+    padding-top: 0;
+  }
+
+  .marketplace-store-product-table__actions {
+    padding-top: 0;
+  }
+
+  .marketplace-product-page__identity {
+    grid-template-columns: 26px minmax(0, 1fr);
+  }
+
+  .marketplace-product-page__identity .bp6-tag {
+    grid-column: 2;
+    justify-self: start;
+  }
+}

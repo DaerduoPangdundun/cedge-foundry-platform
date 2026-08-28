@@ -1,0 +1,27 @@
+.code-repository-activity-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(320px, 1fr));
+  align-content: start;
+  gap: 18px;
+}
+
+.code-repository-activity-grid section {
+  min-width: 0;
+  border: 1px solid #d8dde3;
+  border-radius: 3px;
+  background: #ffffff;
+}
+
+.code-repository-activity-grid section h2 {
+  min-height: 42px;
+  margin: 0;
+  border-bottom: 1px solid #edf0f4;
+  padding: 11px 12px 0;
+  font-size: 15px;
+}
+
+@media (max-width: 840px) {
+  .code-repository-activity-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

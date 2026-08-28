@@ -1,0 +1,23 @@
+.aip-control-long-turn-logic-tool-rail {
+  display: grid;
+  align-content: start;
+  border-left: 1px solid #d7e0ec;
+  background: #ffffff;
+}
+
+.aip-control-long-turn-logic-tool-rail button {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  min-height: 64px;
+  border: 0;
+  border-bottom: 1px solid #e6edf5;
+  background: transparent;
+  color: #647386;
+  font-size: 11px;
+}
+
+.aip-control-long-turn-logic-tool-rail button.is-active {
+  background: #eef5ff;
+  color: #1d5fa8;
+}

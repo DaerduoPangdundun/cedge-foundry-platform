@@ -1,0 +1,3429 @@
+.machinery-app {
+  position: relative;
+  height: 100%;
+  min-height: 680px;
+  display: flex;
+  flex-direction: column;
+  background: #f6f7f9;
+  color: #1c2127;
+  overflow: hidden;
+  scrollbar-color: #cbd2da transparent;
+  scrollbar-width: thin;
+}
+.machinery-app *::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+.machinery-app * {
+  scrollbar-color: #cbd2da transparent;
+  scrollbar-width: thin;
+}
+.machinery-app *::-webkit-scrollbar-track {
+  background: transparent;
+}
+.machinery-app *::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: #cbd2da;
+  background-clip: padding-box;
+}
+.machinery-app *::-webkit-scrollbar-thumb:hover {
+  background: #aeb7c2;
+  background-clip: padding-box;
+}
+.machinery-app *::-webkit-scrollbar-corner {
+  background: transparent;
+}
+.machinery-context-crumb,
+.machinery-context-actions {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 6px;
+}
+.machinery-context-project-name {
+  flex: 0 1 auto;
+  max-width: 92px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.machinery-context-project-mark {
+  display: inline-grid;
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+  place-items: center;
+}
+.machinery-context-name-input {
+  flex: 1 1 120px;
+  min-width: 72px;
+  width: auto;
+  height: 22px;
+  border: 1px solid transparent;
+  border-radius: 2px;
+  background: transparent;
+  color: #26313d;
+  font-weight: var(--weight-title);
+  outline: 0;
+  padding: 1px 4px;
+  text-overflow: ellipsis;
+}
+.machinery-context-name-input:hover {
+  border-color: #c5cbd3;
+  background: #ffffff;
+}
+.machinery-context-name-input:focus {
+  border-color: #2d72d2;
+  background: #ffffff;
+  box-shadow: 0 0 0 1px #2d72d2;
+}
+.machinery-context-mode-tabs {
+  padding: 2px;
+  border: 1px solid #d8dee6;
+  border-radius: 4px;
+  background: #f3f5f7;
+}
+.machinery-context-mode-tabs .bp6-button {
+  min-width: 28px;
+  min-height: 26px;
+  padding: 1px 7px;
+  border-radius: 3px;
+}
+.machinery-context-mode-tabs .bp6-button.bp6-active {
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(17, 20, 24, 0.16);
+}
+.machinery-context-actions {
+  gap: 8px;
+  white-space: nowrap;
+}
+.machinery-context-status-group,
+.machinery-context-command-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.machinery-context-command-group > .bp6-button {
+  min-width: auto;
+  min-height: 28px;
+}
+.machinery-context-divider {
+  width: 1px;
+  height: 20px;
+  flex: 0 0 1px;
+  background: #d8dee6;
+}
+.machinery-context-status {
+  min-height: 22px;
+}
+.machinery-context-status .bp6-icon {
+  margin-right: 3px;
+}
+.machinery-context-primary-action {
+  box-shadow: 0 1px 2px rgba(45, 114, 210, 0.24);
+}
+@media (max-width: 1500px) {
+  .machinery-context-secondary-action .bp6-button-text {
+    display: none;
+  }
+}
+.machinery-responsive-panel-toggles {
+  display: none;
+}
+.machinery-mobile-panel-toggle {
+  width: 28px;
+  min-width: 28px;
+  height: 28px;
+  min-height: 28px;
+  padding: 0;
+}
+.machinery-analysis-panel-toggle.bp6-button {
+  width: 28px;
+  min-width: 28px;
+  height: 28px;
+  min-height: 28px;
+  padding: 0;
+}
+.machinery-notice {
+  position: absolute;
+  z-index: 20;
+  top: 10px;
+  left: 50%;
+  width: max-content;
+  max-width: min(520px, calc(100% - 32px));
+  min-height: 32px;
+  margin: 0;
+  padding: 6px 34px 6px 34px;
+  border-radius: 4px;
+  box-shadow: 0 3px 10px rgba(17, 20, 24, 0.18);
+  transform: translateX(-50%);
+}
+.machinery-notice-copy {
+  display: block;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.machinery-notice-close.bp6-button {
+  position: absolute;
+  top: 50%;
+  right: 3px;
+  width: 26px;
+  min-width: 26px;
+  height: 26px;
+  min-height: 26px;
+  padding: 0;
+  transform: translateY(-50%);
+}
+.machinery-workspace {
+  position: relative;
+  min-height: 0;
+  flex: 1;
+  display: grid;
+  grid-template-columns: 220px minmax(620px, 1fr) var(--machinery-inspector-width, 360px);
+}
+.machinery-workspace.has-analysis {
+  grid-template-columns: 220px minmax(620px, 1fr) 330px var(--machinery-inspector-width, 360px);
+}
+.machinery-toolbox,
+.machinery-inspector,
+.machinery-analysis-panel {
+  z-index: 3;
+  background: #fff;
+}
+.machinery-toolbox {
+  padding: 0 10px 16px;
+  border-right: 1px solid #d5d9e0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow: auto;
+}
+.machinery-toolbox .bp6-button {
+  justify-content: flex-start;
+}
+.machinery-toolbox-navigation-action {
+  min-height: 32px;
+}
+.machinery-toolbox-navigation-action > .bp6-icon:first-child {
+  flex: 0 0 16px;
+}
+.machinery-toolbox-navigation-action .bp6-button-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.machinery-toolbox-navigation-action[data-machinery-navigation-kind="root-process"] > .bp6-icon:first-child {
+  color: #394b59;
+}
+.machinery-toolbox-navigation-action[data-machinery-navigation-kind="subprocess"] > .bp6-icon:first-child {
+  color: #5f6b7c;
+}
+.machinery-toolbox-create-action .bp6-button-text {
+  flex: 1;
+  min-width: 0;
+}
+.machinery-toolbox-create-action > .bp6-icon:last-child {
+  margin-left: 8px;
+  color: #8f99a8;
+  transition: color 120ms ease, transform 120ms ease;
+}
+.machinery-toolbox-create-action:hover:not(.bp6-disabled) > .bp6-icon:last-child,
+.machinery-toolbox-create-action:focus-visible > .bp6-icon:last-child {
+  color: #2d72d2;
+  transform: scale(1.08);
+}
+.machinery-toolbox-create-action[data-machinery-create-kind="state"] > .bp6-icon:first-child {
+  color: #2d72d2;
+}
+.machinery-toolbox-create-action[data-machinery-create-kind="automation"] > .bp6-icon:first-child {
+  color: #634dbf;
+}
+.machinery-toolbox-heading {
+  position: sticky;
+  z-index: 4;
+  top: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 52px;
+  margin: 0 -10px 8px;
+  padding: 11px 10px 10px;
+  border-bottom: 1px solid #e1e4e8;
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(6px);
+}
+.machinery-toolbox-heading-main {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.machinery-toolbox-heading-main > strong {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.machinery-toolbox-heading-icon {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border: 1px solid #c8d7ea;
+  border-radius: 4px;
+  color: #2d72d2;
+  background: #edf4fc;
+}
+.machinery-toolbox-title {
+  padding: 14px 8px 6px;
+  color: #5f6b7c;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.machinery-toolbox-close {
+  display: none;
+  width: 28px;
+  min-width: 28px;
+  height: 28px;
+  min-height: 28px;
+  margin: 0;
+  padding: 0;
+}
+.machinery-layout-control {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  margin: 0 2px;
+  padding: 7px 8px;
+  border: 1px solid #d8dee6;
+  border-radius: 5px;
+  background: #f7f9fb;
+}
+.machinery-layout-control-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  flex: 0 0 24px;
+  border-radius: 4px;
+  color: #5f6b7c;
+  background: #e8edf2;
+}
+.machinery-layout-control .bp6-control {
+  flex: 1;
+  margin: 0;
+}
+.machinery-mining-summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
+  padding: 7px 2px 10px;
+  color: #5f6b7c;
+  font-size: 11px;
+}
+.machinery-mining-summary-item {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 7px 9px;
+  border: 1px solid #e1e4e8;
+  border-radius: 4px;
+  background: #f7f9fb;
+}
+.machinery-mining-summary-icon {
+  display: grid;
+  width: 26px;
+  height: 26px;
+  place-items: center;
+  border: 1px solid #e4c38d;
+  border-radius: 4px;
+  color: #c87619;
+  background: #fff7e8;
+}
+.machinery-mining-summary-copy {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+.machinery-mining-summary-copy strong {
+  flex: 0 0 auto;
+  color: #d9822b;
+  font-size: 16px;
+  line-height: 1;
+}
+.machinery-mining-summary-copy > span {
+  overflow: hidden;
+  min-width: 0;
+  color: #5f6b7c;
+  font-size: 10.5px;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.machinery-mining-summary-item[data-empty="true"] .machinery-mining-summary-icon {
+  border-color: #d5d9e0;
+  color: #738091;
+  background: #f1f3f5;
+}
+.machinery-mining-summary-item[data-empty="true"] .machinery-mining-summary-copy strong {
+  color: #738091;
+}
+.machinery-mining-elements {
+  display: grid;
+  gap: 7px;
+  margin: 0 2px 8px;
+  padding: 8px 7px;
+  border: 1px solid #e1e4e8;
+  border-radius: 3px;
+  background: #f7f9fb;
+}
+.machinery-mining-elements-heading {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  align-items: start;
+  gap: 7px;
+}
+.machinery-mining-elements-heading-icon {
+  display: grid;
+  width: 24px;
+  height: 24px;
+  place-items: center;
+  border: 1px solid #d5d9e0;
+  border-radius: 4px;
+  color: #5f6b7c;
+  background: #fff;
+}
+.machinery-mining-elements-heading-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.machinery-mining-elements-heading-copy strong {
+  color: #394b59;
+  font-size: 11px;
+}
+.machinery-mining-elements-heading-copy small {
+  color: #738091;
+  font-size: 10px;
+  line-height: 1.35;
+}
+.machinery-mining-elements-list {
+  display: grid;
+  gap: 3px;
+  max-height: 190px;
+  overflow-y: auto;
+}
+.machinery-mining-element {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  padding: 3px 2px 3px 4px;
+  border-radius: 2px;
+}
+.machinery-mining-element:hover {
+  background: #e8f1fb;
+}
+.machinery-mining-element > span {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: 5px;
+  min-width: 0;
+}
+.machinery-mining-element strong {
+  overflow: hidden;
+  color: #394b59;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.machinery-mining-element small {
+  grid-column: 2;
+  color: #738091;
+  font-size: 9px;
+}
+.machinery-mining-element-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+.machinery-mining-element-dot.is-state {
+  background: #d9822b;
+}
+.machinery-mining-element-dot.is-transition {
+  width: 10px;
+  height: 3px;
+  border-radius: 0;
+  background: #d9822b;
+}
+.machinery-mining-elements-empty {
+  padding: 5px 2px;
+  color: #738091;
+  font-size: 10px;
+}
+.machinery-legend {
+  margin-top: auto;
+  padding: 12px 10px 10px;
+  border-top: 1px solid #e1e4e8;
+  background: linear-gradient(180deg, rgba(247, 249, 251, 0) 0%, #f7f9fb 36%);
+  font-size: 11px;
+  color: #5f6b7c;
+}
+.machinery-legend-heading {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 22px;
+  color: #394b59;
+}
+.machinery-legend-heading strong {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+.machinery-legend-rows {
+  display: grid;
+  gap: 4px;
+  margin-top: 6px;
+}
+.machinery-legend-row {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+  line-height: 1.35;
+}
+.machinery-legend-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 18px;
+  border-radius: 4px;
+  background: #eef1f5;
+}
+.machinery-legend-mark i {
+  display: block;
+  width: 18px;
+  height: 3px;
+  border-radius: 2px;
+}
+.bp6-drawer.machinery-root-input-drawer,
+.bp6-drawer.machinery-data-setup-drawer {
+  top: var(--product-top-bar-height, 58px);
+  bottom: 0;
+  height: auto;
+  max-height: calc(100dvh - var(--product-top-bar-height, 58px));
+}
+.machinery-root-input-drawer {
+  color: #252a31;
+}
+.machinery-drawer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 50px;
+  flex: 0 0 50px;
+  padding: 10px 12px;
+  border-bottom: 1px solid #e1e4e8;
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(6px);
+}
+.machinery-drawer-header-main {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.machinery-drawer-header-icon {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+  place-items: center;
+  border: 1px solid #c8d7ea;
+  border-radius: 4px;
+  color: #2d72d2;
+  background: #edf4fc;
+}
+.machinery-drawer-header-main > h4 {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.machinery-drawer-header-close.bp6-button {
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0;
+}
+.machinery-root-input-drawer .bp6-drawer-body {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: #f7f8fa;
+}
+.machinery-root-input-drawer-body {
+  flex: 1 1 auto;
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  gap: 14px;
+  overflow: auto;
+  padding: 16px;
+}
+.machinery-root-input-intro {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid #d8e1ec;
+  border-radius: 4px;
+  background: #eef5fc;
+  color: #30465d;
+}
+.machinery-root-input-intro-icon,
+.machinery-setup-intro-icon {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+  place-items: center;
+  border: 1px solid #b9cee4;
+  border-radius: 4px;
+  color: #2d72d2;
+  background: #fff;
+}
+.machinery-root-input-intro > div {
+  display: grid;
+  gap: 4px;
+}
+.machinery-root-input-intro strong {
+  color: #1c2127;
+  font-size: 13px;
+}
+.machinery-root-input-intro > div > span,
+.machinery-root-input-card small,
+.machinery-root-input-requirement {
+  color: #5f6b7c;
+  font-size: 11px;
+  line-height: 1.45;
+}
+.machinery-root-input-loading {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: #5f6b7c;
+  font-size: 12px;
+}
+.machinery-root-input-list {
+  display: grid;
+  gap: 10px;
+}
+.machinery-root-input-card {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid #d5d9e0;
+  border-radius: 4px;
+  background: #fff;
+}
+.machinery-root-input-card-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+.machinery-root-input-card-identity {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+.machinery-root-input-card-identity > div {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.machinery-root-input-card-icon {
+  display: grid;
+  width: 26px;
+  height: 26px;
+  flex: 0 0 26px;
+  place-items: center;
+  border: 1px solid #d5d9e0;
+  border-radius: 4px;
+  color: #5f6b7c;
+  background: #f6f7f9;
+}
+.machinery-root-input-card-heading strong {
+  color: #26313d;
+  font-size: 12px;
+}
+.machinery-root-input-card-heading code {
+  overflow: hidden;
+  color: #738091;
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.machinery-root-input-actions {
+  display: grid;
+  gap: 9px;
+  flex: 0 0 auto;
+  padding: 10px 16px 12px;
+  border-top: 1px solid #d5d9e0;
+  background: #fff;
+  box-shadow: 0 -2px 6px rgba(17, 20, 24, 0.06);
+}
+.machinery-root-input-drawer-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.machinery-legend-mark.is-defined i {
+  background: #5c7080;
+}
+.machinery-legend-mark.is-discovered i {
+  background: #d9822b;
+}
+.machinery-legend-mark.is-unobserved i {
+  height: 0;
+  border-radius: 0;
+  border-top: 2px dashed #a7b0bd;
+}
+.machinery-stage {
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+}
+.machinery-runtime-callout {
+  position: absolute;
+  z-index: 20;
+  top: 10px;
+  left: 50%;
+  width: min(520px, calc(100% - 24px));
+  transform: translateX(-50%);
+  box-shadow: 0 2px 8px rgba(17, 20, 24, 0.16);
+}
+.machinery-runtime-callout--secondary {
+  top: 62px;
+}
+.machinery-graph-feature-bar {
+  position: absolute;
+  z-index: 21;
+  top: 12px;
+  left: 16px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(100% - 170px);
+  overflow-x: auto;
+  padding: 4px;
+  border: 1px solid #d5d9e0;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 1px 4px rgba(17, 20, 24, 0.14);
+}
+.machinery-graph-feature-bar-label {
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  padding: 0 9px 0 5px;
+  border-right: 1px solid #d5d9e0;
+  color: #5f6b7c;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.machinery-graph-feature-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.machinery-graph-feature-bar .bp6-button {
+  min-height: 30px;
+  padding: 0 9px;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+.machinery-graph-feature-bar .bp6-button > .bp6-icon:first-child {
+  flex: 0 0 16px;
+}
+.machinery-graph-feature-bar .bp6-button.bp6-active {
+  color: #0e5a8a;
+  background: #e1effa;
+}
+.machinery-graph-viewport {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  background: #f7f8fa;
+  cursor: grab;
+  touch-action: none;
+}
+.machinery-graph-viewport.is-fit-content {
+  cursor: default;
+  touch-action: auto;
+}
+.machinery-graph-viewport.is-panning,
+.machinery-graph-viewport.is-panning * {
+  cursor: grabbing !important;
+  user-select: none;
+}
+.machinery-graph-viewport:fullscreen,
+.machinery-graph-viewport.is-fullscreen {
+  inset: 0;
+  z-index: 1000;
+  width: 100vw;
+  height: 100vh;
+  background: #f7f8fa;
+}
+.machinery-graph-controls-layer {
+  position: sticky;
+  z-index: 12;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 0;
+  pointer-events: none;
+}
+.machinery-graph-zoom-controls {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  width: max-content;
+  padding: 3px;
+  border: 1px solid #d5d9e0;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 1px 4px rgba(17, 20, 24, 0.14);
+  cursor: default;
+  pointer-events: auto;
+}
+.machinery-graph-zoom-stepper,
+.machinery-graph-view-actions {
+  display: flex;
+  align-items: center;
+}
+.machinery-graph-zoom-controls .bp6-button {
+  width: 28px;
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0;
+  border-radius: 3px;
+}
+.machinery-graph-zoom-value {
+  display: grid;
+  min-width: 42px;
+  height: 28px;
+  place-items: center;
+  color: #394b59;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  line-height: 1;
+}
+.machinery-graph-zoom-divider {
+  width: 1px;
+  height: 20px;
+  margin: 0 3px;
+  background: #d5d9e0;
+}
+.machinery-graph-scaled-bounds {
+  position: relative;
+  min-width: 100%;
+  min-height: 100%;
+  -webkit-user-select: none;
+  user-select: none;
+  background-color: #f7f8fa;
+  background-image: radial-gradient(#cbd1d8 1px, transparent 1px);
+  background-size: var(--machinery-grid-size, 20px) var(--machinery-grid-size, 20px);
+}
+.machinery-graph-scaled-content {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 2600px;
+  height: 800px;
+  transform-origin: top left;
+}
+.machinery-canvas {
+  position: relative;
+  width: 2600px;
+  height: 800px;
+  min-width: 100%;
+  background: transparent;
+  overflow: hidden;
+}
+.machinery-graph-viewport.is-fit-content .machinery-canvas {
+  width: 100%;
+  height: 100%;
+}
+.machinery-container {
+  position: absolute;
+  left: 36px;
+  width: 2500px;
+  border: 1px solid #aeb7c4;
+  border-radius: 4px;
+  background: #f7f8fa;
+  pointer-events: auto;
+}
+.machinery-container.is-empty {
+  background: rgba(255, 255, 255, 0.35);
+}
+.machinery-container.is-root-process {
+  top: 78px;
+  height: 390px;
+}
+.machinery-graph-viewport.is-fit-content .machinery-container.is-root-process {
+  right: 36px;
+  width: auto;
+}
+.machinery-container.is-subprocess {
+  top: 492px;
+  height: 245px;
+  left: 540px;
+  width: 1200px;
+  background: #eef1f5;
+}
+.machinery-container.is-subprocess.is-empty {
+  background: rgba(238, 241, 245, 0.72);
+}
+.machinery-container.is-selected {
+  border: 2px solid #2d72d2;
+}
+.machinery-container header {
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 4px 2px 10px;
+  border-bottom: 1px solid #d5d9e0;
+  background: rgba(255, 255, 255, 0.9);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+}
+.machinery-container-title {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  align-self: stretch;
+  flex: 1;
+  gap: 6px;
+  min-width: 0;
+  margin: -2px 0;
+  padding: 2px 6px 2px 0;
+  border: 0;
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+}
+.machinery-container-title.is-draggable,
+.machinery-state.is-draggable,
+.machinery-transition.is-draggable {
+  cursor: grab;
+  touch-action: none;
+}
+.machinery-container-title.is-dragging,
+.machinery-state.is-dragging,
+.machinery-transition.is-dragging {
+  cursor: grabbing;
+  user-select: none;
+}
+.machinery-container-title.is-dragging {
+  border-radius: 3px;
+  background: rgba(45, 114, 210, 0.08);
+}
+.machinery-state.is-dragging,
+.machinery-transition.is-dragging {
+  opacity: 0.82;
+  filter: drop-shadow(0 4px 6px rgba(17, 20, 24, 0.2));
+}
+.machinery-container-title:focus {
+  outline: none;
+}
+.machinery-container:not(.is-selected) .machinery-container-title:focus-visible {
+  border-radius: 3px;
+  outline: 2px solid #2d72d2;
+  outline-offset: -2px;
+}
+.machinery-container-title-icon {
+  display: inline-grid;
+  width: 18px;
+  height: 18px;
+  flex: 0 0 auto;
+  place-items: center;
+  transform: scale(var(--machinery-container-action-scale, 1));
+  transform-origin: center;
+}
+.machinery-container-title-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.machinery-container-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  opacity: 0;
+  transform: scale(var(--machinery-container-action-scale, 1));
+  transform-origin: right center;
+  transition: opacity 120ms ease;
+}
+.machinery-container-actions .bp6-button {
+  min-width: 28px;
+  min-height: 28px;
+  border-radius: 4px;
+}
+.machinery-container:hover .machinery-container-actions,
+.machinery-container.is-selected .machinery-container-actions,
+.machinery-container-actions:focus-within {
+  opacity: 1;
+}
+.machinery-edges {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.machinery-edges path {
+  fill: none;
+  stroke: #738091;
+  stroke-width: 2;
+  marker-end: url(#machinery-arrow);
+}
+.machinery-edges marker path {
+  fill: #738091;
+}
+.machinery-edges marker#machinery-arrow-deviation path {
+  fill: #cd4246;
+}
+.machinery-edges path.is-unobserved {
+  stroke: #a7b0bd;
+  stroke-dasharray: 6 5;
+}
+.machinery-edges path.is-discovered {
+  stroke: #d9822b;
+  stroke-width: 3;
+}
+.machinery-edges path.is-deviation {
+  stroke: #cd4246;
+  stroke-width: 3;
+  stroke-dasharray: 7 5;
+}
+.machinery-state,
+.machinery-transition {
+  position: absolute;
+  z-index: 2;
+  transform: translate(-50%, -50%);
+  font: inherit;
+}
+.machinery-state {
+  width: 176px;
+  min-height: 74px;
+  padding: 11px 12px;
+  border: 1px solid #aeb7c4;
+  border-radius: 3px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(17, 20, 24, 0.13);
+  text-align: left;
+  display: grid;
+  grid-template-columns: 8px minmax(0, 1fr) auto;
+  grid-template-rows: auto auto;
+  gap: 3px 7px;
+  cursor: pointer;
+}
+.machinery-state:focus-visible {
+  outline: 3px solid rgba(45, 114, 210, 0.36);
+  outline-offset: 2px;
+}
+.machinery-state strong {
+  grid-column: 2;
+  min-width: 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.machinery-state small {
+  grid-column: 2;
+  color: #738091;
+  font-family: monospace;
+  font-size: 10px;
+}
+.machinery-state em {
+  grid-row: 1/3;
+  grid-column: 3;
+  font-style: normal;
+  color: #215db0;
+  font-weight: 600;
+  align-self: center;
+}
+.machinery-state.has-conditional-color {
+  border-color: var(--machinery-metric-color);
+  box-shadow: inset 4px 0 var(--machinery-metric-color), 0 1px 2px rgba(17, 20, 24, 0.13);
+}
+.machinery-state.has-conditional-color .machinery-state-icon {
+  color: var(--machinery-metric-color);
+}
+.machinery-state.has-conditional-color > em {
+  color: var(--machinery-metric-color);
+}
+.machinery-state-icon,
+.machinery-transition-icon {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  transform: scale(var(--machinery-canvas-ui-scale, 1));
+  transform-origin: center;
+}
+.machinery-state-icon {
+  grid-row: 1;
+  grid-column: 1;
+  align-self: center;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  color: #215db0;
+  background: currentColor;
+}
+.machinery-transition {
+  min-width: 140px;
+  max-width: 196px;
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px solid #738091;
+  border-radius: 20px;
+  background: #eef1f5;
+  color: #252a31;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  line-height: 1.25;
+}
+.machinery-transition > span:not(.bp6-icon):not(.machinery-transition-icon) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.machinery-transition-icon {
+  width: 16px;
+  height: 16px;
+  color: #394b59;
+}
+.machinery-transition--automation {
+  border-color: #7961db;
+  background: #f0edff;
+}
+.machinery-transition--automation .machinery-transition-icon {
+  color: #634dbf;
+}
+.machinery-transition-metric {
+  position: absolute;
+  right: -8px;
+  top: -8px;
+  display: grid;
+  box-sizing: border-box;
+  min-width: 18px;
+  height: 18px;
+  place-items: center;
+  padding: 0 5px;
+  background: #215db0;
+  color: #fff;
+  border-radius: 9px;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  line-height: 1;
+  transform: scale(var(--machinery-canvas-ui-scale, 1));
+  transform-origin: center;
+}
+.machinery-state.is-selected,
+.machinery-transition.is-selected {
+  outline: 3px solid rgba(45, 114, 210, 0.24);
+  border-color: #2d72d2;
+}
+.machinery-state.is-path-highlighted,
+.machinery-transition.is-path-highlighted {
+  border-color: #c87619;
+  box-shadow: 0 0 0 3px rgba(217, 130, 43, 0.22);
+}
+.machinery-edges path.is-path-highlighted {
+  stroke: #d9822b;
+  stroke-width: 4;
+}
+.machinery-edges path.machinery-selectable-edge {
+  pointer-events: stroke;
+  cursor: pointer;
+}
+.machinery-edges path.machinery-selectable-edge:focus,
+.machinery-edges path.machinery-selectable-edge.is-selected {
+  stroke: #2d72d2;
+  stroke-width: 4;
+}
+.machinery-state.is-unobserved,
+.machinery-transition.is-unobserved {
+  opacity: 0.48;
+  border-style: dashed;
+}
+.machinery-state.is-discovered {
+  border: 2px solid #d9822b;
+  background: #fff7e8;
+}
+.machinery-state.is-discovered .machinery-state-icon {
+  color: #c87619;
+}
+.machinery-state.is-deviation {
+  border: 2px dashed #cd4246;
+  background: #fff1f1;
+  color: #8e292c;
+}
+.machinery-state.is-deviation .machinery-state-icon {
+  color: #c23030;
+}
+.machinery-state.is-deviation em {
+  color: #cd4246;
+}
+.machinery-state-metric-card {
+  position: absolute;
+  z-index: 9;
+  top: -1px;
+  left: calc(100% + 5px);
+  display: none;
+  width: 208px;
+  max-height: 260px;
+  padding: 6px;
+  overflow-y: auto;
+  border: 1px solid #c5cbd3;
+  border-radius: 5px;
+  background: #fff;
+  box-shadow: 0 3px 10px rgba(17, 20, 24, 0.2);
+}
+.machinery-state.metric-card-left .machinery-state-metric-card {
+  right: calc(100% + 5px);
+  left: auto;
+}
+.machinery-state:hover {
+  z-index: 8;
+}
+.machinery-canvas.show-metric-cards .machinery-state .machinery-state-metric-card,
+.machinery-state:hover .machinery-state-metric-card,
+.machinery-state:focus-within .machinery-state-metric-card,
+.machinery-state.has-pinned-metrics .machinery-state-metric-card {
+  display: grid;
+  gap: 3px;
+}
+.machinery-state-metric-card > button {
+  display: none;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 34px;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: #252a31;
+  text-align: left;
+  cursor: pointer;
+}
+.machinery-canvas.show-metric-cards .machinery-state:not(:hover):not(:focus-within) .machinery-state-metric-card > button:nth-child(-n + 3),
+.machinery-state.has-pinned-metrics:not(:hover):not(:focus-within) .machinery-state-metric-card > button.is-pinned,
+.machinery-state:hover .machinery-state-metric-card > button,
+.machinery-state:focus-within .machinery-state-metric-card > button {
+  display: grid;
+}
+.machinery-state-metric-card > button:hover,
+.machinery-state-metric-card > button[aria-pressed="true"] {
+  background: #e1effa;
+}
+.machinery-state-metric-card > button:focus-visible {
+  outline: 2px solid #2d72d2;
+  outline-offset: -2px;
+}
+.machinery-metric-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 7px;
+  min-width: 0;
+  color: #5f6b7c;
+  font-size: 11px;
+  line-height: 1.3;
+}
+.machinery-metric-label > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.machinery-metric-pin-icon {
+  display: inline-grid;
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  place-items: center;
+  border-radius: 3px;
+  opacity: 0;
+  transition: opacity 120ms ease, background-color 120ms ease;
+}
+.machinery-state-metric-card > button:hover .machinery-metric-pin-icon,
+.machinery-state-metric-card > button:focus-visible .machinery-metric-pin-icon,
+.machinery-metric-pin-icon.is-pinned {
+  opacity: 1;
+}
+.machinery-state-metric-card > button:hover .machinery-metric-pin-icon,
+.machinery-state-metric-card > button:focus-visible .machinery-metric-pin-icon {
+  background: rgba(45, 114, 210, 0.1);
+}
+.machinery-state-metric-card > button strong {
+  min-width: 34px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.machinery-empty-canvas,
+.machinery-loading {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #5f6b7c;
+}
+.machinery-empty-canvas {
+  width: 100%;
+  height: 100%;
+  min-height: 100%;
+  flex-direction: column;
+  gap: 7px;
+  text-align: center;
+}
+.machinery-empty-canvas strong {
+  color: #252a31;
+  font-size: 15px;
+}
+.machinery-empty-canvas span {
+  max-width: 360px;
+  font-size: 12px;
+}
+.machinery-container-empty {
+  position: absolute;
+  inset: 32px 0 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 7px;
+  padding: 24px;
+  color: #5f6b7c;
+  text-align: center;
+}
+.machinery-container-empty strong {
+  color: #252a31;
+  font-size: 14px;
+}
+.machinery-container-empty span {
+  max-width: 360px;
+  font-size: 12px;
+}
+.machinery-loading {
+  gap: 10px;
+  background: rgba(247, 248, 250, 0.86);
+  z-index: 5;
+}
+.machinery-inspector {
+  padding: 18px;
+  border-left: 1px solid #d5d9e0;
+  overflow: auto;
+  container-name: machinery-inspector;
+  container-type: inline-size;
+}
+.machinery-inspector-resize-handle {
+  position: absolute;
+  z-index: 11;
+  top: 0;
+  right: calc(var(--machinery-inspector-width, 360px) - 4px);
+  bottom: 0;
+  width: 8px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: col-resize;
+  touch-action: none;
+}
+.machinery-inspector-resize-handle::before {
+  position: absolute;
+  top: 0;
+  right: 3px;
+  bottom: 0;
+  width: 1px;
+  background: #d5d9e0;
+  content: "";
+  transition: width 100ms ease, background 100ms ease;
+}
+.machinery-inspector-resize-handle:hover::before,
+.machinery-inspector-resize-handle:focus-visible::before,
+.machinery-inspector-resize-handle.is-resizing::before {
+  width: 2px;
+  background: #2d72d2;
+}
+.machinery-inspector-resize-handle:focus-visible {
+  outline: none;
+}
+.machinery-workspace:has(.machinery-inspector-resize-handle.is-resizing),
+.machinery-workspace:has(.machinery-inspector-resize-handle.is-resizing) * {
+  cursor: col-resize !important;
+  user-select: none;
+}
+.machinery-inspector-heading {
+  position: sticky;
+  z-index: 4;
+  top: -18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: -18px -18px 22px;
+  padding: 16px 18px 14px;
+  border-bottom: 1px solid #e1e4e8;
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(6px);
+}
+.machinery-inspector-heading-main {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  align-items: center;
+  flex: 1;
+  gap: 8px;
+  min-width: 0;
+}
+.machinery-inspector-heading-actions {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  gap: 4px;
+}
+.machinery-inspector-heading-actions > .bp6-tag {
+  flex: 0 0 auto;
+  align-self: center;
+}
+.machinery-inspector-close {
+  display: none;
+  width: 28px;
+  min-width: 28px;
+  height: 28px;
+  min-height: 28px;
+  padding: 0;
+}
+.machinery-inspector-entity-icon {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border: 1px solid #d8dee6;
+  border-radius: 4px;
+  color: #5f6b7c;
+  background: #f3f5f7;
+}
+.machinery-inspector-entity-icon.is-state {
+  border-color: #c5d9f3;
+  color: #2d72d2;
+  background: #edf4fc;
+}
+.machinery-inspector-entity-icon.is-automation {
+  border-color: #d6ccf5;
+  color: #634dbf;
+  background: #f2effc;
+}
+.machinery-inspector-entity-icon.is-mining {
+  border-color: #f0c794;
+  color: #c87619;
+  background: #fff4e5;
+}
+.machinery-inspector-heading-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.machinery-boundary-states {
+  display: grid;
+  gap: 3px;
+  max-height: 180px;
+  padding: 7px;
+  overflow-y: auto;
+  border: 1px solid #d5d9e0;
+  border-radius: 3px;
+  background: #f6f7f9;
+}
+.machinery-transition-state-bindings > p {
+  margin: 0 0 10px;
+  color: #5f6b7c;
+  font-size: 12px;
+  line-height: 1.45;
+}
+.machinery-transition-state-section-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.machinery-transition-state-section-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  flex: 0 0 22px;
+  border: 1px solid #c8d7ea;
+  border-radius: 4px;
+  color: #2d72d2;
+  background: #edf4fc;
+}
+.machinery-transition-state-section-title.is-output .machinery-transition-state-section-icon {
+  border-color: #b7d9d0;
+  color: #238c7c;
+  background: #eaf7f3;
+}
+.machinery-transition-state-groups {
+  display: grid;
+  gap: 12px;
+  max-height: 232px;
+  padding-right: 3px;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+.machinery-transition-state-groups fieldset {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  min-width: 0;
+  margin: 0;
+  padding: 9px 8px 7px;
+  border: 1px solid #d5d9e0;
+  border-radius: 6px;
+  background: #f8f9fb;
+}
+.machinery-transition-state-groups .bp6-control {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  align-items: center;
+  column-gap: 8px;
+  min-width: 0;
+  min-height: 32px;
+  margin-bottom: 0;
+  padding: 6px 8px;
+  border-radius: 4px;
+  font-size: 12px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+  transition: background-color 120ms ease;
+}
+.machinery-transition-state-groups .bp6-control:hover {
+  background: #edf1f5;
+}
+.machinery-transition-state-groups .bp6-control:has(input:checked) {
+  color: #1d4b79;
+  background: #eaf2fb;
+  font-weight: 600;
+}
+.machinery-transition-state-groups .bp6-control:focus-within {
+  outline: 2px solid rgba(45, 114, 210, 0.34);
+  outline-offset: -2px;
+}
+.machinery-transition-state-groups .bp6-control .bp6-control-indicator {
+  top: auto;
+  left: auto;
+  margin: 0;
+}
+.machinery-transition-state-groups legend {
+  max-width: calc(100% - 12px);
+  padding: 0 6px;
+  overflow: hidden;
+  color: #5f6b7c;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.machinery-transition-state-empty {
+  color: #8f99a8;
+  font-size: 12px;
+}
+.machinery-inspector-heading-copy > span {
+  font-size: 11px;
+  color: #738091;
+}
+.machinery-inspector-heading-copy > strong {
+  display: block;
+  overflow: hidden;
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.machinery-inspector .bp6-form-group .bp6-label {
+  margin-bottom: 6px;
+  font-size: 12px;
+  line-height: 18px;
+}
+.machinery-inspector .bp6-form-helper-text {
+  margin-top: 5px;
+  font-size: 11px;
+  line-height: 1.45;
+}
+.machinery-state-flags {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 2px;
+  padding: 9px 10px 7px;
+  border: 1px solid #d8dee6;
+  border-radius: 4px;
+  background: #f7f9fb;
+}
+.machinery-state-flags .bp6-control {
+  min-width: 0;
+  margin: 0;
+}
+.machinery-inspector-section {
+  margin-top: 18px;
+  padding-top: 18px;
+  border-top: 1px solid #e1e4e8;
+}
+.machinery-inspector-section h4,
+.machinery-binding-status h4 {
+  margin: 0 0 10px;
+}
+.machinery-inspector-section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.machinery-inspector-section-heading h4 {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.3;
+}
+.machinery-inspector-section-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.machinery-inspector-section-title > span:last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.machinery-inspector-section-icon {
+  display: grid;
+  width: 22px;
+  height: 22px;
+  flex: 0 0 22px;
+  place-items: center;
+  border: 1px solid #d5d9e0;
+  border-radius: 4px;
+  color: #5f6b7c;
+  background: #f6f7f9;
+}
+.machinery-inspector-section-title.is-primary .machinery-inspector-section-icon {
+  border-color: #c5d9ee;
+  color: #2d72d2;
+  background: #eef5fc;
+}
+.machinery-inspector-section-title.is-automation .machinery-inspector-section-icon {
+  border-color: #d8cff5;
+  color: #634dbf;
+  background: #f4f0ff;
+}
+.machinery-inspector-section h5 {
+  margin: 12px 0 8px;
+  color: #5f6b7c;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.machinery-log-field-group {
+  margin-top: 10px;
+  padding: 10px;
+  border: 1px solid #d8dee6;
+  border-radius: 4px;
+  background: #f7f9fb;
+}
+.machinery-log-field-group-heading,
+.machinery-log-field-group--optional > summary {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.machinery-log-field-group-heading {
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+.machinery-log-field-group-heading h5 {
+  margin: 0;
+}
+.machinery-log-field-group--optional > summary {
+  min-height: 24px;
+  margin: -4px;
+  padding: 4px;
+  border-radius: 3px;
+  color: #394b59;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+.machinery-log-field-group--optional > summary::-webkit-details-marker {
+  display: none;
+}
+.machinery-log-field-group--optional > summary:hover {
+  background: #e8eef5;
+}
+.machinery-log-field-group--optional > summary > strong {
+  flex: 1;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.machinery-log-field-group--optional > summary .bp6-icon {
+  flex: 0 0 auto;
+  transition: transform 120ms ease;
+}
+.machinery-log-field-group--optional[open] > summary .bp6-icon {
+  transform: rotate(90deg);
+}
+.machinery-log-field-list {
+  display: grid;
+  gap: 10px;
+}
+.machinery-log-field-group--optional > .machinery-log-field-list {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid #d8dee6;
+}
+.machinery-log-field-list .bp6-form-group {
+  min-width: 0;
+  margin: 0;
+}
+.machinery-log-mapping-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid #e1e4e8;
+}
+.machinery-root-process-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  margin-top: 12px;
+  padding: 6px 9px;
+  border: 1px solid #d8dee6;
+  border-radius: 4px;
+  background: #f7f9fb;
+  color: #5f6b7c;
+  font-size: 11px;
+  line-height: 1.35;
+}
+.machinery-root-process-note-icon {
+  display: grid;
+  width: 20px;
+  height: 20px;
+  flex: 0 0 20px;
+  place-items: center;
+  border: 1px solid #c9d8e9;
+  border-radius: 4px;
+  background: #edf4fc;
+  color: #2d72d2;
+}
+.machinery-action-details {
+  display: grid;
+  gap: 12px;
+  margin: 4px 0 16px;
+  padding: 12px;
+  border: 1px solid #cfd6df;
+  border-radius: 6px;
+  background: #f7f9fb;
+  color: #394452;
+  font-size: 12px;
+}
+.machinery-action-details--missing {
+  border-color: #d9822b;
+  background: #fff7e8;
+}
+.machinery-action-details--missing span {
+  color: #6b4d24;
+}
+.machinery-action-details-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+.machinery-action-details-heading > div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.machinery-action-details-heading code,
+.machinery-action-criteria-list code {
+  color: #5f6b7c;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 10px;
+  overflow-wrap: anywhere;
+}
+.machinery-action-badge {
+  flex: 0 0 auto;
+  padding: 2px 5px;
+  border-radius: 3px;
+  background: #e1e8f2;
+  color: #354052;
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+.machinery-action-badge--high {
+  background: #fce3e3;
+  color: #9f2f34;
+}
+.machinery-action-badge--medium {
+  background: #fff0d6;
+  color: #8b5a18;
+}
+.machinery-action-details-description {
+  margin: 0;
+  line-height: 1.5;
+}
+.machinery-action-facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  color: #5f6b7c;
+  font-size: 11px;
+}
+.machinery-action-fact {
+  display: grid;
+  align-content: start;
+  gap: 7px;
+  min-width: 0;
+  min-height: 74px;
+  padding: 9px;
+  border: 1px solid #dfe4ea;
+  border-radius: 4px;
+  background: #fff;
+}
+.machinery-action-fact-icon {
+  display: grid;
+  width: 24px;
+  height: 24px;
+  place-items: center;
+  border: 1px solid #c9d8e9;
+  border-radius: 4px;
+  color: #2d72d2;
+  background: #edf4fc;
+}
+.machinery-action-fact-copy {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+  line-height: 1.25;
+}
+.machinery-action-fact-copy > span {
+  overflow: hidden;
+  color: #738091;
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.machinery-action-fact-copy > strong {
+  color: #394452;
+  text-transform: capitalize;
+}
+@container machinery-inspector (max-width: 280px) {
+  .machinery-action-facts {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+  .machinery-action-fact {
+    grid-template-columns: 24px minmax(0, 1fr);
+    align-content: center;
+    align-items: center;
+    gap: 9px;
+    min-height: 44px;
+    padding: 8px 9px;
+  }
+}
+.machinery-action-details-section {
+  padding-top: 8px;
+  border-top: 1px solid #dfe4ea;
+}
+.machinery-action-details-section-heading {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0 0 6px;
+  color: #394452;
+}
+.machinery-action-details-section-heading .bp6-icon {
+  color: #5f6b7c;
+}
+.machinery-action-effects-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.machinery-action-effect {
+  display: grid;
+  gap: 3px;
+  padding: 7px 8px;
+  border: 1px solid #dfe4ea;
+  border-radius: 3px;
+  background: #fff;
+}
+.machinery-action-effect-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.machinery-action-effect-heading strong {
+  color: #394452;
+  font-size: 11px;
+  text-transform: capitalize;
+}
+.machinery-action-effect-heading code,
+.machinery-action-effect-meta code {
+  color: #5f6b7c;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 10px;
+  overflow-wrap: anywhere;
+}
+.machinery-action-effect-target {
+  color: #5f6b7c;
+  font-size: 10px;
+}
+.machinery-action-effect p {
+  margin: 0;
+  color: #5f6b7c;
+  font-size: 11px;
+  line-height: 1.35;
+}
+.machinery-action-effect-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 10px;
+  color: #5f6b7c;
+  font-size: 10px;
+}
+.machinery-action-effect-meta strong {
+  color: #394452;
+}
+.machinery-action-criteria-logic,
+.machinery-action-failure-message {
+  margin: 0 0 5px;
+  color: #5f6b7c;
+  font-size: 11px;
+}
+.machinery-action-criteria-list {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding-left: 16px;
+}
+.machinery-action-details-muted {
+  color: #7d8794;
+  font-size: 11px;
+}
+.machinery-automation-effects {
+  display: grid;
+  gap: 9px;
+}
+.machinery-automation-effects > .machinery-inspector-section-heading {
+  align-items: stretch;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 0;
+}
+.machinery-automation-add-effect {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+.machinery-automation-add-effect .bp6-html-select,
+.machinery-automation-add-effect .bp6-select {
+  width: 100%;
+  min-width: 0;
+}
+.machinery-automation-add-effect .bp6-button {
+  min-height: 30px;
+}
+.machinery-automation-effect-settings {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 9px;
+  padding: 10px;
+  border: 1px solid #dfe4ea;
+  border-radius: 5px;
+  background: #f7f9fb;
+}
+.machinery-automation-effect-settings .bp6-form-group {
+  margin: 0;
+}
+.machinery-automation-effect-settings .bp6-label {
+  margin-bottom: 3px;
+}
+.machinery-automation-effect-list {
+  display: grid;
+  gap: 9px;
+}
+.machinery-automation-effect-card {
+  display: grid;
+  gap: 9px;
+  padding: 10px;
+  border: 1px solid #cfd6df;
+  border-radius: 5px;
+  background: #fff;
+}
+.machinery-automation-effect-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: #394452;
+  font-size: 11px;
+  text-transform: capitalize;
+}
+.machinery-automation-effect-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.machinery-automation-effect-title strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.machinery-automation-effect-icon {
+  display: grid;
+  width: 22px;
+  height: 22px;
+  flex: 0 0 22px;
+  place-items: center;
+  border: 1px solid #d8cff5;
+  border-radius: 4px;
+  color: #634dbf;
+  background: #f4f0ff;
+}
+.machinery-automation-effect-heading > .bp6-button {
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0;
+}
+.machinery-automation-effect-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+.machinery-automation-effect-grid .bp6-form-group {
+  min-width: 0;
+  margin: 0;
+}
+.machinery-inspector-help {
+  margin: 0 0 10px;
+  color: #5f6b7c;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.machinery-textarea {
+  width: 100%;
+  min-height: 76px;
+  resize: vertical;
+}
+.machinery-mining-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid #e1e4e8;
+}
+.machinery-mining-settings h4 {
+  margin: 8px 0 0;
+}
+.machinery-mining-settings .machinery-inspector-section-title {
+  margin-bottom: 2px;
+}
+.machinery-input-unit {
+  display: inline-flex;
+  align-items: center;
+  height: 30px;
+  padding: 0 9px;
+  color: #5f6b7c;
+  font-size: 12px;
+}
+.machinery-mining-coverage-slider {
+  display: block;
+  width: 100%;
+  margin: 2px 0 8px;
+  accent-color: #d9822b;
+}
+.machinery-exclusion-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 8px;
+  color: #738091;
+  font-size: 11px;
+}
+.machinery-metric-view-editor {
+  margin: -4px 0 12px;
+  padding: 10px;
+  border: 1px solid #d8e1e8;
+  border-radius: 3px;
+  background: #f7f9fb;
+}
+.machinery-metric-view-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 4px;
+}
+.machinery-color-rules {
+  display: grid;
+  gap: 6px;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid #d8e1e8;
+}
+.machinery-color-rules-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.machinery-color-rule {
+  display: grid;
+  grid-template-columns: 50px minmax(62px, 1fr) 76px;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 6px;
+  border: 1px solid #dfe4ea;
+  border-radius: 3px;
+  background: #fff;
+}
+.machinery-color-rule .bp6-html-select {
+  min-width: 0;
+  width: 100%;
+}
+.machinery-color-rule .bp6-html-select select {
+  width: 100%;
+}
+.machinery-color-rule-actions {
+  grid-column: 1 / -1;
+  justify-self: end;
+}
+.machinery-color-rules > span {
+  color: #738091;
+  font-size: 11px;
+}
+.machinery-selection-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 18px;
+  padding-top: 10px;
+  border-top: 1px solid #e1e4e8;
+}
+.machinery-binding-status {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid #e1e4e8;
+}
+.machinery-binding-status-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.machinery-binding-status-heading-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  flex: 0 0 22px;
+  border: 1px solid #c8d7ea;
+  border-radius: 4px;
+  color: #2d72d2;
+  background: #edf4fc;
+}
+.machinery-binding-row {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 50px;
+  padding: 8px 9px;
+  border: 1px solid #e1e5ea;
+  border-radius: 5px;
+  background: #f8f9fb;
+}
+.machinery-binding-row + .machinery-binding-row {
+  border-top-color: #e1e5ea;
+}
+.machinery-binding-row-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: 1px solid #c9d8e9;
+  border-radius: 4px;
+  color: #2d72d2;
+  background: #edf4fc;
+}
+.machinery-binding-row-icon.has-issue {
+  border-color: #efd09e;
+  color: #c87619;
+  background: #fff4e5;
+}
+.machinery-binding-row-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.machinery-binding-row-copy strong {
+  font-size: 12px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.machinery-binding-row small {
+  color: #738091;
+  font-size: 11px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.machinery-binding-row-tag {
+  min-width: 46px;
+  justify-content: center;
+}
+.machinery-binding-status > .bp6-callout {
+  margin-top: 10px;
+}
+.machinery-mode-banner {
+  position: absolute;
+  z-index: 4;
+  top: 12px;
+  left: 20px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 12px;
+  border-radius: 3px;
+  background: #fff4df;
+  border: 1px solid #f0b760;
+  color: #7d4f00;
+  font-size: 12px;
+}
+.machinery-metric-view-bar {
+  position: absolute;
+  z-index: 4;
+  bottom: 18px;
+  left: 16px;
+  display: grid;
+  grid-template-columns: auto minmax(150px, 210px);
+  align-items: center;
+  gap: 8px;
+  width: min(292px, calc(100% - 32px));
+  padding: 4px 5px 4px 8px;
+  border: 1px solid #d5d9e0;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 2px 6px rgba(17, 20, 24, 0.14);
+}
+.machinery-metric-view-bar-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: #5f6b7c;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.machinery-metric-view-bar-label .bp6-icon {
+  color: #2d72d2;
+}
+.machinery-metric-view-bar .bp6-html-select,
+.machinery-metric-view-bar .bp6-select {
+  width: 100%;
+  min-width: 0;
+}
+.machinery-metric-view-bar select {
+  height: 28px;
+  font-size: 12px;
+}
+.machinery-analysis-panel {
+  border-left: 1px solid #d5d9e0;
+  padding: 14px;
+  overflow: auto;
+}
+.machinery-analysis-panel > header {
+  position: sticky;
+  z-index: 4;
+  top: -14px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: -14px -14px 12px;
+  padding: 14px 14px 10px;
+  border-bottom: 1px solid #e1e4e8;
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(6px);
+}
+.machinery-analysis-panel-heading {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.machinery-analysis-panel-heading-icon {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border: 1px solid #c8d7ea;
+  border-radius: 4px;
+  color: #2d72d2;
+  background: #edf4fc;
+}
+.machinery-analysis-panel-heading-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.machinery-analysis-panel-heading-copy > strong {
+  font-size: 13px;
+  line-height: 1.3;
+}
+.machinery-analysis-panel-heading-copy > span {
+  font-size: 11px;
+  color: #738091;
+}
+.machinery-analysis-monitor-metrics {
+  display: grid;
+  gap: 7px;
+  margin: 0 0 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #e1e4e8;
+}
+.machinery-analysis-monitor-metric {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) minmax(48px, auto);
+  align-items: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 7px 9px;
+  border: 1px solid #e1e5ea;
+  border-radius: 5px;
+  background: #f8f9fb;
+}
+.machinery-analysis-monitor-metric-icon {
+  display: grid;
+  width: 24px;
+  height: 24px;
+  place-items: center;
+  border: 1px solid #c9d8e9;
+  border-radius: 4px;
+  color: #2d72d2;
+  background: #edf4fc;
+}
+.machinery-analysis-monitor-metric > span:nth-child(2) {
+  min-width: 0;
+  color: #5f6b7c;
+  font-size: 11px;
+  font-weight: 600;
+}
+.machinery-analysis-monitor-metric > strong {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.machinery-analysis-panel-close.bp6-button {
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0;
+  flex: 0 0 28px;
+}
+.machinery-analysis-view-tabs {
+  padding: 3px;
+  border: 1px solid #d5d9e0;
+  border-radius: 5px;
+  background: #f3f5f7;
+}
+.machinery-analysis-view-tabs .bp6-button {
+  min-height: 32px;
+  border-radius: 3px;
+}
+.machinery-analysis-view-tabs .bp6-button.bp6-active {
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(17, 20, 24, 0.14);
+}
+.machinery-analysis-selection {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 6px;
+  min-height: 38px;
+  margin: 10px 0 8px;
+  padding: 7px 8px;
+  border: 1px solid #d8e1e8;
+  border-radius: 5px;
+  background: #f6f8fa;
+  color: #5f6b7c;
+  font-size: 11px;
+}
+.machinery-path-list,
+.machinery-duration-chart {
+  display: grid;
+  gap: 7px;
+}
+.machinery-path-list > p,
+.machinery-duration-chart > p {
+  margin: 2px 0 3px;
+  font-size: 11px;
+  line-height: 1.45;
+  color: #5f6b7c;
+}
+.machinery-path-list > button {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 24px 1fr auto;
+  gap: 4px 8px;
+  text-align: left;
+  padding: 8px;
+  border: 1px solid #d8dee6;
+  border-radius: 5px;
+  background: #fff;
+  cursor: pointer;
+  transition: border-color 120ms ease, background-color 120ms ease, box-shadow 120ms ease;
+}
+.machinery-path-list > button:hover,
+.machinery-duration-chart > button:hover {
+  border-color: #a9b6c5;
+  background: #f0f5fa;
+}
+.machinery-path-list > button.is-selected,
+.machinery-duration-chart > button.is-selected {
+  border-color: #72a7df;
+  background: #e1effa;
+  box-shadow: inset 3px 0 #137cbd;
+}
+.machinery-path-rank {
+  grid-row: 1/3;
+  border-radius: 50%;
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  background: #e5e8eb;
+  font-size: 10px;
+}
+.machinery-path-states {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 3px;
+  min-width: 0;
+}
+.machinery-path-states > span {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.machinery-path-states .bp6-tag {
+  min-height: 22px;
+}
+.machinery-path-arrow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 18px;
+  flex: 0 0 18px;
+  color: #738091;
+}
+.machinery-path-list small {
+  grid-column: 3;
+  color: #738091;
+}
+.machinery-duration-chart > button {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) 24px;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 8px;
+  border: 1px solid #d8dee6;
+  border-radius: 5px;
+  background: #fff;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 120ms ease, background-color 120ms ease, box-shadow 120ms ease;
+}
+.machinery-duration-chart > button > span:first-child {
+  white-space: nowrap;
+}
+.machinery-duration-chart i {
+  height: 16px;
+  background: #5c7080;
+  border-radius: 2px;
+}
+.machinery-duration-chart > button.is-selected i {
+  background: #137cbd;
+}
+.machinery-analysis-empty {
+  padding: 18px 8px;
+  text-align: center;
+  color: #738091;
+}
+.machinery-data-setup-drawer {
+  width: min(760px, 100vw);
+  background: #fff;
+  color: #252a31;
+}
+.machinery-data-setup-drawer .bp6-drawer-body {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0;
+}
+.machinery-data-setup-drawer-body {
+  flex: 1 1 auto;
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  min-height: 0;
+  overflow: auto;
+  padding: 16px;
+}
+.machinery-data-setup-drawer-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex: 0 0 auto;
+  padding: 12px 16px;
+  border-top: 1px solid #d5d9e0;
+  background: #fff;
+}
+.machinery-setup-intro {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid #c5cbd3;
+  border-radius: 4px;
+  background: #f6f7f9;
+}
+.machinery-setup-intro > div {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.machinery-setup-intro span {
+  color: #5f6b7c;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.machinery-setup-intro strong,
+.machinery-setup-step > header strong,
+.machinery-setup-summary-grid strong,
+.machinery-setup-source-label strong,
+.machinery-setup-contract-heading strong {
+  color: #252a31;
+}
+.machinery-setup-step {
+  border: 1px solid #d5d9e0;
+  border-radius: 4px;
+  overflow: hidden;
+}
+.machinery-setup-step > header {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 38px;
+  padding: 7px 12px;
+  border-bottom: 1px solid #d5d9e0;
+  background: #f6f7f9;
+}
+.machinery-setup-step > header > span {
+  display: grid;
+  width: 22px;
+  height: 22px;
+  place-items: center;
+  border-radius: 50%;
+  background: #2d72d2;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+}
+.machinery-setup-step-body {
+  display: grid;
+  gap: 11px;
+  padding: 12px;
+}
+.machinery-setup-step-body > .bp6-radio-group {
+  display: grid;
+  gap: 8px;
+}
+.machinery-setup-step-body > .bp6-radio-group > .bp6-control.bp6-radio {
+  min-height: 62px;
+  margin: 0;
+  padding: 10px 12px 10px 44px;
+  border: 1px solid #d5d9e0;
+  border-radius: 4px;
+  background: #fff;
+}
+.machinery-setup-step-body > .bp6-radio-group > .bp6-control.bp6-radio:hover:not(.bp6-disabled) {
+  border-color: #8f99a8;
+  background: #f6f7f9;
+}
+.machinery-setup-step-body > .bp6-radio-group > .bp6-control.bp6-radio:has(input:checked) {
+  border-color: #2d72d2;
+  background: #f1f7ff;
+  box-shadow: inset 3px 0 0 #2d72d2;
+}
+.machinery-setup-step-body > .bp6-radio-group > .bp6-control.bp6-radio > .bp6-control-indicator {
+  top: 1px;
+  left: -6px;
+}
+.machinery-setup-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.machinery-setup-summary-grid > div {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  align-items: center;
+  column-gap: 8px;
+  row-gap: 2px;
+  min-width: 0;
+  padding: 8px 10px;
+  border-radius: 3px;
+  background: #f6f7f9;
+}
+.machinery-setup-summary-icon {
+  grid-row: 1 / 3;
+  display: grid;
+  width: 26px;
+  height: 26px;
+  place-items: center;
+  border: 1px solid #d5d9e0;
+  border-radius: 4px;
+  color: #5f6b7c;
+  background: #fff;
+}
+.machinery-setup-summary-label,
+.machinery-setup-summary-grid strong {
+  grid-column: 2;
+  min-width: 0;
+}
+.machinery-setup-summary-grid span,
+.machinery-setup-field > span,
+.machinery-setup-contract-grid span {
+  color: #5f6b7c;
+  font-size: 11px;
+}
+.machinery-setup-summary-grid strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.machinery-setup-source-label {
+  display: inline-flex;
+  width: 100%;
+  flex-direction: column;
+  gap: 4px;
+  vertical-align: top;
+}
+.machinery-setup-source-label > span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.machinery-setup-source-label > span > .bp6-icon {
+  flex: 0 0 auto;
+  color: #5f6b7c;
+}
+.machinery-setup-step-body > .bp6-radio-group > .bp6-control.bp6-radio:has(input:checked)
+  .machinery-setup-source-label > span > .bp6-icon {
+  color: #2d72d2;
+}
+.machinery-setup-source-label small {
+  color: #5f6b7c;
+  line-height: 1.35;
+}
+.machinery-setup-field {
+  display: grid;
+  gap: 5px;
+}
+.machinery-setup-dataset {
+  display: grid;
+  gap: 10px;
+}
+.machinery-setup-column-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px 12px;
+}
+.machinery-setup-contract {
+  display: grid;
+  gap: 10px;
+  padding: 11px;
+  border: 1px solid #c5cbd3;
+  border-radius: 4px;
+}
+.machinery-setup-contract.is-ready {
+  border-color: #72ca9b;
+  background: #f0f9f4;
+}
+.machinery-setup-contract.has-errors {
+  border-color: #e76a6e;
+  background: #fff5f5;
+}
+.machinery-setup-contract-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.machinery-setup-contract-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 16px;
+}
+.machinery-setup-contract-grid > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  padding-bottom: 5px;
+  border-bottom: 1px solid rgba(95, 107, 124, 0.16);
+}
+.machinery-setup-contract-grid code {
+  overflow: hidden;
+  color: #1c2127;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.machinery-setup-install-note {
+  margin-top: 2px;
+}
+.machinery-setup-artifacts {
+  display: grid;
+  gap: 5px;
+  margin-top: 10px;
+}
+.machinery-setup-artifacts > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.bp6-dark .machinery-app {
+  color: #f6f7f9;
+}
+.bp6-dark .machinery-toolbox,
+.bp6-dark .machinery-inspector,
+.bp6-dark .machinery-analysis-panel {
+  background: #252a31;
+}
+.bp6-dark .machinery-inspector-resize-handle::before {
+  background: #5f6b7c;
+}
+.bp6-dark .machinery-inspector-resize-handle:hover::before,
+.bp6-dark .machinery-inspector-resize-handle:focus-visible::before,
+.bp6-dark .machinery-inspector-resize-handle.is-resizing::before {
+  background: #4c90f0;
+}
+.bp6-dark .machinery-toolbox-heading {
+  border-bottom-color: #4a535f;
+  background: rgba(37, 42, 49, 0.96);
+}
+.bp6-dark .machinery-toolbox-heading-icon {
+  border-color: #4f6685;
+  color: #8abbff;
+  background: #33445a;
+}
+.bp6-dark .machinery-analysis-panel-heading-icon {
+  border-color: #4f6685;
+  color: #8abbff;
+  background: #33445a;
+}
+.bp6-dark .machinery-analysis-view-tabs {
+  border-color: #5f6b7c;
+  background: #2f343c;
+}
+.bp6-dark .machinery-analysis-view-tabs .bp6-button.bp6-active {
+  background: #394452;
+}
+.bp6-dark .machinery-analysis-selection,
+.bp6-dark .machinery-path-list > button,
+.bp6-dark .machinery-duration-chart > button {
+  border-color: #5f6b7c;
+  background: #2f343c;
+}
+.bp6-dark .machinery-path-list > button:hover,
+.bp6-dark .machinery-duration-chart > button:hover {
+  border-color: #8f99a8;
+  background: #353d47;
+}
+.bp6-dark .machinery-path-list > button.is-selected,
+.bp6-dark .machinery-duration-chart > button.is-selected {
+  border-color: #4c90f0;
+  background: #25374f;
+}
+.bp6-dark .machinery-path-rank {
+  background: #394452;
+}
+.bp6-dark .machinery-layout-control {
+  border-color: #5f6b7c;
+  background: #2f343c;
+}
+.bp6-dark .machinery-layout-control-icon {
+  color: #d3dae3;
+  background: #394452;
+}
+.bp6-dark .machinery-legend {
+  border-top-color: #5f6b7c;
+  color: #abb3bf;
+  background: linear-gradient(180deg, rgba(47, 52, 60, 0) 0%, #2f343c 36%);
+}
+.bp6-dark .machinery-legend-heading {
+  color: #f6f7f9;
+}
+.bp6-dark .machinery-legend-mark {
+  background: #394452;
+}
+.bp6-dark .machinery-action-details {
+  border-color: #5f6b7c;
+  background: #2f343c;
+  color: #d3dae3;
+}
+.bp6-dark .machinery-action-details-heading code,
+.bp6-dark .machinery-action-fact-copy > span,
+.bp6-dark .machinery-action-details-muted {
+  color: #abb3bf;
+}
+.bp6-dark .machinery-action-fact {
+  border-color: #4a535f;
+  background: #252a31;
+}
+.bp6-dark .machinery-action-fact-icon {
+  border-color: #4f6685;
+  color: #8abbff;
+  background: #33445a;
+}
+.bp6-dark .machinery-action-fact-copy > strong,
+.bp6-dark .machinery-action-details-section-heading {
+  color: #f6f7f9;
+}
+.bp6-dark .machinery-action-details-section {
+  border-top-color: #4a535f;
+}
+.bp6-dark .machinery-action-details-section-heading .bp6-icon {
+  color: #abb3bf;
+}
+.bp6-dark .machinery-canvas {
+  background: #1c2127;
+}
+.bp6-dark .machinery-container {
+  background: rgba(37, 42, 49, 0.4);
+}
+.bp6-dark .machinery-container header,
+.bp6-dark .machinery-state {
+  background: #2f343c;
+  color: #f6f7f9;
+}
+.bp6-dark .machinery-transition {
+  background: #383e47;
+  color: #f6f7f9;
+}
+.bp6-dark .machinery-mining-summary-item {
+  border-color: #4a535f;
+  background: #2f343c;
+}
+.bp6-dark .machinery-mining-summary-icon {
+  border-color: #805a2d;
+  color: #ffb366;
+  background: #4a3827;
+}
+.bp6-dark .machinery-mining-summary-copy > span {
+  color: #abb3bf;
+}
+.bp6-dark .machinery-mining-summary-item[data-empty="true"] .machinery-mining-summary-icon,
+.bp6-dark .machinery-mining-elements-heading-icon {
+  border-color: #5f6b7c;
+  color: #abb3bf;
+  background: #394452;
+}
+.bp6-dark .machinery-mining-summary-item[data-empty="true"] .machinery-mining-summary-copy strong {
+  color: #abb3bf;
+}
+.bp6-dark .machinery-mining-elements {
+  border-color: #5f6b7c;
+  background: #2f343c;
+}
+.bp6-dark .machinery-mining-elements-heading strong,
+.bp6-dark .machinery-mining-element strong {
+  color: #f6f7f9;
+}
+.bp6-dark .machinery-mining-element:hover {
+  background: #394452;
+}
+.bp6-dark .machinery-state-metric-card,
+.bp6-dark .machinery-metric-view-editor,
+.bp6-dark .machinery-color-rule,
+.bp6-dark .machinery-log-field-group,
+.bp6-dark .machinery-state-flags,
+.bp6-dark .machinery-action-effect,
+.bp6-dark .machinery-automation-effect-card,
+.bp6-dark .machinery-automation-effect-settings {
+  border-color: #5f6b7c;
+  background: #2f343c;
+}
+.bp6-dark .machinery-state-icon {
+  color: #8abbff;
+}
+.bp6-dark .machinery-transition-icon {
+  color: #d3dae3;
+}
+.bp6-dark .machinery-transition--automation .machinery-transition-icon {
+  color: #c6b8ff;
+}
+.bp6-dark .machinery-toolbox-create-action[data-machinery-create-kind="state"] > .bp6-icon:first-child {
+  color: #8abbff;
+}
+.bp6-dark .machinery-toolbox-create-action[data-machinery-create-kind="automation"] > .bp6-icon:first-child {
+  color: #c6b8ff;
+}
+.bp6-dark .machinery-toolbox-create-action:hover:not(.bp6-disabled) > .bp6-icon:last-child,
+.bp6-dark .machinery-toolbox-create-action:focus-visible > .bp6-icon:last-child {
+  color: #8abbff;
+}
+.bp6-dark .machinery-toolbox-navigation-action[data-machinery-navigation-kind="root-process"] > .bp6-icon:first-child,
+.bp6-dark .machinery-toolbox-navigation-action[data-machinery-navigation-kind="subprocess"] > .bp6-icon:first-child {
+  color: #d3dae3;
+}
+.bp6-dark .machinery-context-mode-tabs {
+  border-color: #5f6b7c;
+  background: #2f343c;
+}
+.bp6-dark .machinery-context-mode-tabs .bp6-button.bp6-active {
+  background: #394452;
+}
+.bp6-dark .machinery-context-divider {
+  background: #5f6b7c;
+}
+.bp6-dark .machinery-responsive-panel-toggles {
+  border-left-color: #5f6b7c;
+}
+.bp6-dark .machinery-responsive-panel-toggles .machinery-mobile-panel-toggle.bp6-active {
+  color: #8abbff;
+  background: #33445a;
+}
+.bp6-dark .machinery-inspector-entity-icon {
+  border-color: #5f6b7c;
+  color: #d3dae3;
+  background: #394452;
+}
+.bp6-dark .machinery-inspector-entity-icon.is-state {
+  color: #8abbff;
+  background: #33445a;
+}
+.bp6-dark .machinery-inspector-entity-icon.is-automation {
+  color: #c6b8ff;
+  background: #4a406f;
+}
+.bp6-dark .machinery-inspector-entity-icon.is-mining {
+  color: #ffb366;
+  background: #4a3827;
+}
+.bp6-dark .machinery-transition-state-section-icon {
+  border-color: #4f6685;
+  color: #8abbff;
+  background: #33445a;
+}
+.bp6-dark .machinery-transition-state-section-title.is-output .machinery-transition-state-section-icon {
+  border-color: #416f66;
+  color: #72d6c5;
+  background: #294a45;
+}
+.bp6-dark .machinery-transition-state-groups fieldset {
+  border-color: #5f6b7c;
+  background: #2f343c;
+}
+.bp6-dark .machinery-transition-state-groups .bp6-control:hover {
+  background: #394452;
+}
+.bp6-dark .machinery-transition-state-groups .bp6-control:has(input:checked) {
+  color: #dcecff;
+  background: #33445a;
+}
+.bp6-dark .machinery-analysis-monitor-metrics {
+  border-bottom-color: #4a535f;
+}
+.bp6-dark .machinery-analysis-monitor-metric {
+  border-color: #4a535f;
+  background: #2f343c;
+}
+.bp6-dark .machinery-analysis-monitor-metric-icon {
+  border-color: #4f6685;
+  color: #8abbff;
+  background: #33445a;
+}
+.bp6-dark .machinery-analysis-monitor-metric > span:nth-child(2) {
+  color: #abb3bf;
+}
+.bp6-dark .machinery-binding-status-heading-icon {
+  border-color: #4f6685;
+  color: #8abbff;
+  background: #33445a;
+}
+.bp6-dark .machinery-binding-row + .machinery-binding-row {
+  border-top-color: #4a535f;
+}
+.bp6-dark .machinery-binding-row {
+  border-color: #4a535f;
+  background: #2f343c;
+}
+.bp6-dark .machinery-binding-row-icon {
+  border-color: #4f6685;
+  color: #8abbff;
+  background: #33445a;
+}
+.bp6-dark .machinery-binding-row-icon.has-issue {
+  border-color: #805a2d;
+  color: #ffb366;
+  background: #4a3827;
+}
+.bp6-dark .machinery-graph-zoom-controls {
+  border-color: #5f6b7c;
+  background: rgba(37, 42, 49, 0.96);
+}
+.bp6-dark .machinery-graph-feature-bar {
+  border-color: #5f6b7c;
+  background: rgba(37, 42, 49, 0.96);
+}
+.bp6-dark .machinery-graph-feature-bar-label {
+  border-color: #5f6b7c;
+  color: #abb3bf;
+}
+.bp6-dark .machinery-graph-feature-bar .bp6-button.bp6-active {
+  color: #8abbff;
+  background: #33445a;
+}
+.bp6-dark .machinery-metric-view-bar {
+  border-color: #5f6b7c;
+  background: rgba(37, 42, 49, 0.96);
+}
+.bp6-dark .machinery-metric-view-bar-label {
+  color: #abb3bf;
+}
+.bp6-dark .machinery-metric-view-bar-label .bp6-icon {
+  color: #8abbff;
+}
+.bp6-dark .machinery-graph-zoom-value {
+  color: #f6f7f9;
+}
+.bp6-dark .machinery-graph-zoom-divider {
+  background: #5f6b7c;
+}
+.bp6-dark .machinery-log-field-group--optional > summary:hover {
+  background: #353d47;
+}
+.bp6-dark .machinery-inspector-section-icon {
+  border-color: #5f6b7c;
+  color: #abb3bf;
+  background: #394452;
+}
+.bp6-dark .machinery-inspector-section-title.is-primary .machinery-inspector-section-icon {
+  border-color: #4f6685;
+  color: #8abbff;
+  background: #33445a;
+}
+.bp6-dark .machinery-inspector-section-title.is-automation .machinery-inspector-section-icon {
+  border-color: #665b8c;
+  color: #bdadff;
+  background: #40395a;
+}
+.bp6-dark .machinery-log-field-group-heading h5,
+.bp6-dark .machinery-log-field-group--optional > summary {
+  color: #f6f7f9;
+}
+.bp6-dark .machinery-log-field-group--optional > .machinery-log-field-list {
+  border-top-color: #5f6b7c;
+}
+.bp6-dark .machinery-root-process-note {
+  border-color: #4a535f;
+  background: #2f343c;
+  color: #d3dae3;
+}
+.bp6-dark .machinery-root-process-note-icon {
+  border-color: #4f6685;
+  background: #33445a;
+  color: #8abbff;
+}
+.bp6-dark .machinery-automation-effect-heading {
+  color: #f6f7f9;
+}
+.bp6-dark .machinery-automation-effect-icon {
+  border-color: #665b8c;
+  color: #bdadff;
+  background: #40395a;
+}
+.bp6-dark .machinery-state-metric-card > button {
+  color: #f6f7f9;
+}
+.bp6-dark .machinery-state.is-deviation {
+  border-color: #fa999c;
+  background: #4b2527;
+  color: #fff;
+}
+.bp6-dark .machinery-setup-intro,
+.bp6-dark .machinery-setup-step > header,
+.bp6-dark .machinery-setup-summary-grid > div,
+.bp6-dark .machinery-data-setup-drawer-footer {
+  background: #2f343c;
+}
+.bp6-dark .machinery-root-input-drawer .bp6-drawer-body {
+  background: #252a31;
+}
+.bp6-dark .machinery-root-input-drawer {
+  color: #f6f7f9;
+}
+.bp6-dark .machinery-drawer-header {
+  border-bottom-color: #4a535f;
+  background: #252a31;
+}
+.bp6-dark .machinery-drawer-header-icon {
+  border-color: #4f6685;
+  color: #8abbff;
+  background: #33445a;
+}
+.bp6-dark .machinery-root-input-intro {
+  border-color: #4f6685;
+  color: #d6e8ff;
+  background: #29394d;
+}
+.bp6-dark .machinery-root-input-intro strong,
+.bp6-dark .machinery-root-input-card-heading strong {
+  color: #f6f7f9;
+}
+.bp6-dark .machinery-root-input-card {
+  border-color: #5f6b7c;
+  background: #2f343c;
+}
+.bp6-dark .machinery-root-input-actions {
+  border-color: #5f6b7c;
+}
+.bp6-dark .machinery-root-input-intro-icon,
+.bp6-dark .machinery-setup-intro-icon {
+  border-color: #4f6685;
+  color: #8abbff;
+  background: #33445a;
+}
+.bp6-dark .machinery-root-input-card-icon {
+  border-color: #5f6b7c;
+  color: #abb3bf;
+  background: #394452;
+}
+.bp6-dark .machinery-data-setup-drawer {
+  color: #f6f7f9;
+  background: #252a31;
+}
+.bp6-dark .machinery-setup-intro strong,
+.bp6-dark .machinery-setup-step > header strong,
+.bp6-dark .machinery-setup-summary-grid strong,
+.bp6-dark .machinery-setup-source-label strong,
+.bp6-dark .machinery-setup-contract-heading strong {
+  color: #f6f7f9;
+}
+.bp6-dark .machinery-setup-step-body > .bp6-radio-group > .bp6-control.bp6-radio {
+  border-color: #5f6b7c;
+  background: #2f343c;
+}
+.bp6-dark .machinery-setup-step-body > .bp6-radio-group > .bp6-control.bp6-radio:hover:not(.bp6-disabled) {
+  border-color: #8f99a8;
+  background: #353d47;
+}
+.bp6-dark .machinery-setup-step-body > .bp6-radio-group > .bp6-control.bp6-radio:has(input:checked) {
+  border-color: #4c90f0;
+  background: #25374f;
+}
+.bp6-dark .machinery-setup-summary-icon {
+  border-color: #5f6b7c;
+  color: #d3dae3;
+  background: #394452;
+}
+.bp6-dark .machinery-setup-step-body > .bp6-radio-group > .bp6-control.bp6-radio:has(input:checked)
+  .machinery-setup-source-label > span > .bp6-icon {
+  color: #8abbff;
+}
+.bp6-dark .machinery-setup-contract.is-ready {
+  background: #20382d;
+}
+.bp6-dark .machinery-setup-contract.has-errors {
+  background: #40272a;
+}
+.bp6-dark .machinery-setup-contract-grid code {
+  color: #f6f7f9;
+}
+/* Analysis is graph-first. Before four persistent columns begin to compress
+   the graph, keep navigation and analysis visible and expose details as a
+   dismissible overlay through the shared properties toggle. */
+@media (min-width: 1321px) and (max-width: 1760px) {
+  .machinery-workspace.has-analysis {
+    grid-template-columns: 200px minmax(620px, 1fr) 330px;
+    position: relative;
+  }
+  .machinery-workspace.has-analysis .machinery-inspector {
+    position: absolute;
+    z-index: 20;
+    top: 0;
+    right: 330px;
+    bottom: 0;
+    display: none;
+    width: var(--machinery-inspector-width, 360px);
+    box-shadow: 0 6px 18px rgba(17, 20, 24, 0.2);
+  }
+  .machinery-workspace.has-analysis .machinery-inspector-resize-handle {
+    right: calc(330px + var(--machinery-inspector-width, 360px) - 4px);
+    display: none;
+  }
+  .machinery-workspace.has-analysis.is-inspector-open .machinery-inspector {
+    display: block;
+  }
+  .machinery-workspace.has-analysis.is-inspector-open .machinery-inspector-resize-handle {
+    display: block;
+  }
+  .machinery-workspace.has-analysis .machinery-inspector-close {
+    display: inline-flex;
+  }
+  .machinery-responsive-panel-toggles.is-analysis-panel-open {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding-left: 8px;
+    border-left: 1px solid #d8dee6;
+  }
+  .machinery-responsive-panel-toggles.is-analysis-panel-open
+    .machinery-mobile-panel-toggle:first-child {
+    display: none;
+  }
+  .machinery-responsive-panel-toggles.is-analysis-panel-open
+    .machinery-mobile-panel-toggle.bp6-active {
+    color: #215db0;
+    background: #e5f0ff;
+  }
+}
+/* Below 1320px, keeping both 220px/360px sidebars leaves too little room for
+   graph labels and transitions. Preserve the canvas width and expose the
+   sidebars as explicit overlays instead. */
+@media (max-width: 1320px) {
+  .machinery-context-project-name,
+  .machinery-context-separator {
+    display: none;
+  }
+  .machinery-workspace {
+    grid-template-columns: minmax(0, 1fr);
+    position: relative;
+  }
+  .machinery-toolbox,
+  .machinery-inspector {
+    position: absolute;
+    z-index: 20;
+    top: 0;
+    bottom: 0;
+    display: none;
+    box-shadow: 0 6px 18px rgba(17, 20, 24, 0.2);
+  }
+  .machinery-toolbox {
+    left: 0;
+    width: min(304px, calc(100vw - 48px));
+    border-right: 1px solid #d5d9e0;
+  }
+  .machinery-inspector {
+    right: 0;
+    width: min(var(--machinery-inspector-width, 360px), calc(100vw - 48px));
+  }
+  .machinery-workspace.has-analysis .machinery-inspector {
+    right: 0;
+    width: min(var(--machinery-inspector-width, 360px), calc(100vw - 48px));
+  }
+  .machinery-inspector-resize-handle,
+  .machinery-workspace.has-analysis .machinery-inspector-resize-handle {
+    right: calc(var(--machinery-inspector-width, 360px) - 4px);
+    display: none;
+  }
+  .machinery-workspace.is-toolbox-open .machinery-toolbox {
+    display: flex;
+  }
+  .machinery-workspace.is-inspector-open .machinery-inspector {
+    display: block;
+  }
+  .machinery-workspace.is-inspector-open .machinery-inspector-resize-handle {
+    display: block;
+  }
+  .machinery-workspace.has-analysis {
+    grid-template-columns: minmax(0, 1fr) clamp(280px, 34vw, 330px);
+  }
+  .machinery-responsive-panel-toggles {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding-left: 8px;
+    border-left: 1px solid #d8dee6;
+  }
+  .machinery-responsive-panel-toggles .machinery-mobile-panel-toggle.bp6-active {
+    color: #215db0;
+    background: #e5f0ff;
+  }
+  .machinery-responsive-panel-toggles.is-analysis-panel-open
+    .machinery-mobile-panel-toggle:first-child {
+    display: inline-flex;
+  }
+  .machinery-inspector-close,
+  .machinery-toolbox-close {
+    display: inline-flex;
+  }
+  .machinery-context-status-group,
+  .machinery-context-divider--after-modes {
+    display: none;
+  }
+}
+@media (max-width: 1144px) {
+  .machinery-context-mode-tabs .bp6-button-text {
+    display: none;
+  }
+  .machinery-graph-feature-bar {
+    max-width: calc(100% - 198px);
+  }
+  .machinery-graph-feature-bar-label,
+  .machinery-graph-feature-bar .bp6-button-text,
+  .machinery-metric-view-bar-label > span:last-child {
+    display: none;
+  }
+  .machinery-graph-feature-bar .bp6-button {
+    width: 30px;
+    min-width: 30px;
+    padding: 0;
+  }
+  .machinery-metric-view-bar {
+    grid-template-columns: 18px minmax(132px, 1fr);
+    width: min(190px, calc(100% - 32px));
+    gap: 5px;
+  }
+  .machinery-metric-view-bar-label {
+    justify-content: center;
+  }
+}
+@media (max-width: 720px) {
+  .machinery-app {
+    min-height: 520px;
+  }
+  .machinery-workspace.has-analysis {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .machinery-analysis-panel {
+    position: absolute;
+    z-index: 24;
+    inset: 0 0 0 auto;
+    width: min(330px, calc(100vw - 32px));
+    box-shadow: -4px 0 12px rgba(17, 20, 24, 0.16);
+  }
+  .machinery-workspace.has-analysis.is-inspector-open .machinery-inspector {
+    z-index: 26;
+  }
+  .machinery-mode-banner {
+    right: 12px;
+    max-width: calc(100% - 32px);
+  }
+}
+@media (max-width: 480px) {
+  .machinery-action-facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .machinery-action-fact {
+    grid-template-columns: 24px minmax(0, 1fr);
+    align-items: center;
+    min-height: 0;
+  }
+}

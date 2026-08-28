@@ -1,0 +1,174 @@
+import pg from "pg";
+import {
+  PLATFORM_DATASET_KERNEL_PRIMITIVE_TABLE_IDS,
+  type PlatformDatasetKernelContractPrimitive
+} from "#shared/platform-dataset-kernel";
+import type {
+  PlatformDatasetKernelProjectionHead,
+  PlatformDatasetKernelProjectionHeadPage,
+  PlatformDatasetKernelProjectionHeadPageQuery,
+  PlatformDatasetKernelProjectionHeadReadQuery,
+  PlatformDatasetKernelProjectionHeadPersistence
+} from "../../platform_dataset_kernel_projection_head_persistence.js";
+import type { PlatformDatasetKernelActiveViewInventoryItem } from "../../platform_dataset_kernel_projection_model.js";
+import { platformTenantScope } from "../../../../platform/tenancy/platform_tenant_scope.js";
+import { queryPostgresTenant } from "../platform_persistence_postgres_tenant.js";
+
+interface ProjectionHeadRow {
+  transaction_seq: string | number;
+  ledger_transaction_id: string;
+  dataset: PlatformDatasetKernelProjectionHead["dataset"];
+  provider: PlatformDatasetKernelProjectionHead["provider"];
+  dataset_transaction_id: string;
+  row_event_count: string | number;
+  projection_status: PlatformDatasetKernelProjectionHead["projectionStatus"];
+  created_at: Date | string;
+  created_by: string | null;
+  dataset_id: string;
+}
+
+interface PrimitiveCountRow {
+  record_type: string;
+  records: string | number;
+}
+
+interface ActiveViewInventoryRow {
+  record_id: string;
+  dataset_id: string;
+  view_id: string;
+  transaction_id: string | null;
+  row_count: string | number | null;
+  updated_at: Date | string;
+}
+
+export class PostgresPlatformDatasetKernelProjectionHeadPersistence
+implements PlatformDatasetKernelProjectionHeadPersistence {
+  constructor(private readonly pool: pg.Pool, private readonly ready: () => Promise<void>) {}
+
+  async getLatest(query: PlatformDatasetKernelProjectionHeadReadQuery): Promise<PlatformDatasetKernelProjectionHead | null> {
+    await this.ready();
+    const tenant = platformTenantScope(query);
+    const result = await queryPostgresTenant<ProjectionHeadRow>(this.pool, tenant, `
+      select transaction_seq,
+             ledger_transaction_id,
+             dataset,
+             dataset_id,
+             provider,
+             dataset_transaction_id,
+             row_event_count,
+             projection_status,
+             created_at,
+             created_by
+      from platform_dataset_kernel_projection_heads
+      where organization_id = $1 and space_id = $2 and namespace = $3
+        and dataset_id = $4
+      limit 1
+    `, [tenant.organizationId, tenant.spaceId, query.namespace, query.datasetId]);
+    return result.rows[0] ? projectionHeadFromRow(result.rows[0]) : null;
+  }
+
+  async listLatestPage(query: PlatformDatasetKernelProjectionHeadPageQuery): Promise<PlatformDatasetKernelProjectionHeadPage> {
+    await this.ready();
+    const tenant = platformTenantScope(query);
+    const limit = Math.max(1, Math.min(query.limit ?? 100, 500));
+    const result = await queryPostgresTenant<ProjectionHeadRow>(this.pool, tenant, `
+      select transaction_seq,
+             ledger_transaction_id,
+             dataset,
+             dataset_id,
+             provider,
+             dataset_transaction_id,
+             row_event_count,
+             projection_status,
+             created_at,
+             created_by
+      from platform_dataset_kernel_projection_heads
+      where organization_id = $1 and space_id = $2 and namespace = $3
+        and dataset_id > $4
+      order by dataset_id asc
+      limit $5
+    `, [tenant.organizationId, tenant.spaceId, query.namespace, query.cursorDatasetId ?? "", limit]);
+    const items = result.rows.map(projectionHeadFromRow);
+    return {
+      items,
+      ...(items.length === limit ? { nextCursor: result.rows[result.rows.length - 1]?.dataset_id } : {})
+    };
+  }
+
+  async readPrimitiveCounts(
+    query: PlatformDatasetKernelProjectionHeadPageQuery
+  ): Promise<Record<PlatformDatasetKernelContractPrimitive, number>> {
+    await this.ready();
+    const tenant = platformTenantScope(query);
+    const result = await queryPostgresTenant<PrimitiveCountRow>(this.pool, tenant, `
+      select record_type, records
+      from platform_record_summary
+      where organization_id = $1 and space_id = $2 and namespace = $3
+        and area = 'dataset-kernel'
+        and record_type = any($4::text[])
+    `, [tenant.organizationId, tenant.spaceId, query.namespace, Object.values(PLATFORM_DATASET_KERNEL_PRIMITIVE_TABLE_IDS)]);
+    const counts = Object.fromEntries(
+      Object.keys(PLATFORM_DATASET_KERNEL_PRIMITIVE_TABLE_IDS).map((primitive) => [primitive, 0])
+    ) as Record<PlatformDatasetKernelContractPrimitive, number>;
+    const primitiveByRecordType = new Map<string, PlatformDatasetKernelContractPrimitive>(
+      Object.entries(PLATFORM_DATASET_KERNEL_PRIMITIVE_TABLE_IDS).map(([primitive, recordType]) => [
+        recordType,
+        primitive as PlatformDatasetKernelContractPrimitive
+      ])
+    );
+    for (const row of result.rows) {
+      const primitive = primitiveByRecordType.get(row.record_type);
+      if (primitive) counts[primitive] = Number(row.records);
+    }
+    return counts;
+  }
+
+  async listActiveViewInventory(
+    query: PlatformDatasetKernelProjectionHeadPageQuery
+  ): Promise<PlatformDatasetKernelActiveViewInventoryItem[]> {
+    await this.ready();
+    const tenant = platformTenantScope(query);
+    const limit = Math.max(1, Math.min(query.limit ?? 20, 200));
+    const result = await queryPostgresTenant<ActiveViewInventoryRow>(this.pool, tenant, `
+      select primitive_id as record_id,
+             payload_dataset_id as dataset_id,
+             payload ->> 'viewId' as view_id,
+             payload_transaction_id as transaction_id,
+             payload ->> 'rowCount' as row_count,
+             updated_at
+      from platform_dataset_kernel_primitives
+      where organization_id = $1 and space_id = $2 and namespace = $3
+        and primitive_type = $4
+      order by updated_at desc, primitive_id desc
+      limit $5
+    `, [
+      tenant.organizationId,
+      tenant.spaceId,
+      query.namespace,
+      PLATFORM_DATASET_KERNEL_PRIMITIVE_TABLE_IDS.active_view,
+      limit
+    ]);
+    return result.rows.map((row) => ({
+      recordId: row.record_id,
+      datasetId: row.dataset_id,
+      viewId: row.view_id,
+      ...(row.transaction_id ? { transactionId: row.transaction_id } : {}),
+      ...(row.row_count === null ? {} : { rowCount: Number(row.row_count) }),
+      updatedAt: new Date(row.updated_at).toISOString()
+    }));
+  }
+}
+
+function projectionHeadFromRow(row: ProjectionHeadRow): PlatformDatasetKernelProjectionHead {
+  return {
+    dataset: row.dataset,
+    datasetTransactionId: row.dataset_transaction_id,
+    ledgerTransactionId: row.ledger_transaction_id,
+    transactionSeq: Number(row.transaction_seq),
+    provider: row.provider,
+    rowEventCount: Number(row.row_event_count),
+    projectionStatus: row.projection_status,
+    createdAt: new Date(row.created_at).toISOString(),
+    ...(row.created_by ? { createdBy: row.created_by } : {})
+  };
+}

@@ -1,0 +1,141 @@
+.aip-control-long-turn-logic-workspace {
+  display: grid;
+  gap: 18px;
+  overflow: hidden;
+  border: 1px solid #d7e0ec;
+  border-radius: 8px;
+  background: #f5f7fb;
+}
+
+.aip-control-long-turn-logic-workspace > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px;
+  border-bottom: 1px solid #d7e0ec;
+  background: #ffffff;
+}
+
+.aip-control-long-turn-logic-workspace > header > div {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.aip-control-long-turn-logic-workspace > header > div:last-child {
+  flex: 0 1 560px;
+  justify-content: flex-end;
+}
+
+.aip-control-long-turn-logic-workspace h3,
+.aip-control-long-turn-logic-workspace p,
+.aip-control-long-turn-logic-examples h4 {
+  margin: 0;
+}
+
+.aip-control-long-turn-logic-workspace > header p,
+.aip-control-long-turn-logic-hero p,
+.aip-control-long-turn-logic-examples p {
+  color: #647386;
+}
+
+.aip-control-long-turn-logic-hero,
+.aip-control-long-turn-logic-tabs,
+.aip-control-long-turn-logic-empty-table,
+.aip-control-long-turn-logic-examples {
+  width: min(960px, calc(100% - 32px));
+  justify-self: center;
+}
+
+.aip-control-long-turn-logic-hero {
+  display: grid;
+  gap: 8px;
+  padding-top: 8px;
+  text-align: center;
+}
+
+.aip-control-long-turn-logic-hero h3 {
+  font-size: 26px;
+}
+
+.aip-control-long-turn-logic-tabs {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.aip-control-long-turn-logic-empty-table {
+  display: grid;
+  min-height: 360px;
+  overflow: hidden;
+  padding: 0;
+}
+
+.aip-control-long-turn-logic-empty-table > header,
+.aip-control-long-turn-logic-file-row {
+  display: grid;
+  grid-template-columns: minmax(220px, 1fr) minmax(120px, 0.35fr) minmax(150px, 0.35fr) minmax(130px, 0.3fr);
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid #d7e0ec;
+}
+
+.aip-control-long-turn-logic-empty-table > header {
+  color: #647386;
+  font-size: 12px;
+  text-transform: uppercase;
+}
+
+.aip-control-long-turn-logic-empty-state {
+  display: grid;
+  place-items: center;
+  min-height: 300px;
+}
+
+.aip-control-long-turn-logic-file-row span:first-child {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+
+.aip-control-long-turn-logic-file-row {
+  width: 100%;
+  border: 0;
+  border-top: 1px solid #d7e0ec;
+  background: #ffffff;
+  color: inherit;
+  text-align: left;
+}
+
+.aip-control-long-turn-logic-file-row:hover {
+  background: #f6f9fd;
+}
+
+.aip-control-long-turn-logic-examples {
+  display: grid;
+  gap: 12px;
+  padding-bottom: 18px;
+}
+
+.aip-control-long-turn-logic-examples > header {
+  display: grid;
+  gap: 4px;
+}
+
+.aip-control-long-turn-logic-examples > div {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.aip-control-long-turn-logic-examples .bp6-card {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  min-height: 180px;
+}

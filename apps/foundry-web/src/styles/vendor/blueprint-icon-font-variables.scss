@@ -1,0 +1,14 @@
+/*
+ * Blueprint's React Icon renders SVG paths through the Foundry runtime loader.
+ * The upstream Sass variables also emit hundreds of legacy icon-font
+ * codepoints, even though those font glyphs are not loaded or used here.
+ *
+ * Tag's Sass still reads the small-cross codepoint for its CSS fallback, so
+ * retain that single compatibility value and omit the unused catalog.
+ */
+$blueprint-icons-16-font: "blueprint-icons-16";
+$blueprint-icons-20-font: "blueprint-icons-20";
+$blueprint-icons-16-codepoints: (
+  "small-cross": "\f2ba"
+);
+$blueprint-icon-codepoints: $blueprint-icons-16-codepoints;

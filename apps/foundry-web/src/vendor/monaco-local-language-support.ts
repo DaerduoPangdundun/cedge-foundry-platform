@@ -1,0 +1,10 @@
+import "monaco-editor/languages/definitions/css/register.js";
+import "monaco-editor/languages/definitions/javascript/register.js";
+import "monaco-editor/languages/definitions/markdown/register.js";
+import "monaco-editor/languages/definitions/python/register.js";
+import "monaco-editor/languages/definitions/sql/register.js";
+import "monaco-editor/languages/definitions/typescript/register.js";
+import "monaco-editor/languages/definitions/yaml/register.js";
+import "monaco-editor/languages/features/css/register.js";
+import "monaco-editor/languages/features/json/register.js";
+import "monaco-editor/languages/features/typescript/register.js";

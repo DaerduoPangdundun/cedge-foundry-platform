@@ -1,0 +1,50 @@
+{
+  "id": "logic.draft.compose-governed-school-policy-answer",
+  "apiName": "composeGovernedSchoolPolicyAnswer",
+  "title": { "default": "Compose Governed School Policy Answer" },
+  "description": { "default": "Answers only from retrieved governed school-policy evidence and returns an explicit escalation boundary." },
+  "version": "0.1.0",
+  "status": "beta",
+  "inputs": [
+    { "id": "question", "label": { "default": "Question" }, "type": "string", "required": true },
+    { "id": "audienceRole", "label": { "default": "Audience role" }, "type": "string", "required": true },
+    { "id": "retrievedPolicyClauses", "label": { "default": "Retrieved policy clauses" }, "type": "string", "required": true },
+    { "id": "retrievalMetadata", "label": { "default": "Retrieval metadata" }, "type": "string", "required": true }
+  ],
+  "outputs": [
+    { "id": "governedAnswer", "label": { "default": "Governed answer" }, "type": "string", "required": true }
+  ],
+  "blocks": [
+    {
+      "id": "compose-governed-answer",
+      "kind": "use_llm",
+      "label": { "default": "Compose governed answer" },
+      "inputRefs": ["question", "audienceRole", "retrievedPolicyClauses", "retrievalMetadata"],
+      "outputKey": "governedAnswer",
+      "prompt": {
+        "default": "You answer school policy questions only from retrieved policy clauses supplied at runtime. Return JSON only with keys answer, answerLanguage, citedClauses, sourceDocuments, confidence, effectiveDateCheck, audienceRole, escalationRequired, evidenceBoundary. Every material statement must cite a supplied policyId, clauseId and citationLabel. Do not invent policy, fees, deadlines, legal duties, admission decisions, diagnoses, or curriculum eligibility. If evidence is missing, conflicting, expired, or insufficient, state that and set escalationRequired=true. Synthetic material must be labelled synthetic. External authority material is usable only when retrievalMetadata confirms content retrieval and indexing; metadata alone is not policy text."
+      },
+      "taskPrompt": {
+        "default": "Question: question\nAudience role: audienceRole\nRetrieved policy clauses: retrievedPolicyClauses\nRetrieval metadata: retrievalMetadata\nAnswer only from the retrieved evidence and output only the governed JSON object."
+      },
+      "model": "deepseek-v4-flash"
+    }
+  ],
+  "toolBindings": [],
+  "actionBindings": [],
+  "ontologyBinding": { "objectTypeIds": [], "readPolicy": "current_user" },
+  "execution": {
+    "defaultMode": "read_only",
+    "allowedModes": ["read_only"],
+    "reviewPolicy": "none",
+    "auditLevel": "block"
+  },
+  "evalSuiteIds": [],
+  "tags": ["hk-school", "governed-policy", "agent-tool", "proposal-only"],
+  "updatedAt": "2026-08-08T00:00:00.000Z",
+  "publication": {
+    "surfaces": ["automate", "workshop", "api", "agent_tool", "mcp"],
+    "ontologySpaceId": "hong-kong-education-market",
+    "objectTypeIds": []
+  }
+}

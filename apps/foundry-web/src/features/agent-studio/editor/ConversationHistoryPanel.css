@@ -1,0 +1,107 @@
+.agent-studio-conversations {
+  display: flex;
+  min-height: 100%;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px 14px;
+}
+
+.agent-studio-conversations__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.agent-studio-conversations__header h2 {
+  margin: 0 0 3px;
+  color: #202b33;
+  font-size: 15px;
+}
+
+.agent-studio-conversations__header small {
+  color: #738091;
+  line-height: 1.4;
+}
+
+.agent-studio-conversations__new {
+  border-radius: 8px;
+}
+
+.agent-studio-conversations__list {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  overflow: auto;
+}
+
+.agent-studio-conversations__item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 32px;
+  align-items: center;
+  border-radius: 8px;
+  color: #394b59;
+}
+
+.agent-studio-conversations__item:hover {
+  background: #f1f4f7;
+}
+
+.agent-studio-conversations__item.active {
+  background: #e8f1fb;
+  color: #185a96;
+}
+
+.agent-studio-conversations__select {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 9px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  padding: 10px 8px 10px 10px;
+  text-align: left;
+}
+
+.agent-studio-conversations__label {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.agent-studio-conversations__title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-studio-conversations__meta {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: #738091;
+  font-size: 10px;
+  line-height: 1.2;
+}
+
+.agent-studio-conversations__item.active .agent-studio-conversations__meta {
+  color: #527a9f;
+}
+
+.agent-studio-conversations__delete {
+  opacity: 0;
+}
+
+.agent-studio-conversations__item:hover .agent-studio-conversations__delete,
+.agent-studio-conversations__item.active .agent-studio-conversations__delete,
+.agent-studio-conversations__delete:disabled,
+.agent-studio-conversations__delete:focus-visible {
+  opacity: 1;
+}

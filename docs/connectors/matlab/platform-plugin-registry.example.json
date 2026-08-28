@@ -1,0 +1,13 @@
+{
+  "kind": "platform_plugin_registry",
+  "version": "2026-05-18.platform-plugin-registry.v1",
+  "plugins": [
+    {
+      "id": "matlab-connector",
+      "module": "appRoot:apps/api/dist/plugins/matlab_connector.js",
+      "exportName": "matlabConnectorPlugin",
+      "enabled": true,
+      "builtIn": true
+    }
+  ]
+}

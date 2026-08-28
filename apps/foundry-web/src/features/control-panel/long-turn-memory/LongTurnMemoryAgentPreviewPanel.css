@@ -1,0 +1,102 @@
+.aip-control-long-turn-agent-preview-section {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.aip-control-long-turn-agent-preview-section article {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid #d7e0ec;
+  border-radius: 6px;
+  background: #ffffff;
+}
+
+.aip-control-long-turn-agent-preview-section strong,
+.aip-control-long-turn-agent-preview-section small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aip-control-long-turn-agent-preview-section small {
+  color: #647386;
+}
+
+.aip-control-long-turn-agent-version-section article {
+  grid-template-columns: 22px minmax(0, 1fr);
+}
+
+.aip-control-long-turn-agent-version-section article small {
+  grid-column: 2;
+}
+
+.aip-control-long-turn-agent-handoff {
+  display: grid;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid #b8d5c7;
+  border-radius: 6px;
+  background: #f4fbf7;
+}
+
+.aip-control-long-turn-agent-handoff > div:first-child {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 10px;
+  align-items: center;
+}
+
+.aip-control-long-turn-agent-handoff-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: #dff3ea;
+  color: #216e4e;
+}
+
+.aip-control-long-turn-agent-handoff strong,
+.aip-control-long-turn-agent-handoff small {
+  display: block;
+  min-width: 0;
+}
+
+.aip-control-long-turn-agent-handoff small,
+.aip-control-long-turn-agent-handoff dt {
+  color: #536477;
+}
+
+.aip-control-long-turn-agent-handoff dl {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+}
+
+.aip-control-long-turn-agent-handoff dl > div {
+  display: grid;
+  grid-template-columns: minmax(96px, 0.45fr) minmax(0, 1fr);
+  gap: 8px;
+}
+
+.aip-control-long-turn-agent-handoff dt,
+.aip-control-long-turn-agent-handoff dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.aip-control-long-turn-agent-handoff dd {
+  color: #1f2b3a;
+  font-weight: 700;
+}
+
+.aip-control-long-turn-agent-handoff > div:last-child {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

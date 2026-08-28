@@ -1,0 +1,246 @@
+export const SQL_STUDIO_AGGREGATE_FUNCTIONS = [
+  "COUNT",
+  "SUM",
+  "AVG",
+  "MIN",
+  "MAX",
+  "STDDEV",
+  "STDDEV_POP",
+  "STDDEV_SAMP"
+] as const;
+
+export const SQL_STUDIO_FURNACE_AGGREGATE_FUNCTIONS = [
+  "APPROX_COUNT_DISTINCT",
+  "GROUPING",
+  "MEAN",
+  "MIN_BY",
+  "MAX_BY",
+  "FIRST",
+  "LAST",
+  "COUNT_IF",
+  "BOOL_AND",
+  "BOOL_OR",
+  "EVERY",
+  "BIT_AND",
+  "BIT_OR",
+  "BIT_XOR",
+  "VARIANCE",
+  "VAR_POP",
+  "VAR_SAMP",
+  "SKEWNESS",
+  "CORR",
+  "COVAR_POP",
+  "COVAR_SAMP",
+  "REGR_SLOPE",
+  "REGR_INTERCEPT",
+  "COLLECT_SET",
+  "COLLECT_LIST",
+  "PERCENTILE",
+  "PERCENTILE_APPROX",
+  "APPROX_PERCENTILE"
+] as const;
+
+export const SQL_STUDIO_SCALAR_FUNCTIONS = [
+  "ABS",
+  "CEIL",
+  "CEILING",
+  "FLOOR",
+  "ROUND",
+  "POWER",
+  "MOD",
+  "SQRT",
+  "LENGTH",
+  "CHAR_LENGTH",
+  "CHARACTER_LENGTH",
+  "LOWER",
+  "UPPER",
+  "CONCAT",
+  "CONTAINS",
+  "STARTSWITH",
+  "TRIM",
+  "REPLACE",
+  "SUBSTR",
+  "SUBSTRING",
+  "REGEXP_EXTRACT",
+  "REGEXP_REPLACE",
+  "COALESCE",
+  "NULLIF",
+  "GREATEST",
+  "LEAST"
+] as const;
+
+export const SQL_STUDIO_FURNACE_STRING_FUNCTIONS = [
+  "CONCAT_WS",
+  "ENDSWITH",
+  "INITCAP",
+  "INSTR",
+  "LOCATE",
+  "LPAD",
+  "RPAD",
+  "LTRIM",
+  "RTRIM",
+  "REVERSE",
+  "RIGHT",
+  "SUBSTRING_INDEX",
+  "SPLIT",
+  "SPLIT_PART",
+  "REGEXP_LIKE",
+  "REGEXP_EXTRACT_ALL",
+  "REGEXP_COUNT",
+  "RLIKE",
+  "REGEXP"
+] as const;
+
+export const SQL_STUDIO_CONVERSION_FUNCTIONS = [
+  "CAST",
+  "TRY_CAST"
+] as const;
+
+export const SQL_STUDIO_COLLECTION_FUNCTIONS = [
+  "ARRAY",
+  "ARRAY_JOIN",
+  "ARRAY_SIZE",
+  "ARRAY_CONTAINS",
+  "GET",
+  "SIZE",
+  "CARDINALITY",
+  "EXPLODE"
+] as const;
+
+export const SQL_STUDIO_FURNACE_COLLECTION_FUNCTIONS = [
+  "ARRAY_DISTINCT",
+  "ARRAY_INTERSECT",
+  "ARRAY_UNION",
+  "ARRAY_EXCEPT",
+  "ARRAY_MAX",
+  "ARRAY_MIN",
+  "ARRAY_POSITION",
+  "ARRAY_REMOVE",
+  "ARRAY_REPEAT",
+  "ARRAYS_OVERLAP",
+  "FLATTEN",
+  "SEQUENCE",
+  "SHUFFLE",
+  "SLICE",
+  "SORT_ARRAY",
+  "ARRAY_SORT",
+  "ELEMENT_AT",
+  "MAP",
+  "MAP_KEYS",
+  "MAP_VALUES",
+  "STRUCT",
+  "GET_JSON_OBJECT",
+  "JSON_ARRAY_LENGTH",
+  "JSON_OBJECT_KEYS",
+  "TO_JSON",
+  "TYPEOF"
+] as const;
+
+export const SQL_STUDIO_WINDOW_FUNCTIONS = [
+  "ROW_NUMBER",
+  "RANK",
+  "DENSE_RANK",
+  "LAG",
+  "LEAD",
+  "FIRST_VALUE",
+  "LAST_VALUE",
+  "NTH_VALUE"
+] as const;
+
+export const SQL_STUDIO_FURNACE_WINDOW_FUNCTIONS = [
+  "PERCENT_RANK",
+  "CUME_DIST",
+  "NTILE"
+] as const;
+
+export const SQL_STUDIO_JOIN_KEYWORDS = [
+  "JOIN",
+  "INNER JOIN",
+  "LEFT JOIN",
+  "RIGHT JOIN",
+  "FULL OUTER JOIN",
+  "CROSS JOIN"
+] as const;
+
+export const SQL_STUDIO_COMPOSITION_KEYWORDS = [
+  "WITH",
+  "VALUES",
+  "WINDOW",
+  "DISTINCT",
+  "UNION",
+  "UNION ALL",
+  "INTERSECT",
+  "EXCEPT",
+  "ROLLUP",
+  "CUBE",
+  "GROUPING SETS"
+] as const;
+
+export const SQL_STUDIO_INTROSPECTION_KEYWORDS = ["SHOW FUNCTIONS"] as const;
+
+export const SQL_STUDIO_FILTER_KEYWORDS = [
+  "AND",
+  "OR",
+  "NOT",
+  "IN",
+  "NOT IN",
+  "BETWEEN",
+  "NOT BETWEEN",
+  "LIKE",
+  "NOT LIKE",
+  "IS NULL",
+  "IS NOT NULL",
+  "IS TRUE",
+  "IS NOT TRUE",
+  "IS FALSE",
+  "IS NOT FALSE"
+] as const;
+
+export const SQL_STUDIO_BOOLEAN_KEYWORDS = [
+  "TRUE",
+  "FALSE",
+  "BOOLEAN"
+] as const;
+
+export const SQL_STUDIO_CONDITIONAL_KEYWORDS = [
+  "CASE",
+  "WHEN",
+  "THEN",
+  "ELSE",
+  "END"
+] as const;
+
+export const SQL_STUDIO_FURNACE_CONDITIONAL_FUNCTIONS = ["IF"] as const;
+
+export const SQL_STUDIO_TEMPORAL_FUNCTIONS = [
+  "CURRENT_DATE",
+  "CURRENT_TIMESTAMP",
+  "DATE_ADD",
+  "DATE_SUB",
+  "DATE_FORMAT",
+  "DATE_DIFF",
+  "DAY",
+  "MONTH",
+  "QUARTER",
+  "YEAR"
+] as const;
+
+export const SQL_STUDIO_FURNACE_TEMPORAL_FUNCTIONS = [
+  "NOW",
+  "DAYOFMONTH",
+  "HOUR",
+  "MINUTE",
+  "SECOND",
+  "TO_DATE",
+  "TO_TIMESTAMP",
+  "TIMESTAMP",
+  "DATE_TRUNC",
+  "TIMESTAMP_SECONDS",
+  "TIMESTAMP_MILLIS",
+  "TIMESTAMP_MICROS",
+  "UNIX_SECONDS",
+  "UNIX_MILLIS",
+  "UNIX_MICROS"
+] as const;
+
+export const SQL_STUDIO_TEMPORAL_TYPES = ["DATE", "TIMESTAMP"] as const;

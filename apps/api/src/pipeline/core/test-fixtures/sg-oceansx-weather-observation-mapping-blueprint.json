@@ -1,0 +1,135 @@
+{
+  "schemaVersion": 1,
+  "mappingKind": "station_observation",
+  "projectId": "project-singapore-port-call-readiness-graph-fe84136c",
+  "pipelineId": "project-singapore-port-call-readiness-graph-fe84136c-data-pipeline-oceansx-weather-observations",
+  "resourceType": "data-pipeline",
+  "architectureRole": "governed-maritime-weather-observation-pipeline",
+  "name": "OCEANS-X governed weather station observations",
+  "description": "Project the licensed OCEANS-X wind-speed, wind-direction, and rainfall station snapshots into independent WeatherObservation outputs without joining different timestamps or exposing Source credentials.",
+  "dataClass": "licensed",
+  "requiredSourceMarkings": [
+    "licensed",
+    "oceans-x"
+  ],
+  "providerClass": "official_government_authorized",
+  "freshnessPolicy": {
+    "timestampField": "observedAt",
+    "maxObservationAgeMinutes": 30,
+    "onStale": "block_production_publish"
+  },
+  "inputs": [
+    {
+      "sourceId": "data-connection-project-singapore-port-call-readiness-graph-fe84136c-source-1808f8f2-d81a-4c5a-aac5-85f8b5221443",
+      "sourceContractKey": "oceansx-weather-wind-speed",
+      "metric": "windSpeedKnots",
+      "expectedReadingType": "Wind Speed AVG(S)10M M1M",
+      "expectedUnit": "knots"
+    },
+    {
+      "sourceId": "data-connection-project-singapore-port-call-readiness-graph-fe84136c-source-9d4f7a32-69f1-4dc6-aec1-9d45cfa14ead",
+      "sourceContractKey": "oceansx-weather-wind-direction",
+      "metric": "windDirectionDegrees",
+      "expectedReadingType": "Wind Dir AVG (S) 10M M1M",
+      "expectedUnit": "degrees"
+    },
+    {
+      "sourceId": "data-connection-project-singapore-port-call-readiness-graph-fe84136c-source-01e098ae-ca0e-4cf6-8d45-251e22b669fc",
+      "sourceContractKey": "oceansx-weather-rainfall",
+      "metric": "rainfallMm",
+      "expectedReadingType": "TB1 Rainfall 5 Minute Total F",
+      "expectedUnit": "mm"
+    }
+  ],
+  "normalization": {
+    "rowSemantics": "one licensed Source station observation timestamp and metric per row",
+    "primaryKeyExpression": "sourceId + ':' + stationId + ':' + observedAt",
+    "doNotJoinOnTimestamp": true,
+    "commonMappings": {
+      "weatherObservationId": "sourceId + ':' + stationId + ':' + observedAt",
+      "areaName": "stationName",
+      "observationType": "readingType",
+      "validFrom": "observedAt",
+      "validTo": null,
+      "longitude": "longitude",
+      "latitude": "latitude",
+      "dataClass": "licensed",
+      "sourceId": "sourceId",
+      "sourceUpdatedAt": "observedAt"
+    },
+    "metricMappings": {
+      "data-connection-project-singapore-port-call-readiness-graph-fe84136c-source-1808f8f2-d81a-4c5a-aac5-85f8b5221443": {
+        "windSpeedKnots": "value"
+      },
+      "data-connection-project-singapore-port-call-readiness-graph-fe84136c-source-9d4f7a32-69f1-4dc6-aec1-9d45cfa14ead": {
+        "windDirectionDegrees": "value"
+      },
+      "data-connection-project-singapore-port-call-readiness-graph-fe84136c-source-01e098ae-ca0e-4cf6-8d45-251e22b669fc": {
+        "rainfallMm": "value"
+      }
+    },
+    "nullFields": [
+      "validTo",
+      "forecast",
+      "airTemperatureCelsius",
+      "visibilityMeters",
+      "lightningRisk",
+      "riskLevel"
+    ],
+    "provenanceNote": "The licensed provider response supplies observation time but no distinct record-update time, so sourceUpdatedAt preserves observedAt. No later timestamp is fabricated."
+  },
+  "outputContract": {
+    "governance": {
+      "dataClass": "licensed",
+      "requiredForDeploy": true,
+      "freshness": {
+        "timestampColumnKey": "validFrom",
+        "maxAgeMinutes": 30
+      }
+    }
+  },
+  "outputs": [
+    {
+      "sourceId": "data-connection-project-singapore-port-call-readiness-graph-fe84136c-source-1808f8f2-d81a-4c5a-aac5-85f8b5221443",
+      "outputName": "sg_oceansx_weather_wind_speed_licensed",
+      "ontologyOutput": {
+        "objectTypeId": "OceansXWindSpeedObservationLicensed",
+        "objectTypeName": "OCEANS-X Wind Speed Observation (Licensed)",
+        "objectTypePluralName": "OCEANS-X Wind Speed Observations (Licensed)",
+        "primaryKeyColumnKey": "weatherObservationId"
+      },
+      "deploymentStatus": "prepared_not_deployed"
+    },
+    {
+      "sourceId": "data-connection-project-singapore-port-call-readiness-graph-fe84136c-source-9d4f7a32-69f1-4dc6-aec1-9d45cfa14ead",
+      "outputName": "sg_oceansx_weather_wind_direction_licensed",
+      "ontologyOutput": {
+        "objectTypeId": "OceansXWindDirectionObservationLicensed",
+        "objectTypeName": "OCEANS-X Wind Direction Observation (Licensed)",
+        "objectTypePluralName": "OCEANS-X Wind Direction Observations (Licensed)",
+        "primaryKeyColumnKey": "weatherObservationId"
+      },
+      "deploymentStatus": "prepared_not_deployed"
+    },
+    {
+      "sourceId": "data-connection-project-singapore-port-call-readiness-graph-fe84136c-source-01e098ae-ca0e-4cf6-8d45-251e22b669fc",
+      "outputName": "sg_oceansx_weather_rainfall_licensed",
+      "ontologyOutput": {
+        "objectTypeId": "OceansXRainfallObservationLicensed",
+        "objectTypeName": "OCEANS-X Rainfall Observation (Licensed)",
+        "objectTypePluralName": "OCEANS-X Rainfall Observations (Licensed)",
+        "primaryKeyColumnKey": "weatherObservationId"
+      },
+      "deploymentStatus": "prepared_not_deployed"
+    }
+  ],
+  "publishGuards": [
+    "each Source identity must match its versioned maritime runtime-policy contract",
+    "every Source and mirror must retain licensed and oceans-x security markings",
+    "reading type and unit must match each declared input contract",
+    "latest observedAt must be no older than 30 minutes",
+    "every selected output must contain at least one row",
+    "no cross-source timestamp join and no synthetic fallback values",
+    "Pipeline deployment and Ontology binding require separate governed review"
+  ]
+}

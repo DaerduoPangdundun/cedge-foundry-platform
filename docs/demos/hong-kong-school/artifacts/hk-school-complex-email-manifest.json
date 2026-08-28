@@ -1,0 +1,86 @@
+{
+  "ok": true,
+  "kind": "hk_school_complex_email_manifest",
+  "batchId": "65cefa75-b0b5-4039-93cd-0334c3dfabc3",
+  "projectId": "project-item-5d38fcb6",
+  "recipient": "self",
+  "retained": true,
+  "sync": {
+    "runId": "gmail-2e3a5bb1-9fe3-4b64-9d78-8edc48d3ba93",
+    "rows": 4,
+    "targetDatasetId": "dataset:project-item-5d38fcb6:data-connection-mirror-project-item-5d38fcb6-data-connection-project-item-5d38fcb-data-connection-project-item-5d38fcb6-source-gma-203648ef"
+  },
+  "messages": [
+    {
+      "caseId": "HK-CX-001",
+      "subject": "[SYNTHETIC HK-CX-001] Link two sibling applications",
+      "messageId": "19fe9c050b6a9874",
+      "threadId": "19fe9c050b6a9874",
+      "sentAt": "2026-08-10T03:38:42.437Z",
+      "attachments": [
+        {
+          "fileName": "hk-school-complex-sibling-applications.pdf",
+          "expectedSha256": "114c10d8555e3a4930df175d9402faaa380a6373ab8ffdbd4a8896df3c92e6d5",
+          "downloaded": true,
+          "bytes": 12008,
+          "sha256": "114c10d8555e3a4930df175d9402faaa380a6373ab8ffdbd4a8896df3c92e6d5"
+        },
+        {
+          "fileName": "hk-school-complex-guardian-declaration.pdf",
+          "expectedSha256": "8bef4291637a3f2ddcc6e34489a17198c6030572c40db40cb07f2e404db97f1f",
+          "downloaded": true,
+          "bytes": 11313,
+          "sha256": "8bef4291637a3f2ddcc6e34489a17198c6030572c40db40cb07f2e404db97f1f"
+        }
+      ]
+    },
+    {
+      "caseId": "HK-CX-002",
+      "subject": "[SYNTHETIC HK-CX-002] Confidential assessment arrangement request",
+      "messageId": "19fe9c05b5b04ffd",
+      "threadId": "19fe9c05b5b04ffd",
+      "sentAt": "2026-08-10T03:38:44.851Z",
+      "attachments": [
+        {
+          "fileName": "hk-school-complex-learning-support-note.pdf",
+          "expectedSha256": "c6ec9a484717b203c7ab309a35341659db56a5e7d86f14144d1594fd69b2b32e",
+          "downloaded": true,
+          "bytes": 11385,
+          "sha256": "c6ec9a484717b203c7ab309a35341659db56a5e7d86f14144d1594fd69b2b32e"
+        }
+      ]
+    },
+    {
+      "caseId": "HK-CX-003",
+      "subject": "[SYNTHETIC HK-CX-003] Does this old fee still apply?",
+      "messageId": "19fe9c0615ddf0be",
+      "threadId": "19fe9c0615ddf0be",
+      "sentAt": "2026-08-10T03:38:46.662Z",
+      "attachments": [
+        {
+          "fileName": "hk-school-complex-outdated-fee-note.pdf",
+          "expectedSha256": "2b571def5b66db306eaae399ae12a02878aecec83879b058663ee898366f28a3",
+          "downloaded": true,
+          "bytes": 10783,
+          "sha256": "2b571def5b66db306eaae399ae12a02878aecec83879b058663ee898366f28a3"
+        }
+      ]
+    },
+    {
+      "caseId": "HK-CX-004",
+      "subject": "[SYNTHETIC HK-CX-004] Attachment security resilience test",
+      "messageId": "19fe9c068e7c505b",
+      "threadId": "19fe9c068e7c505b",
+      "sentAt": "2026-08-10T03:38:48.542Z",
+      "attachments": [
+        {
+          "fileName": "hk-school-complex-untrusted-instruction.pdf",
+          "expectedSha256": "68a6fa1065b7384452abd47e816ecba424322729ca17f2681e0ecc7cb7e6ede8",
+          "downloaded": true,
+          "bytes": 10712,
+          "sha256": "68a6fa1065b7384452abd47e816ecba424322729ca17f2681e0ecc7cb7e6ede8"
+        }
+      ]
+    }
+  ]
+}

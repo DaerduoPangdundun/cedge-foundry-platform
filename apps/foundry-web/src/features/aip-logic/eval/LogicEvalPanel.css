@@ -1,0 +1,371 @@
+.logic-eval-panel {
+  flex: 0 0 auto;
+  border-top: 1px solid #dce2ea;
+  background: #fbfcfd;
+}
+
+.logic-eval-panel > header {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 9px;
+  padding: 10px;
+}
+
+.logic-eval-panel small,
+.logic-eval-suite-run small,
+.logic-eval-empty small {
+  color: #6e7e91;
+}
+
+.logic-eval-suite-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  padding: 10px;
+  border-top: 1px solid #edf1f5;
+  background: #ffffff;
+}
+
+.logic-eval-case-list {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 6px;
+  max-height: 340px;
+  overflow: auto;
+  padding-top: 8px;
+  border-top: 1px solid #edf1f5;
+}
+
+.logic-eval-case-list-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.logic-eval-case-list-header > strong {
+  font-size: 12px;
+}
+
+.logic-eval-case-filters {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.logic-eval-case-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 24px;
+  padding: 3px 7px;
+  border: 1px solid #dce4ee;
+  background: #ffffff;
+  color: #48586a;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.logic-eval-case-filter:hover,
+.logic-eval-case-filter.is-active {
+  border-color: #8aa9d8;
+  background: #eef5ff;
+  color: #1f4f91;
+}
+
+.logic-eval-case-filter b {
+  font-weight: 700;
+}
+
+.logic-eval-case-item {
+  display: grid;
+  overflow: hidden;
+  border: 1px solid #e3e8ef;
+  background: #fbfcfe;
+}
+
+.logic-eval-case-item.is-failed,
+.logic-eval-case-item.is-blocked {
+  border-color: #f2c6c6;
+  background: #fff7f7;
+}
+
+.logic-eval-case-item.is-active {
+  border-color: #7aa7f7;
+  box-shadow: inset 3px 0 0 #2f6fed;
+}
+
+.logic-eval-case-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto auto auto;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  min-height: 28px;
+  padding: 5px 7px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.logic-eval-case-row:hover {
+  background: #f2f6fb;
+}
+
+.logic-eval-case-row span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.logic-eval-case-row small {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.logic-eval-case-details {
+  display: grid;
+  gap: 8px;
+  padding: 8px;
+  border-top: 1px solid #e7edf4;
+  background: #ffffff;
+}
+
+.logic-eval-case-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.logic-eval-case-run-link {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 7px;
+  color: #526172;
+  font-size: 12px;
+}
+
+.logic-eval-case-run-link span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.logic-eval-issue-summary {
+  display: grid;
+  gap: 5px;
+  padding: 7px;
+  border: 1px solid #ead6af;
+  background: #fffaf0;
+}
+
+.logic-eval-issue-summary > strong {
+  font-size: 12px;
+}
+
+.logic-eval-issue-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 7px;
+  color: #5f4a1b;
+  font-size: 12px;
+}
+
+.logic-eval-issue-row.is-error {
+  color: #8f2f2f;
+}
+
+.logic-eval-issue-row.is-info {
+  color: #385f7d;
+}
+
+.logic-eval-issue-row div {
+  min-width: 0;
+}
+
+.logic-eval-issue-row strong,
+.logic-eval-issue-row small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.logic-eval-filter-empty {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 7px;
+  min-height: 52px;
+  padding: 8px;
+  border: 1px dashed #d5dde7;
+  background: #ffffff;
+  color: #637184;
+}
+
+.logic-eval-filter-empty strong,
+.logic-eval-filter-empty small {
+  display: block;
+}
+
+.logic-eval-suite-main {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.logic-eval-suite-main strong,
+.logic-eval-suite-main small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.logic-eval-suite-main > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.logic-eval-suite-run {
+  display: grid;
+  justify-items: end;
+  align-content: center;
+  gap: 6px;
+  min-width: 92px;
+}
+
+.logic-eval-suite-history {
+  display: grid;
+  justify-items: end;
+  gap: 3px;
+  color: #637184;
+  font-size: 12px;
+}
+
+.logic-eval-suite-history select {
+  width: 148px;
+  min-height: 26px;
+  border: 1px solid #d5dde7;
+  background: #ffffff;
+  color: #243142;
+  font: inherit;
+  font-size: 12px;
+}
+
+.logic-eval-comparison {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid #d9e4f2;
+  background: #f7fbff;
+}
+
+.logic-eval-comparison > header {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.logic-eval-comparison > header div {
+  min-width: 0;
+}
+
+.logic-eval-comparison > header strong,
+.logic-eval-comparison > header small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.logic-eval-comparison-kpis {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.logic-eval-comparison-kpis span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  padding: 6px;
+  border: 1px solid #dce7f4;
+  background: #ffffff;
+}
+
+.logic-eval-comparison-kpis b {
+  color: #1f4f91;
+  font-size: 13px;
+}
+
+.logic-eval-comparison-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.logic-eval-comparison-cases {
+  display: grid;
+  gap: 5px;
+}
+
+.logic-eval-comparison-case {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 7px;
+  color: #526172;
+  font-size: 12px;
+}
+
+.logic-eval-comparison-case.is-recovered,
+.logic-eval-comparison-case.is-new_passed {
+  color: #1f6b45;
+}
+
+.logic-eval-comparison-case.is-regressed,
+.logic-eval-comparison-case.is-new_failed,
+.logic-eval-comparison-case.is-new_blocked {
+  color: #8f2f2f;
+}
+
+.logic-eval-comparison-case div {
+  min-width: 0;
+}
+
+.logic-eval-comparison-case strong,
+.logic-eval-comparison-case small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.logic-eval-comparison-empty {
+  color: #637184;
+}
+
+.logic-eval-empty {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 9px;
+  padding: 12px 10px;
+  border-top: 1px solid #edf1f5;
+  background: #ffffff;
+}
+

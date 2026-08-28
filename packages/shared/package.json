@@ -1,0 +1,276 @@
+{
+  "name": "@foundry-platform/shared",
+  "version": "0.1.0",
+  "type": "module",
+  "engines": {
+    "node": "^22.12.0 || >=24.0.0"
+  },
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./ai": {
+      "types": "./dist/ai.d.ts",
+      "default": "./dist/ai.js"
+    },
+    "./actions": {
+      "types": "./dist/actions.d.ts",
+      "default": "./dist/actions.js"
+    },
+    "./action-test-runs": {
+      "types": "./dist/action_test_runs.d.ts",
+      "default": "./dist/action_test_runs.js"
+    },
+    "./agents": {
+      "types": "./dist/agents.d.ts",
+      "default": "./dist/agents.js"
+    },
+    "./applications": {
+      "types": "./dist/applications.d.ts",
+      "default": "./dist/applications.js"
+    },
+    "./developer-applications": {
+      "types": "./dist/developer_applications.d.ts",
+      "default": "./dist/developer_applications.js"
+    },
+    "./asset-graph": {
+      "types": "./dist/asset_graph.d.ts",
+      "default": "./dist/asset_graph.js"
+    },
+    "./code": {
+      "types": "./dist/code.d.ts",
+      "default": "./dist/code.js"
+    },
+    "./aip-control": {
+      "types": "./dist/aip_control.d.ts",
+      "default": "./dist/aip_control.js"
+    },
+    "./control-panel": {
+      "types": "./dist/control_panel.d.ts",
+      "default": "./dist/control_panel.js"
+    },
+    "./identity": {
+      "types": "./dist/identity.d.ts",
+      "default": "./dist/identity.js"
+    },
+    "./foundry-config": {
+      "types": "./dist/foundry_config.d.ts",
+      "default": "./dist/foundry_config.js"
+    },
+    "./marketplace": {
+      "types": "./dist/marketplace.d.ts",
+      "default": "./dist/marketplace.js"
+    },
+    "./memory": {
+      "types": "./dist/memory.d.ts",
+      "default": "./dist/memory.js"
+    },
+    "./mcp": {
+      "types": "./dist/mcp.d.ts",
+      "default": "./dist/mcp.js"
+    },
+    "./mcp-protocol": {
+      "types": "./dist/mcp_protocol.d.ts",
+      "default": "./dist/mcp_protocol.js"
+    },
+    "./models": {
+      "types": "./dist/models.d.ts",
+      "default": "./dist/models.js"
+    },
+    "./model-resources": {
+      "types": "./dist/model_resources.d.ts",
+      "default": "./dist/model_resources.js"
+    },
+    "./machinery": {
+      "types": "./dist/machinery.d.ts",
+      "default": "./dist/machinery.js"
+    },
+    "./machinery-maritime": {
+      "types": "./dist/machinery_maritime.d.ts",
+      "default": "./dist/machinery_maritime.js"
+    },
+    "./vertex": {
+      "types": "./dist/vertex.d.ts",
+      "default": "./dist/vertex.js"
+    },
+    "./vector-store": {
+      "types": "./dist/vector_store.d.ts",
+      "default": "./dist/vector_store.js"
+    },
+    "./quality": {
+      "types": "./dist/quality.d.ts",
+      "default": "./dist/quality.js"
+    },
+    "./plm": {
+      "types": "./dist/plm.d.ts",
+      "default": "./dist/plm.js"
+    },
+    "./ontology": {
+      "types": "./dist/ontology.d.ts",
+      "default": "./dist/ontology.js"
+    },
+    "./ontology-property-types": {
+      "types": "./dist/ontology_property_types.d.ts",
+      "default": "./dist/ontology_property_types.js"
+    },
+    "./spatial": {
+      "types": "./dist/spatial.d.ts",
+      "default": "./dist/spatial.js"
+    },
+    "./map-geocoding": {
+      "types": "./dist/map_geocoding.d.ts",
+      "default": "./dist/map_geocoding.js"
+    },
+    "./map-basemaps": {
+      "types": "./dist/map_basemaps.d.ts",
+      "default": "./dist/map_basemaps.js"
+    },
+    "./map-object-tiles": {
+      "types": "./dist/map_object_tiles.d.ts",
+      "default": "./dist/map_object_tiles.js"
+    },
+    "./map-choropleth": {
+      "types": "./dist/map_choropleth.d.ts",
+      "default": "./dist/map_choropleth.js"
+    },
+    "./objects": {
+      "types": "./dist/objects.d.ts",
+      "default": "./dist/objects.js"
+    },
+    "./projects": {
+      "types": "./dist/projects.d.ts",
+      "default": "./dist/projects.js"
+    },
+    "./notepad": {
+      "types": "./dist/notepad.d.ts",
+      "default": "./dist/notepad.js"
+    },
+    "./notepad-ai": {
+      "types": "./dist/notepad_ai.d.ts",
+      "default": "./dist/notepad_ai.js"
+    },
+    "./resource-management": {
+      "types": "./dist/resource_management.d.ts",
+      "default": "./dist/resource_management.js"
+    },
+    "./business-capability": {
+      "types": "./dist/business_capability.d.ts",
+      "default": "./dist/business_capability.js"
+    },
+    "./analysis": {
+      "types": "./dist/analysis.d.ts",
+      "default": "./dist/analysis.js"
+    },
+    "./content": {
+      "types": "./dist/content.d.ts",
+      "default": "./dist/content.js"
+    },
+    "./data-connection": {
+      "types": "./dist/data_connection.d.ts",
+      "default": "./dist/data_connection.js"
+    },
+    "./platform-dataset-kernel": {
+      "types": "./dist/platform_dataset_kernel.d.ts",
+      "default": "./dist/platform_dataset_kernel.js"
+    },
+    "./platform-mirror-kernel": {
+      "types": "./dist/platform_mirror_kernel.d.ts",
+      "default": "./dist/platform_mirror_kernel.js"
+    },
+    "./platform-storage-kernel": {
+      "types": "./dist/platform_storage_kernel.d.ts",
+      "default": "./dist/platform_storage_kernel.js"
+    },
+    "./pipeline": {
+      "types": "./dist/pipeline.d.ts",
+      "default": "./dist/pipeline.js"
+    },
+    "./pipeline_parameters": {
+      "types": "./dist/pipeline_parameters.d.ts",
+      "default": "./dist/pipeline_parameters.js"
+    },
+    "./pipeline_custom_functions": {
+      "types": "./dist/pipeline_custom_functions.d.ts",
+      "default": "./dist/pipeline_custom_functions.js"
+    },
+    "./runtime": {
+      "types": "./dist/runtime.d.ts",
+      "default": "./dist/runtime.js"
+    },
+    "./secrets": {
+      "types": "./dist/secrets.d.ts",
+      "default": "./dist/secrets.js"
+    },
+    "./sql-studio": {
+      "types": "./dist/sql_studio.d.ts",
+      "default": "./dist/sql_studio.js"
+    },
+    "./simulation": {
+      "types": "./dist/simulation.d.ts",
+      "default": "./dist/simulation.js"
+    },
+    "./workflow-lineage": {
+      "types": "./dist/workflow_lineage.d.ts",
+      "default": "./dist/workflow_lineage.js"
+    },
+    "./workshop": {
+      "types": "./dist/workshop.d.ts",
+      "default": "./dist/workshop.js"
+    },
+    "./workshop-resource": {
+      "types": "./dist/workshop_resource.d.ts",
+      "default": "./dist/workshop_resource.js"
+    },
+    "./workshop-bindings": {
+      "types": "./dist/workshop_bindings.d.ts",
+      "default": "./dist/workshop_bindings.js"
+    },
+    "./evidence": {
+      "types": "./dist/evidence.d.ts",
+      "default": "./dist/evidence.js"
+    },
+    "./logic": {
+      "types": "./dist/logic.d.ts",
+      "default": "./dist/logic.js"
+    },
+    "./calculation": {
+      "types": "./dist/calculation.d.ts",
+      "default": "./dist/calculation.js"
+    },
+    "./calculation-parser": {
+      "types": "./dist/calculation_parser.d.ts",
+      "default": "./dist/calculation_parser.js"
+    },
+    "./calculation-validation": {
+      "types": "./dist/calculation_validation.d.ts",
+      "default": "./dist/calculation_validation.js"
+    },
+    "./calculation-aggregation": {
+      "types": "./dist/calculation_aggregation.d.ts",
+      "default": "./dist/calculation_aggregation.js"
+    },
+    "./calculation-units": {
+      "types": "./dist/calculation_units.d.ts",
+      "default": "./dist/calculation_units.js"
+    },
+    "./calculation-table": {
+      "types": "./dist/calculation_table.d.ts",
+      "default": "./dist/calculation_table.js"
+    },
+    "./calculation-text-projection": {
+      "types": "./dist/calculation_text_projection.d.ts",
+      "default": "./dist/calculation_text_projection.js"
+    },
+    "./calculation-analysis": {
+      "types": "./dist/calculation_analysis.d.ts",
+      "default": "./dist/calculation_analysis.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  }
+}

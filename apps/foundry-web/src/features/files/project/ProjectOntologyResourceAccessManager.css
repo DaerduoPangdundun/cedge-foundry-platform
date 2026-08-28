@@ -1,0 +1,103 @@
+.project-ontology-resource-acl {
+  display: grid;
+  gap: 10px;
+  border: 1px solid #b8c7d9;
+  border-radius: 6px;
+  background: #f5f8fb;
+  padding: 12px;
+}
+
+.project-ontology-resource-acl h3,
+.project-ontology-resource-acl p {
+  margin: 0;
+}
+
+.project-ontology-resource-acl h3 {
+  color: #202b33;
+  font-size: 13px;
+}
+
+.project-ontology-resource-acl > .bp6-html-select,
+.project-ontology-resource-acl > .bp6-html-select select {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.project-ontology-resource-acl p,
+.project-ontology-resource-acl small {
+  color: #5f6b78;
+  font-size: 11px;
+}
+
+.project-ontology-resource-acl__mode,
+.project-ontology-resource-acl__effective {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.project-ontology-resource-acl__grants,
+.project-ontology-resource-acl__decisions {
+  display: grid;
+  gap: 6px;
+}
+
+.project-ontology-resource-acl__save {
+  min-width: 96px;
+  justify-self: end;
+}
+
+.project-ontology-resource-acl__grant {
+  display: grid;
+  grid-template-columns: minmax(120px, 0.7fr) minmax(0, 1.5fr) auto;
+  gap: 8px;
+  align-items: start;
+  border: 1px solid #d8dde3;
+  background: #ffffff;
+  padding: 8px;
+}
+
+.project-ontology-resource-acl__grant > div:first-child {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.project-ontology-resource-acl__grant strong,
+.project-ontology-resource-acl__grant small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.project-ontology-resource-acl__capabilities {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px 8px;
+}
+
+.project-ontology-resource-acl__capabilities .bp6-control {
+  margin: 0;
+  font-size: 10px;
+}
+
+.project-ontology-resource-acl__decisions > div:not(.project-ontology-access-decision) {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 6px;
+  align-items: center;
+  border-left: 3px solid #c23030;
+  background: #ffffff;
+  padding: 6px;
+  font-size: 11px;
+}
+
+.project-ontology-resource-acl__decisions > div.is-allowed:not(.project-ontology-access-decision) {
+  border-left-color: #238551;
+}
+
+.ontology-definition-access-panel {
+  margin-top: 12px;
+}

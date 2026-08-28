@@ -1,0 +1,352 @@
+.agent-evaluation-panel {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  min-height: 100%;
+  padding: 18px;
+}
+
+.agent-evaluation-panel > header,
+.agent-evaluation-panel > header > span,
+.agent-evaluation-panel__function,
+.agent-evaluation-panel__suite,
+.agent-evaluation-panel__loading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.agent-evaluation-panel > header {
+  justify-content: space-between;
+}
+
+.agent-evaluation-panel h2,
+.agent-evaluation-panel p {
+  margin: 0;
+}
+
+.agent-evaluation-panel > p,
+.agent-evaluation-panel__suite small {
+  color: #5f6b7c;
+}
+
+.agent-evaluation-panel__function,
+.agent-evaluation-panel__suite {
+  border: 1px solid #d8e1e8;
+  background: var(--surface-3, #f7f9fb);
+  padding: 12px;
+}
+
+.agent-evaluation-panel__function {
+  flex-wrap: wrap;
+}
+
+.agent-evaluation-panel__suite-selector {
+  align-items: center;
+  display: grid;
+  gap: 5px;
+  grid-template-columns: auto minmax(220px, 420px);
+}
+
+.agent-evaluation-panel__suite-selector > span {
+  color: #5f6b7c;
+  font-size: 11px;
+}
+
+.agent-evaluation-panel__suite {
+  justify-content: space-between;
+}
+
+.agent-evaluation-panel__suite > div {
+  display: grid;
+  gap: 3px;
+}
+
+.agent-evaluation-suite,
+.agent-evaluation-suite__header > div,
+.agent-evaluation-suite__section,
+.agent-evaluation-case {
+  display: grid;
+  gap: 8px;
+}
+
+.agent-evaluation-suite {
+  gap: 14px;
+}
+
+.agent-evaluation-suite__header,
+.agent-evaluation-case header {
+  align-items: center;
+  display: flex;
+  gap: 10px;
+  justify-content: space-between;
+}
+
+.agent-evaluation-suite__header small,
+.agent-evaluation-case small {
+  color: #5f6b7c;
+}
+
+.agent-evaluation-suite__run-controls,
+.agent-evaluation-suite__run-controls label {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+}
+
+.agent-evaluation-suite__run-controls label {
+  color: #5f6b7c;
+  font-size: 11px;
+}
+
+.agent-evaluation-suite__experiment,
+.agent-evaluation-suite__experiment-results {
+  background: var(--surface-3, #f7f9fb);
+  border: 1px solid #d8e1e8;
+  border-radius: 3px;
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+}
+
+.agent-evaluation-suite__experiment > small,
+.agent-evaluation-suite__experiment-results > small {
+  color: #5f6b7c;
+}
+
+.agent-evaluation-suite__experiment-parameters,
+.agent-evaluation-suite__experiment-results {
+  display: grid;
+  gap: 8px;
+}
+
+.agent-evaluation-suite__experiment-parameter {
+  align-items: center;
+  display: grid;
+  gap: 8px;
+  grid-template-columns: minmax(180px, 0.7fr) minmax(240px, 1.3fr);
+}
+
+.agent-evaluation-suite__section {
+  border-top: 1px solid #d8e1e8;
+  padding-top: 12px;
+}
+
+.agent-evaluation-suite__section h3,
+.agent-evaluation-debugger h3,
+.agent-evaluation-debugger h4 {
+  font-size: 12px;
+  margin: 0;
+}
+
+.agent-evaluation-suite__tags,
+.agent-evaluation-case header > span {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.agent-evaluation-suite__cases,
+.agent-evaluation-suite__metric-results {
+  display: grid;
+  gap: 8px;
+}
+
+.agent-evaluation-case,
+.agent-evaluation-debugger {
+  background: var(--surface-3, #f7f9fb);
+  border: 1px solid #d8e1e8;
+  border-radius: 3px;
+  padding: 10px;
+}
+
+.agent-evaluation-case.is-selected {
+  border-color: #2d72d2;
+}
+
+.agent-evaluation-case pre,
+.agent-evaluation-debugger pre {
+  background: #eef2f5;
+  border-radius: 3px;
+  font-size: 11px;
+  margin: 0;
+  max-height: 180px;
+  overflow: auto;
+  padding: 8px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.agent-evaluation-suite__metric-results > span,
+.agent-evaluation-debugger li {
+  display: flex;
+  justify-content: space-between;
+}
+
+.agent-evaluation-debugger {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+}
+
+.agent-evaluation-debugger h3 {
+  align-items: center;
+  display: flex;
+  gap: 6px;
+}
+
+.agent-evaluation-debugger label {
+  display: grid;
+  font-size: 11px;
+  gap: 5px;
+}
+
+.agent-evaluation-debugger ol {
+  display: grid;
+  gap: 6px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.agent-evaluation-debugger li {
+  font-size: 11px;
+}
+
+.agent-evaluation-editor,
+.agent-evaluation-editor__cases,
+.agent-evaluation-editor__case,
+.agent-evaluation-editor__evaluators {
+  display: grid;
+  gap: 10px;
+}
+
+.agent-evaluation-editor__cases > header,
+.agent-evaluation-editor__case > header,
+.agent-evaluation-editor__evaluators > header,
+.agent-evaluation-editor__evaluator {
+  align-items: center;
+  display: flex;
+  justify-content: space-between;
+}
+
+.agent-evaluation-editor__evaluator-add {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: minmax(220px, 1fr) auto;
+}
+
+.agent-evaluation-editor__evaluator {
+  border: 1px solid #d8e1e8;
+  border-radius: 3px;
+  padding: 9px;
+}
+
+.agent-evaluation-editor__evaluator > div {
+  display: grid;
+  gap: 3px;
+}
+
+.agent-evaluation-editor__objective {
+  align-items: center;
+  display: grid;
+  gap: 3px;
+  margin-left: auto;
+}
+
+.agent-evaluation-editor__objective > span {
+  color: #5f6b7c;
+  font-size: 11px;
+}
+
+.agent-evaluation-editor__evaluator small {
+  color: #5f6b7c;
+}
+
+.agent-evaluation-editor__case {
+  border: 1px solid #d8e1e8;
+  border-radius: 3px;
+  padding: 12px;
+}
+
+.agent-evaluation-editor__expectations {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: 1fr 1fr;
+}
+
+.agent-evaluation-editor__object-set,
+.agent-evaluation-editor__result-dataset,
+.agent-evaluation-editor__mappings {
+  border: 1px solid #d8e1e8;
+  border-radius: 3px;
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+}
+
+.agent-evaluation-editor__result-dataset > header {
+  display: grid;
+  gap: 3px;
+}
+
+.agent-evaluation-editor__mappings > header {
+  align-items: center;
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+}
+
+.agent-evaluation-editor__mappings > header > div {
+  display: grid;
+  gap: 3px;
+}
+
+.agent-evaluation-editor__mappings > header small {
+  color: #5f6b7c;
+}
+
+.agent-evaluation-editor__result-dataset small {
+  color: #5f6b7c;
+}
+
+.agent-evaluation-editor__object-set > header,
+.agent-evaluation-editor__mapping,
+.agent-evaluation-editor__mapping > label {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+}
+
+.agent-evaluation-editor__object-set > header {
+  justify-content: space-between;
+}
+
+.agent-evaluation-editor__object-set > header > div,
+.agent-evaluation-editor__mapping > label {
+  display: grid;
+  gap: 3px;
+}
+
+.agent-evaluation-editor__object-set small,
+.agent-evaluation-editor__mapping code {
+  color: #5f6b7c;
+}
+
+.agent-evaluation-editor__object-set-controls {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: minmax(220px, 1fr) 140px;
+}
+
+.agent-evaluation-editor__mapping {
+  display: grid;
+  grid-template-columns: minmax(160px, 1fr) minmax(140px, 180px) minmax(180px, 1fr);
+}
+
+@media (max-width: 760px) {
+  .agent-evaluation-suite__experiment-parameter {
+    grid-template-columns: 1fr;
+  }
+}

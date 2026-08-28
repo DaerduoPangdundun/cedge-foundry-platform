@@ -1,0 +1,43 @@
+import {
+  parseSimulationSystemDraftPlanningClosedLoopProofBundleReviewReportHistoryPolicyReport,
+  validateSimulationSystemDraftPlanningClosedLoopProofBundleReviewReportHistoryPolicyReport,
+  type SimulationSystemDraftPlanningClosedLoopProofBundleReviewReportHistoryPolicyReport,
+  type SimulationSystemDraftPlanningClosedLoopProofBundleReviewReportHistoryPolicyReportValidationResult
+} from "./simulationSystemDraftPlanningClosedLoopProofBundleReviewReportHistoryPolicyReport";
+import {
+  viewModelForSimulationSystemDraftPlanningClosedLoopProofBundleReviewReportHistoryPolicyReport,
+  type SimulationSystemDraftPlanningClosedLoopProofBundleReviewReportHistoryPolicyReportViewModel
+} from "./simulationSystemDraftPlanningClosedLoopProofBundleReviewReportHistoryPolicyReportViewModel";
+
+export interface SimulationSystemDraftPlanningClosedLoopProofBundleReviewReportHistoryPolicyReportViewModelReadResult
+  extends SimulationSystemDraftPlanningClosedLoopProofBundleReviewReportHistoryPolicyReportValidationResult {
+  viewModel?: SimulationSystemDraftPlanningClosedLoopProofBundleReviewReportHistoryPolicyReportViewModel;
+}
+
+export function readSimulationSystemDraftPlanningClosedLoopProofBundleReviewReportHistoryPolicyReportViewModel(
+  value: unknown
+): SimulationSystemDraftPlanningClosedLoopProofBundleReviewReportHistoryPolicyReportViewModelReadResult {
+  return readViewModelFromValidation(
+    validateSimulationSystemDraftPlanningClosedLoopProofBundleReviewReportHistoryPolicyReport(value)
+  );
+}
+
+export function readSimulationSystemDraftPlanningClosedLoopProofBundleReviewReportHistoryPolicyReportViewModelJson(
+  reportJson: string
+): SimulationSystemDraftPlanningClosedLoopProofBundleReviewReportHistoryPolicyReportViewModelReadResult {
+  return readViewModelFromValidation(
+    parseSimulationSystemDraftPlanningClosedLoopProofBundleReviewReportHistoryPolicyReport(reportJson)
+  );
+}
+
+function readViewModelFromValidation(
+  result: SimulationSystemDraftPlanningClosedLoopProofBundleReviewReportHistoryPolicyReportValidationResult
+): SimulationSystemDraftPlanningClosedLoopProofBundleReviewReportHistoryPolicyReportViewModelReadResult {
+  if (result.status === "rejected" || !result.report) return result;
+  return {
+    ...result,
+    viewModel: viewModelForSimulationSystemDraftPlanningClosedLoopProofBundleReviewReportHistoryPolicyReport(
+      result.report as SimulationSystemDraftPlanningClosedLoopProofBundleReviewReportHistoryPolicyReport
+    )
+  };
+}

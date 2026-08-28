@@ -1,0 +1,68 @@
+.dc-preview {
+  position: relative;
+  display: grid;
+  grid-template-rows: 42px minmax(0, 1fr);
+  min-width: 0;
+  border-top: 1px solid #cfd8e3;
+  background: #ffffff;
+}
+
+.dc-preview-heading {
+  border-bottom: 1px solid #d8e0e8;
+  padding: 0 12px;
+}
+
+.dc-preview-heading > div {
+  min-width: 0;
+}
+
+.dc-preview-heading strong,
+.dc-preview-heading span {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dc-preview-heading span {
+  color: #657687;
+  font-size: 12px;
+}
+
+.dc-preview-heading .bp6-tag {
+  margin-left: auto;
+}
+
+.dc-preview-table {
+  min-width: 0;
+  overflow: auto;
+}
+
+.dc-preview-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+}
+
+.dc-preview-table table {
+  min-width: 940px;
+  width: 100%;
+}
+
+.dc-preview-table th {
+  position: sticky;
+  top: 0;
+  background: #f7fafc;
+  z-index: 1;
+}
+
+.dc-preview-table td,
+.dc-preview-table th {
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+

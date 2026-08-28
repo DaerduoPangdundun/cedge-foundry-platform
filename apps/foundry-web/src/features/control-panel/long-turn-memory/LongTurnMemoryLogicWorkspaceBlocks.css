@@ -1,0 +1,302 @@
+.aip-control-long-turn-logic-inserted-block {
+  display: grid;
+  width: min(980px, 100%);
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid #6ea4d8;
+  box-shadow: 0 0 0 1px #6ea4d8;
+}
+
+.aip-control-long-turn-logic-function-block {
+  display: grid;
+  width: min(980px, 100%);
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid #6ea4d8;
+  box-shadow: 0 0 0 1px #6ea4d8;
+}
+
+.aip-control-long-turn-logic-inserted-block > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 10px;
+  border-bottom: 1px solid #d7e0ec;
+  background: #ffffff;
+}
+
+.aip-control-long-turn-logic-function-block > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 10px;
+  border-bottom: 1px solid #d7e0ec;
+  background: #ffffff;
+}
+
+.aip-control-long-turn-logic-inserted-block > header > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.aip-control-long-turn-logic-function-block > header > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.aip-control-long-turn-logic-inserted-block > header button:not(.bp6-button) {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  background: transparent;
+  color: #647386;
+}
+
+.aip-control-long-turn-logic-function-block > header button:not(.bp6-button) {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  background: transparent;
+  color: #647386;
+}
+
+.aip-control-long-turn-logic-inserted-block > section {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  background: #ffffff;
+}
+
+.aip-control-long-turn-logic-function-block > section {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  background: #ffffff;
+}
+
+.aip-control-long-turn-logic-function-block > section > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.aip-control-long-turn-logic-inserted-block .bp6-form-group {
+  margin: 0;
+}
+
+.aip-control-long-turn-logic-function-block .bp6-form-group {
+  margin: 0;
+}
+
+.aip-control-long-turn-logic-action-binding {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  min-width: 0;
+}
+
+.aip-control-long-turn-logic-action-binding .bp6-button {
+  white-space: nowrap;
+}
+
+.aip-control-long-turn-logic-action-payload {
+  display: grid;
+  gap: 7px;
+  border: 1px solid #d6e1ee;
+  background: #f8fbff;
+  padding: 9px;
+}
+
+.aip-control-long-turn-logic-action-payload strong {
+  color: #29445f;
+  font-size: 12px;
+}
+
+.aip-control-long-turn-logic-action-payload dl {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+}
+
+.aip-control-long-turn-logic-action-payload dl > div {
+  display: grid;
+  grid-template-columns: minmax(96px, 0.34fr) minmax(0, 1fr);
+  gap: 8px;
+  min-width: 0;
+}
+
+.aip-control-long-turn-logic-action-payload dt,
+.aip-control-long-turn-logic-action-payload dd {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aip-control-long-turn-logic-action-payload dt {
+  color: #647386;
+}
+
+.aip-control-long-turn-logic-action-payload dd {
+  margin: 0;
+  color: #1f2b3a;
+}
+
+.aip-control-long-turn-logic-action-binding-menu {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 4px);
+  left: 0;
+  display: grid;
+  width: 100%;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid #c9d4e2;
+  box-shadow: 0 12px 28px rgb(31 43 58 / 16%);
+}
+
+.aip-control-long-turn-logic-action-binding-menu header,
+.aip-control-long-turn-logic-action-binding-menu button {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border: 0;
+  border-bottom: 1px solid #edf1f6;
+  background: #ffffff;
+  color: #1f2b3a;
+  text-align: left;
+}
+
+.aip-control-long-turn-logic-action-binding-menu header {
+  color: #647386;
+}
+
+.aip-control-long-turn-logic-action-binding-menu button.is-active {
+  background: #eef4ff;
+  color: #1d5fa8;
+}
+
+.aip-control-long-turn-logic-inserted-block .bp6-label {
+  color: #1f2b3a;
+  font-weight: 600;
+}
+
+.aip-control-long-turn-logic-function-block .bp6-label {
+  color: #1f2b3a;
+  font-weight: 600;
+}
+
+.aip-control-long-turn-logic-function-block .bp6-form-group {
+  position: relative;
+}
+
+.aip-control-long-turn-logic-function-input-menu {
+  position: absolute;
+  z-index: 4;
+  top: calc(100% + 4px);
+  left: 0;
+  display: grid;
+  width: 100%;
+  min-height: 260px;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid #c9d4e2;
+  box-shadow: 0 12px 28px rgb(31 43 58 / 16%);
+}
+
+.aip-control-long-turn-logic-function-input-menu header,
+.aip-control-long-turn-logic-function-input-menu > div,
+.aip-control-long-turn-logic-function-input-menu button {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border: 0;
+  border-bottom: 1px solid #edf1f6;
+  background: #ffffff;
+  color: #1f2b3a;
+  text-align: left;
+}
+
+.aip-control-long-turn-logic-function-input-menu header {
+  color: #647386;
+}
+
+.aip-control-long-turn-logic-function-input-menu button.is-active {
+  background: #eef4ff;
+  color: #1d5fa8;
+}
+
+.aip-control-long-turn-logic-function-input-menu > div {
+  grid-template-columns: minmax(0, 1fr);
+  background: #f7f9fc;
+  color: #647386;
+  font-weight: 600;
+}
+
+.aip-control-long-turn-logic-function-input-menu button:disabled {
+  color: #647386;
+  cursor: default;
+}
+
+.aip-control-long-turn-logic-expression-picker {
+  position: relative;
+}
+
+.aip-control-long-turn-logic-expression-menu {
+  position: absolute;
+  z-index: 4;
+  top: calc(100% + 4px);
+  left: 0;
+  display: grid;
+  width: 100%;
+  min-height: 220px;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid #c9d4e2;
+  box-shadow: 0 12px 28px rgb(31 43 58 / 16%);
+}
+
+.aip-control-long-turn-logic-expression-menu header,
+.aip-control-long-turn-logic-expression-menu > div,
+.aip-control-long-turn-logic-expression-menu button {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border: 0;
+  border-bottom: 1px solid #edf1f6;
+  background: #ffffff;
+  color: #1f2b3a;
+  text-align: left;
+}
+
+.aip-control-long-turn-logic-expression-menu header {
+  color: #647386;
+}
+
+.aip-control-long-turn-logic-expression-menu > div {
+  background: #f7f9fc;
+  color: #647386;
+  font-weight: 600;
+}
+
+.aip-control-long-turn-logic-expression-menu button:hover,
+.aip-control-long-turn-logic-expression-menu button.is-active {
+  background: #eef4ff;
+  color: #1d5fa8;
+}

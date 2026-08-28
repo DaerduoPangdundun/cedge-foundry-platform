@@ -1,0 +1,273 @@
+.workflow-lineage-official {
+  grid-template-rows: minmax(0, 1fr);
+  background: #f7f9fb;
+  color: #252a31;
+  font-size: 12px;
+}
+
+.workflow-lineage-official .workflow-lineage-path {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+}
+
+.workflow-lineage-title-control {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 3px;
+}
+
+.workflow-lineage-title-control.is-editing {
+  width: 100%;
+}
+
+.product-top-bar__context-crumb .workflow-lineage-path {
+  width: 100%;
+  overflow: hidden;
+}
+
+.product-top-bar__context-crumb .workflow-lineage-title-stack,
+.product-top-bar__context-crumb .workflow-lineage-title-control.is-editing {
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.product-top-bar__context-crumb .workflow-lineage-title-control.is-editing .workflow-lineage-title-input {
+  flex: 1 1 0;
+  width: 0;
+  min-width: 0;
+}
+
+.workflow-lineage-title-stack {
+  display: grid;
+  min-width: 0;
+  gap: 1px;
+}
+
+.workflow-lineage-title-control strong {
+  min-width: 0;
+}
+
+.workflow-lineage-title-audit {
+  min-width: 0;
+  color: #7a838f;
+  font-size: 11px;
+  line-height: 1.1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workflow-lineage-title-control .bp6-button {
+  flex: 0 0 auto;
+  min-width: 24px;
+  min-height: 24px;
+}
+
+.workflow-lineage-title-input {
+  box-sizing: border-box;
+  width: min(280px, 34vw);
+  min-width: 150px;
+  height: 28px;
+  border: 1px solid #9db6d8;
+  border-radius: 3px;
+  background: #ffffff;
+  color: #323943;
+  padding: 0 8px;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  outline: none;
+}
+
+.workflow-lineage-title-input:focus {
+  border-color: #3d7bc0;
+  box-shadow: 0 0 0 2px rgba(61, 123, 192, 0.18);
+}
+
+.workflow-lineage-official .workflow-lineage-path strong {
+  color: #323943;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.workflow-lineage-official .workflow-lineage-path span {
+  color: #6b7480;
+}
+
+.app-shell.workflow-lineage-shell-mode .workflow-lineage-actions {
+  justify-content: flex-end;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.app-shell.workflow-lineage-shell-mode .workflow-lineage-context-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.app-shell.workflow-lineage-shell-mode .workflow-lineage-history-actions {
+  flex: 0 0 auto;
+  margin-left: 2px;
+  padding-left: 8px;
+  border-left: 1px solid #d6dce3;
+}
+
+.app-shell.workflow-lineage-shell-mode .workflow-lineage-history-actions .bp6-button {
+  width: 34px;
+  min-width: 34px;
+}
+
+.app-shell.workflow-lineage-shell-mode .workflow-lineage-save-graph-button.bp6-button {
+  min-width: 104px;
+  font-weight: 600;
+}
+
+.app-shell.workflow-lineage-shell-mode .workflow-lineage-actions .bp6-button.active,
+.app-shell.workflow-lineage-shell-mode .workflow-lineage-actions .bp6-button:hover {
+  background: #eef3f9;
+}
+
+.app-shell.workflow-lineage-shell-mode .workflow-lineage-actions .workflow-lineage-save-graph-button.bp6-button:hover {
+  background: #eaf6ef;
+}
+
+@media (max-width: 1680px) {
+  .product-top-bar:has(.workflow-lineage-actions) .product-top-bar__search {
+    width: 48px;
+    grid-template-columns: 22px;
+    justify-content: center;
+    padding: 0;
+  }
+
+  .product-top-bar:has(.workflow-lineage-actions) .product-top-bar__search input,
+  .product-top-bar:has(.workflow-lineage-actions) .product-top-bar__account-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    pointer-events: none;
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 1320px) {
+  .product-top-bar:has(.workflow-lineage-actions) .product-top-bar__context-actions {
+    padding-right: 8px;
+    padding-left: 8px;
+  }
+
+  .app-shell.workflow-lineage-shell-mode .workflow-lineage-branch-toggle .bp6-button-text,
+  .app-shell.workflow-lineage-shell-mode .workflow-lineage-review-toggle .bp6-button-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  .app-shell.workflow-lineage-shell-mode .workflow-lineage-branch-toggle.bp6-button,
+  .app-shell.workflow-lineage-shell-mode .workflow-lineage-review-toggle.bp6-button {
+    width: 34px;
+    min-width: 34px;
+    padding: 0;
+  }
+}
+
+@media (max-width: 1080px) {
+  .app-shell.workflow-lineage-shell-mode .workflow-lineage-save-graph-button .bp6-button-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  .app-shell.workflow-lineage-shell-mode .workflow-lineage-save-graph-button.bp6-button {
+    width: 34px;
+    min-width: 34px;
+    padding: 0;
+  }
+}
+
+@media (max-width: 520px) {
+  .product-top-bar:has(.workflow-lineage-actions) {
+    overflow: hidden;
+  }
+
+  /* Keep the top action groups intact. The action rail scrolls as a whole on
+     phones; shrinking the nested groups makes the review and history buttons
+     overlap before the rail gets a chance to scroll. */
+  .product-top-bar:has(.workflow-lineage-actions) .product-top-bar__context-actions {
+    flex: 0 0 auto;
+  }
+
+  .app-shell.workflow-lineage-shell-mode .workflow-lineage-actions,
+  .app-shell.workflow-lineage-shell-mode .workflow-lineage-context-actions {
+    flex: 0 0 max-content;
+    min-width: max-content;
+  }
+
+  .app-shell.workflow-lineage-shell-mode .workflow-lineage-actions {
+    justify-content: flex-start;
+  }
+
+  /* The global top bar keeps the product wordmark visible at the 980px
+     breakpoint. Workflow Lineage has only a 56px context slot on phones, so
+     the fallback brand text must not paint into the search/action rail. */
+  .product-top-bar:has(.workflow-lineage-actions) .product-top-bar__context-home {
+    overflow: hidden;
+  }
+
+  .product-top-bar:has(.workflow-lineage-actions) .product-top-bar__context-home .product-top-bar__brand-wordmark {
+    display: none;
+  }
+}
+
+.workflow-lineage-official .workflow-lineage-shell,
+.workflow-lineage-official .workflow-lineage-shell.right-collapsed {
+  position: relative;
+  --workflow-lineage-right-inset: 350px;
+  grid-template-columns: 48px minmax(300px, 340px) minmax(0, 1fr);
+}
+
+.workflow-lineage-official .workflow-lineage-shell.right-collapsed {
+  --workflow-lineage-right-inset: 56px;
+}
+
+.workflow-lineage-official .workflow-lineage-shell.left-collapsed,
+.workflow-lineage-official .workflow-lineage-shell.left-collapsed.right-collapsed {
+  grid-template-columns: 48px minmax(0, 1fr);
+}
+
+.workflow-lineage-title-control.is-editing .workflow-lineage-title-input {
+  flex: 1 1 240px;
+  width: min(320px, 32vw);
+  min-width: 180px;
+}
+
+.workflow-lineage-official .workflow-lineage-shell.code-lineage-mode,
+.workflow-lineage-official .workflow-lineage-shell.code-lineage-mode.left-collapsed,
+.workflow-lineage-official .workflow-lineage-shell.code-lineage-mode.right-collapsed,
+.workflow-lineage-official .workflow-lineage-shell.code-lineage-mode.left-collapsed.right-collapsed {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.workflow-lineage-official .workflow-lineage-shell.presentation-mode,
+.workflow-lineage-official .workflow-lineage-shell.presentation-mode.left-collapsed,
+.workflow-lineage-official .workflow-lineage-shell.presentation-mode.right-collapsed,
+.workflow-lineage-official .workflow-lineage-shell.presentation-mode.left-collapsed.right-collapsed {
+  grid-template-columns: minmax(0, 1fr);
+}
+

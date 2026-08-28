@@ -1,0 +1,318 @@
+{
+  "version": "2026-08-01.1",
+  "projectId": "project-singapore-e57a8d12",
+  "projectName": "Singapore养虾项目",
+  "storyId": "LSO-AQUACULTURE-CORE-001",
+  "policy": {
+    "publishMode": "draft_then_approval",
+    "defaultGeneratedActionKinds": [],
+    "productionWriteback": false,
+    "syntheticRecordsMustBeMarked": true
+  },
+  "runtimeCanonicalSource": {
+    "kind": "pipeline_scoped_object_type_definitions",
+    "projectId": "project-singapore-e57a8d12",
+    "resourceId": "project-singapore-e57a8d12-data-pipeline-20c6eb7e",
+    "resourceType": "data-pipeline",
+    "role": "runtime_fact_source",
+    "blueprintRole": "design_contract_only",
+    "reason": "Pipeline outputs carry the deployed dataset binding, output lineage, and deployment version; this blueprint remains prepared_not_deployed until a governed reconciliation removes duplicate project-level definitions."
+  },
+  "objects": [
+    {
+      "apiName": "AquacultureFarm",
+      "displayName": "养殖场",
+      "pluralDisplayName": "养殖场",
+      "description": "受治理的养殖场或项目场址主数据。",
+      "primaryKey": "farmId",
+      "titleProperty": "name",
+      "generatedActionKinds": [],
+      "source": {
+        "kind": "pipeline_output",
+        "resourceId": "lso-aquaculture-farm-master",
+        "outputName": "lso_aquaculture_farms",
+        "deploymentStatus": "prepared_not_deployed",
+        "dataClass": "governed",
+        "recordCount": 0
+      },
+      "properties": [
+        { "id": "farmId", "label": "养殖场ID", "type": "string", "required": true, "sourceField": "farmId" },
+        { "id": "name", "label": "名称", "type": "string", "required": true, "sourceField": "name" },
+        { "id": "countryCode", "label": "国家/地区代码", "type": "string", "required": false, "sourceField": "countryCode" },
+        { "id": "locationName", "label": "地点", "type": "string", "required": false, "sourceField": "locationName" },
+        { "id": "farmType", "label": "养殖场类型", "type": "string", "required": true, "sourceField": "farmType" },
+        { "id": "operationalStatus", "label": "运营状态", "type": "string", "required": true, "sourceField": "operationalStatus" },
+        { "id": "managerName", "label": "负责人", "type": "string", "required": false, "sourceField": "managerName" },
+        { "id": "updatedAt", "label": "更新时间", "type": "datetime", "required": true, "sourceField": "updatedAt" }
+      ]
+    },
+    {
+      "apiName": "CultureUnit",
+      "displayName": "养殖单元",
+      "pluralDisplayName": "养殖单元",
+      "description": "池塘、养殖舱或RAS循环水单元。",
+      "primaryKey": "unitId",
+      "titleProperty": "name",
+      "generatedActionKinds": [],
+      "source": {
+        "kind": "pipeline_output",
+        "resourceId": "lso-culture-unit-master",
+        "outputName": "lso_culture_units",
+        "deploymentStatus": "prepared_not_deployed",
+        "dataClass": "governed",
+        "recordCount": 0
+      },
+      "properties": [
+        { "id": "unitId", "label": "养殖单元ID", "type": "string", "required": true, "sourceField": "unitId" },
+        { "id": "farmId", "label": "养殖场ID", "type": "string", "required": true, "sourceField": "farmId" },
+        { "id": "name", "label": "名称", "type": "string", "required": true, "sourceField": "name" },
+        { "id": "unitType", "label": "单元类型", "type": "string", "required": true, "sourceField": "unitType" },
+        { "id": "capacityCubicMeters", "label": "容量(立方米)", "type": "number", "required": false, "sourceField": "capacityCubicMeters" },
+        { "id": "biosecurityZone", "label": "生物安全分区", "type": "string", "required": false, "sourceField": "biosecurityZone" },
+        { "id": "operationalStatus", "label": "运营状态", "type": "string", "required": true, "sourceField": "operationalStatus" },
+        { "id": "updatedAt", "label": "更新时间", "type": "datetime", "required": true, "sourceField": "updatedAt" }
+      ]
+    },
+    {
+      "apiName": "ShrimpBatch",
+      "displayName": "养殖批次",
+      "pluralDisplayName": "养殖批次",
+      "description": "从苗种入场到捕捞的虾群批次及其生长状态。",
+      "primaryKey": "batchId",
+      "titleProperty": "batchCode",
+      "generatedActionKinds": [],
+      "source": {
+        "kind": "pipeline_output",
+        "resourceId": "lso-shrimp-batch-ledger",
+        "outputName": "lso_shrimp_batches",
+        "deploymentStatus": "prepared_not_deployed",
+        "dataClass": "governed",
+        "recordCount": 0
+      },
+      "properties": [
+        { "id": "batchId", "label": "批次ID", "type": "string", "required": true, "sourceField": "batchId" },
+        { "id": "batchCode", "label": "批次编号", "type": "string", "required": true, "sourceField": "batchCode" },
+        { "id": "unitId", "label": "养殖单元ID", "type": "string", "required": true, "sourceField": "unitId" },
+        { "id": "species", "label": "品种", "type": "string", "required": true, "sourceField": "species" },
+        { "id": "stockingDate", "label": "投苗日期", "type": "datetime", "required": true, "sourceField": "stockingDate" },
+        { "id": "initialCount", "label": "初始尾数", "type": "number", "required": false, "sourceField": "initialCount" },
+        { "id": "estimatedBiomassKg", "label": "预计生物量(kg)", "type": "number", "required": false, "sourceField": "estimatedBiomassKg" },
+        { "id": "averageBodyWeightG", "label": "平均体重(g)", "type": "number", "required": false, "sourceField": "averageBodyWeightG" },
+        { "id": "survivalRate", "label": "成活率", "type": "number", "required": false, "sourceField": "survivalRate" },
+        { "id": "feedConversionRatio", "label": "饲料系数FCR", "type": "number", "required": false, "sourceField": "feedConversionRatio" },
+        { "id": "status", "label": "批次状态", "type": "string", "required": true, "sourceField": "status" },
+        { "id": "updatedAt", "label": "更新时间", "type": "datetime", "required": true, "sourceField": "updatedAt" }
+      ]
+    },
+    {
+      "apiName": "SensorDevice",
+      "displayName": "传感器设备",
+      "pluralDisplayName": "传感器设备",
+      "description": "安装在养殖单元中的水质或设备状态传感器。",
+      "primaryKey": "sensorId",
+      "titleProperty": "name",
+      "generatedActionKinds": [],
+      "source": {
+        "kind": "pipeline_output",
+        "resourceId": "lso-iot-device-registry",
+        "outputName": "lso_sensor_devices",
+        "deploymentStatus": "prepared_not_deployed",
+        "dataClass": "governed",
+        "recordCount": 0
+      },
+      "properties": [
+        { "id": "sensorId", "label": "传感器ID", "type": "string", "required": true, "sourceField": "sensorId" },
+        { "id": "unitId", "label": "养殖单元ID", "type": "string", "required": true, "sourceField": "unitId" },
+        { "id": "name", "label": "名称", "type": "string", "required": true, "sourceField": "name" },
+        { "id": "sensorType", "label": "传感器类型", "type": "string", "required": true, "sourceField": "sensorType" },
+        { "id": "manufacturer", "label": "制造商", "type": "string", "required": false, "sourceField": "manufacturer" },
+        { "id": "status", "label": "设备状态", "type": "string", "required": true, "sourceField": "status" },
+        { "id": "lastSeenAt", "label": "最后在线时间", "type": "datetime", "required": false, "sourceField": "lastSeenAt" },
+        { "id": "calibrationDueAt", "label": "校准到期时间", "type": "datetime", "required": false, "sourceField": "calibrationDueAt" }
+      ]
+    },
+    {
+      "apiName": "WaterQualityReading",
+      "displayName": "水质读数",
+      "pluralDisplayName": "水质读数",
+      "description": "带时间戳、单位和质量标记的水质观测。",
+      "primaryKey": "readingId",
+      "titleProperty": "metricName",
+      "generatedActionKinds": [],
+      "source": {
+        "kind": "pipeline_output",
+        "resourceId": "lso-water-quality-stream",
+        "outputName": "lso_water_quality_readings",
+        "deploymentStatus": "prepared_not_deployed",
+        "dataClass": "governed",
+        "recordCount": 0
+      },
+      "properties": [
+        { "id": "readingId", "label": "读数ID", "type": "string", "required": true, "sourceField": "readingId" },
+        { "id": "sensorId", "label": "传感器ID", "type": "string", "required": true, "sourceField": "sensorId" },
+        { "id": "unitId", "label": "养殖单元ID", "type": "string", "required": true, "sourceField": "unitId" },
+        { "id": "metricName", "label": "指标", "type": "string", "required": true, "sourceField": "metricName" },
+        { "id": "value", "label": "数值", "type": "number", "required": true, "sourceField": "value" },
+        { "id": "unit", "label": "单位", "type": "string", "required": true, "sourceField": "unit" },
+        { "id": "observedAt", "label": "观测时间", "type": "datetime", "required": true, "sourceField": "observedAt" },
+        { "id": "qualityFlag", "label": "质量标记", "type": "string", "required": true, "sourceField": "qualityFlag" },
+        { "id": "thresholdStatus", "label": "阈值状态", "type": "string", "required": false, "sourceField": "thresholdStatus" }
+      ]
+    },
+    {
+      "apiName": "FeedingEvent",
+      "displayName": "投喂事件",
+      "pluralDisplayName": "投喂事件",
+      "description": "面向养殖批次的计划或实际投喂记录。",
+      "primaryKey": "feedingEventId",
+      "titleProperty": "feedProductName",
+      "generatedActionKinds": [],
+      "source": {
+        "kind": "pipeline_output",
+        "resourceId": "lso-feeding-ledger",
+        "outputName": "lso_feeding_events",
+        "deploymentStatus": "prepared_not_deployed",
+        "dataClass": "governed",
+        "recordCount": 0
+      },
+      "properties": [
+        { "id": "feedingEventId", "label": "投喂事件ID", "type": "string", "required": true, "sourceField": "feedingEventId" },
+        { "id": "batchId", "label": "批次ID", "type": "string", "required": true, "sourceField": "batchId" },
+        { "id": "unitId", "label": "养殖单元ID", "type": "string", "required": true, "sourceField": "unitId" },
+        { "id": "feedLotId", "label": "饲料批次ID", "type": "string", "required": false, "sourceField": "feedLotId" },
+        { "id": "feedProductName", "label": "饲料产品", "type": "string", "required": true, "sourceField": "feedProductName" },
+        { "id": "plannedAmountKg", "label": "计划投喂量(kg)", "type": "number", "required": false, "sourceField": "plannedAmountKg" },
+        { "id": "actualAmountKg", "label": "实际投喂量(kg)", "type": "number", "required": false, "sourceField": "actualAmountKg" },
+        { "id": "occurredAt", "label": "发生时间", "type": "datetime", "required": true, "sourceField": "occurredAt" },
+        { "id": "feedingMethod", "label": "投喂方式", "type": "string", "required": false, "sourceField": "feedingMethod" },
+        { "id": "appetiteScore", "label": "摄食评分", "type": "number", "required": false, "sourceField": "appetiteScore" }
+      ]
+    },
+    {
+      "apiName": "HealthEvent",
+      "displayName": "健康事件",
+      "pluralDisplayName": "健康事件",
+      "description": "异常、采样、实验室检测或疾病风险事件。",
+      "primaryKey": "healthEventId",
+      "titleProperty": "eventType",
+      "generatedActionKinds": [],
+      "source": {
+        "kind": "pipeline_output",
+        "resourceId": "lso-health-event-register",
+        "outputName": "lso_health_events",
+        "deploymentStatus": "prepared_not_deployed",
+        "dataClass": "governed",
+        "recordCount": 0
+      },
+      "properties": [
+        { "id": "healthEventId", "label": "健康事件ID", "type": "string", "required": true, "sourceField": "healthEventId" },
+        { "id": "batchId", "label": "批次ID", "type": "string", "required": true, "sourceField": "batchId" },
+        { "id": "unitId", "label": "养殖单元ID", "type": "string", "required": true, "sourceField": "unitId" },
+        { "id": "eventType", "label": "事件类型", "type": "string", "required": true, "sourceField": "eventType" },
+        { "id": "severity", "label": "严重程度", "type": "string", "required": true, "sourceField": "severity" },
+        { "id": "status", "label": "状态", "type": "string", "required": true, "sourceField": "status" },
+        { "id": "observedAt", "label": "发现时间", "type": "datetime", "required": true, "sourceField": "observedAt" },
+        { "id": "findingSummary", "label": "发现摘要", "type": "string", "required": false, "sourceField": "findingSummary" },
+        { "id": "labResult", "label": "实验室结果", "type": "string", "required": false, "sourceField": "labResult" },
+        { "id": "evidenceStatus", "label": "证据状态", "type": "string", "required": true, "sourceField": "evidenceStatus" }
+      ]
+    },
+    {
+      "apiName": "EquipmentWorkOrder",
+      "displayName": "设备工单",
+      "pluralDisplayName": "设备工单",
+      "description": "曝气、泵、过滤和传感器设备的受治理维修工单。",
+      "primaryKey": "workOrderId",
+      "titleProperty": "title",
+      "generatedActionKinds": [],
+      "source": {
+        "kind": "pipeline_output",
+        "resourceId": "lso-maintenance-work-orders",
+        "outputName": "lso_equipment_work_orders",
+        "deploymentStatus": "prepared_not_deployed",
+        "dataClass": "governed",
+        "recordCount": 0
+      },
+      "properties": [
+        { "id": "workOrderId", "label": "工单ID", "type": "string", "required": true, "sourceField": "workOrderId" },
+        { "id": "unitId", "label": "养殖单元ID", "type": "string", "required": true, "sourceField": "unitId" },
+        { "id": "sensorId", "label": "传感器ID", "type": "string", "required": false, "sourceField": "sensorId" },
+        { "id": "title", "label": "标题", "type": "string", "required": true, "sourceField": "title" },
+        { "id": "workType", "label": "工单类型", "type": "string", "required": true, "sourceField": "workType" },
+        { "id": "priority", "label": "优先级", "type": "string", "required": true, "sourceField": "priority" },
+        { "id": "status", "label": "状态", "type": "string", "required": true, "sourceField": "status" },
+        { "id": "assignedTo", "label": "负责人", "type": "string", "required": false, "sourceField": "assignedTo" },
+        { "id": "createdAt", "label": "创建时间", "type": "datetime", "required": true, "sourceField": "createdAt" },
+        { "id": "completedAt", "label": "完成时间", "type": "datetime", "required": false, "sourceField": "completedAt" }
+      ]
+    },
+    {
+      "apiName": "HarvestPlan",
+      "displayName": "捕捞计划",
+      "pluralDisplayName": "捕捞计划",
+      "description": "连接养殖批次、规格、预计产量和客户订单的捕捞计划。",
+      "primaryKey": "harvestPlanId",
+      "titleProperty": "planName",
+      "generatedActionKinds": [],
+      "source": {
+        "kind": "pipeline_output",
+        "resourceId": "lso-harvest-plans",
+        "outputName": "lso_harvest_plans",
+        "deploymentStatus": "prepared_not_deployed",
+        "dataClass": "governed",
+        "recordCount": 0
+      },
+      "properties": [
+        { "id": "harvestPlanId", "label": "捕捞计划ID", "type": "string", "required": true, "sourceField": "harvestPlanId" },
+        { "id": "batchId", "label": "批次ID", "type": "string", "required": true, "sourceField": "batchId" },
+        { "id": "orderId", "label": "订单ID", "type": "string", "required": false, "sourceField": "orderId" },
+        { "id": "planName", "label": "计划名称", "type": "string", "required": true, "sourceField": "planName" },
+        { "id": "plannedHarvestAt", "label": "计划捕捞时间", "type": "datetime", "required": true, "sourceField": "plannedHarvestAt" },
+        { "id": "targetSizeG", "label": "目标规格(g/尾)", "type": "number", "required": false, "sourceField": "targetSizeG" },
+        { "id": "expectedYieldKg", "label": "预计产量(kg)", "type": "number", "required": false, "sourceField": "expectedYieldKg" },
+        { "id": "status", "label": "状态", "type": "string", "required": true, "sourceField": "status" },
+        { "id": "approvalStatus", "label": "审批状态", "type": "string", "required": true, "sourceField": "approvalStatus" }
+      ]
+    },
+    {
+      "apiName": "CustomerOrder",
+      "displayName": "客户订单",
+      "pluralDisplayName": "客户订单",
+      "description": "与捕捞规格、交付数量和日期关联的客户需求。",
+      "primaryKey": "orderId",
+      "titleProperty": "orderNumber",
+      "generatedActionKinds": [],
+      "source": {
+        "kind": "pipeline_output",
+        "resourceId": "lso-customer-orders",
+        "outputName": "lso_customer_orders",
+        "deploymentStatus": "prepared_not_deployed",
+        "dataClass": "governed",
+        "recordCount": 0
+      },
+      "properties": [
+        { "id": "orderId", "label": "订单ID", "type": "string", "required": true, "sourceField": "orderId" },
+        { "id": "orderNumber", "label": "订单编号", "type": "string", "required": true, "sourceField": "orderNumber" },
+        { "id": "customerName", "label": "客户名称", "type": "string", "required": true, "sourceField": "customerName" },
+        { "id": "productSpec", "label": "产品规格", "type": "string", "required": true, "sourceField": "productSpec" },
+        { "id": "quantityKg", "label": "需求数量(kg)", "type": "number", "required": true, "sourceField": "quantityKg" },
+        { "id": "requiredDeliveryAt", "label": "要求交付时间", "type": "datetime", "required": true, "sourceField": "requiredDeliveryAt" },
+        { "id": "status", "label": "订单状态", "type": "string", "required": true, "sourceField": "status" },
+        { "id": "market", "label": "市场", "type": "string", "required": false, "sourceField": "market" }
+      ]
+    }
+  ],
+  "links": [
+    { "apiName": "culture-unit-farm", "displayName": "养殖单元所属养殖场", "sourceObject": "CultureUnit", "sourceProperty": "farmId", "targetObject": "AquacultureFarm", "targetProperty": "farmId", "cardinality": "many-to-one" },
+    { "apiName": "shrimp-batch-culture-unit", "displayName": "养殖批次所在单元", "sourceObject": "ShrimpBatch", "sourceProperty": "unitId", "targetObject": "CultureUnit", "targetProperty": "unitId", "cardinality": "many-to-one" },
+    { "apiName": "sensor-culture-unit", "displayName": "传感器安装单元", "sourceObject": "SensorDevice", "sourceProperty": "unitId", "targetObject": "CultureUnit", "targetProperty": "unitId", "cardinality": "many-to-one" },
+    { "apiName": "water-reading-sensor", "displayName": "水质读数来源传感器", "sourceObject": "WaterQualityReading", "sourceProperty": "sensorId", "targetObject": "SensorDevice", "targetProperty": "sensorId", "cardinality": "many-to-one" },
+    { "apiName": "water-reading-culture-unit", "displayName": "水质读数所属单元", "sourceObject": "WaterQualityReading", "sourceProperty": "unitId", "targetObject": "CultureUnit", "targetProperty": "unitId", "cardinality": "many-to-one" },
+    { "apiName": "feeding-event-shrimp-batch", "displayName": "投喂事件所属批次", "sourceObject": "FeedingEvent", "sourceProperty": "batchId", "targetObject": "ShrimpBatch", "targetProperty": "batchId", "cardinality": "many-to-one" },
+    { "apiName": "health-event-shrimp-batch", "displayName": "健康事件所属批次", "sourceObject": "HealthEvent", "sourceProperty": "batchId", "targetObject": "ShrimpBatch", "targetProperty": "batchId", "cardinality": "many-to-one" },
+    { "apiName": "health-event-culture-unit", "displayName": "健康事件所在单元", "sourceObject": "HealthEvent", "sourceProperty": "unitId", "targetObject": "CultureUnit", "targetProperty": "unitId", "cardinality": "many-to-one" },
+    { "apiName": "work-order-culture-unit", "displayName": "设备工单所属单元", "sourceObject": "EquipmentWorkOrder", "sourceProperty": "unitId", "targetObject": "CultureUnit", "targetProperty": "unitId", "cardinality": "many-to-one" },
+    { "apiName": "harvest-plan-shrimp-batch", "displayName": "捕捞计划对应批次", "sourceObject": "HarvestPlan", "sourceProperty": "batchId", "targetObject": "ShrimpBatch", "targetProperty": "batchId", "cardinality": "many-to-one" },
+    { "apiName": "harvest-plan-customer-order", "displayName": "捕捞计划对应订单", "sourceObject": "HarvestPlan", "sourceProperty": "orderId", "targetObject": "CustomerOrder", "targetProperty": "orderId", "cardinality": "many-to-one" }
+  ]
+}

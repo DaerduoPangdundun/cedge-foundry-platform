@@ -1,0 +1,133 @@
+.admin-contact-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: grid;
+  place-items: center;
+  background: rgba(15, 23, 36, 0.48);
+  padding: 24px;
+}
+
+.admin-contact-dialog {
+  display: grid;
+  gap: 16px;
+  width: min(560px, calc(100vw - 32px));
+  max-height: calc(100vh - 48px);
+  overflow: auto;
+  border: 1px solid #cfd6df;
+  background: #ffffff;
+  color: #1f2937;
+  box-shadow: 0 24px 70px rgba(12, 18, 30, 0.32);
+  padding: 20px;
+}
+
+.admin-contact-dialog__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.admin-contact-dialog__header p,
+.admin-contact-dialog__header h2,
+.admin-contact-dialog__copy {
+  margin: 0;
+}
+
+.admin-contact-dialog__header p {
+  color: #0f62fe;
+  font-size: 12px;
+  font-weight: var(--weight-title);
+}
+
+.admin-contact-dialog__header h2 {
+  margin-top: 4px;
+  color: #111827;
+  font-size: 20px;
+  letter-spacing: 0;
+}
+
+.admin-contact-dialog__copy {
+  color: #5f6b7a;
+  line-height: 1.5;
+}
+
+.admin-contact-dialog__notice {
+  margin: 0;
+}
+
+.admin-contact-form {
+  display: grid;
+  gap: 14px;
+}
+
+.admin-contact-form__row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.admin-contact-form .bp6-form-group {
+  margin: 0;
+}
+
+.admin-contact-form__message {
+  width: 100%;
+  min-height: 132px;
+  resize: vertical;
+  border: 1px solid #a7b1bf;
+  border-radius: 2px;
+  background: #ffffff;
+  color: #17202b;
+  font: inherit;
+  line-height: 1.45;
+  padding: 10px 12px;
+}
+
+.admin-contact-form__message:focus {
+  border-color: #0f62fe;
+  box-shadow: 0 0 0 1px #0f62fe;
+  outline: 0;
+}
+
+.admin-contact-dialog__footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  padding-top: 4px;
+}
+
+.auth-shell--foundry .admin-contact-dialog {
+  background: #1e232a;
+  border-color: #596578;
+  color: #f5f7fb;
+}
+
+.auth-shell--foundry .admin-contact-dialog__header h2 {
+  color: #f5f7fb;
+}
+
+.auth-shell--foundry .admin-contact-dialog__copy {
+  color: #c9d2df;
+}
+
+.auth-shell--foundry .admin-contact-form__message {
+  border-color: #333a45;
+  background: #333a45;
+  color: #f5f7fb;
+}
+
+.auth-shell--foundry .admin-contact-form__message::placeholder {
+  color: #aab4c2;
+}
+
+@media (max-width: 640px) {
+  .admin-contact-form__row {
+    grid-template-columns: 1fr;
+  }
+
+  .admin-contact-overlay {
+    align-items: stretch;
+    padding: 12px;
+  }
+}

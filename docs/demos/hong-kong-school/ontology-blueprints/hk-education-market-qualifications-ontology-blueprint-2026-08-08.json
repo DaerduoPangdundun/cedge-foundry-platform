@@ -1,0 +1,170 @@
+{
+  "version": "2026-08-08.hk-education.11",
+  "projectId": "project-item-5d38fcb6",
+  "projectName": "Hong Kong Education Market",
+  "storyId": "HK-EDUCATION-DATA-001",
+  "policy": {
+    "publishMode": "draft_then_approval",
+    "defaultGeneratedActionKinds": [],
+    "productionWriteback": false,
+    "syntheticRecordsMustBeMarked": true
+  },
+  "objects": [
+    {
+      "apiName": "HongKongRecognitionOfPriorLearningMechanism",
+      "displayName": "Hong Kong Recognition of Prior Learning Mechanism",
+      "pluralDisplayName": "Hong Kong Recognition of Prior Learning Mechanisms",
+      "description": "Read-only official Hong Kong Qualifications Framework information on Recognition of Prior Learning mechanisms.",
+      "primaryKey": "sourceRecordId",
+      "titleProperty": "industry",
+      "generatedActionKinds": [],
+      "source": {
+        "kind": "data_connection_output",
+        "outputName": "HongKongRecognitionOfPriorLearningMechanism",
+        "resourceId": "source-mirror:project-item-5d38fcb6:dataset:data-connection-mirror-project-item-5d38fcb6-data-connection-project-item-5d38fcb-data-connection-project-item-5d38fcb6-source-261-3dbaf982:data-connection-project-item-5d38fcb6-source-26185d33-fc52-4836-b355-e93bd399cd61:data-connection-project-item-5d38fcb6-source-26185d33-fc52-4836-b355-e93bd399cd61:sync-rest-records",
+        "sourceId": "data-connection-project-item-5d38fcb6-source-26185d33-fc52-4836-b355-e93bd399cd61",
+        "syncId": "data-connection-project-item-5d38fcb6-source-26185d33-fc52-4836-b355-e93bd399cd61:sync-rest-records",
+        "deploymentStatus": "deployed",
+        "dataClass": "public",
+        "recordCount": 19
+      },
+      "properties": [
+        { "id": "sourceRecordId", "label": "Source record identity", "type": "string", "required": true, "sourceField": "sourceRecordId" },
+        { "id": "industry", "label": "Industry", "type": "string", "required": false, "sourceField": "Industry" },
+        { "id": "currentAppointedAssessmentAgency", "label": "Current appointed assessment agency", "type": "string", "required": false, "sourceField": "Current_Appointed_Assessment_Agency" },
+        { "id": "homepage", "label": "Homepage", "type": "string", "required": false, "sourceField": "Homepage" },
+        { "id": "launchDate", "label": "Launch date", "type": "string", "required": false, "sourceField": "Launch_Date" },
+        { "id": "applicationsProcessedOrBeingProcessed", "label": "Applications processed or being processed", "type": "long", "required": false, "sourceField": "No_of_Applications_Processed_or_Being_Processed" },
+        { "id": "clustersOfCompetencies", "label": "Clusters of competencies", "type": "long", "required": false, "sourceField": "No_of_Clusters_of_Competencies" },
+        { "id": "successRate", "label": "Success rate", "type": "string", "required": false, "sourceField": "Success_Rate" }
+      ]
+    },
+    {
+      "apiName": "HongKongQualificationsFrameworkFundBalance",
+      "displayName": "Hong Kong Qualifications Framework Fund Balance",
+      "pluralDisplayName": "Hong Kong Qualifications Framework Fund Balances",
+      "description": "Read-only official Hong Kong Qualifications Framework Fund balance snapshot.",
+      "primaryKey": "sourceRecordId",
+      "titleProperty": "date",
+      "generatedActionKinds": [],
+      "source": {
+        "kind": "data_connection_output",
+        "outputName": "HongKongQualificationsFrameworkFundBalance",
+        "resourceId": "source-mirror:project-item-5d38fcb6:dataset:data-connection-mirror-project-item-5d38fcb6-data-connection-project-item-5d38fcb-data-connection-project-item-5d38fcb6-source-c4f-424d62ef:data-connection-project-item-5d38fcb6-source-c4f10a73-d32b-41f7-acf2-5fbae5a03e23:data-connection-project-item-5d38fcb6-source-c4f10a73-d32b-41f7-acf2-5fbae5a03e23:sync-rest-records",
+        "sourceId": "data-connection-project-item-5d38fcb6-source-c4f10a73-d32b-41f7-acf2-5fbae5a03e23",
+        "syncId": "data-connection-project-item-5d38fcb6-source-c4f10a73-d32b-41f7-acf2-5fbae5a03e23:sync-rest-records",
+        "deploymentStatus": "deployed",
+        "dataClass": "public",
+        "recordCount": 1
+      },
+      "properties": [
+        { "id": "sourceRecordId", "label": "Source record identity", "type": "string", "required": true, "sourceField": "sourceRecordId" },
+        { "id": "date", "label": "Date", "type": "string", "required": false, "sourceField": "Date" },
+        { "id": "balance", "label": "Balance", "type": "string", "required": false, "sourceField": "Balance" }
+      ]
+    },
+    {
+      "apiName": "HongKongIndustryTrainingAdvisoryCommittee",
+      "displayName": "Hong Kong Industry Training Advisory Committee",
+      "pluralDisplayName": "Hong Kong Industry Training Advisory Committees",
+      "description": "Read-only official Hong Kong Qualifications Framework Industry Training Advisory Committees.",
+      "primaryKey": "sourceRecordId",
+      "titleProperty": "itac",
+      "generatedActionKinds": [],
+      "source": {
+        "kind": "data_connection_output",
+        "outputName": "HongKongIndustryTrainingAdvisoryCommittee",
+        "resourceId": "source-mirror:project-item-5d38fcb6:dataset:data-connection-mirror-project-item-5d38fcb6-data-connection-project-item-5d38fcb-data-connection-project-item-5d38fcb6-source-bc8-5af3dcd4:data-connection-project-item-5d38fcb6-source-bc882b2b-dfeb-4a60-af16-e383901d74d4:data-connection-project-item-5d38fcb6-source-bc882b2b-dfeb-4a60-af16-e383901d74d4:sync-rest-records",
+        "sourceId": "data-connection-project-item-5d38fcb6-source-bc882b2b-dfeb-4a60-af16-e383901d74d4",
+        "syncId": "data-connection-project-item-5d38fcb6-source-bc882b2b-dfeb-4a60-af16-e383901d74d4:sync-rest-records",
+        "deploymentStatus": "deployed",
+        "dataClass": "public",
+        "recordCount": 22
+      },
+      "properties": [
+        { "id": "sourceRecordId", "label": "Source record identity", "type": "string", "required": true, "sourceField": "sourceRecordId" },
+        { "id": "number", "label": "Number", "type": "long", "required": false, "sourceField": "no" },
+        { "id": "itac", "label": "Industry Training Advisory Committee", "type": "string", "required": false, "sourceField": "ITAC" },
+        { "id": "membershipListUrl", "label": "Membership list URL", "type": "string", "required": false, "sourceField": "hyperlink_to_membership_list" },
+        { "id": "column4", "label": "Additional source column", "type": "string", "required": false, "sourceField": "column_4" }
+      ]
+    },
+    {
+      "apiName": "HongKongScsTrainingPackage",
+      "displayName": "Hong Kong SCS Training Package",
+      "pluralDisplayName": "Hong Kong SCS Training Packages",
+      "description": "Read-only official Hong Kong Qualifications Framework Specification of Competency Standards-based training packages.",
+      "primaryKey": "sourceRecordId",
+      "titleProperty": "jobFunction",
+      "generatedActionKinds": [],
+      "source": {
+        "kind": "data_connection_output",
+        "outputName": "HongKongScsTrainingPackage",
+        "resourceId": "source-mirror:project-item-5d38fcb6:dataset:data-connection-mirror-project-item-5d38fcb6-data-connection-project-item-5d38fcb-data-connection-project-item-5d38fcb6-source-60c-a4243495:data-connection-project-item-5d38fcb6-source-60c0bcce-3468-4fe9-9bab-5a32aa98bd1f:data-connection-project-item-5d38fcb6-source-60c0bcce-3468-4fe9-9bab-5a32aa98bd1f:sync-rest-records",
+        "sourceId": "data-connection-project-item-5d38fcb6-source-60c0bcce-3468-4fe9-9bab-5a32aa98bd1f",
+        "syncId": "data-connection-project-item-5d38fcb6-source-60c0bcce-3468-4fe9-9bab-5a32aa98bd1f:sync-rest-records",
+        "deploymentStatus": "deployed",
+        "dataClass": "public",
+        "recordCount": 39
+      },
+      "properties": [
+        { "id": "sourceRecordId", "label": "Source record identity", "type": "string", "required": true, "sourceField": "sourceRecordId" },
+        { "id": "industry", "label": "Industry", "type": "string", "required": false, "sourceField": "industry" },
+        { "id": "jobFunction", "label": "Job function", "type": "string", "required": false, "sourceField": "job_function" },
+        { "id": "trainingPackageHomepage", "label": "Training package homepage", "type": "string", "required": false, "sourceField": "hyperlink_to_training_package_homepage" },
+        { "id": "column4", "label": "Additional source column", "type": "string", "required": false, "sourceField": "column_4" }
+      ]
+    },
+    {
+      "apiName": "HongKongVocationalQualificationPathway",
+      "displayName": "Hong Kong Vocational Qualification Pathway",
+      "pluralDisplayName": "Hong Kong Vocational Qualification Pathways",
+      "description": "Read-only official Hong Kong Qualifications Framework industries with Vocational Qualifications Pathways.",
+      "primaryKey": "sourceRecordId",
+      "titleProperty": "industry",
+      "generatedActionKinds": [],
+      "source": {
+        "kind": "data_connection_output",
+        "outputName": "HongKongVocationalQualificationPathway",
+        "resourceId": "source-mirror:project-item-5d38fcb6:dataset:data-connection-mirror-project-item-5d38fcb6-data-connection-project-item-5d38fcb-data-connection-project-item-5d38fcb6-source-875-0ad7956d:data-connection-project-item-5d38fcb6-source-875df1ed-f192-4c47-9f25-0a66ad15d4d2:data-connection-project-item-5d38fcb6-source-875df1ed-f192-4c47-9f25-0a66ad15d4d2:sync-rest-records",
+        "sourceId": "data-connection-project-item-5d38fcb6-source-875df1ed-f192-4c47-9f25-0a66ad15d4d2",
+        "syncId": "data-connection-project-item-5d38fcb6-source-875df1ed-f192-4c47-9f25-0a66ad15d4d2:sync-rest-records",
+        "deploymentStatus": "deployed",
+        "dataClass": "public",
+        "recordCount": 12
+      },
+      "properties": [
+        { "id": "sourceRecordId", "label": "Source record identity", "type": "string", "required": true, "sourceField": "sourceRecordId" },
+        { "id": "industry", "label": "Industry", "type": "string", "required": false, "sourceField": "Industry" },
+        { "id": "homepage", "label": "Homepage", "type": "string", "required": false, "sourceField": "Homepage" }
+      ]
+    },
+    {
+      "apiName": "HongKongCurriculumDevelopmentCouncilMember",
+      "displayName": "Hong Kong Curriculum Development Council Member",
+      "pluralDisplayName": "Hong Kong Curriculum Development Council Members",
+      "description": "Read-only official EDB Curriculum Development Council membership and member positions.",
+      "primaryKey": "sourceRecordId",
+      "titleProperty": "name",
+      "generatedActionKinds": [],
+      "source": {
+        "kind": "data_connection_output",
+        "outputName": "HongKongCurriculumDevelopmentCouncilMember",
+        "resourceId": "source-mirror:project-item-5d38fcb6:dataset:data-connection-mirror-project-item-5d38fcb6-data-connection-project-item-5d38fcb-data-connection-project-item-5d38fcb6-source-acf-fb052fbe:data-connection-project-item-5d38fcb6-source-acf04422-2938-4d28-8eca-b7c674507ea2:data-connection-project-item-5d38fcb6-source-acf04422-2938-4d28-8eca-b7c674507ea2:sync-rest-records",
+        "sourceId": "data-connection-project-item-5d38fcb6-source-acf04422-2938-4d28-8eca-b7c674507ea2",
+        "syncId": "data-connection-project-item-5d38fcb6-source-acf04422-2938-4d28-8eca-b7c674507ea2:sync-rest-records",
+        "deploymentStatus": "deployed",
+        "dataClass": "public",
+        "recordCount": 25
+      },
+      "properties": [
+        { "id": "sourceRecordId", "label": "Source record identity", "type": "string", "required": true, "sourceField": "sourceRecordId" },
+        { "id": "role", "label": "Role", "type": "string", "required": false, "sourceField": "Role" },
+        { "id": "title", "label": "Title", "type": "string", "required": false, "sourceField": "Title" },
+        { "id": "name", "label": "Name", "type": "string", "required": false, "sourceField": "Name" },
+        { "id": "position", "label": "Position", "type": "string", "required": false, "sourceField": "Position" }
+      ]
+    }
+  ],
+  "links": []
+}

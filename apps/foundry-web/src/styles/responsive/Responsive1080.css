@@ -1,0 +1,19 @@
+@media (max-width: 1080px) {
+  .top-nav .top-status-draft {
+    display: none;
+  }
+
+  .top-nav .top-status-validation {
+    display: none;
+  }
+
+  .save-action .bp6-button-text {
+    display: none;
+  }
+
+  .top-locale-menu .locale-menu__button {
+    width: 40px;
+    min-width: 40px;
+  }
+}
+

@@ -1,0 +1,29 @@
+[
+  {
+    "transaction_id": "TX-1001",
+    "customer_id": "CUST-001",
+    "order_id": "SO-1001",
+    "amount": 1460.25,
+    "currency": "USD",
+    "channel": "web",
+    "submitted_at": "2026-05-20T14:22:13Z"
+  },
+  {
+    "transaction_id": "TX-1002",
+    "customer_id": "CUST-002",
+    "order_id": "SO-1002",
+    "amount": 825.00,
+    "currency": "USD",
+    "channel": "partner",
+    "submitted_at": "2026-05-21T09:18:44Z"
+  },
+  {
+    "transaction_id": "TX-1003",
+    "customer_id": "CUST-003",
+    "order_id": "SO-1003",
+    "amount": 214.75,
+    "currency": "USD",
+    "channel": "support",
+    "submitted_at": "2026-05-22T16:05:39Z"
+  }
+]

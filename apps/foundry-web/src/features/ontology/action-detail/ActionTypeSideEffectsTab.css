@@ -1,0 +1,71 @@
+.action-type-side-effect-dialog.bp6-dialog,
+.action-type-side-effect-dialog .bp6-dialog-body {
+  width: min(620px, calc(100vw - 32px));
+  color: #1c2127;
+}
+
+.action-type-side-effect-dialog .bp6-label,
+.action-type-side-effect-dialog .bp6-control,
+.action-type-side-effect-dialog .bp6-form-helper-text {
+  color: #394b59;
+}
+
+.action-type-side-effect-dialog .bp6-label {
+  font-weight: 600;
+}
+
+.action-type-side-effect-dialog .bp6-input,
+.action-type-side-effect-dialog .bp6-html-select select,
+.action-type-side-effect-dialog textarea {
+  color: #1c2127;
+  -webkit-text-fill-color: #1c2127;
+  opacity: 1;
+}
+
+.action-type-side-effect-dialog .bp6-input:disabled,
+.action-type-side-effect-dialog .bp6-html-select select:disabled {
+  color: #5f6b7c;
+  -webkit-text-fill-color: #5f6b7c;
+  opacity: 1;
+}
+
+.action-side-effects-layout.is-empty {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.action-side-effects-layout.is-empty .action-side-effects-list {
+  min-height: 380px;
+}
+
+.action-side-effects-layout.is-empty .action-side-effects-list__items {
+  flex: 1;
+}
+
+.action-side-effect-outputs {
+  display: grid;
+  gap: 8px;
+}
+
+.action-side-effect-output {
+  display: grid;
+  grid-template-columns: minmax(120px, 0.8fr) minmax(180px, 1.4fr) auto;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid #d8e0e8;
+  border-radius: 4px;
+  padding: 10px;
+}
+
+.action-side-effect-output > :nth-child(3) {
+  grid-column: 1;
+}
+
+.action-side-effect-output > :nth-child(4) {
+  grid-column: 2;
+  margin: 0;
+}
+
+.action-side-effect-output > :nth-child(5) {
+  grid-column: 3;
+  grid-row: 1 / span 2;
+}

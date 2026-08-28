@@ -1,0 +1,77 @@
+.pipeline-file-tree-body {
+  display: grid;
+  gap: 10px;
+  min-height: 0;
+  overflow: auto;
+  padding: 12px;
+}
+
+.pipeline-file-tree-body > p {
+  margin: 0 0 4px;
+  color: #5f6b7a;
+  line-height: 1.4;
+}
+
+.pipeline-file-tree-root,
+.pipeline-file-tree-folder {
+  display: grid;
+  gap: 4px;
+}
+
+.pipeline-file-tree-root {
+  border: 1px dashed #c5cbd3;
+  background: #f8fafc;
+  padding: 6px;
+}
+
+.pipeline-file-tree-root-heading,
+.pipeline-file-tree-folder-row,
+.pipeline-file-tree-node,
+.pipeline-file-tree-create {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.pipeline-file-tree-root-heading strong,
+.pipeline-file-tree-folder-row strong,
+.pipeline-file-tree-node > span {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pipeline-file-tree-folder-row {
+  min-height: 34px;
+  border: 1px solid #d7dfe8;
+  background: #ffffff;
+  padding: 3px 4px;
+}
+
+.pipeline-file-tree-node {
+  min-height: 32px;
+  border-left: 2px solid #d7dfe8;
+  background: #f8fafc;
+  padding: 3px 4px;
+}
+
+.pipeline-file-tree-node .bp6-html-select {
+  max-width: 122px;
+}
+
+.pipeline-file-tree-parent-select {
+  margin: 0 0 4px 34px;
+  max-width: calc(100% - 34px);
+}
+
+.pipeline-file-tree-create {
+  padding-block: 5px;
+}
+
+.pipeline-file-tree-create .bp6-input-group {
+  flex: 1 1 auto;
+  min-width: 0;
+}

@@ -1,0 +1,21 @@
+/*
+ * Authenticated-route Blueprint form styles.
+ *
+ * The bootstrap shell owns InputGroup only. FormGroup, checkbox/radio/switch
+ * controls, and NumericInput are shared by lazy feature routes and compile in
+ * this deferred boundary. FileInput is intentionally absent because Foundry
+ * has no production FileInput import.
+ */
+
+@import "./blueprint-inline-icons";
+@import "@blueprintjs/colors/lib/scss/colors";
+@import "@blueprintjs/core/src/common/variables";
+@import "@blueprintjs/core/src/common/variables-extended";
+@import "@blueprintjs/core/src/common/mixins";
+
+@import "@blueprintjs/core/src/components/forms/common";
+@import "@blueprintjs/core/src/components/forms/control-group";
+@import "@blueprintjs/core/src/components/forms/controls";
+@import "@blueprintjs/core/src/components/forms/form-group";
+@import "@blueprintjs/core/src/components/forms/label";
+@import "@blueprintjs/core/src/components/forms/numeric-input";

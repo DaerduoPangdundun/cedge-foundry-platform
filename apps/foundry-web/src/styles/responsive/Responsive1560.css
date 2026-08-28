@@ -1,0 +1,29 @@
+@media (max-width: 1560px) {
+  .top-nav {
+    grid-template-columns: minmax(210px, max-content) minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .top-nav.ontology-top-nav {
+    grid-template-columns: minmax(220px, 280px) minmax(260px, 1fr) max-content;
+  }
+
+  .top-nav .bp6-navbar-heading {
+    max-width: 13ch;
+  }
+
+  .global-search {
+    flex-basis: clamp(180px, 24vw, 340px);
+    max-width: 340px;
+  }
+
+  .workspace-save-status {
+    max-width: 170px;
+  }
+
+  .theme-toggle .bp6-button-text,
+  .refresh-action .bp6-button-text {
+    display: none;
+  }
+}
+

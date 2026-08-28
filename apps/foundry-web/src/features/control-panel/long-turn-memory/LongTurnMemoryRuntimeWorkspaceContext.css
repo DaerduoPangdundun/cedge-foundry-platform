@@ -1,0 +1,102 @@
+.aip-control-long-turn-workspace-context {
+  display: grid;
+  align-content: start;
+  gap: 0;
+  min-width: 0;
+  background: #ffffff;
+}
+
+.aip-control-long-turn-workspace-context > header,
+.aip-control-long-turn-workspace-context > section {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: 18px;
+  border-bottom: 1px solid #dbe2eb;
+}
+
+.aip-control-long-turn-workspace-context > header {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+}
+
+.aip-control-long-turn-workspace-context > header strong {
+  overflow: hidden;
+  color: #25313d;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aip-control-long-turn-workspace-context > header span,
+.aip-control-long-turn-workspace-context > section > span {
+  color: #647386;
+  font-weight: 700;
+}
+
+.aip-control-long-turn-workspace-context > section > strong {
+  overflow: hidden;
+  color: #25313d;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aip-control-long-turn-workspace-context > section > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.aip-control-long-turn-context-card {
+  display: grid !important;
+  gap: 10px !important;
+  padding: 14px;
+  border-radius: 6px;
+  background: #f4f6fa;
+}
+
+.aip-control-long-turn-context-card em {
+  color: #647386;
+  font-style: normal;
+}
+
+.aip-control-long-turn-context-list {
+  display: grid !important;
+  gap: 8px !important;
+}
+
+.aip-control-long-turn-context-list .aip-control-long-turn-context-button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 9px 10px;
+  border: 1px solid #dbe2eb;
+  border-radius: 6px;
+  background: #ffffff;
+  color: #25313d;
+  text-align: left;
+}
+
+.aip-control-long-turn-context-button .bp6-button-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.aip-control-long-turn-context-button strong,
+.aip-control-long-turn-context-button em {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aip-control-long-turn-context-list .aip-control-long-turn-context-button em {
+  color: #647386;
+  font-style: normal;
+}
+
+.aip-control-long-turn-workspace-context > .bp6-button {
+  justify-self: start;
+  margin: 18px;
+}

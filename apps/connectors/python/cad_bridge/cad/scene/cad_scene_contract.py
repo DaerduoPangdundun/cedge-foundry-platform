@@ -1,0 +1,21 @@
+SCENE_METHOD_VERSION = "2026-08-23.cad-scene.v4"
+SCENE_PROTOCOL_VERSION = "cad-scene.v1"
+
+SCENE_CHUNK_RECORD_BUDGET = 2_000
+SCENE_INDEX_ENTRY_BUDGET = 512
+SCENE_UNSUPPORTED_SAMPLE_HANDLE_BUDGET = 8
+SCENE_FLATTEN_RELATIVE_TOLERANCE = 5e-4
+SCENE_FLATTEN_MIN_TOLERANCE = 1e-6
+
+SUPPORTED_RECORD_KINDS = (
+    "segments",
+    "polyline",
+    "circle",
+    "arc",
+    "text",
+    "insert",
+    "point",
+    "hatch",
+)
+
+EZDXF_DISCRETIZED_TYPES = {"ELLIPSE", "SPLINE"}

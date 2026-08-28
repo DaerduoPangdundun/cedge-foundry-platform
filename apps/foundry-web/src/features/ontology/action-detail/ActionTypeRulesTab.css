@@ -1,0 +1,60 @@
+.action-type-function-dialog.bp6-dialog,
+.action-type-function-dialog .bp6-dialog-body {
+  color: #1c2127;
+}
+
+.action-type-function-dialog .bp6-label,
+.action-type-function-dialog .bp6-control {
+  color: #1c2127;
+}
+
+.action-type-function-dialog .bp6-callout {
+  color: #394b59;
+}
+
+.action-type-function-dialog .bp6-input,
+.action-type-function-dialog .bp6-html-select select {
+  color: #1c2127;
+  -webkit-text-fill-color: #1c2127;
+  opacity: 1;
+}
+
+.action-type-function-dialog .bp6-input:disabled,
+.action-type-function-dialog .bp6-input[readonly] {
+  color: #5f6b7c;
+  -webkit-text-fill-color: #5f6b7c;
+  opacity: 1;
+}
+
+.action-type-function-dialog__mappings {
+  display: grid;
+  gap: 8px;
+}
+
+.action-type-function-dialog__mappings > label {
+  display: grid;
+  grid-template-columns: minmax(180px, 0.9fr) minmax(220px, 1.1fr);
+  align-items: center;
+  gap: 12px;
+  border: 1px solid #d8e0e8;
+  border-radius: 4px;
+  padding: 9px 10px;
+}
+
+.action-type-function-dialog__mappings > label > span,
+.action-type-function-dialog__provenance {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.action-type-function-dialog__provenance .bp6-control {
+  margin: 0;
+}
+
+@media (max-width: 720px) {
+  .action-type-function-dialog__mappings > label {
+    grid-template-columns: 1fr;
+  }
+}

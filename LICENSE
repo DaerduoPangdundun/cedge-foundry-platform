@@ -1,0 +1,117 @@
+Cedge Foundry Platform Modified Apache License 2.0
+Version 1.0, 27 August 2026
+
+Copyright 2026 Cedge and Cedge Foundry Platform contributors.
+
+This is a source-available license. It is not the Apache License 2.0 and is not
+an OSI-approved open-source license.
+
+1. License structure
+
+The Apache License, Version 2.0, reproduced in docs/legal/APACHE-2.0.txt, is incorporated
+into this license, subject to the Additional Conditions below. The Additional
+Conditions are conditions of every copyright and patent permission granted for
+the Covered Software. If they conflict with the Apache License 2.0, the
+Additional Conditions control.
+
+"Covered Software" means Cedge Foundry Platform source code, object code,
+documentation, and first-party assets distributed with this license, excluding
+components that identify a different license.
+
+"Cedge" means the Cedge project owner and any legal entity expressly authorized
+by the relevant Cedge Foundry Platform copyright holders to issue commercial
+licenses.
+
+2. Community permission
+
+Subject to this license, individuals and Qualifying Organizations may use,
+copy, modify, run, and redistribute the Covered Software without a licence fee,
+including for internal business purposes and as a backend for applications that
+do not expose Cedge Foundry Platform itself as a hosted platform service.
+
+A "Qualifying Organization" is a Legal Entity whose Consolidated Revenue did
+not exceed USD 10,000,000 during its most recently completed fiscal year.
+Individuals acting for a Legal Entity are evaluated together with that Legal
+Entity. An organization without a completed fiscal year uses its good-faith
+annualized revenue for the current fiscal year.
+
+"Consolidated Revenue" means the gross revenue of the Legal Entity and every
+entity that controls, is controlled by, or is under common control with it,
+before deductions. Non-USD revenue must be converted using a generally
+recognized exchange rate applicable at the end of the relevant fiscal year.
+
+3. Commercial licence required
+
+A separate written commercial licence from Cedge is required before any of the
+following:
+
+a. any use of the Covered Software by a Legal Entity whose Consolidated Revenue
+   exceeds USD 10,000,000;
+
+b. operating the Covered Software as a multi-tenant service for third parties,
+   whether paid or unpaid, where separate customers, organizations, workspaces,
+   or equivalent tenant boundaries receive isolated data or configuration;
+
+c. selling, reselling, sublicensing, white-labelling, or providing a managed
+   service whose primary product is the Covered Software or substantially the
+   same platform functionality; or
+
+d. removing, obscuring, replacing, or modifying Cedge names, logos, or copyright
+   notices in the Official Frontend.
+
+Building and distributing an application that merely calls Cedge Foundry
+Platform as a backend is not, by itself, a multi-tenant platform service or
+white-label distribution under this section.
+
+If a Qualifying Organization exceeds the revenue threshold solely through
+ordinary growth, it has 90 days after the end of the fiscal year in which the
+threshold was exceeded to obtain a commercial licence. This transition period
+does not apply to multi-tenant services, white-labelling, resale, or prohibited
+brand modifications.
+
+4. Official Frontend and brand conditions
+
+"Official Frontend" means the first-party browser, desktop, or mobile user
+interface distributed as part of Cedge Foundry Platform.
+
+When the Official Frontend is used under the community permission, all Cedge
+logos and copyright notices supplied in that frontend must remain visible,
+unaltered, and unobscured. This limited permission to display the supplied marks
+does not grant any broader trademark right. docs/legal/TRADEMARKS.md applies to every use
+of Cedge names and marks.
+
+5. Redistribution and notices
+
+Redistributions must include LICENSE, docs/legal/APACHE-2.0.txt, NOTICE, and
+docs/legal/TRADEMARKS.md.
+Modified files must be identified as modified. A redistribution must not state
+or imply that it is endorsed, certified, or operated by Cedge unless Cedge has
+given written permission.
+
+6. Contributions and dual licensing
+
+Contributions are accepted only under .github/CONTRIBUTING.md. A contributor grants
+the public permissions stated in this license and also grants Cedge permission
+to use, reproduce, modify, distribute, sublicense, and relicense the
+contribution under commercial terms. A contribution marked "Not a
+Contribution" is excluded as described by Apache License 2.0 section 1.
+
+7. Compliance and termination
+
+Permissions terminate automatically when a licensee breaches this license. For
+a first breach other than deliberate trademark misuse or knowing operation of
+an unlicensed commercial service, permissions are reinstated if the breach is
+fully cured within 30 days after written notice. Termination does not limit any
+other remedy available to a copyright or trademark holder.
+
+8. No open-source representation
+
+You may accurately describe the Covered Software as source-available. You may
+not represent this modified license as the unmodified Apache License 2.0 or as
+an OSI-approved open-source license.
+
+9. Commercial licensing
+
+Commercial terms, support, branding permission, and exceptions may be obtained
+from Cedge through the official repository owner or another channel designated
+in docs/legal/COMMERCIAL-LICENSE.md.

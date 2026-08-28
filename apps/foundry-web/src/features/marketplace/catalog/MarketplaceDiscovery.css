@@ -1,0 +1,230 @@
+.marketplace-discovery {
+  display: grid;
+  gap: 34px;
+  width: min(1240px, 100%);
+  margin: 0 auto;
+}
+
+.marketplace-discovery__hero {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(360px, 0.82fr);
+  gap: 28px 42px;
+  overflow: hidden;
+  border: 1px solid #cfd8e3;
+  background: radial-gradient(circle at 10% 0%, rgba(69, 136, 204, 0.16), transparent 35%), linear-gradient(135deg, #fbfdff 0%, #f3f7fb 58%, #eef2f8 100%);
+  padding: 42px 42px 30px;
+}
+
+.marketplace-discovery__hero::after {
+  position: absolute;
+  top: -118px;
+  right: -78px;
+  width: 290px;
+  height: 290px;
+  border: 1px solid rgba(74, 118, 160, 0.13);
+  border-radius: 50%;
+  box-shadow: 0 0 0 38px rgba(74, 118, 160, 0.04), 0 0 0 76px rgba(74, 118, 160, 0.025);
+  content: "";
+  pointer-events: none;
+}
+
+.marketplace-discovery__hero-copy {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  align-content: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.marketplace-discovery__eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: #2a6ca5;
+  font-size: 10px;
+  font-weight: var(--weight-label);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.marketplace-discovery__store-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  letter-spacing: inherit;
+  padding: 0;
+  text-transform: inherit;
+}
+
+.marketplace-discovery__store-back:hover { color: #174e7b; text-decoration: underline; }
+
+.marketplace-discovery__hero h1 {
+  margin: 3px 0 0;
+  color: #111923;
+  font-size: clamp(30px, 3.4vw, 46px);
+  font-weight: 520;
+  letter-spacing: -0.045em;
+  line-height: 1.04;
+}
+
+.marketplace-discovery__hero-copy > p {
+  max-width: 650px;
+  margin: 3px 0 0;
+  color: #566575;
+  font-size: 13px;
+  line-height: 1.62;
+}
+
+.marketplace-discovery__hero-stats {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-self: stretch;
+  margin: 0;
+  border: 1px solid #26394a;
+  background: linear-gradient(rgba(255,255,255,.035) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.035) 1px, transparent 1px), #1d2a36;
+  background-size: 24px 24px, 24px 24px, auto;
+  box-shadow: 0 12px 30px rgba(31, 48, 64, 0.14);
+}
+
+.marketplace-discovery__hero-stats > div {
+  display: grid;
+  align-content: center;
+  gap: 14px;
+  min-width: 0;
+  padding: 22px 16px;
+}
+
+.marketplace-discovery__hero-stats > div + div { border-left: 1px solid rgba(255,255,255,.11); }
+.marketplace-discovery__hero-stats dt { color: #77aee0; }
+.marketplace-discovery__hero-stats dd { display: grid; gap: 3px; margin: 0; }
+.marketplace-discovery__hero-stats strong { color: #fff; font-family: "IBM Plex Mono", Consolas, monospace; font-size: 23px; font-weight: 500; }
+.marketplace-discovery__hero-stats span { overflow: hidden; color: #9eadba; font-size: 9px; letter-spacing: .04em; text-overflow: ellipsis; text-transform: uppercase; white-space: nowrap; }
+
+.marketplace-discovery__search {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: minmax(320px, 1fr) auto auto;
+  gap: 8px;
+  width: 100%;
+}
+
+.marketplace-discovery__search .bp6-input { border: 1px solid #bcc9d5; border-radius: 2px; background: #fff; box-shadow: 0 2px 9px rgba(20,42,61,.07); }
+
+.marketplace-discovery__categories {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  grid-column: 1 / -1;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 1px;
+}
+
+.marketplace-discovery__categories button { min-height: 29px; border: 1px solid #c7d2dc; border-radius: 2px; background: rgba(255,255,255,.72); color: #4d5e6e; cursor: pointer; font-size: 10px; padding: 4px 10px; }
+.marketplace-discovery__categories button:hover,
+.marketplace-discovery__categories button.active { border-color: #5f92c0; background: #fff; box-shadow: inset 0 -2px #337cad; color: #174c77; }
+
+.marketplace-discovery__stores,
+.marketplace-discovery__drafts,
+.marketplace-discovery__featured,
+.marketplace-discovery__catalog { display: grid; gap: 14px; }
+
+.marketplace-discovery__section-heading { display: flex; min-height: 34px; align-items: end; justify-content: space-between; gap: 16px; }
+.marketplace-discovery__section-heading > div:first-child { display: grid; gap: 3px; }
+.marketplace-discovery__section-heading h2 { margin: 0; color: #111923; font-size: 17px; font-weight: var(--weight-heading); letter-spacing: -.015em; }
+.marketplace-discovery__section-heading span { color: #708090; font-size: 10px; }
+
+.marketplace-discovery__store-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 10px; }
+.marketplace-discovery__store-list > button { display: grid; grid-template-columns: 42px minmax(0,1fr) auto auto 14px; min-height: 74px; align-items: center; gap: 11px; border: 1px solid #d3dbe3; border-left: 3px solid #3c7ead; border-radius: 2px; background: #fff; color: #354555; cursor: pointer; padding: 11px 13px 11px 11px; text-align: left; transition: border-color 120ms ease, box-shadow 120ms ease, transform 120ms ease; }
+.marketplace-discovery__store-list > button:hover { border-color: #82a9c9; box-shadow: 0 5px 15px rgba(28,54,75,.09); transform: translateY(-1px); }
+.marketplace-discovery__store-icon,
+.marketplace-discovery__draft-icon { display: grid; width: 40px; height: 40px; place-items: center; border: 1px solid #c3d4e3; border-radius: 2px; background: #edf5fb; color: #2f72a7; }
+.marketplace-discovery__store-list > button > span:nth-child(2) { display: grid; gap: 3px; min-width: 0; }
+.marketplace-discovery__store-list strong,
+.marketplace-discovery-card__title strong { overflow: hidden; color: #111923; font-size: 13px; font-weight: var(--weight-heading); text-overflow: ellipsis; white-space: nowrap; }
+.marketplace-discovery__store-list small { overflow: hidden; color: #71808f; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+
+.marketplace-discovery__draft-list { display: grid; gap: 8px; }
+.marketplace-discovery__draft-list article { display: grid; grid-template-columns: 40px minmax(0,1fr) auto auto auto; align-items: center; gap: 10px; border: 1px solid #d3dbe3; border-left: 3px solid #a27325; background: #fffdf8; padding: 10px 12px 10px 10px; }
+.marketplace-discovery__draft-list article > div { display: grid; gap: 3px; min-width: 0; }
+.marketplace-discovery__draft-list strong { overflow: hidden; color: #18212a; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.marketplace-discovery__draft-list small { color: #74808b; font-size: 10px; }
+
+.marketplace-discovery__featured-grid,
+.marketplace-discovery__grid { display: grid; gap: 17px; }
+.marketplace-discovery__featured-grid { grid-template-columns: repeat(3, minmax(0,1fr)); }
+.marketplace-discovery__grid { grid-template-columns: repeat(auto-fill, minmax(270px,1fr)); }
+
+.marketplace-discovery-card { display: grid; grid-template-rows: 142px minmax(158px,auto) auto; min-width: 0; overflow: hidden; border: 1px solid #d3dbe3; border-radius: 2px; background: #fff; color: #344453; cursor: pointer; padding: 0; text-align: left; transition: border-color 140ms ease, box-shadow 140ms ease, transform 140ms ease; }
+.marketplace-discovery-card:hover { border-color: #78a0c2; box-shadow: 0 10px 28px rgba(24,47,66,.13); transform: translateY(-3px); }
+.marketplace-discovery-card:disabled { border-color: #d8dde3; box-shadow: none; cursor: not-allowed; filter: grayscale(.35); opacity: .52; transform: none; }
+
+.marketplace-discovery-card__visual { position: relative; display: grid; place-items: center; overflow: hidden; border-bottom: 1px solid rgba(40,63,81,.26); background: linear-gradient(rgba(255,255,255,.08) 1px,transparent 1px), linear-gradient(90deg,rgba(255,255,255,.08) 1px,transparent 1px), linear-gradient(145deg,#32475a,#1d2a36); background-size: 26px 26px,26px 26px,auto; }
+.marketplace-discovery-card__visual--school { background: radial-gradient(circle at 75% 25%,rgba(121,155,255,.34),transparent 25%), linear-gradient(rgba(255,255,255,.07) 1px,transparent 1px), linear-gradient(90deg,rgba(255,255,255,.07) 1px,transparent 1px), linear-gradient(145deg,#304677,#1c2947); background-size: auto,26px 26px,26px 26px,auto; }
+.marketplace-discovery-card__visual--maritime { background: radial-gradient(circle at 75% 25%,rgba(73,220,205,.28),transparent 27%), linear-gradient(rgba(255,255,255,.07) 1px,transparent 1px), linear-gradient(90deg,rgba(255,255,255,.07) 1px,transparent 1px), linear-gradient(145deg,#24606b,#18343c); background-size: auto,26px 26px,26px 26px,auto; }
+.marketplace-discovery-card__visual--platform { background: radial-gradient(circle at 75% 25%,rgba(190,151,255,.29),transparent 27%), linear-gradient(rgba(255,255,255,.07) 1px,transparent 1px), linear-gradient(90deg,rgba(255,255,255,.07) 1px,transparent 1px), linear-gradient(145deg,#514477,#2c294a); background-size: auto,26px 26px,26px 26px,auto; }
+
+.marketplace-discovery-card__visual-mark,
+.marketplace-discovery-card__title > span { display: grid; place-items: center; border: 1px solid #c4d3df; border-radius: 2px; background: #fff; color: #2f72a7; }
+.marketplace-discovery-card__visual-mark { position: relative; z-index: 2; width: 50px; height: 50px; border-color: rgba(255,255,255,.52); background: rgba(15,27,38,.68); color: #fff; box-shadow: 0 10px 24px rgba(4,12,20,.22); }
+.marketplace-discovery-card__visual-node { position: absolute; display: block; width: 72px; height: 72px; border: 1px solid rgba(255,255,255,.2); transform: rotate(45deg); }
+.marketplace-discovery-card__visual-node.node-one { right: 12%; bottom: -43px; }
+.marketplace-discovery-card__visual-node.node-two { top: -48px; left: 10%; width: 90px; height: 90px; }
+.marketplace-discovery-card__visual > small { position: absolute; right: 11px; bottom: 10px; z-index: 2; border: 1px solid rgba(255,255,255,.3); border-radius: 2px; background: rgba(14,25,35,.66); color: #f4f7fa; font-size: 9px; padding: 3px 7px; }
+
+.marketplace-discovery-card__selector { position: absolute; z-index: 3; top: 10px; left: 10px; display: grid; width: 24px; height: 24px; place-items: center; border: 1px solid rgba(255,255,255,.68); border-radius: 3px; background: rgba(255,255,255,.92); color: transparent; }
+.marketplace-discovery-card__selector.selected { border-color: #1f6feb; background: #1f6feb; color: #fff; }
+.marketplace-discovery-card[aria-pressed="true"] { border-color: #1f6feb; box-shadow: 0 0 0 1px #1f6feb; }
+
+.marketplace-discovery-card__content { display: grid; align-content: start; gap: 11px; padding: 16px; }
+.marketplace-discovery-card__title { display: grid; grid-template-columns: 34px minmax(0,1fr); align-items: center; gap: 10px; }
+.marketplace-discovery-card__title > span { width: 32px; height: 32px; }
+.marketplace-discovery-card__title > div { display: grid; gap: 2px; min-width: 0; }
+.marketplace-discovery-card__title small { color: #758391; font-size: 9px; }
+.marketplace-discovery-card__content p { display: -webkit-box; min-height: 40px; margin: 0; overflow: hidden; color: #566575; font-size: 11px; line-height: 1.52; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.marketplace-discovery-card__metadata { display: flex; flex-wrap: wrap; gap: 9px 14px; color: #71808e; font-size: 10px; }
+.marketplace-discovery-card__metadata span { display: inline-flex; align-items: center; gap: 4px; }
+.marketplace-discovery-card > footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; border-top: 1px solid #e4e9ed; margin: 0 16px; padding: 10px 0 13px; }
+.marketplace-discovery-card > footer > span { color: #768390; font-family: "IBM Plex Mono",Consolas,monospace; font-size: 9px; }
+
+.marketplace-discovery__selection-bar { position: sticky; z-index: 8; bottom: 18px; display: flex; align-items: center; justify-content: flex-end; gap: 10px; width: min(780px,calc(100% - 24px)); margin: 0 auto; border: 1px solid #263746; border-radius: 2px; background: #202b33; color: #fff; box-shadow: 0 8px 24px rgba(16,24,32,.24); padding: 10px 12px; }
+.marketplace-discovery__selection-bar > span { display: inline-flex; flex: 1; align-items: center; gap: 8px; font-size: 12px; font-weight: var(--weight-label); }
+
+@container marketplace (max-width: 900px) {
+  .marketplace-discovery__hero { grid-template-columns: 1fr; }
+  .marketplace-discovery__featured-grid { grid-template-columns: 1fr; }
+  .marketplace-discovery__featured-grid .marketplace-discovery-card { grid-template-columns: 170px minmax(0,1fr); grid-template-rows: minmax(158px,auto) auto; }
+  .marketplace-discovery__featured-grid .marketplace-discovery-card__visual { grid-row: 1 / span 2; border-right: 1px solid #d3dbe3; border-bottom: 0; }
+}
+
+@container marketplace (max-width: 640px) {
+  .marketplace-discovery { gap: 26px; }
+  .marketplace-discovery__hero { gap: 24px; padding: 30px 18px 22px; }
+  .marketplace-discovery__hero-stats { grid-template-columns: 1fr; }
+  .marketplace-discovery__hero-stats > div { grid-template-columns: 24px minmax(0,1fr); align-items: center; gap: 10px; padding: 12px 15px; }
+  .marketplace-discovery__hero-stats > div + div { border-top: 1px solid rgba(255,255,255,.11); border-left: 0; }
+  .marketplace-discovery__search,
+  .marketplace-discovery__store-list,
+  .marketplace-discovery__grid { grid-template-columns: 1fr; }
+  .marketplace-discovery__draft-list article { grid-template-columns: 40px minmax(0,1fr); }
+  .marketplace-discovery__draft-list article > .bp6-tag,
+  .marketplace-discovery__draft-list article > .bp6-button { grid-column: 2; justify-self: start; }
+  .marketplace-discovery__store-list > button { grid-template-columns: 42px minmax(0,1fr) 14px; }
+  .marketplace-discovery__store-list > button > .bp6-tag { grid-column: 2; justify-self: start; }
+  .marketplace-discovery__store-list > button > .bp6-icon-chevron-right { grid-column: 3; grid-row: 1 / span 3; }
+  .marketplace-discovery__featured-grid .marketplace-discovery-card { grid-template-columns: 1fr; grid-template-rows: 142px minmax(158px,auto) auto; }
+  .marketplace-discovery__featured-grid .marketplace-discovery-card__visual { grid-row: auto; border-right: 0; border-bottom: 1px solid #d3dbe3; }
+  .marketplace-discovery__selection-bar { flex-wrap: wrap; }
+  .marketplace-discovery__selection-bar > span { flex-basis: 100%; }
+}

@@ -1,0 +1,42 @@
+{
+  "schemaVersion": "mainland-china-shrimp-synthetic-data/v1",
+  "generatedAt": "2026-08-25T00:00:00.000Z",
+  "classification": "synthetic_demo",
+  "disclaimer": "全部记录为虚构演示数据，不代表任何真实养殖场、人员、设备、客户或经营结果。",
+  "datasets": {
+    "AquacultureFarm": [
+      { "farmId": "MCSP-FARM-GD-001", "name": "粤西示范养殖场（合成）", "countryCode": "CN", "provinceCode": "CN-GD", "locationName": "广东省湛江市（市级模拟位置）", "farmType": "pond", "operationalStatus": "active", "managerName": "演示场长", "dataClassification": "synthetic_demo", "updatedAt": "2026-08-25T08:00:00+08:00" }
+    ],
+    "CultureUnit": [
+      { "unitId": "MCSP-POND-A01", "farmId": "MCSP-FARM-GD-001", "name": "A01 高位池", "unitType": "lined_pond", "capacityCubicMeters": 2400, "biosecurityZone": "A", "operationalStatus": "stocked", "dataClassification": "synthetic_demo", "updatedAt": "2026-08-25T08:00:00+08:00" },
+      { "unitId": "MCSP-POND-A02", "farmId": "MCSP-FARM-GD-001", "name": "A02 高位池", "unitType": "lined_pond", "capacityCubicMeters": 2400, "biosecurityZone": "A", "operationalStatus": "stocked", "dataClassification": "synthetic_demo", "updatedAt": "2026-08-25T08:00:00+08:00" }
+    ],
+    "ShrimpBatch": [
+      { "batchId": "MCSP-BATCH-2026-A01", "batchCode": "2026-A01", "unitId": "MCSP-POND-A01", "species": "Litopenaeus vannamei", "stockingDate": "2026-07-01T08:00:00+08:00", "initialCount": 180000, "estimatedBiomassKg": 2860, "averageBodyWeightG": 18.2, "survivalRate": 0.873, "feedConversionRatio": 1.22, "status": "growing", "dataClassification": "synthetic_demo", "updatedAt": "2026-08-25T08:00:00+08:00" },
+      { "batchId": "MCSP-BATCH-2026-A02", "batchCode": "2026-A02", "unitId": "MCSP-POND-A02", "species": "Litopenaeus vannamei", "stockingDate": "2026-07-08T08:00:00+08:00", "initialCount": 175000, "estimatedBiomassKg": 2140, "averageBodyWeightG": 14.8, "survivalRate": 0.861, "feedConversionRatio": 1.26, "status": "growing", "dataClassification": "synthetic_demo", "updatedAt": "2026-08-25T08:00:00+08:00" }
+    ],
+    "SensorDevice": [
+      { "sensorId": "MCSP-SENSOR-A01-DO", "unitId": "MCSP-POND-A01", "name": "A01 溶氧探头", "sensorType": "dissolved_oxygen", "operationalStatus": "online", "lastSeenAt": "2026-08-25T08:00:00+08:00", "dataClassification": "synthetic_demo" },
+      { "sensorId": "MCSP-SENSOR-A02-PH", "unitId": "MCSP-POND-A02", "name": "A02 pH 探头", "sensorType": "ph", "operationalStatus": "online", "lastSeenAt": "2026-08-25T08:00:00+08:00", "dataClassification": "synthetic_demo" }
+    ],
+    "WaterQualityReading": [
+      { "readingId": "MCSP-RDG-001", "sensorId": "MCSP-SENSOR-A01-DO", "unitId": "MCSP-POND-A01", "metricName": "dissolved_oxygen", "value": 5.8, "unit": "mg/L", "observedAt": "2026-08-25T07:30:00+08:00", "qualityFlag": "valid", "thresholdStatus": "normal", "dataClassification": "synthetic_demo" },
+      { "readingId": "MCSP-RDG-002", "sensorId": "MCSP-SENSOR-A02-PH", "unitId": "MCSP-POND-A02", "metricName": "ph", "value": 7.7, "unit": "pH", "observedAt": "2026-08-25T07:30:00+08:00", "qualityFlag": "valid", "thresholdStatus": "normal", "dataClassification": "synthetic_demo" }
+    ],
+    "FeedingEvent": [
+      { "feedingEventId": "MCSP-FEED-001", "batchId": "MCSP-BATCH-2026-A01", "unitId": "MCSP-POND-A01", "feedProductName": "演示配合饲料 2号", "plannedAmountKg": 86, "actualAmountKg": 84, "occurredAt": "2026-08-25T06:30:00+08:00", "feedingMethod": "automatic", "appetiteScore": 4, "dataClassification": "synthetic_demo" }
+    ],
+    "HealthEvent": [
+      { "healthEventId": "MCSP-HEALTH-001", "batchId": "MCSP-BATCH-2026-A02", "unitId": "MCSP-POND-A02", "eventType": "routine_sampling", "severity": "info", "status": "closed", "observedAt": "2026-08-24T15:00:00+08:00", "findingSummary": "合成例行抽样，无异常。", "evidenceStatus": "synthetic", "dataClassification": "synthetic_demo" }
+    ],
+    "EquipmentWorkOrder": [
+      { "workOrderId": "MCSP-WO-001", "unitId": "MCSP-POND-A01", "sensorId": "MCSP-SENSOR-A01-DO", "title": "校准 A01 溶氧探头", "workType": "calibration", "priority": "medium", "status": "open", "assignedTo": "演示设备员", "createdAt": "2026-08-25T07:45:00+08:00", "dataClassification": "synthetic_demo" }
+    ],
+    "HarvestPlan": [
+      { "harvestPlanId": "MCSP-HARVEST-001", "batchId": "MCSP-BATCH-2026-A01", "orderId": "MCSP-ORDER-001", "planName": "A01 首捕计划（合成）", "plannedHarvestAt": "2026-09-05T04:00:00+08:00", "targetSizeG": 24, "expectedYieldKg": 3200, "status": "planned", "approvalStatus": "draft", "dataClassification": "synthetic_demo" }
+    ],
+    "CustomerOrder": [
+      { "orderId": "MCSP-ORDER-001", "orderNumber": "DEMO-CN-2026-001", "customerName": "华南演示客户（合成）", "productSpec": "40-50尾/公斤", "quantityKg": 2500, "requiredDeliveryAt": "2026-09-05T18:00:00+08:00", "status": "planned", "market": "华南演示市场", "dataClassification": "synthetic_demo" }
+    ]
+  }
+}

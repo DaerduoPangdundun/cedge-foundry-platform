@@ -1,0 +1,231 @@
+{
+  "kind": "governed_external_task_registry",
+  "version": 1,
+  "alerts": {
+    "workerHeartbeatStaleAfterMs": 120000,
+    "queueAgeWarningMs": 900000
+  },
+  "tasks": [
+    {
+      "id": "platform.postgres.backup",
+      "title": "Platform PostgreSQL backup",
+      "maxConcurrentRuns": 1,
+      "workingDirectory": ".",
+      "preflight": {
+        "command": {
+          "win32": "powershell.exe",
+          "default": "pwsh"
+        },
+        "args": [
+          "-NoProfile",
+          "-ExecutionPolicy",
+          "Bypass",
+          "-File",
+          "tools/deployment/check_docker_runtime.ps1",
+          "-Mode",
+          "Development"
+        ],
+        "timeoutMs": 120000
+      },
+      "command": {
+        "win32": "npm.cmd",
+        "default": "npm"
+      },
+      "args": [
+        "run",
+        "docker:backup"
+      ],
+      "timeoutMs": 600000,
+      "heartbeatMs": 30000,
+      "leaseMs": 120000,
+      "retryOnFailure": false,
+      "artifactRefs": [
+        "backups/postgres"
+      ]
+    },
+    {
+      "id": "platform.postgres.restore-verification",
+      "title": "Isolated platform PostgreSQL restore verification",
+      "maxConcurrentRuns": 1,
+      "workingDirectory": ".",
+      "preflight": {
+        "command": {
+          "win32": "powershell.exe",
+          "default": "pwsh"
+        },
+        "args": [
+          "-NoProfile",
+          "-ExecutionPolicy",
+          "Bypass",
+          "-File",
+          "tools/deployment/check_docker_runtime.ps1",
+          "-Mode",
+          "Development"
+        ],
+        "timeoutMs": 120000
+      },
+      "command": {
+        "win32": "npm.cmd",
+        "default": "npm"
+      },
+      "args": [
+        "run",
+        "docker:backup:verify-restore"
+      ],
+      "timeoutMs": 1200000,
+      "heartbeatMs": 30000,
+      "leaseMs": 120000,
+      "retryOnFailure": false,
+      "artifactRefs": [
+        "backups/postgres"
+      ]
+    },
+    {
+      "id": "platform.map-postgres.backup",
+      "title": "Map PostgreSQL encrypted backup",
+      "maxConcurrentRuns": 1,
+      "workingDirectory": ".",
+      "preflight": {
+        "command": {
+          "win32": "powershell.exe",
+          "default": "pwsh"
+        },
+        "args": [
+          "-NoProfile",
+          "-ExecutionPolicy",
+          "Bypass",
+          "-File",
+          "tools/deployment/check_docker_runtime.ps1",
+          "-Mode",
+          "Development"
+        ],
+        "timeoutMs": 120000
+      },
+      "command": {
+        "win32": "npm.cmd",
+        "default": "npm"
+      },
+      "args": [
+        "run",
+        "docker:backup:map"
+      ],
+      "timeoutMs": 1800000,
+      "heartbeatMs": 30000,
+      "leaseMs": 120000,
+      "retryOnFailure": false,
+      "artifactRefs": [
+        "backups/map-postgres"
+      ]
+    },
+    {
+      "id": "platform.map-postgres.restore-verification",
+      "title": "Isolated map PostgreSQL restore verification",
+      "maxConcurrentRuns": 1,
+      "workingDirectory": ".",
+      "preflight": {
+        "command": {
+          "win32": "powershell.exe",
+          "default": "pwsh"
+        },
+        "args": [
+          "-NoProfile",
+          "-ExecutionPolicy",
+          "Bypass",
+          "-File",
+          "tools/deployment/check_docker_runtime.ps1",
+          "-Mode",
+          "Development"
+        ],
+        "timeoutMs": 120000
+      },
+      "command": {
+        "win32": "npm.cmd",
+        "default": "npm"
+      },
+      "args": [
+        "run",
+        "docker:backup:map:verify-restore"
+      ],
+      "timeoutMs": 3600000,
+      "heartbeatMs": 30000,
+      "leaseMs": 120000,
+      "retryOnFailure": false,
+      "artifactRefs": [
+        "backups/map-postgres"
+      ]
+    },
+    {
+      "id": "platform.postgres.backup-retention",
+      "title": "Platform PostgreSQL backup retention",
+      "maxConcurrentRuns": 1,
+      "workingDirectory": ".",
+      "command": {
+        "win32": "powershell.exe",
+        "default": "pwsh"
+      },
+      "args": [
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        "tools/database/maintain_postgres_backups.ps1",
+        "-Apply"
+      ],
+      "timeoutMs": 300000,
+      "heartbeatMs": 30000,
+      "leaseMs": 120000,
+      "retryOnFailure": false,
+      "artifactRefs": [
+        "backups/postgres"
+      ]
+    },
+    {
+      "id": "platform.db-scale-evidence.multi-hour",
+      "title": "Multi-hour platform database scale evidence",
+      "maxConcurrentRuns": 1,
+      "workingDirectory": ".",
+      "preflight": {
+        "command": {
+          "win32": "powershell.exe",
+          "default": "pwsh"
+        },
+        "args": [
+          "-NoProfile",
+          "-ExecutionPolicy",
+          "Bypass",
+          "-File",
+          "tools/deployment/check_docker_runtime.ps1",
+          "-Mode",
+          "Development"
+        ],
+        "timeoutMs": 120000
+      },
+      "command": {
+        "win32": "npm.cmd",
+        "default": "npm"
+      },
+      "args": [
+        "run",
+        "db:scale:evidence:multi-hour",
+        "--",
+        "--yes",
+        "--strict"
+      ],
+      "timeoutMs": 28800000,
+      "heartbeatMs": 30000,
+      "leaseMs": 120000,
+      "retryOnFailure": false,
+      "artifactRefs": [
+        "artifacts/db-scale-evidence/latest.json",
+        "artifacts/db-scale-evidence/index.jsonl"
+      ]
+    },
+    {
+      "id": "platform.simulation-worker-fleet-capacity-change/v1",
+      "title": "Simulation Worker Fleet capacity provider reconciliation",
+      "workerKind": "simulation_capacity_provider",
+      "claimEnabled": false,
+      "maxConcurrentRuns": 1
+    }
+  ]
+}

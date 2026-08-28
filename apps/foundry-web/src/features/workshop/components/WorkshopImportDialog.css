@@ -1,0 +1,21 @@
+.workshop-import-dialog {
+  width: min(640px, calc(100vw - 32px));
+}
+
+.workshop-import-dialog__file {
+  display: none;
+}
+
+.workshop-import-dialog__callout {
+  margin-top: 12px;
+}
+
+.workshop-import-dialog__summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.workshop-import-dialog__callout p {
+  margin: 8px 0 0;
+}

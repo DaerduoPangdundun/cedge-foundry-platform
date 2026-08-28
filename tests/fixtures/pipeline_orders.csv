@@ -1,0 +1,6 @@
+order_id,plant,work_center,material,quantity,planned_start,priority
+SO-1001,Cleveland,FAB-01,bracket_a,120,2026-05-28,high
+SO-1002,Cleveland,FAB-02,housing_b,48,2026-05-29,medium
+SO-1003,Detroit,ASSY-01,pump_kit,32,2026-05-30,high
+SO-1004,Detroit,QA-02,valve_c,75,2026-05-31,low
+SO-1005,Austin,PACK-01,control_box,18,2026-06-01,medium

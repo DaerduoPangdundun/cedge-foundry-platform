@@ -1,0 +1,1 @@
+"""Versioned table schema definitions."""

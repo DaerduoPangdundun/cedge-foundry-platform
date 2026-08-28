@@ -1,0 +1,52 @@
+@import "./PipelineBuilderShell.css";
+@import "../canvas/PipelineCanvasShell.css";
+@import "../welcome/PipelineWelcome.css";
+@import "../canvas/PipelineCanvasGraph.css";
+@import "../panels/PipelinePreviewOutputs.css";
+@import "./PipelineBuilderResponsive.css";
+
+.pipeline-workspace-loading {
+  align-items: center;
+  background: color-mix(in srgb, var(--pipeline-surface, #fff) 88%, transparent);
+  display: flex;
+  inset: 0;
+  justify-content: center;
+  position: absolute;
+  z-index: 20;
+}
+
+.pipeline-builder-grid {
+  position: relative;
+}
+
+.pipeline-protected-branch-overlay {
+  align-items: flex-start;
+  background: color-mix(in srgb, var(--pipeline-surface, #fff) 6%, transparent);
+  display: flex;
+  inset: 0;
+  justify-content: center;
+  padding-top: 16px;
+  position: absolute;
+  z-index: 18;
+}
+
+.pipeline-protected-branch-overlay__message {
+  align-items: flex-start;
+  background: var(--pipeline-surface, #fff);
+  border: 1px solid rgba(17, 20, 24, 0.15);
+  border-radius: 4px;
+  box-shadow: 0 2px 8px rgba(17, 20, 24, 0.15);
+  display: flex;
+  gap: 10px;
+  max-width: 560px;
+  padding: 12px 16px;
+}
+
+.pipeline-protected-branch-overlay__message > div {
+  display: grid;
+  gap: 3px;
+}
+
+.pipeline-protected-branch-overlay__message span {
+  color: var(--pipeline-text-muted, #5f6b7c);
+}

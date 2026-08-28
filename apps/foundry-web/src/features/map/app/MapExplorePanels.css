@@ -1,0 +1,440 @@
+.map-application__find-panel {
+  display: grid;
+  grid-row: 2 / 4;
+  grid-template-rows: 38px auto minmax(0, 1fr);
+  align-content: start;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.map-application__find-modes {
+  display: flex;
+  align-items: stretch;
+  padding: 4px 8px 0;
+  border-bottom: 1px solid #d8e1e8;
+}
+
+.map-application__find-modes button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: #5f6b7c;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.map-application__find-modes button:hover,
+.map-application__find-modes button.is-active {
+  border-bottom-color: #4c78c2;
+  background: #edf4fb;
+  color: #215db0;
+}
+
+.map-application__info-panel {
+  display: grid;
+  grid-row: 2 / 4;
+  align-content: start;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px;
+  color: #182026;
+}
+
+.map-application__histogram {
+  display: grid;
+  grid-row: 2 / 4;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  align-content: start;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 8px;
+  color: #182026;
+}
+
+.map-application__histogram > .bp6-input-group {
+  margin-bottom: 7px;
+}
+
+.map-application__histogram-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid #d8e1e8;
+}
+
+.map-application__histogram-section {
+  border-bottom: 1px solid #d8e1e8;
+}
+
+.map-application__histogram-heading {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 8px 2px;
+  border: 0;
+  background: transparent;
+  color: #182026;
+  text-align: left;
+  cursor: pointer;
+}
+
+.map-application__histogram-heading:hover {
+  background: #f1f5f8;
+}
+
+.map-application__histogram-heading > span {
+  display: grid;
+  min-width: 0;
+  gap: 1px;
+}
+
+.map-application__histogram-heading strong,
+.map-application__histogram-heading small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.map-application__histogram-heading strong {
+  font-size: 11px;
+}
+
+.map-application__histogram-heading small {
+  color: #738091;
+  font-size: 9px;
+}
+
+.map-application__histogram-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 54px 54px;
+  padding: 0 4px 3px 8px;
+}
+
+.map-application__histogram-columns button {
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: #5f6b7c;
+  font-size: 9px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.map-application__histogram-columns button:not(:first-child) {
+  text-align: right;
+}
+
+.map-application__histogram-binning {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 7px;
+  padding: 1px 4px 6px 8px;
+  color: #5f6b7c;
+  font-size: 9px;
+}
+
+.map-application__histogram-binning .bp6-html-select,
+.map-application__histogram-binning select {
+  width: 100%;
+  font-size: 10px;
+}
+
+.map-application__histogram-rows {
+  display: grid;
+  gap: 2px;
+  padding: 0 3px 5px;
+}
+
+.map-application__histogram-rows > button {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 54px 54px;
+  min-height: 31px;
+  padding: 5px 7px;
+  overflow: hidden;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #182026;
+  text-align: left;
+  cursor: pointer;
+}
+
+.map-application__histogram-rows > button:hover,
+.map-application__histogram-rows > button.is-selected {
+  border-color: #84a9d8;
+  background: #edf4fb;
+}
+
+.map-application__histogram-rows > button > span {
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.map-application__histogram-rows > button > small {
+  z-index: 1;
+  color: #5f6b7c;
+  font-size: 9px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.map-application__histogram-rows strong,
+.map-application__histogram-rows small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.map-application__histogram-rows strong {
+  font-size: 10px;
+}
+
+.map-application__histogram-rows i {
+  position: absolute;
+  bottom: 2px;
+  left: 7px;
+  height: 3px;
+  border-radius: 2px;
+  background: #74a7df;
+}
+
+.map-application__histogram-empty {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 24px 8px;
+  color: #5f6b7c;
+  font-size: 11px;
+  text-align: center;
+}
+
+.map-application__info-panel > section {
+  display: grid;
+  gap: 3px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #e5e8eb;
+}
+
+.map-application__info-panel > section span,
+.map-application__info-panel dt,
+.map-application__info-panel small {
+  color: #5f6b7c;
+  font-size: 10px;
+}
+
+.map-application__info-panel dl {
+  display: grid;
+  gap: 0;
+  margin: 8px 0;
+}
+
+.map-application__info-panel dl > div {
+  display: grid;
+  grid-template-columns: minmax(88px, 0.8fr) minmax(0, 1.2fr);
+  gap: 8px;
+  padding: 5px 0;
+  border-bottom: 1px solid #eef1f4;
+}
+
+.map-application__info-panel dd {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: 11px;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.map-application__info-layers {
+  display: grid;
+  gap: 2px;
+  margin-top: 2px;
+}
+
+.map-application__info-layers > div {
+  display: grid;
+  grid-template-columns: 9px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 4px;
+}
+
+.map-application__info-layers > div > span {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.map-application__info-layers strong {
+  overflow: hidden;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.map-application__find-panel > form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 10px;
+  border-bottom: 1px solid #e5e8eb;
+}
+
+.map-application__find-results {
+  min-height: 0;
+  overflow-y: auto;
+  margin: 0;
+  padding: 8px;
+}
+
+.map-application__find-results > button,
+.map-application__coordinate-result > button:first-child,
+.map-application__relationship-list > button {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px;
+  border: 0;
+  border-bottom: 1px solid #e5e8eb;
+  background: transparent;
+  color: #182026;
+  text-align: left;
+  cursor: pointer;
+}
+
+.map-application__find-results > button {
+  margin-bottom: 7px;
+  padding: 10px;
+  border: 1px solid #d8e1e8;
+  border-radius: 2px;
+  background: #ffffff;
+}
+
+.map-application__coordinate-result {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 34px;
+  align-items: stretch;
+  margin-bottom: 8px;
+  border: 1px solid #84a9d8;
+  background: #edf4fb;
+}
+
+.map-application__coordinate-result > button:first-child {
+  border: 0;
+  background: transparent;
+}
+
+.map-application__coordinate-result > .bp6-button {
+  align-self: center;
+  margin-right: 3px;
+}
+
+.map-application__find-results > button:hover,
+.map-application__coordinate-result > button:first-child:hover,
+.map-application__relationship-list > button:hover:not(:disabled) {
+  background: #edf4fb;
+}
+
+.map-application__find-results > button:hover {
+  border-color: #84a9d8;
+}
+
+.map-application__find-results > button:focus {
+  outline: none;
+}
+
+.map-application__find-results > button:focus-visible {
+  border-color: #4c78c2;
+  box-shadow: inset 0 0 0 1px #4c78c2;
+}
+
+.map-application__find-results span,
+.map-application__coordinate-result span,
+.map-application__relationship-list span {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.map-application__find-results strong,
+.map-application__find-results small,
+.map-application__coordinate-result strong,
+.map-application__coordinate-result small,
+.map-application__relationship-list strong,
+.map-application__relationship-list small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.map-application__find-results strong {
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.map-application__find-results small,
+.map-application__coordinate-result small,
+.map-application__relationship-list small,
+.map-application__find-empty {
+  color: #5f6b7c;
+  font-size: 10px;
+}
+
+.map-application__find-results small {
+  line-height: 1.35;
+}
+
+.map-application__find-empty {
+  padding: 16px 6px;
+  text-align: center;
+}
+
+.map-navigation-marker {
+  position: relative;
+  display: flex;
+  align-items: center;
+  pointer-events: none;
+}
+
+.map-navigation-marker__dot {
+  width: 15px;
+  height: 15px;
+  border: 3px solid #ffffff;
+  border-radius: 50%;
+  background: #2d72d2;
+  box-shadow: 0 1px 4px rgb(17 20 24 / 38%);
+}
+
+.map-navigation-marker__label {
+  margin-left: 7px;
+  padding: 3px 6px;
+  border: 1px solid #84a9d8;
+  border-radius: 2px;
+  background: rgb(255 255 255 / 94%);
+  color: #215db0;
+  box-shadow: 0 1px 3px rgb(17 20 24 / 18%);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.map-application__relationship-list {
+  display: grid;
+  max-height: 220px;
+  overflow-y: auto;
+  border: 1px solid #d8e1e8;
+}
+

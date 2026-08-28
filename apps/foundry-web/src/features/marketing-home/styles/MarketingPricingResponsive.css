@@ -1,0 +1,455 @@
+@media (prefers-reduced-motion: reduce) {
+  .marketing-pricing-card,
+  .marketing-pricing-card::before,
+  .marketing-pricing-card .marketing-button,
+  .marketing-pricing-addon-list span {
+    transition: none;
+  }
+
+  .marketing-pricing-card:hover,
+  .marketing-pricing-card:focus-within,
+  .marketing-pricing-addon-list span:hover {
+    transform: none;
+  }
+}
+
+.marketing-pricing-compare,
+.marketing-pricing-addons,
+.marketing-pricing-note {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 68px 24px;
+}
+
+.marketing-pricing-compare h2,
+.marketing-pricing-addons h2 {
+  max-width: 760px;
+  margin: 0 0 30px;
+  color: #161616;
+  font-size: clamp(32px, 3.4vw, 48px);
+  font-weight: 300;
+  line-height: 1.16;
+}
+
+.marketing-pricing-table {
+  display: grid;
+  border-top: 1px solid #d0d0d0;
+  border-left: 1px solid #d0d0d0;
+}
+
+.marketing-pricing-row {
+  display: grid;
+  grid-template-columns: 0.76fr repeat(3, 1fr);
+}
+
+.marketing-pricing-row span {
+  min-height: 58px;
+  border-right: 1px solid #d0d0d0;
+  border-bottom: 1px solid #d0d0d0;
+  padding: 18px;
+  color: #393939;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.marketing-pricing-row-head {
+  background: #f4f4f4;
+  color: #161616 !important;
+  font-weight: 600;
+}
+
+.marketing-pricing-dash {
+  color: #8d8d8d !important;
+  font-size: 18px !important;
+  text-align: center;
+}
+
+.marketing-pricing-addons {
+  display: grid;
+  grid-template-columns: minmax(300px, 0.82fr) minmax(0, 1.18fr);
+  gap: 72px;
+  border-top: 1px solid #e0e0e0;
+  background: #ffffff;
+  padding-top: 64px;
+  padding-bottom: 68px;
+}
+
+.marketing-pricing-addons h2 {
+  max-width: 520px;
+  margin-bottom: 0;
+  font-size: clamp(28px, 2.4vw, 40px);
+  line-height: 1.22;
+}
+
+.marketing-pricing-addon-kicker {
+  max-width: 420px;
+  margin: 24px 0 0;
+  border-left: 4px solid #0f62fe;
+  padding-left: 16px;
+  color: #525252;
+  font-size: 15px;
+  line-height: 1.6;
+}
+
+.marketing-pricing-addon-list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1px;
+  align-content: start;
+  align-self: start;
+  background: #d0d0d0;
+}
+
+.marketing-pricing-addon-list span {
+  display: grid;
+  min-height: 132px;
+  align-content: space-between;
+  background: #f4f4f4;
+  border-top: 3px solid transparent;
+  padding: 18px;
+  color: #262626;
+  font-size: 15px;
+  line-height: 1.42;
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease,
+    color 160ms ease,
+    transform 160ms ease;
+}
+
+.marketing-pricing-addon-list span:hover {
+  z-index: 1;
+  border-top-color: #0f62fe;
+  background: #edf5ff;
+  color: #161616;
+  transform: translateY(-2px);
+}
+
+.marketing-pricing-addon-list small {
+  color: #0f62fe;
+  font-family: "IBM Plex Mono", "SFMono-Regular", Consolas, monospace;
+  font-size: 12px;
+}
+
+.marketing-pricing-note {
+  display: grid;
+  grid-template-columns: minmax(260px, 0.78fr) minmax(0, 1.22fr);
+  gap: 56px;
+  align-items: start;
+  max-width: 1200px;
+  border-top: 0;
+  background: #161616;
+  color: #ffffff;
+  padding-top: 64px;
+  padding-bottom: 64px;
+}
+
+.marketing-pricing-note .marketing-card-label {
+  margin: 0;
+  color: #78a9ff;
+}
+
+.marketing-pricing-note h2 {
+  max-width: 420px;
+  margin: 24px 0 0;
+  color: #ffffff;
+  font-size: clamp(30px, 3vw, 44px);
+  font-weight: 300;
+  line-height: 1.16;
+}
+
+.marketing-pricing-note-body {
+  display: grid;
+  gap: 30px;
+  justify-items: start;
+}
+
+.marketing-pricing-note-body p {
+  max-width: 760px;
+  margin: 0;
+  color: #e0e0e0;
+  font-size: 17px;
+  line-height: 1.65;
+}
+
+.marketing-pricing-note .marketing-button {
+  width: 100%;
+  max-width: 340px;
+}
+
+@media (max-width: 980px) {
+  .marketing-nav-links {
+    display: none;
+  }
+
+  .marketing-brand {
+    width: auto;
+    min-width: 260px;
+  }
+
+  .marketing-hero,
+  .marketing-section-head {
+    grid-template-columns: 1fr;
+  }
+
+  .marketing-journey-grid,
+  .marketing-module-grid,
+  .marketing-proof-grid,
+  .marketing-architecture-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .marketing-connector-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .marketing-topbar {
+    height: auto;
+    flex-wrap: wrap;
+  }
+
+  .marketing-brand {
+    width: 100%;
+    height: 48px;
+  }
+
+  .marketing-top-actions {
+    width: 100%;
+    border-top: 1px solid #e0e0e0;
+  }
+
+  .marketing-locale-menu,
+  .marketing-locale-menu .locale-menu__button {
+    flex: 1;
+  }
+
+  .marketing-hero {
+    min-height: auto;
+    padding-top: 42px;
+    padding-bottom: 42px;
+  }
+
+  .marketing-hero h1 {
+    font-size: 42px;
+  }
+
+  .marketing-model-panel {
+    padding: 16px;
+  }
+
+  .marketing-model-step {
+    grid-template-columns: 1fr;
+  }
+
+  .marketing-connector-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 980px) {
+  .marketing-discovery-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .marketing-brand {
+    min-width: 236px;
+    padding-left: 24px;
+  }
+
+  .marketing-workspace-button {
+    display: none;
+  }
+
+  .marketing-locale-menu .locale-menu__button {
+    min-width: 48px;
+  }
+
+  .marketing-hero {
+    max-width: none;
+    min-height: auto;
+    grid-template-columns: 1fr;
+    padding-top: 42px;
+    padding-bottom: 48px;
+  }
+
+  .marketing-product-hero,
+  .marketing-product-section {
+    grid-template-columns: 1fr;
+  }
+
+  .marketing-product-tabs {
+    overflow-x: auto;
+  }
+
+  .marketing-product-card-grid,
+  .marketing-product-architecture {
+    grid-template-columns: 1fr;
+  }
+
+  .marketing-product-signal-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .marketing-hero-copy {
+    padding: 0;
+  }
+
+  .marketing-hero-visual {
+    min-height: 430px;
+    padding: 72px 0 0;
+  }
+
+  .marketing-pricing-hero,
+  .marketing-pricing-addons,
+  .marketing-pricing-note {
+    grid-template-columns: 1fr;
+  }
+
+  .marketing-pricing-note .marketing-card-label,
+  .marketing-pricing-note-body,
+  .marketing-pricing-note .marketing-button {
+    grid-column: 1;
+  }
+
+  .marketing-pricing-tiers {
+    grid-template-columns: 1fr;
+    margin: 0 24px;
+  }
+
+  .marketing-pricing-card {
+    min-height: auto;
+  }
+
+  .marketing-pricing-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .marketing-discovery-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .marketing-topbar {
+    height: 48px;
+    flex-wrap: nowrap;
+  }
+
+  .marketing-brand {
+    width: auto;
+    min-width: 0;
+    flex: 1;
+  }
+
+  .marketing-brand-name,
+  .marketing-utility-support,
+  .marketing-account-button > span:last-child {
+    display: none;
+  }
+
+  .marketing-account-menu {
+    right: -112px;
+    width: min(280px, calc(100vw - 24px));
+  }
+
+  .marketing-locale-menu .locale-menu__popover {
+    right: -96px;
+    width: min(320px, calc(100vw - 24px));
+  }
+
+  .marketing-account-button {
+    width: 48px;
+    padding: 0;
+  }
+
+  .marketing-top-actions {
+    width: auto;
+    border-top: 0;
+  }
+
+  .marketing-hero h1 {
+    font-size: 42px;
+  }
+
+  .marketing-product-hero {
+    padding-top: 42px;
+    padding-bottom: 42px;
+  }
+
+  .marketing-product-hero h1 {
+    font-size: 42px;
+  }
+
+  .marketing-product-section {
+    padding-top: 56px;
+    padding-bottom: 56px;
+  }
+
+  .marketing-product-signal-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .marketing-hero-meta,
+  .marketing-model-list--timeline {
+    grid-template-columns: 1fr;
+  }
+
+  .marketing-hero-visual {
+    min-height: auto;
+  }
+
+  .marketing-visual-orbit,
+  .marketing-visual-line,
+  .marketing-visual-core {
+    display: none;
+  }
+
+  .marketing-model-list--timeline .marketing-model-step,
+  .marketing-model-list--timeline .marketing-model-step:nth-child(1),
+  .marketing-model-list--timeline .marketing-model-step:nth-child(2),
+  .marketing-model-list--timeline .marketing-model-step:nth-child(4) {
+    min-height: auto;
+    padding: 22px 18px 22px 26px;
+  }
+
+  .marketing-model-list--timeline .marketing-model-step::before,
+  .marketing-model-list--timeline .marketing-model-step:nth-child(1)::before,
+  .marketing-model-list--timeline .marketing-model-step:nth-child(2)::before,
+  .marketing-model-list--timeline .marketing-model-step:nth-child(4)::before {
+    top: 27px;
+  }
+
+  .marketing-pricing-hero {
+    min-height: auto;
+    padding-top: 42px;
+    padding-bottom: 42px;
+  }
+
+  .marketing-pricing-hero h1 {
+    font-size: 42px;
+  }
+
+  .marketing-pricing-tiers {
+    margin: 0;
+    border-right: 0;
+    border-left: 0;
+  }
+
+  .marketing-pricing-card,
+  .marketing-pricing-compare,
+  .marketing-pricing-addons,
+  .marketing-pricing-note {
+    padding-right: 20px;
+    padding-left: 20px;
+  }
+
+  .marketing-pricing-addon-list {
+    grid-template-columns: 1fr;
+  }
+
+  .marketing-pricing-addon-list span {
+    min-height: 92px;
+  }
+}

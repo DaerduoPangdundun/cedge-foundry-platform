@@ -1,0 +1,117 @@
+.aip-control-long-turn-logic-publish-toast {
+  position: fixed;
+  top: 18px;
+  left: 50%;
+  z-index: 70;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 4px;
+  background: #238551;
+  box-shadow: 0 8px 24px rgba(31, 43, 58, 0.2);
+  transform: translateX(-50%);
+}
+
+.aip-control-long-turn-logic-publish-toast .bp6-tag {
+  background: transparent;
+  color: #ffffff;
+}
+
+.aip-control-long-turn-logic-publish-toast .bp6-button {
+  color: #ffffff;
+}
+
+.aip-control-long-turn-action-reload-toast {
+  top: 62px;
+}
+
+.aip-control-long-turn-action-saving-toast {
+  top: 106px;
+  min-width: 320px;
+  background: #ffffff;
+  color: #26364d;
+}
+
+.aip-control-long-turn-action-saving-toast strong {
+  color: #26364d;
+}
+
+.aip-control-long-turn-agent-studio-toast {
+  top: 106px;
+}
+
+.aip-control-long-turn-logic-publish-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 66;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(31, 43, 58, 0.62);
+}
+
+.aip-control-long-turn-logic-publish-modal {
+  display: grid;
+  width: min(640px, calc(100vw - 48px));
+  max-height: calc(100vh - 48px);
+  overflow: hidden;
+  border-radius: 4px;
+  background: #ffffff;
+  box-shadow: 0 18px 54px rgba(31, 43, 58, 0.28);
+}
+
+.aip-control-long-turn-logic-publish-modal > header,
+.aip-control-long-turn-logic-publish-modal > footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  border-bottom: 1px solid #d7e0ec;
+}
+
+.aip-control-long-turn-logic-publish-modal > footer {
+  justify-content: flex-end;
+  border-top: 1px solid #d7e0ec;
+  border-bottom: 0;
+}
+
+.aip-control-long-turn-logic-publish-body {
+  display: grid;
+  gap: 16px;
+  padding: 28px 34px;
+  overflow: auto;
+}
+
+.aip-control-long-turn-logic-publish-success {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  text-align: center;
+}
+
+.aip-control-long-turn-logic-publish-success > .bp6-icon {
+  color: #238551;
+}
+
+.aip-control-long-turn-logic-publish-success h3,
+.aip-control-long-turn-logic-publish-success p {
+  margin: 0;
+}
+
+.aip-control-long-turn-logic-publish-success p {
+  color: #647386;
+}
+
+.aip-control-long-turn-logic-publish-next {
+  display: grid;
+  gap: 10px;
+  justify-items: stretch;
+  padding-top: 10px;
+  border-top: 1px solid #d7e0ec;
+}
+
+.aip-control-long-turn-logic-publish-next > span {
+  justify-self: center;
+  color: #647386;
+}

@@ -1,0 +1,101 @@
+.aip-control-long-turn-logic-statusbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 0 12px;
+  border-top: 1px solid #d7e0ec;
+  background: #ffffff;
+}
+
+.aip-control-long-turn-logic-statusbar button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  background: transparent;
+  color: #25364a;
+  font-weight: 600;
+}
+
+.aip-control-long-turn-logic-statusbar button.is-active {
+  color: #1f4d8f;
+}
+
+.aip-control-long-turn-logic-diagnostics {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border-top: 1px solid #d7e0ec;
+  background: #f7f9fc;
+}
+
+.aip-control-long-turn-logic-diagnostics header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.aip-control-long-turn-logic-diagnostic-list,
+.aip-control-long-turn-logic-trace-list {
+  display: grid;
+  gap: 6px;
+}
+
+.aip-control-long-turn-logic-diagnostic-list button,
+.aip-control-long-turn-logic-trace-list article {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 32px;
+  padding: 6px 8px;
+  border: 1px solid #d7e0ec;
+  border-radius: 4px;
+  background: #ffffff;
+  color: #25364a;
+  text-align: left;
+}
+
+.aip-control-long-turn-logic-diagnostic-list button.is-active {
+  border-color: #9fc3ee;
+  background: #f2f7fd;
+}
+
+.aip-control-long-turn-logic-diagnostic-list .bp6-icon {
+  color: #c87619;
+}
+
+.aip-control-long-turn-logic-trace-list p {
+  margin: 0;
+  color: #647386;
+}
+
+.aip-control-long-turn-logic-trace-output {
+  display: grid;
+  align-items: stretch;
+  gap: 8px;
+  border-color: #9fc3ee;
+  background: #f8fbff;
+}
+
+.aip-control-long-turn-logic-trace-output small {
+  color: #647386;
+}
+
+.aip-control-long-turn-logic-trace-timeline {
+  display: grid;
+  grid-template-columns: repeat(10, minmax(48px, 1fr));
+  gap: 0;
+  min-height: 86px;
+  overflow: hidden;
+  border: 1px solid #d7e0ec;
+  border-radius: 4px;
+  background: repeating-linear-gradient(90deg, #ffffff 0, #ffffff calc(10% - 1px), #d7e0ec calc(10% - 1px), #d7e0ec 10%);
+}
+
+.aip-control-long-turn-logic-trace-timeline span {
+  padding: 6px 4px;
+  color: #647386;
+  font-size: 11px;
+}

@@ -1,0 +1,5 @@
+@import "../wizard/SourceNameProject.css";
+@import "../dialogs/ProjectPickerDialog.css";
+@import "../catalog/ConnectionTypeChoice.css";
+@import "../home/DataConnectionHome.css";
+@import "../home/ExternalConnectionCards.css";

@@ -1,0 +1,1411 @@
+.dc-source-config-panel {
+  display: grid;
+  gap: 18px;
+  width: min(760px, 100%);
+}
+
+.dc-source-config-banner {
+  margin: 0;
+  background: #e5e9ef;
+  color: #202b33;
+  font-size: 14px;
+  line-height: 1.5;
+  padding: 18px 20px;
+}
+
+.dc-source-config-card {
+  display: grid;
+  overflow: hidden;
+  border: 1px solid #cfd8e3;
+  border-radius: 3px;
+  background: #ffffff;
+}
+
+.dc-source-config-card header {
+  border-bottom: 1px solid #dfe5ec;
+  padding: 16px 20px;
+}
+
+.dc-source-config-card header strong {
+  color: #202b33;
+  font-size: 14px;
+  font-weight: var(--weight-heading);
+}
+
+.dc-source-config-option {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: 12px;
+  border-bottom: 1px solid #e1e7ee;
+  padding: 16px 20px;
+}
+
+.dc-source-config-option:last-child {
+  border-bottom: 0;
+}
+
+.dc-source-config-option input[type="checkbox"] {
+  appearance: none;
+  position: relative;
+  width: 28px;
+  height: 16px;
+  margin: 1px 0 0;
+  border: 1px solid #9aa8b7;
+  border-radius: 999px;
+  background: #ffffff;
+}
+
+.dc-source-config-option input[type="checkbox"]::after {
+  position: absolute;
+  top: 1px;
+  left: 1px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(16, 22, 26, 0.26);
+  content: "";
+}
+
+.dc-source-config-option input[type="checkbox"]:checked {
+  border-color: #7ca7dc;
+  background: #9fc2f2;
+}
+
+.dc-source-config-option input[type="checkbox"]:checked::after {
+  left: 13px;
+}
+
+.dc-source-config-option.disabled {
+  color: #8b98a7;
+}
+
+.dc-source-config-option.disabled input[type="checkbox"] {
+  border-color: #d7dee7;
+  background: #f2f5f8;
+}
+
+.dc-source-config-option.disabled input[type="checkbox"]:checked {
+  border-color: #9bb9e0;
+  background: #a8c6f0;
+}
+
+.dc-source-config-option strong {
+  display: block;
+  color: #202b33;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.dc-source-config-option.disabled strong {
+  color: #8b98a7;
+}
+
+.dc-source-config-option p {
+  margin: 14px 0 0;
+  color: #4b5968;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.dc-source-config-option.disabled p {
+  color: #5f6f7f;
+}
+
+.dc-source-config-info {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 14px 20px 16px;
+  background: #e9f1fb;
+  color: #22598e;
+  font-size: 13px;
+  line-height: 1.45;
+  padding: 12px 14px;
+}
+
+.dc-source-config-checkpoint {
+  display: grid;
+  gap: 8px;
+  margin: 0 20px 16px;
+  border: 1px solid #d8e0e8;
+  border-radius: 4px;
+  background: #f8fafc;
+  padding: 10px 12px;
+}
+
+.dc-source-config-checkpoint header strong {
+  color: #202b33;
+  font-size: 13px;
+  font-weight: var(--weight-heading);
+}
+
+.dc-source-config-checkpoint > div {
+  display: grid;
+  gap: 5px;
+}
+
+.dc-source-config-checkpoint span {
+  color: #52606d;
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.dc-source-api-name-panel header {
+  display: grid;
+  gap: 5px;
+}
+
+.dc-source-api-name-panel header span {
+  color: #5f6f7f;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.dc-source-api-name-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 18px 20px 20px;
+}
+
+.dc-source-api-name-field input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 32px;
+  border: 1px solid #9aa8b7;
+  border-radius: 3px;
+  background: #ffffff;
+  color: #202b33;
+  font-size: 14px;
+  padding: 0 10px;
+}
+
+.dc-source-api-name-field input:focus {
+  border-color: #2f6fb7;
+  box-shadow: 0 0 0 2px rgba(47, 111, 183, 0.18);
+  outline: 0;
+}
+
+.dc-source-api-name-field.saved input {
+  border-color: #d8e0e8;
+  background: #eef1f5;
+  color: #7b8794;
+}
+
+.dc-source-api-name-field.saved input:focus {
+  border-color: #d8e0e8;
+  box-shadow: none;
+}
+
+.dc-source-api-name-field button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: #5f6f7f;
+  cursor: pointer;
+}
+
+.dc-source-api-name-field button:hover {
+  background: #edf2f7;
+  color: #202b33;
+}
+
+.dc-source-api-name-field .dc-source-api-name-edit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: auto;
+  height: 32px;
+  border: 1px solid #b8c1cc;
+  background: #ffffff;
+  color: #7a542e;
+  font-size: 13px;
+  font-weight: var(--weight-heading);
+  padding: 0 10px;
+}
+
+.dc-source-api-name-field .dc-source-api-name-edit:hover {
+  border-color: #9aa8b7;
+  background: #f7f9fb;
+  color: #5f3b1d;
+}
+
+.dc-source-code-usage-panel > header strong {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dc-source-code-usage-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 14px 20px;
+  color: #52606d;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.dc-source-code-usage-table {
+  overflow: hidden;
+  margin: 0 20px 20px;
+  border: 1px solid #d8e0e8;
+  border-radius: 3px;
+  background: #ffffff;
+}
+
+.dc-source-code-usage-table header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 120px;
+  gap: 12px;
+  border-bottom: 1px solid #d8e0e8;
+  background: #f5f7fa;
+  color: #5f6f7f;
+  font-size: 12px;
+  font-weight: var(--weight-heading);
+  line-height: 1.3;
+  padding: 8px 12px;
+}
+
+.dc-source-code-usage-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 116px;
+  color: #52606d;
+  font-size: 13px;
+  line-height: 1.4;
+  padding: 24px;
+  text-align: center;
+}
+
+.dc-source-code-usage-empty .bp5-icon {
+  color: #7b8794;
+}
+
+.dc-source-egress-help span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.dc-egress-dialog-backdrop {
+  position: fixed;
+  z-index: 30;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(16, 22, 26, 0.36);
+  padding: 24px;
+}
+
+.dc-egress-dialog {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  width: min(760px, 100%);
+  max-height: min(780px, calc(100vh - 48px));
+  border-radius: 4px;
+  background: #ffffff;
+  box-shadow: 0 16px 38px rgba(16, 22, 26, 0.28);
+  overflow: hidden;
+}
+
+.dc-egress-dialog > header,
+.dc-egress-dialog > footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid #d8e0e8;
+  padding: 12px 14px;
+}
+
+.dc-egress-dialog > header strong {
+  color: #202b33;
+  font-size: 14px;
+  font-weight: var(--weight-heading);
+}
+
+.dc-egress-dialog > footer {
+  justify-content: flex-end;
+  border-top: 1px solid #d8e0e8;
+  border-bottom: 0;
+}
+
+.dc-egress-dialog-body {
+  display: grid;
+  grid-template-columns: 190px minmax(0, 1fr);
+  min-height: 0;
+}
+
+.dc-egress-dialog-body aside {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  border-right: 1px solid #d8e0e8;
+  background: #f5f7fa;
+  padding: 18px 12px;
+}
+
+.dc-egress-dialog-body aside span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: 3px;
+  color: #6b7c8f;
+  font-size: 12px;
+  padding: 8px;
+}
+
+.dc-egress-dialog-body aside span.active {
+  background: #eef5fd;
+  color: #24527a;
+  font-weight: var(--weight-heading);
+}
+
+.dc-egress-dialog-body aside em {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #d8e0e8;
+  color: #52606d;
+  font-style: normal;
+}
+
+.dc-egress-dialog-body aside span.active em {
+  background: #2f74c0;
+  color: #ffffff;
+}
+
+.dc-egress-dialog-body section {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  min-width: 0;
+  padding: 18px;
+}
+
+.dc-egress-dialog-note {
+  margin: 0;
+  color: #3e4c59;
+  font-size: 12px;
+}
+
+.dc-egress-dialog-field {
+  display: grid;
+  gap: 5px;
+}
+
+.dc-egress-dialog-field span {
+  color: #3e4c59;
+  font-size: 12px;
+  font-weight: var(--weight-label);
+}
+
+.dc-egress-dialog-field small {
+  color: #657687;
+  font-size: 11px;
+}
+
+.dc-egress-dialog-field input,
+.dc-egress-dialog-field select {
+  min-width: 0;
+  height: 30px;
+  border: 1px solid #c4d0dd;
+  border-radius: 2px;
+  background: #ffffff;
+  color: #202b33;
+  font: inherit;
+  font-size: 12px;
+  padding: 5px 8px;
+}
+
+.dc-egress-address-row {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr);
+  gap: 8px;
+}
+
+.dc-existing-policy-dialog {
+  width: min(980px, 100%);
+}
+
+.dc-existing-policy-dialog > header.dc-existing-policy-search {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  gap: 8px;
+  border-bottom: 1px solid #d8e0e8;
+  padding: 8px;
+}
+
+.dc-existing-policy-body {
+  display: grid;
+  grid-template-columns: 190px minmax(0, 1fr) 34px;
+  min-height: 360px;
+}
+
+.dc-existing-policy-body aside {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  border-right: 1px solid #d8e0e8;
+  background: #f5f7fa;
+  padding: 12px;
+}
+
+.dc-existing-policy-body aside > strong {
+  color: #52606d;
+  font-size: 12px;
+  font-weight: var(--weight-label);
+  padding: 4px 8px 10px;
+}
+
+.dc-existing-policy-body aside button {
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: #52606d;
+  font: inherit;
+  font-size: 12px;
+  padding: 8px;
+  text-align: left;
+}
+
+.dc-existing-policy-body aside button.active {
+  background: #eef5fd;
+  color: #24527a;
+  font-weight: var(--weight-heading);
+}
+
+.dc-existing-policy-body section {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  min-width: 0;
+  max-height: 430px;
+  overflow: auto;
+  padding: 12px;
+}
+
+.dc-existing-policy-body section > button {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr) max-content max-content;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  border: 1px solid #d8e0e8;
+  border-radius: 3px;
+  background: #ffffff;
+  color: #202b33;
+  font: inherit;
+  min-height: 58px;
+  padding: 10px 12px;
+  text-align: left;
+}
+
+.dc-existing-policy-body section > button.active {
+  border-color: #8fb4d9;
+  background: #f7fbff;
+}
+
+.dc-existing-policy-row-icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 2px;
+  background: #f1f4f8;
+  color: #52606d;
+}
+
+.dc-existing-policy-row-copy {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.dc-existing-policy-body section > button strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: #24527a;
+  font-size: 12px;
+}
+
+.dc-existing-policy-body section > button small {
+  color: #52606d;
+  font-size: 11px;
+}
+
+.dc-existing-policy-empty {
+  display: grid;
+  place-items: center;
+  gap: 8px;
+  min-height: 180px;
+  color: #6b7c8f;
+  text-align: center;
+}
+
+.dc-existing-policy-selection-overview {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 8px;
+  border-left: 1px solid #d8e0e8;
+  background: #f8fafc;
+  color: #6b7c8f;
+  padding: 12px 6px;
+}
+
+.dc-existing-policy-selection-overview span {
+  writing-mode: vertical-rl;
+  text-orientation: mixed;
+  font-size: 12px;
+}
+
+.dc-source-network-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  padding: 18px;
+}
+
+.dc-source-network-grid div {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  border: 1px solid #edf1f5;
+  border-radius: 4px;
+  background: #f8fafc;
+  padding: 10px;
+}
+
+.dc-source-network-grid span {
+  color: #657687;
+  font-size: 11px;
+}
+
+.dc-source-network-grid strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: #202b33;
+  font-size: 12px;
+  font-weight: var(--weight-heading);
+}
+
+.dc-source-setup-postgres {
+  grid-template-columns: minmax(0, 880px) 300px;
+  align-items: stretch;
+  width: min(1190px, 100%);
+}
+
+.dc-source-setup-compute-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0;
+  min-height: 28px;
+}
+
+.dc-source-setup-compute-bar span,
+.dc-source-setup-compute-bar button {
+  min-height: 26px;
+  border: 0;
+  background: #e8eef7;
+  color: #315377;
+  font: inherit;
+  font-size: 12px;
+  padding: 5px 8px;
+}
+
+.dc-source-setup-compute-bar span {
+  border-right: 1px solid #d3dce8;
+  font-weight: var(--weight-heading);
+}
+
+.dc-source-setup-compute-bar button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.dc-source-rest-setup {
+  display: grid;
+  gap: 16px;
+  width: min(880px, 100%);
+}
+
+.dc-source-rest-compute {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0;
+  min-height: 28px;
+}
+
+.dc-source-rest-compute span,
+.dc-source-rest-compute button {
+  min-height: 26px;
+  border: 0;
+  background: #e8eef7;
+  color: #315377;
+  font: inherit;
+  font-size: 12px;
+  padding: 5px 8px;
+}
+
+.dc-source-rest-compute span {
+  border-right: 1px solid #d3dce8;
+  font-weight: var(--weight-heading);
+}
+
+.dc-source-rest-compute button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.dc-source-rest-domains {
+  gap: 0;
+  padding: 0;
+}
+
+.dc-source-rest-domains > header {
+  margin: 0;
+  padding: 14px 18px;
+}
+
+.dc-source-rest-domain-card {
+  display: grid;
+  gap: 0;
+  margin: 18px;
+  border: 1px solid #d8e0e8;
+  border-radius: 3px;
+  background: #ffffff;
+}
+
+.dc-source-rest-domain-card > header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  border-bottom: 1px solid #edf1f5;
+  padding: 11px 14px;
+}
+
+.dc-source-rest-domain-card > header > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.dc-source-rest-domain-card > header strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dc-source-rest-domain-fields {
+  display: grid;
+  gap: 16px;
+  padding: 20px 24px 24px;
+}
+
+.dc-source-rest-url-row {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  min-width: 0;
+}
+
+.dc-source-rest-url-row button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  height: 30px;
+  border: 1px solid #c4d0dd;
+  border-right: 0;
+  border-radius: 2px 0 0 2px;
+  background: #f8fafc;
+  color: #202b33;
+  font: inherit;
+  font-size: 12px;
+  font-weight: var(--weight-heading);
+  padding: 0 10px;
+  cursor: pointer;
+}
+
+.dc-source-rest-url-row input {
+  border-radius: 0 2px 2px 0;
+}
+
+.dc-source-rest-auth-help {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  align-items: start;
+  gap: 8px;
+  border: 1px solid #d5e3f2;
+  background: #eef6ff;
+  color: #1f4e79;
+  font-size: 12px;
+  line-height: 1.45;
+  padding: 12px 14px;
+}
+
+.dc-source-rest-auth-help .bp6-icon {
+  margin-top: 1px;
+  color: #276fb3;
+}
+
+.dc-source-rest-port-field input {
+  width: 150px;
+}
+
+.dc-source-rest-domains > .bp6-button {
+  justify-self: start;
+  margin: 0 0 20px 18px;
+}
+
+.dc-source-rest-secrets {
+  grid-template-columns: minmax(0, 1fr);
+  align-items: stretch;
+  gap: 0;
+  padding: 0;
+}
+
+.dc-source-rest-secrets > header {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  margin: 0;
+  padding: 14px 18px;
+}
+
+.dc-source-rest-secrets-title {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  align-items: start;
+  gap: 10px;
+  min-width: 0;
+}
+
+.dc-source-rest-secrets-title > .bp6-icon {
+  margin-top: 3px;
+  color: #5f6f7f;
+}
+
+.dc-source-rest-secrets-title span {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.dc-source-rest-secrets strong {
+  color: #202b33;
+  font-size: 13px;
+  font-weight: var(--weight-heading);
+}
+
+.dc-source-rest-secrets p {
+  margin: 0;
+  color: #52606d;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.dc-source-rest-secrets-body {
+  display: grid;
+  gap: 14px;
+  border-top: 1px solid #edf1f5;
+  padding: 18px;
+}
+
+.dc-source-rest-secrets-body > .bp6-button {
+  justify-self: start;
+}
+
+.dc-source-rest-secrets-empty {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  min-height: 118px;
+  color: #6b7280;
+  padding: 24px 16px 8px;
+}
+
+.dc-source-rest-secrets-empty > .bp6-icon {
+  width: 58px;
+  height: 58px;
+  color: #c4d0dd;
+}
+
+.dc-source-rest-secrets-empty strong {
+  color: #5f6f7f;
+  font-size: 17px;
+}
+
+.dc-source-rest-secret-list {
+  display: grid;
+  gap: 14px;
+}
+
+.dc-source-rest-secret-row-shell {
+  display: grid;
+  gap: 5px;
+}
+
+.dc-source-rest-secret-reference {
+  justify-self: start;
+  border-radius: 2px;
+  background: #f0f2f5;
+  color: #3e4c59;
+  font-size: 12px;
+  line-height: 1;
+  padding: 4px 7px;
+}
+
+.dc-source-rest-secret-row {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) 12px minmax(180px, 1fr) 28px;
+  align-items: start;
+  gap: 10px;
+}
+
+.dc-source-rest-secret-row > label:not(.dc-source-rest-secret-value) {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  align-items: center;
+  min-width: 0;
+}
+
+.dc-source-rest-secret-row > label:not(.dc-source-rest-secret-value) > .bp6-icon {
+  display: grid;
+  place-items: center;
+  height: 30px;
+  border: 1px solid #c4d0dd;
+  border-right: 0;
+  border-radius: 2px 0 0 2px;
+  background: #f8fafc;
+  color: #5f6f7f;
+}
+
+.dc-source-rest-secret-row input {
+  min-width: 0;
+  height: 30px;
+  border: 1px solid #c4d0dd;
+  border-radius: 2px;
+  background: #ffffff;
+  color: #202b33;
+  font: inherit;
+  font-size: 12px;
+  padding: 0 9px;
+}
+
+.dc-source-rest-secret-row > label:not(.dc-source-rest-secret-value) input {
+  border-radius: 0 2px 2px 0;
+}
+
+.dc-source-rest-secret-row input.invalid {
+  border-color: #b85564;
+  box-shadow: 0 0 0 1px rgba(184, 85, 100, 0.16);
+}
+
+.dc-source-rest-secret-row > span {
+  padding-top: 6px;
+  color: #5f6f7f;
+  font-size: 16px;
+  text-align: center;
+}
+
+.dc-source-rest-secret-value {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+
+.dc-source-rest-secret-value input {
+  height: 56px;
+}
+
+.dc-source-rest-secret-value small {
+  color: #a82a3a;
+  font-size: 11px;
+  line-height: 1.25;
+}
+
+.dc-source-rest-secret-value em {
+  display: inline-flex;
+  align-items: center;
+  justify-self: end;
+  gap: 7px;
+  color: #202b33;
+  font-size: 12px;
+  font-style: normal;
+}
+
+.dc-source-rest-secret-value em .bp6-icon {
+  color: #5f6f7f;
+}
+
+.dc-source-rest-network-panel {
+  overflow: hidden;
+}
+
+.dc-source-setup-info {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  align-items: start;
+  gap: 8px;
+  border: 1px solid #d5e3f2;
+  background: #eaf3ff;
+  color: #1f4e79;
+  font-size: 13px;
+  line-height: 1.45;
+  padding: 14px 16px;
+}
+
+.dc-source-setup-info .bp6-icon {
+  margin-top: 2px;
+  color: #276fb3;
+}
+
+.dc-source-postgres-panel .dc-source-postgres-fields {
+  display: grid;
+  gap: 13px;
+  padding: 18px;
+}
+
+.dc-source-postgres-host-type {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.dc-source-postgres-host-type > span {
+  grid-column: 1 / -1;
+  color: #3e4c59;
+  font-size: 12px;
+  font-weight: var(--weight-label);
+}
+
+.dc-source-postgres-host-type label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 56px;
+  border: 1px solid #d8e0e8;
+  border-radius: 2px;
+  background: #f8fafc;
+  color: #3e4c59;
+  font-size: 13px;
+  padding: 0 14px;
+}
+
+.dc-source-postgres-host-type label.selected {
+  border-color: #2f6f9f;
+  box-shadow: 0 0 0 1px rgba(47, 111, 159, 0.2);
+}
+
+.dc-source-postgres-host-type input[type="radio"] {
+  width: 20px;
+  height: 20px;
+  accent-color: #2f6f9f;
+}
+
+.dc-source-postgres-port input {
+  width: 190px;
+}
+
+.dc-source-postgres-ssl-panel header {
+  align-items: center;
+}
+
+.dc-source-postgres-ssl-panel header > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dc-source-postgres-ssl-panel > div {
+  display: grid;
+  gap: 10px;
+  background: #ffffff;
+  padding: 16px;
+}
+
+.dc-source-postgres-ssl-control {
+  position: relative;
+  width: max-content;
+}
+
+.dc-source-postgres-ssl-select {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: max-content;
+  min-width: 138px;
+  min-height: 34px;
+  border: 1px solid #cbd6e2;
+  border-radius: 2px;
+  background: #f8fafc;
+  color: #202b33;
+  font: inherit;
+  font-size: 13px;
+  padding: 0 12px;
+}
+
+.dc-source-postgres-ssl-select.open {
+  border-color: #2f6f9f;
+  box-shadow: 0 0 0 1px rgba(47, 111, 159, 0.2);
+}
+
+.dc-source-postgres-ssl-menu {
+  position: absolute;
+  z-index: 3;
+  top: calc(100% + 4px);
+  left: 0;
+  display: grid;
+  min-width: 178px;
+  border: 1px solid #cbd6e2;
+  border-radius: 2px;
+  background: #ffffff;
+  box-shadow: 0 6px 18px rgba(31, 41, 51, 0.18);
+  padding: 4px 0;
+}
+
+.dc-source-postgres-ssl-menu button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 16px;
+  align-items: center;
+  gap: 12px;
+  min-height: 30px;
+  border: 0;
+  background: transparent;
+  color: #202b33;
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  padding: 0 10px;
+}
+
+.dc-source-postgres-ssl-menu button:hover,
+.dc-source-postgres-ssl-menu button.selected {
+  background: #eef5fd;
+}
+
+.dc-source-postgres-ssl-menu .bp6-icon {
+  color: #2f6f9f;
+}
+
+.dc-source-postgres-ssl-panel p,
+.dc-source-postgres-jdbc-panel p {
+  max-width: 760px;
+  margin: 0;
+  color: #52606d;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.dc-source-postgres-ssl-panel p button,
+.dc-source-postgres-jdbc-panel p button {
+  border: 0;
+  background: transparent;
+  color: #2f6f9f;
+  font: inherit;
+  padding: 0;
+}
+
+.dc-source-postgres-jdbc-panel header {
+  align-items: center;
+}
+
+.dc-source-postgres-jdbc-panel header > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dc-source-postgres-jdbc-panel > div {
+  display: grid;
+  gap: 10px;
+  background: #ffffff;
+  padding: 16px;
+}
+
+.dc-source-postgres-add-property {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: max-content;
+  min-height: 32px;
+  border: 1px solid #cbd6e2;
+  border-radius: 2px;
+  background: #f8fafc;
+  color: #202b33;
+  font: inherit;
+  font-size: 13px;
+  padding: 0 10px;
+}
+
+.dc-source-postgres-more-settings {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 34px;
+  border: 1px solid #cbd6e2;
+  border-radius: 2px;
+  background: #eef2f7;
+  color: #202b33;
+  font: inherit;
+  font-size: 13px;
+}
+
+.dc-source-postgres-more-settings.open,
+.dc-source-postgres-more-settings:hover {
+  background: #e2e8f0;
+}
+
+.dc-source-postgres-more-settings-control {
+  position: relative;
+}
+
+.dc-source-postgres-more-popover {
+  position: absolute;
+  z-index: 4;
+  right: 78px;
+  bottom: calc(100% + 12px);
+  display: grid;
+  grid-template-columns: 230px 1fr;
+  width: min(640px, calc(100vw - 420px));
+  min-height: 330px;
+  border: 1px solid #cbd6e2;
+  border-radius: 2px;
+  background: #ffffff;
+  box-shadow: 0 5px 18px rgba(31, 41, 51, 0.22);
+}
+
+.dc-source-postgres-more-popover::after {
+  position: absolute;
+  right: 210px;
+  bottom: -10px;
+  width: 18px;
+  height: 18px;
+  border-right: 1px solid #cbd6e2;
+  border-bottom: 1px solid #cbd6e2;
+  background: #ffffff;
+  content: "";
+  transform: rotate(45deg);
+}
+
+.dc-source-postgres-more-popover nav {
+  display: grid;
+  align-content: start;
+  gap: 1px;
+  border-right: 1px solid #d8e0e8;
+  background: #f7f9fb;
+  padding: 12px 0;
+}
+
+.dc-source-postgres-more-popover nav button {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  border: 0;
+  background: transparent;
+  color: #202b33;
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  padding: 0 14px;
+}
+
+.dc-source-postgres-more-popover nav button.active,
+.dc-source-postgres-more-popover nav button:hover {
+  background: #e7f0fb;
+  color: #1f4e79;
+}
+
+.dc-source-postgres-more-popover nav span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dc-source-postgres-more-popover article {
+  display: grid;
+  align-content: start;
+  gap: 18px;
+  padding: 34px 34px 24px;
+}
+
+.dc-source-postgres-more-popover article strong {
+  max-width: 330px;
+  color: #111827;
+  font-size: 20px;
+  line-height: 1.22;
+}
+
+.dc-source-postgres-more-popover article p {
+  max-width: 360px;
+  margin: 0;
+  color: #202b33;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.dc-source-postgres-certificate-panel header {
+  align-items: center;
+}
+
+.dc-source-postgres-certificate-panel header > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dc-source-postgres-certificate-panel > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  align-items: center;
+  gap: 12px;
+  background: #ffffff;
+  padding: 16px;
+}
+
+.dc-source-postgres-certificate-list {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.dc-source-postgres-certificate-list article {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) 28px;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  border: 1px solid #d8e0e8;
+  border-radius: 2px;
+  background: #f8fafc;
+  padding: 10px 12px;
+}
+
+.dc-source-postgres-certificate-list article > span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.dc-source-postgres-certificate-list strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dc-source-postgres-certificate-list small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #52606d;
+  font-size: 12px;
+}
+
+.dc-source-postgres-certificate-panel em {
+  color: #52606d;
+  font-size: 13px;
+}
+
+.dc-source-postgres-add-certificate {
+  justify-self: end;
+  border: 0;
+  background: transparent;
+  color: #2f6f9f;
+  font: inherit;
+  font-size: 13px;
+  padding: 0;
+}
+
+.dc-source-postgres-certificate-dialog-backdrop {
+  position: fixed;
+  z-index: 30;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(17, 24, 39, 0.66);
+}
+
+.dc-source-postgres-certificate-dialog {
+  display: grid;
+  gap: 14px;
+  width: min(630px, calc(100vw - 32px));
+  border-radius: 4px;
+  background: #ffffff;
+  box-shadow: 0 16px 42px rgba(17, 24, 39, 0.32);
+  padding: 0 20px 18px;
+}
+
+.dc-source-postgres-certificate-dialog header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 48px;
+  border-bottom: 1px solid #d8e0e8;
+}
+
+.dc-source-postgres-certificate-dialog header strong {
+  font-size: 16px;
+}
+
+.dc-source-postgres-certificate-dialog label {
+  display: grid;
+  gap: 6px;
+  color: #202b33;
+  font-size: 13px;
+}
+
+.dc-source-postgres-certificate-dialog input,
+.dc-source-postgres-certificate-dialog textarea {
+  width: 100%;
+  border: 1px solid #b8c5d1;
+  border-radius: 2px;
+  color: #202b33;
+  font: inherit;
+  font-size: 13px;
+  padding: 7px 8px;
+}
+
+.dc-source-postgres-certificate-dialog input {
+  height: 36px;
+}
+
+.dc-source-postgres-certificate-dialog textarea {
+  min-height: 70px;
+  resize: vertical;
+}
+
+.dc-source-postgres-certificate-dialog footer {
+  display: flex;
+  justify-content: flex-end;
+}
+

@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "mappingKind": "oceansx_vessel_snapshot",
+  "name": "Singapore live vessel positions for Map",
+  "projectId": "project-singapore-maritime-operations-english-86949451",
+  "pipelineId": "project-singapore-maritime-operations-english-86949451-data-pipeline-6a5b5c1a",
+  "resourceType": "data-pipeline",
+  "dataClass": "licensed",
+  "requiredSourceMarkings": [
+    "licensed",
+    "oceans-x"
+  ],
+  "publishGuards": [
+    "source_acl_reviewed"
+  ],
+  "inputs": [
+    {
+      "sourceId": "data-connection-project-singapore-maritime-operations-english-86949451-source-en-oceans-x-vessel-positions-snapshot",
+      "sourceContractKey": "oceansx.vessel.position",
+      "projectionKind": "position",
+      "sourceTimeZoneOffset": "+08:00",
+      "sampleScope": "fleet_snapshot",
+      "maxAgeMinutes": 60
+    }
+  ],
+  "outputs": [
+    {
+      "sourceId": "data-connection-project-singapore-maritime-operations-english-86949451-source-en-oceans-x-vessel-positions-snapshot",
+      "outputName": "Singapore live vessel positions",
+      "deploymentStatus": "prepared_not_deployed",
+      "objectTypeId": "VesselPositionObservation",
+      "primaryKeyColumnKey": "positionObservationId"
+    }
+  ]
+}

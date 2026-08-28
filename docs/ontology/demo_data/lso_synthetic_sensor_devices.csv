@@ -1,0 +1,5 @@
+sensorId,unitId,name,sensorType,manufacturer,status,lastSeenAt,calibrationDueAt
+DEMO-SENSOR-DO-01,DEMO-RAS-GROW-01,Dissolved Oxygen Sensor 01,dissolved_oxygen,,demo_online,2026-07-21T07:00:00+08:00,2026-08-01T09:00:00+08:00
+DEMO-SENSOR-PH-01,DEMO-RAS-GROW-01,pH Sensor 01,ph,,demo_online,2026-07-21T07:00:00+08:00,2026-08-01T09:00:00+08:00
+DEMO-SENSOR-TEMP-01,DEMO-RAS-GROW-01,Temperature Sensor 01,temperature,,demo_online,2026-07-21T07:00:00+08:00,2026-08-15T09:00:00+08:00
+DEMO-SENSOR-SAL-01,DEMO-RAS-GROW-01,Salinity Sensor 01,salinity,,demo_online,2026-07-21T07:00:00+08:00,2026-08-15T09:00:00+08:00

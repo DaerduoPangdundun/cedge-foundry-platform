@@ -1,0 +1,12 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist",
+    "baseUrl": "../..",
+    "paths": {
+      "#shared/data-connection": ["packages/shared/dist/data_connection.d.ts"]
+    }
+  },
+  "include": ["src/**/*.ts"]
+}

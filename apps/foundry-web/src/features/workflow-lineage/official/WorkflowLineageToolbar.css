@@ -1,0 +1,381 @@
+.workflow-lineage-official .workflow-lineage-graph-pane {
+  position: relative;
+  container-type: inline-size;
+  grid-template-rows: minmax(0, 1fr) auto;
+  background: #fbfcfe;
+}
+
+.workflow-lineage-official .workflow-lineage-graph-pane.preview-collapsed {
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.workflow-lineage-official .workflow-lineage-graph-pane.aip-usage-open {
+  grid-template-rows: minmax(0, 1fr) 270px auto;
+}
+
+.workflow-lineage-official .workflow-lineage-graph-pane.aip-usage-open.preview-collapsed {
+  grid-template-rows: minmax(0, 1fr) 270px;
+}
+
+.workflow-lineage-official .workflow-lineage-graph-pane.tab-resources,
+.workflow-lineage-official .workflow-lineage-graph-pane.tab-history {
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.workflow-lineage-official .workflow-lineage-graph-pane.tab-resources .workflow-lineage-graph-toolbar,
+.workflow-lineage-official .workflow-lineage-graph-pane.tab-history .workflow-lineage-graph-toolbar {
+  display: none;
+}
+
+.workflow-lineage-official .workflow-lineage-graph-toolbar {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  z-index: 7;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  padding: 0;
+  pointer-events: none;
+  width: min(
+    920px,
+    max(260px, calc(100% - var(--workflow-lineage-right-inset, 56px) - 472px))
+  );
+  max-width: calc(100% - var(--workflow-lineage-right-inset, 56px) - 28px);
+}
+
+.workflow-lineage-official .workflow-lineage-toolbar-buttons {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  gap: 10px;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  box-shadow: none;
+  pointer-events: auto;
+  max-width: 100%;
+  overflow: visible;
+}
+
+.workflow-lineage-toolbar-settings-panel {
+  display: grid;
+  width: 260px;
+  max-height: min(680px, calc(100vh - 120px));
+  overflow: auto;
+  padding: 6px;
+}
+
+.workflow-lineage-official .workflow-lineage-graph-toolbar > .workflow-lineage-toolbar-buttons {
+  display: inline-flex;
+}
+
+.workflow-lineage-toolbar-group {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+}
+
+.workflow-lineage-official .workflow-lineage-toolbar-group {
+  gap: 0;
+  overflow: visible;
+  color: inherit;
+  font-size: inherit;
+  white-space: normal;
+  background: transparent;
+  box-shadow: none;
+}
+
+.workflow-lineage-official .workflow-lineage-toolbar-buttons .bp6-button.bp6-small {
+  width: 30px;
+  min-width: 30px;
+  height: 30px;
+  min-height: 30px;
+  border: 1px solid #cfd7e2;
+  border-radius: 4px;
+  background: #ffffff;
+  box-shadow: 0 1px 2px rgb(16 24 40 / 14%);
+  color: #4b5563;
+  padding: 0;
+}
+
+.workflow-lineage-official .workflow-lineage-toolbar-buttons .bp6-button.bp6-small.workflow-lineage-toolbar-menu-button {
+  width: 48px;
+  min-width: 48px;
+  padding-inline: 4px;
+}
+
+.workflow-lineage-official .workflow-lineage-toolbar-text-action {
+  margin-left: 2px;
+  border-left: 1px solid #d7dde5;
+  padding-left: 10px;
+}
+
+.workflow-lineage-official .workflow-lineage-toolbar-buttons .bp6-button.bp6-small:hover {
+  border-color: #bcc7d5;
+  background: #f9fbfd;
+  color: #273444;
+}
+
+.workflow-lineage-official .workflow-lineage-toolbar-group.joined .bp6-button.bp6-small {
+  border-radius: 0;
+  box-shadow: 0 1px 2px rgb(16 24 40 / 14%);
+}
+
+.workflow-lineage-official .workflow-lineage-toolbar-group.joined .bp6-button.bp6-small:not(:first-child) {
+  margin-left: -1px;
+}
+
+.workflow-lineage-official .workflow-lineage-toolbar-group.joined .bp6-button.bp6-small:first-child {
+  border-radius: 4px 0 0 4px;
+}
+
+.workflow-lineage-official .workflow-lineage-toolbar-group.joined .bp6-button.bp6-small:last-child {
+  border-radius: 0 4px 4px 0;
+}
+
+.workflow-lineage-toolbar-search {
+  width: 230px;
+  box-shadow: 0 1px 2px rgb(16 24 40 / 12%);
+  pointer-events: auto;
+}
+
+.workflow-lineage-official .workflow-lineage-toolbar-overflow {
+  display: none;
+}
+
+@media (min-width: 901px) {
+  /* When the Workshop preview is docked beside the graph, the toolbar is a
+     direct child of the two-column graph pane. Its usable width is the first
+     grid track, not the whole pane; otherwise it runs underneath the legend
+     and the preview rail. */
+  .workflow-lineage-official .workflow-lineage-graph-pane.workshop-open > .workflow-lineage-graph-toolbar {
+    width: min(
+      920px,
+      max(
+        260px,
+        calc(100% - clamp(360px, 38vw, 620px) - var(--workflow-lineage-right-inset, 56px) - 388px)
+      )
+    );
+    max-width: calc(100% - clamp(360px, 38vw, 620px) - 28px);
+  }
+
+  .workflow-lineage-official .workflow-lineage-graph-pane.workshop-open > .workflow-lineage-graph-toolbar > .workflow-lineage-toolbar-buttons {
+    flex-wrap: wrap;
+    align-content: flex-start;
+    gap: 4px;
+    row-gap: 4px;
+  }
+
+  .workflow-lineage-official .workflow-lineage-graph-pane.workshop-open > .workflow-lineage-graph-toolbar .workflow-lineage-toolbar-tertiary {
+    display: none;
+  }
+
+  .workflow-lineage-official .workflow-lineage-graph-pane.workshop-open > .workflow-lineage-graph-toolbar .workflow-lineage-toolbar-overflow {
+    display: inline-flex;
+  }
+}
+
+@container (max-width: 1100px) {
+  .workflow-lineage-official .workflow-lineage-graph-toolbar {
+    width: min(100%, calc(100% - var(--workflow-lineage-right-inset, 56px) - 28px));
+  }
+}
+
+@container (max-width: 1050px) {
+  .workflow-lineage-official .workflow-lineage-toolbar-tertiary {
+    display: none;
+  }
+
+  .workflow-lineage-official .workflow-lineage-toolbar-overflow {
+    display: inline-flex;
+  }
+
+  .workflow-lineage-official .workflow-lineage-toolbar-buttons {
+    gap: 4px;
+  }
+}
+
+@container (max-width: 720px) {
+  .workflow-lineage-official .workflow-lineage-toolbar-buttons {
+    /* Keep each Blueprint control intact when the graph pane becomes narrower
+       than the full command strip. The parent toolbar already reserves a
+       second row at this breakpoint; wrapping groups is preferable to letting
+       icon + caret controls overflow and be clipped by the canvas edge. */
+    flex-wrap: wrap;
+    row-gap: 4px;
+    align-content: flex-start;
+    overflow: visible;
+  }
+
+  .workflow-lineage-official .workflow-lineage-toolbar-compact-overflow {
+    display: none;
+  }
+
+  .workflow-lineage-official .workflow-lineage-toolbar-buttons .bp6-button.bp6-small {
+    width: 30px;
+    min-width: 30px;
+    height: 30px;
+    min-height: 30px;
+  }
+}
+
+.workflow-lineage-toolbar-search-popover {
+  position: relative;
+  pointer-events: auto;
+}
+
+.workflow-lineage-removed-search-results {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 12;
+  display: grid;
+  width: 320px;
+  max-height: min(390px, calc(100vh - 190px));
+  overflow: hidden;
+  border: 1px solid #cfd7e2;
+  border-radius: 4px;
+  background: #ffffff;
+  box-shadow: 0 5px 18px rgb(16 24 40 / 18%);
+}
+
+.workflow-lineage-removed-search-results > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-bottom: 1px solid #e3e8ee;
+  padding: 9px 10px;
+}
+
+.workflow-lineage-removed-search-results > header > span {
+  display: grid;
+  gap: 1px;
+}
+
+.workflow-lineage-removed-search-results > header strong {
+  color: #273444;
+  font-size: 12px;
+}
+
+.workflow-lineage-removed-search-results > header small,
+.workflow-lineage-removed-search-results button small,
+.workflow-lineage-removed-search-empty {
+  color: #73808e;
+  font-size: 11px;
+}
+
+.workflow-lineage-removed-search-results > div {
+  overflow: auto;
+}
+
+.workflow-lineage-removed-search-results > div > button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid #edf0f4;
+  background: #ffffff;
+  padding: 9px 10px;
+  color: #39485a;
+  text-align: left;
+  cursor: pointer;
+}
+
+.workflow-lineage-removed-search-results > div > button:hover {
+  background: #f3f7fa;
+}
+
+.workflow-lineage-removed-search-results > div > button > span {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  gap: 1px 6px;
+  min-width: 0;
+}
+
+.workflow-lineage-removed-search-results > div > button strong,
+.workflow-lineage-removed-search-results > div > button small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workflow-lineage-removed-search-results > div > button small {
+  grid-column: 2;
+}
+
+.workflow-lineage-removed-search-empty {
+  display: block;
+  padding: 14px 10px;
+  text-align: center;
+}
+
+.workflow-lineage-application-menu-trigger.bp6-button {
+  min-height: 22px;
+  padding: 0 2px;
+  color: #394b59;
+  font-weight: 500;
+}
+
+.workflow-lineage-hotkeys-dialog {
+  width: min(760px, calc(100vw - 32px));
+}
+
+.workflow-lineage-hotkeys-dialog .bp6-dialog-body {
+  max-height: min(620px, calc(100vh - 180px));
+  overflow: auto;
+}
+
+.workflow-lineage-hotkeys-dialog .bp6-dialog-body > p {
+  margin: 0 0 16px;
+  color: #637384;
+}
+
+.workflow-lineage-hotkeys-dialog section + section {
+  margin-top: 20px;
+}
+
+.workflow-lineage-hotkeys-dialog h3 {
+  margin: 0 0 7px;
+  color: #394b59;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.workflow-lineage-hotkeys-dialog table {
+  width: 100%;
+  table-layout: fixed;
+}
+
+.workflow-lineage-hotkeys-dialog th:first-child,
+.workflow-lineage-hotkeys-dialog td:first-child {
+  width: 50%;
+}
+
+.workflow-lineage-hotkey-sequence {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.workflow-lineage-hotkey-sequence kbd,
+.bp6-menu-item kbd {
+  flex: 0 0 auto;
+  border: 1px solid #cbd5df;
+  border-bottom-color: #aeb9c5;
+  border-radius: 3px;
+  background: #f6f8fa;
+  padding: 1px 5px;
+  color: #435466;
+  font: 10px/1.5 ui-monospace, SFMono-Regular, Consolas, monospace;
+  box-shadow: 0 1px 0 #dfe5eb;
+}

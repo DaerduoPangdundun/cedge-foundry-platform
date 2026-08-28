@@ -1,0 +1,60 @@
+.ontology-resource-icon-dialog {
+  width: min(560px, calc(100vw - 32px));
+}
+
+.ontology-resource-icon-dialog .bp6-dialog-body {
+  display: grid;
+  gap: 14px;
+}
+
+.ontology-resource-icon-dialog__grid {
+  display: grid;
+  grid-template-columns: repeat(10, minmax(32px, 1fr));
+  gap: 4px;
+  max-height: 252px;
+  overflow: auto;
+  padding: 4px;
+  border: 1px solid var(--line-soft);
+  border-radius: 3px;
+}
+
+.ontology-resource-icon-dialog__grid .bp6-button {
+  min-width: 32px;
+  min-height: 32px;
+  color: var(--muted);
+}
+
+.ontology-resource-icon-dialog__grid .bp6-button:hover,
+.ontology-resource-icon-dialog__grid .bp6-button.is-selected {
+  background: color-mix(in srgb, var(--ontology-resource-icon-color, var(--blue)) 12%, transparent);
+  color: var(--ontology-resource-icon-color, var(--blue));
+}
+
+.ontology-resource-icon-dialog__grid .bp6-button.is-selected {
+  box-shadow: inset 0 0 0 1px var(--ontology-resource-icon-color, var(--blue));
+}
+
+.ontology-resource-icon-dialog__colors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.ontology-resource-icon-dialog__colors .bp6-button {
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1px rgba(17, 20, 24, 0.12);
+}
+
+.ontology-resource-icon-dialog__colors .bp6-button.is-selected {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+
+@media (max-width: 720px) {
+  .ontology-resource-icon-dialog__grid {
+    grid-template-columns: repeat(7, minmax(32px, 1fr));
+  }
+}

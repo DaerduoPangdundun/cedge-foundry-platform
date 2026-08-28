@@ -1,0 +1,23 @@
+.connected-hubs-layout { display: grid; gap: 16px; }
+.connected-hubs-actions, .connected-hubs-detail-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.connected-hubs-loading { display: grid; min-height: 240px; place-items: center; }
+.connected-hubs-infrastructure { display: grid; gap: 10px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.connected-hubs-infrastructure .bp6-card { align-items: center; display: flex; gap: 10px; }
+.connected-hubs-workspace { display: grid; gap: 16px; grid-template-columns: minmax(260px, 0.36fr) minmax(0, 1fr); }
+.connected-hubs-directory { border: 1px solid var(--foundry-border, #d8e1e8); border-radius: 4px; display: grid; align-content: start; overflow: hidden; }
+.connected-hubs-directory .bp6-button { border-radius: 0; min-height: 58px; }
+.connected-hubs-directory .bp6-button.is-selected { background: rgba(45, 114, 210, 0.12); }
+.connected-hubs-directory span { display: grid; gap: 3px; min-width: 0; }
+.connected-hubs-directory small { color: var(--foundry-text-muted, #5f6b7c); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.connected-hubs-detail { display: grid; gap: 14px; }
+.connected-hubs-detail-title { align-items: flex-start; display: flex; justify-content: space-between; gap: 16px; }
+.connected-hubs-detail-title h2, .connected-hubs-detail-title p { margin: 0; }
+.connected-hubs-detail dl { display: grid; grid-template-columns: minmax(150px, 0.3fr) minmax(0, 1fr); margin: 0; }
+.connected-hubs-detail dt, .connected-hubs-detail dd { border-bottom: 1px solid var(--foundry-border, #e1e8ed); margin: 0; padding: 9px 0; overflow-wrap: anywhere; }
+.connected-hubs-detail dt { color: var(--foundry-text-muted, #5f6b7c); font-weight: 600; }
+.connected-hubs-dialog { width: min(900px, calc(100vw - 32px)); }
+.connected-hubs-form-grid { display: grid; gap: 0 16px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.connected-hubs-options { border-top: 1px solid var(--foundry-border, #d8e1e8); margin-top: 12px; padding-top: 12px; }
+.connected-hubs-options h3 { font-size: 14px; margin: 0 0 10px; }
+.connected-hubs-options > div { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 900px) { .connected-hubs-infrastructure, .connected-hubs-workspace, .connected-hubs-form-grid { grid-template-columns: 1fr; } .connected-hubs-options > div { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

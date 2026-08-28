@@ -1,0 +1,64 @@
+.marketplace-page {
+  container: marketplace / inline-size;
+  min-height: 0;
+  height: 100%;
+  overflow-x: hidden;
+  background: #f4f6f8;
+  color: #1f2933;
+}
+
+.marketplace-panel h2,
+.marketplace-detail h2,
+.marketplace-install-guide h2,
+.marketplace-dialog h2 {
+  margin: 0;
+  color: #101820;
+  font-weight: var(--weight-title);
+  letter-spacing: 0;
+}
+
+.marketplace-detail p,
+.marketplace-install-guide p {
+  margin: 4px 0 0;
+  color: #52606d;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.marketplace-context-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.marketplace-context-actions .bp6-input-group {
+  flex: 0 1 300px;
+  width: min(300px, 100%);
+  min-width: 220px;
+}
+
+.marketplace-release-readiness {
+  margin: 0 20px 16px;
+}
+
+.marketplace-release-readiness ul {
+  display: grid;
+  gap: 6px;
+  margin: 10px 0 0;
+  padding-left: 20px;
+}
+
+.marketplace-context-actions .bp6-button {
+  flex: 0 0 auto;
+  min-width: max-content;
+  white-space: nowrap;
+}
+
+.marketplace-context-actions .bp6-button-text {
+  white-space: nowrap;
+  word-break: keep-all;
+}
+

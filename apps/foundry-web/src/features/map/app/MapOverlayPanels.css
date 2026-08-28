@@ -1,0 +1,71 @@
+.map-application__geojson-panel {
+  position: absolute;
+  z-index: 5;
+  right: 12px;
+  bottom: 56px;
+  display: grid;
+  gap: 8px;
+  width: min(420px, calc(100% - 24px));
+  max-height: min(520px, calc(100% - 80px));
+  padding: 10px;
+  border: 1px solid #aeb8c2;
+  border-radius: 2px;
+  background: rgb(255 255 255 / 97%);
+  box-shadow: 0 2px 7px rgb(17 20 24 / 18%);
+}
+
+.map-application__geojson-panel header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.map-application__geojson-panel p {
+  margin: 0;
+  color: #5c7080;
+  font-size: 12px;
+}
+
+.map-application__geojson-panel textarea {
+  min-height: 190px;
+  resize: vertical;
+  font-family: monospace;
+}
+
+.map-application__overlay-layers {
+  display: grid;
+  gap: 6px;
+  margin: 6px 2px;
+}
+
+.map-application__overlay-layers article {
+  background: color-mix(in srgb, var(--map-panel-background) 92%, transparent);
+  border: 1px solid var(--map-border-color);
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.map-application__overlay-layers article > header {
+  align-items: center;
+  display: grid;
+  gap: 7px;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  padding: 7px 6px 4px 8px;
+}
+
+.map-application__overlay-layers article > header > span {
+  display: grid;
+  min-width: 0;
+}
+
+.map-application__overlay-layers article > header strong,
+.map-application__overlay-layers article > header small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.map-application__overlay-layers .map-application__layer-style-label {
+  padding: 3px 8px 8px 31px;
+}
+

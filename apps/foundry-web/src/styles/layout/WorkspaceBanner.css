@@ -1,0 +1,120 @@
+.workspace-banner {
+  container: workspace-banner / inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 16px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background:
+    linear-gradient(135deg, rgba(59, 130, 184, 0.12), rgba(48, 169, 159, 0.07)),
+    var(--surface);
+  padding: 18px;
+  margin-bottom: 16px;
+  box-shadow: var(--shadow);
+}
+
+.workspace-banner__copy {
+  min-width: 0;
+}
+
+.app-shell[data-theme="light"] .workspace-banner {
+  background: #ffffff;
+  box-shadow: none;
+}
+
+.workspace-banner .bp6-button.bp6-outlined {
+  border-color: #4c6476;
+  color: var(--text);
+}
+
+.workspace-banner .bp6-button.bp6-outlined .bp6-icon,
+.workspace-banner .bp6-button.bp6-outlined .bp6-button-text {
+  color: var(--text);
+}
+
+.workspace-banner .bp6-button.bp6-outlined:hover {
+  background: #202b36;
+}
+
+.workspace-banner h1 {
+  margin: 4px 0 6px;
+  color: var(--text);
+  font-size: 30px;
+  font-weight: var(--weight-title);
+  line-height: 1.14;
+  letter-spacing: 0;
+  text-wrap: balance;
+}
+
+.workspace-banner p,
+.studio-header p,
+.card-heading p,
+.scenario-heading p,
+.pattern-row p {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.banner-actions,
+.studio-meta,
+.tag-row,
+.inspector-summary,
+.row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.banner-actions {
+  flex-wrap: nowrap;
+  justify-content: flex-end;
+  min-width: max-content;
+}
+
+.banner-action,
+.banner-action .bp6-button-text {
+  white-space: nowrap;
+}
+
+@container workspace-banner (max-width: 1040px) {
+  .workspace-banner {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .workspace-banner h1 {
+    font-size: 28px;
+    max-width: 34ch;
+  }
+
+  .banner-actions {
+    justify-content: flex-start;
+  }
+}
+
+@container workspace-banner (max-width: 760px) {
+  .workspace-banner h1 {
+    font-size: 24px;
+    line-height: 1.18;
+    max-width: 100%;
+  }
+}
+
+@container workspace-banner (max-width: 560px) {
+  .workspace-banner {
+    padding: 14px;
+  }
+
+  .banner-actions {
+    width: 100%;
+  }
+
+  .banner-action {
+    flex: 1 1 0;
+    justify-content: center;
+    min-width: 0;
+  }
+}
+

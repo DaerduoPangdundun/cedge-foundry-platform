@@ -1,0 +1,68 @@
+{
+  "schemaVersion": 1,
+  "title": "Singapore Maritime Official Statistics",
+  "projectId": "project-singapore-port-call-readiness-graph-fe84136c",
+  "purpose": "Phase 1 production Workshop backed only by materialized MPA and data.gov.sg port traffic statistics. Operational pages remain outside this publishable scope until governed vessel, port-call, queue, hydro, and weather sources are connected.",
+  "dataMode": "production",
+  "pages": [
+    { "id": "official-statistics", "title": "官方港航统计" }
+  ],
+  "canvasSections": [
+    { "id": "official-statistics-table", "pageId": "official-statistics", "title": "MPA port traffic statistics" }
+  ],
+  "objectVariables": [
+    {
+      "id": "port-traffic-statistics",
+      "objectTypeId": "PortTrafficStatistic",
+      "name": "Official port traffic statistics",
+      "source": "saved_object_set",
+      "operationalRole": "evidence",
+      "requiredForPublish": true
+    }
+  ],
+  "dataSources": [
+    {
+      "id": "sg_mpa_port_traffic_statistics_20260720",
+      "name": "Official normalized MPA port traffic statistics",
+      "sourceType": "pipeline_output",
+      "dataClass": "official",
+      "system": "02 Maritime ingestion pipeline",
+      "projectId": "project-singapore-port-call-readiness-graph-fe84136c",
+      "status": "added",
+      "rowCount": 5398,
+      "connectionDetails": [
+        "pipeline output sg_mpa_port_traffic_statistics_20260720",
+        "16 normalized fields",
+        "3 official data.gov.sg datasets",
+        "public API provenance retained"
+      ],
+      "outputs": ["PortTrafficStatistic"],
+      "outputMappings": ["PortTrafficStatistic"]
+    }
+  ],
+  "placedWidgets": [
+    {
+      "id": "official-statistics-table-widget",
+      "kind": "objectTable",
+      "sectionId": "official-statistics-table",
+      "variableId": "port-traffic-statistics"
+    }
+  ],
+  "layoutDirection": "columns",
+  "hideDividers": false,
+  "implementationNotes": {
+    "phase": "official-statistics-only",
+    "syntheticDataIncluded": false,
+    "actionBindingRequiredBeforePublish": false,
+    "productionWriteback": false,
+    "deferredOperationalObjectTypes": [
+      "Vessel",
+      "PortCall",
+      "QueueSnapshot",
+      "HydroCondition",
+      "WeatherObservation",
+      "DecisionCase",
+      "DecisionOption"
+    ]
+  }
+}

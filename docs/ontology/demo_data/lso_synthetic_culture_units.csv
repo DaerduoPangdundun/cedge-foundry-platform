@@ -1,0 +1,3 @@
+unitId,farmId,name,unitType,capacityCubicMeters,biosecurityZone,operationalStatus,updatedAt
+DEMO-RAS-GROW-01,DEMO-FARM-SG-001,Grow-out RAS 01,ras_grow_out,120,clean_zone,demo_active,2026-07-21T08:00:00+08:00
+DEMO-RAS-QTN-01,DEMO-FARM-SG-001,Quarantine RAS 01,ras_quarantine,24,quarantine_zone,demo_standby,2026-07-21T08:00:00+08:00

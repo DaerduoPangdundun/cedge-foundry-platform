@@ -1,0 +1,246 @@
+.aip-control-long-turn-agent-studio-surface {
+  display: grid;
+  min-height: 640px;
+  margin: 16px;
+  overflow: hidden;
+  border: 1px solid #d7e0ec;
+  border-radius: 8px;
+  background: #f6f8fb;
+}
+
+.aip-control-long-turn-agent-studio-context-crumb {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: #334155;
+}
+
+.aip-control-long-turn-agent-studio-context-crumb span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.aip-control-long-turn-agent-studio-context-crumb strong,
+.aip-control-long-turn-agent-studio-context-crumb small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aip-control-long-turn-agent-studio-context-crumb small {
+  color: #647386;
+  font-size: 11px;
+}
+
+.aip-control-long-turn-agent-studio-context-search {
+  width: min(360px, 34vw);
+  min-width: 220px;
+}
+
+.aip-control-long-turn-agent-studio-actions {
+  flex-wrap: wrap;
+}
+
+.aip-control-long-turn-agent-studio-context-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  min-width: 0;
+  flex-wrap: nowrap;
+}
+
+.aip-control-long-turn-agent-studio-home {
+  display: grid;
+  gap: 18px;
+  padding: 22px;
+}
+
+.aip-control-long-turn-agent-studio-home section,
+.aip-control-long-turn-agent-studio-create main > .bp6-card {
+  border: 1px solid #d7e0ec;
+  border-radius: 6px;
+  background: #ffffff;
+}
+
+.aip-control-long-turn-agent-studio-home section {
+  display: grid;
+  gap: 14px;
+  padding: 18px;
+}
+
+.aip-control-long-turn-agent-studio-home h2,
+.aip-control-long-turn-agent-studio-home p {
+  margin: 0;
+}
+
+.aip-control-long-turn-agent-studio-home p,
+.aip-control-long-turn-agent-studio-table em,
+.aip-control-long-turn-agent-studio-create aside span,
+.aip-control-long-turn-agent-studio-create main p,
+.aip-control-long-turn-agent-studio-builder aside span {
+  color: #647386;
+}
+
+.aip-control-long-turn-agent-studio-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.aip-control-long-turn-agent-studio-tabs button {
+  padding: 7px 12px;
+  border: 1px solid #d7e0ec;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #4f5f72;
+  font: inherit;
+  cursor: pointer;
+}
+
+.aip-control-long-turn-agent-studio-tabs button.is-active {
+  border-color: #2f6fce;
+  background: #eaf2ff;
+  color: #1f4d8f;
+  font-weight: 700;
+}
+
+.aip-control-long-turn-agent-studio-table {
+  display: grid;
+  overflow: hidden;
+  border: 1px solid #d7e0ec;
+  border-radius: 6px;
+}
+
+.aip-control-long-turn-agent-studio-table button {
+  display: grid;
+  grid-template-columns: minmax(260px, 1fr) 160px 130px;
+  align-items: center;
+  gap: 12px;
+  min-height: 58px;
+  padding: 10px 12px;
+  border: 0;
+  border-bottom: 1px solid #e5ebf3;
+  background: #ffffff;
+  color: #1f2b3a;
+  text-align: left;
+  cursor: pointer;
+}
+
+.aip-control-long-turn-agent-studio-table button:last-child {
+  border-bottom: 0;
+}
+
+.aip-control-long-turn-agent-studio-table button > span:first-child {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  gap: 8px;
+}
+
+.aip-control-long-turn-agent-studio-table em {
+  grid-column: 2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-style: normal;
+}
+
+.aip-control-long-turn-agent-studio-examples {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.aip-control-long-turn-agent-studio-examples .bp6-card {
+  display: grid;
+  gap: 8px;
+  min-height: 150px;
+}
+
+.aip-control-long-turn-agent-studio-examples p {
+  color: #647386;
+}
+
+.aip-control-long-turn-agent-studio-create {
+  display: grid;
+  grid-template-columns: minmax(230px, 280px) minmax(0, 1fr);
+  min-height: 640px;
+}
+
+.aip-control-long-turn-agent-studio-create aside {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+  padding: 18px;
+  border-right: 1px solid #d7e0ec;
+  background: #ffffff;
+}
+
+.aip-control-long-turn-agent-studio-create aside > div {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+}
+
+.aip-control-long-turn-agent-studio-create aside > button:not(.bp6-button) {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  padding: 9px 10px;
+  border: 1px solid #8fb8f6;
+  border-radius: 4px;
+  background: #eaf2ff;
+  color: #1f4d8f;
+  font: inherit;
+  font-weight: 700;
+}
+
+.aip-control-long-turn-agent-studio-create aside > button span {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: #2f6fce;
+  color: #ffffff;
+  font-size: 12px;
+}
+
+.aip-control-long-turn-agent-studio-create main {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+  padding: 26px;
+}
+
+.aip-control-long-turn-agent-studio-create main h2,
+.aip-control-long-turn-agent-studio-create main p {
+  margin: 0;
+}
+
+.aip-control-long-turn-agent-studio-create main > .bp6-card {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+  box-shadow: none;
+}
+
+.aip-control-long-turn-agent-studio-create main > .bp6-card > div {
+  display: grid;
+  gap: 10px;
+}
+
+.aip-control-long-turn-agent-studio-create main > .bp6-button {
+  justify-self: end;
+}
+
+.aip-control-long-turn-agent-studio-loading {
+  display: grid;
+  place-items: center;
+  min-height: 620px;
+}

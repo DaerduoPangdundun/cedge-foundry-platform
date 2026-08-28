@@ -1,0 +1,125 @@
+@media (max-width: 1040px) {
+  .workflow-lineage-official .workflow-lineage-shell,
+  .workflow-lineage-official .workflow-lineage-shell.right-collapsed,
+  .workflow-lineage-official .workflow-lineage-shell.left-collapsed,
+  .workflow-lineage-official .workflow-lineage-shell.left-collapsed.right-collapsed {
+    --workflow-lineage-right-inset: 0px;
+    grid-template-columns: 48px minmax(0, 1fr);
+  }
+
+  /* The legacy graph rule reserves a 64px toolbar row even when the
+     official command strip has already compacted to one 30px row. That
+     phantom height puts the color legend on top of the toolbar at phone
+     widths. Let the official toolbar size to its actual controls instead. */
+  .workflow-lineage-official .workflow-lineage-graph-toolbar {
+    min-height: 30px;
+    height: auto;
+  }
+
+  .workflow-lineage-home-shell {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .workflow-lineage-home-products,
+  .workflow-lineage-home-search-panel {
+    display: none;
+  }
+
+  .workflow-lineage-home-main {
+    overflow: auto;
+    padding: 14px;
+  }
+
+  .workflow-lineage-home-catalog {
+    width: calc(100% - 28px);
+  }
+
+  .workflow-lineage-home-catalog > header {
+    align-items: stretch;
+    flex-direction: column;
+    padding: 12px;
+  }
+
+  .workflow-lineage-home-catalog > header .bp6-button {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .workflow-lineage-home-resource-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .workflow-lineage-side-panel {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 48px;
+    z-index: 9;
+    width: min(340px, calc(100% - 48px));
+    box-shadow: 8px 0 18px rgb(16 24 40 / 14%);
+  }
+
+  .workflow-lineage-color-legend-panel {
+    top: 58px;
+    left: auto;
+    right: 14px;
+    width: min(360px, calc(100% - 28px));
+  }
+
+  .workflow-lineage-ontology-selector {
+    top: 58px;
+    right: 388px;
+  }
+
+  .workflow-lineage-branch-panel {
+    top: 144px;
+    right: 14px;
+    width: min(330px, calc(100% - 28px));
+  }
+
+  .workflow-lineage-toolbar-search {
+    display: none;
+  }
+}
+
+@media (max-width: 900px) {
+  /* The preview rail becomes a second panel below the canvas on small
+     screens. Keep the explicit three-row contract here because the official
+     graph-pane base rule has higher specificity than the legacy graph CSS. */
+  .workflow-lineage-official .workflow-lineage-graph-pane.workshop-open {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 48px minmax(260px, 1fr) minmax(240px, 42vh);
+  }
+
+  .workflow-lineage-official .workflow-lineage-graph-pane.workshop-open > .workflow-lineage-graph-toolbar {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .workflow-lineage-official .workflow-lineage-graph-pane.workshop-open > .workflow-lineage-canvas-shell {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  .workflow-lineage-official .workflow-lineage-graph-pane.workshop-open > .workflow-lineage-preview-dock {
+    grid-column: 1;
+    grid-row: 3;
+    border-top: 1px solid #c7d1dc;
+    border-left: 0;
+  }
+}
+
+@media (max-width: 720px) {
+  .workflow-lineage-ontology-selector {
+    top: 14px;
+    right: 14px;
+  }
+
+  .workflow-lineage-color-legend-panel {
+    width: min(248px, calc(100% - 84px));
+  }
+
+  .workflow-lineage-color-legend-items.workflow-lineage-color-legend {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

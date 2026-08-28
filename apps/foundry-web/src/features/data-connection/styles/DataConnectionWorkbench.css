@@ -1,0 +1,6 @@
+@import "./workbench/WorkbenchSidebar.css";
+@import "./workbench/WorkbenchCanvasToolbar.css";
+@import "./workbench/WorkbenchGraph.css";
+@import "./workbench/WorkbenchDetailPane.css";
+@import "./workbench/WorkbenchPreview.css";
+@import "./workbench/WorkbenchOperationFeed.css";

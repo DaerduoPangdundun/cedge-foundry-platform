@@ -1,0 +1,1 @@
+"""Direct-display scene tests."""

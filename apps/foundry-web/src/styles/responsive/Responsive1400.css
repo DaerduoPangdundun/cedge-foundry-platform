@@ -1,0 +1,31 @@
+@media (max-width: 1400px) {
+  .top-nav .top-status-live {
+    display: none;
+  }
+
+  .top-status-branch,
+  .top-status-draft,
+  .top-status-validation {
+    max-width: 112px;
+  }
+
+  .global-search {
+    flex-basis: clamp(160px, 22vw, 300px);
+    min-width: 160px;
+    max-width: 300px;
+  }
+
+  .workspace-save-status {
+    max-width: 132px;
+  }
+
+  .top-locale-menu .locale-menu__button {
+    width: 40px;
+    min-width: 40px;
+  }
+
+  .new-action .bp6-button-text {
+    display: none;
+  }
+}
+

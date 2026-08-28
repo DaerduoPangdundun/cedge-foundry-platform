@@ -1,0 +1,716 @@
+@media (max-width: 1050px) {
+  .workflow-lineage-aip-usage-panel {
+    grid-template-columns: 130px minmax(240px, 1fr);
+  }
+  .workflow-lineage-aip-usage-resources { display: none; }
+}
+
+.workflow-lineage-branch-search-controls {
+  border-bottom: 1px solid #e1e5e9;
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+}
+
+.workflow-lineage-branch-search-result {
+  background: #fff;
+  border: 1px solid #d8dce2;
+  border-left: 3px solid #7b59bd;
+  border-radius: 3px;
+  display: grid;
+  gap: 6px;
+  padding: 8px;
+}
+
+.workflow-lineage-branch-search-result.blocked { border-left-color: #c23030; }
+.workflow-lineage-branch-search-result.partial { border-left-color: #d9822b; }
+.workflow-lineage-branch-search-result .workflow-lineage-resource-card {
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+}
+.workflow-lineage-branch-search-result > .bp6-button { justify-self: end; }
+
+.workflow-lineage-multi-selection-panel > header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  border-bottom: 1px solid #e2e7ed;
+  padding: 10px 12px;
+}
+
+.workflow-lineage-multi-selection-panel > header div {
+  display: grid;
+  gap: 2px;
+}
+
+.workflow-lineage-multi-selection-panel > header small {
+  color: #73808e;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.workflow-lineage-multi-selection-panel > section {
+  display: grid;
+  gap: 5px;
+  border-bottom: 1px solid #edf0f4;
+  padding: 9px 12px;
+}
+
+.workflow-lineage-multi-selection-panel > section > strong {
+  color: #485568;
+  font-size: 11px;
+}
+
+.workflow-lineage-multi-selection-panel > section > span {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: #5f6d7c;
+}
+
+.workflow-lineage-multi-selection-panel > footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 12px;
+}
+
+.workflow-lineage-bulk-delete-dialog {
+  width: min(680px, calc(100vw - 32px));
+}
+
+.workflow-lineage-bulk-delete-dialog .bp6-dialog-body {
+  display: grid;
+  gap: 14px;
+}
+
+.workflow-lineage-bulk-delete-intro {
+  margin: 0;
+  color: #5f6d7c;
+  line-height: 1.5;
+}
+
+.workflow-lineage-bulk-delete-loading {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 96px;
+  justify-content: center;
+  color: #637384;
+}
+
+.workflow-lineage-bulk-delete-loading .bp6-icon {
+  animation: workflow-lineage-spin 1s linear infinite;
+}
+
+.workflow-lineage-bulk-delete-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border: 1px solid #d8dee6;
+  border-radius: 4px;
+  background: #f8fafc;
+}
+
+.workflow-lineage-bulk-delete-summary > span {
+  display: grid;
+  gap: 2px;
+  padding: 12px;
+  text-align: center;
+}
+
+.workflow-lineage-bulk-delete-summary > span + span {
+  border-left: 1px solid #dfe5ec;
+}
+
+.workflow-lineage-bulk-delete-summary strong {
+  color: #273444;
+  font-size: 20px;
+}
+
+.workflow-lineage-bulk-delete-summary small {
+  color: #6b7888;
+  font-size: 11px;
+}
+
+.workflow-lineage-bulk-delete-resources {
+  display: grid;
+  border: 1px solid #d8dee6;
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.workflow-lineage-bulk-delete-resources > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px 11px;
+  border-bottom: 1px solid #e2e7ed;
+  background: #f8fafc;
+}
+
+.workflow-lineage-bulk-delete-resources > div {
+  max-height: 210px;
+  overflow: auto;
+}
+
+.workflow-lineage-bulk-delete-resources article {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 11px;
+}
+
+.workflow-lineage-bulk-delete-resources article + article {
+  border-top: 1px solid #edf0f4;
+}
+
+.workflow-lineage-bulk-delete-resources article > span {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.workflow-lineage-bulk-delete-resources code {
+  color: #73808e;
+  font-size: 11px;
+}
+
+.workflow-lineage-bulk-delete-dialog .bp6-callout ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+
+.workflow-lineage-role-grant-dialog {
+  width: min(720px, calc(100vw - 32px));
+}
+
+.workflow-lineage-role-grant-dialog .bp6-dialog-body {
+  display: grid;
+  gap: 14px;
+}
+
+.workflow-lineage-role-grant-intro {
+  margin: 0;
+  color: #5e6c7b;
+  line-height: 1.5;
+}
+
+.workflow-lineage-role-grant-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 100px;
+  color: #687687;
+}
+
+.workflow-lineage-role-grant-loading .bp6-icon {
+  animation: workflow-lineage-spin 1s linear infinite;
+}
+
+.workflow-lineage-role-grant-resources {
+  display: grid;
+  border: 1px solid #d8dee6;
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.workflow-lineage-role-grant-resources > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px 11px;
+  border-bottom: 1px solid #e2e7ed;
+  background: #f8fafc;
+}
+
+.workflow-lineage-role-grant-resources > div {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  max-height: 180px;
+  overflow: auto;
+}
+
+.workflow-lineage-role-grant-resources article {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px 10px;
+  border-bottom: 1px solid #edf0f4;
+}
+
+.workflow-lineage-role-grant-resources article > span {
+  display: grid;
+  min-width: 0;
+}
+
+.workflow-lineage-role-grant-resources article strong,
+.workflow-lineage-role-grant-resources article code {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workflow-lineage-role-grant-resources article code {
+  color: #718090;
+  font-size: 10px;
+}
+
+.workflow-lineage-role-grant-group {
+  display: grid;
+  gap: 5px;
+  color: #566474;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.workflow-lineage-role-grant-roles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.workflow-lineage-role-grant-roles > strong {
+  grid-column: 1 / -1;
+  color: #435160;
+}
+
+.workflow-lineage-role-grant-roles .bp6-control {
+  min-height: 52px;
+  margin: 0;
+  border: 1px solid #dde3ea;
+  border-radius: 3px;
+  padding: 8px 8px 8px 32px;
+}
+
+.workflow-lineage-role-grant-roles .bp6-control span:not(.bp6-control-indicator) {
+  display: grid;
+  gap: 2px;
+}
+
+.workflow-lineage-role-grant-roles small {
+  color: #6c7988;
+  line-height: 1.35;
+}
+
+@media (max-width: 620px) {
+  .workflow-lineage-role-grant-resources > div,
+  .workflow-lineage-role-grant-roles {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 620px) {
+  .workflow-lineage-bulk-delete-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .workflow-lineage-bulk-delete-summary > span + span {
+    border-left: 0;
+  }
+}
+
+@keyframes workflow-lineage-spin {
+  to { transform: rotate(360deg); }
+}
+
+.workflow-lineage-bulk-publish-dialog {
+  width: min(720px, calc(100vw - 32px));
+}
+
+.workflow-lineage-bulk-publish-dialog .bp6-dialog-body {
+  display: grid;
+  gap: 14px;
+}
+
+.workflow-lineage-bulk-publish-dialog .bp6-dialog-body > p {
+  margin: 0;
+  color: #5f6d7c;
+  line-height: 1.5;
+}
+
+.workflow-lineage-bulk-publish-list {
+  display: grid;
+  max-height: min(430px, calc(100vh - 280px));
+  overflow: auto;
+  border: 1px solid #d8dee6;
+  border-radius: 4px;
+}
+
+.workflow-lineage-bulk-publish-list article {
+  display: grid;
+  grid-template-columns: auto 18px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 9px;
+  padding: 10px 11px;
+}
+
+.workflow-lineage-bulk-publish-list article + article {
+  border-top: 1px solid #e7ebf0;
+}
+
+.workflow-lineage-bulk-publish-list article.published {
+  background: #f1faf5;
+}
+
+.workflow-lineage-bulk-publish-list article.failed {
+  background: #fff8f7;
+}
+
+.workflow-lineage-bulk-publish-list article > span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.workflow-lineage-bulk-publish-list article strong,
+.workflow-lineage-bulk-publish-list article small,
+.workflow-lineage-bulk-publish-list article em {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workflow-lineage-bulk-publish-list article small {
+  color: #73808e;
+}
+
+.workflow-lineage-bulk-publish-list article em {
+  color: #c23030;
+  font-size: 11px;
+  font-style: normal;
+}
+
+.workflow-lineage-bulk-action-criteria-dialog {
+  width: min(760px, calc(100vw - 32px));
+}
+
+.workflow-lineage-bulk-action-criteria-dialog .bp6-dialog-body {
+  display: grid;
+  gap: 14px;
+}
+
+.workflow-lineage-bulk-action-criteria-dialog .bp6-dialog-body > p {
+  margin: 0;
+  color: #5f6d7c;
+  line-height: 1.5;
+}
+
+.workflow-lineage-bulk-action-criteria-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(220px, 0.7fr);
+  gap: 14px;
+}
+
+.workflow-lineage-bulk-action-criteria-controls > label {
+  display: grid;
+  gap: 6px;
+  color: #4c5967;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.workflow-lineage-bulk-action-criteria-list {
+  display: grid;
+  max-height: min(360px, calc(100vh - 410px));
+  overflow: auto;
+  border: 1px solid #d8dee6;
+  border-radius: 4px;
+}
+
+.workflow-lineage-bulk-action-criteria-list article {
+  display: grid;
+  grid-template-columns: auto 18px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 9px;
+  padding: 10px 11px;
+}
+
+.workflow-lineage-bulk-action-criteria-list article + article {
+  border-top: 1px solid #e7ebf0;
+}
+
+.workflow-lineage-bulk-action-criteria-list article.created {
+  background: #f1faf5;
+}
+
+.workflow-lineage-bulk-action-criteria-list article.failed {
+  background: #fff8f7;
+}
+
+.workflow-lineage-bulk-action-criteria-list article > span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.workflow-lineage-bulk-action-criteria-list article strong,
+.workflow-lineage-bulk-action-criteria-list article small,
+.workflow-lineage-bulk-action-criteria-list article em {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workflow-lineage-bulk-action-criteria-list article small {
+  color: #73808e;
+}
+
+.workflow-lineage-bulk-action-criteria-list article em {
+  color: #c23030;
+  font-size: 11px;
+  font-style: normal;
+}
+
+@media (max-width: 760px) {
+  .workflow-lineage-bulk-action-criteria-controls {
+    grid-template-columns: 1fr;
+  }
+}
+
+.workflow-lineage-bulk-function-upgrade-dialog {
+  width: min(760px, calc(100vw - 32px));
+}
+
+.workflow-lineage-bulk-function-upgrade-dialog .bp6-dialog-body {
+  display: grid;
+  gap: 14px;
+}
+
+.workflow-lineage-bulk-function-upgrade-dialog .bp6-dialog-body > p {
+  margin: 0;
+  color: #5f6d7c;
+  line-height: 1.5;
+}
+
+.workflow-lineage-bulk-function-upgrade-list {
+  display: grid;
+  max-height: min(410px, calc(100vh - 330px));
+  overflow: auto;
+  border: 1px solid #d8dee6;
+  border-radius: 4px;
+}
+
+.workflow-lineage-bulk-function-upgrade-list article {
+  display: grid;
+  grid-template-columns: auto 18px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 9px;
+  padding: 10px 11px;
+}
+
+.workflow-lineage-bulk-function-upgrade-list article + article {
+  border-top: 1px solid #e7ebf0;
+}
+
+.workflow-lineage-bulk-function-upgrade-list article.created {
+  background: #f1faf5;
+}
+
+.workflow-lineage-bulk-function-upgrade-list article.failed {
+  background: #fff8f7;
+}
+
+.workflow-lineage-bulk-function-upgrade-list article > span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.workflow-lineage-bulk-function-upgrade-list article strong,
+.workflow-lineage-bulk-function-upgrade-list article small,
+.workflow-lineage-bulk-function-upgrade-list article em {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workflow-lineage-bulk-function-upgrade-list article small {
+  color: #73808e;
+}
+
+.workflow-lineage-bulk-function-upgrade-list article em {
+  color: #c23030;
+  font-size: 11px;
+  font-style: normal;
+}
+
+.workflow-lineage-bulk-workshop-function-upgrade-dialog {
+  width: min(820px, calc(100vw - 32px));
+}
+
+.workflow-lineage-bulk-workshop-function-upgrade-dialog .bp6-dialog-body {
+  display: grid;
+  gap: 14px;
+}
+
+.workflow-lineage-bulk-workshop-function-upgrade-dialog .bp6-dialog-body > p {
+  margin: 0;
+  color: #5f6d7c;
+  line-height: 1.5;
+}
+
+.workflow-lineage-bulk-workshop-function-upgrade-list {
+  display: grid;
+  max-height: min(430px, calc(100vh - 360px));
+  overflow: auto;
+  border: 1px solid #d8dee6;
+  border-radius: 4px;
+}
+
+.workflow-lineage-bulk-workshop-function-upgrade-list article {
+  display: grid;
+  grid-template-columns: auto 18px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 9px;
+  padding: 10px 11px;
+}
+
+.workflow-lineage-bulk-workshop-function-upgrade-list article + article {
+  border-top: 1px solid #e7ebf0;
+}
+
+.workflow-lineage-bulk-workshop-function-upgrade-list article.updated {
+  background: #f1faf5;
+}
+
+.workflow-lineage-bulk-workshop-function-upgrade-list article.failed {
+  background: #fff8f7;
+}
+
+.workflow-lineage-bulk-workshop-function-upgrade-list article > span {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.workflow-lineage-bulk-workshop-function-upgrade-list article strong,
+.workflow-lineage-bulk-workshop-function-upgrade-list article small,
+.workflow-lineage-bulk-workshop-function-upgrade-list article em {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.workflow-lineage-bulk-workshop-function-upgrade-list article small {
+  color: #73808e;
+}
+
+.workflow-lineage-bulk-workshop-function-upgrade-list article em {
+  color: #526271;
+  font-size: 11px;
+  font-style: normal;
+  line-height: 1.35;
+}
+
+.workflow-lineage-bulk-workshop-function-upgrade-list article em.breaking,
+.workflow-lineage-bulk-workshop-function-upgrade-list article em.failed {
+  color: #c23030;
+}
+
+.workflow-lineage-bulk-workshop-function-upgrade-list article em.unknown {
+  color: #9a6a16;
+}
+
+.workflow-lineage-bulk-model-replacement-dialog {
+  width: min(780px, calc(100vw - 32px));
+}
+
+.workflow-lineage-bulk-model-replacement-dialog .bp6-dialog-body {
+  display: grid;
+  gap: 14px;
+}
+
+.workflow-lineage-bulk-model-replacement-dialog .bp6-dialog-body > p {
+  margin: 0;
+  color: #5f6d7c;
+  line-height: 1.5;
+}
+
+.workflow-lineage-bulk-model-replacement-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 20px minmax(0, 1fr);
+  align-items: end;
+  gap: 10px;
+}
+
+.workflow-lineage-bulk-model-replacement-controls > label {
+  display: grid;
+  gap: 5px;
+  color: #4c5967;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.workflow-lineage-bulk-model-replacement-controls > .bp6-icon {
+  align-self: center;
+  color: #758292;
+  margin-top: 18px;
+}
+
+.workflow-lineage-bulk-model-replacement-list {
+  display: grid;
+  max-height: min(390px, calc(100vh - 390px));
+  overflow: auto;
+  border: 1px solid #d8dee6;
+  border-radius: 4px;
+}
+
+.workflow-lineage-bulk-model-replacement-list article {
+  display: grid;
+  grid-template-columns: auto 18px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 9px;
+  padding: 10px 11px;
+}
+
+.workflow-lineage-bulk-model-replacement-list article + article {
+  border-top: 1px solid #e7ebf0;
+}
+
+.workflow-lineage-bulk-model-replacement-list article.updated {
+  background: #f1faf5;
+}
+
+.workflow-lineage-bulk-model-replacement-list article.failed {
+  background: #fff8f7;
+}
+
+.workflow-lineage-bulk-model-replacement-list article > span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.workflow-lineage-bulk-model-replacement-list article strong,
+.workflow-lineage-bulk-model-replacement-list article small,
+.workflow-lineage-bulk-model-replacement-list article em {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workflow-lineage-bulk-model-replacement-list article small {
+  color: #73808e;
+}
+
+.workflow-lineage-bulk-model-replacement-list article em {
+  color: #c23030;
+  font-size: 11px;
+  font-style: normal;
+}
+
+@media (max-width: 700px) {
+  .workflow-lineage-bulk-model-replacement-controls {
+    grid-template-columns: 1fr;
+  }
+
+  .workflow-lineage-bulk-model-replacement-controls > .bp6-icon {
+    display: none;
+  }
+}

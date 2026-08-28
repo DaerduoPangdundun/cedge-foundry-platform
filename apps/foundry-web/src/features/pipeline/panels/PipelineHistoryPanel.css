@@ -1,0 +1,105 @@
+.pipeline-history-panel {
+  background: var(--pipeline-surface, #fff);
+  height: 100%;
+  overflow: auto;
+  padding: 28px 32px 40px;
+}
+
+.pipeline-history-panel__header {
+  align-items: flex-start;
+  border-bottom: 1px solid var(--pipeline-border, #d8e1e8);
+  display: flex;
+  justify-content: space-between;
+  padding-bottom: 20px;
+}
+
+.pipeline-history-panel__header h2 {
+  font-size: 24px;
+  margin: 0 0 6px;
+}
+
+.pipeline-history-panel__header p,
+.pipeline-history-panel__revision p {
+  color: var(--pipeline-text-muted, #5f6b7c);
+  margin: 0;
+}
+
+.pipeline-history-panel__filters {
+  align-items: center;
+  display: flex;
+  gap: 10px;
+}
+
+.pipeline-history-panel__timeline {
+  list-style: none;
+  margin: 0;
+  padding: 18px 0 0;
+}
+
+.pipeline-history-panel__revision {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: 30px minmax(0, 1fr);
+  min-height: 102px;
+  position: relative;
+}
+
+.pipeline-history-panel__revision:not(:last-child)::before {
+  background: var(--pipeline-border, #d8e1e8);
+  content: "";
+  left: 14px;
+  position: absolute;
+  top: 30px;
+  bottom: 0;
+  width: 1px;
+}
+
+.pipeline-history-panel__marker {
+  align-items: center;
+  background: #eaf2ff;
+  border: 1px solid #8abbff;
+  border-radius: 50%;
+  color: #1f6feb;
+  display: flex;
+  height: 30px;
+  justify-content: center;
+  width: 30px;
+  z-index: 1;
+}
+
+.pipeline-history-panel__revision article {
+  border: 1px solid var(--pipeline-border, #d8e1e8);
+  border-radius: 4px;
+  padding: 14px 16px;
+  position: relative;
+}
+
+.pipeline-history-panel__revision-heading {
+  align-items: center;
+  display: flex;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+
+.pipeline-history-panel__revision code {
+  color: var(--pipeline-text-muted, #5f6b7c);
+  display: block;
+  font-size: 11px;
+  margin-top: 8px;
+}
+
+.pipeline-history-panel__revision article > .bp6-popover-wrapper {
+  position: absolute;
+  right: 10px;
+  top: 10px;
+}
+
+.pipeline-history-panel__empty {
+  align-items: center;
+  color: var(--pipeline-text-muted, #5f6b7c);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  justify-content: center;
+  min-height: 320px;
+}

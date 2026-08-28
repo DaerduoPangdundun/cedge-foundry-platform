@@ -1,0 +1,2 @@
+decisionCaseId,title,decisionType,status,priority,triggerSummary,weatherObservationId,productionStatisticId,scenarioId,dataClass,sourceId,createdAt,decisionDueAt
+DEMO-CASE-20260720-RAIN,短时降雨与投喂窗口评估,operational_intervention,open,high,合成场景：引用公开天气观测作为触发上下文；未接入真实养殖单元水质或批次数据,SG-WX-20260720-13,SG-PNV-2024,synthetic-rain-feed-window-001,synthetic,demo-synthetic-scenario,2026-08-01T00:00:00+08:00,2026-08-01T06:00:00+08:00

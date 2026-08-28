@@ -1,0 +1,180 @@
+.object-preview-dock {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 32;
+  display: grid;
+  margin: 0;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow: 0 -8px 18px rgba(16, 24, 40, 0.08);
+  min-height: 42px;
+}
+
+.main-grid.workspace-app-grid .object-preview-dock {
+  left: var(--workspace-rail-width);
+}
+
+.content-pane.has-object-preview-dock {
+  padding-bottom: 58px;
+}
+
+.object-preview-dock.is-expanded {
+  grid-template-rows: 8px 42px 32px minmax(0, 1fr);
+  height: var(--preview-dock-height);
+}
+
+.object-preview-dock.is-collapsed {
+  grid-template-rows: 42px;
+  height: 42px;
+}
+
+.preview-resize-handle {
+  position: relative;
+  cursor: ns-resize;
+  touch-action: none;
+}
+
+.preview-resize-handle::before {
+  position: absolute;
+  top: 3px;
+  left: 50%;
+  width: 54px;
+  height: 2px;
+  border-radius: 999px;
+  background: var(--line);
+  transform: translateX(-50%);
+  content: "";
+}
+
+.preview-resize-handle:hover::before {
+  background: var(--blue);
+}
+
+.preview-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 42px;
+  border-bottom: 1px solid var(--line);
+  padding: 0 12px;
+}
+
+.preview-title,
+.preview-actions,
+.preview-callout {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.preview-title strong {
+  max-width: 280px;
+  overflow: hidden;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: var(--weight-label);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.preview-callout {
+  min-height: 32px;
+  border-bottom: 1px solid #c8d6e7;
+  background: #dce9f8;
+  color: #33506f;
+  padding: 6px 12px;
+  font-size: 12px;
+}
+
+.app-shell[data-theme="dark"] .preview-callout {
+  border-color: #2d4053;
+  background: #172636;
+  color: #a8c8e8;
+}
+
+.preview-table-wrap {
+  min-height: 0;
+  max-height: none;
+  overflow: auto;
+}
+
+.preview-actions .bp6-input-group {
+  width: min(340px, 32vw);
+}
+
+.preview-mode-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 24px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--surface-muted);
+  color: var(--muted);
+  padding: 2px 8px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.preview-empty {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 8px;
+  min-height: 128px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.preview-empty strong {
+  font-size: 13px;
+  font-weight: var(--weight-heading);
+}
+
+.preview-table {
+  min-width: 840px;
+  background: var(--surface);
+}
+
+.preview-table th {
+  min-width: 150px;
+}
+
+.preview-table th.preview-row-number,
+.preview-table td.preview-row-number {
+  min-width: 44px;
+  width: 44px;
+  color: var(--muted);
+  text-align: right;
+}
+
+.preview-table th span,
+.preview-table th small {
+  display: block;
+}
+
+.preview-table th small {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: var(--weight-ui);
+  line-height: 1.2;
+}
+
+.preview-table td {
+  min-width: 150px;
+  height: 32px;
+  white-space: nowrap;
+}
+
+.preview-table tr.active-row td {
+  background: rgba(47, 111, 167, 0.12);
+}
+
+.preview-table td .bp6-tag {
+  margin-left: 8px;
+}
+

@@ -1,0 +1,19 @@
+.control-panel-simulation-planning-header-status {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 2px;
+}
+
+.control-panel-simulation-planning-body {
+  padding-bottom: 48px;
+}
+
+@media (max-width: 760px) {
+  .control-panel-simulation-planning-header-status {
+    justify-content: flex-start;
+  }
+
+  .control-panel-simulation-planning-body {
+    padding-bottom: 32px;
+  }
+}

@@ -1,0 +1,61 @@
+/*
+ * Foundry's explicit Blueprint style boundary.
+ *
+ * Keep this list aligned with Blueprint React components imported by the web
+ * application. tools/architecture_checks/frontend_contract_checks.mjs rejects
+ * new component imports until their style dependency is deliberately added
+ * here. This keeps unused Blueprint component CSS out of the bootstrap graph
+ * without relying on fragile selector purging.
+ */
+
+@import "./blueprint-inline-icons";
+
+// Blueprint foundations. Preserve the upstream ordering from blueprint.scss.
+@import "@blueprintjs/core/src/design-tokens/build/tokens";
+@import "@blueprintjs/core/src/design-tokens/build/tokens-dark";
+@import "@blueprintjs/colors/lib/scss/colors";
+@import "@blueprintjs/core/src/common/variables";
+@import "@blueprintjs/core/src/common/variables-extended";
+@import "@blueprintjs/core/src/common/mixins";
+
+@import "@blueprintjs/core/src/reset";
+@import "@blueprintjs/core/src/typography";
+@import "@blueprintjs/core/src/accessibility/focus-states";
+@import "@blueprintjs/core/src/dark-theme";
+
+// Components currently used by Foundry. Preserve their upstream order.
+@import "@blueprintjs/core/src/components/alert/alert";
+@import "@blueprintjs/core/src/components/button/button";
+@import "@blueprintjs/core/src/components/button/button-group";
+@import "@blueprintjs/core/src/components/callout/callout";
+@import "@blueprintjs/core/src/components/card/card";
+@import "@blueprintjs/core/src/components/collapse/collapse";
+@import "@blueprintjs/core/src/components/divider/divider";
+@import "@blueprintjs/core/src/components/dialog/dialog";
+@import "@blueprintjs/core/src/components/dialog/dialog-body";
+@import "@blueprintjs/core/src/components/dialog/dialog-footer";
+@import "@blueprintjs/core/src/components/drawer/drawer";
+@import "@blueprintjs/core/src/components/editable-text/editable-text";
+// The bootstrap shell uses InputGroup. Heavier FormGroup, control, and numeric
+// styles belong to blueprint-deferred-forms.scss and load with their routes.
+@import "@blueprintjs/core/src/components/forms/common";
+@import "@blueprintjs/core/src/components/forms/input-group";
+@import "@blueprintjs/core/src/components/forms/input";
+form {
+  display: block;
+}
+@import "@blueprintjs/core/src/components/html-select/html-select";
+@import "@blueprintjs/core/src/components/html-table/html-table";
+// typography already imports the icon base once; do not reproduce Blueprint's
+// legacy icon-font map a second time through components/icon/icon.
+@import "@blueprintjs/core/src/components/menu/menu";
+@import "@blueprintjs/core/src/components/navbar/navbar";
+@import "@blueprintjs/core/src/components/non-ideal-state/non-ideal-state";
+@import "@blueprintjs/core/src/components/overlay/overlay";
+@import "@blueprintjs/core/src/components/popover/popover";
+@import "@blueprintjs/core/src/components/portal/portal";
+@import "@blueprintjs/core/src/components/progress-bar/progress-bar";
+@import "@blueprintjs/core/src/components/spinner/spinner";
+@import "@blueprintjs/core/src/components/tabs/tabs";
+@import "@blueprintjs/core/src/components/tag/tag";
+@import "@blueprintjs/core/src/components/tooltip/tooltip";

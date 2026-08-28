@@ -1,0 +1,178 @@
+.sql-studio-selected-resource {
+  display: grid;
+  gap: 10px;
+  margin: 8px 8px 0;
+  border: 1px solid #d5e0eb;
+  border-radius: 4px;
+  background: #f7fafd;
+  padding: 10px;
+}
+
+.sql-studio-selected-resource-header {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) 24px;
+  align-items: start;
+  gap: 8px;
+}
+
+.sql-studio-selected-resource-header > .bp6-icon {
+  margin-top: 2px;
+  color: #4b7895;
+}
+
+.sql-studio-selected-resource-close {
+  align-self: start;
+  margin: -5px -5px 0 0;
+}
+
+.sql-studio-selected-resource span {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+
+.sql-studio-selected-resource strong,
+.sql-studio-selected-resource small {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sql-studio-selected-resource strong {
+  color: #1f3549;
+  font-size: 13px;
+}
+
+.sql-studio-selected-resource small {
+  color: #647488;
+  font-family: "IBM Plex Mono", Consolas, "Courier New", monospace;
+  font-size: 11px;
+}
+
+.sql-studio-selected-resource dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0;
+}
+
+.sql-studio-selected-resource dl div {
+  display: grid;
+  gap: 2px;
+  border: 1px solid #dce5ef;
+  border-radius: 3px;
+  background: #ffffff;
+  padding: 6px 8px;
+}
+
+.sql-studio-selected-resource dt {
+  color: #6f7f90;
+  font-size: 11px;
+}
+
+.sql-studio-selected-resource dd {
+  margin: 0;
+  color: #23384b;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.sql-studio-selected-resource-schema,
+.sql-studio-selected-resource-metadata {
+  display: grid;
+  gap: 7px;
+  border: 1px solid #dce5ef;
+  border-radius: 3px;
+  background: #ffffff;
+  padding: 7px 8px;
+}
+
+.sql-studio-selected-resource-schema-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sql-studio-selected-resource-schema-heading > strong {
+  color: #607184;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.sql-studio-selected-resource-column-list {
+  display: grid;
+  gap: 5px;
+  max-height: 184px;
+  overflow: auto;
+}
+
+.sql-studio-selected-resource-column-list span,
+.sql-studio-selected-resource-metadata-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.sql-studio-selected-resource code {
+  min-width: 0;
+  overflow: hidden;
+  color: #203448;
+  font-family: "IBM Plex Mono", Consolas, "Courier New", monospace;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sql-studio-selected-resource-column-list small {
+  color: #6d7c8a;
+  font-size: 11px;
+  text-transform: lowercase;
+}
+
+.sql-studio-selected-resource-column-list p {
+  margin: 4px 0;
+  color: #6d7c8a;
+  font-size: 11px;
+  text-align: center;
+}
+
+.sql-studio-selected-resource-metadata > div:first-child {
+  display: grid;
+  gap: 2px;
+}
+
+.sql-studio-selected-resource-metadata-row {
+  border-top: 1px solid #edf1f5;
+  padding-top: 6px;
+}
+
+.sql-studio-selected-resource-metadata-row .bp6-button {
+  min-width: 24px;
+  min-height: 24px;
+}
+
+.sql-studio-selected-resource-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) repeat(2, 28px);
+  gap: 6px;
+  min-width: 0;
+}
+
+.sql-studio-selected-resource-actions.is-object-mode {
+  grid-template-columns: minmax(0, 1fr) repeat(2, 28px);
+}
+
+.sql-studio-selected-resource-actions .bp6-button {
+  min-width: 0;
+}
+
+.sql-studio-selected-resource-actions .bp6-button .bp6-button-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

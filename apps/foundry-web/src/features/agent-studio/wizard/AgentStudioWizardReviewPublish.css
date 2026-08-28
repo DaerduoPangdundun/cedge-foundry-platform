@@ -1,0 +1,48 @@
+.agent-studio__summary-grid {
+  align-items: start;
+}
+
+.agent-studio__review-card dl {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr);
+  gap: 10px 16px;
+  margin: 0;
+}
+
+.agent-studio__review-card dt {
+  color: #6a7988;
+  font-size: 12px;
+  font-weight: var(--weight-title);
+}
+
+.agent-studio__review-card dd {
+  min-width: 0;
+  margin: 0;
+  color: #202b33;
+  font-size: 12px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.agent-studio__publish-card {
+  display: grid;
+  justify-items: start;
+}
+
+.agent-studio__publish-card h2 {
+  margin-top: 18px;
+}
+
+.agent-studio__publish-card li {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+  color: #33485c;
+  font-size: 12px;
+}
+
+.agent-studio__publish-card li .bp6-icon {
+  color: #3a7d44;
+}
+

@@ -1,0 +1,252 @@
+.aip-control-long-turn-knowledge-picker-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 68;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(31, 43, 58, 0.62);
+}
+
+.aip-control-long-turn-knowledge-picker {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  width: min(860px, calc(100vw - 48px));
+  max-height: min(640px, calc(100vh - 48px));
+  overflow: hidden;
+  border-radius: 6px;
+  background: #ffffff;
+  box-shadow: 0 18px 54px rgba(31, 43, 58, 0.28);
+}
+
+.aip-control-long-turn-knowledge-picker > header,
+.aip-control-long-turn-knowledge-picker > footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid #d7e0ec;
+}
+
+.aip-control-long-turn-knowledge-picker > footer {
+  justify-content: flex-end;
+  border-top: 1px solid #d7e0ec;
+  border-bottom: 0;
+}
+
+.aip-control-long-turn-knowledge-picker-body {
+  display: grid;
+  grid-template-columns: minmax(320px, 0.9fr) minmax(0, 1fr);
+  min-height: 0;
+}
+
+.aip-control-long-turn-knowledge-picker-body aside {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 12px;
+  min-height: 0;
+  padding: 14px;
+  border-right: 1px solid #d7e0ec;
+  background: #f8fafc;
+}
+
+.aip-control-long-turn-knowledge-picker-body aside > div {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  min-height: 0;
+  overflow: auto;
+}
+
+.aip-control-long-turn-knowledge-picker-body aside .aip-control-long-turn-knowledge-picker-option {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 58px;
+  padding: 9px 10px;
+  border: 1px solid #d7e0ec;
+  border-radius: 6px;
+  background: #ffffff;
+  color: #1f2b3a;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.aip-control-long-turn-knowledge-picker-body aside .aip-control-long-turn-knowledge-picker-option.is-selected {
+  border-color: #2f6fce;
+  background: #eef5ff;
+}
+
+.aip-control-long-turn-knowledge-picker-option .bp6-button-text {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.aip-control-long-turn-knowledge-picker-body aside .aip-control-long-turn-knowledge-picker-option .bp6-button-text > span,
+.aip-control-long-turn-knowledge-picker-body main article span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.aip-control-long-turn-knowledge-picker-body aside .aip-control-long-turn-knowledge-picker-option strong,
+.aip-control-long-turn-knowledge-picker-body aside .aip-control-long-turn-knowledge-picker-option small,
+.aip-control-long-turn-knowledge-picker-body main article strong,
+.aip-control-long-turn-knowledge-picker-body main article small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aip-control-long-turn-knowledge-picker-body aside .aip-control-long-turn-knowledge-picker-option small,
+.aip-control-long-turn-knowledge-picker-body main p,
+.aip-control-long-turn-knowledge-picker-body main article small {
+  color: #647386;
+}
+
+.aip-control-long-turn-knowledge-picker-body main {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  padding: 20px;
+}
+
+.aip-control-long-turn-knowledge-picker-body main h3,
+.aip-control-long-turn-knowledge-picker-body main p {
+  margin: 0;
+}
+
+.aip-control-long-turn-knowledge-picker-body main article {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  align-items: start;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid #d7e0ec;
+  border-radius: 6px;
+  background: #f8fafc;
+}
+
+.aip-control-long-turn-action-picker > header {
+  display: grid;
+  grid-template-columns: 180px minmax(0, 1fr) auto;
+}
+
+.aip-control-long-turn-action-picker-body {
+  display: grid;
+  grid-template-columns: 220px minmax(280px, 1fr) minmax(260px, 0.8fr);
+  min-height: 0;
+}
+
+.aip-control-long-turn-action-picker-body > aside,
+.aip-control-long-turn-action-picker-body > main,
+.aip-control-long-turn-action-picker-body > section {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  padding: 14px;
+  border-right: 1px solid #d7e0ec;
+}
+
+.aip-control-long-turn-action-picker-body > section {
+  border-right: 0;
+  background: #f8fafc;
+}
+
+.aip-control-long-turn-action-picker-body > main .aip-control-long-turn-action-picker-option {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: #26364d;
+  text-align: left;
+}
+
+.aip-control-long-turn-action-picker-body > aside .aip-control-long-turn-action-picker-filter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 10px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: #26364d;
+  text-align: left;
+}
+
+.aip-control-long-turn-action-picker-body > aside .aip-control-long-turn-action-picker-filter.is-selected {
+  border-color: #d7e0ec;
+  background: #ffffff;
+}
+
+.aip-control-long-turn-action-picker-body > main .aip-control-long-turn-action-picker-option.is-selected {
+  border-color: #8bb6e8;
+  background: #eef5ff;
+}
+
+.aip-control-long-turn-action-picker-option .bp6-button-text {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.aip-control-long-turn-action-picker-filter .bp6-button-text {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+
+.aip-control-long-turn-action-picker-body > main .aip-control-long-turn-action-picker-option .bp6-button-text > span {
+  display: grid;
+  min-width: 0;
+}
+
+.aip-control-long-turn-object-type-results-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.aip-control-long-turn-object-type-results-header span {
+  display: grid;
+  min-width: 0;
+}
+
+.aip-control-long-turn-object-type-results-header small {
+  color: #5e6f85;
+  font-size: 12px;
+}
+
+.aip-control-long-turn-object-type-summary {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid #d7e0ec;
+  border-radius: 6px;
+  background: #ffffff;
+}
+
+.aip-control-long-turn-object-type-summary span {
+  display: grid;
+  min-width: 0;
+}

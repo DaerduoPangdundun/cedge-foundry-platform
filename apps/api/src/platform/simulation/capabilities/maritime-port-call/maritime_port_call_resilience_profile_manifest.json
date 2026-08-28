@@ -1,0 +1,28 @@
+{
+  "schemaVersion": "platform.simulation-profile-manifest/v1",
+  "manifest": {
+    "profileId": "maritime.port_call_resilience/v1",
+    "profileVersion": "1",
+    "aliases": [],
+    "inputSchemaVersion": "platform.simulation-scenario-set/v1",
+    "executionMode": "hybrid",
+    "rulePack": {
+      "id": "maritime.port_call_resilience_queue",
+      "version": "1"
+    },
+    "solver": {
+      "id": "simulation.deterministic_capacity_queue",
+      "version": "1"
+    },
+    "supportedObjectTypeIds": ["MaritimeResilienceProjection"],
+    "eventTypePrefixes": ["maritime.port_call.resilience."],
+    "metricKeyPrefixes": ["maritime.port_call.resilience."],
+    "allowedActionTypeIds": [],
+    "exchange": {
+      "requestSchemaVersions": ["platform.simulation-preview-exchange/v1"],
+      "jobSchemaVersions": ["platform.simulation-exchange-job/v1"],
+      "inputSchemaVersions": ["maritime.port_call_resilience.input/v1"],
+      "projectionSchemaVersions": ["maritime.port_call_resilience.projection/v1"]
+    }
+  }
+}

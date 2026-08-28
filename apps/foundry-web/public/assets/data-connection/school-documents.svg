@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="School governed documents">
+  <path fill="#2457a7" d="m32 5 28 12-28 12L4 17 32 5Z"/><path fill="#173b73" d="M12 24v20c7 8 33 8 40 0V24l-20 9-20-9Z"/>
+  <path fill="#f5b942" d="M57 20h3v25h-3z"/><circle cx="58.5" cy="48" r="5" fill="#f5b942"/>
+  <path fill="#fff" d="M22 35h20v4H22zm3 7h14v4H25z" opacity=".9"/>
+</svg>

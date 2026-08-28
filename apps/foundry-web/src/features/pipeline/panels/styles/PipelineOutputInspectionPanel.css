@@ -1,0 +1,85 @@
+.pipeline-output-inspection {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  background: #f5f8fb;
+  padding: 12px;
+}
+
+.pipeline-output-inspection-summary,
+.pipeline-output-inspection-settings,
+.pipeline-output-inspection-list {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  border: 1px solid #d9e1ea;
+  border-radius: 3px;
+  background: #ffffff;
+  padding: 10px;
+}
+
+.pipeline-output-inspection-summary strong,
+.pipeline-output-inspection-settings h3,
+.pipeline-output-inspection-list h3 {
+  margin: 0;
+  color: #1f2933;
+  font-size: 13px;
+}
+
+.pipeline-output-inspection-summary p {
+  margin: 0;
+  color: #5f6e7d;
+  line-height: 1.4;
+}
+
+.pipeline-output-inspection-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+
+.pipeline-output-inspection-metrics div {
+  min-width: 0;
+  border: 1px solid #d9e1ea;
+  border-radius: 3px;
+  background: #ffffff;
+  padding: 9px;
+}
+
+.pipeline-output-inspection-metrics dt,
+.pipeline-output-inspection-settings dt {
+  color: #637384;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.pipeline-output-inspection-metrics dd {
+  margin: 3px 0 0;
+  color: #1f2933;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.pipeline-output-inspection-settings dl {
+  display: grid;
+  grid-template-columns: minmax(95px, max-content) minmax(0, 1fr);
+  gap: 7px 10px;
+  margin: 0;
+}
+
+.pipeline-output-inspection-settings dd {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: #22313f;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pipeline-output-inspection-list .pipeline-output-list {
+  padding: 0;
+}

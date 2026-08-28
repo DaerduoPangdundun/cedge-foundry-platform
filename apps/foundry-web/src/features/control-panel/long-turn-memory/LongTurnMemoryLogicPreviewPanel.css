@@ -1,0 +1,188 @@
+.aip-control-long-turn-logic-preview > section {
+  padding-bottom: 14px;
+  border-bottom: 1px solid #d7e0ec;
+}
+
+.aip-control-long-turn-logic-preview > section > div {
+  min-height: 42px;
+  padding: 10px 12px;
+  border: 1px solid #d7e0ec;
+  border-radius: 4px;
+  color: #647386;
+}
+
+.aip-control-long-turn-logic-preview-result {
+  display: grid;
+  gap: 8px;
+  color: #1f2b3a;
+}
+
+.aip-control-long-turn-logic-preview-result header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.aip-control-long-turn-logic-preview-result pre,
+.aip-control-long-turn-logic-trace-output pre {
+  margin: 0;
+  padding: 10px;
+  overflow: auto;
+  border: 1px solid #c9d4e2;
+  border-radius: 4px;
+  background: #f9fbfd;
+  color: #1f2b3a;
+  font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+}
+
+.aip-control-long-turn-logic-ontology-edit-card {
+  display: grid;
+  gap: 10px;
+  border: 1px solid #b7cff0;
+  border-radius: 4px;
+  background: #f5f9ff;
+  overflow: hidden;
+}
+
+.aip-control-long-turn-logic-ontology-edit-card header {
+  display: grid;
+  gap: 4px;
+  padding: 12px;
+  background: #eef5ff;
+}
+
+.aip-control-long-turn-logic-ontology-edit-card header span {
+  color: #647386;
+  line-height: 1.35;
+}
+
+.aip-control-long-turn-logic-ontology-edit-card section,
+.aip-control-long-turn-logic-ontology-edit-card details {
+  display: grid;
+  gap: 8px;
+  padding: 0 12px 12px;
+}
+
+.aip-control-long-turn-logic-ontology-edit-card small {
+  color: #647386;
+  font-weight: 600;
+}
+
+.aip-control-long-turn-logic-ontology-edit-card summary {
+  cursor: pointer;
+  color: #29445f;
+  font-weight: 700;
+}
+
+.aip-control-long-turn-logic-ontology-edit-card dl {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0 0;
+}
+
+.aip-control-long-turn-logic-ontology-edit-card dl > div {
+  display: grid;
+  grid-template-columns: minmax(86px, 0.34fr) minmax(0, 1fr);
+  gap: 8px;
+}
+
+.aip-control-long-turn-logic-ontology-edit-card dt,
+.aip-control-long-turn-logic-ontology-edit-card dd {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.aip-control-long-turn-logic-ontology-edit-card dt {
+  color: #647386;
+}
+
+.aip-control-long-turn-logic-ontology-edit-card dd {
+  margin: 0;
+  color: #1f2b3a;
+}
+
+.aip-control-long-turn-logic-ontology-edit-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-top: 1px solid #d7e7fb;
+  background: #ffffff;
+}
+
+.aip-control-long-turn-logic-ontology-edit-actions > div {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.aip-control-long-turn-logic-preview-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.aip-control-long-turn-logic-preview-settings {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid #cfd8e6;
+  border-radius: 4px;
+  background: #f7f9fc;
+}
+
+.aip-control-long-turn-logic-preview-settings header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.aip-control-long-turn-logic-preview-settings header span {
+  color: #647386;
+  font-size: 12px;
+}
+
+.aip-control-long-turn-logic-recent-runs strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #25364a;
+}
+
+.aip-control-long-turn-logic-recent-runs > div {
+  display: grid;
+  gap: 6px;
+}
+
+.aip-control-long-turn-logic-recent-runs button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 34px;
+  padding: 6px 8px;
+  border: 1px solid #d7e0ec;
+  border-radius: 4px;
+  background: #f7f9fc;
+  color: #25364a;
+  text-align: left;
+}
+
+.aip-control-long-turn-logic-recent-runs button span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aip-control-long-turn-logic-recent-runs button small {
+  flex: none;
+  color: #647386;
+}

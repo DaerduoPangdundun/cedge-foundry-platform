@@ -1,0 +1,96 @@
+{
+  "draftId": "official-demo-halloween-rag-workshop-draft",
+  "appId": "official-demo-halloween-rag-workshop",
+  "projectId": "official-demo-project",
+  "resourceId": "official-demo-halloween-rag-workshop",
+  "resourceType": "runtime-workshop",
+  "projectBinding": {
+    "projectId": "official-demo-project",
+    "resourceId": "official-demo-halloween-rag-workshop",
+    "resourceType": "runtime-workshop"
+  },
+  "title": "Halloween Edition RAG Workshop",
+  "purpose": "Review a submitted flight incident note, retrieve source evidence, and prepare a governed incident report.",
+  "payload": {
+    "schemaVersion": 1,
+    "id": "official-demo-halloween-rag-workshop-draft",
+    "name": "Halloween Edition RAG Workshop",
+    "description": "Review a submitted flight incident note, retrieve source evidence, and prepare a governed incident report.",
+    "variables": [
+      {
+        "id": "source-documents",
+        "name": "Source documents",
+        "type": { "kind": "object_set", "objectTypeIds": ["WorkshopDocumentSearchResult"] },
+        "definition": { "kind": "ontology_object_set", "objectTypeIds": ["WorkshopDocumentSearchResult"], "savedObjectSetId": "official-demo-workshop-documents" }
+      },
+      {
+        "id": "retrieval-results",
+        "name": "Evidence search results",
+        "type": { "kind": "object_set", "objectTypeIds": ["WorkshopDocumentSearchResult"] },
+        "definition": { "kind": "widget_output", "widgetId": "source-evidence", "outputId": "results", "defaultValue": [] }
+      },
+      {
+        "id": "incident-report-output",
+        "name": "Incident report output object set",
+        "type": { "kind": "object_set", "objectTypeIds": ["FlightTrainingIncidentReport"] },
+        "definition": { "kind": "widget_output", "widgetId": "incident-action-form", "outputId": "affected_objects", "defaultValue": [] }
+      },
+      {
+        "id": "incident-note-value",
+        "name": "Incident note",
+        "type": { "kind": "string" },
+        "definition": { "kind": "widget_output", "widgetId": "incident-note", "outputId": "value", "defaultValue": "During a night training flight, the engine ran rough after a long descent through cold mist." }
+      },
+      {
+        "id": "document-search-query",
+        "name": "Evidence query",
+        "type": { "kind": "string" },
+        "definition": { "kind": "constant", "value": "I need to know about carburetor de-icing" }
+      }
+    ],
+    "widgets": [
+      {
+        "id": "incident-note",
+        "kind": "textInput",
+        "name": "Incident note",
+        "inputs": {},
+        "outputs": { "value": { "variableId": "incident-note-value" } },
+        "configuration": { "textInputLabel": "Incident note", "textInputPlaceholder": "Describe the strange engine behavior or weather hazard.", "textInputMultiline": true }
+      },
+      {
+        "id": "source-evidence",
+        "kind": "documentSearch",
+        "name": "Source evidence",
+        "inputs": { "query": { "variableId": "document-search-query" }, "documents": { "variableId": "source-documents" } },
+        "outputs": { "results": { "variableId": "retrieval-results" } },
+        "configuration": {}
+      },
+      {
+        "id": "incident-action-form",
+        "kind": "actionForm",
+        "name": "Incident report action",
+        "inputs": {},
+        "outputs": { "affected_objects": { "variableId": "incident-report-output" } },
+        "configuration": { "actionId": "ontology:FlightTrainingIncidentReport:create", "parameterDefaults": { "reportText": "During a night training flight, the engine ran rough after a long descent through cold mist." } }
+      },
+      {
+        "id": "incident-report-detail",
+        "kind": "objectDetail",
+        "name": "Incident report detail",
+        "inputs": { "object": { "variableId": "incident-report-output" } },
+        "outputs": {},
+        "configuration": {}
+      }
+    ],
+    "layout": {
+      "pages": [{ "id": "main", "title": "Main", "root": { "id": "main-root", "kind": "container", "direction": "columns", "children": [{ "id": "left", "kind": "container", "direction": "rows", "children": [{ "id": "incident-note-node", "kind": "widget", "widgetId": "incident-note" }, { "id": "source-evidence-node", "kind": "widget", "widgetId": "source-evidence" }] }, { "id": "right", "kind": "container", "direction": "rows", "children": [{ "id": "incident-action-node", "kind": "widget", "widgetId": "incident-action-form" }, { "id": "incident-detail-node", "kind": "widget", "widgetId": "incident-report-detail" }] }] } }],
+      "overlays": []
+    },
+    "events": [],
+    "settings": { "defaultPageId": "main", "routing": { "enabled": true, "preservePage": true }, "stateSaving": { "enabled": false, "preservePage": true } }
+  },
+  "createdAt": "2026-06-21T00:00:00.000Z",
+  "updatedAt": "2026-06-21T00:00:00.000Z",
+  "savedBy": "official-demo",
+  "version": 1
+}

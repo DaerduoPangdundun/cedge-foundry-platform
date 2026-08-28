@@ -1,0 +1,300 @@
+.aip-control-long-turn-saved-ontology-detail {
+  display: grid;
+  gap: 14px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid #d7e0ec;
+}
+
+.aip-control-long-turn-action-detail-shell {
+  display: grid;
+  grid-template-columns: minmax(220px, 280px) minmax(0, 1fr);
+  overflow: hidden;
+  border: 1px solid #d7e0ec;
+  border-radius: 8px;
+  background: #ffffff;
+}
+
+.aip-control-long-turn-action-nav {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  min-height: 640px;
+  border-right: 1px solid #d7e0ec;
+  background: #f8fafc;
+}
+
+.aip-control-long-turn-action-nav-title {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  padding: 14px 12px;
+  border-bottom: 1px solid #d7e0ec;
+}
+
+.aip-control-long-turn-action-nav-title strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aip-control-long-turn-action-nav nav {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  padding: 12px;
+}
+
+.aip-control-long-turn-action-nav nav button {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: #1f2b3a;
+  text-align: left;
+  font: inherit;
+}
+
+.aip-control-long-turn-action-nav nav button.is-active {
+  border-color: #a9bdd8;
+  background: #e8f0fe;
+  color: #1f4d8f;
+}
+
+.aip-control-long-turn-action-nav nav button span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aip-control-long-turn-action-nav footer {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  padding: 14px 12px;
+  border-top: 1px solid #d7e0ec;
+  color: #647386;
+}
+
+.aip-control-long-turn-action-detail-main {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  min-width: 0;
+  padding: 14px;
+}
+
+.aip-control-long-turn-action-detail-main > header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid #d7e0ec;
+  border-radius: 8px;
+  background: #ffffff;
+}
+
+.aip-control-long-turn-saved-title,
+.aip-control-long-turn-action-detail-main > header > div:last-child {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.aip-control-long-turn-saved-title > div {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.aip-control-long-turn-saved-title span {
+  color: #647386;
+}
+
+.aip-control-long-turn-action-detail-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 0.35fr);
+  overflow: hidden;
+  border: 1px solid #d7e0ec;
+  border-radius: 8px;
+  background: #ffffff;
+}
+
+.aip-control-long-turn-action-detail-grid section,
+.aip-control-long-turn-action-detail-grid aside {
+  padding: 12px;
+}
+
+.aip-control-long-turn-action-detail-grid section {
+  border-right: 1px solid #d7e0ec;
+}
+
+.aip-control-long-turn-action-detail-grid dl {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+}
+
+.aip-control-long-turn-action-detail-grid dl > div {
+  display: grid;
+  grid-template-columns: minmax(120px, 0.28fr) minmax(0, 1fr);
+  gap: 12px;
+}
+
+.aip-control-long-turn-action-detail-grid dt,
+.aip-control-long-turn-action-detail-grid aside span {
+  color: #647386;
+}
+
+.aip-control-long-turn-action-detail-grid dd {
+  min-width: 0;
+  margin: 0;
+  color: #1f2b3a;
+}
+
+.aip-control-long-turn-action-detail-grid dd em {
+  color: #7b8794;
+  font-style: italic;
+}
+
+.aip-control-long-turn-action-detail-grid aside {
+  display: grid;
+  gap: 16px;
+  align-content: start;
+}
+
+.aip-control-long-turn-action-detail-grid aside > div {
+  display: grid;
+  gap: 6px;
+}
+
+.aip-control-long-turn-action-detail-grid aside strong {
+  overflow: hidden;
+  color: #1f2b3a;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aip-control-long-turn-saved-flow,
+.aip-control-long-turn-dependents {
+  display: grid;
+  gap: 0;
+  overflow: hidden;
+  border: 1px solid #d7e0ec;
+  border-radius: 8px;
+  background: #ffffff;
+}
+
+.aip-control-long-turn-saved-flow > header,
+.aip-control-long-turn-dependents > header {
+  padding: 12px;
+  border-bottom: 1px solid #d7e0ec;
+}
+
+.aip-control-long-turn-saved-flow > div {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(220px, 0.35fr) 42px minmax(240px, 0.4fr);
+  align-items: start;
+  gap: 20px;
+  min-height: 210px;
+  padding: 24px 24px 24px 96px;
+  background: #f3f6fb;
+}
+
+.aip-control-long-turn-saved-flow-tools {
+  position: absolute;
+  left: 12px;
+  top: 12px;
+  display: grid;
+  overflow: hidden;
+  border: 1px solid #cfd8e6;
+  border-radius: 6px;
+  background: #ffffff;
+}
+
+.aip-control-long-turn-saved-flow-tools .bp6-button {
+  border-radius: 0;
+}
+
+.aip-control-long-turn-saved-flow article {
+  display: grid;
+  overflow: hidden;
+  border: 1px solid #cfd8e6;
+  border-radius: 6px;
+  background: #ffffff;
+}
+
+.aip-control-long-turn-saved-flow article h4 {
+  margin: 0;
+  padding: 10px 12px;
+  background: #718093;
+  color: #ffffff;
+  font-size: 13px;
+}
+
+.aip-control-long-turn-saved-flow article span,
+.aip-control-long-turn-saved-flow article strong,
+.aip-control-long-turn-saved-flow article p {
+  margin: 0;
+  padding: 10px 12px;
+  border-top: 1px solid #e4e9f1;
+}
+
+.aip-control-long-turn-saved-flow article span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.aip-control-long-turn-saved-flow > div > .bp6-icon {
+  align-self: center;
+  justify-self: center;
+  color: #718093;
+}
+
+.aip-control-long-turn-dependents > div {
+  display: grid;
+  grid-template-columns: minmax(180px, 240px) minmax(0, 1fr);
+  min-height: 220px;
+}
+
+.aip-control-long-turn-dependents nav {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  padding: 8px;
+  border-right: 1px solid #d7e0ec;
+  background: #f8fafc;
+}
+
+.aip-control-long-turn-dependents nav button {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #1f2b3a;
+  text-align: left;
+  font: inherit;
+}
+
+.aip-control-long-turn-dependents nav button:first-child {
+  background: #e8f0fe;
+  color: #1f4d8f;
+}
+
+.aip-control-long-turn-dependents .bp6-non-ideal-state {
+  align-self: center;
+  justify-self: center;
+}

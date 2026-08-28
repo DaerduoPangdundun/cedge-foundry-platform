@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" role="img" aria-label="S3 compatible object storage">
+  <defs>
+    <linearGradient id="bucket" x1="20" x2="76" y1="20" y2="82" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffb84d"/>
+      <stop offset="0.55" stop-color="#f5851f"/>
+      <stop offset="1" stop-color="#d85b00"/>
+    </linearGradient>
+    <linearGradient id="lid" x1="18" x2="78" y1="12" y2="38" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffd37a"/>
+      <stop offset="1" stop-color="#f28a21"/>
+    </linearGradient>
+  </defs>
+  <path fill="#f3f6fb" d="M20 24h56l-5 56H25L20 24Z"/>
+  <path fill="url(#bucket)" d="M22 26h52l-4.6 52.5A6 6 0 0 1 63.4 84H32.6a6 6 0 0 1-6-5.5L22 26Z"/>
+  <path fill="#fff4dd" d="M29 34h38l-2.9 36.4A5 5 0 0 1 59.1 75H36.9a5 5 0 0 1-5-4.6L29 34Z" opacity=".22"/>
+  <ellipse cx="48" cy="25" fill="url(#lid)" rx="31" ry="13"/>
+  <ellipse cx="48" cy="25" fill="#fff3cf" rx="22" ry="7" opacity=".45"/>
+  <path fill="#5f6b7a" d="M22.5 25.5c0-8.3 11.4-15 25.5-15s25.5 6.7 25.5 15H67c0-4.4-8.5-8.5-19-8.5s-19 4.1-19 8.5h-6.5Z"/>
+  <path fill="#ffffff" d="M37 45h22a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4H37a4 4 0 0 1-4-4V49a4 4 0 0 1 4-4Z" opacity=".86"/>
+  <path fill="#2b6cb0" d="M40 50h16v4H40v-4Zm0 7h11v4H40v-4Z"/>
+  <circle cx="62" cy="59" r="11" fill="#1f9d55"/>
+  <path fill="#fff" d="M56.5 58.5h11v3h-11v-3Z"/>
+  <path fill="#fff" d="M60.5 54.5h3v11h-3v-11Z"/>
+</svg>

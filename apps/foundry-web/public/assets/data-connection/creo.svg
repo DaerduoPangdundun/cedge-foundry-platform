@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-1 -1 44 50" role="img" aria-label="PTC Creo icon">
+  <title>PTC Creo icon</title>
+  <desc>Icon mark cropped from the official PTC Creo logo.</desc>
+  <g transform="translate(-172 62.7)">
+    <g transform="matrix(2.78 0 0 -2.78 193 -40.4)">
+      <path d="m0 0 6.97 4.02-6.97 4.02-6.98-4.03z" fill="#4e585a"/>
+    </g>
+    <g transform="matrix(2.78 0 0 -2.78 191 -37.6)">
+      <path d="m0 0-6.97 4.02v-8.05l6.97-4.03z" fill="#4e585a"/>
+    </g>
+    <path d="m194-37.6v22.4l19.4-11.2v-22.4z" fill="#68bf4b"/>
+  </g>
+</svg>

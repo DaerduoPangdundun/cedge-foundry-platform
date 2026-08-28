@@ -1,0 +1,187 @@
+{
+  "version": "2026-08-08.hk-education.relationships.1",
+  "projectId": "project-item-5d38fcb6",
+  "projectName": "Hong Kong Education Market",
+  "storyId": "HK-EDUCATION-RELATIONSHIPS-001",
+  "policy": {
+    "publishMode": "draft_then_approval",
+    "defaultGeneratedActionKinds": [],
+    "productionWriteback": false,
+    "syntheticRecordsMustBeMarked": true
+  },
+  "objects": [
+    {
+      "apiName": "HongKongRegisteredSchool",
+      "displayName": "Hong Kong Registered School",
+      "pluralDisplayName": "Hong Kong Registered Schools",
+      "description": "Read-only registered school objects generated from the official Hong Kong EDB School Registration Information XML. The source identity is derived from the configured school number, location, level, and session fields.",
+      "primaryKey": "sourceRecordId",
+      "titleProperty": "schoolNameEng",
+      "generatedActionKinds": [],
+      "source": {
+        "kind": "data_connection_output",
+        "outputName": "HongKongRegisteredSchool",
+        "resourceId": "data-connection-mirror-project-item-5d38fcb6-data-connection-project-item-5d38fcb-data-connection-project-item-5d38fcb6-source-160-b89de563",
+        "sourceId": "data-connection-project-item-5d38fcb6-source-1602245e-2518-4688-b3aa-ab9fe231befc",
+        "syncId": "data-connection-project-item-5d38fcb6-source-1602245e-2518-4688-b3aa-ab9fe231befc:sync-rest-records",
+        "deploymentStatus": "deployed",
+        "dataClass": "public",
+        "recordCount": 12170
+      },
+      "properties": [
+        { "id": "sourceRecordId", "label": "Source record identity", "type": "string", "required": true, "sourceField": "sourceRecordId" },
+        { "id": "schoolNameEng", "label": "School name English", "type": "string", "required": true, "sourceField": "SchoolNameEng" },
+        { "id": "schoolNameChi", "label": "School name Chinese", "type": "string", "required": false, "sourceField": "SchoolNameChi" },
+        { "id": "schoolNumber", "label": "School number", "type": "long", "required": true, "sourceField": "SchoolNumber" },
+        { "id": "locationId", "label": "Location ID", "type": "string", "required": true, "sourceField": "LocationID" },
+        { "id": "schoolLevelEng", "label": "School level English", "type": "string", "required": true, "sourceField": "SchoolLevelEng" },
+        { "id": "schoolLevelChi", "label": "School level Chinese", "type": "string", "required": false, "sourceField": "SchoolLevelChi" },
+        { "id": "schoolSessionEng", "label": "School session English", "type": "string", "required": true, "sourceField": "SchoolSessionEng" },
+        { "id": "schoolSessionChi", "label": "School session Chinese", "type": "string", "required": false, "sourceField": "SchoolSessionChi" },
+        { "id": "studentGenderEng", "label": "Student gender English", "type": "string", "required": false, "sourceField": "StudentGenderEng" },
+        { "id": "studentGenderChi", "label": "Student gender Chinese", "type": "string", "required": false, "sourceField": "StudentGenderChi" },
+        { "id": "districtEng", "label": "District English", "type": "string", "required": false, "sourceField": "DistrictEng" },
+        { "id": "districtChi", "label": "District Chinese", "type": "string", "required": false, "sourceField": "DistrictChi" },
+        { "id": "financeTypeEng", "label": "Finance type English", "type": "string", "required": false, "sourceField": "FinanceTypeEng" },
+        { "id": "financeTypeChi", "label": "Finance type Chinese", "type": "string", "required": false, "sourceField": "FinanceTypeChi" },
+        { "id": "telephoneNumber", "label": "Telephone number", "type": "string", "required": false, "sourceField": "TelephoneNumber" },
+        { "id": "faxNumber", "label": "Fax number", "type": "string", "required": false, "sourceField": "FaxNumber" },
+        { "id": "schoolWebsite", "label": "School website", "type": "string", "required": false, "sourceField": "SchoolWebSite" },
+        { "id": "schoolAddressEng", "label": "School address English", "type": "string", "required": false, "sourceField": "SchoolAddressEng" },
+        { "id": "schoolAddressChi", "label": "School address Chinese", "type": "string", "required": false, "sourceField": "SchoolAddressChi" },
+        { "id": "locationMapUrl", "label": "Location map URL", "type": "string", "required": false, "sourceField": "LocationMapUrl" },
+        { "id": "geoInfoMapUrl", "label": "Geo information map URL", "type": "string", "required": false, "sourceField": "GeoInfoMapUrl" },
+        { "id": "registrationStatusEng", "label": "Registration status English", "type": "string", "required": false, "sourceField": "RegistrationStatusEng" },
+        { "id": "registrationStatusChi", "label": "Registration status Chinese", "type": "string", "required": false, "sourceField": "RegistrationStatusChi" },
+        { "id": "schoolRegistrationNumber", "label": "School registration number", "type": "string", "required": false, "sourceField": "SchoolRegistrationNumber" },
+        { "id": "registrationDate", "label": "Registration date", "type": "date", "required": false, "sourceField": "RegistrationDate" },
+        { "id": "provisionalRegistrationDate", "label": "Provisional registration date", "type": "date", "required": false, "sourceField": "ProvisionalRegistrationDate" }
+      ]
+    },
+    {
+      "apiName": "HongKongRegisteredSchoolAccommodation",
+      "displayName": "Hong Kong Registered School Accommodation",
+      "pluralDisplayName": "Hong Kong Registered School Accommodations",
+      "description": "Read-only permitted classroom and boarding accommodation records from the official CSDI/EDB School Accommodation resource.",
+      "primaryKey": "sourceRecordId",
+      "titleProperty": "schoolNameEng",
+      "generatedActionKinds": [],
+      "source": {
+        "kind": "data_connection_output",
+        "outputName": "HongKongRegisteredSchoolAccommodation",
+        "resourceId": "data-connection-mirror-project-item-5d38fcb6-data-connection-project-item-5d38fcb-data-connection-project-item-5d38fcb6-source-a99-52127202",
+        "sourceId": "data-connection-project-item-5d38fcb6-source-a9972bfa-6079-4c2d-a567-8fc3f47b9a75",
+        "syncId": "data-connection-project-item-5d38fcb6-source-a9972bfa-6079-4c2d-a567-8fc3f47b9a75:sync-rest-records",
+        "deploymentStatus": "deployed",
+        "dataClass": "public",
+        "recordCount": 43100
+      },
+      "properties": [
+        { "id": "sourceRecordId", "label": "Source record identity", "type": "string", "required": true, "sourceField": "sourceRecordId" },
+        { "id": "objectId", "label": "Source object ID", "type": "long", "required": true, "sourceField": "OBJECTID" },
+        { "id": "schoolNumber", "label": "School number", "type": "long", "required": true, "sourceField": "SchoolNumber" },
+        { "id": "schoolNameEng", "label": "School name English", "type": "string", "required": true, "sourceField": "SchoolNameEng" },
+        { "id": "schoolNameChi", "label": "School name Chinese", "type": "string", "required": false, "sourceField": "SchoolNameChi" },
+        { "id": "premisesCode", "label": "Premises code", "type": "long", "required": true, "sourceField": "PremisesCode" },
+        { "id": "premisesDescriptionEng", "label": "Premises description English", "type": "string", "required": false, "sourceField": "PremisesDescEng" },
+        { "id": "premisesDescriptionChi", "label": "Premises description Chinese", "type": "string", "required": false, "sourceField": "PremisesDescChi" },
+        { "id": "subPremisesCode", "label": "Sub-premises code", "type": "long", "required": true, "sourceField": "SubPremisesCode" },
+        { "id": "subPremisesDescriptionEng", "label": "Sub-premises description English", "type": "string", "required": false, "sourceField": "SubPremisesDescEng" },
+        { "id": "subPremisesDescriptionChi", "label": "Sub-premises description Chinese", "type": "string", "required": false, "sourceField": "SubPremisesDescChi" },
+        { "id": "roomType", "label": "Room type", "type": "string", "required": true, "sourceField": "RoomType" },
+        { "id": "roomNumber", "label": "Room number", "type": "string", "required": true, "sourceField": "RoomNo" },
+        { "id": "permittedAccommodation", "label": "Permitted accommodation", "type": "long", "required": false, "sourceField": "PermittedAccommodation" },
+        { "id": "permittedAccommodationKindergartenWholeDay", "label": "Permitted accommodation kindergarten whole day", "type": "long", "required": false, "sourceField": "PermittedAccommodationKGWD" },
+        { "id": "remarksEng", "label": "Remarks English", "type": "string", "required": false, "sourceField": "RemarksEng" },
+        { "id": "remarksChi", "label": "Remarks Chinese", "type": "string", "required": false, "sourceField": "RemarksChi" },
+        { "id": "easting", "label": "Easting", "type": "double", "required": false, "sourceField": "easting" },
+        { "id": "northing", "label": "Northing", "type": "double", "required": false, "sourceField": "northing" },
+        { "id": "longitude", "label": "Longitude", "type": "double", "required": false, "renderHints": ["searchable"] },
+        { "id": "latitude", "label": "Latitude", "type": "double", "required": false, "renderHints": ["searchable"] }
+      ],
+      "coordinateTransforms": [
+        {
+          "id": "hk1980-grid-to-wgs84",
+          "kind": "projected_point",
+          "source": {
+            "srid": 2326,
+            "proj4Definition": "+proj=tmerc +lat_0=22.31213333333334 +lon_0=114.1785555555556 +k=1 +x_0=836694.05 +y_0=819069.8 +ellps=intl +towgs84=-162.619,-276.959,-161.764,0.067753,-2.243649,-1.158827,-1.094246 +units=m +no_defs",
+            "eastingPropertyId": "easting",
+            "northingPropertyId": "northing",
+            "axisOrder": "easting_northing"
+          },
+          "target": {
+            "srid": 4326,
+            "longitudePropertyId": "longitude",
+            "latitudePropertyId": "latitude",
+            "axisOrder": "longitude_latitude"
+          }
+        }
+      ],
+      "spatial": {
+        "pointBindings": [
+          {
+            "bindingId": "accommodation-position",
+            "longitudePropertyId": "longitude",
+            "latitudePropertyId": "latitude",
+            "spatialReference": { "srid": 4326, "axisOrder": "longitude_latitude" }
+          }
+        ]
+      }
+    },
+    {
+      "apiName": "HongKongRegisteredSchoolPremises",
+      "displayName": "Hong Kong Registered School Premises",
+      "pluralDisplayName": "Hong Kong Registered School Premises",
+      "description": "Read-only registered school premises objects generated from the official Hong Kong EDB School Registration Information XML.",
+      "primaryKey": "sourceRecordId",
+      "titleProperty": "premisesCode",
+      "generatedActionKinds": [],
+      "source": {
+        "kind": "data_connection_output",
+        "outputName": "HongKongRegisteredSchoolPremises",
+        "resourceId": "data-connection-mirror-project-item-5d38fcb6-data-connection-project-item-5d38fcb-data-connection-project-item-5d38fcb6-source-5c0-f762aa2a",
+        "sourceId": "data-connection-project-item-5d38fcb6-source-5c01ecd5-d6c3-403a-b8b3-2747ba64b9cf",
+        "syncId": "data-connection-project-item-5d38fcb6-source-5c01ecd5-d6c3-403a-b8b3-2747ba64b9cf:sync-rest-records",
+        "deploymentStatus": "deployed",
+        "dataClass": "public",
+        "recordCount": 5834
+      },
+      "properties": [
+        { "id": "sourceRecordId", "label": "Source record identity", "type": "string", "required": true, "sourceField": "sourceRecordId" },
+        { "id": "schoolNameEng", "label": "School name English", "type": "string", "required": false, "sourceField": "SchoolNameEng" },
+        { "id": "schoolNameChi", "label": "School name Chinese", "type": "string", "required": false, "sourceField": "SchoolNameChi" },
+        { "id": "schoolNumber", "label": "School number", "type": "long", "required": true, "sourceField": "SchoolNumber" },
+        { "id": "premisesCode", "label": "Premises code", "type": "string", "required": true, "sourceField": "PremisesCode" },
+        { "id": "premisesDescriptionEng", "label": "Premises description English", "type": "string", "required": false, "sourceField": "PremisesDescEng" },
+        { "id": "premisesDescriptionChi", "label": "Premises description Chinese", "type": "string", "required": false, "sourceField": "PremisesDescChi" }
+      ]
+    }
+  ],
+  "links": [
+    {
+      "apiName": "HongKongRegisteredSchoolHasAccommodation",
+      "displayName": "Registered school has accommodation",
+      "description": "Official EDB SchoolNumber join; one registered school can expose multiple accommodation records.",
+      "joinMethod": "property",
+      "sourceObject": "HongKongRegisteredSchool",
+      "sourceProperty": "schoolNumber",
+      "targetObject": "HongKongRegisteredSchoolAccommodation",
+      "targetProperty": "schoolNumber",
+      "cardinality": "one-to-many",
+      "unresolvedTargetPolicy": "omit"
+    },
+    {
+      "apiName": "HongKongRegisteredSchoolHasPremises",
+      "displayName": "Registered school has premises",
+      "description": "Official EDB SchoolNumber join; one registered school can expose multiple premises records.",
+      "joinMethod": "property",
+      "sourceObject": "HongKongRegisteredSchool",
+      "sourceProperty": "schoolNumber",
+      "targetObject": "HongKongRegisteredSchoolPremises",
+      "targetProperty": "schoolNumber",
+      "cardinality": "one-to-many",
+      "unresolvedTargetPolicy": "omit"
+    }
+  ]
+}

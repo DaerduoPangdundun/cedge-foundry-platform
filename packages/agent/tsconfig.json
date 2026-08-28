@@ -1,0 +1,18 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist",
+    "baseUrl": "../..",
+    "paths": {
+      "#shared": ["packages/shared/dist/index.d.ts"],
+      "#shared/quality": ["packages/shared/dist/quality.d.ts"],
+      "#shared/plm": ["packages/shared/dist/plm.d.ts"],
+      "#shared/ontology": ["packages/shared/dist/ontology.d.ts"],
+      "#shared/objects": ["packages/shared/dist/objects.d.ts"],
+      "#shared/content": ["packages/shared/dist/content.d.ts"],
+      "#shared/evidence": ["packages/shared/dist/evidence.d.ts"]
+    }
+  },
+  "include": ["src/**/*.ts"]
+}

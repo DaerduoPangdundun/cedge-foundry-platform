@@ -1,0 +1,252 @@
+.ontology-governance-panel {
+  display: grid;
+  gap: 14px;
+  padding: 20px;
+}
+
+.ontology-governance-panel--source-mappings {
+  display: grid;
+  gap: 0;
+  padding: 0;
+}
+
+.ontology-governance-panel--health {
+  gap: 14px;
+  padding: 0;
+}
+
+.ontology-governance-panel--source-mappings .ontology-source-mapping-list {
+  padding: 14px;
+}
+
+.ontology-health-issue-list {
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.ontology-source-mapping-list {
+  display: grid;
+  gap: 14px;
+}
+
+.ontology-source-mapping-row,
+.ontology-health-issue-row {
+  align-items: center;
+  display: grid;
+  gap: 12px;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  min-height: 64px;
+  padding: 10px 14px;
+}
+
+.ontology-source-mapping-row {
+  align-items: stretch;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--surface);
+  overflow: hidden;
+  padding: 14px;
+}
+
+.app-shell[data-theme="light"] .ontology-source-mapping-row {
+  background: #ffffff;
+}
+
+.ontology-source-mapping-row__summary {
+  align-items: center;
+  display: grid;
+  gap: 12px;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+}
+
+.ontology-source-mapping-row__governance {
+  border-top: 1px solid var(--line-soft);
+  display: grid;
+  gap: 12px;
+  margin-top: 12px;
+  padding-left: 32px;
+  padding-top: 12px;
+}
+
+.ontology-source-mapping-row__governance label,
+.ontology-source-field-mappings label {
+  display: grid;
+  gap: 5px;
+}
+
+.ontology-source-mapping-row__governance label > span,
+.ontology-source-field-mappings label > span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.ontology-source-field-mappings {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+}
+
+.ontology-source-mapping-row__action {
+  align-items: center;
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+}
+
+.ontology-source-mapping-row__action > span {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.ontology-governance-panel__error {
+  color: var(--danger);
+}
+
+.ontology-governance-panel__success {
+  color: var(--success);
+}
+
+.ontology-health-issue-row + .ontology-health-issue-row {
+  border-top: 1px solid var(--line-soft);
+}
+
+.ontology-source-mapping-row__identity,
+.ontology-source-mapping-row__metadata,
+.ontology-health-issue-row__body,
+.ontology-health-issue-row__identity {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.ontology-source-mapping-row__identity small,
+.ontology-health-issue-row__identity small {
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ontology-health-issue-row__body {
+  gap: 7px;
+}
+
+.ontology-health-issue-row__metadata {
+  align-items: center;
+  color: var(--muted);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 11px;
+  gap: 6px;
+}
+
+.ontology-health-issue-row__metadata code {
+  color: var(--text);
+  max-width: min(420px, 48vw);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ontology-health-issue-row__resource,
+.ontology-health-issue-row__actions {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.ontology-health-issue-row__resource strong {
+  font-size: 13px;
+}
+
+.ontology-health-issue-row__actions {
+  justify-content: flex-end;
+}
+
+.ontology-source-mapping-row--focused {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--primary) 35%, transparent);
+}
+
+.ontology-health-issue-row__evidence {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.ontology-health-issue-row__evidence summary {
+  cursor: pointer;
+  width: fit-content;
+}
+
+.ontology-health-issue-row__evidence ul {
+  display: grid;
+  gap: 4px;
+  margin: 7px 0 0;
+  padding-left: 18px;
+}
+
+.ontology-health-issue-row__evidence code {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.ontology-source-mapping-row__source {
+  justify-self: start;
+  margin-top: 3px;
+  max-width: 100%;
+}
+
+.ontology-source-mapping-row__source .bp6-fill {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ontology-source-mapping-row__metadata {
+  justify-items: end;
+}
+
+@media (max-width: 720px) {
+  .ontology-source-mapping-row__summary {
+    grid-template-columns: 20px minmax(0, 1fr);
+  }
+
+  .ontology-source-mapping-row__metadata {
+    grid-column: 2;
+    justify-items: start;
+  }
+
+  .ontology-source-mapping-row__governance {
+    padding-left: 0;
+  }
+
+  .ontology-source-mapping-row__action {
+    align-items: stretch;
+    flex-direction: column;
+  }
+}
+
+.ontology-health-empty {
+  align-items: center;
+  border: 1px solid rgba(35, 133, 81, 0.35);
+  border-radius: 4px;
+  display: flex;
+  gap: 10px;
+  padding: 16px;
+}
+
+.ontology-health-empty--loading {
+  border-color: var(--border);
+  color: var(--muted);
+}
+
+.ontology-health-empty--error {
+  border-color: color-mix(in srgb, var(--danger) 38%, transparent);
+  color: var(--danger);
+}

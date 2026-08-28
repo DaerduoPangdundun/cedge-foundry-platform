@@ -1,0 +1,196 @@
+.agent-studio-editor__canvas {
+  position: relative;
+  display: grid;
+  grid-template-rows: 56px minmax(0, 1fr) 112px;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: #ffffff;
+}
+
+.agent-studio-editor__canvas-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 18px;
+}
+
+.agent-studio-editor__canvas-tools > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.agent-studio-editor__debug-state-control {
+  position: relative;
+}
+
+.agent-studio-editor__debug-state-panel {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 8px);
+  right: 0;
+  display: grid;
+  gap: 12px;
+  width: min(420px, calc(100vw - 48px));
+  max-height: min(560px, calc(100vh - 180px));
+  overflow: auto;
+  border: 1px solid #c9d1d9;
+  border-radius: 4px;
+  background: #ffffff;
+  box-shadow: 0 8px 24px rgba(16, 22, 26, 0.18);
+  color: #202b33;
+  padding: 14px;
+}
+
+.agent-studio-editor__debug-state-panel > header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.agent-studio-editor__debug-state-panel > header > span {
+  display: grid;
+  gap: 3px;
+  text-align: left;
+}
+
+.agent-studio-editor__debug-state-panel > header small {
+  color: #5f6b7c;
+  font-size: 11px;
+  font-weight: var(--weight-body);
+  line-height: 1.35;
+}
+
+.agent-studio-editor__debug-state-fields {
+  display: grid;
+  gap: 12px;
+}
+
+.agent-studio-editor__debug-state-fields > label {
+  display: grid;
+  gap: 6px;
+  text-align: left;
+}
+
+.agent-studio-editor__debug-state-fields > label > span:first-child {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.agent-studio-editor__debug-state-input {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.agent-studio-editor__debug-state-input .bp6-input-group {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.agent-studio-editor__empty-state {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  min-width: 0;
+  color: #667584;
+  padding-bottom: 90px;
+}
+
+.agent-studio-editor__empty-state .agent-studio__robot-avatar {
+  width: 28px;
+  height: 28px;
+  margin-bottom: 18px;
+}
+
+.agent-studio-editor__empty-state h2 {
+  margin: 0;
+  color: #394b59;
+  font-size: 18px;
+  font-weight: var(--weight-heading);
+  letter-spacing: 0;
+}
+
+.agent-studio-editor__voice-surface {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 20px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.agent-studio-editor__voice-status {
+  min-height: 20px;
+  color: #5366b8;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 20px;
+  letter-spacing: 0.01em;
+}
+
+.agent-studio-editor__voice-checking-dot {
+  width: 62px;
+  height: 62px;
+  border-radius: 50%;
+  background: #050505;
+  box-shadow: 0 7px 28px rgba(0, 0, 0, 0.12);
+  animation: agent-studio-voice-checking 1.35s ease-in-out infinite;
+}
+
+.agent-studio-editor__voice-orb {
+  position: relative;
+  width: clamp(172px, 17vw, 212px);
+  height: clamp(172px, 17vw, 212px);
+  overflow: hidden;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 72% 20%, rgba(105, 119, 255, 0.98) 0 22%, transparent 54%),
+    radial-gradient(circle at 30% 76%, rgba(247, 249, 255, 0.96) 0 25%, transparent 59%),
+    linear-gradient(150deg, #8794ff 0%, #7784f5 36%, #ecf0ff 68%, #aeb8ff 100%);
+  box-shadow:
+    0 20px 52px rgba(112, 126, 255, 0.18),
+    inset 0 0 34px rgba(255, 255, 255, 0.44);
+  animation: agent-studio-voice-orb-breathe 4.6s ease-in-out infinite;
+}
+
+.agent-studio-editor__voice-orb::before {
+  position: absolute;
+  inset: 18% -18% 28% -14%;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.76);
+  filter: blur(13px);
+  transform: rotate(12deg);
+  content: "";
+}
+
+.agent-studio-editor__visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  clip-path: inset(50%);
+}
+
+@keyframes agent-studio-voice-checking {
+  0%, 100% { transform: scale(0.96); opacity: 0.9; }
+  50% { transform: scale(1.04); opacity: 1; }
+}
+
+@keyframes agent-studio-voice-orb-breathe {
+  0%, 100% { transform: scale(0.985) rotate(-1deg); }
+  50% { transform: scale(1.015) rotate(1deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .agent-studio-editor__voice-checking-dot,
+  .agent-studio-editor__voice-orb {
+    animation: none;
+  }
+}
+

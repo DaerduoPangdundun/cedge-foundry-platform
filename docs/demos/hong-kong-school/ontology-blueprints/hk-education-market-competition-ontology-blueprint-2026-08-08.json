@@ -1,0 +1,200 @@
+{
+  "version": "2026-08-08.hk-education.6",
+  "projectId": "project-item-5d38fcb6",
+  "projectName": "Hong Kong Education Market",
+  "storyId": "HK-EDUCATION-DATA-001",
+  "policy": {
+    "publishMode": "draft_then_approval",
+    "defaultGeneratedActionKinds": [],
+    "productionWriteback": false,
+    "syntheticRecordsMustBeMarked": true
+  },
+  "objects": [
+    {
+      "apiName": "HongKongSpecialEducationalNeeds",
+      "displayName": "Hong Kong Special Educational Needs Statistics",
+      "pluralDisplayName": "Hong Kong Special Educational Needs Statistics",
+      "description": "Read-only official EDB statistics on students receiving integrated education support by school level, need type and school year.",
+      "primaryKey": "sourceRecordId",
+      "titleProperty": "specialEducationalNeedType",
+      "generatedActionKinds": [],
+      "source": {
+        "kind": "data_connection_output",
+        "outputName": "HongKongSpecialEducationalNeeds",
+        "resourceId": "data-connection-mirror-project-item-5d38fcb6-data-connection-project-item-5d38fcb-data-connection-project-item-5d38fcb6-source-020-f8aeeb78",
+        "sourceId": "data-connection-project-item-5d38fcb6-source-020e251b-411f-4d2e-af0c-dda0726b24fa",
+        "syncId": "data-connection-project-item-5d38fcb6-source-020e251b-411f-4d2e-af0c-dda0726b24fa:sync-rest-records",
+        "deploymentStatus": "deployed",
+        "dataClass": "public",
+        "recordCount": 108
+      },
+      "properties": [
+        { "id": "sourceRecordId", "label": "Source record identity", "type": "string", "required": true, "sourceField": "sourceRecordId" },
+        { "id": "schoolLevel", "label": "School level", "type": "string", "required": true, "sourceField": "SchoolLevel" },
+        { "id": "specialEducationalNeedType", "label": "Special educational need type", "type": "string", "required": true, "sourceField": "Type" },
+        { "id": "schoolYear", "label": "School year", "type": "string", "required": true, "sourceField": "SchoolYear" },
+        { "id": "studentCount", "label": "Student count", "type": "long", "required": true, "sourceField": "NoOfStudents" }
+      ]
+    },
+    {
+      "apiName": "HongKongKindergartenNonSchemeAdmission",
+      "displayName": "Hong Kong Non-scheme Kindergarten Admission",
+      "pluralDisplayName": "Hong Kong Non-scheme Kindergarten Admissions",
+      "description": "Read-only official EDB list of kindergartens not joining the kindergarten education scheme and their K1 admission information.",
+      "primaryKey": "sourceRecordId",
+      "titleProperty": "schoolName",
+      "generatedActionKinds": [],
+      "source": {
+        "kind": "data_connection_output",
+        "outputName": "HongKongKindergartenNonSchemeAdmission",
+        "resourceId": "data-connection-mirror-project-item-5d38fcb6-data-connection-project-item-5d38fcb-data-connection-project-item-5d38fcb6-source-973-b94648b9",
+        "sourceId": "data-connection-project-item-5d38fcb6-source-9732e5fd-bcc3-4726-b056-796df952440f",
+        "syncId": "data-connection-project-item-5d38fcb6-source-9732e5fd-bcc3-4726-b056-796df952440f:sync-rest-records",
+        "deploymentStatus": "deployed",
+        "dataClass": "public",
+        "recordCount": 29
+      },
+      "properties": [
+        { "id": "sourceRecordId", "label": "Source record identity", "type": "string", "required": true, "sourceField": "sourceRecordId" },
+        { "id": "rowNumber", "label": "Source row number", "type": "long", "required": true, "sourceField": "Row" },
+        { "id": "schoolName", "label": "School name", "type": "string", "required": true, "sourceField": "School Name" },
+        { "id": "schoolAddress", "label": "School address", "type": "string", "required": true, "sourceField": "School Address" },
+        { "id": "applicationFormsDistribution", "label": "Application forms distribution", "type": "string", "required": false, "sourceField": "Distribution of Application Forms via School Website / Without Quota" },
+        { "id": "onePlacePerChildMeasure", "label": "One place per child measure", "type": "string", "required": false, "sourceField": "\"Not More Than One Place for Each Child\" Measure" },
+        { "id": "k1K3VacancyPlatformRelease", "label": "K1 to K3 vacancy platform release", "type": "string", "required": false, "sourceField": "Release of Information on K1-K3 Vacancies Through EDB's Electronic Platform" }
+      ]
+    },
+    {
+      "apiName": "HongKongThroughTrainSchool",
+      "displayName": "Hong Kong Through-train School",
+      "pluralDisplayName": "Hong Kong Through-train Schools",
+      "description": "Read-only official EDB list of through-train schools and their school groups.",
+      "primaryKey": "sourceRecordId",
+      "titleProperty": "schoolName",
+      "generatedActionKinds": [],
+      "source": {
+        "kind": "data_connection_output",
+        "outputName": "HongKongThroughTrainSchool",
+        "resourceId": "data-connection-mirror-project-item-5d38fcb6-data-connection-project-item-5d38fcb-data-connection-project-item-5d38fcb6-source-8f0-51086556",
+        "sourceId": "data-connection-project-item-5d38fcb6-source-8f0b8398-0cd4-4faa-b7e6-e53cd39de1d4",
+        "syncId": "data-connection-project-item-5d38fcb6-source-8f0b8398-0cd4-4faa-b7e6-e53cd39de1d4:sync-rest-records",
+        "deploymentStatus": "deployed",
+        "dataClass": "public",
+        "recordCount": 31
+      },
+      "properties": [
+        { "id": "sourceRecordId", "label": "Source record identity", "type": "string", "required": true, "sourceField": "sourceRecordId" },
+        { "id": "groupId", "label": "School group ID", "type": "long", "required": true, "sourceField": "GroupID" },
+        { "id": "schoolName", "label": "School name", "type": "string", "required": true, "sourceField": "SchoolName" },
+        { "id": "district", "label": "District", "type": "string", "required": true, "sourceField": "District" },
+        { "id": "remarks", "label": "Remarks", "type": "string", "required": false, "sourceField": "Remarks" }
+      ]
+    },
+    {
+      "apiName": "HongKongSeniorSecondarySubjectOffer",
+      "displayName": "Hong Kong Senior Secondary Subject Offer",
+      "pluralDisplayName": "Hong Kong Senior Secondary Subject Offers",
+      "description": "Read-only official EDB statistics on senior secondary subject availability and student enrolment or HKDSE registration.",
+      "primaryKey": "sourceRecordId",
+      "titleProperty": "subject",
+      "generatedActionKinds": [],
+      "source": {
+        "kind": "data_connection_output",
+        "outputName": "HongKongSeniorSecondarySubjectOffer",
+        "resourceId": "data-connection-mirror-project-item-5d38fcb6-data-connection-project-item-5d38fcb-data-connection-project-item-5d38fcb6-source-d32-d2efc3fa",
+        "sourceId": "data-connection-project-item-5d38fcb6-source-d3221e57-9add-438a-be45-126cfb1f24ee",
+        "syncId": "data-connection-project-item-5d38fcb6-source-d3221e57-9add-438a-be45-126cfb1f24ee:sync-rest-records",
+        "deploymentStatus": "deployed",
+        "dataClass": "public",
+        "recordCount": 29
+      },
+      "properties": [
+        { "id": "sourceRecordId", "label": "Source record identity", "type": "string", "required": true, "sourceField": "sourceRecordId" },
+        { "id": "subject", "label": "Senior secondary subject", "type": "string", "required": true, "sourceField": "Senior secondary subject" },
+        { "id": "s4SchoolsOfferedCount", "label": "S4 schools offered count", "type": "long", "required": false, "sourceField": "S4 - Schools offered (No.)" },
+        { "id": "s4SchoolsOfferedPercent", "label": "S4 schools offered percent", "type": "double", "required": false, "sourceField": "S4 - Schools offered (%)" },
+        { "id": "s4StudentsEnrolledCount", "label": "S4 students enrolled count", "type": "long", "required": false, "sourceField": "S4 - Students enrolled (No.)" },
+        { "id": "s4StudentsEnrolledPercent", "label": "S4 students enrolled percent", "type": "string", "required": false, "sourceField": "S4 - Students enrolled (%)" },
+        { "id": "s5SchoolsOfferedCount", "label": "S5 schools offered count", "type": "long", "required": false, "sourceField": "S5 - Schools offered (No.)" },
+        { "id": "s5SchoolsOfferedPercent", "label": "S5 schools offered percent", "type": "double", "required": false, "sourceField": "S5 - Schools offered (%)" },
+        { "id": "s5StudentsEnrolledCount", "label": "S5 students enrolled count", "type": "long", "required": false, "sourceField": "S5 - Students enrolled (No.)" },
+        { "id": "s5StudentsEnrolledPercent", "label": "S5 students enrolled percent", "type": "string", "required": false, "sourceField": "S5 - Students enrolled (%)" },
+        { "id": "s6SchoolsOfferedCount", "label": "S6 schools offered count", "type": "string", "required": false, "sourceField": "S6 - Schools offered (No.)" },
+        { "id": "s6SchoolsOfferedPercent", "label": "S6 schools offered percent", "type": "string", "required": false, "sourceField": "S6 - Schools offered (%)" },
+        { "id": "s6StudentsRegisteredHkdseCount", "label": "S6 students registered HKDSE count", "type": "string", "required": false, "sourceField": "S6 - Students registered HKDSE (No.) [Note 1]" },
+        { "id": "s6StudentsRegisteredHkdsePercent", "label": "S6 students registered HKDSE percent", "type": "string", "required": false, "sourceField": "S6 - Students registered HKDSE (%) [Note 1]" }
+      ]
+    },
+    {
+      "apiName": "HongKongKindergartenAttachedChildCareCentre",
+      "displayName": "Hong Kong Kindergarten-attached Child Care Centre",
+      "pluralDisplayName": "Hong Kong Kindergarten-attached Child Care Centres",
+      "description": "Read-only official EDB directory of non-aided child care centres attached to kindergartens, including approved fees, capacities and districts.",
+      "primaryKey": "sourceRecordId",
+      "titleProperty": "englishName",
+      "generatedActionKinds": [],
+      "source": {
+        "kind": "data_connection_output",
+        "outputName": "HongKongKindergartenAttachedChildCareCentre",
+        "resourceId": "data-connection-mirror-project-item-5d38fcb6-data-connection-project-item-5d38fcb-data-connection-project-item-5d38fcb6-source-207-b165672c",
+        "sourceId": "data-connection-project-item-5d38fcb6-source-2072750c-ad5f-448c-8a21-45b28a014938",
+        "syncId": "data-connection-project-item-5d38fcb6-source-2072750c-ad5f-448c-8a21-45b28a014938:sync-rest-records",
+        "deploymentStatus": "deployed",
+        "dataClass": "public",
+        "recordCount": 274
+      },
+      "properties": [
+        { "id": "sourceRecordId", "label": "Source record identity", "type": "string", "required": true, "sourceField": "sourceRecordId" },
+        { "id": "organisationName", "label": "Organisation name", "type": "string", "required": true, "sourceField": "Name of Organisation" },
+        { "id": "englishName", "label": "English centre name", "type": "string", "required": true, "sourceField": "Eng. Name" },
+        { "id": "englishAddress", "label": "English address", "type": "string", "required": false, "sourceField": "Eng. Address" },
+        { "id": "telephoneNumber", "label": "Telephone number", "type": "string", "required": false, "sourceField": "Tel. No" },
+        { "id": "faxNumber", "label": "Fax number", "type": "string", "required": false, "sourceField": "Fax. No" },
+        { "id": "serviceType", "label": "Service type", "type": "string", "required": true, "sourceField": "Type of Service" },
+        { "id": "childAge", "label": "Child age", "type": "string", "required": false, "sourceField": "Age of Child" },
+        { "id": "fullDayCrecheApprovedMonthlyFee", "label": "Full-day creche approved monthly fee", "type": "long", "required": false, "sourceField": "Full Day Creche Approved Monthly Fee" },
+        { "id": "fullDayNurseryApprovedMonthlyFee", "label": "Full-day nursery approved monthly fee", "type": "long", "required": false, "sourceField": "Full Day Nursery Approved Monthly Fee" },
+        { "id": "halfDayNurseryApprovedMonthlyFee", "label": "Half-day nursery approved monthly fee", "type": "long", "required": false, "sourceField": "Half Day Nursery Approved Monthly Fee" },
+        { "id": "amSessionNurseryApprovedMonthlyFee", "label": "AM session nursery approved monthly fee", "type": "long", "required": false, "sourceField": "AM Session Nursery Approved Monthly Fee" },
+        { "id": "pmSessionNurseryApprovedMonthlyFee", "label": "PM session nursery approved monthly fee", "type": "long", "required": false, "sourceField": "PM Session Nursery Approved Monthly Fee" },
+        { "id": "halfDayNurseryType", "label": "Half-day nursery type", "type": "string", "required": false, "sourceField": "Type of Half Day Nursery" },
+        { "id": "remarks", "label": "Remarks", "type": "string", "required": false, "sourceField": "Remarks" },
+        { "id": "fullDayCrecheCapacity", "label": "Full-day creche capacity", "type": "long", "required": false, "sourceField": "Full Day Creche Capacity" },
+        { "id": "fullDayNurseryCapacity", "label": "Full-day nursery capacity", "type": "long", "required": false, "sourceField": "Full Day Nursery Capacity" },
+        { "id": "halfDayNurseryCapacity", "label": "Half-day nursery capacity", "type": "long", "required": false, "sourceField": "Half Day Nursery Capacity" },
+        { "id": "district", "label": "District", "type": "string", "required": false, "sourceField": "District" }
+      ]
+    },
+    {
+      "apiName": "HongKongEducationStudyRoom",
+      "displayName": "Hong Kong Education Study Room",
+      "pluralDisplayName": "Hong Kong Education Study Rooms",
+      "description": "Read-only official EDB directory of community study rooms and youth service locations supporting students across Hong Kong districts.",
+      "primaryKey": "sourceRecordId",
+      "titleProperty": "studyRoomName",
+      "generatedActionKinds": [],
+      "source": {
+        "kind": "data_connection_output",
+        "outputName": "HongKongEducationStudyRoom",
+        "resourceId": "data-connection-mirror-project-item-5d38fcb6-data-connection-project-item-5d38fcb-data-connection-project-item-5d38fcb6-source-940-d8fcefbd",
+        "sourceId": "data-connection-project-item-5d38fcb6-source-94056dbc-c67d-4ac8-a5b9-b6393409f36d",
+        "syncId": "data-connection-project-item-5d38fcb6-source-94056dbc-c67d-4ac8-a5b9-b6393409f36d:sync-rest-records",
+        "deploymentStatus": "deployed",
+        "dataClass": "public",
+        "recordCount": 194
+      },
+      "properties": [
+        { "id": "sourceRecordId", "label": "Source record identity", "type": "string", "required": true, "sourceField": "sourceRecordId" },
+        { "id": "roomNumber", "label": "Study room number", "type": "long", "required": true, "sourceField": "No." },
+        { "id": "districtNumber", "label": "District number", "type": "string", "required": true, "sourceField": "District No." },
+        { "id": "area", "label": "Area", "type": "string", "required": true, "sourceField": "Area" },
+        { "id": "district", "label": "District", "type": "string", "required": true, "sourceField": "District" },
+        { "id": "studyRoomName", "label": "Study room name", "type": "string", "required": true, "sourceField": "Name of Study Room" },
+        { "id": "address", "label": "Address", "type": "string", "required": true, "sourceField": "Address" },
+        { "id": "telephoneNumber", "label": "Telephone number", "type": "string", "required": false, "sourceField": "Tel. No." },
+        { "id": "faxNumber", "label": "Fax number", "type": "string", "required": false, "sourceField": "Fax No." }
+      ]
+    }
+  ],
+  "links": []
+}

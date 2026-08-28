@@ -1,0 +1,241 @@
+/* Cross-domain responsive overrides. */
+@media (max-width: 1080px) {
+  .developer-console__masthead {
+    grid-template-columns: minmax(0, 1fr) 280px;
+  }
+
+  .developer-console__table-header,
+  .developer-console__application-row .bp6-button-text,
+  .developer-console__table-skeleton > span {
+    grid-template-columns: minmax(0, 1.7fr) minmax(140px, .8fr) minmax(120px, .55fr);
+  }
+
+  .developer-console__table-header > span:nth-child(3),
+  .developer-console__application-row .bp6-button-text > span:nth-child(3),
+  .developer-console__table-skeleton > span > i:nth-child(3) {
+    display: none;
+  }
+}
+
+@media (max-width: 820px) {
+  .app-shell.developer-console-shell-mode .product-top-bar__app-trigger {
+    width: 142px;
+  }
+
+  .developer-console__masthead {
+    grid-template-columns: 1fr;
+  }
+
+  .developer-console__masthead-visual {
+    display: none;
+  }
+
+  .developer-console__starter-grid,
+  .developer-console-detail__grid,
+  .developer-console-detail__operations-grid,
+  .developer-console-detail__resource-groups,
+  .developer-console-resource-editor__items {
+    grid-template-columns: 1fr;
+  }
+
+  .developer-console-sdk-manager__generator {
+    grid-template-columns: 1fr;
+  }
+
+  .developer-console-settings__grid {
+    grid-template-columns: 1fr;
+  }
+
+  .developer-console-sdk-manager__generator > .bp6-button {
+    justify-self: start;
+  }
+
+  .developer-console-detail__metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .developer-console-detail__metrics article:nth-child(2) {
+    border-right: 0;
+  }
+
+  .developer-console-detail__metrics article:nth-child(-n + 2) {
+    border-bottom: 1px solid #e0e4e9;
+  }
+
+  .developer-console-detail__tabs {
+    overflow-x: auto;
+  }
+
+  .developer-console-detail__tabs .bp6-button {
+    flex: 0 0 auto;
+  }
+
+  .developer-console-wizard__configuration .bp6-radio-group {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .developer-console__content,
+  .developer-console-detail__body,
+  .developer-console-wizard__body {
+    width: calc(100% - 24px);
+  }
+
+  .developer-console__section-heading {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .developer-console__section-heading .bp6-input-group {
+    width: 100%;
+  }
+
+  .developer-console__view-tabs {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .developer-console__view-tabs .bp6-button-group {
+    overflow-x: auto;
+    max-width: 100%;
+  }
+
+  .developer-console__table-header,
+  .developer-console__application-row .bp6-button-text,
+  .developer-console__table-skeleton > span {
+    grid-template-columns: 1fr;
+  }
+
+  .developer-console__table-header > span:not(:first-child),
+  .developer-console__application-row .bp6-button-text > span:not(:first-child),
+  .developer-console__table-skeleton > span > i:not(:first-child) {
+    display: none;
+  }
+
+  .developer-console-detail__header {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .developer-console-detail__metrics {
+    grid-template-columns: 1fr;
+  }
+
+  .developer-console-detail__metrics article {
+    border-right: 0;
+    border-bottom: 1px solid #e0e4e9;
+  }
+
+  .developer-console-detail__list-card {
+    overflow-x: auto;
+  }
+
+  .developer-console-detail__list-card > header,
+  .developer-console-detail__list-card > article,
+  .developer-console-sdk-manager__versions > header,
+  .developer-console-sdk-manager__versions > article,
+  .developer-console-client-manager__list > header,
+  .developer-console-client-manager__list > article {
+    min-width: 900px;
+  }
+
+  .developer-console-resource-editor__toolbar,
+  .developer-console-client-manager__toolbar,
+  .developer-console-resource-editor__catalog > header {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .developer-console-resource-editor__catalog > header > span {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .developer-console-resource-editor__catalog .bp6-input-group {
+    width: 100%;
+  }
+
+  .developer-console-sdk-manager__versions,
+  .developer-console-client-manager__list {
+    overflow-x: auto;
+  }
+
+  .developer-console-wizard__steps .bp6-button-text > span {
+    display: none;
+  }
+}
+
+@media (max-width: 900px) {
+  .developer-console-detail__shell {
+    grid-template-columns: 208px minmax(0, 1fr);
+  }
+
+  .developer-console-detail__body,
+  .developer-console-detail__header {
+    padding-inline: 20px;
+  }
+}
+
+@media (max-width: 720px) {
+  .developer-console-detail__shell {
+    display: block;
+  }
+
+  .developer-console-detail__sidebar {
+    position: static;
+    height: auto;
+    overflow: visible;
+    border-right: 0;
+    border-bottom: 1px solid #d5dbe3;
+  }
+
+  .developer-console-detail__sidebar > .bp6-button {
+    display: none;
+  }
+
+  .developer-console-detail__tabs {
+    display: flex;
+    overflow-x: auto;
+    padding: 0 8px;
+    scrollbar-width: thin;
+    white-space: nowrap;
+  }
+
+  .developer-console-detail__nav-group {
+    display: flex;
+    flex: 0 0 auto;
+    border-bottom: 0;
+    padding: 0;
+  }
+
+  .developer-console-detail__nav-group h2 {
+    display: none;
+  }
+
+  .developer-console-detail__tabs .bp6-button {
+    min-height: 46px;
+    border-left: 0;
+    border-bottom: 3px solid transparent;
+    border-radius: 0;
+  }
+
+  .developer-console-detail__tabs .bp6-button.bp6-active {
+    border-bottom-color: #286faf;
+  }
+
+  .developer-console-detail__tab-tooltip-target {
+    display: inline-flex;
+    min-height: 46px;
+  }
+
+  .developer-console-detail__header {
+    min-height: 0;
+    padding: 20px 16px;
+  }
+
+  .developer-console-detail__body {
+    width: 100%;
+    padding: 20px 16px 48px;
+  }
+}

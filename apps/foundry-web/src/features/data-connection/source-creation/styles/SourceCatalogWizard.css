@@ -1,0 +1,6 @@
+@import "../catalog/SourceCatalogSurface.css";
+@import "../wizard/SourceWizardShell.css";
+@import "../wizard/SourceWizardIntro.css";
+@import "../wizard/SourceWizardSetup.css";
+@import "../wizard/SourceWizardOutputFolder.css";
+@import "../wizard/SourceWizardSummary.css";

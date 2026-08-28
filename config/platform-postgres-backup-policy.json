@@ -1,0 +1,12 @@
+{
+  "kind": "platform_postgres_backup_policy",
+  "version": 2,
+  "directory": "backups/postgres",
+  "retainCount": 7,
+  "maxAgeDays": 30,
+  "requireVerificationBeforeDelete": true,
+  "requireEncryptedBackups": true,
+  "minimumVerifiedCopies": 1,
+  "targetRpoHours": 24,
+  "targetRtoMinutes": 15
+}

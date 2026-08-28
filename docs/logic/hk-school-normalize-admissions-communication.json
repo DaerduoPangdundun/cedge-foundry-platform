@@ -1,0 +1,52 @@
+{
+  "id": "logic.draft.normalize-admissions-communication",
+  "apiName": "normalizeAdmissionsCommunication",
+  "title": { "default": "Normalize Admissions Communication" },
+  "description": { "default": "Normalizes immutable parent-communication evidence into proposal-only CRM review candidates." },
+  "version": "1.0.0",
+  "status": "beta",
+  "inputs": [
+    { "id": "communicationtext", "label": { "default": "Communication text" }, "type": "string", "required": true },
+    { "id": "senderidentity", "label": { "default": "Sender identity" }, "type": "string", "required": true },
+    { "id": "sourceuri", "label": { "default": "Source URI" }, "type": "string", "required": true },
+    { "id": "evidenceid", "label": { "default": "Evidence ID" }, "type": "string", "required": true },
+    { "id": "evidencecontentsha256", "label": { "default": "Evidence content SHA-256" }, "type": "string", "required": true },
+    { "id": "channel", "label": { "default": "Channel" }, "type": "string", "required": true }
+  ],
+  "outputs": [
+    { "id": "normalizedCommunication", "label": { "default": "Normalized communication" }, "type": "string", "required": true }
+  ],
+  "blocks": [
+    {
+      "id": "normalize-communication",
+      "kind": "use_llm",
+      "label": { "default": "Normalize communication evidence" },
+      "inputRefs": ["communicationtext", "senderidentity", "sourceuri", "evidenceid", "evidencecontentsha256", "channel"],
+      "outputKey": "normalizedCommunication",
+      "prompt": {
+        "default": "You normalize admissions communications into evidence-bound JSON. Return JSON only with keys summary, language, sentiment, identityMatchStatus, identityMatchConfidence, identityMatchEvidence, extractedFacts, crmUpdateProposals, humanReviewRequired, evidenceBoundary. Preserve evidenceid, evidencecontentsha256 and sourceuri exactly. Never infer a diagnosis, admission decision, curriculum eligibility, legal compliance, or unsupported identity. Every CRM change must include targetField, proposedValue, evidenceText, confidence, sensitivity, approvalRequired=true and writebackEnabled=false. If identity evidence is insufficient, set identityMatchStatus to needs_review and do not claim a confirmed match. Synthetic self-test material must remain labelled synthetic and must not create a real student or parent fact."
+      },
+      "taskPrompt": {
+        "default": "Channel: channel\nSender identity: senderidentity\nSource URI: sourceuri\nEvidence ID: evidenceid\nEvidence SHA-256: evidencecontentsha256\nCommunication text: communicationtext\nNormalize the communication, preserve every evidence identifier, and output only the governed JSON object."
+      },
+      "model": "deepseek-v4-flash"
+    }
+  ],
+  "toolBindings": [],
+  "actionBindings": [],
+  "ontologyBinding": { "objectTypeIds": [], "readPolicy": "current_user" },
+  "execution": {
+    "defaultMode": "read_only",
+    "allowedModes": ["read_only"],
+    "reviewPolicy": "none",
+    "auditLevel": "block"
+  },
+  "evalSuiteIds": [],
+  "tags": ["hk-school", "parent-communication", "evidence-bound", "proposal-only", "agent-tool"],
+  "updatedAt": "2026-08-10T00:00:00.000Z",
+  "publication": {
+    "surfaces": ["automate", "workshop", "api", "agent_tool", "mcp"],
+    "ontologySpaceId": "hong-kong-education-market",
+    "objectTypeIds": []
+  }
+}

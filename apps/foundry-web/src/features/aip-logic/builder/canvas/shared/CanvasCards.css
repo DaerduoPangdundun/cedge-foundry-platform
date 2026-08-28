@@ -1,0 +1,626 @@
+.logic-builder.is-initial .logic-builder-workspace {
+  grid-template-columns: minmax(420px, 1fr) 32px minmax(280px, 340px) 70px;
+}
+
+.logic-builder.is-initial.is-debugger-open .logic-builder-workspace {
+  grid-template-columns: minmax(520px, 1fr) minmax(260px, 320px) minmax(280px, 320px) 70px;
+}
+
+.logic-builder.is-initial .logic-builder-flow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  justify-items: center;
+  gap: 0;
+  min-height: 0;
+  padding: 34px 52px 72px;
+}
+
+.logic-builder-initial-flow-content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  justify-items: center;
+  row-gap: 40px;
+  width: min(960px, 100%);
+  min-width: 0;
+  margin: 0 auto;
+}
+
+.logic-builder-initial-flow-content > .logic-builder-input-card,
+.logic-builder-initial-flow-content > .logic-builder-control-block,
+.logic-builder-initial-flow-content > .logic-builder-block-removed,
+.logic-builder-initial-flow-content > .logic-builder-initial-blocks,
+.logic-builder-initial-flow-content > .logic-builder-output-card {
+  margin: 0;
+}
+
+.logic-builder-initial-flow-content > .logic-builder-control-block {
+  box-sizing: border-box;
+  width: min(920px, 100%);
+}
+
+.logic-builder-configured-flow-content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  justify-items: center;
+  row-gap: 44px;
+  width: min(980px, 100%);
+  min-width: 0;
+  margin: 0 auto;
+}
+
+.logic-builder-configured-flow-content > .logic-builder-input-card,
+.logic-builder-configured-flow-content > .logic-builder-semantic-block,
+.logic-builder-configured-flow-content > .logic-builder-llm-block,
+.logic-builder-configured-flow-content > .logic-builder-control-block,
+.logic-builder-configured-flow-content > .logic-builder-block-removed,
+.logic-builder-configured-flow-content > .logic-builder-initial-blocks,
+.logic-builder-configured-flow-content > .logic-builder-output-card {
+  margin: 0;
+}
+
+.logic-builder-configured-flow-content > .logic-builder-input-card.is-editing {
+  width: min(576px, calc(100% - 24px));
+}
+
+.logic-builder-configured-flow-content > .logic-builder-semantic-block,
+.logic-builder-configured-flow-content > .logic-builder-llm-block,
+.logic-builder-configured-flow-content > .logic-builder-control-block,
+.logic-builder-configured-flow-content > .logic-builder-block-removed,
+.logic-builder-configured-flow-content > .logic-builder-initial-blocks,
+.logic-builder-configured-flow-content > .logic-builder-output-card {
+  box-sizing: border-box;
+  width: min(920px, 100%);
+}
+
+.logic-builder-configured-flow-content > .logic-builder-initial-blocks {
+  max-width: 920px;
+}
+
+.logic-builder-configured-flow-content > .logic-builder-initial-blocks > .logic-builder-initial-toolbar {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr)) repeat(3, 42px);
+  width: 100%;
+  max-width: 100%;
+}
+
+.logic-builder-configured-flow-content > .logic-builder-initial-blocks > .logic-builder-initial-toolbar > .bp6-button,
+.logic-builder-configured-flow-content > .logic-builder-initial-blocks > .logic-builder-initial-toolbar > .logic-builder-toolbar-preview-wrap,
+.logic-builder-configured-flow-content > .logic-builder-initial-blocks > .logic-builder-initial-toolbar > .logic-builder-control-flow-menu-wrap {
+  width: 100%;
+  min-width: 0;
+}
+
+.logic-builder-configured-flow-content > .logic-builder-initial-blocks > .logic-builder-initial-toolbar > .bp6-button,
+.logic-builder-configured-flow-content > .logic-builder-initial-blocks > .logic-builder-initial-toolbar > .logic-builder-toolbar-preview-wrap > .bp6-button,
+.logic-builder-configured-flow-content > .logic-builder-initial-blocks > .logic-builder-initial-toolbar > .logic-builder-control-flow-menu-wrap > .bp6-button {
+  width: 100%;
+  min-width: 0;
+  justify-content: center;
+  padding-right: 8px;
+  padding-left: 8px;
+}
+
+.logic-builder-configured-flow-content > .logic-builder-initial-blocks > .logic-builder-initial-toolbar > .bp6-button:nth-last-child(-n + 3) {
+  padding-right: 2px;
+  padding-left: 2px;
+}
+
+.logic-builder-configured-flow-content > .logic-builder-initial-blocks > .logic-builder-initial-toolbar .bp6-button-content,
+.logic-builder-configured-flow-content > .logic-builder-initial-blocks > .logic-builder-initial-toolbar .bp6-button-text {
+  min-width: 0;
+}
+
+.logic-builder-configured-flow-content > .logic-builder-initial-blocks > .logic-builder-initial-toolbar .bp6-button-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.logic-builder-configured-flow-content > .logic-builder-output-card {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  border: 1px solid #d8dee6;
+  background: #ffffff;
+  padding: 0 16px 16px;
+  box-shadow: 0 1px 2px rgba(16, 24, 32, 0.04);
+}
+
+.logic-builder-configured-flow-content > .logic-builder-output-card > header {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 34px;
+  margin: 0 -16px;
+  border-bottom: 1px solid #edf1f5;
+  padding: 0 16px;
+  color: #315f95;
+}
+
+.logic-builder-configured-flow-content > .logic-builder-output-card p {
+  max-width: 640px;
+  margin: 0;
+  color: #526172;
+  line-height: 1.4;
+}
+
+.logic-builder-configured-flow-content .logic-builder-output-config-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 0.9fr);
+  gap: 28px;
+  align-items: start;
+  padding-top: 2px;
+}
+
+.logic-builder-output-config-field {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.logic-builder-output-config-field > span {
+  color: #526172;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.logic-builder-output-block-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: #26313d;
+  font-weight: 700;
+}
+
+.logic-builder-output-block-chip .bp6-icon {
+  color: #526172;
+}
+
+.logic-builder-output-block-chip strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.logic-builder-output-type-options {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 18px;
+  min-height: 22px;
+}
+
+.logic-builder-output-type-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: #26313d;
+  font-weight: 600;
+}
+
+.logic-builder-output-type-option input {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: #2f7dd1;
+}
+
+.logic-builder-output-type-option.is-disabled {
+  color: #9aa6b5;
+}
+
+.logic-builder.is-debugger-open .logic-builder-flow {
+  padding: 30px 36px 0;
+}
+
+.logic-builder-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+
+.logic-builder-card-header > span,
+.logic-run-heading-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.logic-builder-input-card.is-empty {
+  box-sizing: border-box;
+  justify-self: center;
+  width: min(576px, calc(100% - 24px));
+  min-height: 140px;
+  margin: 0 auto 18px;
+  border: 1px solid #d8dee6;
+  background: #ffffff;
+  padding: 0 8px 8px;
+  box-shadow: 0 1px 2px rgba(16, 24, 32, 0.04);
+}
+
+.logic-builder.is-initial .logic-builder-input-card.is-empty {
+  max-width: 576px;
+}
+
+.logic-builder.is-initial .logic-builder-input-card.is-empty .logic-builder-card-header {
+  min-height: 32px;
+}
+
+.logic-builder.is-initial .logic-builder-empty-input {
+  grid-template-columns: 150px minmax(0, 1fr);
+  gap: 28px;
+  padding: 8px 2px 0;
+}
+
+.logic-builder-input-card.is-semantic {
+  min-height: 132px;
+  margin-bottom: 18px;
+}
+
+.logic-builder-input-card.is-editing {
+  display: grid;
+  align-self: start;
+  box-sizing: border-box;
+  width: min(720px, 100%);
+  margin: 0 auto;
+  border: 1px solid #d8dee6;
+  background: #ffffff;
+  padding: 0 8px 10px;
+  box-shadow: 0 1px 2px rgba(16, 24, 32, 0.04);
+}
+
+.logic-builder.is-initial .logic-builder-input-card.is-editing {
+  width: min(576px, calc(100% - 24px));
+  max-width: 576px;
+}
+
+.logic-builder-input-card.is-editing .logic-builder-card-header {
+  min-height: 32px;
+  border-bottom: 1px solid #edf1f5;
+}
+
+.logic-builder-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.logic-builder-input-grid {
+  display: grid;
+  grid-template-columns: 18px minmax(170px, 1fr) minmax(130px, 0.65fr) 118px 30px;
+  grid-auto-rows: minmax(30px, auto);
+  gap: 6px;
+  align-items: center;
+  padding-top: 8px;
+}
+
+.logic-builder.is-initial .logic-builder-input-grid {
+  grid-template-columns: 18px minmax(150px, 1fr) minmax(150px, 1fr) 112px 30px;
+}
+
+.logic-builder-input-grid > span:nth-child(-n + 5) {
+  color: #526172;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.logic-builder-input-row-handle {
+  display: grid;
+  grid-template-columns: repeat(2, 3px);
+  grid-template-rows: repeat(4, 3px);
+  gap: 3px;
+  justify-content: center;
+  align-content: center;
+  width: 18px;
+  height: 30px;
+  border: 0;
+  border-radius: 2px;
+  padding: 0;
+  background: transparent;
+  color: #a1acb9;
+  cursor: grab;
+}
+
+.logic-builder-input-row-handle span {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.logic-builder-input-row-handle:hover,
+.logic-builder-input-row-handle:focus-visible {
+  color: #5f6e80;
+  background: #edf3f9;
+  outline: none;
+}
+
+.logic-builder-input-row-handle.is-dragging {
+  color: #2f7dd1;
+  background: #e7f1fc;
+  cursor: grabbing;
+}
+
+.logic-builder-input-row-handle.is-drop-target {
+  box-shadow: inset 0 0 0 1px #2f7dd1;
+  color: #2f7dd1;
+}
+
+.logic-builder-input-grid .logic-builder-input-cell {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.logic-builder-input-grid .logic-builder-input-cell.is-variable-name {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.logic-builder-input-grid .logic-builder-input-cell select:only-child {
+  grid-column: 1 / -1;
+}
+
+.logic-builder-input-table {
+  display: grid;
+  grid-template-columns: minmax(160px, 1fr) minmax(150px, 1fr) 120px 30px;
+  gap: 6px;
+  align-items: end;
+  padding-top: 5px;
+}
+
+.logic-builder-input-table label {
+  display: grid;
+  gap: 4px;
+  color: #526172;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.logic-builder-input-cell {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  min-height: 30px;
+  border: 1px solid #cfd6df;
+  background: #ffffff;
+  padding: 0 6px;
+}
+
+.logic-builder-input-cell.is-warning {
+  border-color: #c6a35f;
+  box-shadow: 0 0 0 1px rgba(198, 163, 95, 0.24);
+}
+
+.logic-builder-input-cell input,
+.logic-builder-input-cell select {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: #26313d;
+  font: inherit;
+}
+
+.logic-builder-input-cell input::placeholder {
+  color: #7b8796;
+  opacity: 0.62;
+}
+
+.logic-builder-input-cell .bp6-icon {
+  color: #657589;
+}
+
+.logic-builder-input-cell.is-warning .bp6-icon {
+  color: #536274;
+}
+
+.logic-builder-input-type-cell {
+  padding: 0;
+}
+
+.logic-builder-input-type-button {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) 14px;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  min-height: 28px;
+  border: 0;
+  background: transparent;
+  color: #253246;
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 0 6px;
+  text-align: left;
+}
+
+.logic-builder-input-type-button span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.logic-builder-input-type-menu {
+  position: absolute;
+  top: calc(100% + 3px);
+  left: 0;
+  z-index: 8;
+  width: min(190px, 70vw);
+  overflow: hidden;
+  border: 1px solid #c9d2de;
+  border-radius: 3px;
+  background: #ffffff;
+  box-shadow: 0 12px 28px rgba(16, 24, 32, 0.18);
+}
+
+.logic-builder-input-type-filter {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  align-items: center;
+  gap: 4px;
+  min-height: 30px;
+  border-bottom: 1px solid #e4eaf1;
+  padding: 0 7px;
+}
+
+.logic-builder-input-type-filter input {
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  color: #253246;
+  font: inherit;
+  font-size: 12px;
+}
+
+.logic-builder-input-type-options {
+  display: grid;
+  max-height: 306px;
+  overflow-y: auto;
+}
+
+.logic-builder-input-type-option-group {
+  display: grid;
+}
+
+.logic-builder-input-type-options button {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) 14px;
+  align-items: center;
+  gap: 5px;
+  min-height: 28px;
+  border: 0;
+  background: transparent;
+  color: #253246;
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  padding: 0 7px;
+  text-align: left;
+}
+
+.logic-builder-input-type-options button:hover,
+.logic-builder-input-type-options button.is-selected {
+  background: #eef6ff;
+}
+
+.logic-builder-input-type-options button span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.logic-builder-input-object-type-options {
+  display: grid;
+  border-left: 1px solid #dce5ef;
+  margin-left: 16px;
+}
+
+.logic-builder-input-object-type-options button {
+  grid-template-columns: 18px minmax(0, 1fr);
+  min-height: 26px;
+  color: #526172;
+  padding-left: 8px;
+}
+
+.logic-builder-input-add {
+  margin-top: 8px;
+}
+
+.logic-builder-empty-input {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr);
+  gap: 22px;
+  align-items: center;
+  padding: 8px 2px 0;
+}
+
+.logic-builder-empty-input p,
+.logic-builder-output-empty p {
+  margin: 0 0 10px;
+  color: #526172;
+  line-height: 1.35;
+}
+
+.logic-builder-input-preview {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  min-height: 86px;
+  color: #6b7787;
+}
+
+.logic-builder-input-preview__select {
+  min-width: 92px;
+  border: 1px solid #cfd6df;
+  border-radius: 2px;
+  background: #f7f9fb;
+  padding: 3px 24px 3px 8px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.logic-builder-input-preview__select::after {
+  position: absolute;
+  margin-left: 12px;
+  content: "";
+  border-top: 4px solid #7d8a99;
+  border-right: 4px solid transparent;
+  border-left: 4px solid transparent;
+  transform: translateY(6px);
+}
+
+.logic-builder-input-preview__line {
+  width: 1px;
+  height: 18px;
+  background: #cfd6df;
+}
+
+.logic-builder-input-preview__card {
+  position: relative;
+  display: grid;
+  gap: 7px;
+  width: 110px;
+  border: 1px solid #d9dfe7;
+  background: #ffffff;
+  padding: 10px 9px;
+  box-shadow: inset 0 0 0 3px #f0f3f6;
+}
+
+.logic-builder-input-preview__card i,
+.logic-builder-input-preview__card b {
+  display: block;
+  height: 7px;
+  border-radius: 8px;
+  background: #dfe5ec;
+}
+
+.logic-builder-input-preview__card i {
+  width: 72px;
+}
+
+.logic-builder-input-preview__card b {
+  width: 54px;
+}
+
+.logic-builder-input-preview__card em {
+  position: absolute;
+  right: 8px;
+  bottom: 6px;
+  border-radius: 2px;
+  background: #9ba7b6;
+  padding: 1px 6px;
+  color: #ffffff;
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 700;
+}
+

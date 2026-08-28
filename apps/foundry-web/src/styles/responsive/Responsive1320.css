@@ -1,0 +1,31 @@
+@media (max-width: 1320px) {
+  .app-shell {
+    --product-rail-expanded-width: 236px;
+    --workspace-rail-width: 230px;
+  }
+
+  .main-grid {
+    grid-template-columns: var(--product-rail-expanded-width) var(--workspace-rail-width) minmax(0, 1fr);
+  }
+
+  .main-grid.product-collapsed {
+    grid-template-columns: var(--product-rail-collapsed-width) var(--workspace-rail-width) minmax(0, 1fr);
+  }
+
+  .main-grid.nav-collapsed {
+    grid-template-columns: var(--product-rail-expanded-width) 0 minmax(0, 1fr);
+  }
+
+  .main-grid.product-collapsed.nav-collapsed {
+    grid-template-columns: var(--product-rail-collapsed-width) 0 minmax(0, 1fr);
+  }
+
+  .main-grid.workspace-app-grid > .inspector-pane {
+    display: none;
+  }
+
+  .app-shell.product-expanded {
+    --product-rail-width: var(--product-rail-expanded-width);
+  }
+}
+

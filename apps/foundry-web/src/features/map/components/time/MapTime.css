@@ -1,0 +1,383 @@
+.map-application__timeline {
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: grid;
+  grid-template-rows: 36px 32px minmax(0, 1fr);
+  height: min(
+    300px,
+    calc(68px + var(--map-timeline-row-count, 1) * 56px)
+  );
+  overflow: hidden;
+  border-right: 0;
+  border-bottom: 0;
+  border-left: 0;
+  border-radius: 0;
+  box-shadow: 0 -2px 8px rgb(17 20 24 / 24%);
+}
+
+.map-application__timeline.is-collapsed {
+  grid-template-rows: 36px 32px;
+  height: 68px;
+}
+
+.map-application__timeline > header {
+  display: grid;
+  grid-template-columns:
+    auto auto minmax(180px, 1fr) auto auto auto
+    minmax(170px, auto) auto auto;
+  align-items: center;
+  gap: 3px;
+  padding: 0 5px;
+  border-bottom: 1px solid #c5cbd3;
+  background: #e5e8eb;
+}
+
+.map-application__timeline > header > .bp6-popover-wrapper {
+  min-width: 0;
+}
+
+.map-application__timeline > header > .bp6-popover-wrapper .bp6-button {
+  max-width: 100%;
+}
+
+.map-application__timeline > header > .bp6-popover-wrapper .bp6-button-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.map-application__time-range-popover {
+  display: grid;
+  width: 310px;
+  gap: 10px;
+  padding: 12px;
+}
+
+.map-application__time-range-popover label {
+  display: grid;
+  gap: 4px;
+  color: #5f6b7c;
+  font-size: 11px;
+}
+
+.map-application__time-range-popover input {
+  height: 30px;
+  padding: 0 7px;
+  border: 1px solid #c5cbd3;
+  border-radius: 2px;
+  background: #ffffff;
+  color: #1c2127;
+  font: inherit;
+}
+
+.map-application__time-range-popover > div {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.map-application__time-range-error {
+  color: #c23030;
+  font-size: 11px;
+}
+
+.map-application__timeline-selected-time {
+  display: block;
+  min-width: 0;
+}
+
+.map-application__timeline-selected-time input {
+  width: 100%;
+  min-width: 170px;
+  height: 24px;
+  padding: 0 6px;
+  border: 1px solid #c5cbd3;
+  border-radius: 2px;
+  background: #ffffff;
+  color: #1c2127;
+  font: inherit;
+}
+
+.map-application__timeline-control {
+  display: grid;
+  grid-template-columns: var(--map-left-panel-width) minmax(0, 1fr);
+  align-items: center;
+  border-bottom: 1px solid #c5cbd3;
+  background: #f6f8fa;
+}
+
+.map-application__timeline-legend-heading {
+  display: flex;
+  align-items: center;
+  align-self: stretch;
+  gap: 7px;
+  padding: 0 10px;
+  border-right: 1px solid #c5cbd3;
+  text-transform: none;
+}
+
+.map-application__timeline-legend-heading span {
+  min-width: 18px;
+  padding: 1px 5px;
+  border-radius: 2px;
+  background: #d8e1e8;
+  color: #394b59;
+  font-size: 10px;
+  text-align: center;
+}
+
+.map-application__timeline-ruler {
+  display: grid;
+  grid-template-columns: auto minmax(120px, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 0 8px;
+}
+
+.map-application__timeline-ruler time {
+  color: #5f6b7c;
+  font-size: 10px;
+}
+
+.map-application__timeline-ruler input {
+  width: 100%;
+}
+
+.map-application__timeline-rows {
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0;
+}
+
+.map-application__timeline-row {
+  display: grid;
+  grid-template-columns: var(--map-left-panel-width) minmax(180px, 1fr);
+  min-height: 56px;
+  border-bottom: 1px solid #d8e1e8;
+}
+
+.map-application__timeline-row > div:first-child {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 0 10px;
+  border-right: 1px solid #c5cbd3;
+  background: #f6f8fa;
+}
+
+.map-application__timeline-series-row > div:first-child {
+  grid-template-columns: 18px minmax(0, 1fr) auto auto;
+}
+
+.map-application__timeline-series-track {
+  position: relative;
+  min-height: 56px;
+  overflow: hidden;
+  background: repeating-linear-gradient(
+    to right,
+    transparent 0,
+    transparent calc(10% - 1px),
+    rgb(197 203 211 / 40%) calc(10% - 1px),
+    rgb(197 203 211 / 40%) 10%
+  );
+}
+
+.map-application__timeline-series-track svg {
+  position: absolute;
+  inset: 3px 0;
+  width: 100%;
+  height: calc(100% - 6px);
+}
+
+.map-application__timeline-row > div:first-child span {
+  display: grid;
+  min-width: 0;
+}
+
+.map-application__timeline-row small {
+  overflow: hidden;
+  color: #738091;
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.map-application__timeline-track {
+  position: relative;
+  height: 100%;
+  min-height: 56px;
+  cursor: crosshair;
+  touch-action: none;
+  background:
+    repeating-linear-gradient(
+      to right,
+      transparent 0,
+      transparent calc(10% - 1px),
+      rgb(197 203 211 / 48%) calc(10% - 1px),
+      rgb(197 203 211 / 48%) 10%
+    ),
+    linear-gradient(
+      to bottom,
+      transparent calc(50% - 1px),
+      #c7d0d9 calc(50% - 1px),
+      #c7d0d9 50%,
+      transparent 50%
+    );
+}
+
+.map-application__timeline-filter-window {
+  position: absolute;
+  z-index: 1;
+  top: 2px;
+  bottom: 2px;
+  min-width: 2px;
+  border: 1px solid rgb(45 114 210 / 58%);
+  background: rgb(45 114 210 / 16%);
+  pointer-events: none;
+}
+
+.map-application__timeline-density-bucket {
+  position: absolute;
+  z-index: 2;
+  bottom: 5px;
+  min-width: 2px;
+  max-height: 34px;
+  border-radius: 2px 2px 0 0;
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+.map-application__timeline-track button {
+  position: absolute;
+  z-index: 3;
+  top: calc(50% - 5px);
+  height: 10px;
+  padding: 0;
+  border: 1px solid #ffffff;
+  box-shadow: 0 0 0 1px rgb(17 20 24 / 28%);
+}
+
+.map-application__timeline-track button.is-diamond {
+  width: 10px;
+  border-radius: 1px;
+  transform: translateX(-50%) rotate(45deg);
+}
+
+.map-application__timeline-track button.is-bar {
+  min-width: 3px;
+  border-radius: 2px;
+}
+
+.map-application__timeline-track button.is-outside-viewport {
+  opacity: 0.24;
+}
+
+.map-application__timeline-track button:focus-visible {
+  outline: 2px solid #2d72d2;
+  outline-offset: 2px;
+}
+
+.map-application__timeline-track button.is-diamond:focus-visible {
+  transform: translateX(-50%) rotate(45deg);
+}
+
+.map-application__timeline-cursor {
+  position: absolute;
+  z-index: 4;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  cursor: ew-resize;
+  background: #d13913;
+  outline: none;
+  touch-action: none;
+  transform: translateX(-1px);
+}
+
+.map-application__timeline-cursor::before {
+  position: absolute;
+  top: -3px;
+  left: 50%;
+  width: 10px;
+  height: 10px;
+  border: 1px solid #ffffff;
+  border-radius: 50%;
+  background: #d13913;
+  box-shadow: 0 0 0 1px rgb(17 20 24 / 30%);
+  content: "";
+  transform: translateX(-50%);
+}
+
+.map-application__timeline-cursor:focus-visible::before {
+  box-shadow:
+    0 0 0 1px #ffffff,
+    0 0 0 3px #2d72d2;
+}
+
+.map-application--dark .map-application__timeline > header,
+.map-application--dark .map-application__timeline-control,
+.map-application--dark .map-application__timeline-row > div:first-child {
+  border-color: #5f6b7c;
+  background: #293742;
+  color: #f6f7f9;
+}
+
+.map-application--dark .map-application__timeline-legend-heading,
+.map-application--dark .map-application__timeline-row {
+  border-color: #5f6b7c;
+}
+
+.map-application--dark .map-application__timeline-legend-heading span {
+  background: #5f6b7c;
+  color: #f6f7f9;
+}
+
+.map-application--dark .map-application__timeline-selected-time input {
+  border-color: #738091;
+  background: #1c2127;
+  color: #f6f7f9;
+}
+
+.map-application--dark .map-application__timeline-ruler time,
+.map-application--dark .map-application__timeline-row small {
+  color: #abb3bf;
+}
+
+.map-application--dark .map-application__timeline-track {
+  background:
+    repeating-linear-gradient(
+      to right,
+      transparent 0,
+      transparent calc(10% - 1px),
+      rgb(95 107 124 / 34%) calc(10% - 1px),
+      rgb(95 107 124 / 34%) 10%
+    ),
+    linear-gradient(
+      to bottom,
+      transparent calc(50% - 1px),
+      #5f6b7c calc(50% - 1px),
+      #5f6b7c 50%,
+      transparent 50%
+    ),
+    #182026;
+}
+
+@media (max-width: 900px) {
+  .map-application__timeline > header {
+    grid-template-columns: auto auto minmax(150px, 1fr) auto auto auto;
+  }
+
+  .map-application__timeline > header > .bp6-popover-wrapper,
+  .map-application__timeline > header > button:nth-last-child(2),
+  .map-application__timeline > header > button:nth-last-child(3) {
+    display: none;
+  }
+
+  .map-application__timeline-ruler time {
+    display: none;
+  }
+}

@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 480" role="img" aria-labelledby="title desc">
+  <title id="title">Cedge Foundry Platform</title>
+  <desc id="desc">A minimal warm gray and cobalt Cedge project card with geometric linework and contact details.</desc>
+
+  <rect width="1440" height="480" fill="#f2f0eb"/>
+  <rect x="1120" width="320" height="480" fill="#0f62fe"/>
+
+  <g fill="none" stroke="#ffffff">
+    <path d="M1160 0V480M1240 0V480M1320 0V480M1400 0V480" opacity="0.14"/>
+    <path d="M1120 80H1440M1120 160H1440M1120 240H1440M1120 320H1440M1120 400H1440" opacity="0.14"/>
+    <rect x="1200" y="88" width="160" height="160" stroke-width="3"/>
+    <rect x="1240" y="128" width="80" height="80" stroke-width="3"/>
+  </g>
+  <rect x="1268" y="156" width="24" height="24" fill="#ffffff"/>
+
+  <g fill="#ffffff" font-family="'IBM Plex Mono','SFMono-Regular',Consolas,monospace" font-size="15" letter-spacing="1">
+    <text x="1200" y="312">ONE IDENTITY</text>
+    <text x="1200" y="344">ONE ONTOLOGY</text>
+    <text x="1200" y="376">ONE PLATFORM</text>
+  </g>
+
+  <path d="M72 368H1048" stroke="#d6d6d6" stroke-width="1"/>
+
+  <g fill="#161616" font-family="'IBM Plex Mono','SFMono-Regular',Consolas,monospace">
+    <text x="72" y="408" font-size="15" letter-spacing="1">SOURCE-AVAILABLE  ·  DOCKER-FIRST</text>
+    <text x="1048" y="410" font-size="22" font-weight="600" letter-spacing="0.4" text-anchor="end">info@cedge.co</text>
+    <text x="72" y="450" font-size="16">Ming Sang Industrial Building · Kwun Tong · Kowloon · Hong Kong</text>
+    <text x="1048" y="450" font-size="20" font-weight="600" letter-spacing="0.4" text-anchor="end">+852 9381 9298</text>
+  </g>
+
+  <g fill="#161616" font-family="'IBM Plex Sans','Helvetica Neue',Arial,sans-serif">
+    <text x="68" y="154" font-size="72" font-weight="600" letter-spacing="-2.5">Cedge</text>
+    <text x="68" y="240" font-size="72" font-weight="400" letter-spacing="-2.5">Foundry Platform</text>
+    <text x="72" y="288" font-size="20">Governed data, ontology, automation, and AI operations.</text>
+  </g>
+
+</svg>

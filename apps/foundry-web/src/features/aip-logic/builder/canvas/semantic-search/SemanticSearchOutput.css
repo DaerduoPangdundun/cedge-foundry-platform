@@ -1,0 +1,38 @@
+.logic-builder-output-card.is-semantic {
+  min-height: 138px;
+}
+
+.logic-builder-output-card.is-use-llm {
+  min-height: 138px;
+}
+
+.logic-builder-output-select {
+  display: grid;
+  gap: 7px;
+  width: min(180px, 100%);
+  color: #607184;
+  font-weight: 600;
+}
+
+.logic-builder-output-select select {
+  height: 32px;
+  border: 1px solid #cfd6df;
+  border-radius: 2px;
+  background: #ffffff;
+  padding: 0 8px;
+  color: #26313d;
+  font: inherit;
+}
+
+.logic-builder-output-type-summary {
+  display: inline-flex;
+  width: max-content;
+  margin-top: 8px;
+  border: 1px solid #d9e2ef;
+  border-radius: 3px;
+  background: #f7faff;
+  color: #526172;
+  font-size: 11px;
+  padding: 2px 7px;
+}
+

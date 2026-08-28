@@ -1,0 +1,42 @@
+.dc-source-wizard-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.dc-source-summary-next {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  padding: 26px;
+}
+
+.dc-source-summary-next article {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  min-height: 174px;
+  border: 1px solid #d8e0e8;
+  border-radius: 4px;
+  background: #ffffff;
+  padding: 22px 18px 16px;
+}
+
+.dc-source-summary-next article strong {
+  color: #202b33;
+  font-size: 14px;
+  line-height: 1.25;
+}
+
+.dc-source-summary-next article p {
+  margin: 0;
+  color: #52606d;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.dc-source-summary-next article .bp6-button {
+  align-self: end;
+  width: 100%;
+}
+

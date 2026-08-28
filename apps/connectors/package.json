@@ -1,0 +1,43 @@
+{
+  "name": "@foundry-platform/connector-services",
+  "version": "0.1.0",
+  "type": "module",
+  "engines": {
+    "node": "^22.12.0 || >=24.0.0"
+  },
+  "main": "dist/apps/connectors/src/index.js",
+  "types": "dist/apps/connectors/src/index.d.ts",
+  "imports": {
+    "#shared/data-connection": {
+      "types": "./dist/packages/shared/src/data_connection.d.ts",
+      "default": "./dist/packages/shared/src/data_connection.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "dev:dassault": "tsx src/vendors/dassault/server.ts",
+    "dev:codebeamer": "tsx src/vendors/codebeamer/server.ts",
+    "dev:openapply": "tsx src/vendors/openapply/server.ts",
+    "dev:microsoft-graph-education": "tsx src/vendors/microsoft_graph_education/server.ts",
+    "dev:gmail-personal": "tsx src/vendors/gmail_personal/server.ts",
+    "dev:school-knowledge": "tsx src/vendors/school_knowledge/server.ts",
+    "dev:creo": "tsx src/vendors/creo/server.ts",
+    "dev:cad-takeoff": "tsx src/vendors/cad_takeoff/server.ts",
+    "dev:matlab": "tsx src/vendors/matlab/server.ts",
+    "dev:agent-proxy": "tsx src/agent_proxy_server.ts",
+    "smoke:creo": "tsx src/vendors/creo/smoke.ts",
+    "smoke:matlab": "tsx src/vendors/matlab/smoke.ts",
+    "start:dassault": "node dist/apps/connectors/src/vendors/dassault/server.js",
+    "start:codebeamer": "node dist/apps/connectors/src/vendors/codebeamer/server.js",
+    "start:openapply": "node dist/apps/connectors/src/vendors/openapply/server.js",
+    "start:microsoft-graph-education": "node dist/apps/connectors/src/vendors/microsoft_graph_education/server.js",
+    "start:gmail-personal": "node dist/apps/connectors/src/vendors/gmail_personal/server.js",
+    "start:school-knowledge": "node dist/apps/connectors/src/vendors/school_knowledge/server.js",
+    "start:creo": "node dist/apps/connectors/src/vendors/creo/server.js",
+    "start:cad-takeoff": "node dist/apps/connectors/src/vendors/cad_takeoff/server.js",
+    "start:matlab": "node dist/apps/connectors/src/vendors/matlab/server.js",
+    "start:agent-proxy": "node dist/apps/connectors/src/agent_proxy_server.js",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "tsx --test \"src/**/*.test.ts\""
+  }
+}

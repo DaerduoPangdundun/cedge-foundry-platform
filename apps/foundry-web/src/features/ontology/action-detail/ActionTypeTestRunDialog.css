@@ -1,0 +1,49 @@
+.action-test-run-dialog {
+  width: min(860px, calc(100vw - 32px));
+}
+
+.action-test-run-dialog__body,
+.action-test-run-dialog__parameters,
+.action-test-run-dialog__plan,
+.action-test-run-dialog__execution {
+  display: grid;
+  gap: 12px;
+}
+
+.action-test-run-dialog__parameters,
+.action-test-run-dialog__plan,
+.action-test-run-dialog__execution {
+  border-top: 1px solid var(--border-subtle);
+  padding-top: 12px;
+}
+
+.action-test-run-dialog__parameters h4,
+.action-test-run-dialog__plan h4,
+.action-test-run-dialog__execution h4 {
+  margin: 0;
+}
+
+.action-test-run-dialog__facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.action-test-run-dialog__plan table {
+  width: 100%;
+}
+
+.action-test-run-dialog__plan code {
+  overflow-wrap: anywhere;
+}
+
+.action-test-run-dialog__execution pre {
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-subtle);
+  border-radius: 3px;
+  margin: 0;
+  max-height: 280px;
+  overflow: auto;
+  padding: 10px;
+  white-space: pre-wrap;
+}

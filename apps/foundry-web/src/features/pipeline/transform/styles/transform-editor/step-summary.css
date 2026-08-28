@@ -1,0 +1,33 @@
+.pipeline-transform-step-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  background: transparent;
+  color: #202b33;
+  padding: 0 12px;
+  font: inherit;
+  text-align: left;
+}
+
+.pipeline-transform-step-summary span,
+.pipeline-transform-step-summary strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pipeline-transform-step-summary span {
+  color: #1f2933;
+  font-weight: 700;
+}
+
+.pipeline-transform-step-summary strong {
+  padding: 3px 8px;
+  border-radius: 2px;
+  background: #eef2f6;
+  color: #1f2933;
+}

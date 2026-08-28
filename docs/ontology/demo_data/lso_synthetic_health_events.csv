@@ -1,0 +1,2 @@
+healthEventId,batchId,unitId,eventType,severity,status,observedAt,findingSummary,labResult,evidenceStatus
+DEMO-HEALTH-20260720-01,DEMO-BATCH-20260701-01,DEMO-RAS-GROW-01,precautionary_observation,low,demo_monitoring,2026-07-20T16:10:00+08:00,Reduced appetite after synthetic rain-linked water-quality change; no disease assertion,not_tested,synthetic_demo_only

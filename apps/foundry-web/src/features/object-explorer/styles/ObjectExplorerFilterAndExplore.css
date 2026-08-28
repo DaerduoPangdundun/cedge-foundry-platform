@@ -1,0 +1,278 @@
+.object-explorer {
+  min-height: 100%;
+  background: #f5f7f9;
+  color: #182026;
+}
+.object-explorer-linked-object-picker {
+  display: grid;
+  gap: 8px;
+  min-height: 0;
+}
+
+.object-explorer-linked-object-selected {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.object-explorer-linked-object-results {
+  border: 1px solid #d8e0e8;
+  max-height: 244px;
+  overflow: auto;
+}
+
+.object-explorer-linked-object-results > small {
+  color: #5f6b7c;
+  display: block;
+  padding: 12px;
+}
+
+.object-explorer-linked-object-results > button {
+  align-items: center;
+  background: #fff;
+  border: 0;
+  border-bottom: 1px solid #edf0f3;
+  color: #182026;
+  cursor: pointer;
+  display: grid;
+  gap: 9px;
+  grid-template-columns: 18px minmax(0, 1fr);
+  padding: 9px 10px;
+  text-align: left;
+  width: 100%;
+}
+
+.object-explorer-linked-object-results > button.active {
+  background: #edf4ff;
+  color: #1f5bbd;
+}
+
+.object-explorer-linked-object-results > button span {
+  display: grid;
+  min-width: 0;
+}
+
+.object-explorer-linked-object-results > button small {
+  color: #6b7787;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.object-explorer-filter-error {
+  color: #c23030 !important;
+}
+
+.object-explorer-filter-group {
+  background: #f8fafc;
+  border: 1px solid #d8e0e8;
+  border-left: 3px solid transparent;
+  display: grid;
+  gap: 6px;
+  padding: 7px;
+}
+
+.object-explorer-filter-group.active {
+  border-left-color: #2d72d2;
+}
+
+.object-explorer-filter-group > header {
+  align-items: center;
+  display: flex;
+  justify-content: space-between;
+}
+
+.object-explorer-filter-group-children {
+  display: grid;
+  gap: 5px;
+  padding-left: 12px;
+}
+
+.object-explorer-filter-group-term {
+  align-items: center;
+  background: #fff;
+  border: 1px solid #e5e9ed;
+  display: grid;
+  gap: 7px;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  min-height: 30px;
+  padding-left: 8px;
+}
+
+.object-explorer-filter-group-empty {
+  color: #738091;
+  padding: 4px 8px 7px 28px;
+}
+
+.object-explorer-filter-expression {
+  align-items: center;
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.object-explorer-filter-expression:not(.root) {
+  background: #f1f5f8;
+  border: 1px solid #d8e0e8;
+  padding: 3px 5px;
+}
+
+.object-explorer-filter-parenthesis {
+  color: #5f6b7c;
+  font-weight: 600;
+}
+
+.object-explorer-perspective-bar {
+  background: #fff;
+  border-bottom: 1px solid #d8e0e8;
+  display: flex;
+  gap: 4px;
+  padding: 0 28px;
+}
+
+.object-explorer-perspective-bar .bp6-button {
+  border-radius: 0;
+  min-height: 38px;
+}
+
+.object-explorer-perspective-bar .bp6-button.bp6-active {
+  border-bottom: 3px solid #2d72d2;
+  color: #1f5bbd;
+}
+
+.object-explorer-explore-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  min-height: 0;
+}
+
+.object-explorer-chart-grid {
+  align-content: start;
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: 18px;
+}
+
+.object-explorer-chart-card,
+.object-explorer-add-chart-card {
+  background: #fff;
+  border: 1px solid #c9d2dc;
+  min-height: 260px;
+}
+
+.object-explorer-chart-card > header {
+  align-items: center;
+  border-bottom: 1px solid #e1e6eb;
+  display: flex;
+  justify-content: space-between;
+  min-height: 42px;
+  padding: 4px 7px 4px 12px;
+}
+
+.object-explorer-chart-card > header > div {
+  align-items: center;
+  display: flex;
+  gap: 7px;
+}
+
+.object-explorer-chart-card-body {
+  display: grid;
+  gap: 5px;
+  max-height: 330px;
+  overflow: auto;
+  padding: 10px;
+}
+
+.object-explorer-chart-card-body > button {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  display: grid;
+  gap: 8px;
+  grid-template-columns: minmax(72px, 0.8fr) minmax(80px, 1.2fr) auto;
+  padding: 4px;
+  text-align: left;
+}
+
+.object-explorer-chart-card-body > button:hover {
+  background: #edf4ff;
+}
+
+.object-explorer-chart-value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.object-explorer-chart-bar-track {
+  background: #e8edf2;
+  height: 14px;
+}
+
+.object-explorer-chart-bar-track > span {
+  background: #4c78c2;
+  display: block;
+  height: 100%;
+}
+
+.object-explorer-add-chart-card {
+  align-items: center;
+  color: #2d72d2;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  justify-content: center;
+  width: 100%;
+}
+
+.object-explorer-add-chart-menu {
+  display: grid;
+  max-height: 320px;
+  min-width: 260px;
+  overflow: auto;
+  padding: 6px;
+}
+
+.object-explorer-preview-list {
+  background: #fff;
+  border-left: 1px solid #d8e0e8;
+  min-width: 0;
+}
+
+.object-explorer-preview-list > header {
+  align-items: center;
+  border-bottom: 1px solid #d8e0e8;
+  display: flex;
+  justify-content: space-between;
+  min-height: 44px;
+  padding: 0 12px;
+}
+
+.object-explorer-preview-list > div > button {
+  align-items: center;
+  background: #fff;
+  border: 0;
+  border-bottom: 1px solid #edf0f3;
+  cursor: pointer;
+  display: grid;
+  gap: 8px;
+  grid-template-columns: 18px minmax(0, 1fr) 16px;
+  padding: 10px 12px;
+  text-align: left;
+  width: 100%;
+}
+
+.object-explorer-preview-list > div > button span {
+  display: grid;
+  min-width: 0;
+}
+
+.object-explorer-preview-list > div > button small {
+  color: #6b7787;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

@@ -1,0 +1,26 @@
+.foundry-products-loading { display: grid; min-height: 18rem; place-items: center; }
+.foundry-products-layout { display: grid; gap: 1rem; }
+.foundry-products-summary { display: grid; gap: .75rem; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.foundry-products-summary .bp6-card { align-items: center; display: flex; gap: .75rem; }
+.foundry-products-summary .bp6-card div { display: grid; }
+.foundry-products-summary strong { font-size: 1.35rem; }
+.foundry-products-summary span { color: var(--text-muted); font-size: .75rem; }
+.foundry-products-workspace { display: grid; gap: 1rem; grid-template-columns: minmax(18rem, .8fr) minmax(28rem, 1.4fr); min-height: 28rem; }
+.foundry-products-directory { background: var(--surface-subtle); border: 1px solid var(--border); border-radius: 4px; display: flex; flex-direction: column; gap: 2px; overflow: auto; padding: .4rem; }
+.foundry-products-directory .bp6-button { min-height: 3.5rem; }
+.foundry-products-directory .bp6-button.is-selected { background: var(--surface-selected); }
+.foundry-products-directory-label { display: grid; min-width: 0; }
+.foundry-products-directory-label strong, .foundry-products-directory-label small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.foundry-products-directory-label small { color: var(--text-muted); }
+.foundry-products-detail { display: grid; align-content: start; gap: 1rem; }
+.foundry-products-detail-title { align-items: flex-start; display: flex; justify-content: space-between; }
+.foundry-products-detail-title h2, .foundry-products-detail-title p { margin: 0; }
+.foundry-products-detail-title p { color: var(--text-muted); font-family: var(--font-monospace); font-size: .75rem; }
+.foundry-products-detail dl { display: grid; grid-template-columns: minmax(9rem, .35fr) 1fr; margin: 0; }
+.foundry-products-detail dt, .foundry-products-detail dd { border-bottom: 1px solid var(--border-subtle); margin: 0; padding: .7rem .25rem; }
+.foundry-products-detail dt { color: var(--text-muted); }
+.foundry-products-detail dd { overflow-wrap: anywhere; }
+@media (max-width: 900px) {
+  .foundry-products-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .foundry-products-workspace { grid-template-columns: 1fr; }
+}

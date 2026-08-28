@@ -1,0 +1,15 @@
+.loading-state {
+  display: grid;
+  min-height: 320px;
+  place-items: center;
+  gap: 12px;
+  color: var(--muted);
+}
+
+.empty-state {
+  min-height: 220px;
+}
+
+.bp6-non-ideal-state {
+  min-height: 220px;
+}

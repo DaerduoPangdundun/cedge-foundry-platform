@@ -1,0 +1,35 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist",
+    "baseUrl": "../..",
+    "paths": {
+      "#shared": ["packages/shared/dist/index.d.ts"],
+      "#shared/ai": ["packages/shared/dist/ai.d.ts"],
+      "#shared/actions": ["packages/shared/dist/actions.d.ts"],
+      "#shared/agents": ["packages/shared/dist/agents.d.ts"],
+      "#shared/applications": ["packages/shared/dist/applications.d.ts"],
+      "#shared/developer-applications": ["packages/shared/dist/developer_applications.d.ts"],
+      "#shared/asset-graph": ["packages/shared/dist/asset_graph.d.ts"],
+      "#shared/code": ["packages/shared/dist/code.d.ts"],
+      "#shared/identity": ["packages/shared/dist/identity.d.ts"],
+      "#shared/foundry-config": ["packages/shared/dist/foundry_config.d.ts"],
+      "#shared/marketplace": ["packages/shared/dist/marketplace.d.ts"],
+      "#shared/memory": ["packages/shared/dist/memory.d.ts"],
+      "#shared/quality": ["packages/shared/dist/quality.d.ts"],
+      "#shared/plm": ["packages/shared/dist/plm.d.ts"],
+      "#shared/ontology": ["packages/shared/dist/ontology.d.ts"],
+      "#shared/objects": ["packages/shared/dist/objects.d.ts"],
+      "#shared/content": ["packages/shared/dist/content.d.ts"],
+      "#shared/data-connection": ["packages/shared/dist/data_connection.d.ts"],
+      "#shared/pipeline": ["packages/shared/dist/pipeline.d.ts"],
+      "#shared/workflow-lineage": ["packages/shared/dist/workflow_lineage.d.ts"],
+      "#shared/workshop": ["packages/shared/dist/workshop.d.ts"],
+      "#shared/workshop-bindings": ["packages/shared/dist/workshop_bindings.d.ts"],
+      "#shared/evidence": ["packages/shared/dist/evidence.d.ts"],
+      "#shared/logic": ["packages/shared/dist/logic.d.ts"]
+    }
+  },
+  "include": ["src/**/*.ts"]
+}

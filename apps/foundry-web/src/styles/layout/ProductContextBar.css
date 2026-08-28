@@ -1,0 +1,120 @@
+.app-shell.has-product-context .product-top-bar {
+  border-bottom: 0;
+}
+
+.product-context-bar {
+  --product-context-bar-height: 50px;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: var(--product-context-bar-height);
+  border-top: 1px solid #d6dce3;
+  border-bottom: 1px solid #d6dce3;
+  background: #ffffff;
+  color: #161616;
+}
+
+.product-context-bar__inner {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: center;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+  padding: 5px 18px 6px;
+}
+
+.product-context-bar__body {
+  display: grid;
+  align-content: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.product-context-bar__crumb,
+.product-context-bar__menu {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.product-context-bar__crumb {
+  gap: 8px;
+  color: #525252;
+  font-size: 12px;
+  line-height: 1.2;
+}
+
+.product-context-bar__crumb .product-rail__icon {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  color: #525252;
+}
+
+.product-context-bar__crumb .bp6-icon {
+  color: #8d8d8d;
+}
+
+.product-context-bar__crumb span,
+.product-context-bar__crumb strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.product-context-bar__crumb strong {
+  color: #161616;
+  font-weight: var(--weight-title);
+}
+
+.product-context-bar__menu {
+  gap: 18px;
+  overflow: visible;
+  position: relative;
+  color: #393939;
+  font-size: 12px;
+  line-height: 1.2;
+}
+
+.product-context-bar__menu-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: max-content;
+  white-space: nowrap;
+}
+
+.product-context-bar__menu-item .bp6-icon {
+  color: #6f6f6f;
+}
+
+.product-context-bar__menu-item .product-rail__icon {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 14px;
+  color: #393939;
+}
+
+.product-context-bar__actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 0;
+  overflow: visible;
+  padding-left: 8px;
+  position: relative;
+}
+
+@media (max-width: 760px) {
+  .product-context-bar {
+    --product-context-bar-height: 46px;
+  }
+
+  .product-context-bar__inner {
+    gap: 8px;
+    padding-inline: 12px;
+  }
+}

@@ -1,0 +1,159 @@
+.workflow-lineage-object-links {
+  display: grid;
+  gap: 6px;
+}
+
+.workflow-lineage-object-links > .bp6-popover-wrapper,
+.workflow-lineage-object-links > .bp6-popover-wrapper > .bp6-popover-target {
+  display: block;
+  width: 100%;
+}
+
+.workflow-lineage-object-link-row {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto auto auto;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  min-width: 0;
+  border: 1px solid #d5dce5;
+  border-radius: 3px;
+  background: #ffffff;
+  padding: 7px 8px;
+  color: #364250;
+  text-align: left;
+  cursor: pointer;
+}
+
+.workflow-lineage-object-link-row:hover,
+.workflow-lineage-object-link-row[aria-expanded="true"] {
+  border-color: #8cb5e5;
+  background: #f4f8fd;
+}
+
+.workflow-lineage-object-link-row > span {
+  display: grid;
+  min-width: 0;
+}
+
+.workflow-lineage-object-link-row strong,
+.workflow-lineage-object-link-row small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workflow-lineage-object-link-row small {
+  color: #6f7b88;
+  font-size: 10px;
+}
+
+.workflow-lineage-object-link-edited {
+  color: #b56b12;
+}
+
+.workflow-lineage-object-link-detail {
+  display: grid;
+  gap: 10px;
+  border: 1px solid #b8c7d8;
+  border-radius: 3px;
+  background: #f8fafc;
+  padding: 10px;
+}
+
+.workflow-lineage-object-link-detail > header,
+.workflow-lineage-object-link-usage-popover > header,
+.workflow-lineage-object-link-usages > header {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.workflow-lineage-object-link-detail > header > span {
+  display: grid;
+  min-width: 0;
+}
+
+.workflow-lineage-object-link-detail > header small {
+  color: #6f7b88;
+}
+
+.workflow-lineage-object-link-detail > p {
+  margin: 0;
+  color: #4f5c69;
+  line-height: 1.45;
+}
+
+.workflow-lineage-object-link-detail > dl {
+  display: grid;
+  grid-template-columns: minmax(92px, auto) minmax(0, 1fr);
+  gap: 5px 10px;
+  margin: 0;
+}
+
+.workflow-lineage-object-link-detail dt {
+  color: #667482;
+}
+
+.workflow-lineage-object-link-detail dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.workflow-lineage-object-link-usage-popover,
+.workflow-lineage-object-link-usages {
+  display: grid;
+  gap: 8px;
+  min-width: 280px;
+  max-width: 380px;
+  padding: 10px;
+}
+
+.workflow-lineage-object-link-usages {
+  min-width: 0;
+  max-width: none;
+  padding: 0;
+}
+
+.workflow-lineage-object-link-usage-popover > header .bp6-tag,
+.workflow-lineage-object-link-usages > header .bp6-tag {
+  margin-left: auto;
+}
+
+.workflow-lineage-object-link-usage-popover > div,
+.workflow-lineage-object-link-usages > div {
+  display: grid;
+  max-height: 260px;
+  overflow: auto;
+}
+
+.workflow-lineage-object-link-usage-popover > div > div,
+.workflow-lineage-object-link-usages > div > div {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 7px;
+  border-top: 1px solid #e1e6ec;
+  padding: 7px 0;
+}
+
+.workflow-lineage-object-link-usage-popover > div > div > span,
+.workflow-lineage-object-link-usages > div > div > span {
+  display: grid;
+  min-width: 0;
+}
+
+.workflow-lineage-object-link-usage-popover small,
+.workflow-lineage-object-link-usages small {
+  overflow-wrap: anywhere;
+  color: #6f7b88;
+  font-size: 10px;
+}
+
+.workflow-lineage-object-link-usage-popover > footer {
+  border-top: 1px solid #e1e6ec;
+  padding-top: 7px;
+  color: #687685;
+  font-size: 11px;
+}

@@ -1,0 +1,538 @@
+.control-panel-approvals-workspace {
+  display: grid;
+  grid-template-columns: minmax(180px, 240px) minmax(0, 1fr);
+  min-height: 300px;
+}
+
+.control-panel-approvals-filters {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  padding: 14px;
+  border-right: 1px solid #e4e8ee;
+  background: #fbfcfe;
+}
+
+.control-panel-approvals-filters .bp6-button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: #334155;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.control-panel-approvals-filters .bp6-button:hover,
+.control-panel-approvals-filters .bp6-button:focus-visible,
+.control-panel-approvals-filters .bp6-button.is-active {
+  border-color: #c5d6ee;
+  background: #eef5ff;
+}
+
+.control-panel-approvals-filters span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.control-panel-approvals-list {
+  display: grid;
+  align-content: start;
+}
+
+.control-panel-approval-row {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  width: 100%;
+  min-height: 72px;
+  padding: 12px 16px;
+  border: 0;
+  border-top: 1px solid #edf1f5;
+  background: #ffffff;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.bp6-card.control-panel-approval-row {
+  box-shadow: none;
+  border-radius: 0;
+}
+
+.control-panel-approval-row:first-child {
+  border-top: 0;
+}
+
+.control-panel-approval-row:hover,
+.control-panel-approval-row:focus-visible,
+.control-panel-approval-row.is-selected {
+  background: #f7faff;
+}
+
+.control-panel-approval-row.is-selected {
+  box-shadow: inset 3px 0 0 #2d6dcc;
+}
+
+.control-panel-approval-row > span:nth-child(2) {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.control-panel-approval-row strong,
+.control-panel-approval-row em,
+.control-panel-approval-row small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.control-panel-approval-row strong {
+  color: #26313d;
+}
+
+.control-panel-approval-row em,
+.control-panel-approval-row small {
+  color: #647386;
+  font-size: 12px;
+  font-style: normal;
+}
+
+.control-panel-approval-detail-copy {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid #e1e6ee;
+  border-radius: 4px;
+  background: #fbfcfe;
+}
+
+.control-panel-approval-detail-copy strong {
+  color: #26313d;
+}
+
+.control-panel-approval-detail-copy p {
+  margin: 0;
+  color: #526174;
+  line-height: 1.4;
+}
+
+.control-panel-approval-product-summary {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid #d8e4f3;
+  border-radius: 4px;
+  background: #ffffff;
+}
+
+.control-panel-approval-product-summary header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.control-panel-approval-product-summary header > span,
+.control-panel-approval-product-summary header > div {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.control-panel-approval-product-summary dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+
+.control-panel-approval-product-summary dl span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.control-panel-approval-product-summary dt {
+  color: #647386;
+  font-size: 12px;
+}
+
+.control-panel-approval-product-summary dd {
+  margin: 0;
+  overflow: hidden;
+  color: #26313d;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.control-panel-approval-product-summary > .bp6-button {
+  justify-self: start;
+}
+
+.control-panel-approval-notes {
+  display: grid;
+  gap: 6px;
+  padding-top: 4px;
+}
+
+.control-panel-approval-notes strong {
+  color: #26313d;
+}
+
+.control-panel-approval-notes ul {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding-left: 18px;
+  color: #526174;
+}
+
+.control-panel-approval-decision-form {
+  padding: 0;
+}
+
+.control-panel-approval-create-form {
+  padding-top: 16px;
+}
+
+.control-panel-approval-retention-summary {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid #d8dee7;
+  border-radius: 4px;
+  background: #f8fafc;
+  color: #526174;
+}
+
+.control-panel-approval-retention-summary > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: baseline;
+}
+
+.control-panel-approval-retention-summary strong {
+  min-width: 112px;
+  color: #26313d;
+}
+
+.control-panel-approval-retention-summary code {
+  overflow-wrap: anywhere;
+}
+
+.control-panel-approval-payload {
+  max-height: 220px;
+  margin: 0;
+  padding: 10px 12px;
+  overflow: auto;
+  border: 1px solid #d8dee7;
+  border-radius: 4px;
+  background: #ffffff;
+  color: #26313d;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.control-panel-audit-toolbar.bp6-card {
+  display: grid;
+  grid-template-columns: minmax(220px, 1fr) minmax(180px, 220px) minmax(110px, 140px) auto;
+  gap: 12px;
+  align-items: end;
+  padding: 14px 16px;
+  border-radius: 4px;
+}
+
+.control-panel-audit-toolbar .bp6-form-group {
+  margin: 0;
+}
+
+.control-panel-audit-workspace {
+  display: grid;
+  grid-template-columns: minmax(360px, .9fr) minmax(0, 1.1fr);
+  min-height: 430px;
+}
+
+.control-panel-audit-list {
+  display: grid;
+  align-content: start;
+  border-right: 1px solid #e4e8ee;
+  background: #ffffff;
+}
+
+.control-panel-audit-loading {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 18px;
+  color: #526174;
+}
+
+.control-panel-audit-row {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) minmax(120px, auto);
+  gap: 12px;
+  align-items: center;
+  width: 100%;
+  min-height: 74px;
+  padding: 12px 16px;
+  border: 0;
+  border-top: 1px solid #edf1f5;
+  background: #ffffff;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.bp6-card.control-panel-audit-row {
+  box-shadow: none;
+  border-radius: 0;
+}
+
+.control-panel-audit-row:first-child {
+  border-top: 0;
+}
+
+.control-panel-audit-row:hover,
+.control-panel-audit-row:focus-visible,
+.control-panel-audit-row.is-selected {
+  background: #f7faff;
+}
+
+.control-panel-audit-row.is-selected {
+  box-shadow: inset 3px 0 0 #2d6dcc;
+}
+
+.control-panel-audit-row > span:nth-child(2) {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.control-panel-audit-row strong,
+.control-panel-audit-row em,
+.control-panel-audit-row small,
+.control-panel-audit-row .bp6-tag {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.control-panel-audit-row strong {
+  color: #26313d;
+}
+
+.control-panel-audit-row em,
+.control-panel-audit-row small {
+  color: #647386;
+  font-size: 12px;
+  font-style: normal;
+}
+
+.control-panel-audit-detail {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  padding: 16px;
+  background: #fbfcfe;
+}
+
+.control-panel-audit-detail > header {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.control-panel-audit-detail h3 {
+  margin: 0;
+  color: #1f2d3d;
+  font-size: 15px;
+}
+
+.control-panel-audit-detail header span {
+  display: block;
+  margin-top: 4px;
+  color: #647386;
+  font-size: 12px;
+}
+
+.control-panel-audit-detail-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+}
+
+.control-panel-audit-detail-grid div {
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid #e1e6ee;
+  border-radius: 4px;
+  background: #ffffff;
+}
+
+.control-panel-audit-detail-grid dt {
+  margin-bottom: 5px;
+  color: #526174;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.control-panel-audit-detail-grid dd {
+  overflow: hidden;
+  margin: 0;
+  color: #26313d;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.control-panel-audit-payload {
+  display: grid;
+  gap: 8px;
+}
+
+.control-panel-audit-payload pre {
+  max-height: 260px;
+  margin: 0;
+  overflow: auto;
+  padding: 12px;
+  border: 1px solid #d8dee7;
+  border-radius: 4px;
+  background: #ffffff;
+  color: #1f2d3d;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.control-panel-activity-health-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.control-panel-activity-health-card {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  border-left: 3px solid #d8dee7;
+  border-radius: 4px;
+  box-shadow: none;
+}
+
+.control-panel-activity-health-card.is-primary {
+  border-left-color: #2d6dcc;
+}
+
+.control-panel-activity-health-card.is-success {
+  border-left-color: #1f7a46;
+}
+
+.control-panel-activity-health-card.is-warning {
+  border-left-color: #a96b00;
+}
+
+.control-panel-activity-health-card.is-danger {
+  border-left-color: #b83232;
+}
+
+.control-panel-activity-health-card .bp6-icon {
+  color: #526d91;
+}
+
+.control-panel-activity-health-card span {
+  overflow: hidden;
+  color: #526174;
+  font-size: 12px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.control-panel-activity-health-card strong {
+  color: #17202a;
+  font-size: 18px;
+}
+
+.control-panel-activity-toolbar {
+  display: grid;
+  grid-template-columns: minmax(220px, 1fr) minmax(180px, 240px) auto;
+  gap: 12px;
+  align-items: end;
+  box-shadow: none;
+}
+
+.control-panel-activity-toolbar .bp6-form-group {
+  margin: 0;
+}
+
+.control-panel-activity-loading {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 18px;
+  color: #526174;
+}
+
+.control-panel-activity-list {
+  display: grid;
+  background: #ffffff;
+}
+
+.control-panel-activity-row {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) minmax(120px, auto);
+  gap: 12px;
+  align-items: center;
+  min-height: 72px;
+  padding: 12px 16px;
+  border-top: 1px solid #edf1f5;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.control-panel-activity-row:first-child {
+  border-top: 0;
+}
+
+.control-panel-activity-row > span:nth-child(2) {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.control-panel-activity-row strong,
+.control-panel-activity-row em,
+.control-panel-activity-row small,
+.control-panel-activity-row .bp6-tag {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.control-panel-activity-row strong {
+  color: #26313d;
+}
+
+.control-panel-activity-row em,
+.control-panel-activity-row small {
+  color: #647386;
+  font-size: 12px;
+  font-style: normal;
+}

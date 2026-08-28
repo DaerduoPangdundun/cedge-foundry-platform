@@ -1,0 +1,887 @@
+.agent-studio-editor__variable-control {
+  position: relative;
+  min-width: 0;
+}
+
+.agent-studio-editor__variable-menu {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 6px);
+  left: 0;
+  z-index: 8;
+  overflow: hidden;
+  border: 1px solid #cfd6df;
+  background: #ffffff;
+  box-shadow: 0 6px 16px rgba(16, 22, 26, 0.18);
+}
+
+.agent-studio-editor__variable-menu button {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  min-height: 34px;
+  border: 0;
+  border-bottom: 1px solid #e6ebf0;
+  background: #ffffff;
+  color: #202b33;
+  cursor: pointer;
+  font: inherit;
+  padding: 0 12px;
+  text-align: left;
+}
+
+.agent-studio-editor__variable-menu button:last-child {
+  border-bottom: 0;
+}
+
+.agent-studio-editor__variable-menu button:hover {
+  background: #e9eef5;
+}
+
+.agent-studio-editor__variable-menu-icon {
+  display: grid;
+  width: 22px;
+  height: 22px;
+  place-items: center;
+  color: #394b59;
+  font-size: 15px;
+  font-weight: var(--weight-heading);
+}
+
+.agent-studio-editor__variable-menu-icon.object {
+  color: #506172;
+}
+
+.agent-studio-editor__variable-list {
+  display: grid;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.agent-studio-editor__variable-list button {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  border: 1px solid #d8dee6;
+  border-radius: 4px;
+  background: #ffffff;
+  color: #202b33;
+  cursor: pointer;
+  font: inherit;
+  padding: 0 8px;
+  text-align: left;
+}
+
+.agent-studio-editor__variable-list button.active,
+.agent-studio-editor__variable-list button:hover {
+  border-color: #9ec5ed;
+  background: #f4f9ff;
+}
+
+.agent-studio-editor__variable-list button > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-studio-editor__tool-control {
+  position: relative;
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.agent-studio-editor__tool-control > .bp6-button {
+  position: relative;
+  z-index: 13;
+}
+
+.agent-studio-editor__tool-list {
+  display: grid;
+  gap: 6px;
+}
+
+.agent-studio-editor__tool-list-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 28px;
+  align-items: center;
+  min-height: 32px;
+  border: 1px solid #d8dee6;
+  border-radius: 4px;
+  background: #ffffff;
+}
+
+.agent-studio-editor__tool-list-item:hover {
+  border-color: #9ec5ed;
+  background: #f4f9ff;
+}
+
+.agent-studio-editor__tool-open,
+.agent-studio-editor__tool-remove {
+  border: 0;
+  background: transparent;
+  color: #202b33;
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+}
+
+.agent-studio-editor__tool-open {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  padding: 0 8px;
+  text-align: left;
+}
+
+.agent-studio-editor__tool-remove {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 3px;
+  padding: 0;
+}
+
+.agent-studio-editor__tool-remove:hover {
+  background: #e5edf5;
+}
+
+.agent-studio-editor__tool-list span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-studio-editor__tool-picker {
+  position: absolute;
+  right: 0;
+  bottom: 34px;
+  left: 0;
+  z-index: 12;
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  min-width: 0;
+  max-height: min(500px, calc(100vh - 110px));
+  border: 1px solid #cfd6df;
+  border-radius: 4px;
+  background: #ffffff;
+  box-shadow: 0 10px 24px rgba(16, 22, 26, 0.18);
+  overflow: hidden;
+}
+
+.agent-studio-editor__tool-picker-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  border-bottom: 1px solid #dde5ee;
+  background: #ffffff;
+  padding: 8px;
+}
+
+.agent-studio-editor__tool-picker-header .bp6-input-group {
+  min-width: 0;
+}
+
+.agent-studio-editor__tool-picker-summary {
+  color: #5f6f7f;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.agent-studio-editor__tool-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+  border-bottom: 1px solid #dde5ee;
+  background: #f7f9fb;
+  padding: 6px 8px;
+}
+
+.agent-studio-editor__tool-filter-row button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  min-height: 24px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: transparent;
+  color: #30404f;
+  cursor: pointer;
+  font: inherit;
+  font-size: 11px;
+  line-height: 1;
+  padding: 0 6px;
+}
+
+.agent-studio-editor__tool-filter-row button:hover {
+  background: #eef3f8;
+}
+
+.agent-studio-editor__tool-filter-row button.active {
+  border-color: #9ec5ed;
+  background: #ffffff;
+  color: #1f4b75;
+  box-shadow: inset 0 -2px 0 #2d72d2;
+}
+
+.agent-studio-editor__tool-filter-row .bp6-tag {
+  min-height: 16px;
+  font-size: 10px;
+}
+
+.agent-studio-editor__tool-option-list {
+  display: grid;
+  align-content: start;
+  min-width: 0;
+  overflow-y: auto;
+}
+
+.agent-studio-editor__tool-option {
+  position: relative;
+  min-width: 0;
+}
+
+.agent-studio-editor__tool-option-button {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) 14px;
+  align-items: start;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  min-height: 46px;
+  border: 0;
+  border-bottom: 1px solid #e5eaf0;
+  background: #ffffff;
+  color: #202b33;
+  cursor: pointer;
+  font: inherit;
+  padding: 7px 10px;
+  text-align: left;
+}
+
+.agent-studio-editor__tool-option:last-of-type .agent-studio-editor__tool-option-button {
+  border-bottom: 0;
+}
+
+.agent-studio-editor__tool-option.selected > .agent-studio-editor__tool-option-button,
+.agent-studio-editor__tool-option-button:hover,
+.agent-studio-editor__tool-option.has-submenu:hover > .agent-studio-editor__tool-option-button,
+.agent-studio-editor__tool-option.has-submenu:focus-within > .agent-studio-editor__tool-option-button {
+  background: #eef6ff;
+}
+
+.agent-studio-editor__tool-option.selected > .agent-studio-editor__tool-option-button {
+  box-shadow: inset 3px 0 0 #2d72d2;
+}
+
+.agent-studio-editor__tool-option-list strong,
+.agent-studio-editor__tool-option-list small {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.agent-studio-editor__tool-option-list strong {
+  color: #202b33;
+  font-size: 12px;
+  line-height: 1.25;
+}
+
+.agent-studio-editor__tool-option-list small {
+  color: #526271;
+  font-size: 11px;
+  line-height: 1.3;
+}
+
+.agent-studio-editor__tool-option-list > small {
+  padding: 9px 10px;
+}
+
+.agent-studio-editor__tool-option-icon {
+  display: grid;
+  width: 22px;
+  height: 22px;
+  place-items: center;
+  color: #30404f;
+}
+
+.agent-studio-editor__tool-option-chevron {
+  align-self: center;
+  color: #526271;
+  justify-self: end;
+}
+
+.agent-studio-editor__tool-option-spacer {
+  width: 1px;
+}
+
+.agent-studio-editor__tool-submenu {
+  position: fixed;
+  z-index: 30;
+  display: none;
+  width: 292px;
+  border: 1px solid #d8dee6;
+  background: #ffffff;
+  box-shadow: 0 8px 18px rgba(16, 22, 26, 0.16);
+  padding: 8px 0;
+}
+
+.agent-studio-editor__tool-option.has-submenu:hover .agent-studio-editor__tool-submenu,
+.agent-studio-editor__tool-option.has-submenu:focus-within .agent-studio-editor__tool-submenu {
+  display: grid;
+}
+
+.agent-studio-editor__tool-submenu button {
+  display: grid;
+  gap: 3px;
+  width: 100%;
+  border: 0;
+  background: #ffffff;
+  color: #202b33;
+  cursor: pointer;
+  font: inherit;
+  padding: 8px 12px;
+  text-align: left;
+}
+
+.agent-studio-editor__tool-submenu button:hover,
+.agent-studio-editor__tool-submenu button:focus {
+  background: #f3f6f9;
+}
+
+.agent-studio-editor__tool-submenu button > span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.agent-studio-editor__tool-submenu strong {
+  color: #202b33;
+  font-size: 12px;
+  line-height: 1.25;
+}
+
+.agent-studio-editor__tool-submenu small {
+  color: #526271;
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.agent-studio-editor__object-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  background: rgba(17, 24, 31, 0.62);
+  padding: 22px;
+}
+
+.agent-studio-editor__object-modal {
+  display: grid;
+  grid-template-rows: 44px minmax(0, 1fr) 44px;
+  width: min(960px, calc(100vw - 48px));
+  height: min(560px, calc(100vh - 56px));
+  border: 1px solid #c5d0dc;
+  border-radius: 4px;
+  background: #ffffff;
+  box-shadow: 0 22px 70px rgba(10, 20, 30, 0.34);
+  color: #202b33;
+  overflow: hidden;
+}
+
+.agent-studio-editor__object-modal-searchbar {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr) 38px 38px;
+  align-items: center;
+  border-bottom: 1px solid #d7e0ea;
+  background: #ffffff;
+}
+
+.agent-studio-editor__object-modal-searchbar button,
+.agent-studio-editor__object-modal-searchbar label {
+  min-height: 44px;
+  border: 0;
+  border-right: 1px solid #d7e0ea;
+  background: #ffffff;
+  color: #30404f;
+}
+
+.agent-studio-editor__object-modal-searchbar button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+}
+
+.agent-studio-editor__object-modal-searchbar button:last-child {
+  border-right: 0;
+}
+
+.agent-studio-editor__object-modal-searchbar label {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  align-items: center;
+  padding-right: 8px;
+}
+
+.agent-studio-editor__object-modal-searchbar label > .bp6-icon {
+  justify-self: center;
+  color: #5f6f80;
+}
+
+.agent-studio-editor__object-modal-searchbar input {
+  min-width: 0;
+  height: 40px;
+  border: 0;
+  background: transparent;
+  color: #202b33;
+  font: inherit;
+  font-size: 13px;
+  outline: 0;
+}
+
+.agent-studio-editor__object-modal-clear {
+  color: #526271;
+  font-size: 12px;
+  min-height: auto !important;
+  height: 28px;
+  border: 0 !important;
+  background: transparent !important;
+  padding: 0 6px;
+}
+
+.agent-studio-editor__object-modal-clear:disabled {
+  color: transparent;
+  cursor: default;
+}
+
+.agent-studio-editor__object-modal-body {
+  display: grid;
+  grid-template-columns: 240px minmax(250px, 1fr) minmax(280px, 1.15fr) 32px;
+  min-width: 0;
+  min-height: 0;
+  background: #f7f9fb;
+}
+
+.agent-studio-editor__object-modal-filters,
+.agent-studio-editor__object-modal-list,
+.agent-studio-editor__object-modal-details {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  border-right: 1px solid #d7e0ea;
+  background: #ffffff;
+}
+
+.agent-studio-editor__object-modal-filters {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  padding: 12px 10px;
+}
+
+.agent-studio-editor__object-modal-filters > strong,
+.agent-studio-editor__object-modal-filters > span {
+  color: #526271;
+  font-size: 12px;
+  padding: 4px 6px;
+}
+
+.agent-studio-editor__object-modal-filters button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  min-height: 34px;
+  border: 0;
+  border-radius: 2px;
+  background: #ffffff;
+  color: #202b33;
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  padding: 0 8px;
+  text-align: left;
+}
+
+.agent-studio-editor__object-modal-filters button.active,
+.agent-studio-editor__object-modal-filters button:hover,
+.agent-studio-editor__object-modal-filters button:focus-visible {
+  background: #e9eef5;
+  outline: none;
+}
+
+.agent-studio-editor__object-modal-filters small {
+  border-radius: 2px;
+  background: #eef2f6;
+  color: #455565;
+  font-size: 10px;
+  padding: 1px 5px;
+}
+
+.agent-studio-editor__object-modal-list {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  padding: 10px;
+}
+
+.agent-studio-editor__object-modal-callout {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: 8px;
+  align-items: start;
+  min-height: 62px;
+  background: #edf3ff;
+  color: #28558d;
+  font-size: 12px;
+  line-height: 1.35;
+  padding: 10px;
+}
+
+.agent-studio-editor__object-modal-list > strong {
+  color: #526271;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.agent-studio-editor__object-modal-results-title {
+  color: #202b33;
+}
+
+.agent-studio-editor__object-modal-list > button {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  gap: 9px;
+  align-items: center;
+  min-height: 38px;
+  border: 0;
+  border-radius: 2px;
+  background: #ffffff;
+  color: #202b33;
+  cursor: pointer;
+  font: inherit;
+  padding: 4px 8px;
+  text-align: left;
+}
+
+.agent-studio-editor__object-modal-list > button.active,
+.agent-studio-editor__object-modal-list > button:hover,
+.agent-studio-editor__object-modal-list > button:focus-visible {
+  background: #eaf3ff;
+  outline: none;
+}
+
+.agent-studio-editor__object-modal-list > button.selected:not(.active) {
+  background: #f7fbff;
+}
+
+.agent-studio-editor__object-modal-list > button > span {
+  min-width: 0;
+}
+
+.agent-studio-editor__object-modal-list-check {
+  justify-self: end;
+  color: #2458a6;
+}
+
+.agent-studio-editor__object-modal-list-spacer {
+  width: 14px;
+}
+
+.agent-studio-editor__object-modal-list strong,
+.agent-studio-editor__object-modal-list small {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-studio-editor__object-modal-list strong {
+  color: #202b33;
+  font-size: 12px;
+}
+
+.agent-studio-editor__object-modal-list small {
+  color: #657381;
+  font-size: 10px;
+}
+
+.agent-studio-editor__object-modal-empty-list {
+  display: grid;
+  gap: 12px;
+  padding: 12px 8px;
+}
+
+.agent-studio-editor__object-modal-empty-list > span {
+  display: block;
+  width: 70%;
+  height: 14px;
+  background: #e1e6ec;
+}
+
+.agent-studio-editor__object-modal-empty-list > span:nth-child(2) {
+  width: 82%;
+}
+
+.agent-studio-editor__object-modal-empty-list > span:nth-child(3) {
+  width: 58%;
+}
+
+.agent-studio-editor__object-modal-empty-list p {
+  margin: 14px 0 0;
+  color: #526271;
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.agent-studio-editor__object-modal-details {
+  display: grid;
+  align-content: stretch;
+  background: #fbfcfd;
+}
+
+.agent-studio-editor__object-modal-empty {
+  display: grid;
+  gap: 18px;
+  justify-items: center;
+  place-self: center;
+  color: #657381;
+  text-align: center;
+}
+
+.agent-studio-editor__object-modal-empty .bp6-icon {
+  color: #c3ccd6;
+}
+
+.agent-studio-editor__object-modal-detail-card {
+  display: grid;
+  gap: 16px;
+  width: min(100%, 320px);
+  justify-items: center;
+  text-align: center;
+}
+
+.agent-studio-editor__object-modal-detail-card h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.agent-studio-editor__object-modal-detail-card dl {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+  gap: 8px 12px;
+  width: 100%;
+  margin: 0;
+  text-align: left;
+}
+
+.agent-studio-editor__object-modal-detail-card dt {
+  color: #526271;
+  font-size: 11px;
+}
+
+.agent-studio-editor__object-modal-detail-card dd {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: #202b33;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-studio-editor__object-modal-detail-panel {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  min-width: 0;
+  width: 100%;
+  padding: 14px;
+}
+
+.agent-studio-editor__object-modal-detail-panel > header {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+}
+
+.agent-studio-editor__object-modal-detail-icon {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border: 1px solid #d7e0ea;
+  border-radius: 4px;
+  background: #f7f1fb;
+  color: #9b4aa1;
+}
+
+.agent-studio-editor__object-modal-detail-panel header strong,
+.agent-studio-editor__object-modal-detail-panel header small {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-studio-editor__object-modal-detail-panel header strong {
+  color: #202b33;
+  font-size: 14px;
+}
+
+.agent-studio-editor__object-modal-detail-panel header small,
+.agent-studio-editor__object-modal-detail-panel > p,
+.agent-studio-editor__object-modal-linked small {
+  color: #657381;
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.agent-studio-editor__object-modal-detail-panel > a {
+  color: #24558a;
+  font-size: 11px;
+}
+
+.agent-studio-editor__object-modal-detail-panel > p {
+  min-height: 38px;
+  margin: 0;
+  border-top: 1px solid #e5eaf0;
+  border-bottom: 1px solid #e5eaf0;
+  padding: 10px 0;
+}
+
+.agent-studio-editor__object-modal-detail-row,
+.agent-studio-editor__object-modal-api-row {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
+}
+
+.agent-studio-editor__object-modal-detail-row span,
+.agent-studio-editor__object-modal-api-row span {
+  color: #526271;
+  font-size: 12px;
+}
+
+.agent-studio-editor__object-modal-detail-row strong,
+.agent-studio-editor__object-modal-api-row code {
+  min-width: 0;
+  overflow: hidden;
+  color: #202b33;
+  font: inherit;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-studio-editor__object-modal-api-row code {
+  border: 1px solid #d7e0ea;
+  background: #ffffff;
+  padding: 5px 8px;
+}
+
+.agent-studio-editor__object-modal-properties,
+.agent-studio-editor__object-modal-linked {
+  display: grid;
+  gap: 0;
+  border: 1px solid #e1e6ec;
+  background: #ffffff;
+}
+
+.agent-studio-editor__object-modal-properties > header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  min-height: 34px;
+  border-bottom: 1px solid #e1e6ec;
+  padding: 0 10px;
+}
+
+.agent-studio-editor__object-modal-properties > header strong,
+.agent-studio-editor__object-modal-linked strong {
+  color: #202b33;
+  font-size: 12px;
+}
+
+.agent-studio-editor__object-modal-properties > header button {
+  border: 0;
+  background: transparent;
+  color: #24558a;
+  cursor: pointer;
+  font: inherit;
+  font-size: 11px;
+}
+
+.agent-studio-editor__object-modal-properties > div {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  border-bottom: 1px solid #edf1f5;
+  padding: 0 10px;
+}
+
+.agent-studio-editor__object-modal-properties > div:last-child {
+  border-bottom: 0;
+}
+
+.agent-studio-editor__object-modal-properties > div > span {
+  min-width: 0;
+  overflow: hidden;
+  color: #202b33;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-studio-editor__object-modal-properties > small,
+.agent-studio-editor__object-modal-linked {
+  padding: 10px;
+}
+
+.agent-studio-editor__object-modal-selection {
+  display: grid;
+  grid-template-rows: 30px minmax(0, 1fr);
+  justify-items: center;
+  border-left: 1px solid #e1e6ec;
+  background: #ffffff;
+  color: #526271;
+  padding-top: 10px;
+}
+
+.agent-studio-editor__object-modal-selection.has-selection::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  margin-top: -2px;
+  border-radius: 999px;
+  background: #2d72d2;
+}
+
+.agent-studio-editor__object-modal-selection span {
+  writing-mode: vertical-rl;
+  font-size: 11px;
+}

@@ -1,0 +1,134 @@
+.aip-control-long-turn-ontology-contract {
+  display: grid;
+  gap: 12px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(15, 90, 30, 0.16);
+}
+
+.aip-control-long-turn-ontology-contract > header,
+.aip-control-long-turn-ontology-properties > header,
+.aip-control-long-turn-ontology-actions > header,
+.aip-control-long-turn-ontology-vector > header,
+.aip-control-long-turn-preview-table > header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.aip-control-long-turn-ontology-contract > header > div {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.aip-control-long-turn-ontology-review-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.aip-control-long-turn-ontology-grid {
+  display: grid;
+  grid-template-columns: minmax(240px, 0.85fr) minmax(320px, 1.35fr);
+  gap: 10px;
+}
+
+.aip-control-long-turn-ontology-grid > section,
+.aip-control-long-turn-preview-table {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid #d7e0ec;
+  border-radius: 8px;
+  background: #ffffff;
+}
+
+.aip-control-long-turn-ontology-overview > div:first-child {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.aip-control-long-turn-ontology-overview > div:first-child > div {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  flex: 1;
+}
+
+.aip-control-long-turn-ontology-overview em,
+.aip-control-long-turn-ontology-properties header span,
+.aip-control-long-turn-ontology-actions header span,
+.aip-control-long-turn-preview-table header span {
+  color: #647386;
+  font-style: normal;
+}
+
+.aip-control-long-turn-ontology-overview dl,
+.aip-control-long-turn-ontology-vector dl {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+
+.aip-control-long-turn-ontology-overview dl > div,
+.aip-control-long-turn-ontology-vector dl > div {
+  display: grid;
+  grid-template-columns: minmax(90px, 0.7fr) minmax(120px, 1fr);
+  gap: 10px;
+  min-width: 0;
+}
+
+.aip-control-long-turn-ontology-overview dt,
+.aip-control-long-turn-ontology-vector dt {
+  color: #647386;
+}
+
+.aip-control-long-turn-ontology-overview dd,
+.aip-control-long-turn-ontology-vector dd {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: #1f2b3a;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aip-control-long-turn-ontology-properties > div,
+.aip-control-long-turn-ontology-actions > div {
+  display: grid;
+  gap: 6px;
+}
+
+.aip-control-long-turn-ontology-properties article,
+.aip-control-long-turn-ontology-actions article {
+  display: grid;
+  grid-template-columns: 22px minmax(120px, 1fr) minmax(90px, auto) minmax(90px, auto);
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid #e4e9f1;
+  border-radius: 6px;
+  background: #f9fbfd;
+}
+
+.aip-control-long-turn-ontology-actions article {
+  grid-template-columns: 22px minmax(160px, 1fr) auto;
+}
+
+.aip-control-long-turn-ontology-properties article strong,
+.aip-control-long-turn-ontology-actions article span {
+  overflow: hidden;
+  color: #1f2b3a;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aip-control-long-turn-ontology-properties article > span {
+  color: #647386;
+}

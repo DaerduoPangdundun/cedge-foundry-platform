@@ -1,0 +1,237 @@
+.aip-control-long-turn-agent-builder-sections {
+  display: grid;
+  gap: 6px;
+}
+
+.aip-control-long-turn-agent-builder-sections button {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: #26364d;
+  text-align: left;
+  font: inherit;
+}
+
+.aip-control-long-turn-agent-builder-sections button.is-active {
+  border-color: #8bb6e8;
+  background: #eef5ff;
+}
+
+.aip-control-long-turn-agent-builder-sections button span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.aip-control-long-turn-agent-builder-sections button small {
+  overflow: hidden;
+  color: #647386;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aip-control-long-turn-agent-builder-detail {
+  padding: 10px;
+  border: 1px solid #d7e0ec;
+  border-radius: 6px;
+  background: #ffffff;
+}
+
+.aip-control-long-turn-agent-builder-detail > small {
+  color: #647386;
+}
+
+.aip-control-long-turn-agent-native-tool-card,
+.aip-control-long-turn-agent-selected-tool {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid #d7e0ec;
+  border-radius: 6px;
+  background: #ffffff;
+}
+
+.aip-control-long-turn-agent-native-tool-card span,
+.aip-control-long-turn-agent-selected-tool span {
+  display: grid;
+  min-width: 0;
+}
+
+.aip-control-long-turn-agent-native-tool-card strong,
+.aip-control-long-turn-agent-native-tool-card small,
+.aip-control-long-turn-agent-selected-tool strong,
+.aip-control-long-turn-agent-selected-tool small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aip-control-long-turn-agent-native-tool-card small,
+.aip-control-long-turn-agent-selected-tool small {
+  color: #647386;
+}
+
+.aip-control-long-turn-agent-tool-menu {
+  display: grid;
+  gap: 4px;
+  padding: 6px;
+}
+
+.aip-control-long-turn-agent-tool-menu button {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: #26364d;
+  text-align: left;
+}
+
+.aip-control-long-turn-agent-tool-menu button:hover {
+  background: #eef5ff;
+}
+
+.aip-control-long-turn-agent-tool-menu button span {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.aip-control-long-turn-agent-model-settings,
+.aip-control-long-turn-agent-instruction-editor,
+.aip-control-long-turn-agent-retrieval-context {
+  position: relative;
+  display: grid;
+  gap: 10px;
+}
+
+.aip-control-long-turn-agent-model-settings article {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px 12px;
+  padding: 12px;
+  border: 1px solid #d7e0ec;
+  border-radius: 6px;
+  background: #f7f9fc;
+}
+
+.aip-control-long-turn-agent-model-settings article small {
+  color: #647386;
+}
+
+.aip-control-long-turn-agent-model-settings article strong:last-child {
+  text-align: right;
+}
+
+.aip-control-long-turn-agent-instruction-menu,
+.aip-control-long-turn-agent-retrieval-context-menu {
+  position: absolute;
+  z-index: 8;
+  left: 12px;
+  right: 12px;
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid #c7d3e4;
+  box-shadow: 0 12px 28px rgb(15 23 42 / 16%);
+}
+
+.aip-control-long-turn-agent-instruction-menu {
+  top: 136px;
+}
+
+.aip-control-long-turn-agent-retrieval-context-menu {
+  top: 82px;
+}
+
+.aip-control-long-turn-agent-instruction-menu button,
+.aip-control-long-turn-agent-retrieval-context-menu button {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: #26364d;
+  text-align: left;
+  font: inherit;
+}
+
+.aip-control-long-turn-agent-instruction-menu button:hover,
+.aip-control-long-turn-agent-retrieval-context-menu button:hover {
+  background: #eef5ff;
+}
+
+.aip-control-long-turn-agent-instruction-menu small,
+.aip-control-long-turn-agent-retrieval-context small,
+.aip-control-long-turn-agent-retrieval-context-menu small {
+  color: #647386;
+}
+
+.aip-control-long-turn-agent-retrieval-context header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.aip-control-long-turn-agent-retrieval-context article {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid #d7e0ec;
+  border-radius: 6px;
+  background: #ffffff;
+}
+
+.aip-control-long-turn-agent-retrieval-context article.aip-control-long-turn-agent-selected-context {
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  align-items: center;
+}
+
+.aip-control-long-turn-agent-retrieval-context article span,
+.aip-control-long-turn-agent-retrieval-context-menu button span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.aip-control-long-turn-agent-studio-bound-source {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  gap: 4px 8px;
+  padding: 10px;
+  border: 1px solid #d7e0ec;
+  border-radius: 6px;
+  background: #ffffff;
+}
+
+.aip-control-long-turn-agent-studio-bound-source .bp6-icon {
+  color: #2f6fce;
+}
+
+.aip-control-long-turn-agent-studio-bound-source strong,
+.aip-control-long-turn-agent-studio-bound-source small {
+  grid-column: 2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aip-control-long-turn-agent-studio-bound-source small {
+  color: #647386;
+}

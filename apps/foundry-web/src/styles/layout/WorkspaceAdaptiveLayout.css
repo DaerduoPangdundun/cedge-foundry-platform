@@ -1,0 +1,68 @@
+:root {
+  --workspace-side-panel-rail-width: 42px;
+  --workspace-side-panel-min-width: 360px;
+  --workspace-side-panel-ideal-width: 30vw;
+  --workspace-side-panel-max-width: 560px;
+  --workspace-side-panel-width: clamp(
+    var(--workspace-side-panel-min-width),
+    var(--workspace-side-panel-ideal-width),
+    var(--workspace-side-panel-max-width)
+  );
+  --workspace-side-panel-config-min-width: 500px;
+  --workspace-side-panel-config-ideal-width: 38vw;
+  --workspace-side-panel-config-max-width: 680px;
+  --workspace-side-panel-config-width: clamp(
+    var(--workspace-side-panel-config-min-width),
+    var(--workspace-side-panel-config-ideal-width),
+    var(--workspace-side-panel-config-max-width)
+  );
+  --workspace-bottom-panel-min-height: 180px;
+  --workspace-bottom-panel-ideal-height: 22vh;
+  --workspace-bottom-panel-max-height: 260px;
+  --workspace-bottom-panel-compact-min-height: 210px;
+  --workspace-bottom-panel-compact-ideal-height: 24vh;
+  --workspace-bottom-panel-compact-max-height: 260px;
+  --workspace-action-bar-gap: 8px;
+  --workspace-action-bar-padding-block: 7px;
+  --workspace-action-bar-padding-inline: 10px;
+  --workspace-action-bar-bottom-safe-area: 12px;
+  --workspace-action-button-min-width: 92px;
+  --workspace-action-button-primary-min-width: 112px;
+}
+
+.workspace-adaptive-action-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--workspace-action-bar-gap);
+  min-width: 0;
+  min-height: calc(30px + var(--workspace-action-bar-padding-block) * 2);
+  padding:
+    var(--workspace-action-bar-padding-block)
+    var(--workspace-action-bar-padding-inline)
+    calc(var(--workspace-action-bar-padding-block) + var(--workspace-action-bar-bottom-safe-area))
+    var(--workspace-action-bar-padding-inline);
+}
+
+.workspace-adaptive-action-bar .bp6-button {
+  flex: 0 1 auto;
+  min-width: var(--workspace-action-button-min-width);
+}
+
+.workspace-adaptive-action-bar .bp6-button .bp6-button-text {
+  min-width: 0;
+  white-space: nowrap;
+}
+
+@media (max-width: 1280px) {
+  :root {
+    --workspace-side-panel-min-width: 340px;
+    --workspace-side-panel-ideal-width: 31vw;
+    --workspace-side-panel-config-min-width: 440px;
+    --workspace-side-panel-config-ideal-width: 42vw;
+    --workspace-side-panel-config-max-width: 560px;
+    --workspace-action-button-min-width: 84px;
+    --workspace-action-button-primary-min-width: 104px;
+  }
+}

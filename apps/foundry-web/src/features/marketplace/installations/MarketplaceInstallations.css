@@ -1,0 +1,482 @@
+.marketplace-installation-list {
+  display: grid;
+}
+
+.marketplace-installation-row {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto 112px;
+  align-items: center;
+  gap: 10px;
+  min-height: 54px;
+  border: 0;
+  border-bottom: 1px solid #e4e7eb;
+  background: transparent;
+  color: #202b33;
+  cursor: pointer;
+  padding: 10px 14px;
+  text-align: left;
+}
+
+.marketplace-installation-row:hover,
+.marketplace-installation-row.active {
+  background: #f2f7fd;
+}
+
+.marketplace-installation-row.active {
+  box-shadow: inset 3px 0 0 #2f6fa7;
+}
+
+.marketplace-installation-row > .bp6-icon {
+  color: #2f6fa7;
+}
+
+.marketplace-installation-row span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.marketplace-installation-row strong,
+.marketplace-installation-row small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.marketplace-installation-row strong {
+  font-weight: var(--weight-heading);
+}
+
+.marketplace-installation-row small {
+  color: #697586;
+  font-size: 12px;
+}
+
+.marketplace-installation-detail {
+  display: grid;
+  gap: 12px;
+  border-top: 1px solid #e4e7eb;
+  background: #fbfcfe;
+  margin: 6px 0 14px;
+  padding: 12px;
+}
+
+.marketplace-installation-detail__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.marketplace-installation-detail h3 {
+  margin: 0;
+  color: #101820;
+  font-size: 12px;
+  font-weight: var(--weight-heading);
+}
+
+.marketplace-installation-detail dl {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+
+.marketplace-installation-detail dl div {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  gap: 10px;
+}
+
+.marketplace-installation-detail dt {
+  color: #697586;
+  font-size: 11px;
+}
+
+.marketplace-installation-detail dd {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: #202b33;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.marketplace-uninstall-results {
+  display: grid;
+  gap: 7px;
+  border-top: 1px solid var(--border-color);
+  padding-top: 10px;
+}
+
+.marketplace-uninstall-results > strong {
+  font-size: 12px;
+}
+
+.marketplace-uninstall-results ul {
+  display: grid;
+  gap: 1px;
+  margin: 0;
+  padding: 1px;
+  list-style: none;
+  border: 1px solid var(--border-color);
+  background: var(--surface-muted);
+}
+
+.marketplace-uninstall-results li {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 7px 9px;
+  background: var(--surface-color);
+}
+
+.marketplace-uninstall-results li > span {
+  display: grid;
+  min-width: 0;
+}
+
+.marketplace-uninstall-results li strong,
+.marketplace-uninstall-results li small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.marketplace-installation-detail__inputs {
+  display: grid;
+  gap: 8px;
+  border-top: 1px solid #e4e7eb;
+  padding-top: 10px;
+}
+
+.marketplace-installation-detail__inputs > strong {
+  color: #101820;
+  font-size: 12px;
+  font-weight: var(--weight-heading);
+}
+
+.marketplace-installation-detail__inputs ul {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.marketplace-installation-detail__inputs li {
+  display: grid;
+  grid-template-columns: minmax(72px, 0.7fr) minmax(0, 1fr);
+  gap: 8px;
+  min-width: 0;
+}
+
+.marketplace-installation-detail__inputs span {
+  color: #697586;
+  font-size: 11px;
+}
+
+.marketplace-installation-detail__inputs small {
+  min-width: 0;
+  overflow: hidden;
+  color: #202b33;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.marketplace-installation-detail__drafts {
+  display: grid;
+  gap: 8px;
+  border-top: 1px solid #e4e7eb;
+  padding-top: 10px;
+}
+
+.marketplace-installation-detail__drafts > strong {
+  color: #101820;
+  font-size: 12px;
+  font-weight: var(--weight-heading);
+}
+
+.marketplace-installation-detail__drafts > div {
+  display: grid;
+  gap: 6px;
+}
+
+.marketplace-installation-detail__drafts button {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  align-items: start;
+  gap: 8px;
+  min-height: 42px;
+  border: 1px solid #dfe5eb;
+  background: #ffffff;
+  color: #202b33;
+  cursor: pointer;
+  padding: 7px 8px;
+  text-align: left;
+}
+
+.marketplace-installation-detail__drafts button:hover {
+  border-color: #9bb8d8;
+  background: #f2f7fd;
+}
+
+.marketplace-installation-detail__drafts .bp6-icon {
+  margin-top: 2px;
+  color: #2f6fa7;
+}
+
+.marketplace-installation-detail__drafts button > span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.marketplace-installation-detail__drafts button strong,
+.marketplace-installation-detail__drafts button small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.marketplace-installation-detail__drafts button strong {
+  font-size: 12px;
+  font-weight: var(--weight-heading);
+}
+
+.marketplace-installation-detail__drafts button small {
+  color: #697586;
+  font-size: 11px;
+}
+
+.marketplace-installation-evidence {
+  display: grid;
+  gap: 14px;
+  border: 1px solid #cbd9e6;
+  border-radius: 8px;
+  background: linear-gradient(180deg, #f7fbff 0, #fff 132px);
+  padding: 16px;
+}
+
+.marketplace-installation-evidence > header,
+.marketplace-installation-evidence > header > div {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.marketplace-installation-evidence > header {
+  justify-content: space-between;
+}
+
+.marketplace-installation-evidence > header h3,
+.marketplace-installation-evidence > header p {
+  margin: 0;
+}
+
+.marketplace-installation-evidence > header h3 {
+  font-size: 15px;
+}
+
+.marketplace-installation-evidence > header p {
+  margin-top: 3px;
+  color: #5f6b7c;
+  font-size: 12px;
+}
+
+.marketplace-installation-evidence__mark {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 7px;
+  background: #dcecff;
+  color: #155a93;
+}
+
+.marketplace-installation-evidence__metrics {
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px !important;
+  margin: 0;
+}
+
+.marketplace-installation-evidence__metrics > div {
+  display: grid !important;
+  grid-template-columns: 1fr !important;
+  gap: 4px !important;
+  min-width: 0;
+  border: 1px solid #dde7f0;
+  border-radius: 6px;
+  background: #fff;
+  padding: 10px;
+}
+
+.marketplace-installation-evidence__metrics dt {
+  color: #667587;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+}
+
+.marketplace-installation-evidence__metrics dd {
+  color: #182737;
+  font-size: 18px;
+  font-weight: var(--weight-heading);
+}
+
+.marketplace-installation-evidence__lifecycle {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.marketplace-installation-evidence__lifecycle li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: 8px;
+  min-width: 0;
+  padding-right: 12px;
+}
+
+.marketplace-installation-evidence__lifecycle li:not(:last-child)::after {
+  position: absolute;
+  top: 13px;
+  right: 2px;
+  left: 32px;
+  height: 1px;
+  background: #cbd9e6;
+  content: "";
+}
+
+.marketplace-installation-evidence__lifecycle li > span {
+  z-index: 1;
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border: 1px solid #aebdcc;
+  border-radius: 50%;
+  background: #fff;
+}
+
+.marketplace-installation-evidence__lifecycle li.is-complete > span {
+  border-color: #238551;
+  background: #e5f6ed;
+  color: #176b41;
+}
+
+.marketplace-installation-evidence__lifecycle li.is-attention > span {
+  border-color: #c98516;
+  background: #fff3d6;
+  color: #8d5a08;
+}
+
+.marketplace-installation-evidence__lifecycle li > div {
+  z-index: 1;
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  background: #fff;
+  padding-right: 4px;
+}
+
+.marketplace-installation-evidence__lifecycle strong {
+  font-size: 11px;
+}
+
+.marketplace-installation-evidence__lifecycle small {
+  color: #697586;
+  font-size: 10px;
+}
+
+.marketplace-installation-evidence__ledger {
+  display: grid;
+  gap: 8px;
+  border-top: 1px solid #dce4eb;
+  padding-top: 12px;
+}
+
+.marketplace-installation-evidence__ledger > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.marketplace-installation-evidence__ledger > div small {
+  color: #697586;
+}
+
+.marketplace-installation-evidence__ledger ul {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.marketplace-installation-evidence__ledger li {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 9px;
+  border: 1px solid #e1e7ed;
+  border-radius: 5px;
+  background: #fff;
+  padding: 8px 10px;
+}
+
+.marketplace-installation-evidence__ledger li > .bp6-icon {
+  color: #2f6fa7;
+}
+
+.marketplace-installation-evidence__ledger li > span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.marketplace-installation-evidence__ledger li strong,
+.marketplace-installation-evidence__ledger li small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.marketplace-installation-evidence__ledger li small {
+  color: #697586;
+  font-size: 10px;
+}
+
+@media (max-width: 900px) {
+  .marketplace-installation-evidence__metrics,
+  .marketplace-installation-evidence__lifecycle {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px !important;
+  }
+
+  .marketplace-installation-evidence__lifecycle li::after {
+    display: none;
+  }
+}
+
+@media (max-width: 560px) {
+  .marketplace-installation-evidence__metrics,
+  .marketplace-installation-evidence__lifecycle {
+    grid-template-columns: 1fr;
+  }
+
+  .marketplace-installation-evidence > header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
+

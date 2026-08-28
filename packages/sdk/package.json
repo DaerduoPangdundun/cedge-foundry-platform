@@ -1,0 +1,122 @@
+{
+  "name": "@foundry-platform/sdk",
+  "version": "0.1.0",
+  "type": "module",
+  "engines": {
+    "node": "^22.12.0 || >=24.0.0"
+  },
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./native-auth": {
+      "types": "./dist/native_auth.d.ts",
+      "default": "./dist/native_auth.js"
+    },
+    "./functions/testing": {
+      "types": "./dist/functions_testing.d.ts",
+      "default": "./dist/functions_testing.js"
+    }
+  },
+  "imports": {
+    "#shared": {
+      "types": "@foundry-platform/shared",
+      "default": "@foundry-platform/shared"
+    },
+    "#shared/actions": {
+      "types": "@foundry-platform/shared/actions",
+      "default": "@foundry-platform/shared/actions"
+    },
+    "#shared/agents": {
+      "types": "@foundry-platform/shared/agents",
+      "default": "@foundry-platform/shared/agents"
+    },
+    "#shared/applications": {
+      "types": "@foundry-platform/shared/applications",
+      "default": "@foundry-platform/shared/applications"
+    },
+    "#shared/developer-applications": {
+      "types": "@foundry-platform/shared/developer-applications",
+      "default": "@foundry-platform/shared/developer-applications"
+    },
+    "#shared/asset-graph": {
+      "types": "@foundry-platform/shared/asset-graph",
+      "default": "@foundry-platform/shared/asset-graph"
+    },
+    "#shared/code": {
+      "types": "@foundry-platform/shared/code",
+      "default": "@foundry-platform/shared/code"
+    },
+    "#shared/identity": {
+      "types": "@foundry-platform/shared/identity",
+      "default": "@foundry-platform/shared/identity"
+    },
+    "#shared/foundry-config": {
+      "types": "@foundry-platform/shared/foundry-config",
+      "default": "@foundry-platform/shared/foundry-config"
+    },
+    "#shared/marketplace": {
+      "types": "@foundry-platform/shared/marketplace",
+      "default": "@foundry-platform/shared/marketplace"
+    },
+    "#shared/quality": {
+      "types": "@foundry-platform/shared/quality",
+      "default": "@foundry-platform/shared/quality"
+    },
+    "#shared/plm": {
+      "types": "@foundry-platform/shared/plm",
+      "default": "@foundry-platform/shared/plm"
+    },
+    "#shared/ontology": {
+      "types": "@foundry-platform/shared/ontology",
+      "default": "@foundry-platform/shared/ontology"
+    },
+    "#shared/objects": {
+      "types": "@foundry-platform/shared/objects",
+      "default": "@foundry-platform/shared/objects"
+    },
+    "#shared/content": {
+      "types": "@foundry-platform/shared/content",
+      "default": "@foundry-platform/shared/content"
+    },
+    "#shared/data-connection": {
+      "types": "@foundry-platform/shared/data-connection",
+      "default": "@foundry-platform/shared/data-connection"
+    },
+    "#shared/pipeline": {
+      "types": "@foundry-platform/shared/pipeline",
+      "default": "@foundry-platform/shared/pipeline"
+    },
+    "#shared/workflow-lineage": {
+      "types": "@foundry-platform/shared/workflow-lineage",
+      "default": "@foundry-platform/shared/workflow-lineage"
+    },
+    "#shared/workshop": {
+      "types": "@foundry-platform/shared/workshop",
+      "default": "@foundry-platform/shared/workshop"
+    },
+    "#shared/workshop-bindings": {
+      "types": "@foundry-platform/shared/workshop-bindings",
+      "default": "@foundry-platform/shared/workshop-bindings"
+    },
+    "#shared/evidence": {
+      "types": "@foundry-platform/shared/evidence",
+      "default": "@foundry-platform/shared/evidence"
+    },
+    "#shared/logic": {
+      "types": "@foundry-platform/shared/logic",
+      "default": "@foundry-platform/shared/logic"
+    }
+  },
+  "dependencies": {
+    "@foundry-platform/shared": "0.1.0"
+  },
+  "scripts": {
+    "build": "npm --prefix ../shared run build && tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --import tsx --test test/*.test.ts"
+  }
+}

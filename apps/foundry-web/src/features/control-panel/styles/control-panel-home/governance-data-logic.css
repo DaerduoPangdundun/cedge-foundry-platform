@@ -1,0 +1,201 @@
+.aip-control-data-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.aip-control-data-posture-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.aip-control-data-posture-card.bp6-card {
+  display: grid;
+  gap: 6px;
+  min-height: 96px;
+  align-content: start;
+  border-radius: 6px;
+  box-shadow: none;
+}
+
+.aip-control-data-posture-card span {
+  color: #52637c;
+  font-size: 12px;
+}
+
+.aip-control-data-posture-card strong {
+  min-width: 0;
+  overflow: hidden;
+  color: #10243b;
+  font-size: 18px;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aip-control-data-posture-card .bp6-tag {
+  justify-self: start;
+}
+
+.aip-control-data-toolbar.bp6-card {
+  display: grid;
+  grid-template-columns: minmax(260px, 1fr) minmax(180px, 240px) auto;
+  gap: 12px;
+  align-items: end;
+  border-radius: 6px;
+  box-shadow: none;
+}
+
+.aip-control-data-toolbar .bp6-form-group {
+  margin: 0;
+}
+
+.aip-control-data-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 180px;
+  color: #52637c;
+}
+
+.aip-control-data-list {
+  display: grid;
+}
+
+.aip-control-data-row.bp6-card {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) minmax(180px, auto) minmax(100px, auto) minmax(132px, auto);
+  gap: 12px;
+  align-items: center;
+  border-radius: 0;
+  border-right: 0;
+  border-bottom: 0;
+  border-left: 0;
+  box-shadow: none;
+}
+
+.aip-control-data-row:first-child {
+  border-top: 0;
+}
+
+.aip-control-data-row > span:nth-child(2) {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.aip-control-data-row strong,
+.aip-control-data-row em,
+.aip-control-data-row small {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aip-control-data-row em,
+.aip-control-data-row small {
+  color: #60708a;
+  font-style: normal;
+}
+
+.aip-control-data-tags {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.aip-control-data-row-action {
+  grid-column: 5;
+  justify-self: end;
+}
+
+.aip-control-logic-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.aip-control-logic-toolbar.bp6-card {
+  display: grid;
+  grid-template-columns: minmax(260px, 1fr) minmax(180px, 240px) auto;
+  gap: 12px;
+  align-items: end;
+  border-radius: 6px;
+  box-shadow: none;
+}
+
+.aip-control-logic-toolbar .bp6-form-group {
+  margin: 0;
+}
+
+.aip-control-logic-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 180px;
+  color: #52637c;
+}
+
+.aip-control-logic-list {
+  display: grid;
+}
+
+.aip-control-logic-row.bp6-card {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) minmax(180px, auto) minmax(100px, auto) minmax(132px, auto);
+  gap: 12px;
+  align-items: center;
+  border-radius: 0;
+  border-right: 0;
+  border-bottom: 0;
+  border-left: 0;
+  box-shadow: none;
+}
+
+.aip-control-logic-row:first-child {
+  border-top: 0;
+}
+
+.aip-control-logic-row > span:nth-child(2) {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.aip-control-logic-row strong,
+.aip-control-logic-row em,
+.aip-control-logic-row small {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aip-control-logic-row em,
+.aip-control-logic-row small {
+  color: #60708a;
+  font-style: normal;
+}
+
+.aip-control-logic-tags {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.aip-control-logic-row-action {
+  grid-column: 5;
+  justify-self: end;
+}

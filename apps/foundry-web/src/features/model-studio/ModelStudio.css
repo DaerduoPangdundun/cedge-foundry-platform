@@ -1,0 +1,11 @@
+@import "./styles/ModelStudioBase.css";
+@import "./styles/ModelStudioPanels.css";
+.model-studio-live-panel__publish {
+  display: grid;
+  gap: 8px;
+  width: min(420px, 100%);
+}
+
+.model-studio-live-panel__error {
+  color: #c23030;
+}

@@ -1,0 +1,43 @@
+.marketplace-install-guide {
+  display: grid;
+  grid-template-columns: 280px minmax(0, 1fr);
+  align-items: stretch;
+  gap: 16px;
+  padding: 22px;
+}
+
+.marketplace-install-guide h2 {
+  font-size: 14px;
+}
+
+.marketplace-guide-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.marketplace-guide-steps div {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+  min-height: 112px;
+  border-left: 1px solid #dfe5eb;
+  padding: 4px 14px;
+}
+
+.marketplace-guide-steps .bp6-icon {
+  color: #2f6fa7;
+}
+
+.marketplace-guide-steps strong {
+  color: #202b33;
+  font-size: 12px;
+  font-weight: var(--weight-heading);
+}
+
+.marketplace-guide-steps span {
+  color: #697586;
+  font-size: 12px;
+  line-height: 1.45;
+}
+

@@ -1,0 +1,589 @@
+.logic-builder-debugger,
+.logic-builder-run-panel {
+  overflow: auto;
+  background: #ffffff;
+}
+
+.logic-builder-panel-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  min-height: 74px;
+  padding: 14px 12px 10px;
+  border-bottom: 1px solid #dce2ea;
+}
+
+.logic-builder-panel-heading h2 {
+  margin: 0 0 6px;
+  font-size: 14px;
+}
+
+.logic-builder-panel-heading p {
+  margin: 0 0 5px;
+  color: #6b7b8e;
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.logic-debug-card > header {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto auto;
+  gap: 9px;
+  align-items: center;
+  min-height: 50px;
+  padding: 0 14px;
+  border-bottom: 1px solid #edf1f5;
+}
+
+.logic-debug-card > header small {
+  display: block;
+  margin-top: 2px;
+  color: #6e7e91;
+}
+
+.logic-debug-card.is-empty {
+  min-height: 320px;
+}
+
+.logic-debug-empty {
+  display: grid;
+  gap: 4px;
+  margin: 12px;
+  border: 1px dashed #ccd5df;
+  background: #f8fafc;
+  padding: 14px;
+  color: #536274;
+}
+
+.logic-debug-empty small {
+  color: #708094;
+}
+
+.logic-debugger-step-list {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border-bottom: 1px solid #edf1f5;
+  background: #f8fafc;
+}
+
+.logic-debugger-step,
+.logic-draft-debugger-step {
+  border: 1px solid #dce2ea;
+  background: #ffffff;
+}
+
+.logic-debugger-step.is-expanded,
+.logic-draft-debugger-step.is-expanded {
+  border-color: #8bb6d9;
+  box-shadow: 0 0 0 1px rgba(45, 129, 192, 0.12);
+}
+
+.logic-debugger-step-main,
+.logic-draft-debugger-step-main {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto auto;
+  gap: 7px;
+  align-items: center;
+  width: 100%;
+  min-height: 48px;
+  border: 0;
+  background: transparent;
+  padding: 7px;
+  color: #26313d;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+}
+
+.logic-debugger-step-main > div,
+.logic-draft-debugger-step-main > div {
+  min-width: 0;
+}
+
+.logic-debugger-step-main strong,
+.logic-debugger-step-main small,
+.logic-draft-debugger-step-main strong,
+.logic-draft-debugger-step-main small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.logic-debugger-step-main small,
+.logic-draft-debugger-step-main small {
+  color: #708094;
+}
+
+.logic-debugger-step-details {
+  display: grid;
+  gap: 10px;
+  border-top: 1px solid #edf1f5;
+  padding: 10px;
+  background: #ffffff;
+}
+
+.logic-debugger-llm-preview {
+  display: grid;
+  gap: 9px;
+  border: 1px solid #d7e3ef;
+  background: #fbfdff;
+  padding: 9px;
+}
+
+.logic-debugger-llm-preview > header,
+.logic-debugger-tool-use > div {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.logic-debugger-llm-preview > header {
+  color: #26313d;
+}
+
+.logic-debugger-prompt-grid {
+  display: grid;
+  gap: 8px;
+}
+
+.logic-debugger-prompt-grid article {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.logic-debugger-prompt-grid span,
+.logic-debugger-tool-use > strong {
+  color: #526172;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.logic-debugger-prompt-grid p {
+  max-height: 108px;
+  margin: 0;
+  overflow: auto;
+  border: 1px solid #edf1f5;
+  background: #ffffff;
+  padding: 7px;
+  color: #26313d;
+  line-height: 1.45;
+  white-space: pre-wrap;
+}
+
+.logic-debugger-generated-prompt {
+  min-width: 0;
+}
+
+.logic-debugger-generated-prompt summary {
+  color: #276fbf;
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.logic-debugger-generated-prompt pre {
+  max-height: 220px;
+  margin: 8px 0 0;
+  overflow: auto;
+  border: 1px solid #edf1f5;
+  background: #ffffff;
+  padding: 8px;
+  color: #26313d;
+  white-space: pre-wrap;
+}
+
+.logic-debugger-tool-use {
+  display: grid;
+  gap: 6px;
+}
+
+.logic-debugger-tool-use > div {
+  min-width: 0;
+  border: 1px solid #edf1f5;
+  background: #ffffff;
+  padding: 7px;
+}
+
+.logic-debugger-tool-use > div > span {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.logic-debugger-summary-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+.logic-debugger-preview-summary {
+  min-width: 0;
+}
+
+.logic-debugger-preview-summary h4 {
+  margin: 0 0 5px;
+  color: #526172;
+  font-size: 12px;
+}
+
+.logic-debugger-preview-summary dl {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+}
+
+.logic-debugger-preview-summary dl > div {
+  display: grid;
+  grid-template-columns: minmax(82px, 0.4fr) minmax(0, 1fr);
+  gap: 8px;
+}
+
+.logic-debugger-preview-summary dt {
+  overflow: hidden;
+  color: #708094;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.logic-debugger-preview-summary dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.logic-debugger-raw-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-self: end;
+  gap: 4px;
+  border: 0;
+  background: transparent;
+  color: #526172;
+  cursor: pointer;
+  font: inherit;
+}
+
+.logic-debugger-loop-iterations {
+  display: grid;
+  gap: 7px;
+  border: 1px solid #d7e3ef;
+  background: #f8fbff;
+  padding: 8px;
+}
+
+.logic-debugger-loop-iterations > header {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #345f87;
+}
+
+.logic-debugger-loop-iterations > div {
+  display: grid;
+  gap: 6px;
+}
+
+.logic-debugger-loop-iterations article {
+  display: grid;
+  gap: 5px;
+  border: 1px solid #dfe7f1;
+  background: #ffffff;
+  padding: 7px;
+}
+
+.logic-debugger-loop-iterations article > span {
+  color: #26313d;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.logic-debugger-loop-iterations dl {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+}
+
+.logic-debugger-loop-iterations dl > div {
+  display: grid;
+  grid-template-columns: minmax(90px, 0.36fr) minmax(0, 1fr);
+  gap: 7px;
+  min-width: 0;
+}
+
+.logic-debugger-loop-iterations dt,
+.logic-debugger-loop-iterations dd {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.logic-debugger-loop-iterations dt {
+  color: #708094;
+}
+
+.logic-debugger-loop-iterations dd {
+  margin: 0;
+  color: #26313d;
+}
+
+.logic-debugger-detail-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+.logic-debugger-detail-grid section {
+  min-width: 0;
+}
+
+.logic-debugger-detail-grid h4 {
+  margin: 0 0 5px;
+  color: #526172;
+  font-size: 12px;
+}
+
+.logic-debugger-detail-grid .json-block {
+  max-height: 150px;
+  overflow: auto;
+}
+
+.logic-debugger-token-usage {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #708094;
+}
+
+.logic-problems-panel {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+}
+
+.logic-problems-panel.is-compact {
+  padding: 8px 0 0;
+}
+
+.logic-problem-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 9px;
+  align-items: start;
+  border: 1px solid #dce2ea;
+  background: #ffffff;
+  padding: 9px;
+}
+
+.logic-problem-row.is-error {
+  border-color: #d9827e;
+  background: #fff7f6;
+}
+
+.logic-problem-row.is-warning {
+  border-color: #d6b86c;
+  background: #fffaf0;
+}
+
+.logic-problem-row.is-info {
+  border-color: #9bbce8;
+  background: #f7fbff;
+}
+
+.logic-problem-row strong,
+.logic-problem-row small {
+  display: block;
+}
+
+.logic-problem-row small {
+  margin-top: 2px;
+  color: #708094;
+}
+
+.logic-debug-section {
+  display: grid;
+  gap: 8px;
+  padding: 14px 14px 16px;
+  border-bottom: 1px solid #edf1f5;
+}
+
+.logic-debug-section h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.logic-debug-section label {
+  color: #708094;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.logic-debug-section textarea {
+  min-height: 48px;
+}
+
+.logic-debug-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.logic-debug-thought,
+.logic-debug-output,
+.logic-debug-query {
+  border-radius: 2px;
+  background: #f4f6f9;
+  padding: 10px;
+  color: #3f4d5c;
+  line-height: 1.4;
+}
+
+.logic-debug-query {
+  display: grid;
+  gap: 8px;
+}
+
+.logic-debug-query strong {
+  color: #276fbf;
+}
+
+.logic-debug-output {
+  border: 1px solid #cfc3ff;
+  background: #ffffff;
+}
+
+.logic-debug-output .json-block,
+.logic-debug-output pre {
+  max-height: 220px;
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.logic-debug-duration {
+  color: #9aa6b5;
+}
+
+.logic-builder-debugger.is-collapsed {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  overflow: visible;
+  background: #f5f7fa;
+}
+
+.logic-builder-debugger-tab {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  justify-items: center;
+  gap: 5px;
+  width: 30px;
+  min-height: 102px;
+  margin: 8px 0 0 -1px;
+  border: 1px solid #cfd6df;
+  border-left: 0;
+  border-radius: 0 2px 2px 0;
+  background: #ffffff;
+  padding: 8px 4px;
+  color: #4f6174;
+  cursor: pointer;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  box-shadow: 1px 1px 2px rgba(16, 24, 32, 0.05);
+}
+
+.logic-builder-debugger-tab:disabled {
+  cursor: default;
+}
+
+.logic-builder-debugger-tab span {
+  writing-mode: vertical-rl;
+  line-height: 1;
+}
+
+.logic-builder-debugger.is-draft-run {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.logic-draft-debugger-heading {
+  flex: 0 0 auto;
+  gap: 8px;
+}
+
+.logic-draft-debugger-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.logic-draft-debugger-body {
+  flex: 1 1 auto;
+  overflow: auto;
+  padding: 10px;
+}
+
+.logic-draft-execution-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 30px;
+  margin-bottom: 8px;
+  border: 1px solid #dce2ea;
+  background: #ffffff;
+  padding: 0 8px;
+  color: #526172;
+}
+
+.logic-draft-debugger-step {
+  margin-bottom: 8px;
+}
+
+.logic-draft-debugger-child-steps {
+  display: grid;
+  gap: 7px;
+  margin: 0 8px 8px 19px;
+  border-left: 2px solid #d5e4f6;
+  padding: 8px 0 0 8px;
+}
+
+.logic-draft-debugger-child-steps .logic-draft-debugger-step {
+  margin-bottom: 0;
+}
+
+.logic-draft-debugger-step-main > .bp6-icon:first-child {
+  color: #c55c45;
+}
+
+.logic-draft-debugger-success {
+  border: 1px solid #8bb6d9;
+  background: #f8fbff;
+  padding: 8px;
+}
+
+.logic-draft-debugger-success > header,
+.logic-run-success-row,
+.logic-draft-debugger-token-row,
+.logic-run-token-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.logic-draft-debugger-success > header {
+  margin-bottom: 8px;
+  color: #2b6f42;
+}
+
+.logic-draft-debugger-token-row,
+.logic-run-token-row {
+  justify-content: space-between;
+  margin-top: 8px;
+  color: #8a97a8;
+}
+

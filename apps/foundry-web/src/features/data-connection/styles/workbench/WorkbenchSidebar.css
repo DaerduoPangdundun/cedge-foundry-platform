@@ -1,0 +1,139 @@
+.dc-workbench {
+  display: grid;
+  grid-template-columns: 304px minmax(620px, 1fr) 334px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.dc-sidebar {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  gap: 10px;
+  min-width: 0;
+  min-height: 0;
+  border-right: 1px solid #cfd8e3;
+  background: #f8fafc;
+  padding: 10px;
+}
+
+.dc-browser-view-tabs {
+  display: flex;
+  align-items: end;
+  gap: 16px;
+  min-height: 26px;
+  border-bottom: 1px solid #d8e0e8;
+}
+
+.dc-browser-view-tabs button {
+  min-height: 25px;
+  padding: 0 2px 5px;
+  border-bottom: 2px solid transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.dc-browser-view-tabs button.active,
+.dc-browser-view-tabs button:hover {
+  color: #1f5f99;
+  border-bottom-color: #1f5f99;
+}
+
+.dc-module-list {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  min-height: 0;
+  overflow: auto;
+}
+
+.dc-module-list section {
+  display: grid;
+  gap: 2px;
+}
+
+.dc-module-heading,
+.dc-module-row,
+.dc-external-row {
+  display: grid;
+  align-items: center;
+  width: 100%;
+  border: 0;
+  color: #202b33;
+  text-align: left;
+}
+
+.dc-module-heading {
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  gap: 7px;
+  min-height: 28px;
+  background: transparent;
+  padding: 3px 2px;
+  font-weight: var(--weight-label);
+}
+
+.dc-module-row,
+.dc-external-row {
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  gap: 8px;
+  min-height: 44px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: #ffffff;
+  padding: 6px 8px;
+  cursor: pointer;
+}
+
+.dc-module-row:hover,
+.dc-module-row.active,
+.dc-external-row:hover,
+.dc-external-row.active {
+  border-color: #9db8d0;
+  background: #eef6ff;
+}
+
+.dc-module-row strong,
+.dc-module-row small,
+.dc-external-row strong,
+.dc-external-row small {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dc-module-row small,
+.dc-external-row small {
+  margin-top: 2px;
+  color: #657687;
+  font-size: 11px;
+}
+
+.dc-external-stack-list {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  min-height: 0;
+  overflow: auto;
+}
+
+.dc-browser-empty {
+  border: 1px dashed #c8d3df;
+  border-radius: 5px;
+  background: #ffffff;
+  color: #657687;
+  padding: 14px 10px;
+  text-align: center;
+  font-size: 12px;
+}
+
+.dc-sidebar-summary {
+  display: flex;
+  gap: 7px;
+  flex-wrap: wrap;
+  border-top: 1px solid #d8e0e8;
+  padding-top: 9px;
+  color: #657687;
+  font-size: 12px;
+}
+

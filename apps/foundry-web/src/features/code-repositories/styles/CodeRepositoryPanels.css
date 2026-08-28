@@ -1,0 +1,139 @@
+.code-build-list,
+.code-lineage-list,
+.code-change-files,
+.code-commit-list {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+}
+
+.code-build-row,
+.code-transform-row,
+.code-change-files > div,
+.code-commit-list button {
+  display: grid;
+  gap: 5px;
+  width: 100%;
+  border: 1px solid #edf0f4;
+  border-radius: 3px;
+  background: #ffffff;
+  color: #202b33;
+  padding: 9px;
+  text-align: left;
+}
+
+.code-build-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+
+.code-change-files > div {
+  grid-template-columns: 18px minmax(0, 1fr);
+  align-items: center;
+}
+
+.code-change-files > div > input {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+}
+
+.code-change-files > div > button {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  padding: 0;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+
+.code-commit-list button {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+
+.code-build-row:hover,
+.code-build-row.active,
+.code-transform-row:hover,
+.code-change-files > div:hover,
+.code-change-files > div.active,
+.code-commit-list button:hover {
+  border-color: #5d8cc1;
+}
+
+.code-change-files > div.active {
+  background: #eef5ff;
+}
+
+.code-build-row strong,
+.code-build-row small,
+.code-transform-row strong,
+.code-transform-row small,
+.code-change-files > div > button span,
+.code-commit-list button span,
+.code-commit-list button small {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.code-build-row strong,
+.code-transform-row strong,
+.code-commit-list strong {
+  font-weight: var(--weight-label);
+}
+
+.code-build-row small,
+.code-transform-row small,
+.code-change-files small,
+.code-commit-list small {
+  color: #5f6d7a;
+  font-size: 12px;
+}
+
+.code-build-artifact {
+  display: grid;
+  gap: 10px;
+  border-top: 1px solid #d8e1e8;
+  padding: 12px 10px;
+}
+
+.code-build-artifact pre {
+  max-height: 220px;
+  overflow: auto;
+  margin: 8px 0 0;
+  white-space: pre-wrap;
+}
+
+.code-change-selection-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border-top: 1px solid #edf0f4;
+  padding: 8px 10px 0;
+  color: #5f6d7a;
+  font-size: 12px;
+}
+
+.code-change-selection-bar label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.code-change-selection-bar input {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+}
+

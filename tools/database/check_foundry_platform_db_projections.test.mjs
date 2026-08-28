@@ -1,0 +1,324 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+
+import {
+  defaultProjectionHealthThresholds,
+  normalizeProjectionHealthRow,
+  parseProjectionHealthStatusArgs,
+  projectionHealthTablePresenceSummary,
+  readPostgresProjectionHealthStatus,
+  summarizeDatasetKernelProjectionIntegrity,
+  summarizeProjectionHealth
+} from "./check_foundry_platform_db_projections.mjs";
+
+const NOW = new Date("2026-06-20T00:00:00.000Z");
+
+test("parseProjectionHealthStatusArgs defaults to platform tenant diagnostics", () => {
+  const options = parseProjectionHealthStatusArgs([]);
+
+  assert.equal(options.strict, false);
+  assert.equal(options.organizationId, "platform");
+  assert.equal(options.spaceId, "platform-default");
+  assert.equal(options.namespace, undefined);
+  assert.equal(options.limit, 50);
+  assert.deepEqual(options.thresholds, defaultProjectionHealthThresholds);
+});
+
+test("parseProjectionHealthStatusArgs accepts tenant, namespace, limit, and thresholds", () => {
+  const options = parseProjectionHealthStatusArgs([
+    "--strict",
+    "--organization-id",
+    "org-a",
+    "--space-id",
+    "space-a",
+    "--namespace",
+    "foundry-prod",
+    "--limit",
+    "25",
+    "--warn-pending-transactions",
+    "5",
+    "--critical-pending-transactions",
+    "5000",
+    "--warn-stale-leases",
+    "2",
+    "--critical-stale-leases",
+    "20"
+  ]);
+
+  assert.equal(options.strict, true);
+  assert.equal(options.organizationId, "org-a");
+  assert.equal(options.spaceId, "space-a");
+  assert.equal(options.namespace, "foundry-prod");
+  assert.equal(options.limit, 25);
+  assert.deepEqual(options.thresholds, {
+    warnPendingTransactions: 5,
+    criticalPendingTransactions: 5000,
+    warnStaleLeaseCount: 2,
+    criticalStaleLeaseCount: 20
+  });
+});
+
+test("normalizeProjectionHealthRow classifies ready, lagging, leased, and stale projections", () => {
+  const ready = normalizeProjectionHealthRow({
+    organization_id: "platform",
+    space_id: "platform-default",
+    namespace: "foundry",
+    area: "objects",
+    projection_id: "object-index",
+    stream: "objects",
+    checkpoint_seq: 4,
+    latest_transaction_seq: 4
+  }, NOW.toISOString());
+  const lagging = normalizeProjectionHealthRow({
+    ...rowKey("lineage", "workflow-lineage", "lineage"),
+    checkpoint_seq: 4,
+    latest_transaction_seq: 7
+  }, NOW.toISOString());
+  const leased = normalizeProjectionHealthRow({
+    ...rowKey("search", "global-search", "search"),
+    checkpoint_seq: 3,
+    latest_transaction_seq: 3,
+    worker_id: "worker-a",
+    claimed_at: "2026-06-19T23:59:00.000Z",
+    lease_until: "2026-06-20T00:10:00.000Z"
+  }, NOW.toISOString());
+  const stale = normalizeProjectionHealthRow({
+    ...rowKey("resources", "resource-summary", "resources"),
+    checkpoint_seq: 2,
+    latest_transaction_seq: 2,
+    worker_id: "worker-b",
+    claimed_at: "2026-06-19T22:00:00.000Z",
+    lease_until: "2026-06-19T23:00:00.000Z"
+  }, NOW.toISOString());
+
+  assert.equal(ready.status, "ready");
+  assert.equal(lagging.status, "lagging");
+  assert.deepEqual(lagging.diagnostics, ["projection is 3 transaction(s) behind stream lineage"]);
+  assert.equal(leased.status, "leased");
+  assert.equal(leased.lease.status, "active");
+  assert.equal(stale.status, "stale_lease");
+  assert.equal(stale.lease.status, "expired");
+  assert.match(stale.diagnostics[0], /expired at 2026-06-19T23:00:00.000Z/);
+});
+
+test("summarizeProjectionHealth turns lag and stale leases into attention or critical status", () => {
+  const projections = [
+    { status: "ready", pendingTransactions: 0 },
+    { status: "lagging", pendingTransactions: 6 },
+    { status: "stale_lease", pendingTransactions: 0, lease: { status: "expired" } }
+  ];
+  const summary = summarizeProjectionHealth(projections, {
+    thresholds: {
+      warnPendingTransactions: 1,
+      criticalPendingTransactions: 10,
+      warnStaleLeaseCount: 1,
+      criticalStaleLeaseCount: 2
+    }
+  });
+
+  assert.equal(summary.status, "attention");
+  assert.deepEqual(summary.reasons, ["stale_projection_leases", "projection_lag"]);
+  assert.equal(summary.projections, 3);
+  assert.equal(summary.ready, 1);
+  assert.equal(summary.lagging, 1);
+  assert.equal(summary.staleLeases, 1);
+  assert.equal(summary.pendingTransactions, 6);
+  assert.equal(summary.maxPendingTransactions, 6);
+
+  const critical = summarizeProjectionHealth([
+    { status: "stale_lease", pendingTransactions: 15, lease: { status: "expired" } },
+    { status: "stale_lease", pendingTransactions: 0, lease: { status: "expired" } }
+  ], {
+    thresholds: {
+      warnPendingTransactions: 1,
+      criticalPendingTransactions: 10,
+      warnStaleLeaseCount: 1,
+      criticalStaleLeaseCount: 2
+    }
+  });
+
+  assert.equal(critical.status, "critical");
+  assert.deepEqual(critical.reasons, ["critical_stale_projection_leases", "critical_projection_lag"]);
+});
+
+test("projectionHealthTablePresenceSummary reports missing required tables", () => {
+  assert.deepEqual(projectionHealthTablePresenceSummary([
+    { table_name: "platform_projection_checkpoints", present: true },
+    { table_name: "platform_projection_leases", present: false },
+    { table_name: "platform_transactions", present: true },
+    { table_name: "platform_transaction_records", present: true },
+    { table_name: "platform_dataset_kernel_projection_heads", present: true }
+  ]), {
+    status: "critical",
+    requiredTables: 5,
+    presentTables: 4,
+    missingTables: ["platform_projection_leases"],
+    reasons: ["missing_projection_health_tables"]
+  });
+});
+
+test("Dataset Kernel projection integrity distinguishes missing, mismatched, and orphan heads", () => {
+  assert.deepEqual(summarizeDatasetKernelProjectionIntegrity({
+    heads: "9",
+    latest_datasets: "8",
+    missing_heads: "1",
+    mismatched_heads: "2",
+    orphan_heads: "3",
+    head_ledger_fk_present: true,
+    head_ledger_fk_validated: true
+  }), {
+    status: "critical",
+    reasons: [
+      "critical_dataset_kernel_projection_heads_missing",
+      "critical_dataset_kernel_projection_heads_mismatched",
+      "dataset_kernel_projection_heads_orphaned"
+    ],
+    heads: 9,
+    latestDatasets: 8,
+    missingHeads: 1,
+    mismatchedHeads: 2,
+    orphanHeads: 3,
+    headLedgerForeignKeyPresent: true,
+    headLedgerForeignKeyValidated: true
+  });
+  const unvalidated = summarizeDatasetKernelProjectionIntegrity({
+    head_ledger_fk_present: true,
+    head_ledger_fk_validated: false
+  });
+  assert.equal(unvalidated.status, "attention");
+  assert.deepEqual(unvalidated.reasons, ["dataset_kernel_projection_head_ledger_fk_unvalidated"]);
+});
+
+test("Dataset Kernel projection heads have a ledger FK that validates only when clean", async () => {
+  const schema = await readFile(new URL(
+    "../../apps/api/schema/baseline/87_transaction_integrity_convergence.sql",
+    import.meta.url
+  ), "utf8");
+  assert.match(schema, /foreign key \(transaction_seq, created_at\)/u);
+  assert.match(schema, /references platform_transactions \(transaction_seq, created_at\)/u);
+  assert.match(schema, /on delete restrict/u);
+  assert.match(schema, /not valid/u);
+  assert.match(schema, /if not exists \([\s\S]*validate constraint platform_dataset_kernel_projection_heads_ledger_fk/u);
+  assert.doesNotMatch(schema, /delete from/u);
+});
+
+test("readPostgresProjectionHealthStatus uses read-only projection keys and lateral stream heads", async () => {
+  const queries = [];
+  const client = {
+    async query(sql, params = []) {
+      queries.push({ sql, params });
+      if (sql.includes("with required(table_name)")) {
+        return {
+          rows: [
+            { table_name: "platform_projection_checkpoints", present: true },
+            { table_name: "platform_projection_leases", present: true },
+            { table_name: "platform_transactions", present: true },
+            { table_name: "platform_transaction_records", present: true },
+            { table_name: "platform_dataset_kernel_projection_heads", present: true }
+          ]
+        };
+      }
+      if (sql.includes("set_config('foundry.organization_id'")) {
+        return { rows: [] };
+      }
+      if (sql.includes("with projection_keys as")) {
+        assert.deepEqual(params, ["org-a", "space-a", "foundry", 5]);
+        return {
+          rows: [{
+            ...rowKey("lineage", "workflow-lineage", "lineage"),
+            organization_id: "org-a",
+            space_id: "space-a",
+            checkpoint_seq: "10",
+            latest_transaction_seq: "12",
+            checkpoint_updated_at: "2026-06-19T23:55:00.000Z",
+            latest_transaction_at: "2026-06-19T23:59:00.000Z",
+            worker_id: null,
+            claimed_at: null,
+            lease_until: null,
+            lease_updated_at: null
+          }]
+        };
+      }
+      if (sql.includes("with projection_records as materialized")) {
+        assert.deepEqual(params, ["org-a", "space-a", "foundry"]);
+        return {
+          rows: [{
+            heads: "1",
+            latest_datasets: "1",
+            missing_heads: "0",
+            mismatched_heads: "0",
+            orphan_heads: "0",
+            head_ledger_fk_present: true,
+            head_ledger_fk_validated: true
+          }]
+        };
+      }
+      throw new Error(`unexpected SQL: ${sql}`);
+    }
+  };
+
+  const status = await readPostgresProjectionHealthStatus(client, {
+    organizationId: "org-a",
+    spaceId: "space-a",
+    namespace: "foundry",
+    limit: 5,
+    now: NOW
+  });
+
+  const healthQuery = queries.find((query) => query.sql.includes("with projection_keys as"));
+  assert.ok(healthQuery);
+  assert.match(healthQuery.sql, /left join lateral/s);
+  assert.match(healthQuery.sql, /order by transaction_seq desc/s);
+  assert.match(healthQuery.sql, /\(\$3::text is null or namespace = \$3\)/);
+  assert.doesNotMatch(healthQuery.sql, /group by .*platform_transactions/s);
+  const tenantContextQuery = queries.find((query) => query.sql.includes("set_config('foundry.organization_id'"));
+  assert.ok(tenantContextQuery);
+  assert.match(tenantContextQuery.sql, /set_config\('foundry\.organization_id'/);
+  assert.deepEqual(queries[1].params, ["org-a", "space-a"]);
+  assert.equal(status.status, "attention");
+  assert.deepEqual(status.summary.reasons, ["projection_lag"]);
+  assert.equal(status.projections[0].pendingTransactions, 2);
+  assert.equal(status.datasetKernel.status, "ok");
+});
+
+test("readPostgresProjectionHealthStatus stops before health query when tables are missing", async () => {
+  const queries = [];
+  const client = {
+    async query(sql) {
+      queries.push(sql);
+      if (sql.includes("with required(table_name)")) {
+        return {
+          rows: [
+            { table_name: "platform_projection_checkpoints", present: true },
+            { table_name: "platform_projection_leases", present: true },
+            { table_name: "platform_transactions", present: false },
+            { table_name: "platform_transaction_records", present: true },
+            { table_name: "platform_dataset_kernel_projection_heads", present: true }
+          ]
+        };
+      }
+      throw new Error(`unexpected SQL: ${sql}`);
+    }
+  };
+
+  const status = await readPostgresProjectionHealthStatus(client, {
+    now: NOW
+  });
+
+  assert.equal(status.status, "critical");
+  assert.deepEqual(status.tablePresence.missingTables, ["platform_transactions"]);
+  assert.equal(status.projections.length, 0);
+  assert.equal(queries.some((sql) => sql.includes("with projection_keys as")), false);
+});
+
+function rowKey(area, projectionId, stream) {
+  return {
+    organization_id: "platform",
+    space_id: "platform-default",
+    namespace: "foundry",
+    area,
+    projection_id: projectionId,
+    stream
+  };
+}

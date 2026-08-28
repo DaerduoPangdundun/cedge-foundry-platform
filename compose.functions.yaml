@@ -1,0 +1,86 @@
+services:
+  foundry-platform-app:
+    depends_on:
+      functions-deployment-worker:
+        condition: service_healthy
+    environment:
+      FOUNDRY_FUNCTIONS_DEPLOYMENT_RUNTIME_URL: https://functions-deployment-worker:8091/
+      FOUNDRY_FUNCTIONS_DEPLOYMENT_RUNTIME_TOKEN: ""
+      FOUNDRY_FUNCTIONS_DEPLOYMENT_RUNTIME_TOKEN_FILE: /run/secrets/functions-deployment-runtime-token
+      NODE_EXTRA_CA_CERTS: /run/secrets/functions-deployment-runtime-ca
+    secrets:
+      - functions-deployment-runtime-token
+      - functions-deployment-runtime-ca
+
+  functions-deployment-worker:
+    profiles: ["functions"]
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: functions-worker
+      sbom: true
+      provenance: mode=max
+    image: ${PLATFORM_FUNCTIONS_WORKER_IMAGE:-foundry-platform-functions-worker:local}
+    container_name: foundry-functions-deployment-worker
+    command:
+      - node
+      - --env-file=/run/secrets/platform_app_env
+      - --env-file=/run/secrets/platform_app_runtime_env
+      - build/apps/api/src/functions_deployment_worker.js
+    depends_on:
+      postgres:
+        condition: service_healthy
+      foundry-platform-db-migrate:
+        condition: service_completed_successfully
+    environment:
+      PLATFORM_APP_ROOT: /app
+      FOUNDRY_FUNCTIONS_DEPLOYMENT_NAMESPACE: ${FOUNDRY_FUNCTIONS_DEPLOYMENT_NAMESPACE:-platform-demo}
+      FOUNDRY_FUNCTIONS_DEPLOYMENT_RUNTIME_TOKEN: ""
+      FOUNDRY_FUNCTIONS_DEPLOYMENT_RUNTIME_TOKEN_FILE: /run/secrets/functions-deployment-runtime-token
+      FOUNDRY_FUNCTIONS_DEPLOYMENT_WORKER_HOST: 0.0.0.0
+      FOUNDRY_FUNCTIONS_DEPLOYMENT_WORKER_PORT: 8091
+      FOUNDRY_FUNCTIONS_DEPLOYMENT_TLS_CERT_FILE: /run/secrets/functions-deployment-runtime-cert
+      FOUNDRY_FUNCTIONS_DEPLOYMENT_TLS_KEY_FILE: /run/secrets/functions-deployment-runtime-key
+      FOUNDRY_FUNCTIONS_DEPLOYMENT_WORK_ROOT: /var/lib/foundry-functions
+      FOUNDRY_FUNCTIONS_DEPLOYMENT_VOLUMES_FROM: foundry-functions-deployment-worker
+      FOUNDRY_FUNCTIONS_NODE_IMAGE: ${FOUNDRY_FUNCTIONS_NODE_IMAGE:?set a digest-pinned Node Functions image}
+      FOUNDRY_FUNCTIONS_PYTHON_IMAGE: ${FOUNDRY_FUNCTIONS_PYTHON_IMAGE:?set a digest-pinned Python Functions image}
+    secrets:
+      - platform_app_env
+      - platform_app_runtime_env
+      - functions-deployment-runtime-token
+      - functions-deployment-runtime-cert
+      - functions-deployment-runtime-key
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - foundry_platform_state:/app/.platform
+      - foundry_functions_work:/var/lib/foundry-functions
+    expose:
+      - "8091"
+    healthcheck:
+      test: ["CMD", "node", "-e", "process.env.NODE_TLS_REJECT_UNAUTHORIZED='0';fetch('https://127.0.0.1:8091/health').then((response)=>process.exit(response.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+    restart: unless-stopped
+    mem_limit: ${PLATFORM_FUNCTIONS_WORKER_MEMORY_LIMIT:-2g}
+    memswap_limit: ${PLATFORM_FUNCTIONS_WORKER_MEMORY_LIMIT:-2g}
+    cpus: ${PLATFORM_FUNCTIONS_WORKER_CPU_LIMIT:-2.0}
+    pids_limit: ${PLATFORM_FUNCTIONS_WORKER_PIDS_LIMIT:-512}
+    networks:
+      - platform-edge
+      - platform-data
+
+volumes:
+  foundry_functions_work:
+
+secrets:
+  functions-deployment-runtime-token:
+    file: ${FOUNDRY_FUNCTIONS_DEPLOYMENT_RUNTIME_TOKEN_FILE_HOST:-./.platform/docker-secrets/functions_deployment_runtime_token}
+  functions-deployment-runtime-cert:
+    file: ${FOUNDRY_FUNCTIONS_DEPLOYMENT_TLS_CERT_FILE_HOST:-./.platform/docker-secrets/functions_deployment_runtime.crt}
+  functions-deployment-runtime-key:
+    file: ${FOUNDRY_FUNCTIONS_DEPLOYMENT_TLS_KEY_FILE_HOST:-./.platform/docker-secrets/functions_deployment_runtime.key}
+  functions-deployment-runtime-ca:
+    file: ${FOUNDRY_FUNCTIONS_DEPLOYMENT_TLS_CA_FILE_HOST:-./.platform/docker-secrets/functions_deployment_runtime_ca.crt}

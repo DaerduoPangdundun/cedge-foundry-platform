@@ -1,0 +1,911 @@
+.ontology-interfaces,
+.ontology-interface-detail {
+  box-sizing: border-box;
+  color: var(--app-text, #1c2127);
+  min-height: 100%;
+  padding: 24px 28px 40px;
+}
+
+.ontology-interfaces__catalog-header,
+.ontology-interface-detail__header,
+.ontology-interface-panel__heading,
+.ontology-interface-wizard__footer {
+  align-items: center;
+  display: flex;
+  gap: 16px;
+  justify-content: space-between;
+}
+
+.ontology-interfaces__catalog-header h1,
+.ontology-interface-detail__header h1,
+.ontology-interface-panel h2 {
+  margin: 0;
+}
+
+.ontology-interfaces__catalog-header p,
+.ontology-interface-panel__heading p,
+.ontology-interface-detail__identity span {
+  color: var(--app-text-muted, #5f6b7c);
+  margin: 6px 0 0;
+}
+
+.ontology-interfaces__eyebrow {
+  color: #5c7080;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .09em;
+  margin-bottom: 4px;
+  text-transform: uppercase;
+}
+
+.ontology-interfaces__principle {
+  margin: 22px 0 16px;
+}
+
+.ontology-interfaces__principle .bp6-callout-title,
+.ontology-interfaces__principle strong {
+  margin-right: 8px;
+}
+
+.ontology-interfaces__catalog-toolbar {
+  align-items: center;
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(260px, 520px) auto;
+  justify-content: space-between;
+  margin-bottom: 18px;
+}
+
+.ontology-interfaces__grid {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+}
+
+.ontology-interface-card {
+  align-items: flex-start;
+  background: var(--app-surface, #fff);
+  border: 1px solid var(--app-border, #d8e1e8);
+  border-radius: 4px;
+  color: inherit;
+  cursor: pointer;
+  display: grid;
+  gap: 14px;
+  grid-template-columns: auto minmax(0, 1fr);
+  min-height: 150px;
+  padding: 18px;
+  text-align: left;
+  transition: border-color 120ms ease, box-shadow 120ms ease, transform 120ms ease;
+}
+
+.ontology-interface-card > .bp6-button-text,
+.object-interface-implementation > .bp6-button-text,
+.ontology-interface-extension-picker__list .bp6-button-text,
+.ontology-interface-detail-navigation .manager-quick-link > .bp6-button-text,
+.ontology-interface-detail-navigation .nav-item > .bp6-button-text {
+  display: contents;
+}
+
+.ontology-interface-card:hover {
+  border-color: #5c7080;
+  box-shadow: 0 2px 10px rgb(17 20 24 / 10%);
+  transform: translateY(-1px);
+}
+
+.ontology-interface-card__body {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.ontology-interface-card__body strong {
+  font-size: 16px;
+}
+
+.ontology-interface-card code,
+.ontology-interface-detail code,
+.ontology-interface-implementation-row code,
+.ontology-interface-extension-list code,
+.ontology-interface-object-picker code,
+.ontology-interface-mapping code {
+  color: #5f6b7c;
+  display: block;
+  font-size: 11px;
+}
+
+.ontology-interface-card__body small {
+  color: #5f6b7c;
+  line-height: 1.45;
+  margin-top: 6px;
+}
+
+.ontology-interface-card__stats {
+  align-items: center;
+  border-top: 1px solid #e5e8eb;
+  display: flex;
+  gap: 18px;
+  grid-column: 1 / -1;
+  padding-top: 12px;
+}
+
+.ontology-interface-card__stats span {
+  color: #5f6b7c;
+  font-size: 11px;
+}
+
+.ontology-interface-card__stats b {
+  color: #1c2127;
+  font-size: 13px;
+  margin-right: 4px;
+}
+
+.ontology-interface-card__stats > svg {
+  margin-left: auto;
+}
+
+.ontology-interface-icon {
+  align-items: center;
+  background: #edf4ff;
+  border: 1.5px dashed #2d72d2;
+  border-radius: 5px;
+  color: #215db0;
+  display: inline-flex;
+  flex: 0 0 auto;
+  height: 40px;
+  justify-content: center;
+  position: relative;
+  width: 40px;
+}
+
+.ontology-interface-icon::after {
+  border: 1px dashed rgb(45 114 210 / 42%);
+  border-radius: 7px;
+  content: "";
+  inset: -4px;
+  pointer-events: none;
+  position: absolute;
+}
+
+.ontology-interface-icon--large {
+  height: 72px;
+  width: 72px;
+}
+
+.ontology-interface-icon--large svg {
+  height: 30px;
+  width: 30px;
+}
+
+.ontology-object-icon {
+  align-items: center;
+  background: #e5f4ea;
+  border: 1px solid #72ca9b;
+  border-radius: 4px;
+  color: #238551;
+  display: inline-flex;
+  flex: 0 0 auto;
+  height: 36px;
+  justify-content: center;
+  width: 36px;
+}
+
+.ontology-interfaces__empty {
+  align-items: center;
+  border: 1px dashed #a7b6c2;
+  border-radius: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 24px;
+  padding: 58px 24px;
+  text-align: center;
+}
+
+.ontology-interfaces__empty h2,
+.ontology-interfaces__empty p {
+  margin: 0;
+}
+
+.ontology-interfaces__empty p {
+  color: #5f6b7c;
+}
+
+.ontology-interface-detail__header {
+  border-bottom: 1px solid #d8e1e8;
+  justify-content: flex-start;
+  margin: -4px 0 0;
+  padding-bottom: 18px;
+}
+
+.ontology-interface-detail__identity {
+  min-width: 0;
+}
+
+.ontology-interface-detail__identity span {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+}
+
+.ontology-interface-detail__actions {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.ontology-interface-detail__layout {
+  display: grid;
+  gap: 28px;
+  grid-template-columns: 220px minmax(0, 1fr);
+  padding-top: 20px;
+}
+
+.ontology-interface-detail__nav {
+  align-self: start;
+  display: grid;
+  gap: 2px;
+  position: sticky;
+  top: 16px;
+}
+
+.ontology-interface-detail__content {
+  display: grid;
+  gap: 16px;
+  max-width: 1100px;
+}
+
+.ontology-interface-panel {
+  background: #fff;
+  border: 1px solid #d8e1e8;
+  border-radius: 4px;
+  padding: 22px;
+}
+
+.ontology-interface-panel--description > p {
+  color: #5f6b7c;
+  line-height: 1.55;
+}
+
+.ontology-interface-metrics {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin-top: 20px;
+}
+
+.ontology-interface-metrics span {
+  background: #f6f7f9;
+  border-radius: 3px;
+  color: #5f6b7c;
+  display: grid;
+  font-size: 11px;
+  padding: 12px;
+}
+
+.ontology-interface-metrics b {
+  color: #1c2127;
+  font-size: 22px;
+}
+
+.ontology-interface-implementation-list {
+  margin-top: 16px;
+}
+
+.ontology-interface-implementation-row {
+  align-items: center;
+  border-top: 1px solid #e5e8eb;
+  display: grid;
+  gap: 12px;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  padding: 12px 0;
+}
+
+.ontology-interface-implementation-target {
+  align-items: center;
+  align-self: stretch;
+  background: transparent;
+  border: 0;
+  border-radius: 2px;
+  color: inherit;
+  cursor: pointer;
+  display: grid;
+  gap: 12px;
+  grid-column: 1 / 3;
+  grid-template-columns: auto minmax(0, 1fr);
+  margin: -6px 0;
+  padding: 6px 4px;
+  text-align: left;
+}
+
+.ontology-interface-implementation-target:hover {
+  background: #f1f3f5;
+}
+
+.ontology-interface-implementation-target:focus-visible {
+  outline: 2px solid #2d72d2;
+  outline-offset: 1px;
+}
+
+.ontology-interface-implementation-row span:nth-child(2) {
+  min-width: 0;
+}
+
+.ontology-interface-implementation-row small {
+  color: #5f6b7c;
+  display: block;
+  margin-top: 2px;
+}
+
+.object-interface-tab {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 1100px;
+  margin: 0 auto;
+}
+
+.object-interface-tab .bp6-callout {
+  margin-top: 16px;
+}
+
+.object-interface-implementation {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-top: 1px solid #e5e8eb;
+  color: inherit;
+  cursor: pointer;
+  display: grid;
+  gap: 12px;
+  grid-template-columns: auto minmax(0, 1fr) auto auto auto;
+  padding: 12px 0;
+  text-align: left;
+  width: 100%;
+}
+
+.object-interface-implementation:hover {
+  background: #f6f7f9;
+}
+
+.object-interface-implementation__identity {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.object-interface-implementation__identity strong,
+.object-interface-implementation__identity code {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.object-interface-implementation__identity code {
+  color: #5f6b7c;
+  font-size: 11px;
+}
+
+.ontology-interface-table {
+  margin-top: 16px;
+}
+
+.ontology-interface-table__header,
+.ontology-interface-table__row {
+  align-items: center;
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(180px, 1.6fr) minmax(130px, 1fr) 120px 100px;
+  padding: 10px 12px;
+}
+
+.ontology-interface-table__header {
+  background: #f6f7f9;
+  color: #5f6b7c;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.ontology-interface-table__row {
+  border-bottom: 1px solid #e5e8eb;
+}
+
+.ontology-interface-table__row > span:first-child {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+}
+
+.ontology-interface-constraint {
+  align-items: center;
+  border-top: 1px solid #e5e8eb;
+  display: grid;
+  gap: 12px;
+  grid-template-columns: auto minmax(0, 1fr) auto auto auto;
+  padding: 14px 0;
+}
+
+.ontology-interface-constraint__icon {
+  align-items: center;
+  background: #f0f3f5;
+  border-radius: 3px;
+  display: flex;
+  height: 34px;
+  justify-content: center;
+  width: 34px;
+}
+
+.ontology-interface-constraint small {
+  color: #5f6b7c;
+  display: block;
+  margin-top: 3px;
+}
+
+.ontology-interface-muted {
+  color: #738091;
+  margin: 18px 0 4px;
+}
+
+.ontology-interface-extension-list {
+  display: grid;
+  gap: 8px;
+  margin-top: 18px;
+}
+
+.ontology-interface-extension-list .bp6-control {
+  border: 1px solid #d8e1e8;
+  border-radius: 3px;
+  margin: 0;
+  padding: 12px 12px 12px 38px;
+}
+
+.ontology-interface-extension-list .bp6-control-indicator {
+  left: 12px;
+  top: 14px;
+}
+
+.ontology-interface-extension-list strong,
+.ontology-interface-extension-list code {
+  display: block;
+}
+
+.ontology-interface-panel__footer {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 18px;
+}
+
+.ontology-interface-wizard,
+.ontology-interface-implementation-dialog {
+  width: min(960px, calc(100vw - 48px));
+}
+
+.ontology-interface-wizard .bp6-dialog-body,
+.ontology-interface-implementation-dialog .bp6-dialog-body {
+  margin: 0;
+}
+
+.ontology-interface-wizard__progress {
+  background: #f6f7f9;
+  border-bottom: 1px solid #d8e1e8;
+  padding: 16px 24px 14px;
+}
+
+.ontology-interface-wizard__progress .bp6-progress-bar {
+  height: 4px;
+}
+
+.ontology-interface-wizard__progress > span {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 10px;
+}
+
+.ontology-interface-wizard__progress b {
+  color: #8a9ba8;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.ontology-interface-wizard__progress b.active {
+  color: #215db0;
+  font-weight: 700;
+}
+
+.ontology-interface-wizard__progress b.complete {
+  color: #238551;
+}
+
+.ontology-interface-wizard__body {
+  min-height: 430px;
+  overflow: auto;
+  padding: 26px;
+}
+
+.ontology-interface-wizard__footer {
+  border-top: 1px solid #d8e1e8;
+  padding: 14px 18px;
+}
+
+.ontology-interface-wizard__footer > span {
+  flex: 1;
+}
+
+.ontology-interface-about {
+  align-items: center;
+  display: flex;
+  flex-direction: column;
+  margin: 12px auto;
+  max-width: 700px;
+  text-align: center;
+}
+
+.ontology-interface-about > p {
+  color: #5f6b7c;
+  line-height: 1.55;
+  max-width: 620px;
+}
+
+.ontology-interface-about__diagram {
+  display: grid;
+  gap: 12px 22px;
+  grid-template-columns: repeat(3, 1fr);
+  margin-top: 28px;
+  width: 100%;
+}
+
+.ontology-interface-about__diagram > div {
+  align-items: center;
+  border: 1px solid #d8e1e8;
+  border-radius: 4px;
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  padding: 14px;
+}
+
+.ontology-interface-about__diagram > div:first-child {
+  grid-column: 1 / -1;
+  justify-self: center;
+  width: 220px;
+}
+
+.ontology-interface-about__diagram > span {
+  border-left: 1px dashed #8a9ba8;
+  grid-column: 2;
+  height: 28px;
+  justify-self: center;
+}
+
+.ontology-interface-form {
+  display: grid;
+  gap: 30px;
+  grid-template-columns: 190px minmax(0, 1fr);
+}
+
+.ontology-interface-metadata-preview {
+  align-items: center;
+  background: #f6f7f9;
+  border: 1px solid #d8e1e8;
+  border-radius: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  justify-content: center;
+  min-height: 240px;
+  padding: 24px;
+  text-align: center;
+}
+
+.ontology-interface-metadata-preview small {
+  color: #5f6b7c;
+  line-height: 1.4;
+}
+
+.ontology-interface-property-editor__actions {
+  display: flex;
+  gap: 8px;
+  margin: 16px 0;
+}
+
+.ontology-interface-property-row {
+  align-items: center;
+  border-top: 1px solid #e5e8eb;
+  display: grid;
+  gap: 10px;
+  grid-template-columns: minmax(140px, 1.2fr) minmax(120px, 1fr) 150px 100px auto;
+  padding: 10px 0;
+}
+
+.ontology-interface-save-location {
+  margin: 12px auto;
+  max-width: 640px;
+  text-align: center;
+}
+
+.ontology-interface-save-location > p {
+  color: #5f6b7c;
+}
+
+.ontology-interface-project-card {
+  align-items: center;
+  border: 1px solid #d8e1e8;
+  border-radius: 4px;
+  display: grid;
+  gap: 14px;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  margin: 22px 0;
+  padding: 18px;
+  text-align: left;
+}
+
+.ontology-interface-project-card code {
+  color: #5f6b7c;
+  display: block;
+  font-size: 11px;
+}
+
+.ontology-interface-object-picker {
+  display: grid;
+  gap: 8px;
+}
+
+.ontology-interface-object-picker .bp6-callout {
+  margin-bottom: 8px;
+}
+
+.ontology-interface-object-picker > button {
+  align-items: center;
+  background: #fff;
+  border: 1px solid #d8e1e8;
+  border-radius: 4px;
+  color: inherit;
+  cursor: pointer;
+  display: grid;
+  gap: 12px;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  padding: 12px;
+  text-align: left;
+}
+
+.ontology-interface-object-picker > button.selected {
+  background: #edf4ff;
+  border-color: #2d72d2;
+}
+
+.ontology-interface-mapping > p {
+  color: #5f6b7c;
+}
+
+.ontology-interface-mapping__row {
+  align-items: center;
+  border-top: 1px solid #e5e8eb;
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(150px, 1fr) auto minmax(220px, 1.3fr) 80px;
+  padding: 12px 0;
+}
+
+.ontology-interface-implementation-review {
+  align-items: center;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 40px;
+  text-align: center;
+}
+
+.ontology-interface-implementation-review > div {
+  align-items: center;
+  display: flex;
+  gap: 18px;
+}
+
+.ontology-interface-constraint-dialog {
+  width: min(620px, calc(100vw - 48px));
+}
+
+.ontology-interface-action-constraint-dialog {
+  width: min(760px, calc(100vw - 48px));
+}
+
+.ontology-interface-constraint-form__row {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: 1fr 1fr;
+}
+
+.ontology-interface-action-parameters__header {
+  align-items: center;
+  display: flex;
+  justify-content: space-between;
+  margin-top: 16px;
+}
+
+.ontology-interface-action-parameters__header h3,
+.ontology-interface-action-parameters__header p {
+  margin: 0;
+}
+
+.ontology-interface-action-parameters__header p {
+  color: #5f6b7c;
+  margin-top: 4px;
+}
+
+.ontology-interface-action-parameters > div {
+  align-items: center;
+  border-top: 1px solid #e5e8eb;
+  display: grid;
+  gap: 8px;
+  grid-template-columns: 1fr 1fr 150px 100px auto;
+  padding: 10px 0;
+}
+
+.ontology-interface-action-mapping > section {
+  border: 1px solid #d3d8de;
+  margin-bottom: 14px;
+}
+
+.ontology-interface-action-mapping > section > .ontology-interface-mapping__row {
+  border-bottom: 0;
+}
+
+.ontology-interface-action-parameter-mappings {
+  background: #f6f7f9;
+  border-top: 1px solid #d3d8de;
+  padding: 0 18px 12px 58px;
+}
+
+.ontology-interface-action-parameter-mappings > header,
+.ontology-interface-action-parameter-mappings > div {
+  align-items: center;
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(180px, 1fr) auto minmax(240px, 1fr) auto;
+}
+
+.ontology-interface-action-parameter-mappings > header {
+  color: #5f6b7c;
+  min-height: 42px;
+}
+
+.ontology-interface-action-parameter-mappings > header > strong {
+  grid-column: 1 / -1;
+  color: #1c2127;
+  padding-top: 12px;
+}
+
+.ontology-interface-action-parameter-mappings > header > span:first-of-type {
+  grid-column: 1;
+}
+
+.ontology-interface-action-parameter-mappings > header > span:last-of-type {
+  grid-column: 3;
+}
+
+.ontology-interface-action-parameter-mappings > div {
+  border-top: 1px solid #e5e8eb;
+  min-height: 58px;
+}
+
+.object-interface-implementation-editor {
+  color: #1c2127;
+  display: grid;
+  gap: 14px;
+}
+
+.object-interface-implementation-editor > header {
+  align-items: center;
+  border-bottom: 1px solid #d3d8de;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  min-height: 48px;
+}
+
+.object-interface-implementation-editor__identity {
+  align-items: center;
+  background: #fff;
+  border: 1px solid #d3d8de;
+  display: grid;
+  gap: 14px;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  padding: 18px;
+}
+
+.object-interface-implementation-editor__identity > span {
+  display: grid;
+  gap: 4px;
+}
+
+.object-interface-implementation-editor__section {
+  background: #fff;
+  border: 1px solid #d3d8de;
+}
+
+.object-interface-implementation-editor__section > h3 {
+  border-bottom: 1px solid #d3d8de;
+  font-size: 15px;
+  margin: 0;
+  padding: 14px 18px;
+}
+
+.object-interface-implementation-editor__section > p {
+  color: #5f6b7c;
+  margin: 0;
+  padding: 18px;
+}
+
+.object-interface-implementation-editor__row {
+  align-items: center;
+  border-bottom: 1px solid #e5e8eb;
+  display: grid;
+  gap: 14px;
+  grid-template-columns: minmax(220px, 1fr) auto minmax(280px, 1fr) auto;
+  min-height: 64px;
+  padding: 0 18px;
+}
+
+.object-interface-implementation-editor__row:last-child {
+  border-bottom: 0;
+}
+
+.object-interface-implementation-editor__row > span {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+}
+
+.object-interface-action-mapping {
+  border-bottom: 1px solid #e5e8eb;
+}
+
+.object-interface-action-mapping:last-child {
+  border-bottom: 0;
+}
+
+.object-interface-action-mapping__parameters {
+  background: #f6f7f9;
+  border-top: 1px solid #d3d8de;
+  padding: 0 18px 12px 58px;
+}
+
+.object-interface-action-mapping__parameters > header,
+.object-interface-action-mapping__parameters > div {
+  align-items: center;
+  display: grid;
+  gap: 14px;
+  grid-template-columns: minmax(220px, 1fr) auto minmax(280px, 1fr) auto;
+}
+
+.object-interface-action-mapping__parameters > header {
+  color: #5f6b7c;
+  min-height: 64px;
+}
+
+.object-interface-action-mapping__parameters > header > strong {
+  color: #1c2127;
+  grid-column: 1 / -1;
+}
+
+.object-interface-action-mapping__parameters > header > span:first-of-type {
+  grid-column: 1;
+}
+
+.object-interface-action-mapping__parameters > header > span:last-of-type {
+  grid-column: 3;
+}
+
+.object-interface-action-mapping__parameters > div {
+  border-top: 1px solid #d3d8de;
+  min-height: 64px;
+}
+
+.object-interface-action-mapping__parameters > div > span {
+  display: grid;
+  gap: 2px;
+}
+
+.ontology-interface-action-parameter-mappings > div > span {
+  display: grid;
+}

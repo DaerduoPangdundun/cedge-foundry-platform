@@ -1,0 +1,51 @@
+.project-workspace__utility {
+  grid-column: 3;
+  grid-row: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  border-left: 1px solid #d8dde3;
+  border-right: 1px solid #d8dde3;
+  background: #fbfcfe;
+  padding-top: 58px;
+}
+
+.project-workspace--sql-studio .project-workspace__utility {
+  grid-row: 1;
+  background: #ffffff;
+  padding-top: 46px;
+}
+
+.project-workspace__utility button {
+  display: grid;
+  width: 36px;
+  height: 32px;
+  place-items: center;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: #52606d;
+  cursor: pointer;
+}
+
+.project-workspace__utility button:hover,
+.project-workspace__utility button.active {
+  background: #e8f1ff;
+  color: #1f5f99;
+}
+
+.project-workspace__utility button:disabled {
+  cursor: not-allowed;
+  opacity: 0.38;
+}
+
+.project-workspace__utility button:disabled:hover {
+  background: transparent;
+  color: inherit;
+}
+
+.project-workspace__utility button:focus-visible {
+  outline: 2px solid #2f6fa7;
+  outline-offset: 2px;
+}

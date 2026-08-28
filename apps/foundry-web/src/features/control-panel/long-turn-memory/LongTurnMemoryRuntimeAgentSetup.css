@@ -1,0 +1,290 @@
+.aip-control-long-turn-agent-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 12px;
+}
+
+.aip-control-long-turn-agent-card {
+  display: grid;
+  gap: 14px;
+}
+
+.aip-control-long-turn-agent-card > header {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 12px;
+}
+
+.aip-control-long-turn-agent-card > header > div {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.aip-control-long-turn-agent-card strong,
+.aip-control-long-turn-agent-card em {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.aip-control-long-turn-agent-card em {
+  color: #647386;
+  font-style: normal;
+}
+
+.aip-control-long-turn-agent-config {
+  display: grid;
+  gap: 14px;
+  margin-top: 14px;
+  border-color: #b7c9dd;
+  background: #f8fbff;
+}
+
+.aip-control-long-turn-agent-config > header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.aip-control-long-turn-agent-config > header > div {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.aip-control-long-turn-agent-config strong,
+.aip-control-long-turn-agent-config em {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.aip-control-long-turn-agent-config em {
+  color: #647386;
+  font-style: normal;
+}
+
+.aip-control-long-turn-agent-config-grid {
+  display: grid;
+  grid-template-columns: minmax(220px, 0.8fr) minmax(260px, 1.2fr);
+  gap: 12px;
+}
+
+.aip-control-long-turn-agent-config textarea {
+  min-height: 96px;
+  resize: vertical;
+}
+
+.aip-control-long-turn-variable-panel {
+  display: grid;
+  gap: 10px;
+  padding-top: 4px;
+}
+
+.aip-control-long-turn-variable-panel > header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.aip-control-long-turn-variable-panel > header > div {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.aip-control-long-turn-variable-panel span {
+  color: #647386;
+}
+
+.aip-control-long-turn-variable-list {
+  display: grid;
+  gap: 8px;
+}
+
+.aip-control-long-turn-variable-row {
+  display: grid;
+  grid-template-columns: minmax(150px, 1fr) minmax(120px, 0.7fr) minmax(160px, 1fr) auto;
+  gap: 8px;
+  align-items: end;
+  padding: 10px;
+  border: 1px solid #dce4ed;
+  border-radius: 8px;
+  background: #ffffff;
+}
+
+.aip-control-long-turn-variable-row .bp6-form-group {
+  margin: 0;
+}
+
+.aip-control-long-turn-variable-row .bp6-control {
+  margin-bottom: 6px;
+  white-space: nowrap;
+}
+
+.aip-control-long-turn-knowledge-panel {
+  display: grid;
+  gap: 10px;
+}
+
+.aip-control-long-turn-knowledge-panel > header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.aip-control-long-turn-knowledge-panel > header > div {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.aip-control-long-turn-knowledge-panel span {
+  color: #647386;
+}
+
+.aip-control-long-turn-knowledge-list {
+  display: grid;
+  gap: 8px;
+}
+
+.aip-control-long-turn-knowledge-row {
+  display: grid;
+  grid-template-columns: auto minmax(190px, 1fr) minmax(150px, 0.8fr) minmax(96px, 0.4fr);
+  gap: 8px;
+  align-items: end;
+  padding: 10px;
+  border: 1px solid #dce4ed;
+  border-radius: 8px;
+  background: #ffffff;
+}
+
+.aip-control-long-turn-knowledge-row .bp6-form-group {
+  margin: 0;
+}
+
+.aip-control-long-turn-knowledge-row .bp6-control {
+  margin-bottom: 6px;
+  white-space: nowrap;
+}
+
+.aip-control-long-turn-publish-review {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid #c6dfc8;
+  border-radius: 8px;
+  background: #f8fff8;
+}
+
+.aip-control-long-turn-publish-review > header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.aip-control-long-turn-publish-review > header > div {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.aip-control-long-turn-publish-review span,
+.aip-control-long-turn-agent-published span {
+  color: #647386;
+}
+
+.aip-control-long-turn-publish-grid,
+.aip-control-long-turn-agent-published-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 8px;
+}
+
+.aip-control-long-turn-publish-grid span,
+.aip-control-long-turn-agent-published-grid span {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.aip-control-long-turn-publish-grid strong,
+.aip-control-long-turn-agent-published-grid strong {
+  overflow: hidden;
+  color: #1f2b3a;
+  text-overflow: ellipsis;
+}
+
+.aip-control-long-turn-agent-published {
+  margin-top: 12px;
+}
+
+.aip-control-long-turn-agent-test {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(15, 90, 30, 0.16);
+}
+
+.aip-control-long-turn-agent-test > header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.aip-control-long-turn-agent-test > header > div {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.aip-control-long-turn-agent-test-input {
+  display: grid;
+  grid-template-columns: minmax(240px, 1fr) auto;
+  gap: 8px;
+}
+
+.aip-control-long-turn-agent-run {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid #d6e7dc;
+  border-radius: 8px;
+  background: #ffffff;
+}
+
+.aip-control-long-turn-agent-run-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.aip-control-long-turn-agent-run p,
+.aip-control-long-turn-agent-run blockquote {
+  margin: 0;
+}
+
+.aip-control-long-turn-agent-run blockquote {
+  display: grid;
+  gap: 4px;
+  padding: 8px 10px;
+  border-left: 3px solid #6aa178;
+  background: #f8fbf8;
+}
+
+.aip-control-long-turn-agent-run blockquote span {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+}
+
+.aip-control-long-turn-agent-run small {
+  color: #647386;
+}

@@ -1,0 +1,74 @@
+.pipeline-parameters-panel {
+  min-width: 330px;
+}
+
+.pipeline-parameters-content {
+  display: grid;
+  gap: 12px;
+  overflow: auto;
+  padding: 12px;
+}
+
+.pipeline-parameters-list {
+  display: grid;
+  gap: 8px;
+}
+
+.pipeline-parameters-list > section {
+  background: var(--bp-background-color, #fff);
+  border: 1px solid rgba(17, 20, 24, 0.15);
+  border-radius: 3px;
+}
+
+.pipeline-parameters-list > section > button {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  display: grid;
+  gap: 8px;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  padding: 10px;
+  text-align: left;
+  width: 100%;
+}
+
+.pipeline-parameters-list > section > button > span {
+  display: grid;
+  min-width: 0;
+}
+
+.pipeline-parameters-list > section > button small {
+  color: #5f6b7c;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pipeline-parameters-list > section > footer {
+  align-items: center;
+  border-top: 1px solid rgba(17, 20, 24, 0.1);
+  color: #5f6b7c;
+  display: flex;
+  font-size: 12px;
+  justify-content: space-between;
+  padding: 3px 6px 3px 10px;
+}
+
+.pipeline-parameter-editor {
+  background: #f6f7f9;
+  border: 1px solid rgba(17, 20, 24, 0.18);
+  border-radius: 3px;
+  padding: 12px;
+}
+
+.pipeline-parameter-editor h3 {
+  margin: 0 0 12px;
+}
+
+.pipeline-parameter-editor-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}

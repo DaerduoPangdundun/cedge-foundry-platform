@@ -1,0 +1,26 @@
+.aip-control-long-turn-agent-studio-builder {
+  display: grid;
+  grid-template-columns: minmax(260px, 330px) minmax(0, 1fr) minmax(220px, 280px);
+  min-height: 680px;
+  background: #ffffff;
+}
+
+.aip-control-long-turn-agent-studio-builder > aside {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  padding: 18px;
+  border-right: 1px solid #d7e0ec;
+  background: #f8fafc;
+}
+
+.aip-control-long-turn-agent-studio-builder > aside:last-child {
+  border-right: 0;
+  border-left: 1px solid #d7e0ec;
+  background: #ffffff;
+}
+
+.aip-control-long-turn-agent-studio-builder > aside section {
+  display: grid;
+  gap: 8px;
+}

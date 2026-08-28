@@ -1,0 +1,332 @@
+.agent-knowledge-build {
+  box-sizing: border-box;
+  display: grid;
+  gap: 12px;
+  max-width: 100%;
+  min-width: 0;
+  width: 100%;
+}
+
+.agent-knowledge-build *,
+.agent-knowledge-build *::before,
+.agent-knowledge-build *::after {
+  box-sizing: border-box;
+}
+
+.agent-knowledge-build__heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+  border: 1px solid #d8dee6;
+  border-radius: 4px;
+  background: #f7f9fb;
+  color: #202b33;
+  padding: 10px 12px;
+}
+
+.agent-knowledge-build__heading > span {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  min-width: 0;
+  gap: 7px;
+}
+
+.agent-knowledge-build__heading > span:last-child {
+  justify-content: flex-end;
+}
+
+.agent-knowledge-build__heading strong {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-knowledge-build__toolbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  min-width: 0;
+}
+
+.agent-knowledge-build__toolbar.no-selection {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.agent-knowledge-build__summary {
+  display: grid;
+  gap: 3px;
+  color: #202b33;
+  min-width: 0;
+}
+
+.agent-knowledge-build__summary strong {
+  font-size: 12px;
+}
+
+.agent-knowledge-build__summary small {
+  color: #526271;
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.agent-knowledge-build__file-list {
+  display: grid;
+  max-height: min(48vh, 520px);
+  min-width: 0;
+  overflow: auto;
+  border: 1px solid #d8dee6;
+  border-radius: 4px;
+  background: #ffffff;
+}
+
+.agent-knowledge-build__empty {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  min-height: 132px;
+  align-content: center;
+  color: #5f6f7f;
+  padding: 18px;
+  text-align: center;
+}
+
+.agent-knowledge-build__empty strong {
+  color: #394b59;
+  font-size: 12px;
+}
+
+.agent-knowledge-build__empty small {
+  max-width: 320px;
+  color: #5f6f7f;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.agent-knowledge-build__resource {
+  display: grid;
+  min-width: 0;
+  border-bottom: 1px solid #dce2e8;
+}
+
+.agent-knowledge-build__resource:last-child {
+  border-bottom: 0;
+}
+
+.agent-knowledge-build__resource.flat .agent-knowledge-build__file-row {
+  border-top: 0;
+}
+
+.agent-knowledge-build__resource > header {
+  display: grid;
+  grid-template-columns: 18px 18px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  background: #f7f9fb;
+  color: #202b33;
+  padding: 0 10px;
+}
+
+.agent-knowledge-build__resource > header.no-selection {
+  grid-template-columns: 18px minmax(0, 1fr) auto auto;
+}
+
+.agent-knowledge-build__resource > header .bp6-control {
+  margin: 0;
+}
+
+.agent-knowledge-build__resource > header strong {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-knowledge-build__file-table {
+  display: grid;
+  min-width: 0;
+}
+
+.agent-knowledge-build__file-row {
+  display: grid;
+  grid-template-columns: 18px 18px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  border-top: 1px solid #edf0f3;
+  color: #202b33;
+  padding: 6px 10px;
+}
+
+.agent-knowledge-build__file-row.no-selection {
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+}
+
+.agent-knowledge-build__file-row .bp6-control {
+  margin: 0;
+}
+
+.agent-knowledge-build__file-row > span {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.agent-knowledge-build__file-row strong,
+.agent-knowledge-build__file-row small {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-knowledge-build__file-row strong {
+  font-size: 12px;
+  font-weight: var(--weight-heading);
+}
+
+.agent-knowledge-build__file-row small {
+  color: #5f6f7f;
+  font-size: 11px;
+}
+
+.agent-knowledge-build__file-row.ocr,
+.agent-knowledge-build__file-row.unsupported {
+  background: #fafbfc;
+  color: #6a7784;
+}
+
+.agent-knowledge-build__action {
+  display: grid;
+  min-width: 0;
+}
+
+.agent-knowledge-build__action .bp6-button {
+  min-width: 0;
+  width: 100%;
+}
+
+.agent-knowledge-build__action .bp6-button-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-knowledge-build__status {
+  display: grid;
+  gap: 9px;
+  border: 1px solid #d8dee6;
+  border-radius: 4px;
+  background: #ffffff;
+  color: #202b33;
+  min-width: 0;
+  overflow: hidden;
+  padding: 12px;
+}
+
+.agent-knowledge-build__status.queued,
+.agent-knowledge-build__status.running {
+  border-color: #b7d0ef;
+  background: #f6fbff;
+}
+
+.agent-knowledge-build__status.completed {
+  border-color: #9fcca9;
+  background: #f4fbf6;
+}
+
+.agent-knowledge-build__status.failed {
+  border-color: #d99f9f;
+  background: #fff7f7;
+}
+
+.agent-knowledge-build__status > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+
+.agent-knowledge-build__status > header > span {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 7px;
+}
+
+.agent-knowledge-build__status strong {
+  min-width: 0;
+  overflow: hidden;
+  color: #202b33;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-knowledge-build__status small {
+  color: #394b59;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.agent-knowledge-build__status > span {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.agent-knowledge-build .bp6-tag {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.agent-knowledge-build .bp6-tag > span,
+.agent-knowledge-build .bp6-tag .bp6-tag-content {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-knowledge-build__resource-card {
+  display: grid;
+  gap: 8px;
+  border: 1px solid #d8dee6;
+  border-radius: 4px;
+  background: #ffffff;
+  min-width: 0;
+  overflow: hidden;
+  padding: 12px;
+}
+
+.agent-knowledge-build__resource-card.muted {
+  background: #f6f8fa;
+  color: #526271;
+}
+
+.agent-knowledge-build__resource-card > strong {
+  color: #202b33;
+  font-size: 13px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-knowledge-build__resource-card > small {
+  color: #526271;
+  font-size: 12px;
+  line-height: 1.4;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

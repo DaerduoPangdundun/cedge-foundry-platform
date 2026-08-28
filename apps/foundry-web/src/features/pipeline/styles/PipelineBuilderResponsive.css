@@ -1,0 +1,141 @@
+@media (max-width: 1280px) {
+  .pipeline-context-actions .bp6-button-text,
+  .pipeline-tool-group > span {
+    display: none;
+  }
+
+  .pipeline-builder-grid {
+    grid-template-columns: minmax(0, 1fr) var(--workspace-side-panel-width);
+  }
+
+  .pipeline-builder-grid.output-config-open.deploy-open {
+    grid-template-columns: minmax(420px, 1fr) auto;
+  }
+
+  .pipeline-canvas-toolbar {
+    max-width: calc(100% - 160px);
+  }
+
+  .pipeline-join-banner,
+  .pipeline-join-config {
+    width: min(640px, calc(100% - 32px));
+  }
+
+  .pipeline-join-config-grid {
+    grid-template-columns: minmax(100px, 0.8fr) minmax(120px, 1fr) minmax(120px, 1fr) auto;
+  }
+
+  .pipeline-preview-body {
+    grid-template-columns: 220px minmax(0, 1fr);
+  }
+
+  .pipeline-preview-summary {
+    display: none;
+  }
+}
+
+@media (max-width: 1040px) {
+  .pipeline-canvas-toolbar {
+    transform: scale(0.92);
+    transform-origin: top left;
+    max-width: calc(100% - 120px);
+  }
+
+  .pipeline-context-menu {
+    gap: 10px;
+  }
+
+  .pipeline-context-tabs,
+  .pipeline-context-actions {
+    min-height: 34px;
+    overflow-x: auto;
+  }
+
+  .pipeline-toolbelt {
+    flex-wrap: wrap;
+    overflow: visible;
+  }
+
+  .pipeline-tool-spacer {
+    display: none;
+  }
+
+  .pipeline-search {
+    flex: 1 1 220px;
+  }
+
+  .pipeline-builder-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pipeline-builder-grid.output-config-open,
+  .pipeline-builder-grid.outputs-collapsed,
+  .pipeline-builder-grid.outputs-collapsed.output-config-open {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pipeline-outputs-panel {
+    display: none;
+  }
+}
+
+@media (max-width: 760px) {
+  .pipeline-join-banner {
+    grid-template-columns: minmax(0, 1fr) auto;
+    top: 56px;
+  }
+
+  .pipeline-join-banner > .bp6-button:first-of-type {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+
+  .pipeline-join-sides {
+    flex-wrap: wrap;
+    gap: 6px 14px;
+  }
+
+  .pipeline-join-config {
+    top: 56px;
+  }
+
+  .pipeline-join-config-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pipeline-join-config-grid > .bp6-button {
+    justify-self: start;
+  }
+
+  .pipeline-preview-dock:not(.collapsed) {
+    height: 260px;
+  }
+
+  .pipeline-node {
+    width: 210px;
+  }
+
+  .pipeline-action-menu {
+    display: none;
+  }
+
+  .pipeline-preview-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pipeline-preview-about {
+    display: none;
+  }
+
+  .pipeline-preview-table-head {
+    flex-wrap: wrap;
+    height: auto;
+    min-height: 44px;
+    padding-block: 6px;
+  }
+
+  .pipeline-preview-table-head .bp6-input-group {
+    width: 100%;
+    margin-left: 0;
+  }
+}

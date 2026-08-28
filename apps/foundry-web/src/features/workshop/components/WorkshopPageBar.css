@@ -1,0 +1,34 @@
+.workshop-page-panel {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.workshop-page-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.workshop-page-list .bp6-button {
+  justify-content: flex-start;
+  border-radius: 3px;
+}
+
+.workshop-page-list .bp6-button.bp6-active {
+  background: #eaf2fc;
+  color: #175cd3;
+}
+
+.workshop-page-tools {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 4px;
+}
+
+.workshop-page-tools .bp6-input-group {
+  min-width: 0;
+  width: 100%;
+}

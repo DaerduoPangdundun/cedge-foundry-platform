@@ -1,0 +1,42 @@
+import {
+  runSimulationSystemDraftPlanningClosedLoopProofBundleReviewReport,
+  runSimulationSystemDraftPlanningClosedLoopProofBundleReviewReportJson,
+  type SimulationSystemDraftPlanningClosedLoopProofBundleReviewReportRun,
+  type SimulationSystemDraftPlanningClosedLoopProofBundleReviewReportRunOptions
+} from "./simulationSystemDraftPlanningClosedLoopProofBundleReviewReportRunner";
+import type {
+  SimulationSystemDraftPlanningClosedLoopProofBundleReviewInput,
+  SimulationSystemDraftPlanningClosedLoopProofBundleReviewJsonInput
+} from "./simulationSystemDraftPlanningClosedLoopProofBundleReview";
+import {
+  viewModelForSimulationSystemDraftPlanningClosedLoopProofBundleReviewReport,
+  type SimulationSystemDraftPlanningClosedLoopProofBundleReviewReportViewModel
+} from "./simulationSystemDraftPlanningClosedLoopProofBundleReviewReportViewModel";
+
+export interface SimulationSystemDraftPlanningClosedLoopProofBundleReviewReportViewModelRun
+  extends SimulationSystemDraftPlanningClosedLoopProofBundleReviewReportRun {
+  viewModel: SimulationSystemDraftPlanningClosedLoopProofBundleReviewReportViewModel;
+}
+
+export function runSimulationSystemDraftPlanningClosedLoopProofBundleReviewReportViewModel(
+  input: SimulationSystemDraftPlanningClosedLoopProofBundleReviewInput,
+  options: SimulationSystemDraftPlanningClosedLoopProofBundleReviewReportRunOptions
+): SimulationSystemDraftPlanningClosedLoopProofBundleReviewReportViewModelRun {
+  return viewModelRunFromReportRun(runSimulationSystemDraftPlanningClosedLoopProofBundleReviewReport(input, options));
+}
+
+export function runSimulationSystemDraftPlanningClosedLoopProofBundleReviewReportViewModelJson(
+  input: SimulationSystemDraftPlanningClosedLoopProofBundleReviewJsonInput,
+  options: SimulationSystemDraftPlanningClosedLoopProofBundleReviewReportRunOptions
+): SimulationSystemDraftPlanningClosedLoopProofBundleReviewReportViewModelRun {
+  return viewModelRunFromReportRun(runSimulationSystemDraftPlanningClosedLoopProofBundleReviewReportJson(input, options));
+}
+
+function viewModelRunFromReportRun(
+  run: SimulationSystemDraftPlanningClosedLoopProofBundleReviewReportRun
+): SimulationSystemDraftPlanningClosedLoopProofBundleReviewReportViewModelRun {
+  return {
+    ...run,
+    viewModel: viewModelForSimulationSystemDraftPlanningClosedLoopProofBundleReviewReport(run.reviewReport)
+  };
+}

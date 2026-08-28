@@ -1,0 +1,20 @@
+.object-detail-main__actions > .bp6-popover-wrapper,
+.object-detail-main__actions > .bp6-popover-wrapper > .bp6-popover-target {
+  display: flex;
+  width: var(--object-detail-action-width);
+}
+
+.action-type-actions-menu.object-detail-actions-menu {
+  position: static;
+  min-width: 230px;
+  border: 0;
+  box-shadow: none;
+}
+
+.action-type-actions-popover .bp6-popover-content {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  box-shadow: 0 16px 36px rgba(15, 23, 42, 0.18);
+}

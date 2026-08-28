@@ -1,0 +1,238 @@
+.assist-backdrop {
+  position: fixed;
+  top: 50px;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 20;
+  border: 0;
+  background: rgba(10, 14, 18, 0.22);
+}
+
+.assist-drawer {
+  position: fixed;
+  top: 50px;
+  right: 0;
+  left: auto;
+  z-index: 21;
+  display: grid;
+  grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+  width: min(460px, calc(100vw - var(--product-rail-width)));
+  height: calc(100vh - 50px);
+  border-right: 0;
+  border-left: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow: -16px 0 36px rgba(0, 0, 0, 0.28);
+  clip-path: inset(0 0 0 100%);
+  opacity: 0;
+  pointer-events: none;
+  transform: translateX(8px);
+  transition:
+    clip-path 180ms ease,
+    opacity 120ms ease,
+    transform 180ms ease;
+}
+
+.assist-drawer.open {
+  clip-path: inset(0 0 0 0);
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateX(0);
+}
+
+.assist-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid var(--line-soft);
+  background: var(--surface-2);
+  padding: 12px 14px;
+}
+
+.assist-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.assist-logo {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface-3);
+  color: var(--teal);
+}
+
+.assist-header h2 {
+  margin: 2px 0 0;
+  font-size: 18px;
+  font-weight: var(--weight-title);
+}
+
+.assist-context,
+.assist-suggestions,
+.assist-result-meta,
+.assist-next-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.assist-context {
+  border-bottom: 1px solid var(--line-soft);
+  padding: 10px 14px;
+}
+
+.assist-suggestions {
+  border-bottom: 1px solid var(--line-soft);
+  padding: 10px 14px;
+}
+
+.assist-suggestions button {
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  padding: 5px 9px;
+  cursor: pointer;
+}
+
+.assist-suggestions button:hover {
+  border-color: var(--blue);
+  background: var(--surface-3);
+}
+
+.assist-messages {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  overflow: auto;
+  padding: 14px;
+}
+
+.assist-message {
+  display: grid;
+  gap: 8px;
+  max-width: 92%;
+  border: 1px solid var(--line-soft);
+  border-radius: 8px;
+  background: var(--surface-2);
+  padding: 10px;
+}
+
+.assist-message.user {
+  justify-self: end;
+  background: rgba(47, 111, 167, 0.15);
+}
+
+.assist-message.error {
+  border-color: rgba(208, 92, 84, 0.65);
+}
+
+.assist-message__meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: var(--weight-label);
+}
+
+.assist-message p {
+  margin: 0;
+  color: var(--text);
+  line-height: 1.55;
+  white-space: pre-wrap;
+}
+
+.assist-artifacts {
+  display: grid;
+  gap: 6px;
+}
+
+.assist-artifact {
+  display: grid;
+  gap: 3px;
+  border: 1px solid var(--line-soft);
+  border-radius: 5px;
+  background: var(--surface);
+  padding: 7px;
+}
+
+.assist-artifact strong,
+.assist-artifact small {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.assist-artifact strong {
+  font-size: 12px;
+}
+
+.assist-artifact small {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.assist-composer {
+  display: grid;
+  gap: 8px;
+  border-top: 1px solid var(--line);
+  background: var(--surface-2);
+  padding: 12px 14px;
+}
+
+.assist-llm-toggle {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.assist-composer textarea {
+  width: 100%;
+  resize: vertical;
+  min-height: 74px;
+  max-height: 180px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  line-height: 1.45;
+  padding: 9px 10px;
+  outline: 0;
+}
+
+.assist-composer textarea:focus {
+  border-color: var(--blue);
+  box-shadow: 0 0 0 1px var(--blue);
+}
+
+.assist-composer__actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.assist-composer__actions span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.app-shell[data-theme="light"] .assist-backdrop {
+  background: rgba(16, 24, 40, 0.16);
+}
+

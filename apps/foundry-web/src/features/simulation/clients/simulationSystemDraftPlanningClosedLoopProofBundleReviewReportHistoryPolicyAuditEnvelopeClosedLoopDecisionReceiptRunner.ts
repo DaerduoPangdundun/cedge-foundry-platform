@@ -1,0 +1,55 @@
+import type {
+  SimulationSystemDraftPlanningClosedLoopProofBundleReviewReport
+} from "./simulationSystemDraftPlanningClosedLoopProofBundleReviewReport";
+import {
+  runSimulationSystemDraftPlanningClosedLoopProofBundleReviewReportHistoryPolicyAuditEnvelopeClosedLoopDecision,
+  runSimulationSystemDraftPlanningClosedLoopProofBundleReviewReportHistoryPolicyAuditEnvelopeClosedLoopDecisionJson,
+  type SimulationSystemDraftPlanningClosedLoopProofBundleReviewReportHistoryPolicyAuditEnvelopeClosedLoopDecisionRun
+} from "./simulationSystemDraftPlanningClosedLoopProofBundleReviewReportHistoryPolicyAuditEnvelopeClosedLoopDecisionRunner";
+import {
+  buildSimulationSystemDraftPlanningClosedLoopProofBundleReviewReportHistoryPolicyAuditEnvelopeClosedLoopDecisionReceipt,
+  type SimulationSystemDraftPlanningClosedLoopProofBundleReviewReportHistoryPolicyAuditEnvelopeClosedLoopDecisionReceipt
+} from "./simulationSystemDraftPlanningClosedLoopProofBundleReviewReportHistoryPolicyAuditEnvelopeClosedLoopDecisionReceipt";
+import type {
+  SimulationSystemDraftPlanningClosedLoopProofBundleReviewReportHistoryPolicyReportRunOptions
+} from "./simulationSystemDraftPlanningClosedLoopProofBundleReviewReportHistoryPolicyReportRunner";
+
+export interface SimulationSystemDraftPlanningClosedLoopProofBundleReviewReportHistoryPolicyAuditEnvelopeClosedLoopDecisionReceiptRun {
+  decisionRun: SimulationSystemDraftPlanningClosedLoopProofBundleReviewReportHistoryPolicyAuditEnvelopeClosedLoopDecisionRun;
+  receipt: SimulationSystemDraftPlanningClosedLoopProofBundleReviewReportHistoryPolicyAuditEnvelopeClosedLoopDecisionReceipt;
+}
+
+export function runSimulationSystemDraftPlanningClosedLoopProofBundleReviewReportHistoryPolicyAuditEnvelopeClosedLoopDecisionReceipt(
+  reports: SimulationSystemDraftPlanningClosedLoopProofBundleReviewReport[],
+  options: SimulationSystemDraftPlanningClosedLoopProofBundleReviewReportHistoryPolicyReportRunOptions
+): SimulationSystemDraftPlanningClosedLoopProofBundleReviewReportHistoryPolicyAuditEnvelopeClosedLoopDecisionReceiptRun {
+  return receiptRunFromDecisionRun(
+    runSimulationSystemDraftPlanningClosedLoopProofBundleReviewReportHistoryPolicyAuditEnvelopeClosedLoopDecision(
+      reports,
+      options
+    )
+  );
+}
+
+export function runSimulationSystemDraftPlanningClosedLoopProofBundleReviewReportHistoryPolicyAuditEnvelopeClosedLoopDecisionReceiptJson(
+  reportJsons: string[],
+  options: SimulationSystemDraftPlanningClosedLoopProofBundleReviewReportHistoryPolicyReportRunOptions
+): SimulationSystemDraftPlanningClosedLoopProofBundleReviewReportHistoryPolicyAuditEnvelopeClosedLoopDecisionReceiptRun {
+  return receiptRunFromDecisionRun(
+    runSimulationSystemDraftPlanningClosedLoopProofBundleReviewReportHistoryPolicyAuditEnvelopeClosedLoopDecisionJson(
+      reportJsons,
+      options
+    )
+  );
+}
+
+function receiptRunFromDecisionRun(
+  decisionRun: SimulationSystemDraftPlanningClosedLoopProofBundleReviewReportHistoryPolicyAuditEnvelopeClosedLoopDecisionRun
+): SimulationSystemDraftPlanningClosedLoopProofBundleReviewReportHistoryPolicyAuditEnvelopeClosedLoopDecisionReceiptRun {
+  return {
+    decisionRun,
+    receipt: buildSimulationSystemDraftPlanningClosedLoopProofBundleReviewReportHistoryPolicyAuditEnvelopeClosedLoopDecisionReceipt(
+      decisionRun
+    )
+  };
+}

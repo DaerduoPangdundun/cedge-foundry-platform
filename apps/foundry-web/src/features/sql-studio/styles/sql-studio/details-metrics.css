@@ -1,0 +1,842 @@
+.sql-studio-details-view {
+  display: grid;
+  grid-template-columns: 240px minmax(520px, 820px);
+  justify-content: center;
+  gap: 20px;
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+  background: #f4f6f9;
+  padding: 28px 26px;
+}
+
+.sql-studio-details-nav {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+}
+
+.sql-studio-details-nav button {
+  min-height: 32px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: #22364a;
+  cursor: pointer;
+  font: inherit;
+  padding: 0 10px;
+  text-align: left;
+}
+
+.sql-studio-details-nav button:hover,
+.sql-studio-details-nav button:focus-visible {
+  background: #edf3f8;
+  outline: none;
+}
+
+.sql-studio-details-nav button.is-active {
+  background: #dce7f7;
+}
+
+.sql-studio-details-card {
+  min-width: 0;
+  border: 1px solid #d6dce4;
+  border-radius: 4px;
+  background: #ffffff;
+  box-shadow: 0 1px 2px rgba(27, 39, 51, 0.04);
+}
+
+.sql-studio-details-card > header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  border-bottom: 1px solid #e1e6ee;
+  padding: 0 16px;
+}
+
+.sql-studio-details-card > header > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sql-studio-details-columns {
+  display: grid;
+  grid-template-columns: minmax(260px, 1fr) minmax(260px, 1fr);
+  gap: 42px;
+  padding: 18px 18px 28px;
+}
+
+.sql-studio-details-columns dl {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr);
+  gap: 12px 16px;
+  margin: 0;
+}
+
+.sql-studio-details-columns dt {
+  color: #68798a;
+}
+
+.sql-studio-details-columns dd {
+  margin: 0;
+  color: #273747;
+}
+
+.sql-studio-details-columns h4 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 8px;
+}
+
+.sql-studio-details-columns h4 + h4 {
+  margin-top: 20px;
+}
+
+.sql-studio-details-resource-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 5px 0;
+  color: #294c6b;
+}
+
+.sql-studio-muted {
+  color: #68798a;
+  font-style: italic;
+}
+
+.sql-studio-copy-field {
+  display: inline-grid;
+  grid-template-columns: minmax(0, 1fr) 18px;
+  align-items: center;
+  gap: 5px;
+  max-width: 260px;
+  min-height: 30px;
+  border: 1px solid #d7dee8;
+  border-radius: 3px;
+  background: #f8fafc;
+  color: #273747;
+  cursor: pointer;
+  font: inherit;
+  padding: 3px 6px;
+  text-align: left;
+}
+
+.sql-studio-copy-field span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sql-studio-details-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  color: #314256;
+  font-weight: 500;
+}
+
+.sql-studio-details-schema pre {
+  height: 760px;
+  max-height: calc(100vh - 220px);
+  margin: 14px 16px 0;
+  overflow: auto;
+  border: 1px solid #d7dee8;
+  border-radius: 3px;
+  background: #f7f8fb;
+  color: #303846;
+  font-family: "IBM Plex Mono", Consolas, "Courier New", monospace;
+  font-size: 13px;
+  line-height: 1.45;
+  padding: 12px 16px;
+}
+
+.sql-studio-details-schema footer {
+  display: flex;
+  justify-content: space-between;
+  padding: 8px 16px 12px;
+}
+
+.sql-studio-details-schema footer button {
+  min-height: 30px;
+  border: 1px solid #c9d3df;
+  border-radius: 3px;
+  background: #ffffff;
+  color: #273747;
+  cursor: pointer;
+  font: inherit;
+  padding: 0 10px;
+}
+
+.sql-studio-details-schema footer button.is-danger {
+  border-color: #b83d55;
+  background: #c23d54;
+  color: #ffffff;
+}
+
+.sql-studio-details-schema footer button:disabled {
+  border-color: #d3dbe5;
+  background: #f2f5f8;
+  color: #8a97a7;
+  cursor: not-allowed;
+}
+
+.sql-studio-details-schema footer button.is-danger:disabled {
+  border-color: #dfbac2;
+  background: #f7e7eb;
+  color: #a66b78;
+}
+
+.sql-studio-details-job-spec {
+  min-height: 760px;
+}
+
+.sql-studio-details-blank {
+  height: 700px;
+  background:
+    linear-gradient(90deg, transparent 0 25%, rgba(245, 247, 250, 0.65) 25% 72%, transparent 72%),
+    linear-gradient(#ffffff, #ffffff);
+}
+
+.sql-studio-history-view {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+  background: #f4f6f9;
+}
+
+.sql-studio-history-view aside {
+  position: relative;
+  min-height: 0;
+  overflow: auto;
+  border-right: 1px solid #d6dce4;
+  background: #ffffff;
+  padding: 0;
+}
+
+.sql-studio-history-panel-head,
+.sql-studio-history-toolbar {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  border-bottom: 1px solid #e1e6ee;
+  background: #ffffff;
+}
+
+.sql-studio-history-panel-head {
+  justify-content: space-between;
+  padding: 0 12px;
+}
+
+.sql-studio-history-panel-head h3 {
+  margin: 0;
+}
+
+.sql-studio-history-panel-head button,
+.sql-studio-history-toolbar button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: #273747;
+  cursor: pointer;
+  font: inherit;
+  padding: 0 8px;
+}
+
+.sql-studio-history-panel-head button:hover,
+.sql-studio-history-toolbar button:hover {
+  background: #edf3f8;
+}
+
+.sql-studio-filter-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 16px;
+  height: 16px;
+  border-radius: 8px;
+  background: #dce8f6;
+  color: #1f5f93;
+  font-size: 11px;
+  line-height: 1;
+  padding: 0 4px;
+}
+
+.sql-studio-status-filter-menu {
+  min-width: 180px;
+  border: 1px solid #cfd8e3;
+  border-radius: 3px;
+  background: #ffffff;
+  box-shadow: 0 8px 18px rgba(27, 39, 53, 0.14);
+  padding: 5px;
+}
+
+.sql-studio-status-filter-menu button {
+  display: grid;
+  grid-template-columns: 16px 16px minmax(0, 1fr);
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  min-height: 28px;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  color: #273747;
+  cursor: pointer;
+  font: inherit;
+  padding: 0 7px;
+  text-align: left;
+}
+
+.sql-studio-status-filter-menu button:hover,
+.sql-studio-status-filter-menu button:focus-visible {
+  background: #edf3f8;
+  outline: none;
+}
+
+.sql-studio-status-filter-menu button[aria-checked="true"] > .bp6-icon:first-child {
+  color: #1f6feb;
+}
+
+.sql-studio-metric-menu {
+  min-width: 190px;
+  border: 1px solid #cfd8e3;
+  border-radius: 3px;
+  background: #ffffff;
+  box-shadow: 0 8px 18px rgba(27, 39, 53, 0.14);
+  padding: 5px;
+}
+
+.sql-studio-metric-menu button {
+  display: grid;
+  grid-template-columns: 16px 16px minmax(0, 1fr);
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  min-height: 28px;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  color: #273747;
+  cursor: pointer;
+  font: inherit;
+  padding: 0 7px;
+  text-align: left;
+}
+
+.sql-studio-metric-menu button:hover,
+.sql-studio-metric-menu button:focus-visible {
+  background: #edf3f8;
+  outline: none;
+}
+
+.sql-studio-metric-menu button[aria-checked="true"] > .bp6-icon:first-child {
+  color: #1f6feb;
+}
+
+.sql-studio-history-event {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: 3px 8px;
+  width: 100%;
+  border: 0;
+  border-radius: 0;
+  background: #ffffff;
+  color: #273747;
+  cursor: pointer;
+  font: inherit;
+  padding: 12px 14px 0;
+  text-align: left;
+}
+
+.sql-studio-history-event > .bp6-icon {
+  color: #238756;
+}
+
+.sql-studio-history-event span {
+  font-weight: 600;
+}
+
+.sql-studio-history-event small {
+  grid-column: 2;
+  color: #536475;
+}
+
+.sql-studio-history-event small .bp6-icon {
+  color: #238756;
+  vertical-align: -1px;
+}
+
+.sql-studio-history-event em {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: 2px 8px;
+  margin: 10px -14px 0;
+  background: #e7ddfb;
+  color: #5b3eb1;
+  font-style: normal;
+  font-weight: 600;
+  padding: 10px 14px;
+}
+
+.sql-studio-history-event em .bp6-icon {
+  grid-row: span 2;
+  margin-top: 1px;
+}
+
+.sql-studio-history-side-spinner {
+  position: absolute;
+  left: 50%;
+  top: 56%;
+  transform: translate(-50%, -50%);
+}
+
+.sql-studio-history-view main {
+  display: grid;
+  grid-template-rows: 40px auto minmax(0, 1fr);
+  min-width: 0;
+  overflow: hidden;
+}
+
+.sql-studio-history-toolbar {
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 0 12px;
+}
+
+.sql-studio-history-toolbar strong {
+  margin-right: auto;
+}
+
+.sql-studio-date-range {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 150px;
+  min-height: 30px;
+  border: 1px solid #d0d8e2;
+  border-radius: 3px;
+  background: #ffffff;
+  color: #273747;
+  cursor: pointer;
+  font: inherit;
+  padding: 0 8px;
+}
+
+.sql-studio-date-range:hover,
+.sql-studio-date-range:focus-visible {
+  border-color: #b9c8d8;
+  background: #eef5fb;
+  outline: none;
+}
+
+.sql-studio-range-menu {
+  min-width: 240px;
+  border: 1px solid #cfd8e3;
+  border-radius: 3px;
+  background: #ffffff;
+  box-shadow: 0 8px 18px rgba(27, 39, 53, 0.14);
+  padding: 5px;
+}
+
+.sql-studio-range-menu button {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  gap: 3px 8px;
+  width: 100%;
+  min-height: 42px;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  color: #273747;
+  cursor: pointer;
+  font: inherit;
+  padding: 5px 7px;
+  text-align: left;
+}
+
+.sql-studio-range-menu button:hover,
+.sql-studio-range-menu button:focus-visible {
+  background: #edf3f8;
+  outline: none;
+}
+
+.sql-studio-range-menu button > .bp6-icon {
+  margin-top: 2px;
+}
+
+.sql-studio-range-menu button[aria-checked="true"] > .bp6-icon {
+  color: #1f6feb;
+}
+
+.sql-studio-range-menu small {
+  grid-column: 2;
+  color: #657586;
+  font-size: 12px;
+}
+
+.sql-studio-history-main-loading {
+  position: relative;
+  grid-row: 2 / -1;
+  display: grid;
+  place-items: center;
+  min-height: 0;
+  background: #f4f6f9;
+}
+
+.sql-studio-metric-row {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(130px, 1fr));
+  gap: 8px;
+  padding: 16px 14px 0;
+}
+
+.sql-studio-metric {
+  display: grid;
+  place-items: center;
+  gap: 8px;
+  min-height: 88px;
+  border: 1px solid #d6dce4;
+  border-bottom: 3px solid #9aa7b5;
+  border-radius: 4px;
+  background: #ffffff;
+}
+
+.sql-studio-metric.is-active {
+  border-bottom-color: #111822;
+}
+
+.sql-studio-metric.is-success {
+  border-bottom-color: #69c099;
+}
+
+.sql-studio-metric.is-danger {
+  border-bottom-color: #d95c6a;
+}
+
+.sql-studio-duration-chart {
+  position: relative;
+  display: grid;
+  grid-template-rows: 38px minmax(0, 1fr) 42px;
+  align-self: start;
+  height: 430px;
+  min-height: 0;
+  margin: 10px 14px 14px;
+  border: 1px solid #d6dce4;
+  border-radius: 4px;
+  background: #ffffff;
+}
+
+.sql-studio-duration-chart header {
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid #e1e6ee;
+  padding: 0 14px;
+}
+
+.sql-studio-duration-chart header label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  color: #273747;
+}
+
+.sql-studio-duration-chart input {
+  width: 24px;
+  height: 14px;
+  accent-color: #2d72d2;
+}
+
+.sql-studio-chart-plot {
+  position: relative;
+  min-height: 0;
+  margin: 28px 28px 14px 68px;
+  border-left: 1px solid #9faab7;
+  background:
+    repeating-linear-gradient(to bottom, transparent 0 61px, #e2e7ef 62px),
+    linear-gradient(to bottom, transparent calc(100% - 45px), #9faab7 calc(100% - 45px), #9faab7 calc(100% - 44px), transparent calc(100% - 44px));
+}
+
+.sql-studio-y-axis-label {
+  position: absolute;
+  left: -52px;
+  color: #7b8794;
+  font-size: 12px;
+}
+
+.sql-studio-y-axis-label.is-six {
+  top: 55px;
+}
+
+.sql-studio-y-axis-label.is-four {
+  top: 119px;
+}
+
+.sql-studio-y-axis-label.is-two {
+  top: 184px;
+}
+
+.sql-studio-chart-dot {
+  position: absolute;
+  right: auto;
+  top: auto;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  transform: translate(-50%, 50%);
+  background: #67c2ba;
+}
+
+.sql-studio-chart-dot.is-running { background: #43a8c8; }
+.sql-studio-chart-dot.is-succeeded { background: #67c38a; }
+.sql-studio-chart-dot.is-failed { background: #d65d75; }
+
+.sql-studio-chart-x-axis {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  min-height: 46px;
+}
+
+.sql-studio-chart-x-axis span {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: start;
+  border-left: 1px solid #c3cbd5;
+  color: #6e7c8a;
+  font-size: 11px;
+  text-align: center;
+}
+
+.sql-studio-chart-x-axis b {
+  font-weight: 500;
+}
+
+.sql-studio-chart-x-axis em {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  font-style: normal;
+}
+
+.sql-studio-chart-legend {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 0 14px;
+  color: #536475;
+}
+
+.sql-studio-chart-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.sql-studio-chart-legend i {
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+}
+
+.sql-studio-chart-legend .is-starting i { background: #28b99b; }
+.sql-studio-chart-legend .is-waiting i { background: #7b59cf; }
+.sql-studio-chart-legend .is-running i { background: #43a8c8; }
+.sql-studio-chart-legend .is-succeeded i { background: #67c38a; }
+.sql-studio-chart-legend .is-failed i { background: #d65d75; }
+.sql-studio-chart-legend .is-canceled i { background: #9aa7b5; }
+.sql-studio-chart-legend .is-did-not-run i { background: #b8c0ca; }
+
+.sql-studio-history-detail-view main {
+  grid-template-rows: 40px minmax(0, 1fr);
+}
+
+.sql-studio-history-detail-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 40px;
+  border-bottom: 1px solid #d6dce4;
+  background: #ffffff;
+  padding: 0 12px;
+}
+
+.sql-studio-history-detail-toolbar button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: #2b6f9f;
+  cursor: pointer;
+  font: inherit;
+  padding: 0 8px;
+}
+
+.sql-studio-history-detail-toolbar button:hover,
+.sql-studio-history-detail-toolbar button:focus-visible {
+  background: #edf3f8;
+  outline: none;
+}
+
+.sql-studio-history-detail-toolbar span {
+  color: #273747;
+  font-weight: 600;
+}
+
+.sql-studio-history-detail-toolbar .is-muted {
+  color: #748292;
+}
+
+.sql-studio-history-detail-toolbar .is-compare {
+  margin-left: auto;
+}
+
+.sql-studio-history-action-menu {
+  min-width: 260px;
+  border: 1px solid #cfd8e3;
+  border-radius: 3px;
+  background: #ffffff;
+  box-shadow: 0 8px 18px rgba(27, 39, 53, 0.14);
+  padding: 5px;
+}
+
+.sql-studio-history-action-menu button {
+  display: grid;
+  grid-template-columns: 16px 16px minmax(0, 1fr);
+  align-items: center;
+  gap: 3px 8px;
+  width: 100%;
+  min-height: 42px;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  color: #273747;
+  cursor: pointer;
+  font: inherit;
+  padding: 5px 7px;
+  text-align: left;
+}
+
+.sql-studio-history-action-menu.is-compact {
+  min-width: 190px;
+}
+
+.sql-studio-history-action-menu.is-compact button {
+  grid-template-columns: 16px minmax(0, 1fr);
+  min-height: 30px;
+}
+
+.sql-studio-history-action-menu button:hover,
+.sql-studio-history-action-menu button:focus-visible {
+  background: #edf3f8;
+  outline: none;
+}
+
+.sql-studio-history-action-menu button[aria-checked="true"] > .bp6-icon:first-child {
+  color: #1f6feb;
+}
+
+.sql-studio-history-action-menu small {
+  grid-column: 3;
+  color: #657586;
+  font-size: 12px;
+}
+
+.sql-studio-history-detail-scroll {
+  min-height: 0;
+  overflow: auto;
+  background: #f4f6f9;
+  padding: 14px;
+}
+
+.sql-studio-history-compare-card {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 12px;
+  border: 1px solid #d6dce4;
+  border-radius: 4px;
+  background: #ffffff;
+  padding: 12px 14px;
+}
+
+.sql-studio-dataset-compare-card {
+  margin: 0 18px 18px;
+}
+
+.sql-studio-history-compare-card header {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.sql-studio-history-compare-card header > .bp6-icon {
+  color: #557b96;
+}
+
+.sql-studio-history-compare-card header span {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.sql-studio-history-compare-card header strong {
+  color: #24384d;
+  font-size: 14px;
+}
+
+.sql-studio-history-compare-card header small {
+  min-width: 0;
+  overflow: hidden;
+  color: #617184;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sql-studio-history-compare-card > div {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(120px, 1fr));
+  gap: 8px;
+}
+
+.sql-studio-history-compare-card > div > span {
+  display: grid;
+  gap: 3px;
+  border: 1px solid #e0e6ee;
+  border-radius: 3px;
+  background: #f8fafc;
+  padding: 8px 10px;
+}
+
+.sql-studio-history-compare-card > div small {
+  color: #68798a;
+  font-size: 11px;
+}
+
+.sql-studio-history-compare-card > div strong {
+  color: #203448;
+  font-size: 16px;
+}

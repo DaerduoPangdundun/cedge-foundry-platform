@@ -1,0 +1,47 @@
+@media (max-width: 980px) {
+  .contour-home-content {
+    grid-template-columns: 1fr;
+  }
+
+  .contour-home-hero {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+
+  .contour-project-files-header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .contour-project-files-toolbar {
+    grid-template-columns: 1fr;
+  }
+
+  .contour-project-files-toolbar button {
+    justify-content: flex-start;
+    border-top: 1px solid #dfe6ee;
+    border-left: 0;
+  }
+
+  .contour-project-files-row {
+    grid-template-columns: minmax(220px, 1fr) minmax(100px, 0.35fr);
+  }
+
+  .contour-project-files-row > span:nth-child(3),
+  .contour-project-files-row > span:nth-child(4) {
+    display: none;
+  }
+
+  .contour-home-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .contour-home-dataset-card {
+    grid-template-columns: 28px minmax(0, 1fr) 18px;
+  }
+
+  .contour-home-dataset-meta {
+    grid-column: 2 / 3;
+    justify-content: flex-start;
+  }
+}

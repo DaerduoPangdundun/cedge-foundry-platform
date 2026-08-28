@@ -1,0 +1,378 @@
+{
+  "capturedAt": "2026-08-01T15:10:43.223Z",
+  "projectId": "project-singapore-e57a8d12",
+  "currentScope": {
+    "projectId": "project-singapore-e57a8d12"
+  },
+  "proposedCanonicalScope": {
+    "projectId": "project-singapore-e57a8d12",
+    "resourceId": "project-singapore-e57a8d12-data-pipeline-20c6eb7e",
+    "resourceType": "data-pipeline"
+  },
+  "linkCount": 11,
+  "links": [
+    {
+      "id": "culture-unit-farm",
+      "rid": "ri.ontology.main.link-type.a56691412bb667f19996eaf62213062b",
+      "developmentStatus": "experimental",
+      "label": "养殖单元所属养殖场",
+      "from": "CultureUnit",
+      "to": "AquacultureFarm",
+      "fromSide": {
+        "objectTypeId": "CultureUnit",
+        "displayName": "CultureUnit",
+        "apiName": "cultureUnit",
+        "visibility": "normal"
+      },
+      "toSide": {
+        "objectTypeId": "AquacultureFarm",
+        "displayName": "AquacultureFarm",
+        "apiName": "aquacultureFarm",
+        "visibility": "normal"
+      },
+      "joinMethod": "foreign_key",
+      "cardinality": "many_to_one",
+      "sourceProperty": "farmId",
+      "targetProperty": "farmId",
+      "unresolvedTargetPolicy": "reject",
+      "description": "culture-unit-farm",
+      "dataSources": [],
+      "resolverTools": [],
+      "implemented": true,
+      "projectId": "project-singapore-e57a8d12",
+      "projectBinding": {
+        "projectId": "project-singapore-e57a8d12"
+      }
+    },
+    {
+      "id": "feeding-event-shrimp-batch",
+      "rid": "ri.ontology.main.link-type.ee46614155da06648367878e63a5cde4",
+      "developmentStatus": "experimental",
+      "label": "投喂事件所属批次",
+      "from": "FeedingEvent",
+      "to": "ShrimpBatch",
+      "fromSide": {
+        "objectTypeId": "FeedingEvent",
+        "displayName": "FeedingEvent",
+        "apiName": "feedingEvent",
+        "visibility": "normal"
+      },
+      "toSide": {
+        "objectTypeId": "ShrimpBatch",
+        "displayName": "ShrimpBatch",
+        "apiName": "shrimpBatch",
+        "visibility": "normal"
+      },
+      "joinMethod": "foreign_key",
+      "cardinality": "many_to_one",
+      "sourceProperty": "batchId",
+      "targetProperty": "batchId",
+      "unresolvedTargetPolicy": "reject",
+      "description": "feeding-event-shrimp-batch",
+      "dataSources": [],
+      "resolverTools": [],
+      "implemented": true,
+      "projectId": "project-singapore-e57a8d12",
+      "projectBinding": {
+        "projectId": "project-singapore-e57a8d12"
+      }
+    },
+    {
+      "id": "harvest-plan-customer-order",
+      "rid": "ri.ontology.main.link-type.ef4ec89095a4f2c5e997e597f04b4ee1",
+      "developmentStatus": "experimental",
+      "label": "捕捞计划对应订单",
+      "from": "HarvestPlan",
+      "to": "CustomerOrder",
+      "fromSide": {
+        "objectTypeId": "HarvestPlan",
+        "displayName": "HarvestPlan",
+        "apiName": "harvestPlan",
+        "visibility": "normal"
+      },
+      "toSide": {
+        "objectTypeId": "CustomerOrder",
+        "displayName": "CustomerOrder",
+        "apiName": "customerOrder",
+        "visibility": "normal"
+      },
+      "joinMethod": "foreign_key",
+      "cardinality": "many_to_one",
+      "sourceProperty": "orderId",
+      "targetProperty": "orderId",
+      "unresolvedTargetPolicy": "reject",
+      "description": "harvest-plan-customer-order",
+      "dataSources": [],
+      "resolverTools": [],
+      "implemented": true,
+      "projectId": "project-singapore-e57a8d12",
+      "projectBinding": {
+        "projectId": "project-singapore-e57a8d12"
+      }
+    },
+    {
+      "id": "harvest-plan-shrimp-batch",
+      "rid": "ri.ontology.main.link-type.7683d37cbd91d5ecba624cc68b0239ee",
+      "developmentStatus": "experimental",
+      "label": "捕捞计划对应批次",
+      "from": "HarvestPlan",
+      "to": "ShrimpBatch",
+      "fromSide": {
+        "objectTypeId": "HarvestPlan",
+        "displayName": "HarvestPlan",
+        "apiName": "harvestPlan",
+        "visibility": "normal"
+      },
+      "toSide": {
+        "objectTypeId": "ShrimpBatch",
+        "displayName": "ShrimpBatch",
+        "apiName": "shrimpBatch",
+        "visibility": "normal"
+      },
+      "joinMethod": "foreign_key",
+      "cardinality": "many_to_one",
+      "sourceProperty": "batchId",
+      "targetProperty": "batchId",
+      "unresolvedTargetPolicy": "reject",
+      "description": "harvest-plan-shrimp-batch",
+      "dataSources": [],
+      "resolverTools": [],
+      "implemented": true,
+      "projectId": "project-singapore-e57a8d12",
+      "projectBinding": {
+        "projectId": "project-singapore-e57a8d12"
+      }
+    },
+    {
+      "id": "health-event-culture-unit",
+      "rid": "ri.ontology.main.link-type.fbd73b6e7d4e20618304bfc6615e8f62",
+      "developmentStatus": "experimental",
+      "label": "健康事件所在单元",
+      "from": "HealthEvent",
+      "to": "CultureUnit",
+      "fromSide": {
+        "objectTypeId": "HealthEvent",
+        "displayName": "HealthEvent",
+        "apiName": "healthEvent",
+        "visibility": "normal"
+      },
+      "toSide": {
+        "objectTypeId": "CultureUnit",
+        "displayName": "CultureUnit",
+        "apiName": "cultureUnit",
+        "visibility": "normal"
+      },
+      "joinMethod": "foreign_key",
+      "cardinality": "many_to_one",
+      "sourceProperty": "unitId",
+      "targetProperty": "unitId",
+      "unresolvedTargetPolicy": "reject",
+      "description": "health-event-culture-unit",
+      "dataSources": [],
+      "resolverTools": [],
+      "implemented": true,
+      "projectId": "project-singapore-e57a8d12",
+      "projectBinding": {
+        "projectId": "project-singapore-e57a8d12"
+      }
+    },
+    {
+      "id": "health-event-shrimp-batch",
+      "rid": "ri.ontology.main.link-type.499a323185d8a4e6052cc36f3f9eed1d",
+      "developmentStatus": "experimental",
+      "label": "健康事件所属批次",
+      "from": "HealthEvent",
+      "to": "ShrimpBatch",
+      "fromSide": {
+        "objectTypeId": "HealthEvent",
+        "displayName": "HealthEvent",
+        "apiName": "healthEvent",
+        "visibility": "normal"
+      },
+      "toSide": {
+        "objectTypeId": "ShrimpBatch",
+        "displayName": "ShrimpBatch",
+        "apiName": "shrimpBatch",
+        "visibility": "normal"
+      },
+      "joinMethod": "foreign_key",
+      "cardinality": "many_to_one",
+      "sourceProperty": "batchId",
+      "targetProperty": "batchId",
+      "unresolvedTargetPolicy": "reject",
+      "description": "health-event-shrimp-batch",
+      "dataSources": [],
+      "resolverTools": [],
+      "implemented": true,
+      "projectId": "project-singapore-e57a8d12",
+      "projectBinding": {
+        "projectId": "project-singapore-e57a8d12"
+      }
+    },
+    {
+      "id": "sensor-culture-unit",
+      "rid": "ri.ontology.main.link-type.18134e2bf90238c81e3f6ef8f467a312",
+      "developmentStatus": "experimental",
+      "label": "传感器安装单元",
+      "from": "SensorDevice",
+      "to": "CultureUnit",
+      "fromSide": {
+        "objectTypeId": "SensorDevice",
+        "displayName": "SensorDevice",
+        "apiName": "sensorDevice",
+        "visibility": "normal"
+      },
+      "toSide": {
+        "objectTypeId": "CultureUnit",
+        "displayName": "CultureUnit",
+        "apiName": "cultureUnit",
+        "visibility": "normal"
+      },
+      "joinMethod": "foreign_key",
+      "cardinality": "many_to_one",
+      "sourceProperty": "unitId",
+      "targetProperty": "unitId",
+      "unresolvedTargetPolicy": "reject",
+      "description": "sensor-culture-unit",
+      "dataSources": [],
+      "resolverTools": [],
+      "implemented": true,
+      "projectId": "project-singapore-e57a8d12",
+      "projectBinding": {
+        "projectId": "project-singapore-e57a8d12"
+      }
+    },
+    {
+      "id": "shrimp-batch-culture-unit",
+      "rid": "ri.ontology.main.link-type.0f52f71402b2eb9182902f0edc4a860d",
+      "developmentStatus": "experimental",
+      "label": "养殖批次所在单元",
+      "from": "ShrimpBatch",
+      "to": "CultureUnit",
+      "fromSide": {
+        "objectTypeId": "ShrimpBatch",
+        "displayName": "ShrimpBatch",
+        "apiName": "shrimpBatch",
+        "visibility": "normal"
+      },
+      "toSide": {
+        "objectTypeId": "CultureUnit",
+        "displayName": "CultureUnit",
+        "apiName": "cultureUnit",
+        "visibility": "normal"
+      },
+      "joinMethod": "foreign_key",
+      "cardinality": "many_to_one",
+      "sourceProperty": "unitId",
+      "targetProperty": "unitId",
+      "unresolvedTargetPolicy": "reject",
+      "description": "shrimp-batch-culture-unit",
+      "dataSources": [],
+      "resolverTools": [],
+      "implemented": true,
+      "projectId": "project-singapore-e57a8d12",
+      "projectBinding": {
+        "projectId": "project-singapore-e57a8d12"
+      }
+    },
+    {
+      "id": "water-reading-culture-unit",
+      "rid": "ri.ontology.main.link-type.b7150a75b4c3aaac0b09f812f29882f6",
+      "developmentStatus": "experimental",
+      "label": "水质读数所属单元",
+      "from": "WaterQualityReading",
+      "to": "CultureUnit",
+      "fromSide": {
+        "objectTypeId": "WaterQualityReading",
+        "displayName": "WaterQualityReading",
+        "apiName": "waterQualityReading",
+        "visibility": "normal"
+      },
+      "toSide": {
+        "objectTypeId": "CultureUnit",
+        "displayName": "CultureUnit",
+        "apiName": "cultureUnit",
+        "visibility": "normal"
+      },
+      "joinMethod": "foreign_key",
+      "cardinality": "many_to_one",
+      "sourceProperty": "unitId",
+      "targetProperty": "unitId",
+      "unresolvedTargetPolicy": "reject",
+      "description": "water-reading-culture-unit",
+      "dataSources": [],
+      "resolverTools": [],
+      "implemented": true,
+      "projectId": "project-singapore-e57a8d12",
+      "projectBinding": {
+        "projectId": "project-singapore-e57a8d12"
+      }
+    },
+    {
+      "id": "water-reading-sensor",
+      "rid": "ri.ontology.main.link-type.9d2a489b3bcce9c5f85173800bd9459e",
+      "developmentStatus": "experimental",
+      "label": "水质读数来源传感器",
+      "from": "WaterQualityReading",
+      "to": "SensorDevice",
+      "fromSide": {
+        "objectTypeId": "WaterQualityReading",
+        "displayName": "WaterQualityReading",
+        "apiName": "waterQualityReading",
+        "visibility": "normal"
+      },
+      "toSide": {
+        "objectTypeId": "SensorDevice",
+        "displayName": "SensorDevice",
+        "apiName": "sensorDevice",
+        "visibility": "normal"
+      },
+      "joinMethod": "foreign_key",
+      "cardinality": "many_to_one",
+      "sourceProperty": "sensorId",
+      "targetProperty": "sensorId",
+      "unresolvedTargetPolicy": "reject",
+      "description": "water-reading-sensor",
+      "dataSources": [],
+      "resolverTools": [],
+      "implemented": true,
+      "projectId": "project-singapore-e57a8d12",
+      "projectBinding": {
+        "projectId": "project-singapore-e57a8d12"
+      }
+    },
+    {
+      "id": "work-order-culture-unit",
+      "rid": "ri.ontology.main.link-type.efbb86200e59f1bc0423ad9e8a81fad9",
+      "developmentStatus": "experimental",
+      "label": "设备工单所属单元",
+      "from": "EquipmentWorkOrder",
+      "to": "CultureUnit",
+      "fromSide": {
+        "objectTypeId": "EquipmentWorkOrder",
+        "displayName": "EquipmentWorkOrder",
+        "apiName": "equipmentWorkOrder",
+        "visibility": "normal"
+      },
+      "toSide": {
+        "objectTypeId": "CultureUnit",
+        "displayName": "CultureUnit",
+        "apiName": "cultureUnit",
+        "visibility": "normal"
+      },
+      "joinMethod": "foreign_key",
+      "cardinality": "many_to_one",
+      "sourceProperty": "unitId",
+      "targetProperty": "unitId",
+      "unresolvedTargetPolicy": "reject",
+      "description": "work-order-culture-unit",
+      "dataSources": [],
+      "resolverTools": [],
+      "implemented": true,
+      "projectId": "project-singapore-e57a8d12",
+      "projectBinding": {
+        "projectId": "project-singapore-e57a8d12"
+      }
+    }
+  ]
+}

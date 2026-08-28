@@ -1,0 +1,677 @@
+.workflow-lineage-official .workflow-lineage-canvas-shell.mode-select {
+  cursor: default;
+}
+
+.workflow-lineage-official .workflow-lineage-toolbar-buttons .bp6-button.bp6-active {
+  border-color: #7daedd;
+  background: #e8f2fc;
+  color: #1f6fb2;
+  box-shadow: inset 0 0 0 1px rgb(31 111 178 / 12%);
+}
+
+.workflow-lineage-official .workflow-lineage-automation-trigger-toggle.bp6-button {
+  border-color: #8f6bb8;
+  background: #f3eef9;
+  color: #6f42a5;
+}
+
+.workflow-lineage-official .workflow-lineage-automation-trigger-toggle.bp6-button:hover,
+.workflow-lineage-official .workflow-lineage-automation-trigger-toggle.bp6-button.bp6-active {
+  border-color: #72509d;
+  background: #e5d8f3;
+  color: #56317f;
+}
+
+@container (max-width: 1100px) {
+  .workflow-lineage-color-legend-panel {
+    top: 58px;
+  }
+
+  .workflow-lineage-ontology-selector {
+    top: 58px;
+    right: 388px;
+  }
+}
+
+@container (max-width: 720px) {
+  .workflow-lineage-color-legend-panel {
+    right: 14px;
+    width: min(360px, calc(100% - 28px));
+  }
+
+  .workflow-lineage-ontology-selector {
+    top: 14px;
+    right: 14px;
+  }
+}
+
+.workflow-lineage-branch-panel,
+.workflow-lineage-details-float {
+  position: absolute;
+  z-index: 8;
+  min-width: 0;
+  border: 1px solid #d8dde5;
+  border-radius: 4px;
+  background: #ffffff;
+  box-shadow: 0 10px 24px rgb(16 24 40 / 16%);
+  pointer-events: auto;
+}
+
+.workflow-lineage-branch-panel {
+  top: 100px;
+  right: 14px;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  width: 330px;
+  max-height: calc(100% - 124px);
+}
+
+.workflow-lineage-shell.code-lineage-mode .workflow-lineage-graph-pane {
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.workflow-lineage-code-empty {
+  position: absolute;
+  z-index: 7;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  min-width: 240px;
+  transform: translate(-50%, -50%);
+  color: #596574;
+  pointer-events: auto;
+}
+
+.workflow-lineage-code-empty > .bp6-icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid #d6dde6;
+  border-radius: 4px;
+  background: #ffffff;
+  color: #6d7684;
+  box-shadow: 0 1px 2px rgb(16 24 40 / 10%);
+}
+
+.workflow-lineage-code-empty strong {
+  color: #5d6875;
+  font-size: 11px;
+  letter-spacing: 0;
+}
+
+.workflow-lineage-code-empty div {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.workflow-lineage-code-toolbar {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  z-index: 8;
+  padding: 5px;
+  pointer-events: auto;
+}
+
+.workflow-lineage-code-canvas-vertices {
+  position: absolute;
+  top: 314px;
+  left: 420px;
+  z-index: 5;
+  pointer-events: auto;
+}
+
+.workflow-lineage-code-canvas-vertices.expanded {
+  left: 64px;
+}
+
+.workflow-lineage-code-lineage-row {
+  position: absolute;
+  display: grid;
+  grid-template-columns: 326px 70px 392px;
+  align-items: center;
+  min-height: 52px;
+}
+
+.workflow-lineage-code-canvas-vertices:not(.expanded) .workflow-lineage-code-lineage-row {
+  display: block;
+}
+
+.workflow-lineage-code-source-node {
+  position: absolute;
+  display: grid;
+  grid-template-rows: 16px 28px;
+  width: 392px;
+  min-height: 46px;
+  border: 2px solid #c9822a;
+  border-radius: 3px;
+  background: #fff8ee;
+  color: #29313b;
+  padding: 0;
+  font: inherit;
+  text-align: left;
+  box-shadow: 0 2px 5px rgb(16 24 40 / 16%);
+  cursor: pointer;
+}
+
+.workflow-lineage-code-canvas-vertices.expanded .workflow-lineage-code-source-node {
+  position: relative;
+  grid-column: 3;
+}
+
+.workflow-lineage-code-source-node.selected,
+.workflow-lineage-code-source-node:hover {
+  border-color: #b76813;
+  background: #fff4e2;
+  box-shadow: 0 0 0 2px rgb(201 130 42 / 18%), 0 4px 12px rgb(16 24 40 / 18%);
+}
+
+.workflow-lineage-code-source-node:focus-visible {
+  border-color: #2d72d2;
+  box-shadow: 0 0 0 3px rgb(45 114 210 / 28%), 0 4px 12px rgb(16 24 40 / 18%);
+  outline: none;
+}
+
+.workflow-lineage-code-source-node small {
+  display: grid;
+  place-items: center;
+  border-bottom: 1px solid #e3b777;
+  background: #d2d6dc;
+  color: #5d6672;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0;
+  text-transform: uppercase;
+}
+
+.workflow-lineage-code-source-node span {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) 14px;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 0 8px;
+}
+
+.workflow-lineage-code-source-node strong {
+  overflow: hidden;
+  color: #2d3540;
+  font-size: 12px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workflow-lineage-code-policy-node,
+.workflow-lineage-code-dataset-node {
+  display: grid;
+  min-width: 0;
+  border-radius: 3px;
+  box-shadow: 0 1px 3px rgb(16 24 40 / 12%);
+}
+
+.workflow-lineage-code-policy-node {
+  grid-column: 1;
+  grid-template-rows: 16px 30px;
+  width: 326px;
+  min-height: 46px;
+  border: 1px solid #7f9ed0;
+  background: #e4edf9;
+}
+
+.workflow-lineage-code-policy-node small {
+  display: grid;
+  place-items: center;
+  background: #5f7fb2;
+  color: #ffffff;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0;
+  text-transform: uppercase;
+}
+
+.workflow-lineage-code-policy-node strong {
+  overflow: hidden;
+  align-self: center;
+  color: #213b67;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 0 9px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workflow-lineage-code-dataset-node {
+  position: absolute;
+  left: 858px;
+  place-items: center;
+  width: 176px;
+  min-height: 34px;
+  border: 1px solid #d5c47c;
+  background: #f3e8a9;
+  color: inherit;
+  padding: 0;
+  font: inherit;
+  cursor: pointer;
+}
+
+.workflow-lineage-code-dataset-node:hover,
+.workflow-lineage-code-dataset-node:focus-visible {
+  border-color: #c9822a;
+  background: #f0d38a;
+  box-shadow: 0 0 0 2px rgb(201 130 42 / 20%);
+  outline: none;
+}
+
+.workflow-lineage-code-dataset-node strong {
+  overflow: hidden;
+  max-width: 100%;
+  color: #5b4f25;
+  font-size: 12px;
+  padding: 0 8px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workflow-lineage-code-edge {
+  position: relative;
+  display: block;
+  height: 2px;
+  background: #a5aeb9;
+}
+
+.workflow-lineage-code-edge.left {
+  grid-column: 2;
+}
+
+.workflow-lineage-code-edge::after {
+  position: absolute;
+  top: 50%;
+  right: -1px;
+  width: 0;
+  height: 0;
+  border-top: 5px solid transparent;
+  border-bottom: 5px solid transparent;
+  border-left: 7px solid #a5aeb9;
+  content: "";
+  transform: translateY(-50%);
+}
+
+.workflow-lineage-code-merge-edges {
+  position: absolute;
+  top: 0;
+  left: 788px;
+  width: 70px;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.workflow-lineage-code-merge-edges path {
+  fill: none;
+  stroke: #a5aeb9;
+  stroke-width: 2;
+}
+
+.workflow-lineage-code-merge-edges marker path {
+  fill: #a5aeb9;
+  stroke: none;
+}
+
+.workflow-lineage-code-legend {
+  position: absolute;
+  top: 72px;
+  right: 368px;
+  z-index: 7;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(132px, auto));
+  gap: 6px 12px;
+  border: 1px solid #d8dde5;
+  border-radius: 3px;
+  background: #fffdf7;
+  padding: 8px 10px;
+  color: #4d5967;
+  box-shadow: 0 2px 8px rgb(16 24 40 / 12%);
+  pointer-events: auto;
+}
+
+.workflow-lineage-code-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.workflow-lineage-code-legend i {
+  display: inline-block;
+  width: 14px;
+  height: 10px;
+  border-radius: 2px;
+}
+
+.workflow-lineage-code-legend .pipeline-transform {
+  background: #b57a38;
+}
+
+.workflow-lineage-code-legend .data-source {
+  background: #cbd2dc;
+}
+
+.workflow-lineage-code-legend .dataset {
+  background: #eadc8a;
+}
+
+.workflow-lineage-code-legend .network-policy {
+  background: #5f7fb2;
+}
+
+.workflow-lineage-code-vertex-panel {
+  position: absolute;
+  top: 52px;
+  right: 0;
+  z-index: 9;
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  width: 346px;
+  max-width: min(346px, calc(100% - 64px));
+  height: calc(100% - 52px);
+  border-left: 1px solid #d8dde5;
+  background: #ffffff;
+  box-shadow: -10px 0 24px rgb(16 24 40 / 14%);
+  pointer-events: auto;
+}
+
+.workflow-lineage-code-details-panel {
+  position: absolute;
+  top: 52px;
+  right: 0;
+  z-index: 9;
+  display: grid;
+  align-content: start;
+  width: 346px;
+  max-width: min(346px, calc(100% - 64px));
+  max-height: calc(100% - 52px);
+  overflow: auto;
+  border-left: 1px solid #d8dde5;
+  background: #ffffff;
+  box-shadow: -10px 0 24px rgb(16 24 40 / 14%);
+  pointer-events: auto;
+}
+
+.workflow-lineage-code-details-panel > header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  border-bottom: 1px solid #e1e6ed;
+  padding: 12px 14px;
+}
+
+.workflow-lineage-code-details-panel > header div {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.workflow-lineage-code-details-panel > header small {
+  color: #73808e;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.workflow-lineage-code-details-panel > header strong,
+.workflow-lineage-code-details-panel > p,
+.workflow-lineage-code-details-panel dd {
+  overflow-wrap: anywhere;
+}
+
+.workflow-lineage-code-details-panel > p {
+  margin: 0;
+  border-bottom: 1px solid #edf0f5;
+  color: #596878;
+  padding: 12px 14px;
+  line-height: 1.45;
+}
+
+.workflow-lineage-code-details-panel dl {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 6px 14px;
+}
+
+.workflow-lineage-code-details-panel dl div {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+  gap: 10px;
+  border-bottom: 1px solid #edf0f5;
+  padding: 9px 0;
+}
+
+.workflow-lineage-code-details-panel dt {
+  color: #778493;
+}
+
+.workflow-lineage-code-details-panel dd {
+  margin: 0;
+  color: #26313d;
+  font-weight: 600;
+}
+
+.workflow-lineage-code-details-panel > footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px 14px 14px;
+}
+
+.workflow-lineage-code-vertex-panel header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  border-bottom: 1px solid #e1e6ed;
+  padding: 12px 14px;
+}
+
+.workflow-lineage-code-vertex-panel header div {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.workflow-lineage-code-vertex-panel header strong,
+.workflow-lineage-code-vertex-panel header span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workflow-lineage-code-vertex-panel header strong {
+  color: #26313d;
+  font-size: 13px;
+}
+
+.workflow-lineage-code-vertex-panel header span {
+  color: #6f7b88;
+  font-size: 11px;
+}
+
+.workflow-lineage-code-vertex-search {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  margin: 12px 14px;
+  border: 1px solid #cfd7e2;
+  border-radius: 3px;
+  background: #ffffff;
+  padding: 0 9px;
+  color: #697684;
+}
+
+.workflow-lineage-code-vertex-search input {
+  width: 100%;
+  height: 30px;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: #2f3742;
+  font: inherit;
+  outline: none;
+}
+
+.workflow-lineage-code-vertex-search:focus-within {
+  border-color: #2d72d2;
+  box-shadow: 0 0 0 2px rgb(45 114 210 / 18%);
+}
+
+.workflow-lineage-code-vertex-list {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  overflow: auto;
+  padding: 0 8px 12px;
+}
+
+.workflow-lineage-code-vertex-list button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 38px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: #303a46;
+  padding: 0 8px;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.workflow-lineage-code-vertex-list button:hover {
+  background: #eef4fb;
+}
+
+.workflow-lineage-code-vertex-list button:focus-visible,
+.workflow-lineage-code-data-source-view > header button:focus-visible,
+.workflow-lineage-code-data-source-list button:focus-visible {
+  outline: 2px solid #2d72d2;
+  outline-offset: -2px;
+}
+
+.workflow-lineage-code-vertex-list button span {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.workflow-lineage-code-vertex-list button strong {
+  overflow: hidden;
+  color: #2d3744;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workflow-lineage-code-data-source-view {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-height: 0;
+}
+
+.workflow-lineage-code-data-source-view > header {
+  display: grid;
+  gap: 6px;
+  border: 0;
+  border-top: 1px solid #edf0f5;
+  border-bottom: 1px solid #edf0f5;
+  padding: 8px 14px;
+}
+
+.workflow-lineage-code-data-source-view > header button {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 4px;
+  min-height: 22px;
+  border: 0;
+  background: transparent;
+  color: #4f5f73;
+  padding: 0;
+  font: inherit;
+  cursor: pointer;
+}
+
+.workflow-lineage-code-data-source-view > header strong {
+  color: #26313d;
+  font-size: 12px;
+}
+
+.workflow-lineage-code-data-source-list {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  min-height: 0;
+  overflow: auto;
+  padding: 8px;
+}
+
+.workflow-lineage-code-data-source-list button {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 42px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: transparent;
+  color: #303a46;
+  padding: 5px 7px;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.workflow-lineage-code-data-source-list button:hover,
+.workflow-lineage-code-data-source-list button.primary {
+  border-color: #b7d4ef;
+  background: #edf6ff;
+}
+
+.workflow-lineage-code-data-source-list button[aria-pressed="true"] {
+  border-color: #2d72d2;
+  background: #e4f0ff;
+  box-shadow: inset 3px 0 0 #2d72d2;
+}
+
+.workflow-lineage-code-data-source-list button span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.workflow-lineage-code-data-source-list button strong,
+.workflow-lineage-code-data-source-list button small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workflow-lineage-code-data-source-list button strong {
+  color: #26313d;
+  font-weight: 600;
+}
+
+.workflow-lineage-code-data-source-list button small {
+  color: #73808e;
+  font-size: 11px;
+}

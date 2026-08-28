@@ -1,0 +1,191 @@
+.aip-control-long-turn-object-explorer {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-height: 680px;
+  background: #f3f6fa;
+}
+
+.aip-control-long-turn-object-explorer > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 18px;
+  border-bottom: 1px solid #d7e0ec;
+  background: #ffffff;
+}
+
+.aip-control-long-turn-object-explorer > header > div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.aip-control-long-turn-object-explorer > header span {
+  display: grid;
+  gap: 2px;
+}
+
+.aip-control-long-turn-object-explorer > header small {
+  color: #647386;
+}
+
+.aip-control-long-turn-object-explorer > main {
+  display: grid;
+  align-content: start;
+  gap: 18px;
+  width: min(1120px, calc(100% - 48px));
+  margin: 22px auto;
+}
+
+.aip-control-long-turn-object-properties,
+.aip-control-long-turn-object-linked {
+  border: 1px solid #d7e0ec;
+  border-radius: 6px;
+  background: #ffffff;
+}
+
+.aip-control-long-turn-object-properties > header,
+.aip-control-long-turn-object-linked > header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 14px;
+  border-bottom: 1px solid #d7e0ec;
+}
+
+.aip-control-long-turn-object-properties dl {
+  display: grid;
+  grid-template-columns: 140px minmax(0, 1fr) 140px minmax(0, 1fr);
+  gap: 12px;
+  margin: 0;
+  padding: 14px;
+}
+
+.aip-control-long-turn-object-properties dt {
+  color: #647386;
+}
+
+.aip-control-long-turn-object-properties dd {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aip-control-long-turn-object-linked {
+  min-height: 260px;
+}
+
+.aip-control-long-turn-object-linked .bp6-non-ideal-state {
+  min-height: 210px;
+}
+
+.aip-control-long-turn-object-explorer-home > main {
+  width: min(1440px, calc(100% - 64px));
+}
+
+.aip-control-long-turn-object-search {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  padding: 10px 0 22px;
+}
+
+.aip-control-long-turn-object-search h2 {
+  margin: 0;
+}
+
+.aip-control-long-turn-object-search > div {
+  display: grid;
+  grid-template-columns: 220px minmax(320px, 520px) auto;
+  gap: 0;
+  overflow: hidden;
+  border: 1px solid #c7d3e4;
+  border-radius: 8px;
+  background: #ffffff;
+  box-shadow: 0 8px 24px rgb(15 23 42 / 10%);
+}
+
+.aip-control-long-turn-object-search .bp6-button,
+.aip-control-long-turn-object-search .bp6-input {
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.aip-control-long-turn-object-shortcuts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.aip-control-long-turn-object-shortcuts > strong {
+  grid-column: 1 / -1;
+}
+
+.aip-control-long-turn-object-shortcuts button {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid #d7e0ec;
+  border-radius: 6px;
+  background: #ffffff;
+  color: #1f2b3a;
+  text-align: left;
+}
+
+.aip-control-long-turn-object-shortcuts button span {
+  display: grid;
+  min-width: 0;
+}
+
+.aip-control-long-turn-object-shortcuts small {
+  color: #647386;
+}
+
+.aip-control-long-turn-object-catalog {
+  display: grid;
+  gap: 10px;
+  padding-top: 20px;
+}
+
+.aip-control-long-turn-object-catalog > header {
+  display: grid;
+  grid-template-columns: max-content minmax(260px, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+}
+
+.aip-control-long-turn-object-catalog table {
+  width: 100%;
+  overflow: hidden;
+  border: 1px solid #d7e0ec;
+  border-collapse: separate;
+  border-spacing: 0;
+  border-radius: 6px;
+  background: #ffffff;
+}
+
+.aip-control-long-turn-object-catalog th,
+.aip-control-long-turn-object-catalog td {
+  padding: 10px 12px;
+  border-bottom: 1px solid #e1e8f2;
+  text-align: left;
+}
+
+.aip-control-long-turn-object-catalog th {
+  background: #f8fafc;
+  color: #647386;
+  font-size: 12px;
+  text-transform: uppercase;
+}
+
+.aip-control-long-turn-object-catalog tbody tr {
+  cursor: pointer;
+}
+
+.aip-control-long-turn-object-catalog tbody tr:hover {
+  background: #eef5ff;
+}

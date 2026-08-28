@@ -1,0 +1,26 @@
+.aip-control-long-turn-form,
+.aip-control-long-turn-dataset-grid,
+.aip-control-long-turn-job-list,
+.aip-control-long-turn-results {
+  display: grid;
+  gap: 12px;
+}
+
+.aip-control-long-turn-form {
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+}
+
+.aip-control-long-turn-dataset-grid {
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+}
+
+.aip-control-long-turn-job-list,
+.aip-control-long-turn-results {
+  grid-template-columns: 1fr;
+}
+
+.aip-control-long-turn-results .bp6-card > p {
+  color: var(--color-text-muted);
+  line-height: 1.5;
+  margin: 0;
+}

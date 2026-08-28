@@ -1,0 +1,188 @@
+{
+  "contractVersion": "1.6.0",
+  "name": "Lim Shrimp early-validation read-only decision context",
+  "projectId": "project-singapore-e57a8d12",
+  "pipelineId": "project-singapore-e57a8d12-data-pipeline-20c6eb7e",
+  "rootObject": {
+    "objectType": "ShrimpDecisionCase",
+    "primaryKey": "decisioncaseid",
+    "demoObjectId": "DEMO-CASE-20260720-RAIN",
+    "dataClass": "synthetic"
+  },
+  "publishedTraversals": [
+    {
+      "linkTypeId": "shrimp-decision-option-case",
+      "fromObjectType": "ShrimpDecisionCase",
+      "apiName": "decisionOptions",
+      "toObjectType": "ShrimpDecisionOption",
+      "traversalDirection": "incoming",
+      "directionNote": "Published relation stores ShrimpDecisionOption -> ShrimpDecisionCase; read options from the case with incoming traversal.",
+      "expectedDemoRecords": 3,
+      "requiredDataClass": "synthetic"
+    },
+    {
+      "linkTypeId": "shrimp-decision-case-weather",
+      "fromObjectType": "ShrimpDecisionCase",
+      "apiName": "weatherObservation",
+      "toObjectType": "LsoPublicWeatherObservation",
+      "expectedDemoRecords": 1,
+      "expectedDemoObjectId": "SG-WX-20260720-13",
+      "requiredDataClass": "public"
+    },
+    {
+      "linkTypeId": "shrimp-decision-case-production",
+      "fromObjectType": "ShrimpDecisionCase",
+      "apiName": "productionStatistic",
+      "toObjectType": "ShrimpProductionStatistic",
+      "expectedDemoRecords": 1,
+      "expectedDemoObjectId": "SG-PNV-2024",
+      "requiredDataClass": "public"
+    }
+  ],
+  "contextOnlyObjectTypes": [
+    {
+      "objectType": "FaoSingaporePnvAquacultureQuantity",
+      "primaryKey": "statisticid",
+      "expectedLiveRecords": 147,
+      "requiredDataClass": "public",
+      "purpose": "National Singapore Penaeus vannamei production context from FAO FishStat; not a Lim Shrimp farm measurement.",
+      "sourceRelease": "Aquaculture_2026.1.0",
+      "joinPolicy": "Do not infer a relationship to the demo farm, batch, or decision case without an explicitly supplied source key."
+    },
+    {
+      "objectType": "LicensedLocalFoodFarmStatistic",
+      "primaryKey": "statisticid",
+      "expectedLiveRecords": 42,
+      "requiredDataClass": "public",
+      "purpose": "National Singapore licensed-farm counts from the Singapore Department of Statistics / Singapore Food Agency; not a Lim Shrimp licence fact.",
+      "sourceDatasetId": "d_ba0b5bd3c9de5570bcdc470a883a86c7",
+      "joinPolicy": "Do not infer a relationship to the demo farm or a specific licence without an explicitly supplied source key."
+    },
+    {
+      "objectType": "NeaRainfallDailyContext",
+      "primaryKey": "statisticid",
+      "expectedLiveRecords": 1,
+      "requiredDataClass": "public_observation",
+      "purpose": "Official NEA station-level rainfall context aggregated for Singapore on 2026-07-20; it is not a Lim Shrimp farm measurement or causal weather conclusion.",
+      "sourceDatasetId": "d_6580738cdd7db79374ed3152159fbd69",
+      "sourceDatasetUrl": "https://data.gov.sg/datasets/d_6580738cdd7db79374ed3152159fbd69/view",
+      "joinPolicy": "Do not infer a station-to-farm relationship or weather causality without an explicitly supplied farm location and causal design."
+    },
+    {
+      "objectType": "NeaAirTemperatureWindowContext",
+      "primaryKey": "statisticid",
+      "expectedLiveRecords": 1,
+      "requiredDataClass": "public_observation",
+      "purpose": "Official NEA station-level air-temperature context for a 25-minute Singapore window on 2026-07-20; it is not a Lim Shrimp farm measurement or causal weather conclusion.",
+      "sourceDatasetId": "d_66b77726bbae1b33f218db60ff5861f0",
+      "sourceDatasetUrl": "https://data.gov.sg/datasets/d_66b77726bbae1b33f218db60ff5861f0/view",
+      "joinPolicy": "Do not infer a station-to-farm relationship or weather causality without an explicitly supplied farm location and causal design."
+    },
+    {
+      "objectType": "MarineEnvironmentContext",
+      "primaryKey": "contextId",
+      "expectedLiveRecords": 67,
+      "requiredDataClass": "public_reference",
+      "purpose": "Monthly MESN buoy context for water and atmospheric variables, including the Pulau Ubin buoy; it is external context only and is not a farm-local measurement or causal conclusion.",
+      "sourceDatasetId": "d_db2cd76f4349bfe4b40db22d8b295e54",
+      "sourceDatasetUrl": "https://data.gov.sg/datasets/d_db2cd76f4349bfe4b40db22d8b295e54/view",
+      "sourceDatasetFile": "lso_public_mesn_marine_environment_context_202606.csv",
+      "sourceWorkbookFile": "lso_public_mesn_marine_environment_202606.xlsx",
+      "sourceRetrievedAt": "2026-08-02",
+      "joinPolicy": "Do not join a buoy to a farm, unit, batch, or water-quality reading without an explicitly supplied spatial/temporal design; never infer causality, diagnosis, or production impact from this context alone."
+    },
+    {
+      "objectType": "NeaTwoHourWeatherForecastContext",
+      "primaryKey": "forecastId",
+      "expectedLiveRecords": 47,
+      "requiredDataClass": "public_forecast",
+      "purpose": "Official NEA two-hour area forecast snapshot for Singapore; it is an early-warning context signal only, not a farm observation, causal claim, diagnosis, or production conclusion.",
+      "sourceDatasetId": "d_3f9e064e25005b0e42969944ccaf2e7a",
+      "sourceDatasetUrl": "https://data.gov.sg/datasets/d_3f9e064e25005b0e42969944ccaf2e7a/view",
+      "sourceDatasetFile": "lso_public_nea_two_hour_weather_forecast_context_20260802.csv",
+      "sourceApiUrl": "https://api-open.data.gov.sg/v2/real-time/api/two-hr-forecast",
+      "sourceRetrievedAt": "2026-08-02",
+      "pipelineStatus": "built_proposal_open_pending_independent_review",
+      "mapStatus": "not_published_not_on_map",
+      "mapObjectOutput": {
+        "objectType": "NeaTwoHourWeatherForecastArea",
+        "outputName": "lso_public_nea_two_hour_weather_forecast_area_map",
+        "primaryKey": "forecastId",
+        "writeMode": "snapshotReplace",
+        "allowedUse": "analyticsOnly",
+        "branch": "feature/lim-shrimp-nea-forecast-context",
+        "buildStatus": "succeeded_branch_only",
+        "buildExecutionId": "b86194ce-3064-423a-8cc2-70967b7c6062",
+        "builtRows": 47,
+        "builtAt": "2026-08-02T13:45:00+08:00"
+      },
+      "mapPropertyPlan": {
+        "propertyId": "areaGeoPoint",
+        "propertyType": "geopoint",
+        "valueOrder": "latitude,longitude",
+        "spatialReference": "WGS84",
+        "constructionStatus": "constructed_and_branch_built",
+        "constructionGate": "The GeoPoint has been constructed and branch-built through the governed pipeline. Independent merge and Ontology publication are still required before adding the canonical object type to Map."
+      },
+      "joinPolicy": "Do not map an area forecast to a farm, unit, batch, sensor, or water-quality reading without an explicitly supplied spatial/temporal design; never infer causality, disease, production impact, or operational action from forecast text alone."
+    }
+  ],
+  "derivedReadOnlyObjectTypes": [
+    {
+      "objectType": "WaterQualityEvidenceWindow",
+      "primaryKey": "evidenceWindowId",
+      "expectedLiveRecords": 1,
+      "requiredDataClass": "synthetic_demo",
+      "purpose": "A deterministic, read-only evidence summary over the synthetic 2026-07-20 water-quality window; it is a triage input, not a scientific threshold or diagnosis.",
+      "sourceDatasetFile": "lso_synthetic_water_quality_evidence_window_20260720.csv",
+      "aggregationRuleVersion": "lso-wq-evidence-window-v1",
+      "status": "in_review_pending_resource_approval",
+      "publishBlocker": "The write-mode primary-key column evidenceWindowId is configured and validated, and the ontology draft is now in_review; publication remains gated by an independent resource approval plus the open pipeline proposal approval.",
+      "joinPolicy": "Join only through the supplied unitId and batchId values; do not infer a farm measurement, disease state, causality, production conclusion, or operational write-back."
+    }
+  ],
+  "validatedQueryCandidates": [
+    {
+      "scenarioId": "lim-shrimp-water-quality-early-warning",
+      "label": "LSO water-quality early-warning triage",
+      "queryPatternId": "lso-water-quality-early-warning-triage",
+      "draftId": "14b6794f-bba2-4198-a122-b429ff6725d2",
+      "status": "validated_not_published",
+      "traversalPath": [
+        "WaterQualityReading",
+        "water-reading-culture-unit",
+        "CultureUnit",
+        "shrimp-batch-culture-unit",
+        "ShrimpBatch",
+        "health-event-shrimp-batch / feeding-event-shrimp-batch",
+        "HealthEvent / FeedingEvent"
+      ],
+      "requiredDataClass": "synthetic",
+      "evidencePolicy": "Return source records, timestamps, and data-class labels only; do not infer disease, production, or approval conclusions.",
+      "publishGate": "Canonical object/link reconciliation must be approved before this query pattern can be published."
+    }
+  ],
+  "responsePolicy": {
+    "mode": "read_only",
+    "mustLabelDataClass": true,
+    "mustStateNoRealLimShrimpProductionData": true,
+    "mustPreserveSourceIdsAndUrls": true,
+    "mayRecommendOperationalAction": false,
+    "mayWriteBack": false,
+    "mayCreateApproval": false,
+    "mayFabricateMissingMeasurements": false
+  },
+  "runtimeGate": {
+    "requiredCapability": "configured LLM execution for the source-neutral platform runtime",
+    "currentVerificationDate": "2026-08-01",
+    "currentState": "not_configured",
+    "failClosedBehavior": "Return a capability/configuration notice and do not synthesize an operational answer."
+  },
+  "mapGate": {
+    "requiredGeometry": "A canonical Ontology geopoint property created through the governed data pipeline and published after independent review.",
+    "currentVerificationDate": "2026-08-02",
+    "currentState": "blocked_by_unpublished_spatial_object",
+    "currentMappableObjectTypeCount": 0,
+    "failClosedBehavior": "Do not claim a live Map layer or object rows until the canonical spatial object is published and visibly loaded in Map."
+  }
+}

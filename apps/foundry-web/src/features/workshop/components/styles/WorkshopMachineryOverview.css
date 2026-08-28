@@ -1,0 +1,267 @@
+.workshop-machinery-overview {
+  container-name: machinery-overview;
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  min-height: 520px;
+  color: #1c2127;
+  background: #f6f7f9;
+}
+
+.workshop-machinery-header,
+.workshop-machinery-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  border-bottom: 1px solid #d8dce3;
+  background: #fff;
+}
+
+.workshop-machinery-header {
+  min-height: 52px;
+  padding: 10px 14px 8px;
+  border-bottom: 0;
+}
+
+.workshop-machinery-toolbar {
+  padding: 8px 12px;
+  border-top: 1px solid #d8dce3;
+  background: #f6f7f9;
+}
+
+.workshop-machinery-header > div,
+.workshop-machinery-header span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.workshop-machinery-header span {
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.workshop-machinery-header small {
+  color: #5f6b7c;
+}
+
+.workshop-machinery-header strong {
+  overflow: hidden;
+  max-width: 100%;
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workshop-machinery-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(100px, 1fr));
+  gap: 1px;
+  margin: 0 10px 8px;
+  overflow: hidden;
+  border: 1px solid #d8dce3;
+  border-radius: 3px;
+  background: #d8dce3;
+}
+
+.workshop-machinery-metrics > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  min-height: 38px;
+  padding: 7px 10px;
+  background: #fff;
+}
+
+.workshop-machinery-metrics span {
+  color: #5f6b7c;
+  font-size: 11px;
+}
+
+.workshop-machinery-metrics strong {
+  font-size: 17px;
+  font-variant-numeric: tabular-nums;
+}
+
+.workshop-machinery-switches {
+  display: flex;
+  gap: 12px;
+}
+
+.workshop-machinery-switches .bp6-control {
+  margin: 0;
+  font-size: 11px;
+}
+
+.workshop-machinery-conformance-control {
+  display: inline-flex;
+}
+
+.workshop-machinery-conformance-note {
+  display: block;
+  padding: 6px 12px 7px;
+  border-bottom: 1px solid #f0b760;
+  background: #fff4df;
+  color: #7d4f00;
+  font-size: 11px;
+}
+
+.workshop-machinery-deviation-loading {
+  color: #5f6b7c;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.workshop-machinery-body {
+  display: grid;
+  grid-template-columns: minmax(560px, 1fr) minmax(280px, 320px);
+  min-height: 0;
+  flex: 1;
+  border-top: 1px solid #d8dce3;
+  background: #fff;
+}
+
+.workshop-machinery-graph-viewport {
+  position: relative;
+  min-height: 400px;
+  overflow: hidden;
+}
+
+.workshop-machinery-view-selector {
+  position: absolute;
+  z-index: 3;
+  right: 16px;
+  bottom: 12px;
+  left: 16px;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.workshop-machinery-view-selector .bp6-button-group {
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid #d8dce3;
+  border-radius: 3px;
+  box-shadow: 0 1px 4px rgb(17 20 24 / 16%);
+  pointer-events: auto;
+}
+
+.workshop-machinery-overview.hide-transition-nodes .machinery-transition {
+  display: none;
+}
+
+.workshop-machinery-analysis {
+  overflow: auto;
+  padding: 8px 10px 16px;
+  border-left: 1px solid #d8dce3;
+  background: #fff;
+}
+
+.workshop-machinery-analysis > button {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: 4px 8px;
+  width: 100%;
+  margin-top: 6px;
+  padding: 8px;
+  border: 1px solid #d8dce3;
+  border-radius: 3px;
+  background: #fff;
+  color: inherit;
+  text-align: left;
+}
+
+.workshop-machinery-analysis > button:hover {
+  border-color: #2d72d2;
+  background: #f0f6ff;
+}
+
+.workshop-machinery-analysis > button.is-selected {
+  border-color: #2d72d2;
+  background: #eaf2ff;
+  box-shadow: inset 3px 0 #2d72d2;
+}
+
+.workshop-machinery-path-rank {
+  align-self: start;
+  color: #5f6b7c;
+  font-variant-numeric: tabular-nums;
+}
+
+.workshop-machinery-path-copy {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.workshop-machinery-path-copy i {
+  width: 100%;
+  margin-top: 2px;
+}
+
+.workshop-machinery-analysis-selection {
+  display: flex;
+  min-height: 34px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+  color: #5f6b7c;
+  font-size: 11px;
+}
+
+.workshop-machinery-analysis strong,
+.workshop-machinery-analysis small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workshop-machinery-analysis small {
+  grid-column: 2;
+  color: #5f6b7c;
+}
+
+.workshop-machinery-analysis i {
+  display: block;
+  height: 5px;
+  margin-top: 5px;
+  border-radius: 3px;
+  background: #2d72d2;
+}
+
+.workshop-machinery-status {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 320px;
+}
+
+@container machinery-overview (max-width: 980px) {
+  .workshop-machinery-metrics {
+    grid-template-columns: repeat(2, minmax(100px, 1fr));
+  }
+
+  .workshop-machinery-toolbar,
+  .workshop-machinery-switches {
+    flex-wrap: wrap;
+  }
+
+  .workshop-machinery-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .workshop-machinery-analysis {
+    max-height: 320px;
+    border-top: 1px solid #d8dce3;
+    border-left: 0;
+  }
+}

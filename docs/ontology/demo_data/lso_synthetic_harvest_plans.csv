@@ -1,0 +1,2 @@
+harvestPlanId,batchId,orderId,planName,plannedHarvestAt,targetSizeG,expectedYieldKg,status,approvalStatus
+DEMO-HARVEST-20260814-01,DEMO-BATCH-20260701-01,DEMO-ORDER-20260815-01,Synthetic partial harvest plan,2026-08-14T05:00:00+08:00,30,480,demo_draft,not_submitted

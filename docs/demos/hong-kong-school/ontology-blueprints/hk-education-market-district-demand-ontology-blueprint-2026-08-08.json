@@ -1,0 +1,99 @@
+{
+  "version": "2026-08-08.hk-education.district-demand.1",
+  "projectId": "project-item-5d38fcb6",
+  "projectName": "Hong Kong Education Market",
+  "storyId": "HK-EDUCATION-DISTRICT-DEMAND-001",
+  "policy": {
+    "publishMode": "draft_then_approval",
+    "defaultGeneratedActionKinds": [],
+    "productionWriteback": false,
+    "syntheticRecordsMustBeMarked": true
+  },
+  "objects": [
+    {
+      "apiName": "HongKongDistrictPopulationHouseholdStatistic",
+      "displayName": "Hong Kong District Population and Household Statistic",
+      "pluralDisplayName": "Hong Kong District Population and Household Statistics",
+      "description": "Official C&SD annual district population, household and educational-attainment measures. Source field codes are retained so the object remains traceable to the public WFS schema.",
+      "primaryKey": "gmlId",
+      "titleProperty": "districtNameEn",
+      "generatedActionKinds": [],
+      "source": {
+        "kind": "data_connection_output",
+        "outputName": "HongKongDistrictPopulationHouseholdStatistic",
+        "resourceId": "source-mirror:project-item-5d38fcb6:dataset:data-connection-mirror-project-item-5d38fcb6-data-connection-project-item-5d38fcb-data-connection-project-item-5d38fcb6-source-fdd-5be368a4:data-connection-project-item-5d38fcb6-source-fdd44372-a1ad-4180-906e-78331f19d83f:data-connection-project-item-5d38fcb6-source-fdd44372-a1ad-4180-906e-78331f19d83f:sync-rest-records",
+        "sourceId": "data-connection-project-item-5d38fcb6-source-fdd44372-a1ad-4180-906e-78331f19d83f",
+        "syncId": "data-connection-project-item-5d38fcb6-source-fdd44372-a1ad-4180-906e-78331f19d83f:sync-rest-records",
+        "deploymentStatus": "deployed",
+        "dataClass": "public",
+        "recordCount": 100
+      },
+      "properties": [
+        { "id": "gmlId", "label": "Source record identity", "type": "string", "required": true, "sourceField": "GmlId" },
+        { "id": "districtCode", "label": "District code", "type": "double", "required": true, "sourceField": "dc" },
+        { "id": "districtNameZh", "label": "District name (Chinese)", "type": "string", "required": false, "sourceField": "dc_chi" },
+        { "id": "districtClass", "label": "District class", "type": "string", "required": false, "sourceField": "dc_class" },
+        { "id": "districtNameEn", "label": "District name (English)", "type": "string", "required": false, "sourceField": "dc_eng" },
+        { "id": "year", "label": "Statistic year", "type": "double", "required": false, "sourceField": "year" },
+        { "id": "totalLocalBornNonInstitutionalPopulation", "label": "Total local-born non-institutional population", "type": "double", "required": false, "sourceField": "t_lbnp" },
+        { "id": "populationAge15Plus", "label": "Population aged 15 and over", "type": "double", "required": false, "sourceField": "t_lbnp15" },
+        { "id": "degreeAttainmentCountAge15Plus", "label": "Degree attainment count, age 15 and over", "type": "double", "required": false, "sourceField": "lbnp15_edu_deg" },
+        { "id": "degreeAttainmentPctAge15Plus", "label": "Degree attainment percentage, age 15 and over", "type": "double", "required": false, "sourceField": "lbnp15_edu_deg_pctn" },
+        { "id": "lowerSecondaryAttainmentCountAge15Plus", "label": "Lower-secondary attainment count, age 15 and over", "type": "double", "required": false, "sourceField": "lbnp15_edu_lsed" },
+        { "id": "lowerSecondaryAttainmentPctAge15Plus", "label": "Lower-secondary attainment percentage, age 15 and over", "type": "double", "required": false, "sourceField": "lbnp15_edu_lsed_pctn" },
+        { "id": "upperSecondaryAttainmentCountAge15Plus", "label": "Upper-secondary attainment count, age 15 and over", "type": "double", "required": false, "sourceField": "lbnp15_edu_usec" },
+        { "id": "upperSecondaryAttainmentPctAge15Plus", "label": "Upper-secondary attainment percentage, age 15 and over", "type": "double", "required": false, "sourceField": "lbnp15_edu_usec_pctn" }
+      ]
+    },
+    {
+      "apiName": "HongKongDistrictPopulationCensus2021",
+      "displayName": "Hong Kong District Population Census 2021",
+      "pluralDisplayName": "Hong Kong District Population Census 2021 Records",
+      "description": "Official C&SD 2021 Population Census district-level population, household, education and English-language indicators. Source field codes are retained for traceability.",
+      "primaryKey": "gmlId",
+      "titleProperty": "districtNameEn",
+      "generatedActionKinds": [],
+      "source": {
+        "kind": "data_connection_output",
+        "outputName": "HongKongDistrictPopulationCensus2021",
+        "resourceId": "source-mirror:project-item-5d38fcb6:dataset:data-connection-mirror-project-item-5d38fcb6-data-connection-project-item-5d38fcb-data-connection-project-item-5d38fcb6-source-2b3-400b382a:data-connection-project-item-5d38fcb6-source-2b372ce3-5be6-45bf-8f78-c3f52ba94f20:data-connection-project-item-5d38fcb6-source-2b372ce3-5be6-45bf-8f78-c3f52ba94f20:sync-rest-records",
+        "sourceId": "data-connection-project-item-5d38fcb6-source-2b372ce3-5be6-45bf-8f78-c3f52ba94f20",
+        "syncId": "data-connection-project-item-5d38fcb6-source-2b372ce3-5be6-45bf-8f78-c3f52ba94f20:sync-rest-records",
+        "deploymentStatus": "deployed",
+        "dataClass": "public",
+        "recordCount": 18
+      },
+      "properties": [
+        { "id": "gmlId", "label": "Source record identity", "type": "string", "required": true, "sourceField": "GmlId" },
+        { "id": "districtCode", "label": "District code", "type": "double", "required": true, "sourceField": "dc" },
+        { "id": "districtNameZh", "label": "District name (Chinese)", "type": "string", "required": false, "sourceField": "dc_chi" },
+        { "id": "districtClass", "label": "District class", "type": "string", "required": false, "sourceField": "dc_class" },
+        { "id": "districtNameEn", "label": "District name (English)", "type": "string", "required": false, "sourceField": "dc_eng" },
+        { "id": "totalPopulation", "label": "Total population", "type": "double", "required": false, "sourceField": "t_pop" },
+        { "id": "malePopulation", "label": "Male population", "type": "double", "required": false, "sourceField": "pop_m" },
+        { "id": "femalePopulation", "label": "Female population", "type": "double", "required": false, "sourceField": "pop_f" },
+        { "id": "degreeEducationCount", "label": "Degree education count", "type": "double", "required": false, "sourceField": "edu_deg" },
+        { "id": "diplomaEducationCount", "label": "Diploma education count", "type": "double", "required": false, "sourceField": "edu_dip" },
+        { "id": "lowerSecondaryEducationCount", "label": "Lower-secondary education count", "type": "double", "required": false, "sourceField": "edu_lsed" },
+        { "id": "primaryEducationCount", "label": "Primary education count", "type": "double", "required": false, "sourceField": "edu_pri" },
+        { "id": "upperSecondaryEducationCount", "label": "Upper-secondary education count", "type": "double", "required": false, "sourceField": "edu_usec" },
+        { "id": "readEnglishAbilityPct", "label": "English reading ability percentage", "type": "double", "required": false, "sourceField": "readeng_ablepctn" },
+        { "id": "writeEnglishAbilityPct", "label": "English writing ability percentage", "type": "double", "required": false, "sourceField": "writeeng_ablepctn" }
+      ]
+    }
+  ],
+  "links": [
+    {
+      "apiName": "HongKongDistrictAnnualStatisticReferencesCensusDistrict",
+      "displayName": "District annual statistic references 2021 census district",
+      "description": "Matches the official C&SD district code dc across the annual district statistic source and the 2021 Population Census source. This is a governed property join, not a hard-coded lookup table.",
+      "joinMethod": "property",
+      "sourceObject": "HongKongDistrictPopulationHouseholdStatistic",
+      "sourceProperty": "districtCode",
+      "targetObject": "HongKongDistrictPopulationCensus2021",
+      "targetProperty": "districtCode",
+      "cardinality": "many-to-one",
+      "unresolvedTargetPolicy": "omit"
+    }
+  ]
+}

@@ -1,0 +1,81 @@
+.map-application__annotation-layers {
+  display: grid;
+  border-top: 1px solid #d8e1e8;
+}
+
+.map-application__annotation-layers article {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 9px;
+  border-bottom: 1px solid #e5e8eb;
+}
+
+.map-application__annotation-layers article > span {
+  display: grid;
+  min-width: 0;
+  gap: 1px;
+}
+
+.map-application__annotation-layers strong,
+.map-application__annotation-layers small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.map-application__annotation-layers strong {
+  font-size: 11px;
+}
+
+.map-application__annotation-layers small {
+  color: #5f6b7c;
+  font-size: 9px;
+}
+
+.map-application__annotation-layer-style {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  min-height: 0;
+  padding: 10px;
+  overflow-y: auto;
+}
+
+.map-application__annotation-layer-style > header {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 7px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid #d8e1e8;
+}
+
+.map-application__annotation-layer-style > header > span {
+  display: grid;
+  min-width: 0;
+  gap: 1px;
+}
+
+.map-application__annotation-layer-style > header small,
+.map-application__annotation-layer-style > label > span {
+  color: #5f6b7c;
+  font-size: 9px;
+}
+
+.map-application__annotation-layer-style > label {
+  display: grid;
+  gap: 5px;
+}
+
+.map-application--dark .map-application__annotation-layers article,
+.map-application--dark .map-application__annotation-layer-style > header {
+  border-color: #3c4653;
+}
+
+.map-application--dark .map-application__annotation-layers small,
+.map-application--dark .map-application__annotation-layer-style > header small,
+.map-application--dark .map-application__annotation-layer-style > label > span {
+  color: #a7b0bd;
+}

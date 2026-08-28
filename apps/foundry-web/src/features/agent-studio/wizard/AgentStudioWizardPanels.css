@@ -1,0 +1,130 @@
+.agent-studio__two-column,
+.agent-studio__model-grid,
+.agent-studio__summary-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 18px;
+}
+
+.agent-studio__context-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) 300px;
+  gap: 16px;
+}
+
+.agent-studio__form-card,
+.agent-studio__preview-card,
+.agent-studio__option-group,
+.agent-studio__context-summary,
+.agent-studio__review-card,
+.agent-studio__publish-card {
+  min-width: 0;
+  border: 1px solid #cfd6df;
+  background: #ffffff;
+}
+
+.agent-studio__form-card,
+.agent-studio__preview-card,
+.agent-studio__option-group,
+.agent-studio__context-summary,
+.agent-studio__review-card,
+.agent-studio__publish-card {
+  padding: 18px;
+}
+
+.agent-studio__field {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+  color: #4b5d6e;
+  font-size: 12px;
+  font-weight: var(--weight-title);
+}
+
+.agent-studio__field + .agent-studio__field,
+.agent-studio__form-card .agent-studio__field + .agent-studio__field {
+  margin-top: 16px;
+}
+
+.agent-studio__field input,
+.agent-studio__field textarea,
+.agent-studio__form-card input,
+.agent-studio__form-card textarea {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid #b8c2cf;
+  background: #ffffff;
+  color: #202b33;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.4;
+  padding: 8px 10px;
+}
+
+.agent-studio__field textarea,
+.agent-studio__form-card textarea {
+  resize: vertical;
+}
+
+.agent-studio__inline-control {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+
+.agent-studio__preview-label {
+  display: block;
+  margin-bottom: 14px;
+  color: #6a7988;
+  font-size: 11px;
+  font-weight: var(--weight-title);
+  text-transform: uppercase;
+}
+
+.agent-studio__identity-preview {
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+
+.agent-studio__identity-preview strong,
+.agent-studio__publish-card > strong {
+  display: block;
+  color: #202b33;
+  font-size: 15px;
+  line-height: 1.3;
+}
+
+.agent-studio__identity-preview small,
+.agent-studio__publish-card > small {
+  display: block;
+  margin: 5px 0 10px;
+  color: #647585;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.agent-studio__avatar-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 22px;
+}
+
+.agent-studio__avatar-row span {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border: 1px solid #b8c2cf;
+  background: #f5f8fb;
+  color: #536879;
+}
+
+.agent-studio__avatar-row span.selected {
+  border-color: #2f7cc3;
+  background: #e9f3ff;
+  color: #1e6db4;
+}
+

@@ -1,0 +1,132 @@
+.marketplace-product-menu-anchor {
+  position: relative;
+  display: inline-flex;
+}
+
+.marketplace-product-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 82;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  width: min(560px, calc(100cqw - 48px));
+  min-height: 338px;
+  overflow: hidden;
+  border: 1px solid #b8c3cf;
+  border-radius: 2px;
+  background: #ffffff;
+  box-shadow: 0 16px 38px rgba(16, 24, 40, 0.2), 0 0 0 1px rgba(16, 24, 40, 0.04);
+  color: #202b33;
+}
+
+.marketplace-product-menu__search {
+  border-bottom: 1px solid #d8dde3;
+  padding: 8px;
+}
+
+.marketplace-product-menu__search .bp6-input {
+  height: 32px;
+  border-color: #8aa9cc;
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px #2f6fa7;
+  font-size: 13px;
+}
+
+.marketplace-product-menu__body {
+  display: grid;
+  grid-template-columns: 160px minmax(0, 1fr);
+  min-height: 0;
+}
+
+.marketplace-product-menu__categories {
+  display: grid;
+  align-content: start;
+  gap: 0;
+  overflow: auto;
+  border-right: 1px solid #d8dde3;
+  background: #f3f6f9;
+  padding: 4px;
+}
+
+.marketplace-product-menu__categories button {
+  min-height: 30px;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  color: #344054;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: var(--weight-label);
+  padding: 6px 8px;
+  text-align: left;
+}
+
+.marketplace-product-menu__categories button:hover,
+.marketplace-product-menu__categories button.active {
+  background: #d8e8ff;
+  color: #174b7a;
+}
+
+.marketplace-product-menu__items {
+  display: grid;
+  align-content: start;
+  max-height: 290px;
+  overflow: auto;
+  background: #ffffff;
+  padding: 4px;
+}
+
+.marketplace-product-menu__option {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  gap: 9px;
+  align-items: start;
+  min-height: 58px;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  color: #202b33;
+  cursor: pointer;
+  padding: 8px;
+  text-align: left;
+}
+
+.marketplace-product-menu__option:hover {
+  background: #eaf2ff;
+}
+
+.marketplace-product-menu__option > .bp6-icon {
+  margin-top: 2px;
+  color: #2f6fa7;
+}
+
+.marketplace-product-menu__option span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.marketplace-product-menu__option strong,
+.marketplace-product-menu__option small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.marketplace-product-menu__option strong {
+  color: #202b33;
+  font-size: 13px;
+  font-weight: var(--weight-heading);
+}
+
+.marketplace-product-menu__option small,
+.marketplace-product-menu__empty {
+  color: #52606d;
+  font-size: 12px;
+}
+
+.marketplace-product-menu__empty {
+  padding: 16px;
+}
+

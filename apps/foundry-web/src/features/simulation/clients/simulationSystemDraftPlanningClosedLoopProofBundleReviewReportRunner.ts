@@ -1,0 +1,44 @@
+import {
+  reviewSimulationSystemDraftPlanningClosedLoopProofBundleJson,
+  reviewSimulationSystemDraftPlanningClosedLoopProofBundles,
+  type SimulationSystemDraftPlanningClosedLoopProofBundleReview,
+  type SimulationSystemDraftPlanningClosedLoopProofBundleReviewInput,
+  type SimulationSystemDraftPlanningClosedLoopProofBundleReviewJsonInput
+} from "./simulationSystemDraftPlanningClosedLoopProofBundleReview";
+import {
+  buildSimulationSystemDraftPlanningClosedLoopProofBundleReviewReport,
+  type SimulationSystemDraftPlanningClosedLoopProofBundleReviewReport
+} from "./simulationSystemDraftPlanningClosedLoopProofBundleReviewReport";
+
+export interface SimulationSystemDraftPlanningClosedLoopProofBundleReviewReportRun {
+  review: SimulationSystemDraftPlanningClosedLoopProofBundleReview;
+  reviewReport: SimulationSystemDraftPlanningClosedLoopProofBundleReviewReport;
+}
+
+export interface SimulationSystemDraftPlanningClosedLoopProofBundleReviewReportRunOptions {
+  generatedAt: string;
+}
+
+export function runSimulationSystemDraftPlanningClosedLoopProofBundleReviewReport(
+  input: SimulationSystemDraftPlanningClosedLoopProofBundleReviewInput,
+  options: SimulationSystemDraftPlanningClosedLoopProofBundleReviewReportRunOptions
+): SimulationSystemDraftPlanningClosedLoopProofBundleReviewReportRun {
+  return reviewReportRunFromReview(reviewSimulationSystemDraftPlanningClosedLoopProofBundles(input), options);
+}
+
+export function runSimulationSystemDraftPlanningClosedLoopProofBundleReviewReportJson(
+  input: SimulationSystemDraftPlanningClosedLoopProofBundleReviewJsonInput,
+  options: SimulationSystemDraftPlanningClosedLoopProofBundleReviewReportRunOptions
+): SimulationSystemDraftPlanningClosedLoopProofBundleReviewReportRun {
+  return reviewReportRunFromReview(reviewSimulationSystemDraftPlanningClosedLoopProofBundleJson(input), options);
+}
+
+function reviewReportRunFromReview(
+  review: SimulationSystemDraftPlanningClosedLoopProofBundleReview,
+  options: SimulationSystemDraftPlanningClosedLoopProofBundleReviewReportRunOptions
+): SimulationSystemDraftPlanningClosedLoopProofBundleReviewReportRun {
+  return {
+    review,
+    reviewReport: buildSimulationSystemDraftPlanningClosedLoopProofBundleReviewReport(review, options.generatedAt)
+  };
+}

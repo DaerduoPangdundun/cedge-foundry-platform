@@ -1,0 +1,246 @@
+@media (max-width: 1060px) {
+  .control-panel-frame {
+    grid-template-columns: 1fr;
+  }
+
+  .control-panel-side {
+    min-height: auto;
+    border-right: 0;
+    border-bottom: 1px solid #dce2ea;
+  }
+
+  .control-panel-side-nav,
+  .control-panel-side-section,
+  .control-panel-side-hint {
+    display: none;
+  }
+}
+
+@media (max-width: 760px) {
+  .control-panel-service-key-row.is-header {
+    display: none;
+  }
+
+  .control-panel-main {
+    padding: 0 0 32px;
+  }
+
+  .control-panel-page-header {
+    padding-right: 12px;
+    padding-left: 12px;
+  }
+
+  .aip-control-settings-stack,
+  .aip-control-notice,
+  .control-panel-home-body {
+    width: calc(100% - 24px);
+  }
+
+  .control-panel-home-header {
+    padding-right: 12px;
+    padding-left: 12px;
+  }
+
+  .control-panel-home-heading,
+  .aip-control-home-card-grid,
+  .aip-control-home-directory-grid,
+  .aip-control-overview-grid,
+  .aip-control-directory-row,
+  .aip-control-module-status-strip,
+  .aip-control-module-details,
+  .aip-control-module-details div,
+  .aip-control-module-summary,
+  .control-panel-service-metrics,
+  .control-panel-service-form,
+  .control-panel-service-layout,
+  .control-panel-service-summary,
+  .control-panel-service-key-form,
+  .control-panel-service-token,
+  .control-panel-service-key-row,
+  .control-panel-approvals-workspace,
+  .control-panel-approval-row,
+  .control-panel-auth-session-row,
+    .control-panel-permission-role-grid,
+    .control-panel-permission-create-grid,
+    .control-panel-activity-health-grid,
+    .control-panel-activity-toolbar,
+    .control-panel-activity-row,
+    .control-panel-audit-toolbar,
+    .aip-control-contact-toolbar,
+    .aip-control-contact-workspace,
+    .aip-control-contact-row,
+    .aip-control-action-posture-grid,
+    .aip-control-action-toolbar,
+    .aip-control-action-row,
+    .aip-control-csp-posture-grid,
+    .aip-control-csp-toolbar,
+    .aip-control-csp-row,
+    .aip-control-csp-attention,
+    .aip-control-csp-credential-boundary,
+    .aip-control-email-posture-grid,
+    .aip-control-email-toolbar,
+    .aip-control-email-row,
+    .aip-control-governance-action-grid,
+    .aip-control-governance-row,
+    .aip-control-data-posture-grid,
+    .aip-control-data-toolbar,
+    .aip-control-data-row,
+    .aip-control-logic-toolbar,
+    .aip-control-logic-row,
+    .aip-control-suite-posture-grid,
+    .aip-control-suite-data-grid,
+    .aip-control-suite-toolbar,
+    .aip-control-suite-row,
+    .aip-control-modeling-readiness-grid,
+    .aip-control-modeling-toolbar,
+    .aip-control-modeling-row,
+    .aip-control-experience-posture-grid,
+    .aip-control-experience-toolbar,
+    .aip-control-experience-row,
+    .aip-control-code-posture-grid,
+    .aip-control-code-toolbar,
+    .aip-control-code-row,
+    .aip-control-object-posture-grid,
+    .aip-control-object-toolbar,
+    .aip-control-object-row,
+    .aip-control-network-toolbar,
+    .aip-control-plugin-toolbar,
+    .aip-control-resource-posture-grid,
+    .aip-control-resource-toolbar,
+    .aip-control-resource-row,
+    .aip-control-persistence-toolbar,
+    .aip-control-persistence-repair-header-actions,
+    .aip-control-persistence-repair-summary,
+    .aip-control-persistence-repair-row,
+    .aip-control-runtime-toolbar,
+    .aip-control-runtime-business-toolbar,
+    .aip-control-task-card,
+    .aip-control-task-card.is-compact,
+    .aip-control-toolbox-posture-grid,
+    .aip-control-toolbox-toolbar,
+    .aip-control-toolbox-row {
+    grid-template-columns: 1fr;
+  }
+
+  .aip-control-csp-attention > .bp6-button,
+  .aip-control-csp-attention .bp6-heading,
+  .aip-control-csp-attention > span {
+    grid-column: 1;
+    grid-row: auto;
+    justify-self: start;
+  }
+
+  .aip-control-resource-row.is-selectable {
+    grid-template-columns: 1fr;
+  }
+
+  .aip-control-resource-row .aip-control-resource-row-actions {
+    min-width: 0;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .aip-control-code-row-action,
+  .aip-control-csp-row-action,
+  .aip-control-email-row-action,
+  .aip-control-toolbox-row-action,
+  .aip-control-object-row-action,
+  .aip-control-action-row-action,
+  .aip-control-data-row-action,
+  .aip-control-logic-row-action,
+  .aip-control-modeling-row-action {
+    grid-column: 1;
+    grid-row: auto;
+    justify-self: start;
+  }
+
+  .aip-control-overview-cell,
+  .aip-control-overview-cell:last-child,
+  .aip-control-home-directory-group,
+  .aip-control-home-directory-group:nth-child(odd),
+  .aip-control-module-summary div,
+  .aip-control-module-summary div:nth-child(4n) {
+    border-right: 0;
+  }
+
+  .control-panel-page-header,
+  .aip-control-settings-row,
+  .aip-control-model-row,
+  .aip-control-model-row-summary {
+    display: grid;
+  }
+
+  .aip-control-model-editor {
+    grid-template-columns: 1fr;
+  }
+
+  .aip-control-header-meta {
+    justify-content: flex-start;
+  }
+
+  .aip-control-header-meta span {
+    text-align: left;
+  }
+
+  .aip-control-actions {
+    justify-content: stretch;
+  }
+
+  .aip-control-tabs {
+    overflow-x: auto;
+  }
+
+  .aip-control-settings-tabbar {
+    display: grid;
+    gap: 8px;
+  }
+
+  .aip-control-settings-actions {
+    justify-content: flex-start;
+  }
+
+  .aip-control-settings-actions .aip-control-context-actions {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+
+  .aip-control-context-actions {
+    justify-content: flex-end;
+  }
+
+  .aip-control-access-options {
+    grid-template-columns: 1fr;
+  }
+
+  .aip-control-settings-row {
+    grid-template-columns: 1fr;
+  }
+
+  .aip-control-registry-defaults {
+    grid-template-columns: 1fr;
+  }
+
+  .aip-control-registry-actions {
+    justify-content: flex-start;
+  }
+
+  .aip-control-network-source-actions {
+    justify-content: flex-start;
+  }
+
+  .aip-control-settings-row-control {
+    justify-content: flex-start;
+  }
+
+  .aip-control-model-tags {
+    justify-content: flex-start;
+  }
+
+  .aip-control-model-row-actions {
+    justify-content: flex-start;
+  }
+
+  .aip-control-module-actions {
+    justify-content: flex-start;
+  }
+}

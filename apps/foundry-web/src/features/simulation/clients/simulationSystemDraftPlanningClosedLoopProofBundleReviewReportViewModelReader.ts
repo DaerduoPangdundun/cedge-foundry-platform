@@ -1,0 +1,39 @@
+import {
+  parseSimulationSystemDraftPlanningClosedLoopProofBundleReviewReport,
+  validateSimulationSystemDraftPlanningClosedLoopProofBundleReviewReport,
+  type SimulationSystemDraftPlanningClosedLoopProofBundleReviewReport,
+  type SimulationSystemDraftPlanningClosedLoopProofBundleReviewReportValidationResult
+} from "./simulationSystemDraftPlanningClosedLoopProofBundleReviewReport";
+import {
+  viewModelForSimulationSystemDraftPlanningClosedLoopProofBundleReviewReport,
+  type SimulationSystemDraftPlanningClosedLoopProofBundleReviewReportViewModel
+} from "./simulationSystemDraftPlanningClosedLoopProofBundleReviewReportViewModel";
+
+export interface SimulationSystemDraftPlanningClosedLoopProofBundleReviewReportViewModelReadResult
+  extends SimulationSystemDraftPlanningClosedLoopProofBundleReviewReportValidationResult {
+  viewModel?: SimulationSystemDraftPlanningClosedLoopProofBundleReviewReportViewModel;
+}
+
+export function readSimulationSystemDraftPlanningClosedLoopProofBundleReviewReportViewModel(
+  value: unknown
+): SimulationSystemDraftPlanningClosedLoopProofBundleReviewReportViewModelReadResult {
+  return readViewModelFromValidation(validateSimulationSystemDraftPlanningClosedLoopProofBundleReviewReport(value));
+}
+
+export function readSimulationSystemDraftPlanningClosedLoopProofBundleReviewReportViewModelJson(
+  reportJson: string
+): SimulationSystemDraftPlanningClosedLoopProofBundleReviewReportViewModelReadResult {
+  return readViewModelFromValidation(parseSimulationSystemDraftPlanningClosedLoopProofBundleReviewReport(reportJson));
+}
+
+function readViewModelFromValidation(
+  result: SimulationSystemDraftPlanningClosedLoopProofBundleReviewReportValidationResult
+): SimulationSystemDraftPlanningClosedLoopProofBundleReviewReportViewModelReadResult {
+  if (result.status === "rejected" || !result.report) return result;
+  return {
+    ...result,
+    viewModel: viewModelForSimulationSystemDraftPlanningClosedLoopProofBundleReviewReport(
+      result.report as SimulationSystemDraftPlanningClosedLoopProofBundleReviewReport
+    )
+  };
+}

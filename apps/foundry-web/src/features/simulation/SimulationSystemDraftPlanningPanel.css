@@ -1,0 +1,412 @@
+.simulation-planning-panel-loader {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+  color: #182633;
+}
+
+.simulation-planning-panel-loader__configuration,
+.simulation-planning-panel {
+  display: grid;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid #d8dee7;
+  border-radius: 4px;
+  background: #ffffff;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 5%);
+  padding: 0;
+}
+
+.simulation-planning-panel-loader__configuration-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 18px;
+  border-bottom: 1px solid #e4e8ee;
+}
+
+.simulation-planning-panel-loader__configuration-header h2 {
+  margin: 0;
+  color: #27313c;
+  font-size: 15px;
+  line-height: 1.25;
+}
+
+.simulation-planning-panel-loader__configuration-header p {
+  max-width: 620px;
+  margin: 6px 0 0;
+  color: #637185;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.simulation-planning-panel-loader__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 0;
+}
+
+.simulation-planning-panel-loader__targets.bp6-button-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid #d7e0ea;
+  border-radius: 4px;
+  background: #f5f7fa;
+}
+
+.simulation-planning-panel-loader__targets .bp6-button {
+  min-width: 64px;
+}
+
+.simulation-planning-panel-loader__targets .bp6-button.is-active {
+  background: #ffffff;
+  box-shadow: 0 1px 2px rgb(18 38 56 / 12%);
+  color: #164c78;
+  font-weight: 700;
+}
+
+.simulation-planning-panel-loader__configuration > .bp6-callout {
+  margin: 16px 18px 0;
+}
+
+.simulation-planning-panel-loader__loading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 96px;
+  padding: 18px;
+  border: 1px solid #d8dee7;
+  border-radius: 4px;
+  background: #ffffff;
+  color: #587084;
+  font-size: 13px;
+}
+
+.simulation-planning-panel-loader__baseline {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding: 16px 18px 18px;
+  border-top: 1px solid #e4e8ee;
+}
+
+.simulation-planning-panel-loader__baseline-summary {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 8px 18px;
+  background: #fbfcfe;
+}
+
+.simulation-planning-panel-loader__baseline-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+
+.simulation-planning-panel-loader__baseline-header > div {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.simulation-planning-panel-loader__baseline label {
+  color: #334155;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.simulation-planning-panel-loader__baseline-header small {
+  color: #637789;
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.simulation-planning-panel-loader__baseline textarea {
+  width: 100%;
+  min-height: 96px;
+  resize: vertical;
+  font-family: var(--platform-font-monospace, "SFMono-Regular", Consolas, "Liberation Mono", monospace);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.simulation-planning-panel-loader__baseline-preview {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-height: 22px;
+  color: #637789;
+  font-size: 12px;
+}
+
+.simulation-planning-panel__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px 24px;
+  min-width: 0;
+  padding: 18px;
+  border-bottom: 1px solid #d7e0ea;
+}
+
+.simulation-planning-panel__eyebrow {
+  display: block;
+  margin-bottom: 4px;
+  color: #51697f;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.simulation-planning-panel__header h2 {
+  margin: 0;
+  color: #26313d;
+  font-size: 18px;
+  line-height: 1.2;
+}
+
+.simulation-planning-panel__header p {
+  max-width: 640px;
+  margin: 7px 0 0;
+  color: #587084;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.simulation-planning-panel__header-actions {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  min-width: 0;
+}
+
+.simulation-planning-panel__metrics {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+  padding: 16px 18px;
+  border-bottom: 1px solid #e4e8ee;
+  background: #f8fafc;
+}
+
+.simulation-planning-panel__metric.bp6-card {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid #d7e0ea;
+  border-radius: 4px;
+  background: #ffffff;
+  box-shadow: none;
+}
+
+.simulation-planning-panel__metric strong {
+  overflow: hidden;
+  color: #26313d;
+  font-size: 18px;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.simulation-planning-panel__metric small,
+.simulation-planning-panel__section-header small,
+.simulation-planning-panel__surface small {
+  color: #637789;
+  font-size: 12px;
+}
+
+.simulation-planning-panel__body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 320px);
+  align-items: start;
+  gap: 16px;
+  min-width: 0;
+  padding: 18px;
+}
+
+.simulation-planning-panel__section.bp6-card,
+.simulation-planning-panel__regression.bp6-card {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid #d8dee7;
+  border-radius: 4px;
+  background: #ffffff;
+  box-shadow: none;
+}
+
+.simulation-planning-panel__section-header {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+
+.simulation-planning-panel__section-header > .bp6-icon {
+  flex: 0 0 auto;
+  margin-top: 1px;
+  color: #52677d;
+}
+
+.simulation-planning-panel__section-header > span {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.simulation-planning-panel__messages {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0 0 0 18px;
+  color: #2d4153;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.simulation-planning-panel__surfaces {
+  display: grid;
+  gap: 8px;
+}
+
+.simulation-planning-panel__regression.bp6-card {
+  margin: 0 18px 18px;
+  background: #fbfcfe;
+}
+
+.simulation-planning-panel__regression-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: #587084;
+  font-size: 12px;
+}
+
+.simulation-planning-panel__regression-status span {
+  padding: 4px 8px;
+  border: 1px solid #d7e0ea;
+  border-radius: 4px;
+  background: #ffffff;
+}
+
+.simulation-planning-panel__surface {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+  padding: 9px 10px;
+  border: 1px solid #d7e0ea;
+  border-radius: 4px;
+  background: #ffffff;
+}
+
+.simulation-planning-panel__surface.is-blocked {
+  border-color: #e7c9c9;
+  background: #fff8f7;
+}
+
+.simulation-planning-panel__surface > span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+@media (max-width: 900px) {
+  .simulation-planning-panel-loader__configuration-header,
+  .simulation-planning-panel__header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .simulation-planning-panel-loader__toolbar,
+  .simulation-planning-panel__header-actions {
+    justify-content: flex-start;
+  }
+
+  .simulation-planning-panel__metrics {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .simulation-planning-panel__body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .simulation-planning-panel__surfaces {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 620px) {
+  .simulation-planning-panel-loader__configuration-header,
+  .simulation-planning-panel-loader__baseline,
+  .simulation-planning-panel__header,
+  .simulation-planning-panel__metrics,
+  .simulation-planning-panel__body {
+    padding-right: 12px;
+    padding-left: 12px;
+  }
+
+  .simulation-planning-panel-loader__baseline-header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .simulation-planning-panel-loader__baseline-header .bp6-button {
+    justify-self: start;
+  }
+
+  .simulation-planning-panel-loader__toolbar {
+    align-items: stretch;
+  }
+
+  .simulation-planning-panel-loader__targets.bp6-button-group {
+    flex: 1 1 auto;
+  }
+
+  .simulation-planning-panel-loader__targets .bp6-button {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .simulation-planning-panel__metrics,
+  .simulation-planning-panel__surfaces {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .simulation-planning-panel__regression.bp6-card {
+    margin-right: 12px;
+    margin-left: 12px;
+  }
+}
+
+@media (max-width: 420px) {
+  .simulation-planning-panel__metrics,
+  .simulation-planning-panel__surfaces {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .simulation-planning-panel__header-actions .bp6-button {
+    justify-content: flex-start;
+    width: 100%;
+  }
+}

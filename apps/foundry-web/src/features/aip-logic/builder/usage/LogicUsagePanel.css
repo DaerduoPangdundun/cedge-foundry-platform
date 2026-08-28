@@ -1,0 +1,166 @@
+.logic-builder-run-panel.is-usage {
+  background: #ffffff;
+}
+
+.logic-usage-heading {
+  min-height: 92px;
+}
+
+.logic-usage-section {
+  display: grid;
+  gap: 10px;
+  padding: 12px 10px;
+  border-bottom: 1px solid #edf1f5;
+}
+
+.logic-usage-state,
+.logic-usage-empty {
+  display: grid;
+  gap: 8px;
+  border: 1px solid #d8dee7;
+  background: #f8fafc;
+  padding: 10px;
+}
+
+.logic-usage-state {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+}
+
+.logic-usage-state.is-published {
+  border-color: #c5dfce;
+  background: #f4fbf6;
+}
+
+.logic-usage-state.is-published > .bp6-icon {
+  color: #2b7f42;
+}
+
+.logic-usage-state.is-unpublished {
+  border-color: #d4dbe6;
+  background: #f7f9fc;
+}
+
+.logic-usage-state.is-unpublished > .bp6-icon {
+  color: #5d6f85;
+}
+
+.logic-usage-state strong,
+.logic-usage-empty strong,
+.logic-usage-function-card strong {
+  display: block;
+  color: #253142;
+}
+
+.logic-usage-state p,
+.logic-usage-empty small {
+  margin: 3px 0 0;
+  color: #657487;
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.logic-usage-function-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 54px;
+  border: 1px solid #d8dee7;
+  background: #ffffff;
+  padding: 8px 9px;
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+
+.logic-usage-function-card:hover {
+  border-color: #9ebde7;
+  background: #f7fbff;
+}
+
+.logic-usage-function-card span {
+  min-width: 0;
+}
+
+.logic-usage-function-card strong,
+.logic-usage-function-card small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.logic-usage-function-card small {
+  display: block;
+  margin-top: 2px;
+  color: #69798d;
+  font-size: 11px;
+}
+
+.logic-usage-surface-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.logic-usage-empty {
+  align-items: start;
+}
+
+.logic-usage-publish-button {
+  justify-self: start;
+  margin-top: 2px;
+}
+
+.logic-usage-action-section header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.logic-usage-action-section h3 {
+  margin: 0 0 5px;
+  font-size: 12px;
+}
+
+.logic-usage-action-section p {
+  margin: 0;
+  color: #657487;
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.logic-usage-action-body {
+  display: grid;
+  gap: 8px;
+}
+
+.logic-usage-primary-action {
+  width: 100%;
+  justify-content: center;
+}
+
+.logic-usage-action-body small {
+  color: #7a8796;
+  font-size: 11px;
+  line-height: 1.3;
+}
+
+.logic-usage-runtime-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  border: 1px solid #d8dee7;
+  background: #f8fafc;
+  padding: 8px 9px;
+  color: #657487;
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.logic-usage-runtime-note > .bp6-icon {
+  flex: 0 0 auto;
+  color: #5d6f85;
+}

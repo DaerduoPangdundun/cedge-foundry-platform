@@ -1,0 +1,68 @@
+services:
+  postgres:
+    build:
+      context: .
+      dockerfile: tools/database/postgres-pgbackrest/Dockerfile
+      args:
+        POSTGRES_BASE_IMAGE: postgis/postgis:18-3.6-alpine@sha256:4f8df0958dd321f520f917be5d0b338802928e4e1ebc4720f774168f4bbc2836
+        PGBACKREST_PACKAGE_VERSION: 2.58.0-r0
+    image: foundry-platform-postgres-pgbackrest:18.4-2.58.0
+    command:
+      - postgres
+      - -c
+      - shared_preload_libraries=pg_stat_statements
+      - -c
+      - compute_query_id=on
+      - -c
+      - track_io_timing=on
+      - -c
+      - track_wal_io_timing=on
+      - -c
+      - pg_stat_statements.track=all
+      - -c
+      - idle_in_transaction_session_timeout=30000
+      - -c
+      - temp_file_limit=${PLATFORM_POSTGRES_TEMP_FILE_LIMIT:-1GB}
+      - -c
+      - log_temp_files=${PLATFORM_POSTGRES_LOG_TEMP_FILES:-64MB}
+      - -c
+      - wal_compression=${PLATFORM_POSTGRES_WAL_COMPRESSION:-lz4}
+      - -c
+      - wal_level=replica
+      - -c
+      - archive_mode=on
+      - -c
+      - archive_command=pgbackrest --stanza=${PLATFORM_POSTGRES_PITR_STANZA:-foundry-platform} archive-push %p
+      - -c
+      - restore_command=pgbackrest --stanza=${PLATFORM_POSTGRES_PITR_STANZA:-foundry-platform} archive-get %f %p
+      - -c
+      - archive_timeout=${PLATFORM_POSTGRES_PITR_ARCHIVE_TIMEOUT_SECONDS:-3600}
+    environment:
+      PLATFORM_POSTGRES_PITR_ENABLED: "true"
+      PLATFORM_POSTGRES_PITR_STANZA: ${PLATFORM_POSTGRES_PITR_STANZA:-foundry-platform}
+      PLATFORM_POSTGRES_PITR_SOURCE_ID: ${PLATFORM_POSTGRES_PITR_SOURCE_ID:?PLATFORM_POSTGRES_PITR_SOURCE_ID is required}
+      PLATFORM_POSTGRES_PITR_S3_BUCKET: ${PLATFORM_POSTGRES_PITR_S3_BUCKET:?PLATFORM_POSTGRES_PITR_S3_BUCKET is required}
+      PLATFORM_POSTGRES_PITR_S3_REGION: ${PLATFORM_POSTGRES_PITR_S3_REGION:?PLATFORM_POSTGRES_PITR_S3_REGION is required}
+      PLATFORM_POSTGRES_PITR_S3_ENDPOINT: ${PLATFORM_POSTGRES_PITR_S3_ENDPOINT:?PLATFORM_POSTGRES_PITR_S3_ENDPOINT is required}
+      PLATFORM_POSTGRES_PITR_S3_URI_STYLE: ${PLATFORM_POSTGRES_PITR_S3_URI_STYLE:-host}
+      PLATFORM_POSTGRES_PITR_RETENTION_FULL: ${PLATFORM_POSTGRES_PITR_RETENTION_FULL:-7}
+      PLATFORM_POSTGRES_PITR_RETENTION_DIFF: ${PLATFORM_POSTGRES_PITR_RETENTION_DIFF:-14}
+      PLATFORM_POSTGRES_PITR_RETENTION_HISTORY_DAYS: ${PLATFORM_POSTGRES_PITR_RETENTION_HISTORY_DAYS:-30}
+      PLATFORM_POSTGRES_PITR_PROCESS_MAX: ${PLATFORM_POSTGRES_PITR_PROCESS_MAX:-2}
+    secrets:
+      - platform_pgbackrest_s3_key
+      - platform_pgbackrest_s3_key_secret
+      - platform_pgbackrest_cipher_pass
+    volumes:
+      - foundry_platform_pgbackrest_spool:/var/spool/pgbackrest
+
+volumes:
+  foundry_platform_pgbackrest_spool:
+
+secrets:
+  platform_pgbackrest_s3_key:
+    file: ./.platform/docker-secrets/platform_pgbackrest_s3_key
+  platform_pgbackrest_s3_key_secret:
+    file: ./.platform/docker-secrets/platform_pgbackrest_s3_key_secret
+  platform_pgbackrest_cipher_pass:
+    file: ./.platform/docker-secrets/platform_pgbackrest_cipher_pass

@@ -1,0 +1,114 @@
+.pipeline-data-picker {
+  width: min(760px, calc(100vw - 48px));
+}
+
+.pipeline-data-picker__description {
+  margin: 0 0 14px;
+  color: #5f6b7c;
+}
+
+.pipeline-data-picker__summary {
+  display: flex;
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.pipeline-data-picker__list {
+  display: grid;
+  gap: 10px;
+  max-height: min(52vh, 520px);
+  overflow: auto;
+}
+
+.pipeline-data-picker__list > section {
+  border: 1px solid #d3d8de;
+  border-radius: 3px;
+  background: #fff;
+}
+
+.pipeline-data-picker__list > section > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid #e5e8eb;
+  background: #f6f7f9;
+  padding: 9px 12px;
+}
+
+.pipeline-data-picker__list .bp6-control {
+  display: flex;
+  margin: 0;
+  padding: 10px 12px 10px 38px;
+}
+
+.pipeline-data-picker__list .bp6-control + .bp6-control {
+  border-top: 1px solid #edf0f2;
+}
+
+.pipeline-data-picker__sync,
+.pipeline-data-picker__sync strong,
+.pipeline-data-picker__sync small {
+  display: block;
+}
+
+.pipeline-data-picker__sync small {
+  margin-top: 2px;
+  color: #738091;
+}
+
+.pipeline-data-picker__empty {
+  border: 1px dashed #c5cbd3;
+  border-radius: 3px;
+  color: #738091;
+  padding: 32px;
+  text-align: center;
+}
+
+.pipeline-simple-source-form {
+  display: grid;
+  gap: 4px;
+  max-height: min(64vh, 650px);
+  overflow: auto;
+  padding-right: 4px;
+}
+
+.pipeline-simple-source-form__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  border-top: 1px solid #e5e8eb;
+  margin-top: 8px;
+  padding-top: 12px;
+}
+
+.pipeline-source-explorer {
+  display: grid;
+  gap: 12px;
+}
+
+.pipeline-source-explorer > p {
+  margin: 0;
+  color: #5f6b7c;
+}
+
+.pipeline-source-explorer__list {
+  display: grid;
+  gap: 2px;
+  max-height: min(48vh, 460px);
+  overflow: auto;
+}
+
+.pipeline-source-explorer__list .bp6-control {
+  margin: 0;
+  padding: 9px 12px 9px 34px;
+}
+
+.pipeline-source-explorer__list strong,
+.pipeline-source-explorer__list small {
+  display: block;
+}
+
+.pipeline-source-explorer__list small {
+  color: #738091;
+  margin-top: 2px;
+}

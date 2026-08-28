@@ -1,0 +1,124 @@
+.pipeline-details-drawer .bp6-drawer-body {
+  background: var(--pipeline-surface-subtle, #f6f7f9);
+}
+
+.pipeline-details-drawer__body {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+}
+
+.pipeline-details-drawer__body > section,
+.pipeline-details-drawer__header {
+  background: var(--pipeline-surface, #fff);
+  border: 1px solid rgba(17, 20, 24, 0.12);
+  border-radius: 4px;
+  padding: 16px;
+}
+
+.pipeline-details-drawer__header,
+.pipeline-details-drawer__section-title,
+.pipeline-details-drawer__member {
+  align-items: center;
+  display: flex;
+  justify-content: space-between;
+}
+
+.pipeline-details-drawer__header h2,
+.pipeline-details-drawer__body h3,
+.pipeline-details-drawer__body p {
+  margin: 0;
+}
+
+.pipeline-details-drawer__eyebrow {
+  color: var(--pipeline-text-muted, #5f6b7c);
+  display: block;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  margin-bottom: 4px;
+  text-transform: uppercase;
+}
+
+.pipeline-details-drawer__loading {
+  align-items: center;
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  min-height: 180px;
+}
+
+.pipeline-details-drawer__body section {
+  display: grid;
+  gap: 12px;
+}
+
+.pipeline-details-drawer__members {
+  display: grid;
+  gap: 8px;
+}
+
+.pipeline-details-drawer__access-requirements {
+  background: rgba(17, 20, 24, 0.03);
+  border: 1px solid rgba(17, 20, 24, 0.1);
+  border-radius: 3px;
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+}
+
+.pipeline-details-drawer__access-requirements > span,
+.pipeline-details-drawer__access-requirements small {
+  color: var(--pipeline-text-muted, #5f6b7c);
+}
+
+.pipeline-details-drawer__markings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.pipeline-details-drawer__member {
+  border-top: 1px solid rgba(17, 20, 24, 0.1);
+  gap: 10px;
+  padding-top: 8px;
+}
+
+.pipeline-details-drawer__member > span {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.pipeline-details-drawer__member small {
+  color: var(--pipeline-text-muted, #5f6b7c);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pipeline-details-drawer__metadata {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+}
+
+.pipeline-details-drawer__metadata > div {
+  display: grid;
+  gap: 3px;
+}
+
+.pipeline-details-drawer__metadata dt {
+  color: var(--pipeline-text-muted, #5f6b7c);
+  font-size: 12px;
+}
+
+.pipeline-details-drawer__metadata dd {
+  margin: 0;
+}
+
+.pipeline-details-drawer__resource-id {
+  font-family: var(--pipeline-monospace, monospace);
+  overflow-wrap: anywhere;
+}

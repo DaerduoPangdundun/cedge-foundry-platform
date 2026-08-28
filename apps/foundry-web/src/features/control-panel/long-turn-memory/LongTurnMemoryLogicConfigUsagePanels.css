@@ -1,0 +1,112 @@
+.aip-control-long-turn-logic-config > header p,
+.aip-control-long-turn-logic-config-section .bp6-form-helper-text,
+.aip-control-long-turn-logic-usage > header p,
+.aip-control-long-turn-logic-usage-section p {
+  margin: 0;
+  color: #647386;
+}
+
+.aip-control-long-turn-logic-config-section {
+  padding-bottom: 14px;
+  border-bottom: 1px solid #d7e0ec;
+}
+
+.aip-control-long-turn-logic-config-section strong {
+  color: #1f2b3a;
+}
+
+.aip-control-long-turn-logic-config-section .bp6-form-group {
+  margin: 0;
+}
+
+.aip-control-long-turn-logic-usage-section {
+  display: grid;
+  gap: 8px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid #d7e0ec;
+}
+
+.aip-control-long-turn-logic-usage-section > strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.aip-control-long-turn-logic-usage-section p,
+.aip-control-long-turn-logic-app-shortcuts > span {
+  margin: 0;
+  color: #647386;
+}
+
+.aip-control-long-turn-logic-published-card {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  padding: 10px;
+  border: 1px solid #d7e0ec;
+  border-radius: 4px;
+  background: #f8fbff;
+}
+
+.aip-control-long-turn-logic-published-card span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.aip-control-long-turn-logic-published-card small {
+  color: #647386;
+}
+
+.aip-control-long-turn-logic-app-shortcuts {
+  display: grid;
+  gap: 10px;
+  justify-items: center;
+}
+
+.aip-control-long-turn-logic-app-shortcuts > div,
+.aip-control-long-turn-logic-publish-callout {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.aip-control-long-turn-logic-publish-callout {
+  justify-content: space-between;
+  color: #647386;
+}
+
+.aip-control-long-turn-logic-execution-modes {
+  display: grid;
+  gap: 10px;
+}
+
+.aip-control-long-turn-logic-execution-modes button {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  gap: 10px;
+  width: 100%;
+  padding: 12px;
+  border: 1px solid #d7e0ec;
+  border-radius: 4px;
+  background: #ffffff;
+  color: #1f2b3a;
+  text-align: left;
+}
+
+.aip-control-long-turn-logic-execution-modes button.is-active {
+  border-color: #78a8df;
+  box-shadow: 0 0 0 1px #78a8df inset;
+}
+
+.aip-control-long-turn-logic-execution-modes button span {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.aip-control-long-turn-logic-execution-modes button small {
+  color: #647386;
+  line-height: 1.35;
+}

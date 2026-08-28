@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 420" fill="none">
+  <defs>
+    <linearGradient id="panel" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.96"/>
+      <stop offset="1" stop-color="#dceeff" stop-opacity="0.5"/>
+    </linearGradient>
+    <linearGradient id="panelTeal" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#e7fbf8" stop-opacity="0.9"/>
+      <stop offset="1" stop-color="#b9e4df" stop-opacity="0.48"/>
+    </linearGradient>
+    <linearGradient id="panelAmber" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fff5df" stop-opacity="0.84"/>
+      <stop offset="1" stop-color="#ffd18a" stop-opacity="0.4"/>
+    </linearGradient>
+    <linearGradient id="line" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#6fa6d7" stop-opacity="0"/>
+      <stop offset="0.55" stop-color="#6fa6d7" stop-opacity="0.72"/>
+      <stop offset="1" stop-color="#6fa6d7" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="soft" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="1.2"/>
+    </filter>
+  </defs>
+
+  <path d="M2 182L204 62L407 180L206 300L2 182Z" stroke="#6f8aa5" stroke-opacity="0.18"/>
+  <path d="M205 62L407 180L610 62L407 -56L205 62Z" stroke="#6f8aa5" stroke-opacity="0.13"/>
+  <path d="M406 180L609 300L813 181L610 62L406 180Z" stroke="#6f8aa5" stroke-opacity="0.16"/>
+  <path d="M812 181L1016 62L1218 181L1016 300L812 181Z" stroke="#6f8aa5" stroke-opacity="0.14"/>
+  <path d="M1016 300L1218 181L1422 300L1219 418L1016 300Z" stroke="#6f8aa5" stroke-opacity="0.12"/>
+
+  <path d="M756 20L940 126L756 232L572 126L756 20Z" fill="url(#panel)" stroke="#9db5cc" stroke-opacity="0.22"/>
+  <path d="M968 65L1104 143L968 221L832 143L968 65Z" fill="url(#panelTeal)" stroke="#58aaa2" stroke-opacity="0.18"/>
+  <path d="M1180 140L1325 224L1180 308L1035 224L1180 140Z" fill="url(#panelAmber)" stroke="#d39b45" stroke-opacity="0.18"/>
+  <path d="M320 30L470 116L320 204L169 116L320 30Z" fill="url(#panel)" stroke="#9db5cc" stroke-opacity="0.18"/>
+  <path d="M520 196L690 294L520 392L350 294L520 196Z" fill="url(#panelTeal)" stroke="#58aaa2" stroke-opacity="0.16"/>
+
+  <path d="M756 232V278L572 172V126L756 232Z" fill="#8fb8da" fill-opacity="0.1"/>
+  <path d="M756 232V278L940 172V126L756 232Z" fill="#4fa79c" fill-opacity="0.1"/>
+  <path d="M1180 308V348L1035 264V224L1180 308Z" fill="#e3a445" fill-opacity="0.1"/>
+  <path d="M1180 308V348L1325 264V224L1180 308Z" fill="#98abc0" fill-opacity="0.1"/>
+
+  <path d="M425 118C500 85 572 91 646 134C716 174 784 174 858 137C929 102 1005 106 1084 152" stroke="url(#line)" stroke-width="1.5"/>
+  <path d="M420 292C522 244 610 242 686 292C770 348 868 348 964 288C1032 246 1106 240 1188 266" stroke="url(#line)" stroke-width="1.4"/>
+  <path d="M210 116C298 142 383 188 466 254C548 320 632 338 720 308" stroke="url(#line)" stroke-width="1.2"/>
+
+  <g opacity="0.78">
+    <circle cx="706" cy="102" r="7" fill="#2d72d2"/>
+    <circle cx="756" cy="75" r="5" fill="#1aa39a"/>
+    <circle cx="812" cy="110" r="5" fill="#8f6bd8"/>
+    <circle cx="682" cy="139" r="5" fill="#d9822b"/>
+    <circle cx="755" cy="160" r="7" fill="#36a168"/>
+    <circle cx="832" cy="150" r="4" fill="#2d72d2"/>
+    <circle cx="935" cy="139" r="6" fill="#1aa39a"/>
+    <circle cx="988" cy="112" r="5" fill="#d9822b"/>
+    <circle cx="1012" cy="156" r="5" fill="#8f6bd8"/>
+    <circle cx="1150" cy="210" r="6" fill="#2d72d2"/>
+    <circle cx="1192" cy="184" r="5" fill="#1aa39a"/>
+    <circle cx="1232" cy="225" r="5" fill="#d9822b"/>
+  </g>
+
+  <g opacity="0.44" stroke="#7d9ab5" stroke-width="1">
+    <path d="M706 102L756 75L812 110L755 160L682 139L706 102Z"/>
+    <path d="M755 160L832 150L812 110"/>
+    <path d="M935 139L988 112L1012 156L968 178L935 139Z"/>
+    <path d="M1150 210L1192 184L1232 225L1180 255L1150 210Z"/>
+  </g>
+
+  <g filter="url(#soft)" opacity="0.34">
+    <circle cx="1094" cy="84" r="34" fill="#8f6bd8"/>
+    <circle cx="770" cy="302" r="42" fill="#1aa39a"/>
+    <circle cx="450" cy="120" r="28" fill="#2d72d2"/>
+  </g>
+</svg>

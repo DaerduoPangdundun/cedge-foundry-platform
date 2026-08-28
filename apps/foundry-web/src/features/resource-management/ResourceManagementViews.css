@@ -1,0 +1,670 @@
+.resource-management-view {
+  display: grid;
+  gap: 16px;
+  width: min(1220px, calc(100% - 56px));
+  margin: 0 auto;
+  padding: 28px 0 48px;
+}
+
+.resource-management-view-header {
+  display: flex;
+  gap: 24px;
+  align-items: flex-start;
+  justify-content: space-between;
+  min-height: 74px;
+  padding: 0 2px;
+}
+
+.resource-management-view-header h1 {
+  margin: 3px 0 7px;
+  color: #1e2937;
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: -.02em;
+  line-height: 1.15;
+}
+
+.resource-management-view-header p {
+  max-width: 720px;
+  margin: 0;
+  color: #627084;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.resource-management-eyebrow {
+  color: #67778b;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+}
+
+.resource-management-view-actions,
+.resource-management-panel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.resource-management-view-actions > .bp6-button:not(.bp6-minimal),
+.resource-management-panel-actions > .bp6-button:not(.bp6-minimal) {
+  border-radius: 2px;
+  background: #2f6fbd;
+  color: #ffffff;
+}
+
+.resource-management-metric-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border: 1px solid #d8dee7;
+  background: #ffffff;
+}
+
+.resource-management-metric {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: 9px;
+  min-height: 104px;
+  padding: 17px 18px;
+  border-right: 1px solid #e0e5ec;
+}
+
+.resource-management-metric:last-child {
+  border-right: 0;
+}
+
+.resource-management-metric > .bp6-icon {
+  margin-top: 2px;
+  color: #7fa8d5;
+}
+
+.resource-management-metric.is-warning > .bp6-icon {
+  color: #c88828;
+}
+
+.resource-management-metric.is-good > .bp6-icon {
+  color: #3b8b73;
+}
+
+.resource-management-metric > div {
+  display: grid;
+  align-content: start;
+  min-width: 0;
+}
+
+.resource-management-metric span {
+  color: #536276;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.resource-management-metric strong {
+  margin: 6px 0 5px;
+  overflow: hidden;
+  color: #172231;
+  font-size: 22px;
+  font-weight: 500;
+  line-height: 1;
+  text-overflow: ellipsis;
+}
+
+.resource-management-metric small {
+  overflow: hidden;
+  color: #8490a0;
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.resource-management-panel {
+  overflow: hidden;
+  border: 1px solid #d7dde6;
+  border-radius: 2px;
+  background: #ffffff;
+}
+
+.resource-management-panel-header {
+  display: flex;
+  gap: 20px;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 62px;
+  padding: 12px 16px;
+  border-bottom: 1px solid #e0e5ec;
+}
+
+.resource-management-panel-header h2 {
+  margin: 0 0 4px;
+  color: #273445;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.resource-management-panel-header p {
+  margin: 0;
+  color: #6f7d90;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.resource-management-overview-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(300px, 1fr);
+  gap: 16px;
+}
+
+.resource-management-signal-state {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+  min-height: 126px;
+  padding: 24px;
+  background: #f8f9fb;
+}
+
+.resource-management-signal-state > .bp6-icon {
+  color: #8995a5;
+}
+
+.resource-management-signal-state.is-connected > .bp6-icon {
+  color: #3a8c73;
+}
+
+.resource-management-signal-state p {
+  margin: 9px 0 0;
+  color: #667589;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.resource-management-breakdown-list {
+  display: grid;
+  padding: 6px 16px 12px;
+}
+
+.resource-management-breakdown-row {
+  display: grid;
+  grid-template-columns: minmax(140px, .85fr) minmax(180px, 1.5fr) minmax(90px, auto);
+  gap: 16px;
+  align-items: center;
+  min-height: 56px;
+  border-bottom: 1px solid #edf0f4;
+}
+
+.resource-management-breakdown-row:last-child {
+  border-bottom: 0;
+}
+
+.resource-management-breakdown-row > div:first-child {
+  display: grid;
+  gap: 3px;
+}
+
+.resource-management-breakdown-row strong {
+  color: #2a3747;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.resource-management-breakdown-row > strong {
+  text-align: right;
+}
+
+.resource-management-breakdown-row span,
+.resource-management-breakdown-row small {
+  color: #7b8797;
+  font-size: 10px;
+}
+
+.resource-management-progress {
+  overflow: hidden;
+  height: 6px;
+  border-radius: 999px;
+  background: #e8edf3;
+}
+
+.resource-management-progress span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #4f88c7;
+}
+
+.resource-management-progress.is-yellow span {
+  background: #d49a3c;
+}
+
+.resource-management-progress.is-red span {
+  background: #c84d4d;
+}
+
+.resource-management-attention-list {
+  display: grid;
+  padding: 4px 0;
+}
+
+.resource-management-attention-list button {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  min-height: 61px;
+  padding: 8px 16px;
+  border: 0;
+  border-bottom: 1px solid #edf0f4;
+  background: #ffffff;
+  color: #526276;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.resource-management-attention-list button:last-child {
+  border-bottom: 0;
+}
+
+.resource-management-attention-list button:hover {
+  background: #f6f9fc;
+}
+
+.resource-management-attention-list button > .bp6-icon:first-child {
+  color: #5e8fbe;
+}
+
+.resource-management-attention-list button span {
+  display: grid;
+  gap: 4px;
+}
+
+.resource-management-attention-list strong {
+  color: #2a3747;
+  font-size: 12px;
+}
+
+.resource-management-attention-list small {
+  color: #748196;
+  font-size: 10px;
+}
+
+.resource-management-ranked-list {
+  display: grid;
+}
+
+.resource-management-ranked-list > div {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) minmax(130px, auto) minmax(100px, auto);
+  gap: 12px;
+  align-items: center;
+  min-height: 48px;
+  padding: 0 16px;
+  border-bottom: 1px solid #edf0f4;
+}
+
+.resource-management-ranked-list > div:last-child {
+  border-bottom: 0;
+}
+
+.resource-management-ranked-list span {
+  color: #9aa4b1;
+  font-size: 11px;
+}
+
+.resource-management-ranked-list strong,
+.resource-management-ranked-list b {
+  color: #2c3949;
+  font-size: 12px;
+}
+
+.resource-management-ranked-list small {
+  color: #7a8797;
+  font-size: 10px;
+}
+
+.resource-management-ranked-list b {
+  text-align: right;
+}
+
+.resource-management-segments {
+  display: inline-flex;
+  overflow: hidden;
+  border: 1px solid #cbd3de;
+  border-radius: 2px;
+  background: #ffffff;
+}
+
+.resource-management-segments button {
+  min-height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-left: 1px solid #d7dde5;
+  background: transparent;
+  color: #58677b;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.resource-management-segments button:first-child {
+  border-left: 0;
+}
+
+.resource-management-segments button.is-active {
+  background: #e6f0fb;
+  color: #245f9f;
+  font-weight: 600;
+}
+
+.resource-management-analysis-list {
+  display: grid;
+  padding: 4px 16px 12px;
+}
+
+.resource-management-analysis-row {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) minmax(240px, 2fr) minmax(110px, auto);
+  gap: 20px;
+  align-items: center;
+  min-height: 62px;
+  border-bottom: 1px solid #edf0f4;
+}
+
+.resource-management-analysis-row > div {
+  display: grid;
+  gap: 4px;
+}
+
+.resource-management-analysis-row > div:last-child {
+  text-align: right;
+}
+
+.resource-management-analysis-row strong {
+  color: #2c3949;
+  font-size: 12px;
+}
+
+.resource-management-analysis-row span {
+  color: #7c8898;
+  font-size: 10px;
+}
+
+.resource-management-queue-grid,
+.resource-management-account-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  padding: 14px;
+  background: #f7f8fa;
+}
+
+.resource-management-queue-card,
+.resource-management-account-grid article {
+  border: 1px solid #d9dfe7;
+  background: #ffffff;
+}
+
+.resource-management-queue-card header {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  padding: 14px;
+  border-bottom: 1px solid #e4e8ee;
+}
+
+.resource-management-queue-card header > div,
+.resource-management-model-list article > div {
+  display: grid;
+  gap: 3px;
+}
+
+.resource-management-queue-card strong,
+.resource-management-model-list strong,
+.resource-management-account-grid strong {
+  color: #2b3848;
+  font-size: 12px;
+}
+
+.resource-management-queue-card small,
+.resource-management-model-list small,
+.resource-management-account-grid small {
+  color: #7d8998;
+  font-size: 10px;
+}
+
+.resource-management-queue-icon {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  background: #e7f0fa;
+  color: #3975b4;
+}
+
+.resource-management-queue-capacity {
+  display: grid;
+  gap: 8px;
+  padding: 14px;
+}
+
+.resource-management-queue-capacity > div {
+  display: flex;
+  justify-content: space-between;
+  color: #526276;
+  font-size: 11px;
+}
+
+.resource-management-queue-capacity small {
+  color: #7d8998;
+  font-size: 10px;
+}
+
+.resource-management-queue-card dl {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0;
+  padding: 12px 14px;
+  border-top: 1px solid #e4e8ee;
+}
+
+.resource-management-queue-card dl > div {
+  min-width: 0;
+  padding: 0 9px;
+  border-left: 1px solid #e5e9ef;
+}
+
+.resource-management-queue-card dl > div:first-child {
+  padding-left: 0;
+  border-left: 0;
+}
+
+.resource-management-queue-card dt,
+.resource-management-account-grid dt {
+  margin-bottom: 4px;
+  color: #7b8797;
+  font-size: 9px;
+}
+
+.resource-management-queue-card dd,
+.resource-management-account-grid dd {
+  overflow: hidden;
+  margin: 0;
+  color: #39485a;
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.resource-management-account-grid article {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  gap: 10px;
+  align-items: center;
+  padding: 16px;
+}
+
+.resource-management-account-monogram {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  background: #dfeaf7;
+  color: #3069a4;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.resource-management-account-grid article > div {
+  display: grid;
+  gap: 3px;
+}
+
+.resource-management-account-grid dl {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  margin: 6px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid #e5e9ef;
+}
+
+.resource-management-account-grid dl > div {
+  padding: 0 10px;
+  border-left: 1px solid #e5e9ef;
+}
+
+.resource-management-account-grid dl > div:first-child {
+  padding-left: 0;
+  border-left: 0;
+}
+
+.resource-management-account-grid dd {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.resource-management-model-list {
+  display: grid;
+}
+
+.resource-management-model-list article {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 80px;
+  gap: 10px;
+  align-items: center;
+  min-height: 58px;
+  padding: 8px 14px;
+  border-bottom: 1px solid #edf0f4;
+}
+
+.resource-management-model-list article:last-child {
+  border-bottom: 0;
+}
+
+.resource-management-model-list article > span {
+  color: #627084;
+  font-size: 10px;
+  text-align: right;
+}
+
+.resource-management-empty-state {
+  display: grid;
+  place-items: center;
+  min-height: 190px;
+  padding: 28px;
+  color: #7c8999;
+  text-align: center;
+}
+
+.resource-management-empty-state strong {
+  margin-top: 12px;
+  color: #3c4a5c;
+  font-size: 13px;
+}
+
+.resource-management-empty-state p {
+  max-width: 480px;
+  margin: 6px 0 14px;
+  color: #788598;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.resource-management-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgb(15 23 42 / 35%);
+}
+
+.resource-management-action-dialog {
+  display: grid;
+  gap: 16px;
+  width: min(460px, 100%);
+  padding: 18px;
+  border: 1px solid #cdd6e2;
+  border-radius: 2px;
+  background: #ffffff;
+  box-shadow: 0 18px 42px rgb(15 23 42 / 22%);
+}
+
+.resource-management-action-dialog header,
+.resource-management-action-dialog footer {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.resource-management-action-dialog h2,
+.resource-management-action-dialog p {
+  margin: 0;
+}
+
+.resource-management-action-dialog h2 {
+  color: #26313d;
+  font-size: 16px;
+}
+
+.resource-management-action-dialog p,
+.resource-management-action-dialog label span {
+  color: #607084;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.resource-management-action-dialog header button {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  background: transparent;
+  color: #5d6b7d;
+  cursor: pointer;
+}
+
+.resource-management-action-dialog label {
+  display: grid;
+  gap: 6px;
+}
+
+.resource-management-action-dialog input {
+  width: 100%;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid #bec9d6;
+  border-radius: 2px;
+  color: #26313d;
+  font: inherit;
+}
+
+.resource-management-action-dialog footer {
+  justify-content: flex-end;
+}

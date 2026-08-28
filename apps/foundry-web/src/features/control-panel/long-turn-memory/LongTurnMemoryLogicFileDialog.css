@@ -1,0 +1,46 @@
+.aip-control-long-turn-logic-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 58;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgb(22 30 40 / 62%);
+}
+
+.aip-control-long-turn-logic-dialog {
+  display: grid;
+  width: min(620px, calc(100vw - 48px));
+  overflow: hidden;
+  border-radius: 8px;
+  background: #ffffff;
+  box-shadow: 0 18px 48px rgb(15 23 42 / 28%);
+}
+
+.aip-control-long-turn-logic-dialog > header,
+.aip-control-long-turn-logic-dialog > footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid #d7e0ec;
+}
+
+.aip-control-long-turn-logic-dialog > div {
+  display: grid;
+  gap: 12px;
+  padding: 18px 16px;
+}
+
+.aip-control-long-turn-logic-dialog > footer {
+  justify-content: flex-end;
+  border-top: 1px solid #d7e0ec;
+  border-bottom: 0;
+}
+
+.aip-control-long-turn-logic-location {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+}

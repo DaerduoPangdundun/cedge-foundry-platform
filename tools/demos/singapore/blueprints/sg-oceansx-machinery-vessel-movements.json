@@ -1,0 +1,67 @@
+{
+  "schemaVersion": 1,
+  "mappingKind": "vessel_movements",
+  "projectId": "project-singapore-maritime-operations-english-86949451",
+  "pipelineId": "project-singapore-maritime-operations-english-86949451-data-pipeline-machinery-port-call",
+  "resourceType": "data-pipeline",
+  "name": "OCEANS-X Machinery port-call process",
+  "description": "Materialize the governed OCEANS-X vessel-movement snapshot into the Machinery process object, current state, and ordered process log.",
+  "dataClass": "licensed",
+  "requiredSourceMarkings": ["licensed", "oceans-x"],
+  "projectionDefaults": {
+    "portId": "SGSIN",
+    "sourceTimeZoneOffset": "+08:00"
+  },
+  "freshnessPolicy": {
+    "timestampField": "movementStartDateTime",
+    "maxObservationAgeMinutes": 43200,
+    "onStale": "block_production_publish"
+  },
+  "inputs": [
+    {
+      "sourceId": "data-connection-project-singapore-maritime-operations-english-86949451-source-en-oceans-x-vessel-movements",
+      "requiredFields": [
+        "vesselParticulars",
+        "movementStartDateTime",
+        "movementEndDateTime",
+        "movementStatus",
+        "movementType",
+        "locationFrom",
+        "locationTo"
+      ]
+    }
+  ],
+  "outputs": [
+    {
+      "sourceId": "data-connection-project-singapore-maritime-operations-english-86949451-source-en-oceans-x-vessel-movements",
+      "outputName": "sg_oceansx_machinery_vessels",
+      "role": "vessel_identity",
+      "objectTypeId": "Vessel",
+      "primaryKeyColumnKey": "vesselId",
+      "deploymentStatus": "prepared_not_deployed"
+    },
+    {
+      "sourceId": "data-connection-project-singapore-maritime-operations-english-86949451-source-en-oceans-x-vessel-movements",
+      "outputName": "sg_oceansx_machinery_port_calls",
+      "role": "port_call_process",
+      "objectTypeId": "PortCall",
+      "primaryKeyColumnKey": "portCallId",
+      "deploymentStatus": "prepared_not_deployed"
+    },
+    {
+      "sourceId": "data-connection-project-singapore-maritime-operations-english-86949451-source-en-oceans-x-vessel-movements",
+      "outputName": "sg_oceansx_machinery_process_logs",
+      "role": "process_log",
+      "objectTypeId": "PortCallProcessLog",
+      "primaryKeyColumnKey": "logId",
+      "deploymentStatus": "prepared_not_deployed"
+    }
+  ],
+  "publishGuards": [
+    "Source must carry licensed and oceans-x markings",
+    "Source mirror must be healthy, complete, and non-empty",
+    "Only completed A, I, and D movement codes are materialized",
+    "Process state must equal the latest ordered process-log state",
+    "No readiness decision state may be inferred from movement codes"
+  ]
+}

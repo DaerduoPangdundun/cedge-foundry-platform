@@ -1,0 +1,6 @@
+.agent-session-log-config { border: 1px solid #d8e1e8; border-radius: 3px; display: grid; gap: 10px; padding: 12px; }
+.agent-session-log-config > header { align-items: flex-start; display: flex; gap: 12px; justify-content: space-between; }
+.agent-session-log-config h3, .agent-session-log-config p { margin: 0; }
+.agent-session-log-config p { color: #5f6b7c; line-height: 1.4; margin-top: 4px; }
+.agent-session-log-config__loading { align-items: center; display: flex; gap: 7px; }
+.agent-session-log-config .bp5-form-group { margin: 0; }

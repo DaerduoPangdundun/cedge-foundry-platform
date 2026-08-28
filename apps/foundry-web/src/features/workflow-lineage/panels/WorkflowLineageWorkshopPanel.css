@@ -1,0 +1,121 @@
+.workflow-lineage-workshop-panel {
+  display: grid;
+  grid-template-columns: minmax(280px, 1.4fr) minmax(220px, 1fr);
+  gap: 0;
+  min-height: 0;
+  height: 100%;
+  background: #f6f8fa;
+}
+
+.workflow-lineage-workshop-panel > header {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 46px;
+  padding: 6px 12px;
+  border-bottom: 1px solid #d8e0e8;
+  background: #fff;
+}
+
+.workflow-lineage-workshop-panel > header > div {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.workflow-lineage-workshop-panel > header > div > span {
+  display: grid;
+}
+
+.workflow-lineage-workshop-panel > header small {
+  color: #5f6b7c;
+}
+
+.workflow-lineage-workshop-panel > header .bp6-html-select {
+  min-width: 220px;
+}
+
+.workflow-lineage-workshop-panel > p {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 8px 12px;
+  border-bottom: 1px solid #d8e0e8;
+  background: #fff;
+  color: #5f6b7c;
+}
+
+.workflow-lineage-workshop-panel > section {
+  min-width: 0;
+  overflow: auto;
+  padding: 10px 12px 14px;
+}
+
+.workflow-lineage-workshop-panel > section + section {
+  border-left: 1px solid #d8e0e8;
+  background: #fff;
+}
+
+.workflow-lineage-workshop-section-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.workflow-lineage-workshop-component-list,
+.workflow-lineage-workshop-entity-list {
+  display: grid;
+  gap: 5px;
+}
+
+.workflow-lineage-workshop-component-list .bp6-button,
+.workflow-lineage-workshop-entity-list .bp6-button {
+  justify-content: flex-start;
+  min-height: 32px;
+  border: 1px solid #d8e0e8;
+  background: #fff;
+  box-shadow: none;
+}
+
+.workflow-lineage-workshop-component-list .bp6-button:disabled {
+  border-color: #e5e8eb;
+  background: #f6f7f8;
+}
+
+.workflow-lineage-workshop-component-list .bp6-button.is-selected,
+.workflow-lineage-workshop-entity-list .bp6-button.is-selected {
+  border-color: #2f6fbd;
+  background: #eaf2ff;
+  box-shadow: inset 3px 0 0 #2f6fbd;
+  color: #174a85;
+}
+
+@media (max-width: 840px) {
+  .workflow-lineage-workshop-panel {
+    grid-template-columns: minmax(0, 1fr);
+    overflow: auto;
+  }
+
+  .workflow-lineage-workshop-panel > header {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .workflow-lineage-workshop-panel > header .bp6-html-select {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .workflow-lineage-workshop-panel > section {
+    overflow: visible;
+  }
+
+  .workflow-lineage-workshop-panel > section + section {
+    border-top: 1px solid #d8e0e8;
+    border-left: 0;
+  }
+}

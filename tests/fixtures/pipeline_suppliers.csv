@@ -1,0 +1,6 @@
+supplier_id,material,supplier_name,lead_time_days,on_time_rate,last_audit
+SUP-001,bracket_a,North Coast Metals,6,0.96,2026-04-20
+SUP-002,housing_b,Lakefront Castings,11,0.91,2026-03-12
+SUP-003,pump_kit,Metro Motion,9,0.88,2026-05-05
+SUP-004,valve_c,Arbor Flow Systems,7,0.94,2026-02-18
+SUP-005,control_box,Capitol Controls,13,0.9,2026-05-22

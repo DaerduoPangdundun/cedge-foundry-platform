@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="OpenApply">
+  <defs>
+    <linearGradient id="oa-a" x1="34" y1="25" x2="52" y2="42" gradientUnits="userSpaceOnUse"><stop stop-color="#f7d35f"/><stop offset=".51" stop-color="#f0a67e"/><stop offset="1" stop-color="#e837ac"/></linearGradient>
+    <linearGradient id="oa-o" x1="14" y1="23" x2="31" y2="41" gradientUnits="userSpaceOnUse"><stop stop-color="#f7d35f"/><stop offset=".51" stop-color="#f0a67e"/><stop offset="1" stop-color="#e837ac"/></linearGradient>
+  </defs>
+  <circle cx="32" cy="32" r="32" fill="#37023c"/>
+  <path fill="url(#oa-a)" d="M43.2 19.6c-3.7 0-6.8 2.2-8.2 5.4 1.2 2.1 1.8 4.5 1.8 7 0 3.1-1 5.9-2.6 8.2v1a2.5 2.5 0 0 0 5 0v-6.3h8v6.3a2.5 2.5 0 0 0 5 0V28.6c0-4.9-4-9-9-9Zm4 10.3h-8v-1.3a4 4 0 0 1 8 0v1.3Z"/>
+  <path fill="url(#oa-o)" d="M22.4 44.4A12.4 12.4 0 1 1 22.4 19.6a12.4 12.4 0 0 1 0 24.8Zm0-19.8a7.4 7.4 0 1 0 0 14.8 7.4 7.4 0 0 0 0-14.8Z"/>
+</svg>

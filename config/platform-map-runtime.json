@@ -1,0 +1,82 @@
+{
+  "schemaVersion": "platform.map-runtime-policy/v4",
+  "upstream": {
+    "baseUrlEnvironmentVariable": "PLATFORM_MARTIN_BASE_URL",
+    "defaultBaseUrl": "http://127.0.0.1:3001",
+    "timeoutMs": 10000,
+    "healthPath": "/health",
+    "catalogPath": "/catalog"
+  },
+  "tileSources": [
+    "gotham_osm_land",
+    "gotham_osm_polygon",
+    "gotham_osm_lines",
+    "gotham_osm_roads",
+    "gotham_osm_places"
+  ],
+  "baseMaps": {
+    "defaultId": "platform",
+    "entries": [
+      {
+        "id": "platform",
+        "label": "Platform light",
+        "labels": {
+          "en-US": "Light",
+          "zh-CN": "浅色",
+          "ja-JP": "ライト"
+        },
+        "kind": "platform-vector",
+        "theme": "light"
+      },
+      {
+        "id": "platform-dark",
+        "label": "Platform dark",
+        "labels": {
+          "en-US": "Dark",
+          "zh-CN": "深色",
+          "ja-JP": "ダーク"
+        },
+        "kind": "platform-vector",
+        "theme": "dark"
+      }
+    ]
+  },
+  "objectTileSource": "platform_object_set_points",
+  "objectTileCache": {
+    "browserMaxAgeSeconds": 30,
+    "staleWhileRevalidateSeconds": 120
+  },
+  "fontStacks": [
+    "Noto Sans SC Regular"
+  ],
+  "tileProbes": [
+    {
+      "source": "gotham_osm_land",
+      "z": 10,
+      "x": 807,
+      "y": 508,
+      "minimumBytes": 1
+    },
+    {
+      "source": "gotham_osm_roads",
+      "z": 10,
+      "x": 807,
+      "y": 508,
+      "minimumBytes": 1
+    }
+  ],
+  "geocoding": {
+    "provider": "nominatim-v1",
+    "baseUrlEnvironmentVariable": "PLATFORM_NOMINATIM_BASE_URL",
+    "defaultBaseUrl": "http://127.0.0.1:8081",
+    "userAgentEnvironmentVariable": "PLATFORM_NOMINATIM_USER_AGENT",
+    "timeoutMs": 10000,
+    "limit": 6,
+    "countryCodes": [
+      "sg",
+      "my",
+      "bn"
+    ],
+    "language": "zh-CN"
+  }
+}

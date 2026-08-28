@@ -1,0 +1,5 @@
+@import "./DatasetPreviewLayout.css";
+@import "./DatasetPreviewControls.css";
+.dataset-preview-virtual-table-notice {
+  margin: 10px 14px 0;
+}

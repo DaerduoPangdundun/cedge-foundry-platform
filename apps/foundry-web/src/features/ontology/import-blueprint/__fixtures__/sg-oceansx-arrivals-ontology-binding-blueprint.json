@@ -1,0 +1,132 @@
+{
+  "version": "2026-07-22.3",
+  "storyId": "sg-oceansx-arrivals-live-ontology-binding",
+  "projectId": "project-singapore-maritime-operations-english-86949451",
+  "projectName": "Singapore Port Call Readiness",
+  "policy": {
+    "publishMode": "draft_then_approval",
+    "productionWriteback": false
+  },
+  "objects": [
+    {
+      "apiName": "Vessel",
+      "displayName": "Vessel",
+      "pluralDisplayName": "Vessels",
+      "description": "Governed vessel identity projected from the licensed OCEANS-X arrivals snapshot.",
+      "primaryKey": "vesselId",
+      "titleProperty": "name",
+      "generatedActionKinds": [],
+      "source": {
+        "kind": "pipeline_output",
+        "resourceId": "project-singapore-maritime-operations-english-86949451-data-pipeline-56cfcb59",
+        "outputName": "sg_oceansx_vessels_official",
+        "deploymentStatus": "deployed",
+        "dataClass": "licensed",
+        "recordCount": 84
+      },
+      "properties": [
+        { "id": "vesselId", "label": "Vessel ID", "type": "string", "required": true, "sourceField": "vesselId" },
+        { "id": "imoNumber", "label": "IMO number", "type": "string", "required": false, "sourceField": "imoNumber" },
+        { "id": "callSign", "label": "Call sign", "type": "string", "required": false, "sourceField": "callSign" },
+        { "id": "name", "label": "Vessel name", "type": "string", "required": true, "sourceField": "name" },
+        { "id": "vesselType", "label": "Vessel type", "type": "string", "required": false, "sourceField": "vesselType" },
+        { "id": "flagCode", "label": "Flag code", "type": "string", "required": false, "sourceField": "flagCode" },
+        { "id": "loaMeters", "label": "Length overall (m)", "type": "double", "required": false, "sourceField": "loaMeters" },
+        { "id": "beamMeters", "label": "Beam (m)", "type": "double", "required": false, "sourceField": "beamMeters" },
+        { "id": "currentDraftMeters", "label": "Current draft (m)", "type": "double", "required": false, "sourceField": "currentDraftMeters" },
+        { "id": "dataClass", "label": "Data class", "type": "string", "required": true, "sourceField": "dataClass" },
+        { "id": "sourceId", "label": "Source ID", "type": "string", "required": true, "sourceField": "sourceId" },
+        { "id": "sourceUpdatedAt", "label": "Source synchronized at", "type": "timestamp", "required": true, "sourceField": "sourceUpdatedAt" }
+      ]
+    },
+    {
+      "apiName": "PortCall",
+      "displayName": "Port call",
+      "pluralDisplayName": "Port calls",
+      "description": "An observed vessel arrival at a Singapore reporting location, projected from OCEANS-X.",
+      "primaryKey": "portCallId",
+      "titleProperty": "vesselName",
+      "generatedActionKinds": [],
+      "source": {
+        "kind": "pipeline_output",
+        "resourceId": "project-singapore-maritime-operations-english-86949451-data-pipeline-56cfcb59",
+        "outputName": "sg_oceansx_arrived_port_calls_official",
+        "deploymentStatus": "deployed",
+        "dataClass": "licensed",
+        "recordCount": 88
+      },
+      "properties": [
+        { "id": "portCallId", "label": "Port call ID", "type": "string", "required": true, "sourceField": "portCallId" },
+        { "id": "vesselId", "label": "Vessel ID", "type": "string", "required": true, "sourceField": "vesselId" },
+        { "id": "vesselName", "label": "Vessel name", "type": "string", "required": true, "sourceField": "vesselName" },
+        { "id": "portId", "label": "Port ID", "type": "string", "required": true, "sourceField": "portId" },
+        { "id": "originLocationId", "label": "Origin maritime location ID", "type": "string", "required": false, "sourceField": "originLocationId" },
+        { "id": "destinationLocationId", "label": "Destination maritime location ID", "type": "string", "required": false, "sourceField": "destinationLocationId" },
+        { "id": "terminalId", "label": "Terminal ID", "type": "string", "required": false, "sourceField": "terminalId" },
+        { "id": "berthId", "label": "Berth ID", "type": "string", "required": false, "sourceField": "berthId" },
+        { "id": "voyageNumber", "label": "Voyage number", "type": "string", "required": false, "sourceField": "voyageNumber" },
+        { "id": "callPurpose", "label": "Call purpose", "type": "string", "required": false, "sourceField": "callPurpose" },
+        { "id": "eta", "label": "Estimated arrival", "type": "timestamp", "required": false, "sourceField": "eta" },
+        { "id": "ata", "label": "Actual arrival", "type": "timestamp", "required": true, "sourceField": "ata" },
+        { "id": "locationFrom", "label": "Location from", "type": "string", "required": false, "sourceField": "locationFrom" },
+        { "id": "locationTo", "label": "Location to", "type": "string", "required": false, "sourceField": "locationTo" },
+        { "id": "status", "label": "Status", "type": "string", "required": true, "sourceField": "status" },
+        { "id": "readinessStatus", "label": "Readiness status", "type": "string", "required": true, "sourceField": "readinessStatus" },
+        { "id": "readinessScore", "label": "Readiness score", "type": "double", "required": false, "sourceField": "readinessScore" },
+        { "id": "openConflictCount", "label": "Open conflict count", "type": "double", "required": false, "sourceField": "openConflictCount" },
+        { "id": "predictedWaitMinutes", "label": "Predicted wait (min)", "type": "double", "required": false, "sourceField": "predictedWaitMinutes" },
+        { "id": "riskLevel", "label": "Risk level", "type": "string", "required": false, "sourceField": "riskLevel" },
+        { "id": "longitude", "label": "Longitude", "type": "double", "required": false, "sourceField": "longitude" },
+        { "id": "latitude", "label": "Latitude", "type": "double", "required": false, "sourceField": "latitude" },
+        { "id": "lastUpdatedAt", "label": "Last updated at", "type": "timestamp", "required": true, "sourceField": "lastUpdatedAt" },
+        { "id": "dataClass", "label": "Data class", "type": "string", "required": true, "sourceField": "dataClass" },
+        { "id": "sourceId", "label": "Source ID", "type": "string", "required": true, "sourceField": "sourceId" }
+      ]
+    }
+  ],
+  "links": [
+    {
+      "apiName": "portcall-vessel",
+      "displayName": "Port call vessel",
+      "description": "Each observed PortCall resolves to one governed Vessel by vesselId.",
+      "sourceObject": "PortCall",
+      "sourceProperty": "vesselId",
+      "targetObject": "Vessel",
+      "targetProperty": "vesselId",
+      "cardinality": "many-to-one"
+    },
+    {
+      "apiName": "portcall-arrival-port",
+      "displayName": "Arrival port",
+      "description": "Each observed PortCall resolves to Singapore port SGSIN by portId.",
+      "sourceObject": "PortCall",
+      "sourceProperty": "portId",
+      "targetObject": "Port",
+      "targetProperty": "portId",
+      "unresolvedTargetPolicy": "omit",
+      "cardinality": "many-to-one"
+    },
+    {
+      "apiName": "portcall-origin-location",
+      "displayName": "Origin maritime location",
+      "description": "Each observed PortCall resolves its OCEANS-X locationFrom value to MaritimeLocation.",
+      "sourceObject": "PortCall",
+      "sourceProperty": "originLocationId",
+      "targetObject": "MaritimeLocation",
+      "targetProperty": "locationId",
+      "unresolvedTargetPolicy": "omit",
+      "cardinality": "many-to-one"
+    },
+    {
+      "apiName": "portcall-destination-location",
+      "displayName": "Destination maritime location",
+      "description": "Each observed PortCall resolves its OCEANS-X locationTo value to MaritimeLocation, not Port.",
+      "sourceObject": "PortCall",
+      "sourceProperty": "destinationLocationId",
+      "targetObject": "MaritimeLocation",
+      "targetProperty": "locationId",
+      "unresolvedTargetPolicy": "omit",
+      "cardinality": "many-to-one"
+    }
+  ]
+}

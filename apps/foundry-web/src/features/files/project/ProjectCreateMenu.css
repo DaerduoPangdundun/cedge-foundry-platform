@@ -1,0 +1,226 @@
+.project-create-anchor {
+  position: relative;
+  display: inline-flex;
+}
+
+.project-create-anchor--empty {
+  margin-top: 2px;
+}
+
+.project-create-menu {
+  position: absolute;
+  top: calc(100% + 7px);
+  right: 0;
+  z-index: 80;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  width: min(520px, calc(100vw - 96px));
+  min-height: 338px;
+  overflow: hidden;
+  border: 1px solid #b8c3cf;
+  border-radius: 2px;
+  background: #ffffff;
+  box-shadow: 0 16px 38px rgba(16, 24, 40, 0.2), 0 0 0 1px rgba(16, 24, 40, 0.04);
+  color: #202b33;
+}
+
+.project-workspace--contour-demo .project-content-toolbar .project-create-menu {
+  right: -68px;
+  width: min(500px, calc(100vw - 96px));
+  min-height: 376px;
+}
+
+@media (min-width: 1600px) {
+  .project-workspace--contour-demo .project-content-toolbar .project-create-menu {
+    right: -134px;
+  }
+}
+
+.project-workspace--contour-demo .project-content-toolbar .project-create-menu__body {
+  grid-template-columns: 176px minmax(0, 1fr);
+}
+
+.project-workspace--contour-demo .project-content-toolbar .project-create-menu__items {
+  max-height: 296px;
+}
+
+.project-create-anchor--empty .project-create-menu {
+  left: 50%;
+  right: auto;
+  width: min(430px, calc(100vw - 120px));
+  min-height: 408px;
+  text-align: left;
+  transform: translateX(-50%);
+}
+
+.project-create-anchor--empty .project-create-menu__body {
+  grid-template-columns: 138px minmax(0, 1fr);
+}
+
+.project-create-anchor--empty .project-create-menu__items {
+  max-height: 312px;
+}
+
+.project-create-menu__search {
+  border-bottom: 1px solid #d8dde3;
+  padding: 8px;
+}
+
+.project-create-menu__search .bp6-input {
+  height: 32px;
+  border-color: #8aa9cc;
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px #2f6fa7;
+  font-size: 13px;
+}
+
+.project-create-menu__clear {
+  min-width: 24px;
+  min-height: 24px;
+  margin: 4px;
+  color: #5f6b78;
+}
+
+.project-create-menu__body {
+  display: grid;
+  grid-template-columns: 156px minmax(0, 1fr);
+  min-height: 0;
+}
+
+.project-create-menu__categories {
+  display: grid;
+  align-content: start;
+  gap: 0;
+  overflow: auto;
+  border-right: 1px solid #d8dde3;
+  background: #f3f6f9;
+  padding: 4px;
+}
+
+.project-create-menu__categories button {
+  min-height: 30px;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  color: #344054;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: var(--weight-label);
+  padding: 6px 8px;
+  text-align: left;
+}
+
+.project-create-menu__categories button:hover,
+.project-create-menu__categories button.active {
+  background: #d8e8ff;
+  color: #174b7a;
+}
+
+.project-create-menu__categories button:focus-visible,
+.project-create-option:focus-visible {
+  outline: 2px solid #2f6fa7;
+  outline-offset: -2px;
+}
+
+.project-create-menu__items {
+  display: grid;
+  align-content: start;
+  max-height: 252px;
+  overflow: auto;
+  background: #ffffff;
+  padding: 4px;
+}
+
+.project-create-option {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  gap: 9px;
+  align-items: start;
+  min-height: 50px;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  color: #202b33;
+  cursor: pointer;
+  padding: 7px 8px;
+  text-align: left;
+}
+
+.project-create-option:hover,
+.project-create-option--contour-analysis {
+  background: #eaf2ff;
+}
+
+.project-create-option > .bp6-icon {
+  margin-top: 2px;
+  color: #3e6c91;
+}
+
+.project-create-option:first-child > .bp6-icon {
+  color: #d18a00;
+}
+
+.project-create-option--contour-analysis > .bp6-icon {
+  color: #b7791f;
+}
+
+.project-create-option span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.project-create-option strong {
+  overflow: hidden;
+  color: #202b33;
+  font-size: 13px;
+  font-weight: var(--weight-heading);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.project-create-option small {
+  color: #52606d;
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.project-create-empty {
+  color: #52606d;
+  font-size: 12px;
+  padding: 16px;
+}
+
+.project-create-menu__footer {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  border-top: 1px solid #d8dde3;
+  background: #f7f9fb;
+  color: #697586;
+  font-size: 10px;
+  padding: 5px 7px;
+  text-transform: uppercase;
+}
+
+.project-create-menu__footer kbd {
+  min-width: 20px;
+  border: 1px solid #cfd6df;
+  border-radius: 2px;
+  background: #ffffff;
+  color: #344054;
+  font: inherit;
+  padding: 2px 5px;
+  text-align: center;
+  text-transform: none;
+}
+
+.project-content-toolbar h1 {
+  margin: 0;
+  color: #202b33;
+  font-size: 24px;
+  font-weight: var(--weight-title);
+  line-height: 1.2;
+}
+

@@ -1,0 +1,137 @@
+.logic-builder-trace-panel {
+  position: relative;
+  z-index: 20;
+  flex: 0 0 auto;
+  width: 100%;
+  margin: 0;
+  border-top: 1px solid #b7c1cc;
+  background: #ffffff;
+  box-shadow: 0 -1px 2px rgba(16, 24, 32, 0.05);
+}
+
+.logic-builder-trace-panel > header {
+  display: flex;
+  align-items: center;
+  min-height: 34px;
+  border-bottom: 1px solid #d6dde6;
+}
+
+.logic-builder-trace-panel > header button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 34px;
+  border: 0;
+  border-right: 1px solid #d6dde6;
+  background: transparent;
+  padding: 0 11px;
+  color: #3b4654;
+  font: inherit;
+  font-weight: 700;
+}
+
+.logic-builder-trace-panel > header .bp6-tag {
+  margin-left: 2px;
+}
+
+.logic-builder-trace-panel > header button.is-active {
+  color: #26313d;
+  background: #eef4fb;
+}
+
+.logic-builder-trace-toggle {
+  margin-left: auto;
+  border-left: 1px solid #d6dde6;
+}
+
+.logic-builder-trace-panel > header .logic-builder-trace-toggle {
+  border-right: 0;
+  padding: 0 12px;
+  color: #657589;
+}
+
+.logic-builder-trace-grid {
+  height: 214px;
+  overflow: hidden;
+}
+
+.logic-builder-trace-scale {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(46px, 1fr));
+  min-width: 620px;
+  height: 28px;
+  border-bottom: 1px solid #d6dde6;
+  color: #697789;
+  font-size: 11px;
+}
+
+.logic-builder-trace-scale span {
+  border-right: 1px solid #d6dde6;
+  padding-top: 8px;
+  text-align: left;
+}
+
+.logic-builder-trace-lane {
+  position: relative;
+  min-width: 620px;
+  min-height: 186px;
+  background: repeating-linear-gradient(90deg, transparent 0 calc(8.333% - 1px), #d6dde6 calc(8.333% - 1px) 8.333%);
+}
+
+.logic-builder-trace-bar {
+  position: absolute;
+  height: 28px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 5px;
+  padding: 7px 12px;
+  color: #1f2450;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.logic-builder-trace-bar.is-block,
+.logic-builder-trace-bar.is-tool {
+  background: #b8a7f4;
+}
+
+.logic-builder-trace-bar.is-model {
+  background: #7657d6;
+  color: #ffffff;
+}
+
+.logic-builder-trace-bar.is-output {
+  background: #8bc6d8;
+}
+
+.logic-builder-trace-empty,
+.logic-problems-empty {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 94px;
+  padding: 14px;
+  color: #526172;
+}
+
+.logic-builder-trace-empty {
+  position: absolute;
+  inset: 0;
+}
+
+.logic-builder-trace-panel.is-collapsed .logic-builder-trace-grid,
+.logic-builder-trace-panel.is-collapsed .logic-problems-panel {
+  display: none;
+}
+
+.logic-builder-trace-empty small,
+.logic-problems-empty small {
+  display: block;
+  margin-top: 3px;
+  color: #708094;
+}
+

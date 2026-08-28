@@ -1,0 +1,31 @@
+@media (max-width: 760px) {
+  .code-developer-home__main {
+    width: min(100% - 28px, 560px);
+    margin: 56px auto 36px;
+  }
+
+  .code-home-toolbar {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .code-home-tabs {
+    justify-content: flex-start;
+    overflow-x: auto;
+  }
+
+  .code-home-search {
+    flex-basis: auto;
+    width: 100%;
+  }
+
+  .code-home-card-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .code-home-card {
+    grid-template-columns: minmax(0, 1fr) 78px;
+  }
+
+}

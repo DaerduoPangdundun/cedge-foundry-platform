@@ -1,0 +1,169 @@
+.aip-control-long-turn-logic-editor {
+  display: grid;
+  overflow: hidden;
+  border-top: 1px solid #d7e0ec;
+  background: #f4f6fa;
+}
+
+.aip-control-long-turn-logic-editor-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 14px;
+  border-bottom: 1px solid #d7e0ec;
+  background: #ffffff;
+}
+
+.aip-control-long-turn-logic-editor-bar > div {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 8px;
+}
+
+.aip-control-long-turn-logic-editor-bar span,
+.aip-control-long-turn-logic-editor-bar strong {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.aip-control-long-turn-logic-editor-bar strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.aip-control-long-turn-logic-editor-tabs {
+  display: flex;
+  gap: 18px;
+  padding: 0 16px;
+  border-bottom: 1px solid #d7e0ec;
+  background: #ffffff;
+}
+
+.aip-control-long-turn-logic-editor-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 38px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: transparent;
+  color: #25364a;
+  font-weight: 600;
+}
+
+.aip-control-long-turn-logic-editor-tabs button.is-active {
+  border-bottom-color: #2f6db7;
+  color: #1d5fa8;
+}
+
+.aip-control-long-turn-logic-editor-body {
+  display: grid;
+  grid-template-columns: minmax(620px, 1fr) minmax(300px, 360px) 64px;
+  min-height: 760px;
+}
+
+.aip-control-long-turn-logic-editor-body-debugger {
+  grid-template-columns: minmax(620px, 1fr) minmax(280px, 360px) minmax(300px, 360px) 64px;
+}
+
+.aip-control-long-turn-logic-editor-body > main {
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  gap: 28px;
+  padding: 28px 20px 40px;
+}
+
+.aip-control-long-turn-logic-inputs,
+.aip-control-long-turn-logic-output {
+  width: min(780px, 100%);
+  padding: 0;
+  overflow: hidden;
+}
+
+.aip-control-long-turn-logic-inputs > header,
+.aip-control-long-turn-logic-output > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-bottom: 1px solid #d7e0ec;
+  background: #ffffff;
+}
+
+.aip-control-long-turn-logic-inputs > header strong,
+.aip-control-long-turn-logic-output > header strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.aip-control-long-turn-logic-input-row {
+  display: grid;
+  grid-template-columns: 28px minmax(180px, 1fr) minmax(150px, 0.75fr) minmax(130px, 0.45fr) auto;
+  align-items: end;
+  gap: 10px;
+  padding: 12px 14px 6px;
+  border-left: 3px solid transparent;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+
+.aip-control-long-turn-logic-input-row.is-active {
+  border-left-color: #2f6db7;
+  background: #f2f7fd;
+}
+
+.aip-control-long-turn-logic-input-handle {
+  align-self: end;
+  min-width: 26px;
+  color: #647386;
+  cursor: grab;
+}
+
+.aip-control-long-turn-logic-input-handle:not(:disabled):hover {
+  background: #eef4fb;
+  color: #1f4d8f;
+}
+
+.aip-control-long-turn-logic-input-row label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.aip-control-long-turn-logic-input-row label > span {
+  color: #647386;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.aip-control-long-turn-logic-input-row .bp6-html-select,
+.aip-control-long-turn-logic-input-row .bp6-html-select select {
+  width: 100%;
+}
+
+.aip-control-long-turn-logic-input-warning .bp6-input {
+  border-color: #c3912f;
+  box-shadow: 0 0 0 1px #c3912f;
+}
+
+.aip-control-long-turn-logic-input-warning .bp6-icon {
+  color: #8a6116;
+}
+
+.aip-control-long-turn-logic-preview-input-active {
+  padding: 6px;
+  border: 1px solid #9fc3ee;
+  border-radius: 4px;
+  background: #f2f7fd;
+}
+
+.aip-control-long-turn-logic-inputs > .bp6-button {
+  margin: 0 14px 12px;
+}

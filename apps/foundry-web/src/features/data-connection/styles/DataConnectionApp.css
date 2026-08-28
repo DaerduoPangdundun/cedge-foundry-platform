@@ -1,0 +1,19 @@
+@import "./DataConnectionBase.css";
+@import "../source-creation/styles/SourceCatalogWizard.css";
+@import "../panels/source-live/SourceLivePage.css";
+@import "../source-creation/styles/SourceSetup.css";
+@import "./DataConnectionWorkbench.css";
+@import "../panels/sync/SyncPlanner.css";
+@import "./DataConnectionResponsive.css";
+.dc-operation-error {
+  align-items: center;
+  display: flex;
+  gap: 12px;
+  margin: 8px 16px 0;
+}
+
+.dc-operation-error > span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

@@ -1,0 +1,195 @@
+.aip-control-long-turn-logic-template-panel {
+  display: grid;
+  width: min(680px, 100%);
+  gap: 10px;
+  padding: 12px;
+  border: 2px dashed #d7e0ec;
+  border-radius: 10px;
+  text-align: center;
+}
+
+.aip-control-long-turn-logic-template-panel > div {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  text-align: left;
+}
+
+.aip-control-long-turn-logic-template-panel .bp6-card {
+  display: grid;
+  gap: 10px;
+  min-height: 210px;
+}
+
+.aip-control-long-turn-logic-template-panel h4,
+.aip-control-long-turn-logic-template-panel p,
+.aip-control-long-turn-logic-output p,
+.aip-control-long-turn-logic-preview p {
+  margin: 0;
+}
+
+.aip-control-long-turn-logic-template-panel p,
+.aip-control-long-turn-logic-output p,
+.aip-control-long-turn-logic-preview p,
+.aip-control-long-turn-logic-recent-runs {
+  color: #647386;
+}
+
+.aip-control-long-turn-logic-template-visual {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 88px;
+  border-radius: 6px;
+  background:
+    linear-gradient(90deg, rgba(215, 224, 236, 0.45) 1px, transparent 1px),
+    linear-gradient(rgba(215, 224, 236, 0.45) 1px, transparent 1px),
+    #f7f9fc;
+  background-size: 22px 22px;
+}
+
+.aip-control-long-turn-logic-output > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 180px;
+  gap: 18px;
+  padding: 24px 20px;
+}
+
+.aip-control-long-turn-logic-output-node {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+}
+
+.aip-control-long-turn-logic-output-node > span {
+  width: 88px;
+  height: 28px;
+  border: 1px solid #d7e0ec;
+  border-radius: 3px;
+  background: #f4f6fa;
+}
+
+.aip-control-long-turn-logic-preview {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+  padding: 16px;
+  border-left: 1px solid #d7e0ec;
+  background: #ffffff;
+}
+
+.aip-control-long-turn-logic-assistant {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+  padding: 16px;
+  border-left: 1px solid #d7e0ec;
+  background: #fbfcfe;
+}
+
+.aip-control-long-turn-logic-config {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+  padding: 16px;
+  overflow: auto;
+  border-left: 1px solid #d7e0ec;
+  background: #ffffff;
+}
+
+.aip-control-long-turn-logic-usage {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+  padding: 16px;
+  overflow: auto;
+  border-left: 1px solid #d7e0ec;
+  background: #ffffff;
+}
+
+.aip-control-long-turn-logic-debugger-panel {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  padding: 14px;
+  border-left: 1px solid #d7e0ec;
+  background: #f8fafc;
+}
+
+.aip-control-long-turn-logic-debugger-panel > header,
+.aip-control-long-turn-logic-debugger-panel > section {
+  display: grid;
+  gap: 8px;
+}
+
+.aip-control-long-turn-logic-debugger-panel > header > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto auto auto;
+  align-items: center;
+  gap: 6px;
+}
+
+.aip-control-long-turn-logic-debugger-panel > header strong {
+  overflow: hidden;
+  color: #1f2b3a;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aip-control-long-turn-logic-debugger-panel > header p {
+  margin: 0;
+  color: #647386;
+}
+
+.aip-control-long-turn-logic-debugger-row,
+.aip-control-long-turn-logic-debugger-output {
+  display: grid;
+  gap: 8px;
+  padding: 9px 10px;
+  border: 1px solid #d7e0ec;
+  border-radius: 4px;
+  background: #ffffff;
+  color: #25364a;
+}
+
+.aip-control-long-turn-logic-debugger-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+
+.aip-control-long-turn-logic-debugger-row.is-active {
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  border-color: #9fc3ee;
+  background: #f2f7fd;
+}
+
+.aip-control-long-turn-logic-debugger-row strong,
+.aip-control-long-turn-logic-debugger-row span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aip-control-long-turn-logic-debugger-output {
+  border-color: #9fc3ee;
+  background: #ffffff;
+}
+
+.aip-control-long-turn-logic-debugger-output pre {
+  margin: 0;
+  padding: 10px;
+  overflow: auto;
+  border: 1px solid #c9d4e2;
+  border-radius: 4px;
+  background: #f9fbfd;
+  color: #1f2b3a;
+  font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+}
+
+.aip-control-long-turn-logic-debugger-output small {
+  color: #647386;
+}

@@ -1,0 +1,248 @@
+/* Auth entry overrides: keep sign-in and one-time bootstrap aligned with the marketing layer. */
+.auth-shell.auth-shell--foundry {
+  grid-template-columns: minmax(500px, 46vw) minmax(520px, 1fr);
+}
+
+.auth-shell--foundry .auth-brand-link {
+  min-width: 312px;
+  padding: 0 28px;
+  font-size: 14px;
+}
+
+.auth-shell--foundry .auth-hero-copy {
+  width: min(520px, calc(100% - 96px));
+  justify-self: center;
+  padding: 48px 0;
+}
+
+.auth-shell--foundry .auth-hero-copy h1 {
+  max-width: 500px;
+  font-size: clamp(46px, 4.2vw, 64px);
+  line-height: 1.08;
+}
+
+.auth-shell--foundry .auth-hero-copy p:not(.auth-kicker) {
+  max-width: 440px;
+  font-size: 17px;
+  line-height: 1.7;
+}
+
+.auth-shell--foundry .auth-panel--foundry {
+  padding: 72px clamp(48px, 8vw, 128px);
+}
+
+.auth-shell--foundry .auth-form-card {
+  width: min(468px, 100%);
+}
+
+.auth-shell--foundry[data-auth-mode="register"] .auth-form-card {
+  width: min(560px, 100%);
+}
+
+.auth-shell--foundry .auth-mode-switch {
+  display: inline-flex;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 8px;
+  background: #f1f4f8;
+}
+
+.auth-shell--foundry .auth-mode-switch button {
+  border: 0;
+  border-radius: 6px;
+  padding: 7px 12px;
+  background: transparent;
+  color: #52657d;
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+}
+
+.auth-shell--foundry .auth-mode-switch button.is-active {
+  background: #ffffff;
+  color: #0f62fe;
+  box-shadow: 0 1px 4px rgba(15, 35, 64, 0.14);
+}
+
+.auth-shell--foundry .auth-form--foundry .bp6-input {
+  width: 100%;
+}
+
+.auth-shell--foundry .auth-form--foundry .bp6-input-group {
+  width: 100%;
+}
+
+.auth-shell--foundry .auth-form--foundry .bp6-input-action .bp6-button {
+  min-width: 38px;
+  min-height: 48px;
+  color: #525252;
+}
+
+.auth-shell--foundry .auth-form--foundry .bp6-input-action .bp6-button:hover {
+  color: #0f62fe;
+}
+
+.auth-shell--foundry .auth-password-requirements {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 5px;
+  margin: 10px 0 0;
+  padding: 0;
+  color: #a8b2c1;
+  font-size: 12px;
+  line-height: 1.35;
+  list-style: none;
+}
+
+.auth-shell--foundry .auth-password-requirements li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.auth-shell--foundry .auth-password-requirements span {
+  width: 5px;
+  height: 5px;
+  flex: 0 0 5px;
+  border-radius: 50%;
+  background: #c3ccd8;
+}
+
+.auth-shell--foundry .auth-password-requirements .is-met {
+  color: #242a31;
+}
+
+.auth-shell--foundry .auth-password-requirements .is-met span {
+  background: #242a31;
+}
+
+.auth-shell--foundry .auth-card-copy {
+  color: #69798f;
+  font-size: 14px;
+}
+
+.auth-shell--foundry .auth-form-card .bp6-callout {
+  width: calc(100% - 56px);
+  max-width: calc(100% - 56px);
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+}
+
+.auth-shell--foundry .auth-form-card .bp6-callout .bp6-heading {
+  white-space: normal;
+}
+
+.auth-shell--foundry .auth-form--foundry .bp6-form-group,
+.auth-shell--foundry .auth-submit.bp6-button.bp6-intent-primary,
+.auth-shell--foundry .auth-provider-action,
+.auth-shell--foundry .auth-passkey-action,
+.auth-shell--foundry .auth-forgot-password-action,
+.auth-shell--foundry .auth-identity-review,
+.auth-shell--foundry .auth-provider-card {
+  width: calc(100% - 56px);
+  max-width: calc(100% - 56px);
+  box-sizing: border-box;
+}
+
+.auth-shell--foundry .auth-form--foundry .bp6-form-group {
+  margin: 18px 28px 0;
+  padding: 0;
+}
+
+.auth-shell--foundry .auth-submit.bp6-button.bp6-intent-primary,
+.auth-shell--foundry .auth-provider-action,
+.auth-shell--foundry .auth-passkey-action,
+.auth-shell--foundry .auth-forgot-password-action,
+.auth-shell--foundry .auth-identity-review,
+.auth-shell--foundry .auth-provider-card {
+  justify-self: start;
+}
+
+.auth-shell--foundry[data-auth-mode="signIn"] .auth-form--foundry > .auth-submit:last-child {
+  margin-bottom: 28px;
+}
+
+.auth-shell--foundry .auth-forgot-password-action {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: #0f62fe;
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  text-align: right;
+}
+
+.auth-shell--foundry .auth-password-recovery-question {
+  margin: 12px 28px 0;
+}
+
+.auth-shell--foundry .auth-help-row {
+  width: min(468px, 100%);
+  justify-content: flex-end;
+  padding-right: 0;
+}
+
+
+.auth-shell--foundry[data-auth-mode="bootstrap"] .auth-help-row {
+  width: min(560px, 100%);
+}
+
+.auth-shell--foundry[data-auth-mode="bootstrap"] .auth-form--register {
+  grid-template-columns: 1fr;
+  align-items: start;
+  gap: 18px;
+  padding: 28px;
+}
+
+.auth-shell--foundry[data-auth-mode="bootstrap"] .auth-form--register .bp6-form-group,
+.auth-shell--foundry[data-auth-mode="bootstrap"] .auth-form--register .bp6-callout,
+.auth-shell--foundry[data-auth-mode="bootstrap"] .auth-form--register .auth-submit.bp6-button.bp6-intent-primary {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+}
+
+.auth-shell--foundry[data-auth-mode="bootstrap"] .auth-form--register .auth-submit.bp6-button.bp6-intent-primary {
+  min-height: 40px;
+  justify-self: stretch;
+  font-size: 14px;
+}
+
+@media (max-width: 980px) {
+  .auth-shell.auth-shell--foundry {
+    grid-template-columns: 1fr;
+  }
+
+  .auth-shell--foundry .auth-hero-copy {
+    width: auto;
+    justify-self: stretch;
+  }
+
+  .auth-shell--foundry .auth-panel--foundry {
+    min-height: auto;
+    padding: 36px 28px 48px;
+  }
+}
+
+@media (max-width: 640px) {
+  .auth-shell--foundry .auth-brand-link {
+    width: 100%;
+    min-width: 0;
+    padding: 0 22px;
+  }
+
+  .auth-shell--foundry .auth-hero-copy {
+    padding: 40px 22px 48px;
+  }
+
+  .auth-shell--foundry .auth-panel--foundry {
+    padding: 24px 16px 36px;
+  }
+
+  .auth-shell--foundry .auth-form-card {
+    width: 100%;
+  }
+}

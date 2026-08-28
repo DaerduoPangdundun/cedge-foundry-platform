@@ -1,0 +1,284 @@
+.config-editor-status,
+.config-editor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.config-editor-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(220px, 1fr));
+  gap: 10px;
+}
+
+.config-field {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.config-field--wide {
+  grid-column: 1 / -1;
+}
+
+.config-field span {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: var(--weight-label);
+}
+
+.config-field span em {
+  color: var(--red);
+  font-style: normal;
+}
+
+.config-field__error {
+  color: var(--red);
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.object-config-grid {
+  min-width: 0;
+  margin: 0;
+  border: 0;
+  padding: 14px;
+}
+
+.object-config-card__locked {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 14px 0;
+  padding: 9px 11px;
+  border: 1px solid color-mix(in srgb, var(--blue) 24%, var(--line));
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--blue) 8%, var(--surface));
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.object-config-card > .object-validation-summary {
+  display: grid;
+  gap: 8px;
+  border: 0;
+  border-bottom: 1px solid var(--line-soft);
+  border-radius: 0;
+  padding: 12px 14px;
+}
+
+.object-config-card > .object-validation-summary > header,
+.object-config-card > .object-validation-summary > header > span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.object-config-card > .object-validation-summary > header {
+  justify-content: space-between;
+}
+
+.object-config-card > .object-validation-summary > header strong {
+  color: var(--text);
+  font-size: 13px;
+  font-weight: var(--weight-heading);
+}
+
+.object-config-card > .object-validation-summary .object-validation-summary__items {
+  display: grid;
+  gap: 6px;
+}
+
+.object-config-card > .object-validation-summary .object-validation-summary__item {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  align-items: start;
+  gap: 7px;
+  color: var(--muted);
+}
+
+.object-config-card > .object-validation-summary .object-validation-summary__item.is-error {
+  color: var(--red);
+}
+
+.object-config-card > .object-validation-summary .object-validation-summary__item.is-warning {
+  color: var(--amber);
+}
+
+.object-config-card > .object-validation-summary .object-validation-summary__item small,
+.object-config-card > .object-validation-summary .object-validation-summary__empty {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.config-input {
+  width: 100%;
+  height: 34px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: #101820;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: var(--weight-ui);
+  padding: 0 10px;
+}
+
+.config-textarea {
+  width: 100%;
+  min-height: 78px;
+  resize: vertical;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: #101820;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: var(--weight-ui);
+  line-height: 1.45;
+  padding: 8px 10px;
+}
+
+.config-field--wide .config-textarea {
+  min-height: 92px;
+}
+
+.config-textarea:focus {
+  border-color: var(--blue);
+  box-shadow: 0 0 0 1px var(--blue);
+  outline: 0;
+}
+
+.config-input:focus {
+  border-color: var(--blue);
+  box-shadow: 0 0 0 1px var(--blue);
+  outline: 0;
+}
+
+.config-input[aria-invalid="true"] {
+  border-color: var(--red);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--red) 48%, transparent);
+}
+
+.config-input::placeholder,
+.config-textarea::placeholder {
+  color: var(--muted-2);
+}
+
+.object-config-card > header > span:first-child {
+  flex: 1;
+}
+
+.app-shell[data-theme="light"] .config-textarea {
+  background: #ffffff;
+}
+
+.app-shell[data-theme="light"] .config-input {
+  background: #ffffff;
+}
+
+.object-views-workspace {
+  display: grid;
+  align-content: start;
+}
+
+.object-views-empty {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  max-width: 560px;
+  margin: 56px auto;
+  color: var(--muted);
+  text-align: center;
+}
+
+.object-views-empty strong {
+  color: var(--text);
+  font-size: 17px;
+}
+
+.object-views-editor {
+  display: grid;
+  gap: 14px;
+  border: 1px solid var(--line-soft);
+  border-radius: 4px;
+  background: var(--surface);
+  padding: 14px;
+}
+
+.object-views-editor > header,
+.object-views-editor > header > span,
+.object-view-section-editor > header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.object-views-editor > header,
+.object-view-section-editor > header {
+  justify-content: space-between;
+}
+
+.object-views-editor__settings,
+.object-view-section-editor__settings {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.object-views-editor__sections {
+  display: grid;
+  gap: 10px;
+}
+
+.object-view-section-editor {
+  display: grid;
+  gap: 12px;
+  border: 1px solid var(--line-soft);
+  border-radius: 4px;
+  background: var(--surface-raised);
+  padding: 12px;
+}
+
+.object-view-section-editor__properties {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(180px, 1fr));
+  gap: 6px 14px;
+  max-height: 260px;
+  overflow: auto;
+  border-top: 1px solid var(--line-soft);
+  padding-top: 12px;
+}
+
+.capability-search-around-links {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 12px;
+}
+
+.capability-search-around-links fieldset {
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--line-soft);
+  border-radius: 4px;
+}
+
+.capability-search-around-links legend {
+  padding: 0 6px;
+  font-weight: 600;
+}
+
+@media (max-width: 980px) {
+  .object-views-editor__settings,
+  .object-view-section-editor__settings,
+  .object-view-section-editor__properties {
+    grid-template-columns: 1fr;
+  }
+  .capability-search-around-links {
+    grid-template-columns: 1fr;
+  }
+}

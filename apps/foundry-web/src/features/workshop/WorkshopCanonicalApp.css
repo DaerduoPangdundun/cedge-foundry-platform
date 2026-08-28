@@ -1,0 +1,993 @@
+.workshop-canonical { display: flex; min-height: 0; height: 100%; flex-direction: column; background: var(--color-background, #f5f8fa); }
+.workshop-canonical__topbar { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 12px 16px; border-bottom: 1px solid rgba(17, 20, 24, .15); background: #fff; }
+.workshop-canonical__topbar > div:first-child { min-width: 280px; }
+.workshop-canonical__eyebrow { margin-bottom: 4px; color: #5f6b7c; font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
+.workshop-canonical__body { display: grid; grid-template-columns: 240px minmax(0, 1fr); min-height: 0; flex: 1; }
+.workshop-canonical__rail { overflow: auto; padding: 12px; border-right: 1px solid rgba(17, 20, 24, .15); background: #fff; }
+.workshop-canonical__rail-title { margin: 18px 8px 8px; color: #5f6b7c; font-size: 12px; font-weight: 600; text-transform: uppercase; }
+.workshop-canonical__main { overflow: auto; padding: 16px; }
+.workshop-canonical__tabs { display: flex; gap: 4px; margin-bottom: 16px; border-bottom: 1px solid rgba(17, 20, 24, .15); }
+.workshop-canonical__editor-grid { display: grid; grid-template-columns: minmax(240px, 340px) minmax(0, 1fr); gap: 16px; }
+.workshop-canonical__list { min-height: 420px; }
+.workshop-canonical__section-heading {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0 0 12px;
+  color: #26313d;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.workshop-canonical__port-disclosure {
+  min-width: 0;
+  margin: 8px 0;
+  border-top: 1px solid #e2e8ef;
+}
+.workshop-canonical__port-disclosure-summary {
+  display: flex;
+  min-height: 30px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  list-style: none;
+  padding: 4px 0;
+  color: #435466;
+  font-size: 12px;
+  font-weight: 600;
+}
+.workshop-canonical__port-disclosure-summary::-webkit-details-marker { display: none; }
+.workshop-canonical__port-disclosure-summary::before {
+  width: 0;
+  height: 0;
+  margin-right: 4px;
+  border-top: 4px solid transparent;
+  border-bottom: 4px solid transparent;
+  border-left: 5px solid #6b7785;
+  content: "";
+  transition: transform 120ms ease;
+}
+.workshop-canonical__port-disclosure-summary > span:first-of-type { margin-right: auto; }
+.workshop-canonical__port-disclosure[open] > .workshop-canonical__port-disclosure-summary::before { transform: rotate(90deg); }
+.workshop-canonical__port-disclosure-summary:focus-visible { border-radius: 2px; outline: 2px solid #2d72d2; outline-offset: 2px; }
+.workshop-canonical__port-disclosure-body { display: grid; gap: 8px; padding: 4px 0 8px 12px; }
+.workshop-canonical__json { max-height: 240px; overflow: auto; padding: 10px; border-radius: 3px; background: #f6f7f9; font-size: 12px; }
+.workshop-canonical__layout-page { margin-top: 16px; padding: 12px; border: 1px solid rgba(17, 20, 24, .12); border-radius: 4px; }
+.workshop-canonical__layout-node { margin: 8px 0 0 14px; padding-left: 10px; border-left: 2px solid #d8e1e8; }
+.workshop-canonical__event { display: grid; grid-template-columns: 1fr auto auto; align-items: start; gap: 8px; margin-top: 10px; }
+.workshop-canonical__event ol { grid-column: 1 / -1; margin: 0; }
+.workshop-canonical__event-effects { display: grid; grid-column: 1 / -1; gap: 8px; }
+.workshop-canonical__event-effects-heading,
+.workshop-canonical__event-effect-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.workshop-canonical__event-effect { display: grid; gap: 8px; background: #f8fafc; }
+.workshop-canonical__event-effect .bp6-form-group { margin-bottom: 0; }
+.workshop-canonical__event-effect-disclosure {
+  min-width: 0;
+  border: 1px solid #d8e1e8;
+  border-radius: 2px;
+  background: #f8fafc;
+}
+.workshop-canonical__event-effect-summary {
+  display: flex;
+  min-height: 32px;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  list-style: none;
+  padding: 6px 8px;
+  color: #435466;
+  font-size: 12px;
+}
+.workshop-canonical__event-effect-summary::-webkit-details-marker { display: none; }
+.workshop-canonical__event-effect-summary::before {
+  width: 0;
+  height: 0;
+  border-top: 4px solid transparent;
+  border-bottom: 4px solid transparent;
+  border-left: 5px solid #6b7785;
+  content: "";
+  transition: transform 120ms ease;
+}
+.workshop-canonical__event-effect-disclosure[open] > .workshop-canonical__event-effect-summary {
+  border-bottom: 1px solid #e2e8ef;
+}
+.workshop-canonical__event-effect-disclosure[open] > .workshop-canonical__event-effect-summary::before { transform: rotate(90deg); }
+.workshop-canonical__event-effect-summary:focus-visible { outline: 2px solid #2d72d2; outline-offset: -2px; }
+.workshop-canonical__event-effect-disclosure > .workshop-canonical__event-effect {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.workshop-canonical__json-error { display: block; margin-top: 4px; color: #c23030; }
+.workshop-canonical__core-widget-configuration { display: grid; gap: 8px; margin: 12px 0; padding-top: 10px; border-top: 1px solid #d8e1e8; }
+.workshop-canonical__core-widget-configuration .bp6-form-group { margin-bottom: 0; }
+.workshop-canonical__configuration-columns { display: grid; gap: 8px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.workshop-canonical__machinery-settings { display: grid; gap: 8px; margin: 12px 0; padding-top: 10px; border-top: 1px solid #d8e1e8; }
+.workshop-canonical__machinery-settings .bp6-form-group { margin-bottom: 0; }
+.workshop-canonical__widget-settings-disclosure {
+  min-width: 0;
+  margin-top: 12px;
+  border-top: 1px solid #d8e1e8;
+}
+.workshop-canonical__widget-settings-summary {
+  display: flex;
+  min-height: 32px;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  list-style: none;
+  padding: 6px 0;
+  color: #435466;
+  font-size: 12px;
+  font-weight: 600;
+}
+.workshop-canonical__widget-settings-summary::-webkit-details-marker { display: none; }
+.workshop-canonical__widget-settings-summary::before {
+  width: 0;
+  height: 0;
+  border-top: 4px solid transparent;
+  border-bottom: 4px solid transparent;
+  border-left: 5px solid #6b7785;
+  content: "";
+  transition: transform 120ms ease;
+}
+.workshop-canonical__widget-settings-disclosure[open] > .workshop-canonical__widget-settings-summary::before { transform: rotate(90deg); }
+.workshop-canonical__widget-settings-summary:focus-visible { border-radius: 2px; outline: 2px solid #2d72d2; outline-offset: 2px; }
+.workshop-canonical__widget-settings-body { min-width: 0; }
+.workshop-canonical__widget-settings-body > .workshop-canonical__machinery-settings {
+  margin: 0;
+  padding-top: 4px;
+  border-top: 0;
+}
+.workshop-canonical__machinery-switches { display: grid; gap: 4px; }
+.workshop-canonical__machinery-metric-list { display: grid; gap: 8px; margin-top: 4px; }
+.workshop-canonical__machinery-metric { display: grid; gap: 8px; padding: 10px; background: #f8fafc; }
+.workshop-canonical__machinery-metric .bp6-form-group { margin-bottom: 0; }
+.workshop-canonical__machinery-metric-actions { display: flex; align-items: center; gap: 2px; }
+.workshop-canonical__machinery-metric-disclosure { min-width: 0; }
+.workshop-canonical__machinery-metric-summary {
+  display: flex;
+  min-width: 0;
+  min-height: 28px;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  list-style: none;
+  padding: 2px 0;
+}
+.workshop-canonical__machinery-metric-summary::-webkit-details-marker { display: none; }
+.workshop-canonical__machinery-metric-summary::before {
+  width: 0;
+  height: 0;
+  border-top: 4px solid transparent;
+  border-bottom: 4px solid transparent;
+  border-left: 5px solid #6b7785;
+  content: "";
+  transition: transform 120ms ease;
+}
+.workshop-canonical__machinery-metric-disclosure[open] > .workshop-canonical__machinery-metric-summary::before { transform: rotate(90deg); }
+.workshop-canonical__machinery-metric-summary:focus-visible { border-radius: 2px; outline: 2px solid #2d72d2; outline-offset: 2px; }
+.workshop-canonical__machinery-metric-summary strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.workshop-canonical__machinery-metric-body { display: grid; gap: 8px; margin-top: 8px; padding-top: 8px; border-top: 1px solid #e2e8ef; }
+.workshop-canonical__machinery-color-rules { display: grid; gap: 6px; padding-top: 8px; border-top: 1px solid #e2e8ef; }
+.workshop-canonical__machinery-color-rule { display: grid; align-items: center; gap: 6px; grid-template-columns: minmax(62px, .5fr) minmax(80px, 1fr) minmax(92px, .8fr) auto; }
+.workshop-canonical__machinery-color-rule-actions { display: flex; align-items: center; gap: 2px; }
+.workshop-canonical__machinery-empty-rules { color: #6b7785; font-size: 12px; }
+.workshop-canonical__variable-settings-disclosure {
+  min-width: 0;
+  margin: 12px 0 8px;
+  border-top: 1px solid #e2e8ef;
+}
+.workshop-canonical__variable-settings-summary {
+  display: flex;
+  min-height: 30px;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  list-style: none;
+  padding: 4px 0;
+  color: #435466;
+  font-size: 12px;
+  font-weight: 600;
+}
+.workshop-canonical__variable-settings-summary::-webkit-details-marker { display: none; }
+.workshop-canonical__variable-settings-summary::before {
+  width: 0;
+  height: 0;
+  border-top: 4px solid transparent;
+  border-bottom: 4px solid transparent;
+  border-left: 5px solid #6b7785;
+  content: "";
+  transition: transform 120ms ease;
+}
+.workshop-canonical__variable-settings-disclosure[open] > .workshop-canonical__variable-settings-summary::before { transform: rotate(90deg); }
+.workshop-canonical__variable-settings-summary:focus-visible { border-radius: 2px; outline: 2px solid #2d72d2; outline-offset: 2px; }
+.workshop-canonical__variable-settings-body { display: grid; gap: 8px; padding: 4px 0 8px 12px; }
+.workshop-canonical__variable-settings-body .bp6-form-group { margin-bottom: 0; }
+.workshop-canonical__map-settings-disclosure {
+  min-width: 0;
+  margin: 0 0 8px;
+  border: 1px solid #d8e1e8;
+  border-radius: 2px;
+  background: #fff;
+}
+.workshop-canonical__map-settings-summary {
+  display: flex;
+  min-height: 34px;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  list-style: none;
+  padding: 6px 10px;
+  background: #f8fafc;
+  color: #435466;
+  font-size: 12px;
+  font-weight: 600;
+}
+.workshop-canonical__map-settings-summary::-webkit-details-marker { display: none; }
+.workshop-canonical__map-settings-summary::before {
+  width: 0;
+  height: 0;
+  border-top: 4px solid transparent;
+  border-bottom: 4px solid transparent;
+  border-left: 5px solid #6b7785;
+  content: "";
+  transition: transform 120ms ease;
+}
+.workshop-canonical__map-settings-disclosure[open] > .workshop-canonical__map-settings-summary {
+  border-bottom: 1px solid #e2e8ef;
+}
+.workshop-canonical__map-settings-disclosure[open] > .workshop-canonical__map-settings-summary::before { transform: rotate(90deg); }
+.workshop-canonical__map-settings-summary:focus-visible { outline: 2px solid #2d72d2; outline-offset: -2px; }
+.workshop-canonical__map-settings-body {
+  min-width: 0;
+  padding: 0 10px 10px;
+}
+.workshop-canonical__map-settings-body > .bp6-card {
+  border: 0;
+  box-shadow: none;
+  padding: 10px 2px 0;
+}
+.workshop-canonical__standard-widget-card { min-width: min(360px, 100%); }
+.workshop-canonical__standard-widget { min-width: 0; }
+.workshop-canonical__text-widget { display: grid; gap: 8px; }
+.workshop-canonical__timeline { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.workshop-canonical__timeline li { display: grid; align-items: start; gap: 8px; grid-template-columns: 10px minmax(0, 1fr); }
+.workshop-canonical__timeline li > span { width: 9px; height: 9px; margin-top: 4px; border: 2px solid #2d72d2; border-radius: 50%; background: #fff; }
+.workshop-canonical__timeline li > div { display: grid; min-width: 0; }
+.workshop-canonical__timeline small { color: #738091; }
+.workshop-canonical__preview-container { display: flex; gap: 12px; }
+.workshop-canonical__preview-container--rows { flex-direction: column; }
+.workshop-canonical__preview-container--columns, .workshop-canonical__preview-container--flow, .workshop-canonical__preview-container--toolbar { flex-flow: row wrap; }
+.workshop-canonical__preview-section { flex: 1 1 280px; padding: 12px; border: 1px solid rgba(17, 20, 24, .15); border-radius: 4px; }
+.workshop-canonical__preview-widget { min-width: 220px; flex: 1 1 220px; overflow: hidden; }
+.workshop-canonical__preview-records { display: grid; gap: 4px; margin-top: 8px; }
+.workshop-canonical__preview-records .bp6-button-text { display: grid; min-width: 0; gap: 2px; }
+.workshop-canonical__preview-records span { color: #5f6b7c; }
+.workshop-canonical__preview-records small { overflow: hidden; color: #738091; text-overflow: ellipsis; white-space: nowrap; }
+.workshop-canonical__metric-widget { min-width: 180px; flex-basis: 180px; }
+.workshop-canonical__collection-widget { min-width: min(540px, 100%); }
+.workshop-canonical__detail-widget { min-width: min(360px, 100%); }
+.workshop-canonical__graph-widget { min-width: min(360px, 100%); }
+.workshop-canonical__widget-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.workshop-canonical__table-scroll { max-width: 100%; overflow: auto; border: 1px solid #d8e1e8; }
+.workshop-canonical__object-table { width: 100%; border-collapse: collapse; table-layout: fixed; background: #fff; font-size: 12px; }
+.workshop-canonical__object-table th,
+.workshop-canonical__object-table td { overflow: hidden; padding: 7px 9px; border-bottom: 1px solid #e6ebf0; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+.workshop-canonical__object-table th { position: sticky; top: 0; z-index: 1; background: #f1f3f5; color: #435466; font-weight: 600; }
+.workshop-canonical__object-table td:first-child,
+.workshop-canonical__object-table th:first-child { width: 30%; }
+.workshop-canonical__object-table button { max-width: 100%; padding: 0; overflow: hidden; border: 0; background: transparent; color: #215db0; cursor: pointer; font: inherit; text-overflow: ellipsis; white-space: nowrap; }
+.workshop-canonical__object-table button:focus-visible { border-radius: 2px; outline: 2px solid #2d72d2; outline-offset: 2px; }
+.workshop-canonical__object-table tbody tr:hover { background: #edf3fb; }
+.workshop-canonical__collection-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 8px; color: #66778a; font-size: 12px; }
+.workshop-canonical__collection-footer > span { margin-right: auto; }
+.workshop-canonical__property-grid { display: grid; gap: 0; margin: 0; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); border: 1px solid #dfe5ec; }
+.workshop-canonical__property-grid > div { min-width: 0; padding: 8px 10px; border-right: 1px solid #e6ebf0; border-bottom: 1px solid #e6ebf0; }
+.workshop-canonical__property-grid dt { color: #6a7786; font-size: 11px; }
+.workshop-canonical__property-grid dd { margin: 3px 0 0; overflow-wrap: anywhere; color: #25313d; font-size: 12px; }
+.workshop-canonical__empty-state {
+  display: grid;
+  min-height: 64px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  grid-template-columns: 18px minmax(0, 1fr);
+  padding: 10px 12px;
+  border: 1px dashed #cfd8e2;
+  border-radius: 2px;
+  background: #f8fafc;
+  color: #6b7785;
+  font-size: 12px;
+  line-height: 1.35;
+  text-align: left;
+}
+
+.workshop-canonical__empty-state > .bp6-icon {
+  color: #8a9baa;
+}
+
+.workshop-canonical__empty-state:not(:has(.bp6-icon)) {
+  grid-template-columns: minmax(0, 1fr);
+  text-align: center;
+}
+.workshop-canonical__binding-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.workshop-canonical__definition-callout { margin: 12px 0; }
+.workshop-canonical__map-help { margin: -4px 0 12px; color: #5f6b7c; font-size: 12px; }
+.workshop-canonical__map-layer { margin: 12px 0; border-left: 3px solid #2d72d2; }
+.workshop-canonical__map-layer-header,
+.workshop-canonical__map-display-header,
+.workshop-canonical__map-display-toggles { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.workshop-canonical__map-subsection { margin: 14px 0 8px; padding-top: 10px; border-top: 1px solid rgba(17, 20, 24, .12); color: #5f6b7c; font-size: 12px; text-transform: uppercase; }
+.workshop-canonical__map-display { margin: 8px 0; background: #f6f7f9; }
+.workshop-canonical__map-display-fields,
+.workshop-canonical__map-zoom-range,
+.workshop-canonical__map-style-range { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; }
+.workshop-canonical__map-tooltip-properties { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); max-height: 180px; overflow: auto; gap: 4px 12px; padding: 8px; border: 1px solid rgba(17, 20, 24, .12); border-radius: 3px; background: #fff; }
+.workshop-canonical__map-display-toggles { justify-content: flex-start; margin: 6px 0 10px; }
+@media (max-width: 900px) { .workshop-canonical__body { grid-template-columns: 1fr; } .workshop-canonical__rail { display: none; } .workshop-canonical__editor-grid { grid-template-columns: 1fr; } .workshop-canonical__topbar { align-items: stretch; flex-direction: column; } }
+
+.workshop-app.workshop-native-canonical {
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.workshop-native-canonical .workshop-left-panel {
+  grid-template-rows: max-content minmax(0, 1fr);
+  overflow: hidden;
+}
+
+.workshop-native-canonical__catalog {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding-top: 8px;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+}
+
+.workshop-native-canonical__catalog .workshop-section-title {
+  margin-top: 10px;
+  padding: 6px 4px 5px;
+  color: #5f6b7c;
+  text-transform: uppercase;
+}
+
+.workshop-native-canonical__catalog .bp6-menu {
+  min-width: 0;
+  padding: 0;
+}
+
+.workshop-native-canonical__catalog .bp6-menu-item {
+  min-height: 30px;
+  border-radius: 2px;
+}
+
+.workshop-native-canonical__catalog .bp6-menu-item:hover:not(.bp6-active) {
+  background: #f6f8fa;
+}
+
+.workshop-native-canonical__catalog .bp6-menu-item.bp6-active {
+  background: #e8f1fb;
+  box-shadow: inset 3px 0 0 #2d72d2;
+  color: #184a90;
+}
+
+.workshop-native-canonical__catalog .bp6-menu-item:focus-visible {
+  outline: 2px solid #2d72d2;
+  outline-offset: -2px;
+}
+
+.workshop-native-canonical__catalog .bp6-menu-item .bp6-icon {
+  color: #738394;
+}
+
+.workshop-native-canonical__catalog .bp6-menu-item.bp6-active .bp6-icon {
+  color: #2d72d2;
+}
+
+.workshop-native-canonical__catalog .workshop-canonical__empty-state {
+  min-height: 56px;
+  grid-template-columns: 16px minmax(0, 1fr);
+  justify-content: stretch;
+  margin: 4px 0 8px;
+  padding: 8px;
+  font-size: 11px;
+}
+
+.workshop-native-canonical__catalog .bp6-menu-item-label {
+  max-width: calc(100% - 40px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.workshop-native-canonical__catalog .workshop-canonical__menu-label {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workshop-native-canonical__canvas-body {
+  min-height: 0;
+  overflow: auto;
+  padding: 0 0 20px;
+}
+
+/* The canonical workspace keeps status messaging inside the canvas body;
+   do not reserve the legacy canvas callout row a second time. */
+.workshop-app.workshop-native-canonical .workshop-canvas:has(.workshop-object-set-load-callout) {
+  grid-template-rows: 40px minmax(0, 1fr);
+}
+
+.workshop-app.workshop-native-canonical .workshop-canvas.is-preview:has(.workshop-object-set-load-callout) {
+  grid-template-rows: 34px minmax(0, 1fr);
+}
+
+.workshop-native-canonical__status-stack {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  margin-bottom: 8px;
+}
+
+.workshop-native-canonical__status-stack:empty {
+  display: none;
+}
+
+.workshop-native-canonical__status-stack > .bp6-callout {
+  margin: 0;
+  padding: 8px 10px;
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.workshop-native-canonical__status-stack .workshop-validation-panel {
+  margin: 0;
+  border: 1px solid #d8e0e8;
+  border-left-width: 3px;
+  border-radius: 2px;
+  background: #ffffff;
+  padding: 10px 12px;
+}
+
+/* A clean validation result is ambient status, not a second content card.
+   Keep the blocking/error state verbose, while letting a validated canvas
+   reclaim its first row for the actual application preview. */
+.workshop-native-canonical__status-stack .workshop-validation-panel.ready {
+  display: grid;
+  grid-template-columns: max-content max-content minmax(0, 1fr);
+  align-items: center;
+  gap: 6px 12px;
+  padding: 6px 10px;
+}
+
+.workshop-native-canonical__status-stack .workshop-validation-panel.ready > h2 {
+  margin: 0;
+  color: #52606d;
+  font-size: 12px;
+  line-height: 1.2;
+}
+
+.workshop-native-canonical__status-stack .workshop-validation-panel.ready .workshop-validation-summary,
+.workshop-native-canonical__status-stack .workshop-validation-panel.ready .workshop-validation-metrics {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.workshop-native-canonical__status-stack .workshop-validation-panel.ready .workshop-validation-metrics {
+  justify-content: flex-end;
+}
+
+.workshop-native-canonical__status-stack .workshop-validation-panel.ready .workshop-validation-metrics span {
+  padding: 1px 5px;
+  white-space: nowrap;
+}
+
+@media (max-width: 680px) {
+  .workshop-native-canonical__status-stack .workshop-validation-panel.ready {
+    grid-template-columns: max-content minmax(0, 1fr);
+  }
+
+  .workshop-native-canonical__status-stack .workshop-validation-panel.ready .workshop-validation-metrics {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+  }
+}
+
+.workshop-native-canonical__canvas-body > .bp6-card {
+  min-height: calc(100% - 4px);
+  border: 1px solid #c5ced8;
+  border-radius: 1px;
+  box-shadow: 0 1px 3px rgba(17, 20, 24, .1);
+}
+
+.workshop-native-canonical__inspector {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+}
+
+.workshop-native-canonical .workshop-right-panel {
+  grid-template-rows: max-content minmax(0, 1fr);
+  overflow: hidden;
+  padding-bottom: 14px;
+}
+
+.workshop-native-canonical__inspector .workshop-canonical__editor-grid {
+  display: block;
+}
+
+.workshop-native-canonical__inspector .workshop-canonical__list {
+  display: none;
+}
+
+.workshop-native-canonical__inspector > .bp6-card {
+  border: 0;
+  box-shadow: none;
+  padding: 14px 0 22px;
+}
+
+.workshop-native-canonical__inspector .workshop-canonical__editor-grid > .bp6-card {
+  border: 0;
+  box-shadow: none;
+  padding: 14px 0 22px;
+}
+
+.workshop-native-canonical__inspector .workshop-canonical__editor-grid .bp6-card.bp6-compact {
+  border: 1px solid #d8e1e8;
+  border-radius: 2px;
+  box-shadow: none;
+  padding: 10px 12px;
+}
+
+.workshop-native-canonical__inspector button:not(.bp6-button):focus-visible,
+.workshop-native-canonical__inspector input:focus-visible,
+.workshop-native-canonical__inspector select:focus-visible,
+.workshop-native-canonical__inspector textarea:focus-visible {
+  outline: 2px solid #2d72d2;
+  outline-offset: 2px;
+}
+
+.workshop-native-canonical__inspector .workshop-canonical__section-heading {
+  margin: 16px 0 10px;
+  padding-top: 12px;
+  border-top: 1px solid #e5e8eb;
+  color: #52606d;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .055em;
+  line-height: 1.2;
+  text-transform: uppercase;
+}
+
+.workshop-native-canonical__inspector .bp6-card > .workshop-canonical__section-heading:first-child {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.workshop-native-canonical__inspector .bp6-form-group {
+  min-width: 0;
+  margin-bottom: 10px;
+}
+
+.workshop-native-canonical__inspector .bp6-form-content,
+.workshop-native-canonical__inspector .bp6-select,
+.workshop-native-canonical__inspector .bp6-select select,
+.workshop-native-canonical__inspector .workshop-canonical__configuration-columns,
+.workshop-native-canonical__inspector .workshop-canonical__machinery-settings,
+.workshop-native-canonical__inspector .workshop-canonical__machinery-switches,
+.workshop-native-canonical__inspector .workshop-canonical__machinery-color-rules,
+.workshop-native-canonical__inspector .workshop-canonical__machinery-color-rule {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.workshop-native-canonical__inspector .workshop-canonical__machinery-color-rule {
+  grid-template-columns: minmax(0, 1fr);
+  align-items: stretch;
+}
+
+.workshop-native-canonical__inspector .workshop-canonical__machinery-color-rule-actions {
+  justify-content: flex-end;
+}
+
+.workshop-native-canonical__inspector .bp6-label {
+  margin-bottom: 4px;
+  color: #52606d;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.workshop-native-canonical__inspector .bp6-input,
+.workshop-native-canonical__inspector .bp6-select select {
+  min-height: 30px;
+}
+
+.workshop-native-canonical__inspector .bp6-callout {
+  padding: 8px 10px;
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.workshop-native-canonical__inspector .workshop-canonical__description-field {
+  min-height: 144px;
+  resize: vertical;
+}
+
+.workshop-native-canonical__inspector .workshop-map-empty-action {
+  margin-top: 8px;
+}
+
+.workshop-canonical__settings-card {
+  display: grid;
+  gap: 0;
+}
+
+.workshop-canonical__settings-section {
+  display: grid;
+  gap: 10px;
+  border-top: 1px solid #e5e8eb;
+  padding: 14px 0;
+}
+
+.workshop-canonical__settings-section .bp6-form-group {
+  margin: 0;
+}
+
+.workshop-canonical__settings-section .bp6-label {
+  color: #5f6b7c;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.workshop-canonical__settings-section > .bp6-control {
+  margin: 0;
+  color: #404854;
+  font-size: 12px;
+}
+
+.workshop-canonical__settings-subheading {
+  color: #5f6b7c;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.055em;
+  text-transform: uppercase;
+}
+
+.workshop-native-canonical__inspector .workshop-canonical__event {
+  grid-template-columns: 1fr;
+}
+
+.workshop-native-canonical__inspector .workshop-canonical__event ol {
+  grid-column: auto;
+}
+
+.workshop-native-canonical__summary-grid {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: 1fr 1fr;
+}
+
+.workshop-native-canonical__runtime-canvas {
+  display: grid;
+  min-width: 0;
+  min-height: 100%;
+  grid-template-rows: max-content minmax(0, 1fr);
+  background: #fff;
+  border: 1px solid #c5ced8;
+  border-radius: 1px;
+  box-shadow: 0 1px 3px rgba(17, 20, 24, .1);
+}
+
+.workshop-native-canonical__runtime-canvas.has-runtime-error {
+  grid-template-rows: max-content max-content minmax(0, 1fr);
+}
+
+.workshop-native-canonical__page-bar {
+  position: sticky;
+  z-index: 8;
+  top: 0;
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+  min-height: 36px;
+  padding: 0 8px;
+  overflow-x: auto;
+  border-bottom: 1px solid #c5cbd3;
+  background: #ffffff;
+}
+
+.workshop-native-canonical__page-bar .bp6-button {
+  flex: 0 0 auto;
+  border-radius: 0;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  box-shadow: none;
+  color: #5f6b7c;
+  font-weight: 400;
+  padding: 0 10px;
+}
+
+.workshop-native-canonical__page-bar .bp6-button:hover {
+  background: #f6f7f9;
+  color: #1c2127;
+}
+
+.workshop-native-canonical__page-bar .bp6-button.bp6-active {
+  border-bottom-color: #2d72d2;
+  background: #edf3fb;
+  color: #184a90;
+  font-weight: 600;
+}
+
+.workshop-native-canonical__runtime-canvas > .workshop-page {
+  display: block;
+  min-height: 0;
+  height: 100%;
+  margin: 0;
+  padding: 10px;
+  overflow: auto;
+  border: 0;
+  box-shadow: none;
+}
+
+.workshop-native-canonical__runtime-canvas .workshop-runtime-page-header {
+  display: flex;
+  align-items: baseline;
+  min-width: 0;
+  padding: 8px 10px 2px;
+  background: #ffffff;
+}
+
+.workshop-native-canonical__runtime-canvas .workshop-runtime-page-header h1 {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: #202b33;
+  font-size: 20px;
+  font-weight: 650;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workshop-native-canonical__runtime-canvas .workshop-canonical__preview-container {
+  min-width: 0;
+  min-height: 100%;
+}
+
+.workshop-native-canonical__runtime-canvas .workshop-canonical__preview-container--columns {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr));
+}
+
+.workshop-native-canonical__runtime-canvas .workshop-canonical__preview-container--rows {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+}
+
+.workshop-native-canonical__runtime-canvas .workshop-canonical__preview-container > .workshop-map-preview {
+  min-height: 100%;
+}
+
+.workshop-native-canonical__runtime-canvas .workshop-page-section.preview {
+  grid-template-rows: max-content minmax(0, 1fr);
+}
+
+.workshop-native-canonical__runtime-canvas .workshop-page-section.preview > header {
+  display: flex;
+  min-height: 36px;
+  background: #f6f8fa;
+}
+
+.workshop-native-canonical__runtime-canvas .workshop-canonical__preview-widget-frame {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  outline: none;
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.workshop-native-canonical__runtime-canvas .workshop-canonical__preview-widget-frame.is-interactive {
+  cursor: pointer;
+}
+
+.workshop-native-canonical__runtime-canvas .workshop-canonical__preview-widget-frame.is-interactive:hover {
+  border-color: #b9c9d8;
+}
+
+.workshop-native-canonical__runtime-canvas .workshop-canonical__preview-widget-frame:focus-visible,
+.workshop-native-canonical__runtime-canvas .workshop-canonical__preview-widget-frame.is-selected {
+  border-color: #2d72d2;
+  box-shadow: 0 0 0 1px rgb(45 114 210 / 32%);
+}
+
+.workshop-native-canonical__runtime-canvas .workshop-canonical__preview-widget-frame > * {
+  min-width: 0;
+}
+
+/* Process mining is a canvas-scale widget. Its runtime shell owns a
+   width: 100% body, so the selectable frame must establish a real flex-basis
+   first; otherwise the auto-sized frame collapses to a few pixels inside a
+   flow container and every toolbar label wraps one character per line. */
+.workshop-native-canonical__runtime-canvas .workshop-canonical__preview-container--flow > .workshop-canonical__preview-widget-frame:has(.workshop-machinery-overview) {
+  flex: 1 1 100%;
+  width: 100%;
+  min-width: 0;
+}
+
+.workshop-native-canonical__runtime-canvas .workshop-canonical__preview-widget.bp6-card {
+  border: 1px solid #d8e1e8;
+  border-radius: 2px;
+  box-shadow: none;
+  padding: 12px;
+}
+
+.workshop-native-canonical__runtime-canvas .workshop-canonical__metric-widget {
+  min-height: 92px;
+  padding: 12px;
+}
+
+.workshop-canonical__preview-tabs {
+  display: grid;
+  min-width: 0;
+  grid-template-rows: max-content minmax(0, 1fr);
+}
+
+.workshop-canonical__preview-tab-list {
+  display: flex;
+  min-width: 0;
+  overflow-x: auto;
+  border-bottom: 1px solid #aeb8c3;
+  background: #eef1f5;
+}
+
+.workshop-canonical__preview-tab-list .bp6-button {
+  flex: 0 0 auto;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.workshop-canonical__preview-tab-panel {
+  min-width: 0;
+  padding-top: 12px;
+}
+
+.workshop-canonical__layout-page {
+  margin-top: 10px;
+  border: 1px solid transparent;
+  cursor: pointer;
+}
+
+.workshop-canonical__layout-page.is-selected {
+  border-color: #2d72d2;
+  box-shadow: 0 0 0 1px #2d72d2;
+}
+
+.workshop-canonical__layout-page-actions,
+.workshop-canonical__layout-widget-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.workshop-canonical__layout-page-actions {
+  justify-content: flex-end;
+  margin-bottom: 8px;
+}
+
+@media (max-width: 520px) {
+  .workshop-native-canonical .workshop-toolbar-actions {
+    display: inline-flex;
+  }
+
+  .workshop-native-canonical .workshop-toolbar-status-tag {
+    display: none;
+  }
+
+  .workshop-native-canonical .workshop-canvas-toolbar {
+    overflow-x: hidden;
+  }
+}
+
+@media (max-width: 400px) {
+  .workshop-native-canonical .workshop-canvas-toolbar .bp6-button {
+    width: 32px;
+    min-width: 32px;
+    justify-content: center;
+    padding: 0;
+  }
+
+  .workshop-native-canonical .workshop-canvas-toolbar .bp6-button .bp6-button-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+}
+
+.workshop-map-marker {
+  position: relative;
+}
+
+.workshop-map-marker-label {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  z-index: 2;
+  display: flex;
+  min-width: max-content;
+  max-width: 280px;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px 7px;
+  color: #f6f7f9;
+  font-size: 12px;
+  line-height: 1.35;
+  pointer-events: none;
+  text-align: left;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 75%);
+  transform: translateX(-50%);
+  white-space: pre-line;
+}
+
+.workshop-map-marker-label.is-card {
+  border: 1px solid rgb(255 255 255 / 18%);
+  border-radius: 3px;
+  background: rgb(24 32 38 / 92%);
+  box-shadow: 0 2px 7px rgb(0 0 0 / 32%);
+  text-shadow: none;
+}
+
+.workshop-map-marker-label.is-hover {
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity 80ms ease;
+}
+
+.workshop-map-marker-label.is-collision-hidden {
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.workshop-map-marker:hover > .workshop-map-marker-label.is-hover,
+.workshop-map-marker:focus-visible > .workshop-map-marker-label.is-hover {
+  visibility: visible;
+  opacity: 1;
+}
+
+.workshop-map-marker-label__header {
+  font-weight: 700;
+}
+
+.workshop-map-marker-label.is-card .workshop-map-marker-label__header {
+  margin: -4px -7px 2px;
+  padding: 4px 7px;
+  border-radius: 3px 3px 0 0;
+  background: rgb(0 0 0 / 28%);
+}
+
+.workshop-map-marker-label__body {
+  white-space: pre-line;
+}

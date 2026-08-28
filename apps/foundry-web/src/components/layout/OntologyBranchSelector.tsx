@@ -1,0 +1,289 @@
+import {
+  Button,
+  Callout,
+  Dialog,
+  DialogBody,
+  DialogFooter,
+  FormGroup,
+  Icon,
+  InputGroup,
+  Menu,
+  MenuItem,
+  Popover,
+  Spinner,
+  Tag,
+  TextArea
+} from "@blueprintjs/core";
+import "../../styles/vendor/blueprint-deferred-forms.scss";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import type { OntologyBranch, OntologyBranchesResponse } from "#shared/ontology";
+import { apiDelete, apiGet, apiPost } from "../../shared/api";
+import { withProjectIdQuery } from "../../shared/project-query";
+import type { I18nApi } from "../../i18n";
+
+const MAIN_BRANCH_ID = "main";
+
+type OntologyBranchSelectorProps = {
+  branchId: string;
+  canCreate?: boolean;
+  i18n: I18nApi;
+  onBranchChange: (branchId: string) => void;
+  projectId?: string;
+};
+
+type OntologyBranchCreateResponse = {
+  branch: OntologyBranch;
+};
+
+export function OntologyBranchSelector({
+  branchId,
+  canCreate = true,
+  i18n,
+  onBranchChange,
+  projectId
+}: OntologyBranchSelectorProps) {
+  const [branches, setBranches] = useState<OntologyBranch[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [branchName, setBranchName] = useState("");
+  const [branchTitle, setBranchTitle] = useState("");
+  const [branchDescription, setBranchDescription] = useState("");
+  const [creating, setCreating] = useState(false);
+  const [manageOpen, setManageOpen] = useState(false);
+  const [mutatingBranchId, setMutatingBranchId] = useState<string | null>(null);
+  const branchIdRef = useRef(branchId);
+
+  useEffect(() => {
+    branchIdRef.current = branchId;
+  }, [branchId]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    if (!projectId) {
+      setBranches([]);
+      setError(null);
+      onBranchChange(MAIN_BRANCH_ID);
+      return () => controller.abort();
+    }
+    setLoading(true);
+    setError(null);
+    void apiGet<OntologyBranchesResponse>(
+      withProjectIdQuery("/api/ontology/branches?includeArchived=true", projectId),
+      { signal: controller.signal }
+    )
+      .then((response) => {
+        if (controller.signal.aborted) return;
+        setBranches(response.branches);
+        const currentBranchId = branchIdRef.current;
+        const selected = response.branches.some((branch) => branch.branchId === currentBranchId && branch.status === "active")
+          ? currentBranchId
+          : response.defaultBranchId;
+        onBranchChange(selected);
+      })
+      .catch((caught: unknown) => {
+        if (controller.signal.aborted) return;
+        setBranches([]);
+        setError(caught instanceof Error ? caught.message : i18n.t("ontology.branch.error"));
+        onBranchChange(MAIN_BRANCH_ID);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+  }, [i18n, onBranchChange, projectId]);
+
+  const selectedBranch = useMemo(
+    () => branches.find((branch) => branch.branchId === branchId && branch.status === "active") ?? branches.find((branch) => branch.isDefault),
+    [branchId, branches]
+  );
+  const activeBranches = branches.filter((branch) => branch.status === "active");
+  const managedBranches = branches.filter((branch) => !branch.isDefault);
+
+  async function createBranch(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const name = branchName.trim();
+    const title = branchTitle.trim();
+    const description = branchDescription.trim();
+    if (!canCreate || !projectId || !name || !title || creating) return;
+    setCreating(true);
+    setError(null);
+    try {
+      const response = await apiPost<OntologyBranchCreateResponse>("/api/ontology/branches", {
+        projectId,
+        name,
+        title,
+        ...(description ? { description } : {}),
+        fromBranchId: MAIN_BRANCH_ID
+      });
+      setBranches((current) => [
+        ...current.filter((branch) => branch.branchId !== response.branch.branchId),
+        response.branch
+      ]);
+      onBranchChange(response.branch.branchId);
+      setCreateOpen(false);
+      setBranchName("");
+      setBranchTitle("");
+      setBranchDescription("");
+    } catch (caught: unknown) {
+      setError(caught instanceof Error ? caught.message : i18n.t("ontology.branch.error"));
+    } finally {
+      setCreating(false);
+    }
+  }
+
+  async function setBranchArchived(branch: OntologyBranch, archived: boolean) {
+    if (!canCreate || !projectId || mutatingBranchId) return;
+    setMutatingBranchId(branch.branchId);
+    setError(null);
+    const branchPath = `/api/ontology/branches/${encodeURIComponent(branch.branchId)}`;
+    try {
+      const response = archived
+        ? await apiDelete<OntologyBranchCreateResponse>(withProjectIdQuery(branchPath, projectId), {
+            projectId,
+            expectedUpdatedAt: branch.updatedAt
+          })
+        : await apiPost<OntologyBranchCreateResponse>(withProjectIdQuery(`${branchPath}/restore`, projectId), {
+            projectId,
+            expectedUpdatedAt: branch.updatedAt
+          });
+      setBranches((current) => current.map((candidate) =>
+        candidate.branchId === response.branch.branchId ? response.branch : candidate
+      ));
+      if (archived && branch.branchId === branchId) onBranchChange(MAIN_BRANCH_ID);
+    } catch (caught: unknown) {
+      setError(caught instanceof Error ? caught.message : i18n.t("ontology.branch.error"));
+    } finally {
+      setMutatingBranchId(null);
+    }
+  }
+
+  const menu = (
+    <Menu>
+      {loading ? (
+        <MenuItem disabled icon={<Spinner size={14} />} text={i18n.t("ontology.branch.loading")} />
+      ) : activeBranches.length ? (
+        activeBranches.map((branch) => (
+          <MenuItem
+            active={branch.branchId === branchId}
+            key={branch.branchId}
+            icon={branch.isDefault ? "git-branch" : "git-branch"}
+            labelElement={branch.protected ? <Tag minimal>{i18n.t("ontology.branch.protected")}</Tag> : undefined}
+            onClick={() => onBranchChange(branch.branchId)}
+            text={branch.title || branch.name}
+          />
+        ))
+      ) : (
+        <MenuItem disabled text={i18n.t("ontology.branch.error")} />
+      )}
+      <MenuItem
+        disabled={!canCreate || !projectId || loading}
+        icon="plus"
+        onClick={() => setCreateOpen(true)}
+        text={i18n.t("ontology.branch.create")}
+      />
+      <MenuItem
+        disabled={!projectId || loading}
+        icon="cog"
+        onClick={() => setManageOpen(true)}
+        text={i18n.t("ontology.branch.manage")}
+      />
+    </Menu>
+  );
+
+  return (
+    <div className="ontology-branch-selector">
+      <Popover content={menu} placement="bottom-end">
+        <Button
+          aria-label={i18n.t("ontology.branch.select")}
+          className="ontology-branch-action"
+          disabled={!projectId}
+          icon={<Icon icon="git-branch" />}
+          minimal
+          rightIcon="caret-down"
+          small
+          title={i18n.t("ontology.branch.select")}
+          text={selectedBranch?.title || selectedBranch?.name || branchId}
+        />
+      </Popover>
+      {error ? <Callout className="ontology-branch-error" intent="danger" compact>{error}</Callout> : null}
+      <Dialog
+        isOpen={canCreate && createOpen}
+        onClose={() => {
+          if (!creating) setCreateOpen(false);
+        }}
+        title={i18n.t("ontology.branch.createTitle")}
+      >
+        <form onSubmit={createBranch}>
+          <DialogBody>
+            <p>{i18n.t("ontology.branch.createDescription")}</p>
+            <FormGroup label={i18n.t("ontology.branch.title")} labelFor="ontology-branch-title">
+              <InputGroup
+                autoFocus
+                id="ontology-branch-title"
+                placeholder={i18n.t("ontology.branch.titlePlaceholder")}
+                value={branchTitle}
+                onChange={(event) => setBranchTitle(event.currentTarget.value)}
+              />
+            </FormGroup>
+            <FormGroup label={i18n.t("ontology.branch.name")} labelFor="ontology-branch-name">
+              <InputGroup
+                id="ontology-branch-name"
+                placeholder={i18n.t("ontology.branch.namePlaceholder")}
+                value={branchName}
+                onChange={(event) => setBranchName(event.currentTarget.value)}
+              />
+            </FormGroup>
+            <FormGroup label={i18n.t("ontology.branch.description")} labelFor="ontology-branch-description">
+              <TextArea
+                id="ontology-branch-description"
+                fill
+                placeholder={i18n.t("ontology.branch.descriptionPlaceholder")}
+                value={branchDescription}
+                onChange={(event) => setBranchDescription(event.currentTarget.value)}
+              />
+            </FormGroup>
+          </DialogBody>
+          <DialogFooter actions={(
+            <>
+              <Button disabled={creating} onClick={() => setCreateOpen(false)} text={i18n.t("common.cancel")} />
+              <Button disabled={!branchName.trim() || !branchTitle.trim() || creating} intent="primary" loading={creating} type="submit" text={i18n.t("ontology.branch.createAction")} />
+            </>
+          )} />
+        </form>
+      </Dialog>
+      <Dialog
+        isOpen={manageOpen}
+        onClose={() => { if (!mutatingBranchId) setManageOpen(false); }}
+        title={i18n.t("ontology.branch.manageTitle")}
+      >
+        <DialogBody>
+          <p>{i18n.t("ontology.branch.manageDescription")}</p>
+          <div className="ontology-branch-management-list">
+            {managedBranches.map((branch) => (
+              <div className="ontology-branch-management-row" key={branch.branchId}>
+                <Icon icon="git-branch" />
+                <span>
+                  <strong>{branch.title || branch.name}</strong>
+                  <small>{branch.name}</small>
+                </span>
+                <Tag minimal>{i18n.t(branch.status === "archived" ? "ontology.branch.archived" : "ontology.branch.active")}</Tag>
+                <Button
+                  disabled={!canCreate || mutatingBranchId !== null}
+                  icon={branch.status === "archived" ? "history" : "archive"}
+                  intent={branch.status === "archived" ? "primary" : "warning"}
+                  loading={mutatingBranchId === branch.branchId}
+                  minimal
+                  onClick={() => void setBranchArchived(branch, branch.status === "active")}
+                  text={i18n.t(branch.status === "archived" ? "ontology.branch.restore" : "ontology.branch.archive")}
+                />
+              </div>
+            ))}
+            {!managedBranches.length ? <Callout>{i18n.t("ontology.branch.none")}</Callout> : null}
+          </div>
+        </DialogBody>
+        <DialogFooter actions={<Button disabled={mutatingBranchId !== null} onClick={() => setManageOpen(false)} text={i18n.t("common.close")} />} />
+      </Dialog>
+    </div>
+  );
+}

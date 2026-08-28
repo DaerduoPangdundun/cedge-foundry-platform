@@ -1,0 +1,94 @@
+{
+  "schemaVersion": 1,
+  "mappingKind": "station_observation",
+  "projectId": "project-singapore-maritime-operations-english-86949451",
+  "pipelineId": "project-singapore-maritime-operations-english-86949451-data-pipeline-63783062",
+  "resourceType": "data-pipeline",
+  "architectureRole": "singapore-map-wind-direction-observation-pipeline",
+  "name": "OCEANS-X Singapore wind direction observations",
+  "description": "Project the licensed OCEANS-X wind-direction station snapshot into governed map-ready observations without synthetic values.",
+  "dataClass": "licensed",
+  "requiredSourceMarkings": [
+    "licensed",
+    "oceans-x"
+  ],
+  "providerClass": "official_government_authorized",
+  "freshnessPolicy": {
+    "timestampField": "observedAt",
+    "maxObservationAgeMinutes": 30,
+    "onStale": "block_production_publish"
+  },
+  "inputs": [
+    {
+      "sourceId": "data-connection-project-singapore-maritime-operations-english-86949451-source-en-oceans-x-weather-wind-direction",
+      "sourceContractKey": "oceansx-weather-wind-direction",
+      "metric": "windDirectionDegrees",
+      "expectedReadingType": "Wind Dir AVG (S) 10M M1M",
+      "expectedUnit": "degrees"
+    }
+  ],
+  "normalization": {
+    "rowSemantics": "one licensed OCEANS-X station wind-direction observation per row",
+    "primaryKeyExpression": "sourceId + ':' + stationId + ':' + observedAt",
+    "doNotJoinOnTimestamp": true,
+    "commonMappings": {
+      "weatherObservationId": "sourceId + ':' + stationId + ':' + observedAt",
+      "areaName": "stationName",
+      "observationType": "readingType",
+      "validFrom": "observedAt",
+      "validTo": null,
+      "longitude": "longitude",
+      "latitude": "latitude",
+      "dataClass": "licensed",
+      "sourceId": "sourceId",
+      "sourceUpdatedAt": "observedAt"
+    },
+    "metricMappings": {
+      "data-connection-project-singapore-maritime-operations-english-86949451-source-en-oceans-x-weather-wind-direction": {
+        "windDirectionDegrees": "value"
+      }
+    },
+    "nullFields": [
+      "validTo",
+      "forecast",
+      "windSpeedKnots",
+      "rainfallMm",
+      "airTemperatureCelsius",
+      "visibilityMeters",
+      "lightningRisk",
+      "riskLevel"
+    ],
+    "provenanceNote": "sourceUpdatedAt preserves observedAt because the provider response has no separate record-update time."
+  },
+  "outputContract": {
+    "governance": {
+      "dataClass": "licensed",
+      "requiredForDeploy": true,
+      "freshness": {
+        "timestampColumnKey": "validFrom",
+        "maxAgeMinutes": 30
+      }
+    }
+  },
+  "outputs": [
+    {
+      "sourceId": "data-connection-project-singapore-maritime-operations-english-86949451-source-en-oceans-x-weather-wind-direction",
+      "outputName": "sg_oceansx_wind_direction_map",
+      "ontologyOutput": {
+        "objectTypeId": "SingaporeWindDirectionObservation",
+        "objectTypeName": "Singapore wind direction observation",
+        "objectTypePluralName": "Singapore wind direction observations",
+        "primaryKeyColumnKey": "weatherObservationId"
+      },
+      "deploymentStatus": "prepared_not_deployed"
+    }
+  ],
+  "publishGuards": [
+    "the Source identity must match its maritime runtime-policy contract",
+    "the Source and mirror must retain licensed and oceans-x security markings",
+    "reading type and unit must match the declared input contract",
+    "latest observedAt must be no older than 30 minutes",
+    "the selected output must contain at least one row",
+    "no synthetic fallback values"
+  ]
+}

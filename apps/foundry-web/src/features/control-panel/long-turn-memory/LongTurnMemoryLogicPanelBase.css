@@ -1,0 +1,27 @@
+.aip-control-long-turn-logic-preview > header,
+.aip-control-long-turn-logic-preview > section,
+.aip-control-long-turn-logic-assistant > header,
+.aip-control-long-turn-logic-assistant > section,
+.aip-control-long-turn-logic-config > header,
+.aip-control-long-turn-logic-config > section,
+.aip-control-long-turn-logic-usage > header,
+.aip-control-long-turn-logic-usage > section {
+  display: grid;
+  gap: 8px;
+}
+
+.aip-control-long-turn-logic-preview > header > div,
+.aip-control-long-turn-logic-assistant > header > div,
+.aip-control-long-turn-logic-config > header > div,
+.aip-control-long-turn-logic-usage > header > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.aip-control-long-turn-logic-preview > header > div strong,
+.aip-control-long-turn-logic-assistant > header > div strong,
+.aip-control-long-turn-logic-config > header > div strong,
+.aip-control-long-turn-logic-usage > header > div strong {
+  flex: 1;
+}

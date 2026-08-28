@@ -1,0 +1,173 @@
+.aip-control-long-turn-enterprise-search-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: start center;
+  padding: 96px 24px 24px;
+  background: rgb(10 16 24 / 66%);
+}
+
+.aip-control-long-turn-enterprise-search {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  width: min(920px, calc(100vw - 48px));
+  max-height: min(720px, calc(100vh - 120px));
+  overflow: hidden;
+  border: 1px solid #4c5a68;
+  border-radius: 8px;
+  background: #151d26;
+  box-shadow: 0 24px 70px rgb(0 0 0 / 36%);
+  color: #f5f7fb;
+}
+
+.aip-control-long-turn-enterprise-search > header {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 18px 22px;
+  border-bottom: 1px solid #46515e;
+}
+
+.aip-control-long-turn-enterprise-search > header .bp6-icon {
+  color: #f5f7fb;
+}
+
+.aip-control-long-turn-enterprise-search > header input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: #f5f7fb;
+  font: inherit;
+  font-size: 22px;
+}
+
+.aip-control-long-turn-enterprise-search > header input::placeholder {
+  color: #aeb8c4;
+}
+
+.aip-control-long-turn-enterprise-search-filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 16px 22px 8px;
+}
+
+.aip-control-long-turn-enterprise-search-filters > span,
+.aip-control-long-turn-enterprise-search-list > strong,
+.aip-control-long-turn-enterprise-search > footer {
+  color: #aeb8c4;
+}
+
+.aip-control-long-turn-enterprise-search-filters button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 18px;
+  background: #2d3743;
+  color: #f5f7fb;
+  font: inherit;
+}
+
+.aip-control-long-turn-enterprise-search-filters button.is-active {
+  background: #46515e;
+}
+
+.aip-control-long-turn-enterprise-search-list {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  min-height: 0;
+  overflow: auto;
+  padding: 18px 22px;
+}
+
+.aip-control-long-turn-enterprise-search-list > strong {
+  margin-bottom: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0;
+}
+
+.aip-control-long-turn-enterprise-search-list button {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #f5f7fb;
+  text-align: left;
+  font: inherit;
+}
+
+.aip-control-long-turn-enterprise-search-list button:hover,
+.aip-control-long-turn-enterprise-search-list button:focus-visible {
+  background: #303946;
+}
+
+.aip-control-long-turn-enterprise-search-list button .bp6-icon {
+  color: #4f8df7;
+}
+
+.aip-control-long-turn-enterprise-search-list button span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aip-control-long-turn-enterprise-search-list button.aip-control-long-turn-enterprise-search-all-results {
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  min-height: 48px;
+  margin-bottom: 12px;
+  border: 1px solid #4f8df7;
+  background: #1c2837;
+}
+
+.aip-control-long-turn-enterprise-search-list button.aip-control-long-turn-enterprise-search-app-result {
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  min-height: 56px;
+  margin-bottom: 16px;
+  background: #202a35;
+}
+
+.aip-control-long-turn-enterprise-search-list button.aip-control-long-turn-enterprise-search-app-result span {
+  display: grid;
+  gap: 2px;
+}
+
+.aip-control-long-turn-enterprise-search-list button.aip-control-long-turn-enterprise-search-app-result em {
+  color: #aeb8c4;
+  font-size: 12px;
+  font-style: normal;
+}
+
+.aip-control-long-turn-enterprise-search > footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 22px;
+  border-top: 1px solid #46515e;
+}
+
+.aip-control-long-turn-enterprise-search kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0 6px;
+  border: 1px solid #596674;
+  border-radius: 6px;
+  background: #222b35;
+  color: #f5f7fb;
+  font: inherit;
+}

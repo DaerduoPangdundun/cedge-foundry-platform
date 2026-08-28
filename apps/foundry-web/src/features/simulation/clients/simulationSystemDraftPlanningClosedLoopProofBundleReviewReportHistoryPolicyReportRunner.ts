@@ -1,0 +1,54 @@
+import type {
+  SimulationSystemDraftPlanningClosedLoopProofBundleReviewReport
+} from "./simulationSystemDraftPlanningClosedLoopProofBundleReviewReport";
+import {
+  buildSimulationSystemDraftPlanningClosedLoopProofBundleReviewReportHistoryPolicyReport,
+  type SimulationSystemDraftPlanningClosedLoopProofBundleReviewReportHistoryPolicyReport
+} from "./simulationSystemDraftPlanningClosedLoopProofBundleReviewReportHistoryPolicyReport";
+import {
+  runSimulationSystemDraftPlanningClosedLoopProofBundleReviewReportHistoryPolicy,
+  runSimulationSystemDraftPlanningClosedLoopProofBundleReviewReportHistoryPolicyJson,
+  type SimulationSystemDraftPlanningClosedLoopProofBundleReviewReportHistoryPolicyRun
+} from "./simulationSystemDraftPlanningClosedLoopProofBundleReviewReportHistoryPolicyRunner";
+
+export interface SimulationSystemDraftPlanningClosedLoopProofBundleReviewReportHistoryPolicyReportRun {
+  historyPolicyReport: SimulationSystemDraftPlanningClosedLoopProofBundleReviewReportHistoryPolicyReport;
+  historyPolicyRun: SimulationSystemDraftPlanningClosedLoopProofBundleReviewReportHistoryPolicyRun;
+}
+
+export interface SimulationSystemDraftPlanningClosedLoopProofBundleReviewReportHistoryPolicyReportRunOptions {
+  generatedAt: string;
+}
+
+export function runSimulationSystemDraftPlanningClosedLoopProofBundleReviewReportHistoryPolicyReport(
+  reports: SimulationSystemDraftPlanningClosedLoopProofBundleReviewReport[],
+  options: SimulationSystemDraftPlanningClosedLoopProofBundleReviewReportHistoryPolicyReportRunOptions
+): SimulationSystemDraftPlanningClosedLoopProofBundleReviewReportHistoryPolicyReportRun {
+  return reportRunFromPolicyRun(
+    runSimulationSystemDraftPlanningClosedLoopProofBundleReviewReportHistoryPolicy(reports),
+    options
+  );
+}
+
+export function runSimulationSystemDraftPlanningClosedLoopProofBundleReviewReportHistoryPolicyReportJson(
+  reportJsons: string[],
+  options: SimulationSystemDraftPlanningClosedLoopProofBundleReviewReportHistoryPolicyReportRunOptions
+): SimulationSystemDraftPlanningClosedLoopProofBundleReviewReportHistoryPolicyReportRun {
+  return reportRunFromPolicyRun(
+    runSimulationSystemDraftPlanningClosedLoopProofBundleReviewReportHistoryPolicyJson(reportJsons),
+    options
+  );
+}
+
+function reportRunFromPolicyRun(
+  historyPolicyRun: SimulationSystemDraftPlanningClosedLoopProofBundleReviewReportHistoryPolicyRun,
+  options: SimulationSystemDraftPlanningClosedLoopProofBundleReviewReportHistoryPolicyReportRunOptions
+): SimulationSystemDraftPlanningClosedLoopProofBundleReviewReportHistoryPolicyReportRun {
+  return {
+    historyPolicyReport: buildSimulationSystemDraftPlanningClosedLoopProofBundleReviewReportHistoryPolicyReport(
+      historyPolicyRun,
+      options.generatedAt
+    ),
+    historyPolicyRun
+  };
+}

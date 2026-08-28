@@ -1,0 +1,457 @@
+.notepad-ai-companion {
+  position: relative;
+}
+
+.notepad-ai-status-button.bp6-button,
+.notepad-ai-status-button.bp5-button {
+  align-items: center;
+  color: #3f4854;
+  font-size: 12px;
+  min-height: 24px;
+  padding-inline: 4px 13px;
+  position: relative;
+}
+
+.notepad-ai-status-dot {
+  background: #238551;
+  border: 1px solid #fff;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px rgba(35, 133, 81, 0.16);
+  display: inline-block;
+  height: 7px;
+  opacity: 0;
+  pointer-events: none;
+  position: absolute;
+  right: 3px;
+  top: 2px;
+  transition: opacity 120ms ease;
+  width: 7px;
+}
+
+.notepad-ai-status-button.is-enabled .notepad-ai-status-dot {
+  opacity: 1;
+}
+
+.notepad-ai-status-button.is-generating .notepad-ai-status-dot {
+  animation: notepad-ai-status-pulse 1.1s ease-in-out infinite;
+}
+
+.notepad-ai-status-button.has-failed.bp6-button,
+.notepad-ai-status-button.has-failed.bp5-button {
+  color: #9c5a10;
+}
+
+@keyframes notepad-ai-status-pulse {
+  0%, 100% {
+    box-shadow: 0 0 0 2px rgba(35, 133, 81, 0.16);
+    transform: scale(1);
+  }
+  50% {
+    box-shadow: 0 0 0 4px rgba(35, 133, 81, 0.08);
+    transform: scale(1.16);
+  }
+}
+
+.notepad-ai-inline-suggestion {
+  color: #7d8793;
+  opacity: 0.82;
+  pointer-events: none;
+  user-select: none;
+  white-space: pre-wrap;
+}
+
+.notepad-ai-inline-suggestion::after {
+  background: #eef1f4;
+  border: 1px solid #d4d9df;
+  border-radius: 3px;
+  color: #5f6b7c;
+  content: attr(data-notepad-ai-inline-keyboard-hint);
+  font-family: "Segoe UI", sans-serif;
+  font-size: 9px;
+  line-height: 1;
+  margin-left: 5px;
+  padding: 1px 3px;
+  vertical-align: 1px;
+  white-space: nowrap;
+}
+
+.notepad-ai-panel {
+  background: #fff;
+  border: 1px solid #cbd2da;
+  border-radius: 8px;
+  bottom: 36px;
+  box-shadow: 0 10px 30px rgba(17, 20, 24, 0.18);
+  color: #20252b;
+  display: grid;
+  left: 0;
+  max-height: min(620px, calc(100vh - 190px));
+  overflow: hidden;
+  position: absolute;
+  width: min(360px, calc(100vw - 24px));
+  z-index: 30;
+}
+
+.notepad-ai-panel > header {
+  align-items: flex-start;
+  border-bottom: 1px solid #e1e5ea;
+  display: flex;
+  justify-content: space-between;
+  padding: 12px 12px 10px;
+}
+
+.notepad-ai-panel-heading {
+  display: grid;
+  gap: 3px;
+}
+
+.notepad-ai-panel-actions {
+  align-items: center;
+  display: flex;
+  flex: 0 0 auto;
+  gap: 4px;
+  margin-left: 12px;
+}
+
+.notepad-ai-master-switch.bp6-control,
+.notepad-ai-master-switch.bp5-control {
+  margin: 2px 2px 0 0;
+}
+
+.notepad-ai-panel > header strong {
+  font-size: 14px;
+}
+
+.notepad-ai-panel > header span,
+.notepad-ai-panel > footer {
+  color: #6a7480;
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.notepad-ai-panel-body {
+  display: grid;
+  gap: 8px;
+  overflow: auto;
+  padding: 12px;
+}
+
+.notepad-ai-quick-actions {
+  display: grid;
+  gap: 6px;
+}
+
+.notepad-ai-quick-actions > strong {
+  color: #394b59;
+  font-size: 11px;
+}
+
+.notepad-ai-quick-actions > div {
+  display: grid;
+  gap: 5px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.notepad-ai-quick-actions .bp6-button,
+.notepad-ai-quick-actions .bp5-button {
+  justify-content: center;
+  min-width: 0;
+}
+
+.notepad-ai-quick-actions > span {
+  color: #6a7480;
+  font-size: 10px;
+  line-height: 1.35;
+}
+
+.notepad-ai-disabled-state {
+  min-height: 118px;
+  padding: 16px 12px;
+}
+
+.notepad-ai-disabled-state .bp6-callout,
+.notepad-ai-disabled-state .bp5-callout {
+  background: #f6f8fa;
+  color: #4f5b66;
+}
+
+.notepad-ai-panel textarea {
+  max-height: 96px;
+  min-height: 56px;
+  resize: vertical;
+}
+
+.notepad-ai-knowledge-setting {
+  background: #f6f8fa;
+  border: 1px solid #d8dde3;
+  border-radius: 6px;
+  display: grid;
+  overflow: hidden;
+}
+
+.notepad-ai-knowledge-setting-row {
+  align-items: center;
+  display: grid;
+  gap: 8px;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  min-height: 48px;
+  padding: 7px 9px;
+}
+
+.notepad-ai-knowledge-setting-row > .bp6-icon,
+.notepad-ai-knowledge-setting-row > .bp5-icon {
+  color: #536476;
+}
+
+.notepad-ai-knowledge-setting-row > span {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.notepad-ai-knowledge-setting-row strong {
+  color: #293742;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.notepad-ai-knowledge-setting-row small {
+  color: #6a7480;
+  font-size: 10px;
+  line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.notepad-ai-knowledge-setting-row .bp6-control,
+.notepad-ai-knowledge-setting-row .bp5-control {
+  margin: 0;
+}
+
+.notepad-ai-reference-scope-toggle.bp6-button,
+.notepad-ai-reference-scope-toggle.bp5-button {
+  border-radius: 0;
+  border-top: 1px solid #e0e5ea;
+  min-height: 30px;
+  padding-inline: 9px;
+}
+
+.notepad-ai-context-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.notepad-ai-audit-summary {
+  align-items: center;
+  display: flex;
+  justify-content: space-between;
+  min-height: 24px;
+}
+
+.notepad-ai-audit-summary > span {
+  color: #5f6b7c;
+  font-size: 11px;
+}
+
+.notepad-ai-reference-scope {
+  background: #fff;
+  border-top: 1px solid #e0e5ea;
+  display: grid;
+  gap: 5px;
+  max-height: 132px;
+  overflow: auto;
+  padding: 7px 9px;
+}
+
+.notepad-ai-reference-scope .bp6-control,
+.notepad-ai-reference-scope .bp5-control {
+  font-size: 12px;
+  margin: 0;
+}
+
+.notepad-ai-proposal-preview {
+  background: #f6f8fa;
+  border: 1px solid #d8dde3;
+  border-radius: 5px;
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+}
+
+.notepad-ai-job-status {
+  background: #f6f8fa;
+  border: 1px solid #d8dde3;
+  border-radius: 5px;
+  display: grid;
+  gap: 7px;
+  padding: 9px;
+}
+
+.notepad-ai-job-status > header,
+.notepad-ai-job-status > div {
+  align-items: center;
+  display: flex;
+  gap: 6px;
+  justify-content: space-between;
+}
+
+.notepad-ai-job-status > span {
+  color: #5f6b7c;
+  font-size: 11px;
+}
+
+.notepad-ai-progress .bp6-callout-body,
+.notepad-ai-progress .bp5-callout-body {
+  display: grid;
+  gap: 2px;
+}
+
+.notepad-ai-progress strong {
+  font-size: 12px;
+}
+
+.notepad-ai-progress span {
+  color: #5f6b7c;
+  font-size: 11px;
+}
+
+.notepad-ai-proposal-preview > header {
+  align-items: center;
+  display: flex;
+  justify-content: space-between;
+}
+
+.notepad-ai-proposal-preview p,
+.notepad-ai-proposal-preview ul {
+  margin: 0;
+}
+
+.notepad-ai-operation-review {
+  display: grid;
+  gap: 8px;
+}
+
+.notepad-ai-review-card {
+  background: #f8f9fa;
+  border: 1px solid #d8dde3;
+  border-radius: 5px;
+  display: grid;
+  gap: 7px;
+  padding: 8px;
+}
+
+.notepad-ai-review-card.is-unavailable {
+  opacity: 0.7;
+}
+
+.notepad-ai-review-card > header {
+  align-items: center;
+  display: flex;
+  min-height: 20px;
+}
+
+.notepad-ai-review-comparison {
+  display: grid;
+  gap: 5px;
+}
+
+.notepad-ai-review-comparison > section {
+  background: #fff;
+  border-left: 3px solid #a7b0ba;
+  display: grid;
+  gap: 3px;
+  padding: 6px 7px;
+}
+
+.notepad-ai-review-comparison > section[data-review-side="suggestion"] {
+  border-left-color: #238551;
+}
+
+.notepad-ai-review-comparison span {
+  color: #5f6b7c;
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.notepad-ai-review-comparison p {
+  color: #20252b;
+  font-size: 11px;
+  line-height: 1.45;
+  max-height: 120px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.notepad-ai-review-comparison p.is-placeholder {
+  color: #7d8793;
+  font-style: italic;
+}
+
+.notepad-ai-review-rationale {
+  color: #5f6b7c;
+  font-size: 10px;
+  line-height: 1.4;
+}
+
+.notepad-ai-review-keyboard-hint {
+  color: #738091;
+  font-size: 10px;
+  line-height: 1.4;
+}
+
+.notepad-ai-review-actions {
+  display: grid;
+  gap: 6px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.notepad-ai-review-actions > :last-child {
+  grid-column: 1 / -1;
+}
+
+.notepad-ai-reference-evidence {
+  display: grid;
+  gap: 5px;
+}
+
+.notepad-ai-reference-evidence > strong {
+  font-size: 12px;
+}
+
+.notepad-ai-reference-evidence article {
+  background: #fff;
+  border-left: 2px solid #2d72d2;
+  display: grid;
+  gap: 3px;
+  padding: 6px 8px;
+}
+
+.notepad-ai-reference-evidence article > span {
+  color: #2f3b49;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.notepad-ai-reference-evidence article > p {
+  color: #5f6b7c;
+  display: -webkit-box;
+  font-size: 11px;
+  line-height: 1.4;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.notepad-ai-operation-review .bp6-control,
+.notepad-ai-operation-review .bp5-control {
+  font-size: 12px;
+  margin: 0;
+}
+
+.notepad-ai-panel > footer {
+  border-top: 1px solid #e1e5ea;
+  padding: 8px 12px;
+}

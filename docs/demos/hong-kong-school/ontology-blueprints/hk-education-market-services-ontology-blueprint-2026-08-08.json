@@ -1,0 +1,317 @@
+{
+  "version": "2026-08-08.hk-education.9",
+  "projectId": "project-item-5d38fcb6",
+  "projectName": "Hong Kong Education Market",
+  "storyId": "HK-EDUCATION-DATA-001",
+  "policy": {
+    "publishMode": "draft_then_approval",
+    "defaultGeneratedActionKinds": [],
+    "productionWriteback": false,
+    "syntheticRecordsMustBeMarked": true
+  },
+  "objects": [
+    {
+      "apiName": "HongKongQualityEducationFundStatistic",
+      "displayName": "Hong Kong Quality Education Fund Statistic",
+      "pluralDisplayName": "Hong Kong Quality Education Fund Statistics",
+      "description": "Read-only official EDB statistics for Quality Education Fund applications and approved projects by school year.",
+      "primaryKey": "sourceRecordId",
+      "titleProperty": "schoolYear",
+      "generatedActionKinds": [],
+      "source": {
+        "kind": "data_connection_output",
+        "outputName": "HongKongQualityEducationFundStatistic",
+        "resourceId": "source-mirror:project-item-5d38fcb6:dataset:data-connection-mirror-project-item-5d38fcb6-data-connection-project-item-5d38fcb-data-connection-project-item-5d38fcb6-source-ac4-9d25f77b:data-connection-project-item-5d38fcb6-source-ac4322b3-8c20-4954-8e38-9da0626bc5d4:data-connection-project-item-5d38fcb6-source-ac4322b3-8c20-4954-8e38-9da0626bc5d4:sync-rest-records",
+        "sourceId": "data-connection-project-item-5d38fcb6-source-ac4322b3-8c20-4954-8e38-9da0626bc5d4",
+        "syncId": "data-connection-project-item-5d38fcb6-source-ac4322b3-8c20-4954-8e38-9da0626bc5d4:sync-rest-records",
+        "deploymentStatus": "deployed",
+        "dataClass": "public",
+        "recordCount": 5
+      },
+      "properties": [
+        { "id": "sourceRecordId", "label": "Source record identity", "type": "string", "required": true, "sourceField": "sourceRecordId" },
+        { "id": "schoolYear", "label": "School year", "type": "string", "required": true, "sourceField": "SchoolYear" },
+        { "id": "applicationsReceivedProcessed", "label": "Applications received and processed", "type": "long", "required": false, "sourceField": "NoofApplicationsReceivedandProcessed" },
+        { "id": "projectsApproved", "label": "Projects approved", "type": "long", "required": false, "sourceField": "NoofProjectsApproved" }
+      ]
+    },
+    {
+      "apiName": "HongKongPostsecondaryQualitySupportProject",
+      "displayName": "Hong Kong Post-secondary Quality Support Project",
+      "pluralDisplayName": "Hong Kong Post-secondary Quality Support Projects",
+      "description": "Read-only official EDB Quality Enhancement Support Scheme projects, grantees and approved grants.",
+      "primaryKey": "sourceRecordId",
+      "titleProperty": "projectTitle",
+      "generatedActionKinds": [],
+      "source": {
+        "kind": "data_connection_output",
+        "outputName": "HongKongPostsecondaryQualitySupportProject",
+        "resourceId": "source-mirror:project-item-5d38fcb6:dataset:data-connection-mirror-project-item-5d38fcb6-data-connection-project-item-5d38fcb-data-connection-project-item-5d38fcb6-source-97c-3b82e60a:data-connection-project-item-5d38fcb6-source-97c7330f-7f10-4771-9e2a-ecfb44d757ac:data-connection-project-item-5d38fcb6-source-97c7330f-7f10-4771-9e2a-ecfb44d757ac:sync-rest-records",
+        "sourceId": "data-connection-project-item-5d38fcb6-source-97c7330f-7f10-4771-9e2a-ecfb44d757ac",
+        "syncId": "data-connection-project-item-5d38fcb6-source-97c7330f-7f10-4771-9e2a-ecfb44d757ac:sync-rest-records",
+        "deploymentStatus": "deployed",
+        "dataClass": "public",
+        "recordCount": 126
+      },
+      "properties": [
+        { "id": "sourceRecordId", "label": "Source record identity", "type": "string", "required": true, "sourceField": "sourceRecordId" },
+        { "id": "applicationRound", "label": "Application round", "type": "string", "required": false, "sourceField": "Round_of_Application" },
+        { "id": "grantee", "label": "Grantee", "type": "string", "required": false, "sourceField": "Grantee" },
+        { "id": "projectTitle", "label": "Project title", "type": "string", "required": true, "sourceField": "Project_Title" },
+        { "id": "approvedGrantMillion", "label": "Approved grant in million", "type": "double", "required": false, "sourceField": "Approved_Grant_In_Million" }
+      ]
+    },
+    {
+      "apiName": "HongKongSelfFinancingSubdegreeProgramme",
+      "displayName": "Hong Kong Self-financing Sub-degree Programme",
+      "pluralDisplayName": "Hong Kong Self-financing Sub-degree Programmes",
+      "description": "Read-only official EDB designated sub-degree programmes and subsidised places under SSSDP.",
+      "primaryKey": "sourceRecordId",
+      "titleProperty": "designatedProgramme",
+      "generatedActionKinds": [],
+      "source": {
+        "kind": "data_connection_output",
+        "outputName": "HongKongSelfFinancingSubdegreeProgramme",
+        "resourceId": "source-mirror:project-item-5d38fcb6:dataset:data-connection-mirror-project-item-5d38fcb6-data-connection-project-item-5d38fcb-data-connection-project-item-5d38fcb6-source-032-f81dcd18:data-connection-project-item-5d38fcb6-source-03258652-dcbf-4d03-b5b8-4d7a91473e48:data-connection-project-item-5d38fcb6-source-03258652-dcbf-4d03-b5b8-4d7a91473e48:sync-rest-records",
+        "sourceId": "data-connection-project-item-5d38fcb6-source-03258652-dcbf-4d03-b5b8-4d7a91473e48",
+        "syncId": "data-connection-project-item-5d38fcb6-source-03258652-dcbf-4d03-b5b8-4d7a91473e48:sync-rest-records",
+        "deploymentStatus": "deployed",
+        "dataClass": "public",
+        "recordCount": 32
+      },
+      "properties": [
+        { "id": "sourceRecordId", "label": "Source record identity", "type": "string", "required": true, "sourceField": "sourceRecordId" },
+        { "id": "institution", "label": "Institution", "type": "string", "required": false, "sourceField": "Institutions" },
+        { "id": "designatedProgramme", "label": "Designated sub-degree programme", "type": "string", "required": true, "sourceField": "Designated_Sub-degree_Programmes" },
+        { "id": "subsidisedPlaces", "label": "Number of subsidised places", "type": "long", "required": false, "sourceField": "No_of_Subsidised_Places" },
+        { "id": "remarks", "label": "Remarks", "type": "string", "required": false, "sourceField": "Remarks" }
+      ]
+    },
+    {
+      "apiName": "HongKongSelfFinancingUndergraduateProgramme",
+      "displayName": "Hong Kong Self-financing Undergraduate Programme",
+      "pluralDisplayName": "Hong Kong Self-financing Undergraduate Programmes",
+      "description": "Read-only official EDB designated undergraduate programmes and subsidised places under SSSDP.",
+      "primaryKey": "sourceRecordId",
+      "titleProperty": "designatedProgramme",
+      "generatedActionKinds": [],
+      "source": {
+        "kind": "data_connection_output",
+        "outputName": "HongKongSelfFinancingUndergraduateProgramme",
+        "resourceId": "source-mirror:project-item-5d38fcb6:dataset:data-connection-mirror-project-item-5d38fcb6-data-connection-project-item-5d38fcb-data-connection-project-item-5d38fcb6-source-dde-5e5def31:data-connection-project-item-5d38fcb6-source-ddec6a95-646d-42c7-b0b5-b329ac568ef1:data-connection-project-item-5d38fcb6-source-ddec6a95-646d-42c7-b0b5-b329ac568ef1:sync-rest-records",
+        "sourceId": "data-connection-project-item-5d38fcb6-source-ddec6a95-646d-42c7-b0b5-b329ac568ef1",
+        "syncId": "data-connection-project-item-5d38fcb6-source-ddec6a95-646d-42c7-b0b5-b329ac568ef1:sync-rest-records",
+        "deploymentStatus": "deployed",
+        "dataClass": "public",
+        "recordCount": 124
+      },
+      "properties": [
+        { "id": "sourceRecordId", "label": "Source record identity", "type": "string", "required": true, "sourceField": "sourceRecordId" },
+        { "id": "institution", "label": "Institution", "type": "string", "required": false, "sourceField": "Institutions" },
+        { "id": "designatedProgramme", "label": "Designated undergraduate programme", "type": "string", "required": true, "sourceField": "DesignatedUndergraduateProgrammes" },
+        { "id": "subsidisedPlaces", "label": "Number of subsidised places", "type": "long", "required": false, "sourceField": "NoofSubsidisedPlaces" },
+        { "id": "remarks", "label": "Remarks", "type": "string", "required": false, "sourceField": "Remarks" }
+      ]
+    },
+    {
+      "apiName": "HongKongNonLocalRegisteredCourse",
+      "displayName": "Hong Kong Non-local Registered Course",
+      "pluralDisplayName": "Hong Kong Non-local Registered Courses",
+      "description": "Read-only official EDB registered non-local courses conducted in Hong Kong.",
+      "primaryKey": "sourceRecordId",
+      "titleProperty": "registrationNumber",
+      "generatedActionKinds": [],
+      "source": {
+        "kind": "data_connection_output",
+        "outputName": "HongKongNonLocalRegisteredCourse",
+        "resourceId": "source-mirror:project-item-5d38fcb6:dataset:data-connection-mirror-project-item-5d38fcb6-data-connection-project-item-5d38fcb-data-connection-project-item-5d38fcb6-source-0e3-5614259d:data-connection-project-item-5d38fcb6-source-0e31e744-6dde-46ca-961a-77f4164e437e:data-connection-project-item-5d38fcb6-source-0e31e744-6dde-46ca-961a-77f4164e437e:sync-rest-records",
+        "sourceId": "data-connection-project-item-5d38fcb6-source-0e31e744-6dde-46ca-961a-77f4164e437e",
+        "syncId": "data-connection-project-item-5d38fcb6-source-0e31e744-6dde-46ca-961a-77f4164e437e:sync-rest-records",
+        "deploymentStatus": "deployed",
+        "dataClass": "public",
+        "recordCount": 290
+      },
+      "properties": [
+        { "id": "sourceRecordId", "label": "Source record identity", "type": "string", "required": true, "sourceField": "sourceRecordId" },
+        { "id": "registrationNumber", "label": "Registration number", "type": "string", "required": true, "sourceField": "Reg. No." },
+        { "id": "courseName", "label": "Course name", "type": "string", "required": false, "sourceField": "Course Name" },
+        { "id": "broadDiscipline", "label": "Broad discipline", "type": "string", "required": false, "sourceField": "Broad Discipline" },
+        { "id": "nonLocalInstitutionOrProfessionalBody", "label": "Non-local institution or professional body", "type": "string", "required": false, "sourceField": "Non-local Institution/ Non-local Professional Body" },
+        { "id": "country", "label": "Country", "type": "string", "required": false, "sourceField": "Country" },
+        { "id": "operator", "label": "Operator", "type": "string", "required": false, "sourceField": "Operator" },
+        { "id": "courseDurationMonths", "label": "Course duration in months", "type": "string", "required": false, "sourceField": "Course Duration (in months)" }
+      ]
+    },
+    {
+      "apiName": "HongKongNonLocalExemptedCourse",
+      "displayName": "Hong Kong Non-local Exempted Course",
+      "pluralDisplayName": "Hong Kong Non-local Exempted Courses",
+      "description": "Read-only official EDB exempted non-local courses conducted in Hong Kong.",
+      "primaryKey": "sourceRecordId",
+      "titleProperty": "referenceNumber",
+      "generatedActionKinds": [],
+      "source": {
+        "kind": "data_connection_output",
+        "outputName": "HongKongNonLocalExemptedCourse",
+        "resourceId": "source-mirror:project-item-5d38fcb6:dataset:data-connection-mirror-project-item-5d38fcb6-data-connection-project-item-5d38fcb-data-connection-project-item-5d38fcb6-source-df9-66a63796:data-connection-project-item-5d38fcb6-source-df984165-2791-40ed-84b6-95b1641be8d7:data-connection-project-item-5d38fcb6-source-df984165-2791-40ed-84b6-95b1641be8d7:sync-rest-records",
+        "sourceId": "data-connection-project-item-5d38fcb6-source-df984165-2791-40ed-84b6-95b1641be8d7",
+        "syncId": "data-connection-project-item-5d38fcb6-source-df984165-2791-40ed-84b6-95b1641be8d7:sync-rest-records",
+        "deploymentStatus": "deployed",
+        "dataClass": "public",
+        "recordCount": 434
+      },
+      "properties": [
+        { "id": "sourceRecordId", "label": "Source record identity", "type": "string", "required": true, "sourceField": "sourceRecordId" },
+        { "id": "referenceNumber", "label": "Reference number", "type": "string", "required": true, "sourceField": "Ref. No." },
+        { "id": "courseName", "label": "Course name", "type": "string", "required": false, "sourceField": "Course Name" },
+        { "id": "broadDiscipline", "label": "Broad discipline", "type": "string", "required": false, "sourceField": "Broad Discipline" },
+        { "id": "nonLocalInstitutionOrProfessionalBody", "label": "Non-local institution or professional body", "type": "string", "required": false, "sourceField": "Non-local Institution/ Non-local Professional Body" },
+        { "id": "country", "label": "Country", "type": "string", "required": false, "sourceField": "Country" },
+        { "id": "localInstitutionOfHigherEducation", "label": "Local institution of higher education", "type": "string", "required": false, "sourceField": "Local Institution of Higher Education" },
+        { "id": "courseDurationMonths", "label": "Course duration in months", "type": "string", "required": false, "sourceField": "Course Duration (in months)" }
+      ]
+    },
+    {
+      "apiName": "HongKongLanguageFundChineseProject",
+      "displayName": "Hong Kong Language Fund Chinese Project",
+      "pluralDisplayName": "Hong Kong Language Fund Chinese Projects",
+      "description": "Read-only official EDB Language Fund projects supporting Chinese language education.",
+      "primaryKey": "sourceRecordId",
+      "titleProperty": "projectTitle",
+      "generatedActionKinds": [],
+      "source": {
+        "kind": "data_connection_output",
+        "outputName": "HongKongLanguageFundChineseProject",
+        "resourceId": "source-mirror:project-item-5d38fcb6:dataset:data-connection-mirror-project-item-5d38fcb6-data-connection-project-item-5d38fcb-data-connection-project-item-5d38fcb6-source-004-48dd5b3f:data-connection-project-item-5d38fcb6-source-00432692-8471-4e00-8e18-b535c2dde6d4:data-connection-project-item-5d38fcb6-source-00432692-8471-4e00-8e18-b535c2dde6d4:sync-rest-records",
+        "sourceId": "data-connection-project-item-5d38fcb6-source-00432692-8471-4e00-8e18-b535c2dde6d4",
+        "syncId": "data-connection-project-item-5d38fcb6-source-00432692-8471-4e00-8e18-b535c2dde6d4:sync-rest-records",
+        "deploymentStatus": "deployed",
+        "dataClass": "public",
+        "recordCount": 112
+      },
+      "properties": [
+        { "id": "sourceRecordId", "label": "Source record identity", "type": "string", "required": true, "sourceField": "sourceRecordId" },
+        { "id": "number", "label": "Project number", "type": "long", "required": true, "sourceField": "No." },
+        { "id": "year", "label": "Year", "type": "long", "required": false, "sourceField": "Year" },
+        { "id": "projectTitle", "label": "Project title", "type": "string", "required": true, "sourceField": "Project Title" },
+        { "id": "organiserGrantee", "label": "Organiser or grantee", "type": "string", "required": false, "sourceField": "Organiser/Grantee" },
+        { "id": "aimImpact", "label": "Aim or impact", "type": "string", "required": false, "sourceField": "Aim/Impact" }
+      ]
+    },
+    {
+      "apiName": "HongKongLanguageFundEnglishProject",
+      "displayName": "Hong Kong Language Fund English Project",
+      "pluralDisplayName": "Hong Kong Language Fund English Projects",
+      "description": "Read-only official EDB Language Fund projects supporting English language education.",
+      "primaryKey": "sourceRecordId",
+      "titleProperty": "projectTitle",
+      "generatedActionKinds": [],
+      "source": {
+        "kind": "data_connection_output",
+        "outputName": "HongKongLanguageFundEnglishProject",
+        "resourceId": "source-mirror:project-item-5d38fcb6:dataset:data-connection-mirror-project-item-5d38fcb6-data-connection-project-item-5d38fcb-data-connection-project-item-5d38fcb6-source-425-2484d9a8:data-connection-project-item-5d38fcb6-source-42511a1d-9938-46e1-be2d-a15835624f1f:data-connection-project-item-5d38fcb6-source-42511a1d-9938-46e1-be2d-a15835624f1f:sync-rest-records",
+        "sourceId": "data-connection-project-item-5d38fcb6-source-42511a1d-9938-46e1-be2d-a15835624f1f",
+        "syncId": "data-connection-project-item-5d38fcb6-source-42511a1d-9938-46e1-be2d-a15835624f1f:sync-rest-records",
+        "deploymentStatus": "deployed",
+        "dataClass": "public",
+        "recordCount": 59
+      },
+      "properties": [
+        { "id": "sourceRecordId", "label": "Source record identity", "type": "string", "required": true, "sourceField": "sourceRecordId" },
+        { "id": "number", "label": "Project number", "type": "long", "required": true, "sourceField": "No." },
+        { "id": "year", "label": "Year", "type": "long", "required": false, "sourceField": "Year" },
+        { "id": "projectTitle", "label": "Project title", "type": "string", "required": true, "sourceField": "Project Title" },
+        { "id": "organiserGrantee", "label": "Organiser or grantee", "type": "string", "required": false, "sourceField": "Organiser/Grantee" },
+        { "id": "aimImpact", "label": "Aim or impact", "type": "string", "required": false, "sourceField": "Aim/Impact" }
+      ]
+    },
+    {
+      "apiName": "HongKongLanguageFundPutonghuaProject",
+      "displayName": "Hong Kong Language Fund Putonghua Project",
+      "pluralDisplayName": "Hong Kong Language Fund Putonghua Projects",
+      "description": "Read-only official EDB Language Fund projects supporting Putonghua education.",
+      "primaryKey": "sourceRecordId",
+      "titleProperty": "projectTitle",
+      "generatedActionKinds": [],
+      "source": {
+        "kind": "data_connection_output",
+        "outputName": "HongKongLanguageFundPutonghuaProject",
+        "resourceId": "source-mirror:project-item-5d38fcb6:dataset:data-connection-mirror-project-item-5d38fcb6-data-connection-project-item-5d38fcb-data-connection-project-item-5d38fcb6-source-1b4-fd480d2a:data-connection-project-item-5d38fcb6-source-1b4b6456-0a90-41ef-a1b4-742ffa74d5e1:data-connection-project-item-5d38fcb6-source-1b4b6456-0a90-41ef-a1b4-742ffa74d5e1:sync-rest-records",
+        "sourceId": "data-connection-project-item-5d38fcb6-source-1b4b6456-0a90-41ef-a1b4-742ffa74d5e1",
+        "syncId": "data-connection-project-item-5d38fcb6-source-1b4b6456-0a90-41ef-a1b4-742ffa74d5e1:sync-rest-records",
+        "deploymentStatus": "deployed",
+        "dataClass": "public",
+        "recordCount": 27
+      },
+      "properties": [
+        { "id": "sourceRecordId", "label": "Source record identity", "type": "string", "required": true, "sourceField": "sourceRecordId" },
+        { "id": "number", "label": "Project number", "type": "long", "required": true, "sourceField": "No." },
+        { "id": "year", "label": "Year", "type": "long", "required": false, "sourceField": "Year" },
+        { "id": "projectTitle", "label": "Project title", "type": "string", "required": true, "sourceField": "Project Title" },
+        { "id": "organiserGrantee", "label": "Organiser or grantee", "type": "string", "required": false, "sourceField": "Organiser/Grantee" },
+        { "id": "aimImpact", "label": "Aim or impact", "type": "string", "required": false, "sourceField": "Aim/Impact" }
+      ]
+    },
+    {
+      "apiName": "HongKongStudentGrantStatistic",
+      "displayName": "Hong Kong Student Grant Statistic",
+      "pluralDisplayName": "Hong Kong Student Grant Statistics",
+      "description": "Read-only official EDB student grant applications, success rates and disbursements by school year.",
+      "primaryKey": "sourceRecordId",
+      "titleProperty": "schoolYear",
+      "generatedActionKinds": [],
+      "source": {
+        "kind": "data_connection_output",
+        "outputName": "HongKongStudentGrantStatistic",
+        "resourceId": "source-mirror:project-item-5d38fcb6:dataset:data-connection-mirror-project-item-5d38fcb6-data-connection-project-item-5d38fcb-data-connection-project-item-5d38fcb6-source-156-2a6e91ae:data-connection-project-item-5d38fcb6-source-1560ba46-2230-418b-a561-6ee90db1c565:data-connection-project-item-5d38fcb6-source-1560ba46-2230-418b-a561-6ee90db1c565:sync-rest-records",
+        "sourceId": "data-connection-project-item-5d38fcb6-source-1560ba46-2230-418b-a561-6ee90db1c565",
+        "syncId": "data-connection-project-item-5d38fcb6-source-1560ba46-2230-418b-a561-6ee90db1c565:sync-rest-records",
+        "deploymentStatus": "deployed",
+        "dataClass": "public",
+        "recordCount": 6
+      },
+      "properties": [
+        { "id": "sourceRecordId", "label": "Source record identity", "type": "string", "required": true, "sourceField": "sourceRecordId" },
+        { "id": "schoolYear", "label": "School year", "type": "string", "required": true, "sourceField": "School Year" },
+        { "id": "applicationsReceived", "label": "Applications received", "type": "long", "required": false, "sourceField": "Number of Applications Received" },
+        { "id": "successfulApplications", "label": "Successful applications", "type": "long", "required": false, "sourceField": "Number of Successful Applications" },
+        { "id": "grantRate", "label": "Grant rate", "type": "long", "required": false, "sourceField": "Grant Rate" },
+        { "id": "totalGrantDisbursedMillion", "label": "Total grant disbursed in million", "type": "double", "required": false, "sourceField": "Total Amount of Grant Disbursed in Million" }
+      ]
+    },
+    {
+      "apiName": "HongKongGovernmentScholarshipStatistic",
+      "displayName": "Hong Kong Government Scholarship Statistic",
+      "pluralDisplayName": "Hong Kong Government Scholarship Statistics",
+      "description": "Read-only official EDB Government Scholarship Fund amounts and recipients by academic year.",
+      "primaryKey": "sourceRecordId",
+      "titleProperty": "academicYear",
+      "generatedActionKinds": [],
+      "source": {
+        "kind": "data_connection_output",
+        "outputName": "HongKongGovernmentScholarshipStatistic",
+        "resourceId": "source-mirror:project-item-5d38fcb6:dataset:data-connection-mirror-project-item-5d38fcb6-data-connection-project-item-5d38fcb-data-connection-project-item-5d38fcb6-source-69e-a8733776:data-connection-project-item-5d38fcb6-source-69e7de6d-e826-460e-8192-62315c435428:data-connection-project-item-5d38fcb6-source-69e7de6d-e826-460e-8192-62315c435428:sync-rest-records",
+        "sourceId": "data-connection-project-item-5d38fcb6-source-69e7de6d-e826-460e-8192-62315c435428",
+        "syncId": "data-connection-project-item-5d38fcb6-source-69e7de6d-e826-460e-8192-62315c435428:sync-rest-records",
+        "deploymentStatus": "deployed",
+        "dataClass": "public",
+        "recordCount": 16
+      },
+      "properties": [
+        { "id": "sourceRecordId", "label": "Source record identity", "type": "string", "required": true, "sourceField": "sourceRecordId" },
+        { "id": "academicYear", "label": "Academic year", "type": "string", "required": true, "sourceField": "Academic Year" },
+        { "id": "outstandingPerformanceAmountMillion", "label": "Outstanding performance scholarship amount in million", "type": "double", "required": false, "sourceField": "Scholarship for Outstanding Performance Amount of scholarships ($ million)" },
+        { "id": "outstandingPerformanceRecipients", "label": "Outstanding performance scholarship recipients", "type": "long", "required": false, "sourceField": "Scholarship for Outstanding Performance No. of recipients" },
+        { "id": "talentDevelopmentReachingOutAmountMillion", "label": "Talent development and reaching out award amount in million", "type": "string", "required": false, "sourceField": "Talent Development Scholarship & Reaching Out Award Amount of scholarships ($ million)" },
+        { "id": "talentDevelopmentReachingOutRecipients", "label": "Talent development and reaching out award recipients", "type": "string", "required": false, "sourceField": "Talent Development Scholarship & Reaching Out Award No. of recipients" },
+        { "id": "endeavourMeritAwardAmountMillion", "label": "Endeavour merit award amount in million", "type": "string", "required": false, "sourceField": "Endeavour Merit Award Amount of scholarships ($ million)" },
+        { "id": "endeavourMeritAwardRecipients", "label": "Endeavour merit award recipients", "type": "string", "required": false, "sourceField": "Endeavour Merit Award No. of recipients" },
+        { "id": "targetedScholarshipAmountMillion", "label": "Targeted scholarship amount in million", "type": "string", "required": false, "sourceField": "Targeted Scholarship (including Belt and Road Scholarship) Amount of scholarships ($ million)" },
+        { "id": "targetedScholarshipRecipients", "label": "Targeted scholarship recipients", "type": "string", "required": false, "sourceField": "Targeted Scholarship (including Belt and Road Scholarship) - No. of recipients" },
+        { "id": "totalScholarshipAmountMillion", "label": "Total scholarship amount in million", "type": "double", "required": false, "sourceField": "Total Amount of scholarships ($ million)" },
+        { "id": "totalRecipients", "label": "Total recipients", "type": "long", "required": false, "sourceField": "Total No. of recipients" }
+      ]
+    }
+  ],
+  "links": []
+}

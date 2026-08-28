@@ -1,0 +1,638 @@
+x-platform-logging: &platform-logging
+  driver: local
+  options:
+    max-size: "${PLATFORM_CONTAINER_LOG_MAX_SIZE:-10m}"
+    max-file: "${PLATFORM_CONTAINER_LOG_MAX_FILES:-5}"
+
+x-platform-data-networks: &platform-data-networks
+  - platform-data
+x-platform-data-host-networks: &platform-data-host-networks
+  - platform-data
+  - platform-host
+x-platform-map-networks: &platform-map-networks
+  - platform-map
+x-platform-map-host-networks: &platform-map-host-networks
+  - platform-map
+  - platform-host
+x-platform-edge-networks: &platform-edge-networks
+  - platform-edge
+x-platform-app-networks: &platform-app-networks
+  - platform-edge
+  - platform-data
+  - platform-map
+
+services:
+  postgres:
+    image: postgis/postgis:18-3.6-alpine@sha256:4f8df0958dd321f520f917be5d0b338802928e4e1ebc4720f774168f4bbc2836
+    container_name: foundry-platform-postgres
+    command:
+      - postgres
+      - -c
+      - shared_preload_libraries=pg_stat_statements
+      - -c
+      - compute_query_id=on
+      - -c
+      - track_io_timing=on
+      - -c
+      - track_wal_io_timing=on
+      - -c
+      - pg_stat_statements.track=all
+      - -c
+      - idle_in_transaction_session_timeout=30000
+      - -c
+      - temp_file_limit=${PLATFORM_POSTGRES_TEMP_FILE_LIMIT:-1GB}
+      - -c
+      - log_temp_files=${PLATFORM_POSTGRES_LOG_TEMP_FILES:-64MB}
+      - -c
+      - wal_compression=${PLATFORM_POSTGRES_WAL_COMPRESSION:-lz4}
+    environment:
+      POSTGRES_DB: ${PLATFORM_POSTGRES_DB:-foundry_platform}
+      POSTGRES_USER: ${PLATFORM_POSTGRES_USER:-foundry_platform}
+      POSTGRES_PASSWORD_FILE: /run/secrets/platform_postgres_password
+    secrets:
+      - platform_postgres_password
+    ports:
+      - "${PLATFORM_BIND_HOST:-127.0.0.1}:${PLATFORM_POSTGRES_HOST_PORT:-5432}:5432"
+    volumes:
+      - foundry_platform_postgres_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+    mem_limit: ${PLATFORM_POSTGRES_MEMORY_LIMIT:-4g}
+    memswap_limit: ${PLATFORM_POSTGRES_MEMORY_LIMIT:-4g}
+    cpus: ${PLATFORM_POSTGRES_CPU_LIMIT:-4.0}
+    pids_limit: ${PLATFORM_POSTGRES_PIDS_LIMIT:-256}
+    logging: *platform-logging
+    networks: *platform-data-host-networks
+
+  foundry-platform-db-migrate:
+    image: ${PLATFORM_IMAGE:-foundry-platform-app:local}
+    container_name: foundry-platform-db-migrate
+    command: ["node", "tools/database/apply_foundry_platform_db_schema.mjs"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PLATFORM_POSTGRES_HOST: postgres
+      PLATFORM_POSTGRES_PORT: 5432
+      PLATFORM_POSTGRES_DB: ${PLATFORM_POSTGRES_DB:-foundry_platform}
+      PLATFORM_POSTGRES_USER: ${PLATFORM_POSTGRES_USER:-foundry_platform}
+      PLATFORM_POSTGRES_PASSWORD_FILE: /run/secrets/platform_postgres_password
+      PLATFORM_POSTGRES_APP_USER: ${PLATFORM_POSTGRES_APP_USER:-foundry_platform_app}
+      PLATFORM_POSTGRES_APP_PASSWORD_FILE: /run/secrets/platform_postgres_app_password
+    secrets:
+      - platform_postgres_password
+      - platform_postgres_app_password
+    restart: "no"
+    logging: *platform-logging
+    networks: *platform-data-networks
+
+  redis:
+    image: redis:7-alpine@sha256:6ab0b6e7381779332f97b8ca76193e45b0756f38d4c0dcda72dbb3c32061ab99
+    container_name: foundry-platform-redis
+    user: redis
+    command: ["redis-server", "/run/secrets/platform_redis_config"]
+    secrets:
+      - platform_redis_config
+      - platform_redis_password
+    ports:
+      - "${PLATFORM_BIND_HOST:-127.0.0.1}:${PLATFORM_REDIS_HOST_PORT:-6379}:6379"
+    volumes:
+      - foundry_platform_redis_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$(cat /run/secrets/platform_redis_password)\" redis-cli ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+    mem_limit: ${PLATFORM_REDIS_MEMORY_LIMIT:-512m}
+    memswap_limit: ${PLATFORM_REDIS_MEMORY_LIMIT:-512m}
+    cpus: ${PLATFORM_REDIS_CPU_LIMIT:-1.0}
+    pids_limit: ${PLATFORM_REDIS_PIDS_LIMIT:-128}
+    logging: *platform-logging
+    networks: *platform-data-host-networks
+
+  map-postgis:
+    profiles: ["maps"]
+    image: ${PLATFORM_MAP_POSTGIS_IMAGE:-postgis/postgis:15-3.5-alpine@sha256:e4ccd2238d16cf9342b46522cbc1034068937a381665c89840d87757f7d3850e}
+    container_name: foundry-platform-map-postgis
+    environment:
+      POSTGRES_DB: ${PLATFORM_MAP_POSTGRES_DB:-foundry_gotham_gis}
+      POSTGRES_USER: ${PLATFORM_MAP_POSTGRES_USER:-foundry_gotham_gis}
+      POSTGRES_PASSWORD_FILE: /run/secrets/platform_map_postgres_password
+    secrets:
+      - platform_map_postgres_password
+    ports:
+      - "${PLATFORM_BIND_HOST:-127.0.0.1}:${PLATFORM_MAP_POSTGRES_HOST_PORT:-5433}:5432"
+    volumes:
+      - foundry_platform_map_postgis_alpine_data:/var/lib/postgresql/data
+      - ${PLATFORM_MAP_POSTGIS_INIT_DIR:-./.local/map-tiles/postgis-init}:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+    mem_limit: ${PLATFORM_MAP_POSTGRES_MEMORY_LIMIT:-3g}
+    memswap_limit: ${PLATFORM_MAP_POSTGRES_MEMORY_LIMIT:-3g}
+    cpus: ${PLATFORM_MAP_POSTGRES_CPU_LIMIT:-4.0}
+    pids_limit: ${PLATFORM_MAP_POSTGRES_PIDS_LIMIT:-256}
+    logging: *platform-logging
+    networks: *platform-map-host-networks
+
+  martin:
+    profiles: ["maps"]
+    image: ${PLATFORM_MARTIN_IMAGE:-ghcr.io/maplibre/martin:1.12.0@sha256:6cb9f6fbe3f3aa9d76841120ac02ba562037bd2d303f38a93e80764298a0d21f}
+    container_name: foundry-platform-martin
+    user: "10001:10001"
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - export MARTIN_DATABASE_URL="$$(cat /run/secrets/platform_martin_database_url)"; export MARTIN_OBJECT_DATABASE_URL="$$(cat /run/secrets/platform_martin_object_database_url)"; exec /usr/local/bin/martin --config /config/martin-config.yaml --font /fonts/NotoSansSC-Regular.ttf
+    secrets:
+      - platform_martin_database_url
+      - platform_martin_object_database_url
+    depends_on:
+      map-postgis:
+        condition: service_healthy
+    ports:
+      - "${PLATFORM_BIND_HOST:-127.0.0.1}:${PLATFORM_MARTIN_HOST_PORT:-3001}:3000"
+    volumes:
+      - ${PLATFORM_MAP_FONTS_DIR:-./.local/map-tiles/fonts}:/fonts:ro
+      - ${PLATFORM_MARTIN_CONFIG_FILE:-./.local/map-tiles/martin-config.yaml}:/config/martin-config.yaml:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget --spider http://127.0.0.1:3000/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 10s
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+    mem_limit: ${PLATFORM_MARTIN_MEMORY_LIMIT:-1g}
+    memswap_limit: ${PLATFORM_MARTIN_MEMORY_LIMIT:-1g}
+    cpus: ${PLATFORM_MARTIN_CPU_LIMIT:-2.0}
+    pids_limit: ${PLATFORM_MARTIN_PIDS_LIMIT:-256}
+    logging: *platform-logging
+    networks: *platform-map-host-networks
+
+  nominatim:
+    profiles: ["maps"]
+    image: ${PLATFORM_NOMINATIM_IMAGE:-mediagis/nominatim:5.1@sha256:e07824605225985e74433e5b3d5e07b077e3aec868e48af18a7ee79025475db7}
+    container_name: foundry-platform-nominatim
+    shm_size: ${PLATFORM_NOMINATIM_SHM_SIZE:-1gb}
+    environment:
+      PBF_PATH: ${PLATFORM_NOMINATIM_PBF_PATH:-/imports/malaysia-singapore-brunei-latest.osm.pbf}
+      IMPORT_STYLE: ${PLATFORM_NOMINATIM_IMPORT_STYLE:-full}
+      IMPORT_WIKIPEDIA: ${PLATFORM_NOMINATIM_IMPORT_WIKIPEDIA:-false}
+      UPDATE_MODE: ${PLATFORM_NOMINATIM_UPDATE_MODE:-none}
+      THREADS: ${PLATFORM_NOMINATIM_IMPORT_THREADS:-4}
+      GUNICORN_WORKERS: ${PLATFORM_NOMINATIM_GUNICORN_WORKERS:-2}
+      NOMINATIM_PASSWORD: ${PLATFORM_NOMINATIM_PASSWORD:?PLATFORM_NOMINATIM_PASSWORD is required}
+      WARMUP_ON_STARTUP: ${PLATFORM_NOMINATIM_WARMUP_ON_STARTUP:-false}
+    ports:
+      - "${PLATFORM_BIND_HOST:-127.0.0.1}:${PLATFORM_NOMINATIM_HOST_PORT:-8081}:8080"
+    volumes:
+      - foundry_platform_nominatim_data:/var/lib/postgresql/16/main
+      - ${PLATFORM_NOMINATIM_IMPORT_DIR:-./.local/map-tiles/data}:/imports:ro
+    healthcheck:
+      test: ["CMD-SHELL", "curl --fail --silent --show-error http://127.0.0.1:8080/status >/dev/null"]
+      interval: 20s
+      timeout: 10s
+      retries: 12
+      start_period: ${PLATFORM_NOMINATIM_HEALTH_START_PERIOD:-30m}
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+    mem_limit: ${PLATFORM_NOMINATIM_MEMORY_LIMIT:-4g}
+    memswap_limit: ${PLATFORM_NOMINATIM_MEMORY_LIMIT:-4g}
+    cpus: ${PLATFORM_NOMINATIM_CPU_LIMIT:-4.0}
+    pids_limit: ${PLATFORM_NOMINATIM_PIDS_LIMIT:-512}
+    logging: *platform-logging
+    networks: *platform-map-host-networks
+
+  foundry-platform-app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      sbom: true
+      provenance: mode=max
+    image: ${PLATFORM_IMAGE:-foundry-platform-app:local}
+    container_name: foundry-platform-app
+    command:
+      - node
+      - --env-file=/run/secrets/platform_app_env
+      - --env-file=/run/secrets/platform_app_runtime_env
+      - build/apps/api/src/server.js
+    secrets:
+      - platform_app_env
+      - platform_app_runtime_env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      foundry-platform-db-migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      milvus-standalone:
+        condition: service_healthy
+    environment:
+      PLATFORM_API_HOST: 0.0.0.0
+      PLATFORM_API_PORT: ${PLATFORM_CONTAINER_PORT:-8790}
+      PLATFORM_GLOBAL_BRANCHING_ENDPOINT: ${PLATFORM_GLOBAL_BRANCHING_ENDPOINT:-}
+      PLATFORM_GLOBAL_BRANCHING_BEARER_TOKEN_FILE: ${PLATFORM_GLOBAL_BRANCHING_BEARER_TOKEN_FILE:-}
+      PLATFORM_GLOBAL_BRANCHING_TIMEOUT_MS: ${PLATFORM_GLOBAL_BRANCHING_TIMEOUT_MS:-5000}
+      PLATFORM_ACTION_SCHEDULES_ENDPOINT: ${PLATFORM_ACTION_SCHEDULES_ENDPOINT:-}
+      PLATFORM_ACTION_SCHEDULES_BEARER_TOKEN_FILE: ${PLATFORM_ACTION_SCHEDULES_BEARER_TOKEN_FILE:-}
+      PLATFORM_ACTION_SCHEDULES_TIMEOUT_MS: ${PLATFORM_ACTION_SCHEDULES_TIMEOUT_MS:-5000}
+      PLATFORM_MARTIN_BASE_URL: ${PLATFORM_MARTIN_BASE_URL:-}
+      PLATFORM_NOMINATIM_BASE_URL: ${PLATFORM_NOMINATIM_BASE_URL:-}
+      PLATFORM_NOMINATIM_USER_AGENT: ${PLATFORM_NOMINATIM_USER_AGENT:-FoundryPlatformMap/1.0}
+      PLATFORM_NOTEPAD_COLLABORATION_ENABLED: "true"
+      PLATFORM_NOTEPAD_COLLABORATION_REDIS_ENABLED: ${PLATFORM_NOTEPAD_COLLABORATION_REDIS_ENABLED:-true}
+      PLATFORM_NOTEPAD_COLLABORATION_STORE_BACKEND: ${PLATFORM_NOTEPAD_COLLABORATION_STORE_BACKEND:-postgres}
+      PLATFORM_NOTEPAD_COLLABORATION_STORE_ROOT: /app/.platform/notepad-collaboration
+      PLATFORM_DATASET_DIR: /data/ai_dataset
+      MODEL_RUNTIME_URL: ${MODEL_RUNTIME_URL:-http://model-runtime:8801}
+      MODEL_RUNTIME_FRAMEWORKS: ${MODEL_RUNTIME_FRAMEWORKS:-sklearn,onnx}
+      MODEL_RUNTIME_TRAINING_EXECUTION_SUPPORTED: ${MODEL_RUNTIME_TRAINING_EXECUTION_SUPPORTED:-false}
+      PLATFORM_VECTOR_STORE: milvus
+      MILVUS_ADDRESS: ${MILVUS_ADDRESS:-milvus-standalone:19530}
+      MILVUS_HEALTH_URL: ${MILVUS_HEALTH_URL:-http://milvus-standalone:9091/healthz}
+      MILVUS_MODE: ${MILVUS_MODE:-standalone}
+      MILVUS_DEFAULT_DATABASE: ${MILVUS_DEFAULT_DATABASE:-default}
+      PLATFORM_POSTGRES_APP_USER: ${PLATFORM_POSTGRES_APP_USER:-foundry_platform_app}
+    ports:
+      - "${PLATFORM_BIND_HOST:-127.0.0.1}:${PLATFORM_HOST_PORT:-8790}:${PLATFORM_CONTAINER_PORT:-8790}"
+    volumes:
+      - type: bind
+        source: ${PLATFORM_HOST_DATASET_DIR:-./data/ai_dataset}
+        target: /data/ai_dataset
+        read_only: true
+      - foundry_platform_state:/app/.platform
+      - foundry_platform_foundry_state:/app/.foundry
+    extra_hosts:
+      - "plm.ptc.com:${PLATFORM_WINDCHILL_HOST_IP:-127.0.0.1}"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:'+(process.env.PLATFORM_API_PORT||'8790')+'/api/ready').then((response)=>{if(!response.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+    restart: unless-stopped
+    user: "${PLATFORM_APP_RUNTIME_USER:-1000:1000}"
+    mem_limit: ${PLATFORM_APP_MEMORY_LIMIT:-4g}
+    memswap_limit: ${PLATFORM_APP_MEMORY_LIMIT:-4g}
+    cpus: ${PLATFORM_APP_CPU_LIMIT:-4.0}
+    pids_limit: ${PLATFORM_APP_PIDS_LIMIT:-512}
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=${PLATFORM_APP_TMPFS_SIZE:-128m}
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    logging: *platform-logging
+    networks: *platform-app-networks
+
+  simulation-worker-fleet-sampler:
+    profiles: ["simulation-ops"]
+    image: ${PLATFORM_IMAGE:-foundry-platform-app:local}
+    command: ["node", "build/apps/api/src/platform/simulation/simulation_worker_fleet_sampler_process.js"]
+    depends_on:
+      foundry-platform-app:
+        condition: service_healthy
+      foundry-platform-db-migrate:
+        condition: service_completed_successfully
+    environment:
+      PLATFORM_SIMULATION_FLEET_SAMPLER_API_BASE: http://foundry-platform-app:${PLATFORM_CONTAINER_PORT:-8790}
+      PLATFORM_SIMULATION_FLEET_SAMPLER_API_KEY: ""
+      PLATFORM_SIMULATION_FLEET_SAMPLER_API_KEY_FILE: /run/secrets/simulation-fleet-sampler-api-key
+      PLATFORM_SIMULATION_FLEET_SAMPLER_PROJECTS: ${PLATFORM_SIMULATION_FLEET_SAMPLER_PROJECTS:-}
+      PLATFORM_SIMULATION_FLEET_SAMPLER_COORDINATION_PROJECT: ${PLATFORM_SIMULATION_FLEET_SAMPLER_COORDINATION_PROJECT:-}
+      PLATFORM_SIMULATION_FLEET_SAMPLER_INTERVAL_MS: ${PLATFORM_SIMULATION_FLEET_SAMPLER_INTERVAL_MS:-60000}
+      PLATFORM_SIMULATION_FLEET_SAMPLER_LEASE_MS: ${PLATFORM_SIMULATION_FLEET_SAMPLER_LEASE_MS:-120000}
+      PLATFORM_SIMULATION_FLEET_SAMPLER_MAX_BACKOFF_MS: ${PLATFORM_SIMULATION_FLEET_SAMPLER_MAX_BACKOFF_MS:-900000}
+      PLATFORM_SIMULATION_FLEET_METRICS_ENDPOINT: ${PLATFORM_SIMULATION_FLEET_METRICS_ENDPOINT:-}
+      PLATFORM_SIMULATION_FLEET_METRICS_ALLOWED_ORIGINS: ${PLATFORM_SIMULATION_FLEET_METRICS_ALLOWED_ORIGINS:-}
+      PLATFORM_SIMULATION_FLEET_METRICS_BEARER_TOKEN: ${PLATFORM_SIMULATION_FLEET_METRICS_BEARER_TOKEN:-}
+      PLATFORM_SIMULATION_FLEET_SAMPLER_MANAGEMENT_HOST: 0.0.0.0
+      PLATFORM_SIMULATION_FLEET_SAMPLER_MANAGEMENT_PORT: 8791
+    volumes:
+      - type: bind
+        source: ${PLATFORM_SIMULATION_FLEET_SAMPLER_API_KEY_FILE_HOST:-./.secrets/simulation-fleet-sampler-api-key}
+        target: /run/secrets/simulation-fleet-sampler-api-key
+        read_only: true
+    expose:
+      - "8791"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8791/readyz').then((response)=>process.exit(response.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 20s
+    restart: unless-stopped
+    mem_limit: ${PLATFORM_SIMULATION_FLEET_SAMPLER_MEMORY_LIMIT:-1g}
+    memswap_limit: ${PLATFORM_SIMULATION_FLEET_SAMPLER_MEMORY_LIMIT:-1g}
+    cpus: ${PLATFORM_SIMULATION_FLEET_SAMPLER_CPU_LIMIT:-1.0}
+    pids_limit: ${PLATFORM_SIMULATION_FLEET_SAMPLER_PIDS_LIMIT:-256}
+    logging: *platform-logging
+    networks: *platform-edge-networks
+
+  simulation-worker:
+    profiles: ["simulation-workers"]
+    image: ${PLATFORM_IMAGE:-foundry-platform-app:local}
+    command: ["node", "build/apps/api/src/presets/simulation/simulation_worker_maritime_process.js"]
+    depends_on:
+      foundry-platform-app:
+        condition: service_healthy
+      foundry-platform-db-migrate:
+        condition: service_completed_successfully
+    environment:
+      PLATFORM_SIMULATION_WORKER_API_BASE: http://foundry-platform-app:${PLATFORM_CONTAINER_PORT:-8790}
+      PLATFORM_SIMULATION_WORKER_API_KEY: ""
+      PLATFORM_SIMULATION_WORKER_API_KEY_FILE: /run/secrets/simulation-worker-api-key
+      PLATFORM_SIMULATION_WORKER_PROJECT_ID: ${PLATFORM_SIMULATION_WORKER_PROJECT_ID:-}
+      PLATFORM_SIMULATION_WORKER_POOL_ID: ${PLATFORM_SIMULATION_WORKER_POOL_ID:-}
+      PLATFORM_SIMULATION_WORKER_VERSION: ${PLATFORM_SIMULATION_WORKER_VERSION:-}
+      PLATFORM_SIMULATION_WORKER_POLL_INTERVAL_MS: ${PLATFORM_SIMULATION_WORKER_POLL_INTERVAL_MS:-2000}
+      PLATFORM_SIMULATION_WORKER_CLAIM_LEASE_MS: ${PLATFORM_SIMULATION_WORKER_CLAIM_LEASE_MS:-120000}
+      PLATFORM_SIMULATION_WORKER_MAX_BACKOFF_MS: ${PLATFORM_SIMULATION_WORKER_MAX_BACKOFF_MS:-60000}
+      PLATFORM_SIMULATION_WORKER_MANAGEMENT_HOST: 0.0.0.0
+      PLATFORM_SIMULATION_WORKER_MANAGEMENT_PORT: 8792
+    volumes:
+      - type: bind
+        source: ${PLATFORM_SIMULATION_WORKER_API_KEY_FILE_HOST:-./.secrets/simulation-worker-api-key}
+        target: /run/secrets/simulation-worker-api-key
+        read_only: true
+    expose:
+      - "8792"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8792/readyz').then((response)=>process.exit(response.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 20s
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=64m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: ${PLATFORM_SIMULATION_WORKER_MEMORY_LIMIT:-2g}
+    memswap_limit: ${PLATFORM_SIMULATION_WORKER_MEMORY_LIMIT:-2g}
+    cpus: ${PLATFORM_SIMULATION_WORKER_CPU_LIMIT:-2.0}
+    pids_limit: ${PLATFORM_SIMULATION_WORKER_PIDS_LIMIT:-256}
+    logging: *platform-logging
+    networks: *platform-edge-networks
+
+  model-runtime:
+    build:
+      context: .
+      dockerfile: apps/model-runtime-for-model-studio/Dockerfile
+    image: foundry-platform-model-runtime:local
+    container_name: foundry-platform-model-runtime
+    environment:
+      MODEL_RUNTIME_HOST: 0.0.0.0
+      MODEL_RUNTIME_PORT: 8801
+      MODEL_RUNTIME_FRAMEWORKS: ${MODEL_RUNTIME_FRAMEWORKS:-sklearn,onnx}
+      MODEL_RUNTIME_TRAINING_EXECUTION_SUPPORTED: ${MODEL_RUNTIME_TRAINING_EXECUTION_SUPPORTED:-false}
+      MODEL_ARTIFACT_DIR: /model-artifacts
+      PLATFORM_DATASET_DIR: /data/ai_dataset
+    ports:
+      - "${PLATFORM_BIND_HOST:-127.0.0.1}:${PLATFORM_MODEL_RUNTIME_HOST_PORT:-8801}:8801"
+    volumes:
+      - type: bind
+        source: ${PLATFORM_HOST_DATASET_DIR:-D:/windchill/foundry_seed/ai_dataset}
+        target: /data/ai_dataset
+        read_only: true
+      - foundry_platform_model_artifacts:/model-artifacts
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8801/health', timeout=3).read()"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 10s
+    restart: unless-stopped
+    mem_limit: ${PLATFORM_MODEL_RUNTIME_MEMORY_LIMIT:-4g}
+    memswap_limit: ${PLATFORM_MODEL_RUNTIME_MEMORY_LIMIT:-4g}
+    cpus: ${PLATFORM_MODEL_RUNTIME_CPU_LIMIT:-4.0}
+    pids_limit: ${PLATFORM_MODEL_RUNTIME_PIDS_LIMIT:-512}
+    logging: *platform-logging
+    networks: *platform-data-host-networks
+
+  milvus-etcd-permissions:
+    image: redis:7-alpine@sha256:6ab0b6e7381779332f97b8ca76193e45b0756f38d4c0dcda72dbb3c32061ab99
+    container_name: foundry-platform-milvus-etcd-permissions
+    user: "0:0"
+    entrypoint: ["/bin/sh", "-c"]
+    command: ["chown -R 10002:10002 /etcd"]
+    volumes:
+      - foundry_platform_milvus_etcd:/etcd
+    network_mode: none
+    read_only: true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_READ_SEARCH
+    security_opt:
+      - no-new-privileges:true
+    restart: "no"
+    logging: *platform-logging
+
+  milvus-etcd:
+    image: quay.io/coreos/etcd:${MILVUS_ETCD_IMAGE_TAG:-v3.5.32@sha256:5e77bd0235fef482fe3dc12ced81e4ca2afb67142a7c5c50280b7a4f1634301e}
+    container_name: foundry-platform-milvus-etcd
+    user: "10002:10002"
+    environment:
+      ETCD_AUTO_COMPACTION_MODE: revision
+      ETCD_AUTO_COMPACTION_RETENTION: "1000"
+      ETCD_QUOTA_BACKEND_BYTES: "4294967296"
+      ETCD_SNAPSHOT_COUNT: "50000"
+    command: etcd -advertise-client-urls=http://milvus-etcd:2379 -listen-client-urls http://0.0.0.0:2379 --data-dir /etcd
+    volumes:
+      - foundry_platform_milvus_etcd:/etcd
+    depends_on:
+      milvus-etcd-permissions:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "etcdctl", "endpoint", "health"]
+      interval: 30s
+      timeout: 20s
+      retries: 3
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+    mem_limit: ${PLATFORM_MILVUS_ETCD_MEMORY_LIMIT:-1g}
+    memswap_limit: ${PLATFORM_MILVUS_ETCD_MEMORY_LIMIT:-1g}
+    cpus: ${PLATFORM_MILVUS_ETCD_CPU_LIMIT:-2.0}
+    pids_limit: ${PLATFORM_MILVUS_ETCD_PIDS_LIMIT:-256}
+    logging: *platform-logging
+    networks: *platform-data-networks
+
+  milvus-minio-permissions:
+    image: minio/minio:${MILVUS_MINIO_IMAGE_TAG:-RELEASE.2024-12-18T13-15-44Z@sha256:1dce27c494a16bae114774f1cec295493f3613142713130c2d22dd5696be6ad3}
+    container_name: foundry-platform-milvus-minio-permissions
+    user: "0:0"
+    entrypoint: ["/bin/sh", "-c"]
+    command: ["chown -R 10001:10001 /data"]
+    volumes:
+      - foundry_platform_milvus_minio:/data
+    network_mode: none
+    read_only: true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_READ_SEARCH
+    security_opt:
+      - no-new-privileges:true
+    restart: "no"
+    logging: *platform-logging
+
+  milvus-minio:
+    image: minio/minio:${MILVUS_MINIO_IMAGE_TAG:-RELEASE.2024-12-18T13-15-44Z@sha256:1dce27c494a16bae114774f1cec295493f3613142713130c2d22dd5696be6ad3}
+    container_name: foundry-platform-milvus-minio
+    user: "10001:10001"
+    environment:
+      MINIO_ROOT_USER_FILE: /run/secrets/milvus_minio_access_key
+      MINIO_ROOT_PASSWORD_FILE: /run/secrets/milvus_minio_secret_key
+    secrets:
+      - milvus_minio_access_key
+      - milvus_minio_secret_key
+    command: minio server /data --console-address ":9001"
+    volumes:
+      - foundry_platform_milvus_minio:/data
+    depends_on:
+      milvus-minio-permissions:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 30s
+      timeout: 20s
+      retries: 3
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+    mem_limit: ${PLATFORM_MILVUS_MINIO_MEMORY_LIMIT:-2g}
+    memswap_limit: ${PLATFORM_MILVUS_MINIO_MEMORY_LIMIT:-2g}
+    cpus: ${PLATFORM_MILVUS_MINIO_CPU_LIMIT:-2.0}
+    pids_limit: ${PLATFORM_MILVUS_MINIO_PIDS_LIMIT:-256}
+    logging: *platform-logging
+    networks: *platform-data-networks
+
+  milvus-standalone:
+    image: ${MILVUS_IMAGE:-milvusdb/milvus:v2.6.17@sha256:37ce939f2afdb6df217c33765c8468c963e42ac76433bf5a6be073d63d78caab}
+    container_name: foundry-platform-milvus
+    entrypoint: ["/tini", "--", "/bin/sh", "-ec"]
+    command:
+      - export MINIO_ACCESS_KEY_ID="$$(cat /run/secrets/milvus_minio_access_key)"; export MINIO_SECRET_ACCESS_KEY="$$(cat /run/secrets/milvus_minio_secret_key)"; exec milvus run standalone
+    cap_drop:
+      - ALL
+    security_opt:
+      - seccomp:unconfined
+      - no-new-privileges:true
+    environment:
+      ETCD_ENDPOINTS: milvus-etcd:2379
+      MINIO_ADDRESS: milvus-minio:9000
+      MQ_TYPE: woodpecker
+    secrets:
+      - milvus_minio_access_key
+      - milvus_minio_secret_key
+    volumes:
+      - foundry_platform_milvus_data:/var/lib/milvus
+    ports:
+      - "${PLATFORM_BIND_HOST:-127.0.0.1}:${MILVUS_HOST_PORT:-19530}:19530"
+      - "${PLATFORM_BIND_HOST:-127.0.0.1}:${MILVUS_HEALTH_HOST_PORT:-9091}:9091"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9091/healthz"]
+      interval: 30s
+      start_period: 90s
+      timeout: 20s
+      retries: 3
+    depends_on:
+      milvus-etcd:
+        condition: service_healthy
+      milvus-minio:
+        condition: service_healthy
+    restart: unless-stopped
+    mem_limit: ${PLATFORM_MILVUS_MEMORY_LIMIT:-4g}
+    memswap_limit: ${PLATFORM_MILVUS_MEMORY_LIMIT:-4g}
+    cpus: ${PLATFORM_MILVUS_CPU_LIMIT:-4.0}
+    pids_limit: ${PLATFORM_MILVUS_PIDS_LIMIT:-512}
+    logging: *platform-logging
+    networks: *platform-data-host-networks
+
+volumes:
+  foundry_platform_postgres_data:
+  foundry_platform_redis_data:
+  foundry_platform_map_postgis_data:
+  foundry_platform_map_postgis_alpine_data:
+    name: ${PLATFORM_MAP_POSTGIS_VOLUME_NAME:-foundry_platform_map_postgis_data_v2}
+  foundry_platform_nominatim_data:
+    name: ${PLATFORM_NOMINATIM_VOLUME_NAME:-foundry_platform_nominatim_data_v1}
+  foundry_platform_state:
+  foundry_platform_foundry_state:
+  foundry_platform_model_artifacts:
+  foundry_platform_milvus_etcd:
+  foundry_platform_milvus_minio:
+  foundry_platform_milvus_data:
+
+networks:
+  platform-edge:
+    driver: bridge
+  platform-host:
+    driver: bridge
+  platform-data:
+    driver: bridge
+    internal: true
+  platform-map:
+    driver: bridge
+    internal: true
+
+secrets:
+  platform_app_env:
+    file: ./.env.docker
+  platform_app_runtime_env:
+    file: ./.platform/docker-secrets/platform_app_runtime.env
+  platform_postgres_password:
+    file: ./.platform/docker-secrets/platform_postgres_password
+  platform_postgres_app_password:
+    file: ./.platform/docker-secrets/platform_postgres_app_password
+  platform_map_postgres_password:
+    file: ./.platform/docker-secrets/platform_map_postgres_password
+  platform_redis_password:
+    file: ./.platform/docker-secrets/platform_redis_password
+  platform_redis_config:
+    file: ./.platform/docker-secrets/platform_redis.conf
+  milvus_minio_access_key:
+    file: ./.platform/docker-secrets/milvus_minio_access_key
+  milvus_minio_secret_key:
+    file: ./.platform/docker-secrets/milvus_minio_secret_key
+  platform_martin_database_url:
+    file: ./.platform/docker-secrets/platform_martin_database_url
+  platform_martin_object_database_url:
+    file: ./.platform/docker-secrets/platform_martin_object_database_url

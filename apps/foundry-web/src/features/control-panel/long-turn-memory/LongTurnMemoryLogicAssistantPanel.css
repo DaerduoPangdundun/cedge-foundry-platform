@@ -1,0 +1,67 @@
+.aip-control-long-turn-logic-assistant > header p,
+.aip-control-long-turn-logic-assistant-thread p,
+.aip-control-long-turn-logic-assistant-actions small {
+  margin: 0;
+  color: #647386;
+}
+
+.aip-control-long-turn-logic-assistant-thread {
+  gap: 10px;
+}
+
+.aip-control-long-turn-logic-assistant-thread article {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: 10px;
+  padding: 10px;
+  border: 1px solid #d7e0ec;
+  border-radius: 8px;
+  background: #ffffff;
+}
+
+.aip-control-long-turn-logic-assistant-thread .bp6-icon {
+  margin-top: 2px;
+  color: #1d5fa8;
+}
+
+.aip-control-long-turn-logic-assistant-actions {
+  gap: 8px;
+}
+
+.aip-control-long-turn-logic-assistant-actions button {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: 10px;
+  width: 100%;
+  padding: 10px;
+  border: 1px solid #d7e0ec;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #1f2b3a;
+  text-align: left;
+}
+
+.aip-control-long-turn-logic-assistant-actions button:not(:disabled):hover,
+.aip-control-long-turn-logic-assistant-actions button.is-active {
+  border-color: #9fc3ee;
+  background: #f2f7fd;
+}
+
+.aip-control-long-turn-logic-assistant-actions button:disabled {
+  color: #3f6f44;
+  cursor: default;
+}
+
+.aip-control-long-turn-logic-assistant-actions button span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.aip-control-long-turn-logic-assistant-composer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid #d7e0ec;
+}

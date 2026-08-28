@@ -1,0 +1,4 @@
+decisionOptionId,decisionCaseId,name,optionType,feasible,estimatedImpact,operationalCost,explanation,dataConfidenceScore,dataClass,sourceId
+DEMO-OPT-001,DEMO-CASE-20260720-RAIN,加强曝气并暂停下一次投喂,hold_and_monitor,true,合成估计：降低短时应激暴露；需真实溶氧与摄食数据验证,medium,以公开天气为上下文的演示选项；不是 Lim Shrimp 实际指令,0.35,synthetic,demo-synthetic-scenario
+DEMO-OPT-002,DEMO-CASE-20260720-RAIN,按原计划投喂并继续观察,continue_plan,true,合成估计：保持产能计划但暴露于未量测风险,low,仅作为对照选项；不代表推荐,0.20,synthetic,demo-synthetic-scenario
+DEMO-OPT-003,DEMO-CASE-20260720-RAIN,提前转入人工复核,escalate_review,true,合成估计：提高人工介入成本但避免无证据自动写回,high,适用于真实数据尚未接入的安全降级路径,0.80,synthetic,demo-synthetic-scenario

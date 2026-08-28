@@ -1,0 +1,300 @@
+.dc-drawer {
+  position: fixed;
+  top: 82px;
+  right: 18px;
+  bottom: 18px;
+  z-index: 20;
+  display: grid;
+  grid-template-rows: auto auto auto auto minmax(0, 1fr) auto;
+  width: min(520px, calc(100vw - 36px));
+  border: 1px solid #9db8d0;
+  border-radius: 6px;
+  background: #ffffff;
+  box-shadow: 0 18px 48px rgba(31, 41, 51, 0.24);
+  overflow: hidden;
+}
+
+.dc-drawer-header,
+.dc-drawer-footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-bottom: 1px solid #d8e0e8;
+  background: #f8fafc;
+  padding: 10px;
+}
+
+.dc-drawer-header > div {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  margin-right: auto;
+}
+
+.dc-drawer-header span {
+  color: #657687;
+  font-size: 12px;
+}
+
+.dc-drawer-footer {
+  justify-content: end;
+  border-top: 1px solid #d8e0e8;
+  border-bottom: 0;
+}
+
+.dc-plan-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  padding: 10px;
+}
+
+.dc-plan-summary div {
+  display: grid;
+  gap: 3px;
+  border: 1px solid #d8e0e8;
+  border-radius: 5px;
+  background: #f8fafc;
+  padding: 8px;
+}
+
+.dc-plan-summary span {
+  color: #657687;
+  font-size: 11px;
+}
+
+.dc-plan-summary strong {
+  font-size: 20px;
+}
+
+.dc-plan-schedule-summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  gap: 8px;
+  align-items: center;
+  border-top: 1px solid #edf1f5;
+  padding: 8px 10px;
+}
+
+.dc-plan-schedule-custom-unit {
+  color: #657687;
+  font-size: 11px;
+  padding-right: 6px;
+}
+
+.dc-plan-schedule-summary > div {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 8px;
+}
+
+.dc-plan-schedule-summary span {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.dc-plan-schedule-summary small {
+  overflow: hidden;
+  color: #657687;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dc-plan-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border-top: 1px solid #edf1f5;
+  border-bottom: 1px solid #edf1f5;
+  padding: 8px 10px;
+}
+
+.dc-plan-actions .bp6-input-group {
+  flex: 1 1 190px;
+  min-width: 160px;
+}
+
+.dc-plan-list {
+  display: grid;
+  align-content: start;
+  gap: 7px;
+  min-height: 0;
+  overflow: auto;
+  padding: 10px;
+}
+
+.dc-plan-row {
+  display: grid;
+  grid-template-columns: 24px 18px minmax(0, 1fr) auto auto auto;
+  gap: 8px;
+  align-items: center;
+  border: 1px solid #d8e0e8;
+  border-radius: 5px;
+  background: #ffffff;
+  padding: 8px;
+}
+
+.dc-plan-row .bp6-control {
+  margin: 0;
+}
+
+.dc-plan-row.disabled {
+  opacity: 0.62;
+}
+
+.dc-plan-row strong,
+.dc-plan-row small {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dc-plan-row small {
+  color: #657687;
+  font-size: 11px;
+}
+
+.dc-plan-blocker {
+  grid-column: 3 / -1;
+  color: #9a3412;
+}
+
+.dc-plan-schedule-detail {
+  grid-column: 3 / -1;
+  color: #475569;
+}
+
+.dc-plan-schedule-detail.muted {
+  color: #657687;
+}
+
+.dc-plan-sync-preview {
+  display: grid;
+  grid-column: 3 / -1;
+  gap: 5px;
+  min-width: 0;
+  color: #475569;
+}
+
+.dc-plan-sync-preview.error {
+  color: #9a3412;
+}
+
+.dc-plan-sync-preview-table {
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid #edf1f5;
+}
+
+.dc-plan-sync-preview-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11px;
+}
+
+.dc-plan-sync-preview-table th,
+.dc-plan-sync-preview-table td {
+  max-width: 180px;
+  border-bottom: 1px solid #edf1f5;
+  padding: 4px 6px;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dc-plan-sync-preview-table th {
+  background: #f8fafc;
+  color: #475569;
+  font-weight: 600;
+}
+
+.dc-plan-schedule-policy {
+  grid-column: 3 / -1;
+  color: #475569;
+}
+
+.dc-plan-schedule-policy > div:first-child {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.dc-plan-schedule-policy.muted {
+  color: #657687;
+}
+
+.dc-plan-contract-detail {
+  grid-column: 3 / -1;
+  color: #475569;
+}
+
+.dc-plan-contract-detail.muted {
+  color: #9a3412;
+}
+
+.dc-plan-contract-detail > div:first-child {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.dc-plan-contract-editor {
+  display: grid;
+  grid-column: 3 / -1;
+  gap: 6px;
+  margin-top: 4px;
+  border-top: 1px solid #edf1f5;
+  padding-top: 6px;
+}
+
+.dc-plan-contract-editor label {
+  display: grid;
+  grid-template-columns: minmax(150px, 1fr) minmax(120px, 1fr);
+  align-items: center;
+  gap: 6px;
+  color: #475569;
+  font-size: 11px;
+}
+
+.dc-plan-contract-editor .bp6-control {
+  margin: 0;
+}
+
+.dc-plan-contract-error {
+  color: #9a3412;
+}
+
+.dc-plan-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+@media (max-width: 760px) {
+  .dc-plan-schedule-summary {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .dc-plan-row {
+    grid-template-columns: 24px 18px minmax(0, 1fr) auto;
+  }
+
+  .dc-plan-row > .dc-plan-schedule-tag {
+    grid-column: 3;
+    justify-self: start;
+  }
+
+  .dc-plan-row-actions {
+    grid-column: 4;
+    justify-self: end;
+  }
+}
+

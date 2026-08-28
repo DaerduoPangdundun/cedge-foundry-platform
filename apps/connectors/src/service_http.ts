@@ -1,0 +1,253 @@
+import type { IncomingMessage, ServerResponse } from "node:http";
+import { once } from "node:events";
+import {
+  DATA_CONNECTION_CONNECTOR_SYNC_STREAM_MEDIA_TYPE,
+  DATA_CONNECTION_CONNECTOR_SYNC_STREAM_VERSION,
+  type DataConnectionConnectorRunSyncResponse,
+  type DataConnectionSyncArtifact
+} from "#shared/data-connection";
+import type { DataConnectionConnectorRequest } from "./connector_runtime.js";
+import type { ConnectorServiceRuntime } from "./service_dispatch.js";
+
+const MAX_CONNECTOR_REQUEST_BYTES = 1024 * 1024;
+const MAX_CONNECTOR_SYNC_STREAM_LINE_BYTES = 8 * 1024 * 1024;
+
+export interface ConnectorServiceHttpRequestOptions {
+  /** Optional deep health probe (python/dwgread/artifact-root readiness). */
+  healthProbe?: () => Promise<ConnectorServiceHealthProbeResult>;
+}
+
+export interface ConnectorServiceHealthProbeResult {
+  ok: boolean;
+  details?: Record<string, unknown>;
+}
+
+export async function handleConnectorServiceHttpRequest(
+  service: ConnectorServiceRuntime,
+  request: IncomingMessage,
+  response: ServerResponse,
+  options: ConnectorServiceHttpRequestOptions = {}
+): Promise<void> {
+  try {
+    const url = new URL(request.url ?? "/", "http://127.0.0.1");
+    if (request.method === "GET" && url.pathname === "/health") {
+      await respondToHealth(service, response, options);
+      return;
+    }
+
+    if (request.method === "GET" && url.pathname === "/manifest") {
+      sendJson(response, 200, {
+        ok: true,
+        kind: "connector_service_manifest",
+        generatedAt: new Date().toISOString(),
+        manifest: service.runtime.manifest
+      });
+      return;
+    }
+
+    if (request.method !== "POST" || url.pathname !== "/dispatch") {
+      sendJson(response, 404, { ok: false, error: "not_found" });
+      return;
+    }
+
+    const body = JSON.parse(await readRequestBody(request)) as DataConnectionConnectorRequest;
+    if (body.operation === "runSync" && service.dispatchRunSyncStream) {
+      if (!String(request.headers.accept ?? "").includes(DATA_CONNECTION_CONNECTOR_SYNC_STREAM_MEDIA_TYPE)) {
+        sendJson(response, 406, {
+          ok: false,
+          error: "streaming_sync_transport_required",
+          message: `runSync requires Accept: ${DATA_CONNECTION_CONNECTOR_SYNC_STREAM_MEDIA_TYPE}.`
+        });
+        return;
+      }
+      await sendRunSyncStream(response, await service.dispatchRunSyncStream(body));
+      return;
+    }
+    sendJson(response, 200, await service.dispatch(body));
+  } catch (err) {
+    sendJson(response, err instanceof SyntaxError ? 400 : 500, {
+      ok: false,
+      error: "invalid_connector_request",
+      message: err instanceof Error ? err.message : "Invalid connector request."
+    });
+  }
+}
+
+async function respondToHealth(
+  service: ConnectorServiceRuntime,
+  response: ServerResponse,
+  options: ConnectorServiceHttpRequestOptions
+): Promise<void> {
+  const validation = service.validate();
+  let probe: ConnectorServiceHealthProbeResult | undefined;
+  if (options.healthProbe) {
+    try {
+      probe = await options.healthProbe();
+    } catch (error) {
+      probe = {
+        ok: false,
+        details: { error: error instanceof Error ? error.message : "health probe failed." }
+      };
+    }
+  }
+  const ok = validation.ok && (probe?.ok !== false);
+  const gaps = [...validation.gaps, ...(probe?.ok === false ? ["CAD runtime health probe failed."] : [])];
+  sendJson(response, ok ? 200 : 503, {
+    ok,
+    kind: "connector_service_health",
+    generatedAt: new Date().toISOString(),
+    connectorId: service.runtime.manifest.id,
+    sourceTypeId: service.runtime.manifest.sourceTypeId,
+    status: ok ? "ready" : "blocked",
+    operations: validation.operations,
+    gaps,
+    ...(probe ? { probe: { ok: probe.ok, ...(probe.details ?? {}) } } : {})
+  });
+}
+
+async function sendRunSyncStream(
+  response: ServerResponse,
+  result: Awaited<ReturnType<NonNullable<ConnectorServiceRuntime["dispatchRunSyncStream"]>>>
+): Promise<void> {
+  assertSyncStreamResult(result.response, result.artifacts);
+  response.statusCode = 200;
+  response.setHeader("content-type", `${DATA_CONNECTION_CONNECTOR_SYNC_STREAM_MEDIA_TYPE}; charset=utf-8`);
+  try {
+    await writeSyncStreamLine(response, {
+      kind: "data_connection_connector_sync_stream_header",
+      version: DATA_CONNECTION_CONNECTOR_SYNC_STREAM_VERSION,
+      response: result.response
+    });
+    for (const artifact of result.artifacts) {
+      await writeSyncStreamLine(response, {
+        kind: "data_connection_connector_sync_stream_artifact_start",
+        runId: artifact.runId,
+        artifactId: artifact.artifactId
+      });
+      for await (const row of artifact.rows) {
+        await writeSyncStreamLine(response, {
+          kind: "data_connection_connector_sync_stream_row",
+          value: row
+        });
+      }
+      const metadata = artifact.completionMetadata?.();
+      assertCompletionMetadata(metadata, artifact.artifactId);
+      await writeSyncStreamLine(response, {
+        kind: "data_connection_connector_sync_stream_artifact_end",
+        runId: artifact.runId,
+        artifactId: artifact.artifactId,
+        ...(metadata && Object.keys(metadata).length ? { metadata } : {})
+      });
+    }
+    await writeSyncStreamLine(response, { kind: "data_connection_connector_sync_stream_complete" });
+    response.end();
+  } catch (error) {
+    if (!response.writableEnded && !response.destroyed) {
+      await writeSyncStreamLine(response, {
+        kind: "data_connection_connector_sync_stream_error",
+        message: error instanceof Error ? error.message : "Connector sync stream failed."
+      }).catch(() => undefined);
+      response.end();
+    } else {
+      response.destroy(error instanceof Error ? error : undefined);
+    }
+  }
+}
+
+function assertCompletionMetadata(
+  metadata: Record<string, string> | undefined,
+  artifactId: string
+): void {
+  if (metadata === undefined) return;
+  const entries = Object.entries(metadata);
+  if (entries.length > 32) throw new Error(`Connector sync artifact ${artifactId} completion metadata exceeds 32 fields.`);
+  let bytes = 0;
+  for (const [key, value] of entries) {
+    if (!/^[A-Za-z][A-Za-z0-9_.-]{0,127}$/u.test(key) || typeof value !== "string") {
+      throw new Error(`Connector sync artifact ${artifactId} completion metadata is invalid.`);
+    }
+    bytes += Buffer.byteLength(key, "utf8") + Buffer.byteLength(value, "utf8");
+  }
+  if (bytes > 64 * 1024) throw new Error(`Connector sync artifact ${artifactId} completion metadata exceeds 65536 bytes.`);
+}
+
+function assertSyncStreamResult(
+  response: DataConnectionConnectorRunSyncResponse,
+  streams: Array<{ artifactId: string; runId: string }>
+): void {
+  if (response.operation !== "runSync") throw new Error("Connector sync stream response must be a runSync response.");
+  const expected = new Set<string>();
+  for (const run of response.runs) {
+    for (const artifact of run.artifacts ?? []) {
+      assertStreamArtifactSkeleton(artifact);
+      if (isRowBearingArtifact(artifact)) expected.add(`${run.runId}\u0000${artifact.artifactId}`);
+    }
+  }
+  const actual = new Set<string>();
+  for (const stream of streams) {
+    const key = `${stream.runId}\u0000${stream.artifactId}`;
+    if (actual.has(key)) throw new Error(`Duplicate connector sync artifact stream ${stream.artifactId}.`);
+    actual.add(key);
+  }
+  if (expected.size !== actual.size || [...expected].some((key) => !actual.has(key))) {
+    throw new Error("Connector sync stream descriptors do not match the response artifacts.");
+  }
+}
+
+function assertStreamArtifactSkeleton(artifact: DataConnectionSyncArtifact): void {
+  if (artifact.rows !== undefined || artifact.rowKeys !== undefined || artifact.changeOperations !== undefined) {
+    throw new Error(`Connector sync stream artifact ${artifact.artifactId} contains retired inline rows.`);
+  }
+  if (artifact.rowDataReference !== undefined) {
+    throw new Error(`Connector sync stream artifact ${artifact.artifactId} must not predeclare a platform Blob reference.`);
+  }
+}
+
+function isRowBearingArtifact(artifact: DataConnectionSyncArtifact): boolean {
+  return artifact.kind === "sample_table" || artifact.kind === "snapshot_table" || artifact.kind === "change_events";
+}
+
+async function writeSyncStreamLine(response: ServerResponse, value: unknown): Promise<void> {
+  const line = `${JSON.stringify(value)}\n`;
+  if (Buffer.byteLength(line, "utf8") > MAX_CONNECTOR_SYNC_STREAM_LINE_BYTES) {
+    throw new Error(`Connector sync stream line exceeded ${MAX_CONNECTOR_SYNC_STREAM_LINE_BYTES} bytes.`);
+  }
+  if (response.destroyed || response.writableEnded) throw new Error("Connector sync stream client disconnected.");
+  if (!response.write(line, "utf8")) {
+    await Promise.race([
+      once(response, "drain"),
+      once(response, "close").then(() => { throw new Error("Connector sync stream client disconnected."); })
+    ]);
+  }
+}
+
+function readRequestBody(request: IncomingMessage): Promise<string> {
+  return new Promise((resolve, reject) => {
+    let bytes = 0;
+    const chunks: Buffer[] = [];
+    request.on("data", (chunk: Buffer) => {
+      bytes += chunk.length;
+      if (bytes > MAX_CONNECTOR_REQUEST_BYTES) {
+        reject(new Error("Connector request body is too large."));
+        request.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    request.on("error", reject);
+    request.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
+  });
+}
+
+function sendJson(response: ServerResponse, statusCode: number, body: unknown): void {
+  // The client may have disconnected (e.g. an oversized-body abort); writing to
+  // a destroyed socket must never escalate into an unhandled error event.
+  if (response.destroyed || response.writableEnded) return;
+  try {
+    response.statusCode = statusCode;
+    response.setHeader("content-type", "application/json; charset=utf-8");
+    response.end(JSON.stringify(body));
+  } catch {
+    response.destroy();
+  }
+}

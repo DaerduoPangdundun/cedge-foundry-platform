@@ -1,0 +1,341 @@
+.dc-source-name-project {
+  display: grid;
+  gap: 14px;
+  width: min(700px, 100%);
+}
+
+.dc-source-name-panel,
+.dc-source-project-panel {
+  gap: 12px;
+}
+
+.dc-source-name-field {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+}
+
+.dc-source-name-field span,
+.dc-source-project-choice > span,
+.dc-source-location-field > span {
+  color: #3e4c59;
+  font-size: 12px;
+  font-weight: var(--weight-label);
+}
+
+.dc-source-name-field input {
+  width: 100%;
+  min-width: 0;
+  height: 30px;
+  border: 1px solid #9fb3c8;
+  border-radius: 2px;
+  background: #ffffff;
+  color: #202b33;
+  font: inherit;
+  font-size: 13px;
+  padding: 5px 8px;
+}
+
+.dc-source-name-field input:focus {
+  border-color: #2f6f9f;
+  box-shadow: 0 0 0 1px #2f6f9f;
+  outline: 0;
+}
+
+.dc-source-project-choice {
+  display: grid;
+  gap: 9px;
+}
+
+.dc-source-project-choice > div {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.dc-source-project-choice > div > span {
+  color: #657687;
+  font-size: 12px;
+}
+
+.dc-source-project-choice .bp6-button.bp6-active {
+  border-color: #7aa7c7;
+  background: #edf7ff;
+  color: #1f5f99;
+}
+
+.dc-source-project-selected {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 9px;
+  border: 1px solid #d8e0e8;
+  border-radius: 4px;
+  background: #f8fafc;
+  padding: 10px 12px;
+}
+
+.dc-source-project-selected > .bp6-icon {
+  color: #2f6f9f;
+}
+
+.dc-source-project-selected > div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.dc-source-project-selected strong,
+.dc-source-project-selected span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dc-source-project-selected strong {
+  color: #202b33;
+  font-size: 12px;
+  font-weight: var(--weight-heading);
+}
+
+.dc-source-project-selected span {
+  color: #657687;
+  font-size: 11px;
+}
+
+.dc-source-location-field {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+}
+
+.dc-source-location-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 8px;
+  min-width: 0;
+}
+
+.dc-source-location-select {
+  position: relative;
+  min-width: 0;
+}
+
+.dc-source-location-trigger,
+.dc-source-location-browse {
+  display: flex;
+  align-items: center;
+  min-height: 30px;
+  border: 1px solid #c8d2dc;
+  border-radius: 2px;
+  background: #ffffff;
+  color: #202b33;
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+}
+
+.dc-source-location-trigger {
+  width: 100%;
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 5px 8px;
+  text-align: left;
+}
+
+.dc-source-location-trigger:hover,
+.dc-source-location-trigger[aria-expanded="true"],
+.dc-source-location-browse:hover {
+  border-color: #7aa7c7;
+  background: #f8fafc;
+}
+
+.dc-source-location-trigger > .bp6-icon:first-child {
+  color: #d99a25;
+}
+
+.dc-source-location-trigger > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dc-source-location-trigger > .bp6-icon:last-child {
+  margin-left: auto;
+  color: #52606d;
+}
+
+.dc-source-location-browse {
+  gap: 8px;
+  padding: 5px 10px;
+  white-space: nowrap;
+}
+
+.dc-source-location-browse .bp6-icon {
+  color: #52606d;
+}
+
+.dc-source-location-menu {
+  position: absolute;
+  z-index: 14;
+  top: calc(100% + 2px);
+  right: 0;
+  left: 0;
+  display: grid;
+  min-width: min(520px, calc(100vw - 64px));
+  border: 1px solid #c8d2dc;
+  border-radius: 2px;
+  background: #ffffff;
+  box-shadow: 0 10px 26px rgba(13, 17, 23, 0.2);
+  overflow: hidden;
+}
+
+.dc-source-location-menu > strong {
+  border-bottom: 1px solid #edf1f5;
+  color: #202b33;
+  font-size: 12px;
+  font-weight: var(--weight-heading);
+  padding: 9px 12px 6px;
+}
+
+.dc-source-location-menu > button {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) 24px;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  border: 0;
+  background: #ffffff;
+  color: #202b33;
+  cursor: pointer;
+  font: inherit;
+  padding: 7px 12px;
+  text-align: left;
+}
+
+.dc-source-location-menu > button:hover,
+.dc-source-location-menu > button[aria-selected="true"] {
+  background: #eaf3fb;
+}
+
+.dc-source-location-menu > button > .bp6-icon:first-child {
+  color: #d99a25;
+}
+
+.dc-source-location-menu > button > .bp6-icon:last-child {
+  color: #1f5f99;
+}
+
+.dc-source-location-menu > button > span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.dc-source-location-menu strong,
+.dc-source-location-menu small {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dc-source-location-menu strong {
+  font-size: 12px;
+  font-weight: var(--weight-heading);
+}
+
+.dc-source-location-menu small {
+  color: #657687;
+  font-size: 11px;
+}
+
+.dc-source-location-menu > .dc-source-location-search-all {
+  display: block;
+  min-height: 36px;
+  border-top: 1px solid #edf1f5;
+  color: #1f5f99;
+  font-size: 12px;
+  padding: 9px 12px;
+}
+
+.dc-source-project-help {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid #d8e0e8;
+  border-radius: 4px;
+  background: #f7fafc;
+  padding: 10px 12px;
+}
+
+.dc-source-project-help strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #202b33;
+  font-size: 12px;
+}
+
+.dc-source-name-tutorial {
+  gap: 11px;
+}
+
+.dc-source-name-tutorial dl {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+
+.dc-source-name-tutorial dl > div {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr);
+  gap: 10px;
+  align-items: center;
+  min-width: 0;
+}
+
+.dc-source-name-tutorial dt {
+  color: #657687;
+  font-size: 11px;
+}
+
+.dc-source-name-tutorial dd {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #202b33;
+  font-size: 12px;
+  font-weight: var(--weight-label);
+}
+
+.dc-source-name-tutorial > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border-top: 1px solid #edf1f5;
+  padding-top: 10px;
+}
+
+.dc-source-name-tutorial > div > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  border: 1px solid #d8e2ec;
+  border-radius: 3px;
+  background: #f8fafc;
+  color: #52606d;
+  font-size: 11px;
+  padding: 3px 7px;
+}
+

@@ -1,0 +1,96 @@
+.action-type-delete-dialog {
+  width: min(720px, calc(100vw - 32px));
+}
+
+.action-type-delete-dialog__intro {
+  margin: 0 0 14px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.action-type-delete-dialog__loading {
+  display: flex;
+  min-height: 112px;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: var(--muted);
+}
+
+.action-type-delete-dialog__summary {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  overflow: hidden;
+  margin-bottom: 14px;
+  border: 1px solid var(--line-soft);
+  border-radius: 6px;
+  background: var(--surface-2);
+}
+
+.action-type-delete-dialog__summary > span {
+  display: grid;
+  gap: 3px;
+  padding: 12px;
+  border-right: 1px solid var(--line-soft);
+}
+
+.action-type-delete-dialog__summary > span:last-child {
+  border-right: 0;
+}
+
+.action-type-delete-dialog__summary strong {
+  color: var(--text);
+  font-size: 18px;
+}
+
+.action-type-delete-dialog__summary small {
+  color: var(--muted);
+}
+
+.action-type-delete-dialog__resources {
+  display: grid;
+  margin-bottom: 14px;
+  border: 1px solid var(--line-soft);
+  border-radius: 6px;
+}
+
+.action-type-delete-dialog__resources > header,
+.action-type-delete-dialog__resources > article {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+}
+
+.action-type-delete-dialog__resources > header {
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.action-type-delete-dialog__resources > article > span {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.action-type-delete-dialog__resources code {
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.action-type-delete-dialog .bp6-callout + .bp6-callout,
+.action-type-delete-dialog__resources + .bp6-callout {
+  margin-top: 10px;
+}
+
+@media (max-width: 720px) {
+  .action-type-delete-dialog__summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .action-type-delete-dialog__summary > span {
+    border-bottom: 1px solid var(--line-soft);
+  }
+}

@@ -1,0 +1,356 @@
+.control-panel-page {
+  height: 100%;
+  min-height: 0;
+  background: #f4f6f9;
+  color: #2f3a45;
+}
+
+.control-panel-frame {
+  display: grid;
+  grid-template-columns: 244px minmax(0, 1fr);
+  height: 100%;
+  min-height: 0;
+}
+
+.control-panel-frame--empty {
+  display: block;
+  padding: 28px;
+}
+
+.control-panel-side {
+  display: grid;
+  align-content: start;
+  gap: 0;
+  min-height: 0;
+  overflow: auto;
+  border-right: 1px solid #dce2ea;
+  background: #ffffff;
+}
+
+.control-panel-side-brand {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 54px;
+  padding: 0 16px;
+  border-bottom: 1px solid #e2e7ee;
+  color: #2f3844;
+  font-size: 15px;
+}
+
+.control-panel-side-brand .bp6-icon {
+  flex: 0 0 18px;
+  color: #56708f;
+}
+
+.control-panel-side-nav {
+  display: grid;
+  gap: 2px;
+  padding: 14px 4px 16px;
+  border-bottom: 1px solid #e6ebf2;
+}
+
+.control-panel-side-nav button,
+.control-panel-side-section button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0;
+  width: 100%;
+  min-height: 34px;
+  padding: 0 12px;
+  border: 0;
+  border-left: 3px solid transparent;
+  background: transparent;
+  color: #334155;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: none;
+}
+
+.control-panel-side-nav button:hover,
+.control-panel-side-section button:hover {
+  background: #eef3fb;
+}
+
+.control-panel-side-nav .bp6-button-text,
+.control-panel-side-section .bp6-button-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.control-panel-side-nav .bp6-button-content,
+.control-panel-side-section .bp6-button-content {
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+  width: 100%;
+  min-width: 0;
+}
+
+.control-panel-side-nav .bp6-icon + .bp6-button-text,
+.control-panel-side-section .bp6-icon + .bp6-button-text {
+  margin-left: 0;
+}
+
+.control-panel-side-nav .bp6-icon,
+.control-panel-side-section .bp6-icon {
+  flex: 0 0 18px;
+  width: 18px;
+  margin-right: 12px;
+  text-align: center;
+}
+
+.control-panel-side-section {
+  display: grid;
+  gap: 8px;
+  padding: 16px 0 8px;
+}
+
+.control-panel-side-section > span {
+  padding: 0 16px;
+  color: #69788b;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0;
+  text-transform: uppercase;
+}
+
+.control-panel-side-section button.is-active {
+  border-left-color: #2d6dcc;
+  background: #dfe8f8;
+}
+
+.control-panel-side-empty {
+  margin: 0 16px;
+  color: #6b7789;
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.control-panel-side-nav button.is-active {
+  border-left-color: #2d6dcc;
+  background: #dfe8f8;
+}
+
+.control-panel-side-hint {
+  margin: 10px 16px 0;
+  color: #6b7789;
+  font-size: 12px;
+  font-style: italic;
+  line-height: 1.35;
+}
+
+.control-panel-main {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  padding: 0 0 48px;
+}
+
+.control-panel-page-header {
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0;
+  padding-right: 20px;
+  padding-left: 20px;
+  background: #ffffff;
+}
+
+.aip-control-settings-stack {
+  width: min(760px, calc(100% - 40px));
+  margin: 0 auto;
+}
+
+.control-panel-page-header {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 76px;
+  padding-top: 22px;
+  padding-bottom: 12px;
+}
+
+.control-panel-page-header h1 {
+  margin: 0 0 6px;
+  color: #26313d;
+  font-size: 18px;
+  line-height: 1.2;
+}
+
+.control-panel-page-header p,
+.aip-control-card-body p,
+.aip-control-settings-row p {
+  margin: 0;
+  color: #637185;
+  line-height: 1.38;
+}
+
+.aip-control-header-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px 14px;
+  max-width: 390px;
+}
+
+.aip-control-header-meta span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  text-align: right;
+}
+
+.aip-control-header-meta strong {
+  color: #6a7788;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0;
+  line-height: 1.2;
+  text-transform: uppercase;
+}
+
+.aip-control-header-meta b {
+  max-width: 180px;
+  overflow: hidden;
+  color: #2c3744;
+  font-size: 12px;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aip-control-header-meta b.is-enabled {
+  color: #1f7a46;
+}
+
+.aip-control-header-meta b.is-disabled {
+  color: #9b2d2d;
+}
+
+.aip-control-context-crumb {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: #344154;
+  font-size: 13px;
+}
+
+.aip-control-context-crumb strong,
+.aip-control-context-crumb span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aip-control-context-icon {
+  display: inline-flex;
+  align-items: center;
+  color: #4f657d;
+}
+
+.aip-control-tabs {
+  display: flex;
+  align-items: end;
+  min-width: 0;
+}
+
+.aip-control-tabs button {
+  min-height: 36px;
+  padding: 0 10px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: transparent;
+  color: #334155;
+  font: inherit;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: none;
+}
+
+.aip-control-tabs button.is-active {
+  border-bottom-color: #2d6dcc;
+  color: #2d6dcc;
+}
+
+.aip-control-settings-header {
+  display: grid;
+  gap: 10px;
+  padding-bottom: 0;
+}
+
+.aip-control-settings-heading {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.aip-control-page-tabs {
+  width: auto;
+  min-height: 34px;
+  margin: 0;
+  align-items: end;
+  background: transparent;
+}
+
+.aip-control-page-tabs button {
+  min-height: 34px;
+  padding: 0 14px;
+  font-weight: 600;
+}
+
+.aip-control-settings-tabbar {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 16px;
+  min-width: 0;
+}
+
+.aip-control-settings-actions {
+  display: flex;
+  justify-content: flex-end;
+  min-width: 0;
+}
+
+.aip-control-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+  padding-bottom: 6px;
+}
+
+.aip-control-context-tabs {
+  align-items: stretch;
+  overflow-x: auto;
+}
+
+.aip-control-context-tabs button {
+  min-height: 32px;
+  padding: 0 8px;
+  border-bottom-width: 2px;
+}
+
+.aip-control-context-actions {
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 6px;
+  min-width: 0;
+  padding-bottom: 0;
+}
+
+.aip-control-context-actions .aip-control-header-meta {
+  max-width: 320px;
+}
+
+.aip-control-notice {
+  width: min(760px, calc(100% - 40px));
+  margin: 12px auto 0;
+}
+

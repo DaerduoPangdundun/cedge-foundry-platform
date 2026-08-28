@@ -1,0 +1,399 @@
+.workflow-lineage-official .workflow-lineage-canvas-shell {
+  background-color: #fbfcfe;
+  background-image: radial-gradient(#dfe5ec 1.1px, transparent 1.1px);
+  background-size: 20px 20px;
+  box-shadow: inset 0 0 0 1px #d8dee6;
+}
+
+.workflow-lineage-color-legend-panel {
+  position: absolute;
+  top: 14px;
+  right: var(--workflow-lineage-right-inset, 56px);
+  z-index: 6;
+  display: grid;
+  width: min(360px, calc(100% - var(--workflow-lineage-right-inset, 56px) - 28px));
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid #cbd3dc;
+  border-radius: 3px;
+  background: #ffffff;
+  box-shadow: 0 1px 4px rgb(16 24 40 / 12%);
+  pointer-events: auto;
+}
+
+.workflow-lineage-ontology-selector {
+  position: absolute;
+  top: 14px;
+  right: calc(var(--workflow-lineage-right-inset, 56px) + 374px);
+  z-index: 7;
+  pointer-events: auto;
+}
+
+.workflow-lineage-ontology-selector-button.bp6-button {
+  min-width: 52px;
+  min-height: 32px;
+  gap: 4px;
+  border: 1px solid #cbd3dc;
+  border-radius: 3px;
+  background: #ffffff;
+  box-shadow: 0 1px 4px rgb(16 24 40 / 12%);
+}
+
+.workflow-lineage-ontology-selector-cube {
+  color: #2d72d2;
+}
+
+.workflow-lineage-ontology-selector-warning,
+.workflow-lineage-node-ontology-warning {
+  color: #c87619;
+}
+
+.workflow-lineage-official .workflow-lineage-node.cross-ontology {
+  border-color: #aeb7c2;
+  border-left-color: #7b8794 !important;
+  filter: saturate(0.15);
+}
+
+.workflow-lineage-node-ontology-warning {
+  display: inline-flex;
+  align-items: center;
+}
+
+.workflow-lineage-color-legend-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 32px;
+  align-items: center;
+  min-height: 36px;
+}
+
+.workflow-lineage-color-legend-header > .bp6-popover-wrapper,
+.workflow-lineage-color-legend-header > .bp6-popover-wrapper > .bp6-popover-target {
+  display: block;
+  width: 100%;
+}
+
+.workflow-lineage-color-mode-selector.bp6-button {
+  min-height: 36px;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  font-weight: 600;
+}
+
+.workflow-lineage-color-legend-toggle.bp6-button {
+  width: 32px;
+  min-width: 32px;
+  min-height: 32px;
+}
+
+.workflow-lineage-color-legend-security.bp6-button {
+  justify-content: flex-start;
+  border: 0;
+  border-top: 1px solid #e1e6ec;
+  border-radius: 0;
+  background: #fbfcfe;
+  box-shadow: none;
+  overflow: hidden;
+}
+
+.workflow-lineage-color-legend-security .bp6-button-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workflow-lineage-color-legend-body {
+  overflow: hidden;
+  border-top: 1px solid #e1e6ec;
+}
+
+.workflow-lineage-color-legend-items.workflow-lineage-color-legend {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 16px;
+  max-height: 168px;
+  overflow: auto;
+  border: 0;
+  padding: 8px 12px;
+  pointer-events: auto;
+}
+
+.workflow-lineage-color-legend-items.workflow-lineage-color-legend > span {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+  width: auto;
+  min-width: 0;
+  min-height: 28px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 0 2px;
+  box-shadow: none;
+  color: #3e4b5a;
+}
+
+.workflow-lineage-color-legend-items .workflow-lineage-color-legend-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 0;
+  background: transparent;
+  color: #5f6b7a;
+}
+
+.workflow-lineage-color-legend-items.workflow-lineage-color-legend > span > small {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workflow-lineage-color-legend-items.workflow-lineage-color-legend > span > .bp6-tag {
+  justify-self: end;
+  min-width: 22px;
+  border: 0;
+  background: transparent;
+  padding-inline: 3px;
+  box-shadow: none;
+  color: #5f6b7a;
+  font-variant-numeric: tabular-nums;
+}
+
+.workflow-lineage-color-legend-add {
+  display: flex;
+  justify-content: flex-end;
+  border-top: 1px solid #e1e6ec;
+  padding: 8px 10px;
+}
+
+.workflow-lineage-color-legend {
+  pointer-events: auto;
+}
+
+.workflow-lineage-multi-selection-panel {
+  position: absolute;
+  top: 242px;
+  right: 56px;
+  z-index: 8;
+  display: grid;
+  width: min(300px, calc(100% - 28px));
+  border: 1px solid #d8dee6;
+  border-radius: 3px;
+  background: #ffffff;
+  box-shadow: 0 4px 14px rgb(16 24 40 / 16%);
+  pointer-events: auto;
+}
+
+.workflow-lineage-color-legend .mode-status.value-ready { background: #238551; }
+.workflow-lineage-color-legend .mode-status.value-partial { background: #d9822b; }
+.workflow-lineage-color-legend .mode-status.value-blocked { background: #c23030; }
+.workflow-lineage-color-legend .mode-status.value-draft { background: #7b59bd; }
+.workflow-lineage-official .workflow-lineage-node.color-mode-status.ready { border-left-color: #238551; }
+.workflow-lineage-official .workflow-lineage-node.color-mode-status.partial { border-left-color: #d9822b; }
+.workflow-lineage-official .workflow-lineage-node.color-mode-status.blocked { border-left-color: #c23030; }
+.workflow-lineage-official .workflow-lineage-node.color-mode-status.draft { border-left-color: #7b59bd; }
+
+.workflow-lineage-color-legend .mode-ontologyStatus.value-promoted { background: #238551; }
+.workflow-lineage-color-legend .mode-ontologyStatus.value-active { background: #2d72d2; }
+.workflow-lineage-color-legend .mode-ontologyStatus.value-experimental { background: #d9822b; }
+.workflow-lineage-color-legend .mode-ontologyStatus.value-deprecated { background: #c23030; }
+.workflow-lineage-color-legend .mode-ontologyStatus.value-example { background: #7b59bd; }
+
+.workflow-lineage-color-legend .mode-ontologyPermission.value-owner { background: #7b59bd; }
+.workflow-lineage-color-legend .mode-ontologyPermission.value-editor { background: #2d72d2; }
+.workflow-lineage-color-legend .mode-ontologyPermission.value-viewer { background: #238551; }
+.workflow-lineage-color-legend .mode-ontologyPermission.value-platform_admin { background: #0f9960; }
+.workflow-lineage-color-legend .mode-ontologyPermission.value-unmanaged { background: #5f6b7a; }
+.workflow-lineage-color-legend .mode-ontologyPermission.value-no_access { background: #c23030; }
+
+.workflow-lineage-color-legend .mode-resourcePermission.value-owner { background: #7b59bd; }
+.workflow-lineage-color-legend .mode-resourcePermission.value-editor { background: #2d72d2; }
+.workflow-lineage-color-legend .mode-resourcePermission.value-viewer { background: #238551; }
+.workflow-lineage-color-legend .mode-resourcePermission.value-discoverer { background: #d9822b; }
+.workflow-lineage-color-legend .mode-resourcePermission.value-platform_admin { background: #0f9960; }
+.workflow-lineage-color-legend .mode-resourcePermission.value-no_access { background: #c23030; }
+
+.workflow-lineage-color-legend .mode-actionRule.value-runs_function { background: #7b59bd; }
+.workflow-lineage-color-legend .mode-actionRule.value-creates_objects { background: #238551; }
+.workflow-lineage-color-legend .mode-actionRule.value-modifies_objects { background: #2d72d2; }
+.workflow-lineage-color-legend .mode-actionRule.value-deletes_objects { background: #c23030; }
+.workflow-lineage-color-legend .mode-actionRule.value-combination { background: #d9822b; }
+
+.workflow-lineage-color-legend .mode-branch.value-live { background: #5f6b7a; }
+.workflow-lineage-color-legend .mode-branch.value-onBranch { background: #7b59bd; }
+.workflow-lineage-color-legend .mode-branch.value-changed { background: #d28a1b; }
+.workflow-lineage-official .workflow-lineage-node.color-mode-branch.live { border-left-color: #5f6b7a; }
+.workflow-lineage-official .workflow-lineage-node.color-mode-branch.onBranch { border-left-color: #7b59bd; }
+.workflow-lineage-official .workflow-lineage-node.color-mode-branch.changed { border-left-color: #d28a1b; }
+
+.workflow-lineage-color-legend .mode-nodeType.value-branch,
+.workflow-lineage-color-legend .mode-nodeType.value-draft { background: #7b59bd; }
+.workflow-lineage-color-legend .mode-nodeType.value-source { background: #2d72d2; }
+.workflow-lineage-color-legend .mode-nodeType.value-sync { background: #008f83; }
+.workflow-lineage-color-legend .mode-nodeType.value-ontology { background: #a66321; }
+.workflow-lineage-color-legend .mode-nodeType.value-action { background: #c23030; }
+.workflow-lineage-color-legend .mode-nodeType.value-toolbox { background: #5c7080; }
+.workflow-lineage-color-legend .mode-nodeType.value-workshop { background: #8f398f; }
+.workflow-lineage-color-legend .mode-nodeType.value-aip { background: #d64583; }
+.workflow-lineage-color-legend .mode-nodeType.value-output { background: #238551; }
+.workflow-lineage-official .workflow-lineage-node.color-mode-nodeType.branch,
+.workflow-lineage-official .workflow-lineage-node.color-mode-nodeType.draft { border-left-color: #7b59bd; }
+.workflow-lineage-official .workflow-lineage-node.color-mode-nodeType.source { border-left-color: #2d72d2; }
+.workflow-lineage-official .workflow-lineage-node.color-mode-nodeType.sync { border-left-color: #008f83; }
+.workflow-lineage-official .workflow-lineage-node.color-mode-nodeType.ontology { border-left-color: #a66321; }
+.workflow-lineage-official .workflow-lineage-node.color-mode-nodeType.action { border-left-color: #c23030; }
+.workflow-lineage-official .workflow-lineage-node.color-mode-nodeType.toolbox { border-left-color: #5c7080; }
+.workflow-lineage-official .workflow-lineage-node.color-mode-nodeType.workshop { border-left-color: #8f398f; }
+.workflow-lineage-official .workflow-lineage-node.color-mode-nodeType.aip { border-left-color: #d64583; }
+.workflow-lineage-official .workflow-lineage-node.color-mode-nodeType.model { border-left-color: #6f42c1; }
+.workflow-lineage-official .workflow-lineage-node.color-mode-nodeType.output { border-left-color: #238551; }
+
+.workflow-lineage-official .workflow-lineage-node-aip-usage {
+  color: #215db0;
+  font-weight: 600;
+}
+
+.workflow-lineage-security-dialog {
+  width: min(560px, calc(100vw - 32px));
+}
+
+.workflow-lineage-security-dialog .bp6-dialog-body {
+  display: grid;
+  gap: 12px;
+}
+
+.workflow-lineage-security-dialog .bp6-dialog-body > p {
+  color: #5f6b7a;
+  margin: 0;
+}
+
+.workflow-lineage-security-principals {
+  display: grid;
+  gap: 6px;
+  max-height: 340px;
+  min-height: 96px;
+  overflow: auto;
+}
+
+.workflow-lineage-security-principals > .bp6-button {
+  min-height: 48px;
+}
+
+.workflow-lineage-security-principals > .bp6-button .bp6-button-text {
+  align-items: center;
+  display: flex;
+  gap: 10px;
+  justify-content: space-between;
+  min-width: 0;
+  width: 100%;
+}
+
+.workflow-lineage-security-principals > .bp6-button .bp6-button-text > span:first-child {
+  display: grid;
+  min-width: 0;
+  text-align: left;
+}
+
+.workflow-lineage-security-principals small {
+  color: #738091;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.workflow-lineage-aip-usage-panel {
+  background: #fff;
+  border-top: 1px solid #d3d8de;
+  box-shadow: 0 -4px 14px rgb(17 20 24 / 10%);
+  display: grid;
+  flex: 0 0 270px;
+  grid-template-columns: 160px minmax(280px, 1fr) 240px;
+  grid-template-rows: auto 1fr;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.workflow-lineage-aip-usage-panel > header {
+  align-items: center;
+  border-bottom: 1px solid #e5e8eb;
+  display: flex;
+  grid-column: 1 / -1;
+  justify-content: space-between;
+  min-height: 46px;
+  padding: 6px 10px 6px 14px;
+}
+
+.workflow-lineage-aip-usage-panel > header > div,
+.workflow-lineage-aip-usage-controls {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+}
+
+.workflow-lineage-aip-usage-panel > header span {
+  display: grid;
+}
+
+.workflow-lineage-aip-usage-panel > header small {
+  color: #738091;
+  font-size: 10px;
+}
+
+.workflow-lineage-aip-usage-summary {
+  border-right: 1px solid #e5e8eb;
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+}
+
+.workflow-lineage-aip-usage-summary span {
+  background: #f6f7f9;
+  border: 1px solid #e1e5e9;
+  border-radius: 3px;
+  display: grid;
+  padding: 7px 9px;
+}
+
+.workflow-lineage-aip-usage-summary strong { font-size: 17px; }
+.workflow-lineage-aip-usage-summary small { color: #5f6b7a; }
+
+.workflow-lineage-aip-usage-chart {
+  min-width: 0;
+  padding: 10px 14px;
+}
+
+.workflow-lineage-aip-usage-chart svg { height: 100%; width: 100%; }
+.workflow-lineage-aip-usage-chart line { stroke: #c5cbd3; stroke-width: 1; }
+.workflow-lineage-aip-usage-chart polyline { stroke: #2d72d2; stroke-width: 3; vector-effect: non-scaling-stroke; }
+.workflow-lineage-aip-usage-chart circle { fill: #fff; stroke: #2d72d2; stroke-width: 2; vector-effect: non-scaling-stroke; }
+
+.workflow-lineage-aip-usage-empty {
+  align-items: center;
+  color: #738091;
+  display: flex;
+  gap: 8px;
+  height: 100%;
+  justify-content: center;
+}
+
+.workflow-lineage-aip-usage-resources {
+  border-left: 1px solid #e5e8eb;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow: auto;
+  padding: 10px;
+}
+
+.workflow-lineage-aip-usage-resources span {
+  align-items: center;
+  display: grid;
+  gap: 7px;
+  grid-template-columns: 8px minmax(0, 1fr) auto;
+}
+
+.workflow-lineage-aip-usage-resources i { border-radius: 50%; height: 8px; width: 8px; }
+.workflow-lineage-aip-usage-resources strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

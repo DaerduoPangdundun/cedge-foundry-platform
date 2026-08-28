@@ -1,0 +1,457 @@
+.workflow-lineage-side-panel {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+  border-right: 1px solid #d8dde4;
+  background: #ffffff;
+  overflow: hidden;
+}
+
+.workflow-lineage-side-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 46px;
+  border-bottom: 1px solid #dde2e8;
+  padding: 0 9px;
+}
+
+.workflow-lineage-side-title,
+.workflow-lineage-side-actions {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.workflow-lineage-side-title {
+  gap: 8px;
+  color: #2f3742;
+  font-weight: 700;
+}
+
+.workflow-lineage-side-title > .bp6-icon {
+  color: #68717d;
+}
+
+.workflow-lineage-side-title strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workflow-lineage-side-actions {
+  gap: 2px;
+}
+
+.workflow-lineage-selected-node-summary {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  align-items: center;
+  gap: 7px;
+  min-height: 43px;
+  border-bottom: 1px solid #dde2e8;
+  padding: 0 12px;
+  color: #2f3742;
+}
+
+.workflow-lineage-selected-node-summary > .bp6-icon {
+  color: #68717d;
+}
+
+.workflow-lineage-selected-node-summary strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workflow-lineage-side-body {
+  min-height: 0;
+  overflow: auto;
+  padding-bottom: 12px;
+}
+
+.workflow-lineage-side-section {
+  border-bottom: 1px solid #e3e7ec;
+}
+
+.workflow-lineage-side-section-title {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 16px;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 38px;
+  border: 0;
+  background: #ffffff;
+  color: #3d4652;
+  padding: 0 10px;
+  font: inherit;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+
+.workflow-lineage-side-readonly > .workflow-lineage-side-section-title {
+  cursor: default;
+}
+
+.workflow-lineage-side-readonly > p {
+  margin: 0;
+  padding: 10px 12px 12px;
+  color: #637487;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.workflow-lineage-side-section-title span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workflow-lineage-property-list,
+.workflow-lineage-side-links,
+.workflow-lineage-side-resources,
+.workflow-lineage-relationship-history,
+.workflow-lineage-relationship-editor {
+  display: grid;
+  gap: 1px;
+  padding: 0 8px 10px;
+}
+
+.workflow-lineage-property-row,
+.workflow-lineage-side-link-row,
+.workflow-lineage-side-resources button {
+  display: grid;
+  align-items: center;
+  min-width: 0;
+  min-height: 30px;
+  color: #4d5967;
+}
+
+.workflow-lineage-property-row {
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  gap: 8px;
+  padding: 0 3px;
+}
+
+.workflow-lineage-property-row > .bp6-icon,
+.workflow-lineage-side-link-row > .bp6-icon,
+.workflow-lineage-side-resources button > .bp6-icon {
+  color: #8792a0;
+}
+
+.workflow-lineage-property-row span,
+.workflow-lineage-side-link-row span,
+.workflow-lineage-side-resources button span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workflow-lineage-property-row strong {
+  max-width: 128px;
+  overflow: hidden;
+  color: #374151;
+  font-size: 11px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workflow-lineage-side-link-row {
+  grid-template-columns: 18px minmax(0, 1fr) auto auto auto;
+  gap: 8px;
+  border-radius: 3px;
+  padding: 0 3px;
+}
+
+.workflow-lineage-side-link-row.relationship-history-active {
+  background: #eef5fc;
+}
+
+.workflow-lineage-side-link-row small {
+  color: #74808e;
+  font-size: 10px;
+}
+
+.workflow-lineage-side-link-row .bp6-button.bp6-small {
+  width: 22px;
+  min-width: 22px;
+  min-height: 22px;
+  color: #536170;
+}
+
+.workflow-lineage-side-link-row .bp6-button.bp6-small[data-testid="workflow-lineage-delete-relationship"] {
+  color: #7a2533;
+}
+
+.workflow-lineage-relationship-history {
+  gap: 7px;
+}
+
+.workflow-lineage-history-target,
+.workflow-lineage-relationship-history-item {
+  display: grid;
+  align-items: start;
+  min-width: 0;
+}
+
+.workflow-lineage-history-target {
+  grid-template-columns: 18px minmax(0, 1fr);
+  gap: 8px;
+  min-height: 28px;
+  color: #44505c;
+  padding: 2px 3px 0;
+}
+
+.workflow-lineage-history-target span {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workflow-lineage-relationship-history-item {
+  grid-template-columns: 18px minmax(0, 1fr);
+  gap: 8px;
+  border-left: 2px solid #8ab8e6;
+  background: #f8fafc;
+  padding: 7px 8px 7px 6px;
+}
+
+.workflow-lineage-relationship-history-item.deleted {
+  border-left-color: #d08a8a;
+}
+
+.workflow-lineage-relationship-history-item > .bp6-icon {
+  color: #5f6d7a;
+  margin-top: 2px;
+}
+
+.workflow-lineage-relationship-history-item div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.workflow-lineage-relationship-history-item strong,
+.workflow-lineage-relationship-history-item span,
+.workflow-lineage-relationship-history-item small {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workflow-lineage-relationship-history-item strong {
+  color: #303842;
+  font-size: 11px;
+}
+
+.workflow-lineage-relationship-history-item span {
+  color: #4d5967;
+  font-size: 11px;
+}
+
+.workflow-lineage-relationship-history-item small {
+  color: #74808e;
+  font-size: 10px;
+}
+
+.workflow-lineage-relationship-editor {
+  gap: 8px;
+}
+
+.workflow-lineage-add-link-button.bp6-button {
+  justify-self: start;
+  margin: 2px 0 7px;
+  color: #3568b8;
+}
+
+.workflow-lineage-relationship-editor label {
+  display: grid;
+  gap: 4px;
+  color: #4d5967;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.workflow-lineage-relationship-editor input,
+.workflow-lineage-relationship-editor select {
+  width: 100%;
+  min-width: 0;
+  height: 28px;
+  border: 1px solid #cfd7e2;
+  border-radius: 3px;
+  background: #ffffff;
+  color: #303842;
+  padding: 0 8px;
+  font: inherit;
+  font-size: 12px;
+}
+
+.workflow-lineage-relationship-editor input:focus,
+.workflow-lineage-relationship-editor select:focus {
+  border-color: #4f7dcc;
+  outline: 2px solid rgb(79 125 204 / 18%);
+  outline-offset: 0;
+}
+
+.workflow-lineage-relationship-editor .bp6-button {
+  justify-self: start;
+}
+
+.workflow-lineage-side-resources button {
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  gap: 8px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  padding: 0 3px;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.workflow-lineage-side-resources button:hover,
+.workflow-lineage-side-link-row:hover {
+  background: #f3f6fa;
+}
+
+.workflow-lineage-property-provenance-body {
+  display: grid;
+  gap: 8px;
+  padding: 0 8px 10px;
+}
+
+.workflow-lineage-property-provenance-list,
+.workflow-lineage-property-usage-list {
+  display: grid;
+  gap: 3px;
+}
+
+.workflow-lineage-property-provenance-list > button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: transparent;
+  color: #3d4652;
+  padding: 6px 7px;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.workflow-lineage-property-provenance-list > button:hover {
+  background: #f3f6fa;
+}
+
+.workflow-lineage-property-provenance-list > button.active {
+  border-color: #a8c7e6;
+  background: #eaf3fb;
+}
+
+.workflow-lineage-property-provenance-list > button > span,
+.workflow-lineage-property-usage-list > div > span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.workflow-lineage-property-provenance-list strong,
+.workflow-lineage-property-provenance-list small,
+.workflow-lineage-property-usage-list strong,
+.workflow-lineage-property-usage-list small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workflow-lineage-property-provenance-list small,
+.workflow-lineage-property-usage-list small {
+  color: #74808e;
+  font-size: 10px;
+}
+
+.workflow-lineage-property-provenance-detail {
+  display: grid;
+  gap: 8px;
+  border-left: 2px solid #7da9d3;
+  background: #f8fafc;
+  padding: 8px;
+}
+
+.workflow-lineage-property-provenance-detail > dl {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr);
+  gap: 4px 8px;
+  margin: 0;
+  font-size: 10px;
+}
+
+.workflow-lineage-property-provenance-detail dt {
+  color: #74808e;
+}
+
+.workflow-lineage-property-provenance-detail dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: #374151;
+}
+
+.workflow-lineage-property-usage-list > div {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 4px 0;
+}
+
+.workflow-lineage-property-usage-list > div > .bp6-icon {
+  color: #718096;
+}
+
+.workflow-lineage-security-grant-list {
+  display: grid;
+}
+
+.workflow-lineage-security-grant-list article {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 8px 10px;
+  border-top: 1px solid #e5e9ee;
+}
+
+.workflow-lineage-security-grant-list article > span {
+  display: grid;
+  min-width: 0;
+}
+
+.workflow-lineage-security-grant-list article strong,
+.workflow-lineage-security-grant-list article small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workflow-lineage-security-grant-list article small,
+.workflow-lineage-security-grant-list time {
+  color: #6c7988;
+  font-size: 10px;
+}

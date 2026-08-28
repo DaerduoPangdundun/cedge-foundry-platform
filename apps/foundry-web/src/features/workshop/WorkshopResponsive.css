@@ -1,0 +1,241 @@
+.workshop-inspector-toggle,
+.workshop-inspector-close,
+.workshop-inspector-backdrop {
+  display: none;
+}
+
+@media (min-width: 1181px) {
+  .workshop-native-canonical:not(.is-preview) .workshop-inspector-toggle,
+  .workshop-native-canonical:not(.is-preview) .workshop-inspector-close {
+    display: inline-flex;
+  }
+
+  .workshop-native-canonical:not(.is-preview):not(.has-inspector-open) .workshop-shell {
+    grid-template-columns: 40px 204px minmax(560px, 1fr);
+  }
+
+  .workshop-native-canonical:not(.is-preview):not(.has-inspector-open) .workshop-right-panel {
+    display: none;
+  }
+
+  .workshop-native-canonical.is-navigation-collapsed:not(.is-preview) .workshop-shell {
+    grid-template-columns: 40px minmax(560px, 1fr) 320px;
+  }
+
+  .workshop-native-canonical.is-navigation-collapsed:not(.is-preview):not(.has-inspector-open) .workshop-shell {
+    grid-template-columns: 40px minmax(560px, 1fr);
+  }
+
+  .workshop-native-canonical.is-navigation-collapsed:not(.is-preview) .workshop-left-panel {
+    display: none;
+  }
+}
+
+@media (max-width: 1180px) {
+  .workshop-shell {
+    grid-template-columns: 40px 188px minmax(420px, 1fr);
+  }
+
+  .workshop-right-panel {
+    display: none;
+  }
+
+  .workshop-native-canonical .workshop-inspector-toggle {
+    display: inline-flex;
+  }
+
+  .workshop-native-canonical:not(.is-preview).has-inspector-open .workshop-inspector-backdrop {
+    position: absolute;
+    inset: 0;
+    z-index: 18;
+    display: block;
+    width: 100%;
+    min-height: 100%;
+    border: 0;
+    border-radius: 0;
+    background: rgb(17 20 24 / 28%);
+    cursor: default;
+  }
+
+  .workshop-native-canonical:not(.is-preview).has-inspector-open .workshop-right-panel {
+    position: absolute;
+    inset: 0 0 0 auto;
+    z-index: 19;
+    display: grid;
+    width: min(320px, calc(100vw - 24px));
+    max-width: 100%;
+    border-left: 1px solid #c5ced8;
+    box-shadow: -8px 0 24px rgb(17 20 24 / 16%);
+  }
+
+  .workshop-native-canonical:not(.is-preview).has-inspector-open .workshop-inspector-close {
+    display: inline-flex;
+  }
+
+  .workshop-home-template-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .workshop-document-search-widget {
+    grid-template-columns: minmax(190px, 240px) minmax(300px, 1fr);
+  }
+
+  .workshop-document-runtime-meta {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .workshop-document-runtime-meta dl {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .workshop-document-runtime-meta a {
+    justify-self: start;
+  }
+
+  .workshop-home-module-header,
+  .workshop-home-module-rows .workshop-home-module-row {
+    grid-template-columns: minmax(240px, 1fr) 130px 130px 130px;
+  }
+}
+
+@media (min-width: 861px) and (max-width: 1180px) {
+  .workshop-native-canonical.is-navigation-collapsed:not(.is-preview) .workshop-shell {
+    grid-template-columns: 40px minmax(420px, 1fr);
+  }
+
+  .workshop-native-canonical.is-navigation-collapsed:not(.is-preview) .workshop-left-panel {
+    display: none;
+  }
+}
+
+@media (max-width: 860px) {
+  .workshop-shell {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .workshop-inner-rail,
+  .workshop-left-panel {
+    display: none;
+  }
+
+  .workshop-page {
+    padding: 22px 12px 76px;
+  }
+
+  .workshop-page.columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .workshop-page-section + .workshop-page-section {
+    border-left-width: 2px;
+    border-top-width: 0;
+  }
+
+  .workshop-canvas-toolbar {
+    gap: 4px;
+    padding: 0 6px;
+  }
+
+  .workshop-canvas-toolbar > .workshop-toolbar-group,
+  .workshop-canvas-toolbar > .workshop-toolbar-divider {
+    display: none;
+  }
+
+  .workshop-mobile-panel-tabs {
+    display: inline-flex;
+    flex: 1 1 auto;
+    align-items: center;
+    gap: 2px;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .workshop-mobile-panel-tabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  .workshop-mobile-panel-tabs .bp6-button {
+    flex: 0 0 auto;
+    min-height: 30px;
+    padding: 0 7px;
+  }
+
+  .workshop-mobile-panel-tabs .workshop-mobile-panel-more {
+    border-left: 1px solid #d8e0e8;
+    padding-left: 9px;
+  }
+
+  .workshop-mobile-panel-tabs .workshop-mobile-panel-more.bp6-active,
+  .workshop-mobile-panel-tabs .workshop-mobile-panel-more[aria-expanded="true"] {
+    background: #eaf3fc;
+    color: #1f5f99;
+  }
+
+  .workshop-toolbar-status-tag {
+    display: none;
+  }
+
+  .workshop-toolbar-actions {
+    margin-left: 0;
+  }
+
+  .workshop-home-context-actions .bp6-button:first-child,
+  .workshop-home-context-actions .bp6-button:last-child {
+    display: none;
+  }
+
+  .workshop-home-create,
+  .workshop-home-modules,
+  .workshop-home-reference,
+  .workshop-home-hero__inner {
+    width: min(100% - 24px, 640px);
+  }
+
+  .workshop-home-hero__inner {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+  }
+
+  .workshop-home-hero__art {
+    display: none;
+  }
+
+  .workshop-home-template-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .workshop-document-search-widget {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(360px, 1fr) auto;
+  }
+
+  .workshop-document-search-left {
+    border-right: 0;
+    border-bottom: 1px solid #d8e0e8;
+  }
+
+  .workshop-document-page-shell {
+    padding: 14px;
+  }
+
+  .workshop-document-page {
+    min-height: 420px;
+    padding: 20px;
+  }
+
+  .workshop-home-module-header {
+    display: none;
+  }
+
+  .workshop-home-module-rows .workshop-home-module-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+    padding: 10px 12px;
+  }
+
+  .workshop-home-module-rows .workshop-home-module-row > span:not(.workshop-home-module-main) {
+    font-size: 11px;
+  }
+}

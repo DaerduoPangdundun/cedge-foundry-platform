@@ -1,0 +1,76 @@
+{
+  "version": "2026-07-23.1",
+  "projectId": "project-singapore-maritime-operations-english-86949451",
+  "projectName": "新加坡航运系统专项1.1",
+  "storyId": "SG-PORT-CALL-DR-001",
+  "policy": {
+    "publishMode": "draft_then_approval",
+    "defaultGeneratedActionKinds": [],
+    "productionWriteback": false,
+    "syntheticRecordsMustBeMarked": true
+  },
+  "objects": [
+    {
+      "apiName": "WeatherObservation",
+      "displayName": "Weather observation",
+      "pluralDisplayName": "Weather observations",
+      "description": "A licensed OCEANS-X weather station observation preserved as one metric per station and observation timestamp.",
+      "primaryKey": "weatherObservationId",
+      "titleProperty": "areaName",
+      "generatedActionKinds": [],
+      "source": {
+        "kind": "pipeline_output",
+        "resourceId": "project-singapore-maritime-operations-english-86949451-data-pipeline-oceansx-weather-observations",
+        "outputNames": [
+          "sg_oceansx_weather_wind_speed_licensed",
+          "sg_oceansx_weather_wind_direction_licensed",
+          "sg_oceansx_weather_rainfall_licensed"
+        ],
+        "deploymentStatus": "deployed",
+        "dataClass": "licensed",
+        "requiredSourceMarkings": ["licensed", "oceans-x"]
+      },
+      "properties": [
+        { "id": "weatherObservationId", "label": "Weather observation ID", "type": "string", "required": true, "sourceField": "weatherObservationId" },
+        { "id": "areaName", "label": "Area name", "type": "string", "required": true, "sourceField": "areaName" },
+        { "id": "observationType", "label": "Observation type", "type": "string", "required": true, "sourceField": "observationType" },
+        { "id": "validFrom", "label": "Valid from", "type": "timestamp", "required": true, "sourceField": "validFrom" },
+        { "id": "validTo", "label": "Valid to", "type": "timestamp", "required": false, "sourceField": "validTo" },
+        { "id": "forecast", "label": "Forecast", "type": "string", "required": false, "sourceField": "forecast" },
+        { "id": "windSpeedKnots", "label": "Wind speed (kn)", "type": "double", "required": false, "sourceField": "windSpeedKnots" },
+        { "id": "windDirectionDegrees", "label": "Wind direction (deg)", "type": "double", "required": false, "sourceField": "windDirectionDegrees" },
+        { "id": "airTemperatureCelsius", "label": "Air temperature (C)", "type": "double", "required": false, "sourceField": "airTemperatureCelsius" },
+        { "id": "visibilityMeters", "label": "Visibility (m)", "type": "double", "required": false, "sourceField": "visibilityMeters" },
+        { "id": "rainfallMm", "label": "Rainfall (mm)", "type": "double", "required": false, "sourceField": "rainfallMm" },
+        { "id": "lightningRisk", "label": "Lightning risk", "type": "string", "required": false, "sourceField": "lightningRisk" },
+        { "id": "riskLevel", "label": "Risk level", "type": "string", "required": false, "sourceField": "riskLevel" },
+        { "id": "longitude", "label": "Longitude", "type": "double", "required": false, "sourceField": "longitude" },
+        { "id": "latitude", "label": "Latitude", "type": "double", "required": false, "sourceField": "latitude" },
+        { "id": "dataClass", "label": "Data class", "type": "string", "required": true, "sourceField": "dataClass" },
+        { "id": "sourceId", "label": "Source ID", "type": "string", "required": true, "sourceField": "sourceId" },
+        { "id": "sourceUpdatedAt", "label": "Source updated at", "type": "timestamp", "required": true, "sourceField": "sourceUpdatedAt" }
+      ],
+      "spatial": {
+        "pointBindings": [
+          {
+            "bindingId": "station-position",
+            "longitudePropertyId": "longitude",
+            "latitudePropertyId": "latitude",
+            "spatialReference": {
+              "srid": 4326,
+              "axisOrder": "longitude_latitude"
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "links": [],
+  "approvalBoundary": {
+    "status": "ready_for_submission",
+    "independentReviewRequired": true,
+    "pipelineDeploymentRequiredBeforeSubmission": true,
+    "automaticApproval": false,
+    "automaticPublication": false
+  }
+}

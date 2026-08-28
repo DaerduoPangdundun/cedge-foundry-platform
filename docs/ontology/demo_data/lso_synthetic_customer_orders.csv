@@ -1,0 +1,2 @@
+orderId,orderNumber,customerName,productSpec,quantityKg,requiredDeliveryAt,status,market
+DEMO-ORDER-20260815-01,DEMO-SO-20260815-01,Synthetic demo customer,Whiteleg shrimp demo specification 28-32g,450,2026-08-15T09:00:00+08:00,demo_uncommitted,Singapore demo market

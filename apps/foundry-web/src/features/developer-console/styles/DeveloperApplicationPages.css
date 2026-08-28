@@ -1,0 +1,2236 @@
+/* Developer Console application pages: SDK, overview, documentation, development, deployment, hosting, permissions, sharing, and metrics. */
+
+/* DeveloperApplicationPlatformSdk */
+/* Platform SDK panels. */
+/* SDK documentation, development, deployment, permissions, and analytics. */
+.developer-console-platform-sdk {
+  display: grid;
+  gap: 18px;
+}
+
+.developer-console-platform-sdk > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.developer-console-platform-sdk > header h1 {
+  margin: 0;
+  color: #171d25;
+  font-size: 24px;
+}
+
+.developer-console-platform-sdk__intro,
+.developer-console-platform-sdk__project-access,
+.developer-console-platform-sdk__operations {
+  border: 1px solid #ccd3dc;
+  border-radius: 2px;
+  box-shadow: none;
+}
+
+.developer-console-platform-sdk__intro {
+  display: grid;
+  min-height: 150px;
+  grid-template-columns: 220px minmax(0, 1fr);
+  align-items: center;
+  padding: 22px 30px;
+  gap: 30px;
+}
+
+.developer-console-platform-sdk__visual {
+  position: relative;
+  display: grid;
+  width: 172px;
+  height: 96px;
+  margin: auto;
+  border: 1px solid #9fd2c6;
+  background: #e9f7f3;
+  color: #3a9a87;
+  place-items: center;
+}
+
+.developer-console-platform-sdk__visual > .bp6-icon:last-child {
+  transform: scale(2.1);
+}
+
+.developer-console-platform-sdk__visual > .bp6-icon:not(:last-child) {
+  position: absolute;
+  display: grid;
+  width: 34px;
+  height: 34px;
+  border: 1px solid #d5dce4;
+  background: #fff;
+  color: #627b91;
+  place-items: center;
+}
+
+.developer-console-platform-sdk__visual > .bp6-icon:nth-child(1) {
+  top: -13px;
+  left: -14px;
+  color: #b98f3f;
+}
+
+.developer-console-platform-sdk__visual > .bp6-icon:nth-child(2) {
+  bottom: -12px;
+  left: -22px;
+}
+
+.developer-console-platform-sdk__visual > .bp6-icon:nth-child(3) {
+  top: 8px;
+  right: -18px;
+  color: #4c7fb0;
+}
+
+.developer-console-platform-sdk__intro > div:last-child {
+  display: grid;
+  gap: 8px;
+}
+
+.developer-console-platform-sdk__intro h2,
+.developer-console-platform-sdk__project-access h2,
+.developer-console-platform-sdk__operations h2 {
+  margin: 0;
+  color: #1c2530;
+  font-size: 17px;
+}
+
+.developer-console-platform-sdk__intro p,
+.developer-console-platform-sdk__project-access p,
+.developer-console-platform-sdk__operations p {
+  margin: 0;
+  color: #65707c;
+  line-height: 1.45;
+}
+
+.developer-console-platform-sdk__intro > div:last-child > span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.developer-console-platform-sdk__learn-more {
+  max-width: 780px;
+  border-left: 3px solid #61a595;
+  padding-left: 12px;
+}
+
+.developer-console-platform-sdk__project-access,
+.developer-console-platform-sdk__operations {
+  overflow: hidden;
+  padding: 0;
+}
+
+.developer-console-platform-sdk__project-access > header,
+.developer-console-platform-sdk__operations > header {
+  display: flex;
+  min-height: 76px;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid #d7dce3;
+  padding: 14px 20px;
+  gap: 22px;
+}
+
+.developer-console-platform-sdk__project-access > header > div,
+.developer-console-platform-sdk__operations > header {
+  display: grid;
+  gap: 4px;
+}
+
+.developer-console-platform-sdk__project-row {
+  display: grid;
+  min-height: 66px;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  padding: 12px 20px;
+  gap: 12px;
+}
+
+.developer-console-platform-sdk__project-row > .bp6-icon {
+  color: #3b78a8;
+}
+
+.developer-console-platform-sdk__project-row > span {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.developer-console-platform-sdk__project-row strong,
+.developer-console-platform-sdk__project-row small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.developer-console-platform-sdk__project-row small {
+  color: #6d7783;
+  font-family: "IBM Plex Mono", Consolas, monospace;
+  font-size: 10px;
+}
+
+.developer-console-platform-sdk__operations > header {
+  align-items: start;
+}
+
+.developer-console-platform-sdk__operations-table {
+  display: grid;
+}
+
+.developer-console-platform-sdk__operations-heading,
+.developer-console-platform-sdk__operation-group {
+  display: grid;
+  grid-template-columns: 250px minmax(0, 1fr);
+}
+
+.developer-console-platform-sdk__operations-heading {
+  min-height: 42px;
+  align-items: center;
+  border-bottom: 1px solid #cbd2da;
+  background: #f4f6f8;
+  color: #37414c;
+}
+
+.developer-console-platform-sdk__operations-heading > strong {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  padding: 0 20px;
+}
+
+.developer-console-platform-sdk__operations-heading > strong:first-child {
+  border-right: 1px solid #cbd2da;
+}
+
+.developer-console-platform-sdk__operation-group {
+  border-bottom: 1px solid #d7dce3;
+}
+
+.developer-console-platform-sdk__operation-group:last-child {
+  border-bottom: 0;
+}
+
+.developer-console-platform-sdk__api-cell {
+  display: flex;
+  min-width: 0;
+  align-items: flex-start;
+  border-right: 1px solid #d7dce3;
+  padding: 18px 20px;
+  color: #2d658f;
+  gap: 10px;
+}
+
+.developer-console-platform-sdk__api-cell > span {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+}
+
+.developer-console-platform-sdk__api-cell small {
+  color: #6b7581;
+  line-height: 1.4;
+}
+
+.developer-console-platform-sdk__operation-list {
+  display: grid;
+}
+
+.developer-console-platform-sdk__operation.bp6-control {
+  min-height: 72px;
+  margin: 0;
+  border-bottom: 1px solid #e0e4e9;
+  padding: 14px 18px 14px 52px;
+}
+
+.developer-console-platform-sdk__operation.bp6-control:last-child {
+  border-bottom: 0;
+}
+
+.developer-console-platform-sdk__operation .bp6-control-indicator {
+  top: 16px;
+  left: 18px;
+}
+
+.developer-console-platform-sdk__operation > span:last-child {
+  display: grid;
+  gap: 3px;
+}
+
+.developer-console-platform-sdk__operation strong {
+  color: #1f2933;
+}
+
+.developer-console-platform-sdk__operation small {
+  color: #6b7581;
+  line-height: 1.35;
+}
+
+/* DeveloperApplicationOverview */
+/* Official Developer Console overview card hierarchy. */
+.developer-console-overview {
+  display: grid;
+  width: min(100%, 1080px);
+  gap: 18px;
+}
+
+.developer-console-overview__identity {
+  display: grid;
+  grid-template-columns: 54px minmax(0, 1fr) auto;
+  align-items: start;
+  padding: 4px 0 2px;
+  gap: 12px;
+}
+
+.developer-console-overview__identity > .developer-console__application-icon {
+  width: 52px;
+  height: 52px;
+}
+
+.developer-console-overview__identity > div {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+}
+
+.developer-console-overview__identity h1,
+.developer-console-overview__identity p {
+  margin: 0;
+}
+
+.developer-console-overview__identity h1 {
+  font-size: 22px;
+}
+
+.developer-console-overview__identity p {
+  display: flex;
+  align-items: center;
+  color: #3974a7;
+  font-size: 12px;
+  gap: 6px;
+}
+
+.developer-console-overview__identity > div > span {
+  color: #637083;
+}
+
+.developer-console-overview__section.bp6-card {
+  overflow: hidden;
+  border: 1px solid #c9d0d8;
+  border-radius: 2px;
+  background: #fff;
+  padding: 0;
+  box-shadow: none;
+}
+
+.developer-console-overview__section > header {
+  display: flex;
+  min-height: 56px;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid #d6dbe1;
+  padding: 12px 20px;
+  gap: 16px;
+}
+
+.developer-console-overview__section > header h2 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  margin: 0;
+  font-size: 14px;
+  gap: 8px;
+}
+
+.developer-console-overview__website {
+  display: flex;
+  min-height: 82px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 20px;
+  gap: 18px;
+}
+
+.developer-console-overview__website dl {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  grid-template-columns: 1.3fr .7fr .8fr;
+  margin: 0;
+  gap: 20px;
+}
+
+.developer-console-overview__website dl div {
+  display: grid;
+  min-width: 0;
+  gap: 7px;
+}
+
+.developer-console-overview__website dt,
+.developer-console-overview__metadata dt {
+  color: #667487;
+  font-size: 12px;
+}
+
+.developer-console-overview__website dd,
+.developer-console-overview__metadata dd {
+  min-width: 0;
+  margin: 0;
+}
+
+.developer-console-overview__metadata {
+  display: grid;
+  margin: 0;
+  padding: 14px 20px;
+  gap: 10px;
+}
+
+.developer-console-overview__metadata > div {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+}
+
+.developer-console-overview__metadata dd {
+  display: flex;
+  align-items: center;
+  border: 1px solid #cbd2da;
+  border-radius: 2px;
+  background: #fbfcfd;
+  padding-left: 10px;
+}
+
+.developer-console-overview__metadata code {
+  min-width: 0;
+  overflow: hidden;
+  flex: 1;
+  color: #35475a;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.developer-console-overview__sdk-table {
+  display: grid;
+}
+
+.developer-console-overview__sdk-header,
+.developer-console-overview__sdk-row {
+  display: grid;
+  grid-template-columns: 140px 140px minmax(0, 1fr) auto;
+  align-items: center;
+  padding: 10px 20px;
+  gap: 16px;
+}
+
+.developer-console-overview__sdk-header {
+  border-bottom: 1px solid #e1e5e9;
+  background: #f7f8fa;
+  color: #637083;
+  font-size: 11px;
+  text-transform: uppercase;
+}
+
+.developer-console-overview__sdk-row:not(:last-child) {
+  border-bottom: 1px solid #e1e5e9;
+}
+
+.developer-console-overview__sdk-row > span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.developer-console-overview__sdk-row code {
+  overflow: hidden;
+  color: #465568;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.developer-console-overview__section > .bp6-non-ideal-state {
+  min-height: 180px;
+  padding: 24px;
+}
+
+.developer-console-overview__resources > p {
+  margin: 0;
+  padding: 18px 20px 12px;
+  color: #3f4c5a;
+}
+
+.developer-console-overview__resource-grid {
+  display: grid;
+  margin: 0 20px 18px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  border: 1px solid #d0d6dd;
+}
+
+.developer-console-overview__resource-grid article {
+  display: grid;
+  min-height: 74px;
+  grid-template-columns: 38px auto;
+  grid-template-rows: auto auto;
+  align-content: center;
+  border-right: 1px solid #d9dee4;
+  padding: 10px 14px;
+  gap: 2px 8px;
+}
+
+.developer-console-overview__resource-grid article:last-child {
+  border-right: 0;
+}
+
+.developer-console-overview__resource-grid .bp6-icon {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  grid-row: 1 / span 2;
+  align-self: center;
+  border: 1px solid #cbd3dc;
+  border-radius: 50%;
+  background: #f4f6f8;
+  color: #5a6a7e;
+  place-items: center;
+}
+
+.developer-console-overview__resource-grid strong {
+  font-size: 17px;
+}
+
+.developer-console-overview__resource-grid span {
+  color: #5d6b7c;
+  font-size: 11px;
+}
+
+.developer-console-overview__resources > footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-top: 1px solid #d9dee4;
+  background: #f7f8fa;
+  padding: 8px 14px 8px 20px;
+  color: #586779;
+  gap: 16px;
+}
+
+.developer-console-overview__resources > footer > span {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.developer-console-overview__resources > footer > span .bp6-icon {
+  color: #2878c7;
+}
+
+.developer-console-overview__danger.bp6-button {
+  min-height: 54px;
+  border: 1px solid #cbd2da;
+  border-radius: 2px;
+  background: #fff;
+  color: #c23030;
+}
+
+@media (max-width: 900px) {
+  .developer-console-overview__resource-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .developer-console-overview__resource-grid article:nth-child(even) {
+    border-right: 0;
+  }
+
+  .developer-console-overview__resource-grid article {
+    border-bottom: 1px solid #d9dee4;
+  }
+}
+
+@media (max-width: 620px) {
+  .developer-console-overview__section > header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .developer-console-overview__identity {
+    grid-template-columns: 46px minmax(0, 1fr);
+  }
+
+  .developer-console-overview__identity > .bp6-button {
+    grid-column: 1 / -1;
+  }
+
+  .developer-console-overview__website,
+  .developer-console-overview__resources > footer {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .developer-console-overview__website dl,
+  .developer-console-overview__metadata > div,
+  .developer-console-overview__sdk-header,
+  .developer-console-overview__sdk-row {
+    grid-template-columns: 1fr;
+  }
+
+  .developer-console-overview__sdk-header {
+    display: none;
+  }
+
+  .developer-console-overview__resource-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .developer-console-overview__resource-grid article {
+    border-right: 0;
+  }
+}
+
+/* DeveloperApplicationPlatformDocumentation */
+.developer-console-platform-docs {
+  display: grid;
+  min-height: calc(100vh - 116px);
+  grid-template-columns: 230px minmax(0, 1fr);
+  margin: -28px -28px -64px;
+  background: #fff;
+}
+
+.developer-console-platform-docs > aside {
+  display: grid;
+  align-content: start;
+  border-right: 1px solid #d5dbe2;
+  padding-bottom: 24px;
+}
+
+.developer-console-platform-docs > aside header {
+  border-bottom: 1px solid #d5dbe2;
+  padding: 17px 14px;
+}
+
+.developer-console-platform-docs > aside > small {
+  padding: 16px 14px 7px;
+  color: #667487;
+  font-weight: 600;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+
+.developer-console-platform-docs > aside > .bp6-button {
+  min-height: 36px;
+  border-radius: 0;
+  border-left: 3px solid transparent;
+  padding-inline: 13px;
+}
+
+.developer-console-platform-docs > aside > .bp6-button.bp6-active {
+  border-left-color: #2f78b7;
+  background: #e7eef8;
+  color: #1f5d9d;
+}
+
+.developer-console-platform-docs > aside > p {
+  margin: 8px 14px;
+  color: #687586;
+}
+
+.developer-console-platform-docs > article {
+  display: grid;
+  align-content: start;
+  padding: 28px 34px 64px;
+  gap: 20px;
+}
+
+.developer-console-platform-docs > article > header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.developer-console-platform-docs h1,
+.developer-console-platform-docs h2,
+.developer-console-platform-docs p {
+  margin: 0;
+}
+
+.developer-console-platform-docs h1 {
+  font-size: 23px;
+}
+
+.developer-console-platform-docs > article > header p {
+  margin-top: 7px;
+  color: #5f6d7e;
+}
+
+.developer-console-platform-docs .bp6-card {
+  border: 1px solid #cbd2da;
+  border-radius: 2px;
+  padding: 20px;
+  box-shadow: none;
+}
+
+.developer-console-platform-docs .bp6-card dl {
+  display: grid;
+  margin: 16px 0 0;
+  gap: 8px;
+}
+
+.developer-console-platform-docs .bp6-card dl div {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr);
+  align-items: center;
+}
+
+.developer-console-platform-docs .bp6-card dt {
+  color: #667487;
+}
+
+.developer-console-platform-docs .bp6-card dd {
+  min-width: 0;
+  margin: 0;
+}
+
+.developer-console-platform-docs .bp6-card code {
+  overflow-wrap: anywhere;
+}
+
+.developer-console-platform-docs .bp6-card > header > div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.developer-console-platform-docs pre {
+  overflow: auto;
+  margin: 16px -20px -20px;
+  background: #353d49;
+  color: #edf2f7;
+  padding: 20px;
+  line-height: 1.55;
+}
+
+@media (max-width: 760px) {
+  .developer-console-platform-docs {
+    grid-template-columns: 1fr;
+    margin: -18px -16px -44px;
+  }
+
+  .developer-console-platform-docs > aside {
+    border-right: 0;
+    border-bottom: 1px solid #d5dbe2;
+  }
+
+  .developer-console-platform-docs > article {
+    padding: 22px 18px 44px;
+  }
+}
+
+/* DeveloperApplicationDevelopment */
+/* Development guide and repository workflow. */
+.developer-console-documentation-loading {
+  display: grid;
+  min-height: 540px;
+  align-content: center;
+  justify-items: center;
+  color: #4d5866;
+  gap: 18px;
+}
+
+.developer-console-documentation-loading strong {
+  font-size: 16px;
+}
+
+.developer-console-guide-loading {
+  display: grid;
+  min-height: 540px;
+  align-content: start;
+  color: #4d5866;
+  gap: 18px;
+}
+
+.developer-console-guide-loading h1 {
+  margin: 0;
+  color: #1f2933;
+  font-size: 24px;
+}
+
+.developer-console-guide-loading > span {
+  display: grid;
+  min-height: 460px;
+  align-content: center;
+  justify-items: center;
+  gap: 16px;
+}
+
+.developer-console-deploy-guide {
+  display: grid;
+  gap: 24px;
+}
+
+.developer-console-start-guide {
+  display: grid;
+  gap: 24px;
+  scroll-margin-top: 18px;
+}
+
+.developer-console-start-guide__generation-notice.bp6-callout {
+  margin: -24px -28px 0;
+  border-radius: 0;
+  border-bottom: 1px solid #d6a94c;
+  padding-left: 28px;
+}
+
+.developer-console-start-guide__generation-notice--complete.bp6-callout {
+  border-bottom-color: #9bb8d8;
+}
+
+.developer-console-start-guide__generation-notice--complete .bp6-callout-contents {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+}
+
+.developer-console-start-guide__generation-notice--complete .bp6-button {
+  flex: 0 0 auto;
+  border: 1px solid #8aa4bf;
+}
+
+.developer-console-start-guide > header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 24px;
+}
+
+.developer-console-start-guide h1 {
+  margin: 0;
+  color: #1f2933;
+  font-size: 24px;
+}
+
+.developer-console-start-guide > header p,
+.developer-console-start-guide__foundry p,
+.developer-console-start-guide__foundry li,
+.developer-console-start-guide__empty p {
+  color: #68717d;
+  line-height: 1.5;
+}
+
+.developer-console-start-guide > header p {
+  margin: 8px 0 0;
+}
+
+.developer-console-start-guide__foundry {
+  border-top: 1px solid #d9dfe6;
+  padding-top: 22px;
+}
+
+.developer-console-start-guide__foundry h2 {
+  margin: 0 0 16px;
+  font-size: 19px;
+}
+
+.developer-console-start-guide__foundry > div {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.developer-console-start-guide__foundry .bp6-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 4px 12px;
+}
+
+.developer-console-start-guide__foundry .bp6-card small {
+  grid-column: 2;
+  color: #68717d;
+}
+
+.developer-console-start-guide__foundry ul {
+  display: grid;
+  margin: 12px 0 0;
+  padding-left: 22px;
+  gap: 7px;
+}
+
+.developer-console-start-guide__create-repository.bp6-button {
+  margin-top: 16px;
+}
+
+.developer-console-start-guide__language-menu {
+  min-width: 150px;
+}
+
+.developer-console-start-guide__unavailable-language {
+  display: block;
+}
+
+.developer-console-start-guide__unavailable-language > .bp6-menu-item {
+  width: 100%;
+}
+
+.developer-console-start-guide__empty.bp6-card {
+  display: grid;
+  min-height: 230px;
+  align-content: center;
+  justify-items: center;
+  border: 1px solid #d9dfe6;
+  background: #f5f7fa;
+  box-shadow: none;
+  text-align: center;
+  gap: 10px;
+}
+
+.developer-console-start-guide__empty > .bp6-icon {
+  color: #aab3bd;
+}
+
+.developer-console-start-guide__generate-button.bp6-button {
+  border-color: #5d8dad;
+  background: #fff;
+  color: #286a98;
+}
+
+.developer-console-start-guide__generate-button.bp6-button:hover {
+  background: #edf5fa;
+}
+
+.developer-console-start-guide__method,
+.developer-console-start-guide__disabled-method {
+  display: block;
+}
+
+.developer-console-start-guide__method > .bp6-button,
+.developer-console-start-guide__disabled-method > .bp6-button {
+  width: 100%;
+}
+
+.developer-console-start-guide__disabled-method > .bp6-button.bp6-disabled {
+  opacity: 1;
+  pointer-events: none;
+}
+
+.developer-console-start-guide__generate > p {
+  margin: 0 0 12px;
+  color: #4f5965;
+}
+
+.developer-console-start-guide__footer {
+  display: flex;
+  justify-content: flex-end;
+  border-top: 1px solid #d9dfe6;
+  padding-top: 18px;
+}
+
+.developer-console-repository-dialog.bp6-dialog {
+  width: min(500px, calc(100vw - 32px));
+  color: #1f2933;
+}
+
+.developer-console-repository-dialog .bp6-dialog-body {
+  display: grid;
+  gap: 16px;
+}
+
+.developer-console-repository-dialog .bp6-form-group {
+  margin: 0;
+}
+
+.developer-console-repository-dialog__field h3,
+.developer-console-repository-dialog__field p {
+  margin: 0;
+}
+
+.developer-console-repository-dialog__field h3 {
+  color: #1f2933;
+  font-size: 14px;
+}
+
+.developer-console-repository-dialog .bp6-label {
+  color: #1f2933;
+}
+
+.developer-console-repository-dialog__field > p {
+  margin-top: 3px;
+  color: #68717d;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.developer-console-repository-dialog__value {
+  display: flex;
+  min-height: 48px;
+  align-items: center;
+  margin-top: 8px;
+  border: 1px solid #cbd2d9;
+  border-radius: 3px;
+  background: #fff;
+  padding: 10px 12px;
+  gap: 9px;
+}
+
+.developer-console-repository-dialog__value code {
+  min-width: 0;
+  flex: 1;
+  color: #293742;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.developer-console-repository-dialog__value > span {
+  color: #303944;
+}
+
+.developer-console-repository-dialog__value--empty {
+  color: #7c8793;
+}
+
+.developer-console-repository-dialog__radios {
+  overflow: hidden;
+  margin-top: 8px;
+  border: 1px solid #cbd2d9;
+  border-radius: 3px;
+}
+
+.developer-console-repository-dialog__radios .bp6-radio {
+  display: flex;
+  min-height: 50px;
+  align-items: center;
+  margin: 0;
+  padding: 12px 14px;
+  color: #303944;
+}
+
+.developer-console-repository-dialog__radios .bp6-radio + .bp6-radio {
+  border-top: 1px solid #d8dee6;
+}
+
+.developer-console-start-guide__empty h2,
+.developer-console-start-guide__empty p {
+  margin: 0;
+}
+
+/* DeveloperApplicationDocumentationDeployment */
+/* SDK documentation and deployment guide. */
+.developer-console-api-docs {
+  display: grid;
+  grid-template-columns: 238px minmax(0, 1fr);
+  height: calc(100vh - 310px);
+  min-height: 620px;
+  margin: -28px;
+  overflow: hidden;
+  background: #fff;
+}
+
+.developer-console-api-docs__sidebar {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  border-right: 1px solid #d8dee6;
+  background: #fbfcfd;
+  padding-bottom: 24px;
+  overflow-y: auto;
+}
+
+.developer-console-api-docs__sidebar h2 {
+  margin: 0 0 12px;
+  border-bottom: 1px solid #d8dee6;
+  padding: 20px 16px;
+  font-size: 15px;
+}
+
+.developer-console-api-docs__sidebar > strong {
+  margin: 10px 16px 4px;
+  color: #68717d;
+  font-size: 11px;
+  letter-spacing: .04em;
+}
+
+.developer-console-api-docs__sidebar > span {
+  padding: 6px 16px;
+  color: #68717d;
+  font-size: 13px;
+}
+
+.developer-console-api-docs__sidebar > .bp6-button,
+.developer-console-api-docs__sidebar > .bp6-button.bp6-anchor-button {
+  min-height: 34px;
+  border-radius: 0;
+  padding: 7px 16px;
+}
+
+.developer-console-api-docs__sidebar > .bp6-button.bp6-active {
+  border-left: 3px solid #2d72d2;
+  background: #e8f0fb;
+  color: #215db0;
+}
+
+.developer-console-api-docs__object-entry {
+  flex: 0 0 auto;
+}
+
+.developer-console-api-docs__object-entry > .bp6-button {
+  min-height: 34px;
+  border-radius: 0;
+  padding: 7px 16px;
+}
+
+.developer-console-api-docs__object-entry > .bp6-button.bp6-active {
+  border-left: 3px solid #2d72d2;
+  background: #e8f0fb;
+  color: #215db0;
+}
+
+.developer-console-api-docs__object-sections {
+  display: flex;
+  flex-direction: column;
+  padding: 2px 0 6px 28px;
+}
+
+.developer-console-api-docs__object-sections .bp6-button {
+  min-height: 30px;
+  border-radius: 0;
+  padding: 4px 12px;
+  white-space: normal;
+}
+
+.developer-console-api-docs__object-sections .bp6-button-text {
+  line-height: 1.25;
+}
+
+.developer-console-api-docs__sidebar > .bp6-divider {
+  margin: 10px 0;
+}
+
+.developer-console-api-docs__content {
+  min-width: 0;
+  padding: 20px 36px 80px;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+.developer-console-api-docs__content > header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 24px;
+  margin-bottom: 32px;
+}
+
+.developer-console-api-docs__content > header > div:first-child {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.developer-console-api-docs__content h1 {
+  margin: 0;
+  font-size: 24px;
+}
+
+.developer-console-api-docs__content > header span {
+  color: #4f5965;
+  white-space: nowrap;
+}
+
+.developer-console-api-docs__selectors {
+  display: flex;
+  flex: 0 0 auto;
+}
+
+.developer-console-api-docs__article {
+  color: #303944;
+  line-height: 1.45;
+}
+
+.developer-console-api-docs__article > h2,
+.developer-console-api-docs__article > h3 {
+  margin: 22px 0 10px;
+}
+
+.developer-console-api-docs__article > .bp6-divider,
+.developer-console-api-docs__article > section + .bp6-divider {
+  margin: 38px 0;
+}
+
+.developer-console-api-docs__article code:not(pre code) {
+  border: 1px solid #d5dbe3;
+  border-radius: 3px;
+  background: #f5f7fa;
+  padding: 1px 5px;
+}
+
+.developer-console-api-docs__properties {
+  overflow: hidden;
+  border: 1px solid #d4dbe3;
+  border-radius: 3px;
+}
+
+.developer-console-api-docs__properties > div {
+  display: grid;
+  grid-template-columns: 1.1fr 1.15fr .9fr .8fr;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 12px;
+  gap: 12px;
+}
+
+.developer-console-api-docs__properties > div:nth-child(even) {
+  background: #edf0f4;
+}
+
+.developer-console-api-docs__properties em {
+  color: #68717d;
+}
+
+.developer-console-api-docs__article--object > section {
+  display: grid;
+  grid-template-columns: minmax(240px, .85fr) minmax(420px, 1.35fr);
+  column-gap: 32px;
+  align-items: start;
+  min-height: 250px;
+}
+
+.developer-console-api-docs__article--object > section > :not(.developer-console-api-docs__code) {
+  grid-column: 1;
+}
+
+.developer-console-api-docs__article--object > section > .developer-console-api-docs__code {
+  grid-column: 2;
+  grid-row: 1 / span 8;
+  margin-top: 0;
+}
+
+.developer-console-api-docs__code {
+  overflow: hidden;
+  margin: 18px 0 32px;
+  border-radius: 4px;
+  background: #333b4b;
+  color: #d8dee9;
+}
+
+.developer-console-api-docs__code > header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 38px;
+  border-bottom: 1px solid #475161;
+  background: #182029;
+  padding: 0 10px;
+}
+
+.developer-console-api-docs__code > header strong {
+  color: #46d98b;
+}
+
+.developer-console-api-docs__code > header code {
+  overflow: hidden;
+  min-width: 0;
+  flex: 1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.developer-console-api-docs__code pre {
+  min-height: 170px;
+  margin: 0;
+  padding: 20px;
+  color: #d8dee9;
+  font: 13px/1.55 "IBM Plex Mono", Consolas, monospace;
+  white-space: pre-wrap;
+}
+
+.developer-console-deploy-guide > header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 24px;
+}
+
+.developer-console-deploy-guide h1,
+.developer-console-hosting h1 {
+  margin: 0;
+  color: #1f2933;
+  font-size: 24px;
+}
+
+.developer-console-deploy-guide > header p {
+  max-width: 760px;
+  margin: 8px 0 0;
+  color: #68717d;
+  line-height: 1.5;
+}
+
+.developer-console-deploy-guide__selectors {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 8px;
+}
+
+.developer-console-deploy-guide__methods {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.developer-console-deploy-guide__method.bp6-button {
+  min-height: 122px;
+  border: 1px solid #d6dce3;
+  border-radius: 3px;
+  background: #fff;
+  padding: 18px;
+  box-shadow: none;
+}
+
+.developer-console-deploy-guide__method.bp6-active {
+  border-color: #4f91c6;
+  box-shadow: inset 0 0 0 2px #cfe4f5;
+}
+
+.developer-console-deploy-guide__method .bp6-button-text {
+  width: 100%;
+}
+
+.developer-console-deploy-guide__method .bp6-button-text > span {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  text-align: left;
+  gap: 8px 12px;
+}
+
+.developer-console-deploy-guide__method small {
+  grid-column: 1 / -1;
+  color: #68717d;
+  white-space: normal;
+  line-height: 1.45;
+}
+
+.developer-console-deploy-guide__prerequisites,
+.developer-console-deploy-guide__instructions {
+  border-top: 1px solid #d9dfe6;
+  padding-top: 22px;
+}
+
+.developer-console-deploy-guide__prerequisites h2,
+.developer-console-deploy-guide__instructions h2 {
+  margin: 0 0 16px;
+  font-size: 19px;
+}
+
+.developer-console-deploy-guide__prerequisites h3 {
+  margin: 0 0 8px;
+  font-size: 15px;
+}
+
+.developer-console-deploy-guide__prerequisites p,
+.developer-console-deploy-guide__instructions p {
+  margin: 0 0 18px;
+  color: #5f6975;
+  line-height: 1.55;
+}
+
+.developer-console-deploy-guide__instructions pre {
+  overflow-x: auto;
+  margin: 0 0 16px;
+  border-radius: 3px;
+  background: #202832;
+  padding: 18px 22px;
+  color: #e8edf2;
+  font: 13px/1.7 "IBM Plex Mono", Consolas, monospace;
+}
+
+/* DeveloperApplicationHosting */
+.developer-console-hosting {
+  display: grid;
+  gap: 20px;
+}
+
+.developer-console-hosting__header h1,
+.developer-console-hosting__header p,
+.developer-console-hosting__section h2,
+.developer-console-hosting__section header p {
+  margin: 0;
+}
+
+.developer-console-hosting__header p,
+.developer-console-hosting__section header p {
+  margin-top: 6px;
+  color: #5f6b7c;
+  line-height: 1.5;
+}
+
+.developer-console-hosting > .bp6-tabs .bp6-tab-list {
+  border-bottom: 1px solid #d8dfe7;
+}
+
+.developer-console-hosting__panel,
+.developer-console-hosting__domain-layout {
+  display: grid;
+  gap: 18px;
+}
+
+.developer-console-hosting__domain-layout {
+  grid-template-columns: minmax(0, 1.3fr) minmax(320px, 0.7fr);
+  align-items: start;
+}
+
+.developer-console-hosting__section {
+  display: grid;
+  gap: 18px;
+  border: 1px solid #d7dde5;
+  padding: 22px;
+  box-shadow: none;
+}
+
+.developer-console-hosting__section > header,
+.developer-console-hosting__bindings > article,
+.developer-console-hosting__binding-form,
+.developer-console-hosting__upload,
+.developer-console-hosting__row-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.developer-console-hosting__section > header {
+  justify-content: space-between;
+}
+
+.developer-console-hosting__field {
+  display: grid;
+  gap: 7px;
+  color: #384553;
+  font-weight: 600;
+}
+
+.developer-console-hosting__domain-input {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.developer-console-hosting__domain-input .bp6-input-group {
+  flex: 1;
+}
+
+.developer-console-hosting__domain-input code {
+  color: #5e6874;
+  font-weight: 400;
+}
+
+.developer-console-hosting__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.developer-console-hosting__binding-form .bp6-input-group,
+.developer-console-hosting__upload .bp6-file-input {
+  flex: 1;
+}
+
+.developer-console-hosting__bindings > article {
+  border-top: 1px solid #e1e5ea;
+  padding-top: 12px;
+}
+
+.developer-console-hosting__bindings > article > span,
+.developer-console-hosting__file > span {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+}
+
+.developer-console-hosting__bindings article small,
+.developer-console-hosting__file small {
+  overflow: hidden;
+  color: #738091;
+  text-overflow: ellipsis;
+}
+
+.developer-console-hosting__table-wrap {
+  overflow-x: auto;
+}
+
+.developer-console-hosting__table {
+  width: 100%;
+  min-width: 860px;
+}
+
+.developer-console-hosting__file {
+  display: flex;
+  align-items: center;
+  min-width: 210px;
+  gap: 9px;
+}
+
+.developer-console-hosting__row-actions {
+  white-space: nowrap;
+}
+
+.developer-console-hosting__advanced {
+  max-width: 900px;
+}
+
+@media (max-width: 1050px) {
+  .developer-console-hosting__domain-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 700px) {
+  .developer-console-hosting__upload,
+  .developer-console-hosting__binding-form {
+    align-items: stretch;
+    flex-direction: column;
+  }
+}
+
+/* DeveloperApplicationMarketplace */
+.developer-application-marketplace {
+  display: grid;
+  gap: 18px;
+  max-width: 1040px;
+}
+
+.developer-application-marketplace__header {
+  align-items: flex-start;
+  display: flex;
+  gap: 24px;
+  justify-content: space-between;
+}
+
+.developer-application-marketplace__header h2,
+.developer-application-marketplace__contents h3 {
+  margin: 4px 0 8px;
+}
+
+.developer-application-marketplace__header p {
+  color: var(--foundry-text-muted);
+  margin: 0;
+  max-width: 720px;
+}
+
+.developer-application-marketplace__header > div:last-child {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 8px;
+}
+
+.developer-application-marketplace__grid {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.developer-application-marketplace__card {
+  align-items: center;
+  display: grid;
+  gap: 6px;
+  grid-template-columns: auto 1fr;
+}
+
+.developer-application-marketplace__card strong {
+  font-size: 20px;
+  grid-column: 1 / -1;
+}
+
+.developer-application-marketplace__contents ul {
+  color: var(--foundry-text-muted);
+  line-height: 1.7;
+  margin: 0 0 14px;
+  padding-left: 20px;
+}
+
+.developer-application-marketplace__progress {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+}
+
+@media (max-width: 900px) {
+  .developer-application-marketplace__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 620px) {
+  .developer-application-marketplace__header { align-items: stretch; flex-direction: column; }
+  .developer-application-marketplace__grid { grid-template-columns: 1fr; }
+}
+
+/* DeveloperApplicationOAuth */
+.developer-console-oauth {
+  display: grid;
+  gap: 18px;
+}
+
+.developer-console-oauth > h1 {
+  margin: 0 0 2px;
+  color: #1f2933;
+  font-size: 24px;
+}
+
+.developer-console-oauth > .bp6-tabs .bp6-tab-list {
+  border-bottom: 1px solid #d8dfe7;
+}
+
+.developer-console-oauth__tab-panel {
+  display: grid;
+  gap: 18px;
+}
+
+.developer-console-oauth__card {
+  overflow: hidden;
+  border: 1px solid #d7dde5;
+  padding: 0;
+  box-shadow: none;
+}
+
+.developer-console-oauth__card > header {
+  display: flex;
+  min-height: 58px;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid #dde2e8;
+  padding: 14px 18px;
+  gap: 16px;
+}
+
+.developer-console-oauth__card > header h2,
+.developer-console-oauth__card > header p {
+  margin: 0;
+}
+
+.developer-console-oauth__card > header h2 {
+  font-size: 15px;
+}
+
+.developer-console-oauth__card > header p {
+  margin-top: 4px;
+  color: #68717d;
+  font-size: 13px;
+}
+
+.developer-console-oauth__card > .bp6-form-group,
+.developer-console-oauth__card > p,
+.developer-console-oauth__project-scope {
+  margin: 0;
+  padding: 18px;
+}
+
+.developer-console-oauth__scope-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: 14px;
+  gap: 14px;
+}
+
+.developer-console-oauth__scope-options label {
+  display: grid;
+  min-height: 78px;
+  align-content: center;
+  border: 1px solid #d8dde4;
+  border-radius: 3px;
+  padding: 14px 18px;
+  gap: 4px;
+}
+
+.developer-console-oauth__scope-options label.is-selected {
+  border-color: #4184b8;
+  box-shadow: inset 0 0 0 1px #abd0ea;
+}
+
+.developer-console-oauth__scope-options small {
+  margin-left: 26px;
+  color: #68717d;
+}
+
+.developer-console-oauth__grant > p {
+  padding-bottom: 4px;
+  color: #5f6975;
+  line-height: 1.5;
+}
+
+.developer-console-oauth__redirects {
+  display: grid;
+  gap: 8px;
+}
+
+.developer-console-oauth__grant > footer {
+  display: flex;
+  justify-content: flex-end;
+  border-top: 1px solid #dde2e8;
+  padding: 12px 18px;
+  gap: 8px;
+}
+
+.developer-console-oauth__project-scope {
+  display: flex;
+  align-items: center;
+  border-top: 1px solid #edf0f3;
+  gap: 10px;
+}
+
+.developer-console-oauth__project-scope .bp6-tag {
+  margin-left: auto;
+}
+
+/* DeveloperApplicationSharing */
+.developer-console-sharing {
+  display: grid;
+  grid-template-columns: 270px minmax(0, 1fr);
+  min-height: 520px;
+  gap: 28px;
+}
+
+.developer-console-sharing > aside {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.developer-console-sharing > aside h1 {
+  margin: 0 0 18px;
+  color: #1f2933;
+  font-size: 24px;
+}
+
+.developer-console-sharing > aside > strong {
+  margin: 8px 10px 6px;
+  color: #4b5662;
+  font-size: 13px;
+}
+
+.developer-console-sharing > aside .bp6-button {
+  min-height: 40px;
+  justify-content: flex-start;
+}
+
+.developer-console-sharing__disabled-target {
+  display: block;
+  outline: none;
+}
+
+.developer-console-sharing__disabled-target:focus-visible {
+  box-shadow: inset 0 0 0 2px #2f6f9f;
+}
+
+.developer-console-sharing__content {
+  display: grid;
+  min-height: 420px;
+  align-content: start;
+  overflow: hidden;
+  border: 1px solid #d7dde5;
+  border-radius: 3px;
+  background: #fff;
+}
+
+.developer-console-sharing__content > h2 {
+  display: flex;
+  min-height: 58px;
+  align-items: center;
+  margin: 0;
+  border-bottom: 1px solid #dde2e8;
+  padding: 0 18px;
+  font-size: 17px;
+  gap: 10px;
+}
+
+.developer-console-sharing__content .bp6-non-ideal-state {
+  min-height: 300px;
+}
+
+.developer-console-sharing__oauth,
+.developer-console-sharing__access {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+}
+
+.developer-console-sharing__oauth > h2,
+.developer-console-sharing__access > h2 {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  margin: 0;
+  font-size: 17px;
+  gap: 10px;
+}
+
+.developer-console-sharing__oauth > .bp6-card,
+.developer-console-sharing__access > .bp6-card {
+  overflow: hidden;
+  border: 1px solid #d7dde5;
+  padding: 0;
+  box-shadow: none;
+}
+
+.developer-console-sharing__access > .bp6-card > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 18px;
+  gap: 16px;
+}
+
+.developer-console-sharing__access > .bp6-card > header h3,
+.developer-console-sharing__access > .bp6-card > header p {
+  margin: 0;
+}
+
+.developer-console-sharing__access > .bp6-card > header h3 {
+  font-size: 15px;
+}
+
+.developer-console-sharing__access > .bp6-card > header p {
+  margin-top: 4px;
+  color: #5f6b77;
+  line-height: 1.45;
+}
+
+.developer-console-sharing__access .bp6-form-group {
+  margin: 0;
+  padding: 16px 18px 18px;
+}
+
+.developer-console-sharing__owner-row,
+.developer-console-sharing__entries > div {
+  display: flex;
+  min-height: 58px;
+  align-items: center;
+  border-bottom: 1px solid #edf0f3;
+  padding: 10px 18px;
+  gap: 12px;
+}
+
+.developer-console-sharing__owner-row > span:nth-child(2),
+.developer-console-sharing__entries > div > span:nth-child(2) {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  gap: 3px;
+}
+
+.developer-console-sharing__owner-row small,
+.developer-console-sharing__entries small,
+.developer-console-sharing__empty {
+  color: #68717d;
+}
+
+.developer-console-sharing__identity-icon {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border-radius: 50%;
+  background: #e8f1f8;
+  color: #2f6f9f;
+}
+
+.developer-console-sharing__empty {
+  margin: 0;
+  border-bottom: 1px solid #edf0f3;
+  padding: 18px;
+}
+
+.developer-console-sharing__save {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.developer-console-sharing__token-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18px;
+  gap: 16px;
+}
+
+.developer-console-sharing__token-header > p {
+  max-width: 640px;
+  margin: 0;
+  color: var(--developer-console-muted);
+}
+
+.developer-console-sharing__token-list {
+  border-top: 1px solid var(--developer-console-border);
+}
+
+.developer-console-sharing__token-list > article {
+  display: grid;
+  grid-template-columns: minmax(180px, 1.4fr) minmax(110px, 0.7fr) minmax(
+      190px,
+      1fr
+    ) auto;
+  align-items: center;
+  border-bottom: 1px solid var(--developer-console-border);
+  padding: 14px 18px;
+  gap: 14px;
+}
+
+.developer-console-sharing__token-list span {
+  display: grid;
+  gap: 4px;
+}
+
+.developer-console-sharing__token-list code,
+.developer-console-sharing__token-list small {
+  overflow-wrap: anywhere;
+  color: var(--developer-console-muted);
+}
+
+/* DeveloperApplicationMetrics */
+/* Metrics, MCP, and guide responsive rules. */
+.developer-console-metrics {
+  min-height: 560px;
+}
+
+.developer-console-metrics > header {
+  display: flex;
+  min-height: 52px;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid #d7dde5;
+  gap: 18px;
+}
+
+.developer-console-metrics > header .bp6-button.bp6-active {
+  box-shadow: inset 0 -2px 0 #2f78b7;
+}
+
+.developer-console-metrics > .bp6-non-ideal-state {
+  min-height: 480px;
+}
+
+.developer-console-metrics > .bp6-non-ideal-state .bp6-non-ideal-state-text {
+  max-width: 520px;
+}
+
+.developer-console-metrics__overview-grid {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  padding: 28px 0;
+  gap: 16px;
+}
+
+.developer-console-metrics__summary {
+  display: grid;
+  gap: 16px;
+}
+
+.developer-console-metrics__summary .bp6-card {
+  display: grid;
+  align-content: center;
+  min-height: 118px;
+  border-radius: 2px;
+  padding: 18px 22px;
+  box-shadow: none;
+  gap: 6px;
+}
+
+.developer-console-metrics__summary strong {
+  font-size: 28px;
+}
+
+.developer-console-metrics__custom-range {
+  display: flex;
+  max-width: 480px;
+  padding-top: 18px;
+  gap: 12px;
+}
+
+.developer-console-metrics__custom-range .bp6-form-group {
+  flex: 1;
+  margin: 0;
+}
+
+.developer-console-metrics__operations {
+  padding: 20px;
+}
+
+.developer-console-metrics__request-chart {
+  display: grid;
+  min-height: 252px;
+  border-radius: 2px;
+  padding: 0;
+  box-shadow: none;
+}
+
+.developer-console-metrics__request-chart > header,
+.developer-console-metrics__latency-table > header,
+.developer-console-metrics__errors > header {
+  display: flex;
+  min-height: 72px;
+  align-items: flex-start;
+  justify-content: space-between;
+  border-bottom: 1px solid #d7dde5;
+  padding: 15px 20px;
+  gap: 16px;
+}
+
+.developer-console-metrics__request-chart h2,
+.developer-console-metrics__request-chart p,
+.developer-console-metrics__latency-table h2,
+.developer-console-metrics__latency-table p,
+.developer-console-metrics__errors h2,
+.developer-console-metrics__errors p {
+  margin: 0;
+}
+
+.developer-console-metrics__request-chart p,
+.developer-console-metrics__latency-table p,
+.developer-console-metrics__errors header p {
+  margin-top: 4px;
+  color: #738091;
+}
+
+.developer-console-metrics__request-chart svg {
+  width: calc(100% - 40px);
+  height: 130px;
+  margin: 12px 20px 0;
+  overflow: visible;
+}
+
+.developer-console-metrics__request-chart svg line {
+  stroke: #d9dee5;
+  stroke-width: .35;
+}
+
+.developer-console-metrics__request-chart svg polyline {
+  fill: none;
+  stroke: #2878cf;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.2;
+  vector-effect: non-scaling-stroke;
+}
+
+.developer-console-metrics__request-chart > div:last-child {
+  display: flex;
+  justify-content: space-between;
+  padding: 3px 20px 12px;
+  color: #697789;
+}
+
+.developer-console-metrics__latency-table,
+.developer-console-metrics__errors {
+  overflow: hidden;
+  margin-bottom: 18px;
+  border-radius: 2px;
+  padding: 0;
+  box-shadow: none;
+}
+
+.developer-console-metrics__latency-table table {
+  width: 100%;
+}
+
+.developer-console-metrics__latency-table th,
+.developer-console-metrics__latency-table td {
+  border-right: 1px solid #e0e4e9;
+  padding: 12px 18px;
+}
+
+.developer-console-metrics__error-chart {
+  display: grid;
+  min-height: 150px;
+  align-content: center;
+  padding: 20px;
+  gap: 9px;
+}
+
+.developer-console-metrics__error-chart > span {
+  --developer-console-error-width: 10%;
+  --developer-console-error-color: #2f78c4;
+  display: grid;
+  grid-template-columns: minmax(80px, 1fr) minmax(140px, 3fr) 32px;
+  align-items: center;
+  gap: 12px;
+}
+
+.developer-console-metrics__error-chart i {
+  width: var(--developer-console-error-width);
+  min-width: 3px;
+  height: 6px;
+  grid-column: 2;
+  grid-row: 1;
+  border-radius: 3px;
+  background: var(--developer-console-error-color);
+}
+
+.developer-console-metrics__error-chart strong {
+  grid-column: 1;
+  grid-row: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.developer-console-metrics__error-chart small {
+  grid-column: 3;
+  grid-row: 1;
+  text-align: right;
+}
+
+.developer-console-metrics__errors > .bp6-control {
+  margin: 0 20px 16px;
+}
+
+.developer-console-metrics__operations table {
+  width: 100%;
+}
+
+.developer-console-metrics__operations td:nth-child(3) {
+  display: grid;
+  min-width: 180px;
+  grid-template-columns: minmax(80px, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+}
+
+.developer-console-mcp {
+  display: grid;
+  max-width: 1040px;
+  gap: 18px;
+}
+
+.developer-console-mcp > header,
+.developer-console-mcp__config > header,
+.developer-console-mcp__tools > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.developer-console-mcp > header h1,
+.developer-console-mcp > header p,
+.developer-console-mcp h2 {
+  margin: 0;
+}
+
+.developer-console-mcp > header p {
+  margin-top: 6px;
+  color: #5f6b7c;
+}
+
+.developer-console-mcp__endpoint,
+.developer-console-mcp__config,
+.developer-console-mcp__tools {
+  padding: 20px;
+}
+
+.developer-console-mcp__endpoint > div {
+  display: flex;
+  align-items: center;
+  margin: 14px 0;
+  gap: 8px;
+}
+
+.developer-console-mcp__endpoint code {
+  overflow: auto;
+  flex: 1;
+  padding: 9px 12px;
+}
+
+.developer-console-mcp__config pre {
+  overflow: auto;
+  margin: 14px 0 0;
+  border-radius: 4px;
+  background: #182026;
+  color: #f5f8fa;
+  padding: 16px;
+}
+
+.developer-console-mcp__tools table {
+  width: 100%;
+  margin-top: 12px;
+}
+
+.developer-console-mcp__tools td:first-child strong,
+.developer-console-mcp__tools td:first-child small {
+  display: block;
+}
+
+.developer-console-mcp__tools td:first-child small {
+  margin-top: 3px;
+  color: #738091;
+}
+
+@media (max-width: 760px) {
+  .developer-console-platform-sdk__intro,
+  .developer-console-platform-sdk__operations-heading,
+  .developer-console-platform-sdk__operation-group {
+    grid-template-columns: 1fr;
+  }
+
+  .developer-console-platform-sdk__intro {
+    padding: 24px 18px;
+  }
+
+  .developer-console-platform-sdk__operations-heading > strong:first-child,
+  .developer-console-platform-sdk__api-cell {
+    border-right: 0;
+  }
+
+  .developer-console-platform-sdk__operations-heading > strong:last-child {
+    display: none;
+  }
+
+  .developer-console-platform-sdk__api-cell {
+    border-bottom: 1px solid #d7dce3;
+  }
+
+  .developer-console-deploy-guide > header {
+    flex-direction: column;
+  }
+
+  .developer-console-start-guide > header {
+    flex-direction: column;
+  }
+
+  .developer-console-deploy-guide__methods {
+    grid-template-columns: 1fr;
+  }
+
+  .developer-console-start-guide__foundry > div {
+    grid-template-columns: 1fr;
+  }
+
+  .developer-console-hosting__card {
+    min-height: 420px;
+    padding: 30px 18px;
+  }
+
+  .developer-console-hosting__domain {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+  }
+
+  .developer-console-oauth__scope-options,
+  .developer-console-sharing {
+    grid-template-columns: 1fr;
+  }
+
+  .developer-console-metrics > header,
+  .developer-console-metrics__overview-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .developer-console-metrics__custom-range {
+    flex-direction: column;
+  }
+
+  .developer-console-metrics > header {
+    align-items: flex-start;
+    flex-direction: column;
+    padding: 10px 0;
+  }
+
+  .developer-console-sharing {
+    gap: 18px;
+  }
+}

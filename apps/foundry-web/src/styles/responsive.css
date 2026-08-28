@@ -1,0 +1,26 @@
+@import "./responsive/Responsive1560.css";
+@import "./responsive/Responsive1400.css";
+@import "./responsive/Responsive1320.css";
+@import "./responsive/Responsive1220.css";
+@import "./responsive/Responsive1080.css";
+@import "./responsive/Responsive980.css";
+@import "./responsive/Responsive680.css";
+
+@media (max-width: 980px) {
+  .app-shell.files-shell .main-grid.files-app-grid,
+  .app-shell.home-shell .main-grid.home-app-grid {
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .app-shell.files-shell .product-rail {
+    display: grid;
+  }
+
+  .app-shell.home-shell .product-rail {
+    display: grid;
+  }
+
+  .app-shell.home-shell .product-rail.collapsed .product-rail__item span {
+    display: block;
+  }
+}

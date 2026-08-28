@@ -1,0 +1,8 @@
+@import "./WorkshopShell.css";
+@import "./components/WorkshopHome.css";
+@import "./components/WorkshopSidebar.css";
+@import "./components/WorkshopCanvas.css";
+@import "./components/WorkshopInspector.css";
+@import "./components/WorkshopObjectSetDefinitionDialog.css";
+@import "./components/WorkshopShareDialog.css";
+@import "./WorkshopResponsive.css";

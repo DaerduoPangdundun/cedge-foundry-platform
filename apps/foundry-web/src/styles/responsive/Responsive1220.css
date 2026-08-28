@@ -1,0 +1,25 @@
+@media (max-width: 1220px) {
+  .top-nav {
+    grid-template-columns: minmax(130px, auto) minmax(0, 1fr);
+  }
+
+  .top-nav.ontology-top-nav {
+    grid-template-columns: minmax(160px, 220px) minmax(180px, 1fr) max-content;
+  }
+
+  .top-nav .top-status-branch,
+  .top-nav .top-status-live {
+    display: none;
+  }
+
+  .top-actions .workspace-save-status {
+    display: none;
+  }
+
+  .global-search {
+    flex-basis: clamp(140px, 22vw, 240px);
+    min-width: 140px;
+    max-width: 240px;
+  }
+}
+

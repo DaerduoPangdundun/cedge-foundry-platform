@@ -1,0 +1,342 @@
+{
+  "schemaVersion": 1,
+  "id": "singapore-maritime-machinery-operations",
+  "name": "Singapore Maritime Port-Call Operations",
+  "description": "A governed operational application for analyzing and monitoring the Singapore port-call lifecycle from licensed OCEANS-X vessel movements and Ontology-backed process logs.",
+  "variables": [
+    {
+      "id": "port-calls",
+      "name": "Governed port calls",
+      "type": { "kind": "object_set", "objectTypeIds": ["PortCall"] },
+      "definition": {
+        "kind": "ontology_object_set",
+        "objectTypeIds": ["PortCall"],
+        "savedObjectSetId": "__PORT_CALL_OBJECT_SET_ID__"
+      }
+    },
+    {
+      "id": "machinery-selection",
+      "name": "Machinery selection",
+      "type": { "kind": "object_set", "objectTypeIds": ["PortCall"] },
+      "definition": {
+        "kind": "widget_output",
+        "widgetId": "port-call-machinery",
+        "outputId": "process:port-call-object",
+        "defaultValue": []
+      }
+    },
+    {
+      "id": "machinery-readiness-selection",
+      "name": "Readiness decision selection",
+      "type": { "kind": "object_set", "objectTypeIds": ["DecisionCase"] },
+      "definition": {
+        "kind": "widget_output",
+        "widgetId": "port-call-machinery",
+        "outputId": "process:readiness-decision-object",
+        "defaultValue": []
+      }
+    },
+    {
+      "id": "selected-port-call",
+      "name": "Selected port call",
+      "type": { "kind": "object_set", "objectTypeIds": ["PortCall"] },
+      "definition": {
+        "kind": "widget_output",
+        "widgetId": "machinery-selection-list",
+        "outputId": "active_object",
+        "defaultValue": []
+      }
+    },
+    {
+      "id": "selected-readiness-decision",
+      "name": "Selected readiness decision",
+      "type": { "kind": "object_set", "objectTypeIds": ["DecisionCase"] },
+      "definition": {
+        "kind": "widget_output",
+        "widgetId": "machinery-readiness-selection-list",
+        "outputId": "active_object",
+        "defaultValue": []
+      }
+    }
+  ],
+  "widgets": [
+    {
+      "id": "port-call-machinery",
+      "kind": "machineryOverview",
+      "name": "Port-call lifecycle",
+      "inputs": { "root:port-call-object": { "variableId": "port-calls" } },
+      "outputs": {
+        "process:port-call-object": { "variableId": "machinery-selection" },
+        "process:readiness-decision-object": { "variableId": "machinery-readiness-selection" }
+      },
+      "configuration": {
+        "machineryResourceId": "project-singapore-maritime-operations-english-86949451-runtime-machinery-99c90778",
+        "machineryRootProcessObjectIds": ["port-call-object"],
+        "machinerySettings": {
+          "metricViews": [
+            {
+              "id": "historical-count",
+              "label": "Historical count",
+              "nodeMetric": "historical-count",
+              "edgeMetric": "transition-count",
+              "sankeyEdges": true,
+              "format": { "style": "number", "decimals": 0, "compact": true }
+            },
+            {
+              "id": "current-count",
+              "label": "Current count",
+              "nodeMetric": "current-count",
+              "format": { "style": "number", "decimals": 0, "compact": true }
+            },
+            {
+              "id": "historical-duration",
+              "label": "Historical duration",
+              "nodeMetric": "historical-duration",
+              "edgeMetric": "median-duration",
+              "format": { "style": "duration", "decimals": 1 },
+              "conditionalColoring": [
+                { "id": "historical-duration-critical", "operator": "gte", "threshold": 86400000, "color": "red" },
+                { "id": "historical-duration-warning", "operator": "gte", "threshold": 43200000, "color": "orange" }
+              ]
+            },
+            {
+              "id": "current-duration",
+              "label": "Current duration",
+              "nodeMetric": "current-duration",
+              "format": { "style": "duration", "decimals": 1 },
+              "conditionalColoring": [
+                { "id": "current-duration-critical", "operator": "gte", "threshold": 86400000, "color": "red" },
+                { "id": "current-duration-warning", "operator": "gte", "threshold": 43200000, "color": "orange" }
+              ]
+            }
+          ],
+          "activeMetricViewId": "historical-count",
+          "conformanceFiltering": true,
+          "showTransitionNodes": true,
+          "showSubprocesses": true,
+          "showDeviations": false,
+          "includeDeviationsInOutput": false,
+          "nodeSelection": "current",
+          "edgeSelection": "ever",
+          "analysisPanel": "paths"
+        }
+      }
+    },
+    {
+      "id": "current-port-call-list",
+      "kind": "objectList",
+      "name": "Current port calls",
+      "inputs": { "objects": { "variableId": "port-calls" } },
+      "outputs": {},
+      "configuration": {
+        "objectListPropertyIds": ["portCallId", "vesselName", "status", "eta", "ata", "etd"],
+        "objectListRowHeightMode": "autoMax"
+      }
+    },
+    {
+      "id": "machinery-selection-list",
+      "kind": "objectList",
+      "name": "Machinery selection",
+      "inputs": { "objects": { "variableId": "machinery-selection" } },
+      "outputs": { "active_object": { "variableId": "selected-port-call" } },
+      "configuration": {
+        "objectListPropertyIds": ["portCallId", "vesselName", "status", "eta", "ata", "etd"],
+        "objectListRowHeightMode": "autoMax"
+      }
+    },
+    {
+      "id": "machinery-readiness-selection-list",
+      "kind": "objectList",
+      "name": "Machinery readiness decisions",
+      "inputs": { "objects": { "variableId": "machinery-readiness-selection" } },
+      "outputs": { "active_object": { "variableId": "selected-readiness-decision" } },
+      "configuration": {
+        "objectListPropertyIds": ["decisionCaseId", "title", "status", "priority", "owner", "createdAt", "decisionDueAt"],
+        "objectListRowHeightMode": "autoMax"
+      }
+    },
+    {
+      "id": "selected-port-call-detail",
+      "kind": "objectDetail",
+      "name": "Selected port call",
+      "inputs": { "object": { "variableId": "selected-port-call" } },
+      "outputs": {},
+      "configuration": {}
+    },
+    {
+      "id": "selected-readiness-decision-detail",
+      "kind": "objectDetail",
+      "name": "Selected readiness decision",
+      "inputs": { "object": { "variableId": "selected-readiness-decision" } },
+      "outputs": {},
+      "configuration": {}
+    }
+  ],
+  "layout": {
+    "pages": [
+      {
+        "id": "port-call-flow",
+        "title": "Port-call flow",
+        "externalId": "port-call-flow",
+        "root": {
+          "id": "port-call-flow:root",
+          "kind": "container",
+          "direction": "rows",
+          "children": [
+            {
+              "id": "machinery-flow",
+              "kind": "section",
+              "title": "Port-call lifecycle",
+              "content": {
+                "id": "machinery-flow:content",
+                "kind": "container",
+                "direction": "flow",
+                "children": [
+                  {
+                    "id": "machinery-flow:port-call-machinery:slot",
+                    "kind": "widget",
+                    "widgetId": "port-call-machinery",
+                    "width": { "mode": "flex", "value": 100 },
+                    "height": { "mode": "absolute", "value": 640 }
+                  }
+                ]
+              },
+              "style": {}
+            },
+            {
+              "id": "current-port-calls",
+              "kind": "section",
+              "title": "Current port calls",
+              "content": {
+                "id": "current-port-calls:content",
+                "kind": "container",
+                "direction": "flow",
+                "children": [
+                  {
+                    "id": "current-port-calls:current-port-call-list:slot",
+                    "kind": "widget",
+                    "widgetId": "current-port-call-list",
+                    "width": { "mode": "flex", "value": 100 },
+                    "height": { "mode": "absolute", "value": 320 }
+                  }
+                ]
+              },
+              "style": {}
+            }
+          ]
+        }
+      },
+      {
+        "id": "selected-cases",
+        "title": "Selected cases",
+        "externalId": "selected-cases",
+        "root": {
+          "id": "selected-cases:root",
+          "kind": "container",
+          "direction": "columns",
+          "children": [
+            {
+              "id": "selection-list",
+              "kind": "section",
+              "title": "Machinery selection",
+              "content": {
+                "id": "selection-list:content",
+                "kind": "container",
+                "direction": "flow",
+                "children": [
+                  {
+                    "id": "selection-list:machinery-selection-list:slot",
+                    "kind": "widget",
+                    "widgetId": "machinery-selection-list",
+                    "width": { "mode": "flex", "value": 100 },
+                    "height": { "mode": "absolute", "value": 360 }
+                  }
+                ]
+              },
+              "style": {}
+            },
+            {
+              "id": "selection-detail",
+              "kind": "section",
+              "title": "Selected port call",
+              "content": {
+                "id": "selection-detail:content",
+                "kind": "container",
+                "direction": "flow",
+                "children": [
+                  {
+                    "id": "selection-detail:selected-port-call-detail:slot",
+                    "kind": "widget",
+                    "widgetId": "selected-port-call-detail",
+                    "width": { "mode": "flex", "value": 100 },
+                    "height": { "mode": "absolute", "value": 360 }
+                  }
+                ]
+              },
+              "style": {}
+            }
+          ]
+        }
+      },
+      {
+        "id": "readiness-cases",
+        "title": "Readiness decisions",
+        "externalId": "readiness-cases",
+        "root": {
+          "id": "readiness-cases:root",
+          "kind": "container",
+          "direction": "columns",
+          "children": [
+            {
+              "id": "readiness-selection-list",
+              "kind": "section",
+              "title": "Machinery readiness decisions",
+              "content": {
+                "id": "readiness-selection-list:content",
+                "kind": "container",
+                "direction": "flow",
+                "children": [
+                  {
+                    "id": "readiness-selection-list:machinery-readiness-selection-list:slot",
+                    "kind": "widget",
+                    "widgetId": "machinery-readiness-selection-list",
+                    "width": { "mode": "flex", "value": 100 },
+                    "height": { "mode": "absolute", "value": 420 }
+                  }
+                ]
+              },
+              "style": {}
+            },
+            {
+              "id": "readiness-selection-detail",
+              "kind": "section",
+              "title": "Selected readiness decision",
+              "content": {
+                "id": "readiness-selection-detail:content",
+                "kind": "container",
+                "direction": "flow",
+                "children": [
+                  {
+                    "id": "readiness-selection-detail:selected-readiness-decision-detail:slot",
+                    "kind": "widget",
+                    "widgetId": "selected-readiness-decision-detail",
+                    "width": { "mode": "flex", "value": 100 },
+                    "height": { "mode": "absolute", "value": 420 }
+                  }
+                ]
+              },
+              "style": {}
+            }
+          ]
+        }
+      }
+    ],
+    "overlays": []
+  },
+  "events": [],
+  "settings": {
+    "defaultPageId": "port-call-flow",
+    "routing": { "enabled": true, "preservePage": true },
+    "stateSaving": { "enabled": false, "preservePage": true }
+  }
+}

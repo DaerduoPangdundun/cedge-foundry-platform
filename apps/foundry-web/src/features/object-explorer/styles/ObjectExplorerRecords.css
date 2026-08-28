@@ -1,0 +1,276 @@
+.object-explorer-results-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 330px;
+  min-height: 560px;
+}
+.object-explorer-table-scroll {
+  min-width: 0;
+  overflow: auto;
+  border-right: 1px solid #d8dfe5;
+}
+
+.object-explorer-inline-edit-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  background: #f6f7f9;
+  border-top: 1px solid #d8dfe5;
+}
+
+.object-explorer-inline-edit-bar > span,
+.object-explorer-inline-edit-bar > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.object-explorer-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.object-explorer-table th,
+.object-explorer-table td {
+  max-width: 300px;
+  padding: 9px 12px;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border-bottom: 1px solid #e1e6ea;
+}
+
+.object-explorer-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  color: #5c7080;
+  background: #f6f7f9;
+  font-weight: 600;
+}
+
+.object-explorer-table tr:hover,
+.object-explorer-table tr.selected {
+  background: #ebf3fb;
+}
+
+.object-explorer-table .object-explorer-virtual-spacer:hover {
+  background: transparent;
+}
+
+.object-explorer-table .object-explorer-virtual-spacer td {
+  box-sizing: border-box;
+  padding: 0;
+  border: 0;
+}
+
+.object-explorer-record-link {
+  display: block;
+  color: #106ba3;
+  text-align: left;
+  background: transparent;
+  border: 0;
+}
+
+.object-explorer-record-link strong,
+.object-explorer-record-link small {
+  display: block;
+}
+
+.object-explorer-record-link small {
+  margin-top: 2px;
+  color: #738694;
+}
+
+.object-explorer-record-panel {
+  min-width: 0;
+  background: #f8f9fa;
+}
+
+.object-explorer-record-panel.empty {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  padding: 28px;
+  color: #738694;
+  text-align: center;
+}
+
+.object-explorer-record-panel > header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 16px;
+  background: #fff;
+  border-bottom: 1px solid #d8dfe5;
+}
+
+.object-explorer-record-panel > header > div {
+  min-width: 0;
+  flex: 1;
+}
+
+.object-explorer-record-panel > header strong,
+.object-explorer-record-panel > header small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.object-explorer-record-panel > header small {
+  margin-top: 3px;
+  color: #738694;
+}
+
+.object-explorer-record-avatar {
+  background: #2d72d2;
+}
+
+.object-explorer-record-panel section {
+  padding: 18px;
+}
+
+.object-explorer-record-panel h3 {
+  margin: 0 0 12px;
+  font-size: 14px;
+}
+
+.object-explorer-record-actions {
+  border-top: 1px solid #d8dfe5;
+}
+
+.object-explorer-record-actions__list {
+  display: grid;
+  gap: 6px;
+}
+
+.object-explorer-record-actions__list .bp6-button {
+  justify-content: space-between;
+}
+
+.object-explorer-record-panel dl {
+  margin: 0;
+}
+
+.object-explorer-record-panel dl div {
+  padding: 9px 0;
+  border-bottom: 1px solid #e1e6ea;
+}
+
+.object-explorer-record-panel dt {
+  color: #738694;
+  font-size: 11px;
+}
+
+.object-explorer-record-panel dd {
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.object-explorer-record-panel footer {
+  display: flex;
+  gap: 6px;
+  padding: 12px 18px;
+  color: #738694;
+  font-size: 11px;
+}
+
+.bp6-dark .object-explorer {
+  color: #f5f8fa;
+  background: #202b33;
+}
+
+.bp6-dark .object-explorer-hero,
+.bp6-dark .object-explorer-exploration,
+.bp6-dark .object-explorer-type-card,
+.bp6-dark .object-explorer-record-panel > header {
+  background: #293742;
+}
+
+.bp6-dark .object-explorer-app-bar,
+.bp6-dark .object-explorer-group-nav,
+.bp6-dark .object-explorer-query-row,
+.bp6-dark .object-explorer-record-panel {
+  background: #202b33;
+}
+
+@media (max-width: 1100px) {
+  .object-explorer-card-grid {
+    grid-template-columns: repeat(2, minmax(220px, 1fr));
+  }
+
+  .object-explorer-results-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .object-explorer-record-panel {
+    display: none;
+  }
+}
+
+@media (max-width: 720px) {
+  .object-explorer-hero {
+    padding: 24px 18px;
+  }
+
+  .object-explorer-catalog-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .object-explorer-group-nav {
+    display: none;
+  }
+
+  .object-explorer-catalog {
+    padding: 18px;
+  }
+
+  .object-explorer-card-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .object-explorer-filter-builder {
+    width: min(94vw, 660px);
+  }
+
+  .object-explorer-filter-builder-body {
+    grid-template-columns: 1fr;
+  }
+
+  .object-explorer-filter-properties {
+    border-right: 0;
+    border-bottom: 1px solid #d8dfe5;
+  }
+
+  .object-explorer-search-type-grid,
+  .object-explorer-search-artifact-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .object-explorer-directory > header {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .object-explorer-directory {
+    overflow-x: auto;
+  }
+
+  .object-explorer-tabs-row {
+    flex-wrap: wrap;
+    gap: 8px 18px;
+  }
+
+  .object-explorer-tab-actions {
+    margin-left: 0;
+    padding-bottom: 7px;
+  }
+}

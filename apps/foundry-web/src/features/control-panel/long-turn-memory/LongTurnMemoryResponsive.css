@@ -1,0 +1,146 @@
+@media (max-width: 1100px) {
+  .aip-control-long-turn-workspace-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .aip-control-long-turn-workspace-canvas {
+    border-block: 1px solid #dbe2eb;
+    border-inline: 0;
+  }
+
+  .aip-control-long-turn-workspace-result,
+  .aip-control-long-turn-workspace-input {
+    margin-inline: 16px;
+    padding-inline: 16px;
+  }
+
+  .aip-control-long-turn-agent-config-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .aip-control-long-turn-variable-row {
+    grid-template-columns: 1fr;
+    align-items: stretch;
+  }
+
+  .aip-control-long-turn-knowledge-row {
+    grid-template-columns: 1fr;
+    align-items: stretch;
+  }
+
+  .aip-control-long-turn-agent-test-input {
+    grid-template-columns: 1fr;
+  }
+
+  .aip-control-long-turn-ontology-grid,
+  .aip-control-long-turn-parameter-preview,
+  .aip-control-long-turn-action-detail-shell,
+  .aip-control-long-turn-action-detail-grid,
+  .aip-control-long-turn-saved-flow > div,
+  .aip-control-long-turn-dependents > div,
+  .aip-control-long-turn-action-overview > div {
+    grid-template-columns: 1fr;
+  }
+
+  .aip-control-long-turn-saved-flow > div {
+    padding: 76px 16px 16px;
+  }
+
+  .aip-control-long-turn-action-detail-grid section,
+  .aip-control-long-turn-action-nav,
+  .aip-control-long-turn-dependents nav {
+    border-right: 0;
+    border-bottom: 1px solid #d7e0ec;
+  }
+
+  .aip-control-long-turn-action-nav {
+    min-height: 0;
+  }
+
+  .aip-control-long-turn-action-nav nav {
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  }
+
+  .aip-control-long-turn-logic-workspace > header,
+  .aip-control-long-turn-logic-workspace > header > div:last-child {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .aip-control-long-turn-logic-empty-table > header,
+  .aip-control-long-turn-logic-file-row,
+  .aip-control-long-turn-logic-location,
+  .aip-control-long-turn-logic-examples > div {
+    grid-template-columns: 1fr;
+  }
+
+  .aip-control-long-turn-logic-empty-table > header {
+    display: none;
+  }
+
+  .aip-control-long-turn-logic-editor-bar,
+  .aip-control-long-turn-logic-editor-bar > div {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .aip-control-long-turn-logic-editor-body {
+    grid-template-columns: 1fr;
+  }
+
+  .aip-control-long-turn-logic-editor-body > main {
+    padding: 20px 12px 28px;
+  }
+
+  .aip-control-long-turn-logic-input-row,
+  .aip-control-long-turn-logic-block-menu > div,
+  .aip-control-long-turn-logic-block-browser,
+  .aip-control-long-turn-logic-template-panel > div,
+  .aip-control-long-turn-logic-output > div {
+    grid-template-columns: 1fr;
+  }
+
+  .aip-control-long-turn-logic-block-results {
+    border-right: 0;
+    border-bottom: 1px solid #d7e0ec;
+  }
+
+  .aip-control-long-turn-logic-block-menu {
+    position: static;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .aip-control-long-turn-logic-preview,
+  .aip-control-long-turn-logic-debugger-panel,
+  .aip-control-long-turn-logic-assistant,
+  .aip-control-long-turn-logic-config,
+  .aip-control-long-turn-logic-usage,
+  .aip-control-long-turn-logic-tool-rail {
+    border-left: 0;
+    border-top: 1px solid #d7e0ec;
+  }
+
+  .aip-control-long-turn-logic-tool-rail {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .aip-control-long-turn-rule-card > header,
+  .aip-control-long-turn-rule-headings,
+  .aip-control-long-turn-rule-list article {
+    grid-template-columns: 1fr;
+  }
+
+  .aip-control-long-turn-rule-headings span:last-child {
+    grid-column: auto;
+  }
+
+  .aip-control-long-turn-review-fields > div {
+    grid-template-columns: 1fr;
+  }
+
+  .aip-control-long-turn-action-overview > div > .bp6-icon {
+    transform: rotate(90deg);
+    justify-self: center;
+  }
+}

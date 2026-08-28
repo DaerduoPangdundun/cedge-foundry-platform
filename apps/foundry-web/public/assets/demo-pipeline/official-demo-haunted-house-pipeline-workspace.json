@@ -1,0 +1,201 @@
+{
+  "version": 1,
+  "projectBinding": {
+    "projectId": "official-demo-project",
+    "resourceId": "official-demo-haunted-house-data-cleaning-pipeline",
+    "resourceType": "data-pipeline",
+    "resourceName": "Haunted House Data Cleaning"
+  },
+  "layout": {
+    "pipelineStarted": true,
+    "pipelineStartMode": "foundryData",
+    "previewTab": "selection",
+    "outputsPanelMode": "outputs",
+    "outputFolderSelected": false,
+    "localDeploymentStatus": "idle",
+    "nodePositions": {
+      "local-upload:official-demo-hauntology-houses:0": {
+        "x": 20,
+        "y": 24
+      },
+      "local-transform:local-upload:official-demo-hauntology-houses:0": {
+        "x": 48,
+        "y": 24
+      },
+      "local-output:local-transform:local-upload:official-demo-hauntology-houses:0": {
+        "x": 76,
+        "y": 24
+      },
+      "local-upload:official-demo-hauntology-monsters:0": {
+        "x": 20,
+        "y": 84
+      },
+      "local-output:local-upload:official-demo-hauntology-monsters:0": {
+        "x": 48,
+        "y": 84
+      }
+    },
+    "viewport": {
+      "x": 0,
+      "y": 0,
+      "zoom": 1
+    }
+  },
+  "localUploads": [
+    {
+      "nodeId": "local-upload:official-demo-hauntology-houses:0",
+      "resourceId": "official-demo-hauntology-houses",
+      "resourceName": "hauntology_houses",
+      "fileName": "hauntology_houses.csv",
+      "mimeType": "text/csv",
+      "sizeBytes": 591,
+      "datasetId": "hauntology_houses",
+      "resourceType": "upload-files",
+      "datasetName": "hauntology_houses",
+      "columns": [
+        {
+          "key": "house_id",
+          "type": "String",
+          "origin": "hauntology_houses"
+        },
+        {
+          "key": "name",
+          "type": "String",
+          "origin": "hauntology_houses"
+        },
+        {
+          "key": "description",
+          "type": "String",
+          "origin": "hauntology_houses"
+        }
+      ]
+    },
+    {
+      "nodeId": "local-upload:official-demo-hauntology-monsters:0",
+      "resourceId": "official-demo-hauntology-monsters",
+      "resourceName": "hauntology_monsters_attributes",
+      "fileName": "hauntology_monsters_attributes.csv",
+      "mimeType": "text/csv",
+      "sizeBytes": 1856,
+      "datasetId": "hauntology_monsters_attributes",
+      "resourceType": "upload-files",
+      "datasetName": "hauntology_monsters_attributes",
+      "columns": [
+        {
+          "key": "monster_id",
+          "type": "String",
+          "origin": "hauntology_monsters_attributes"
+        },
+        {
+          "key": "monster_name",
+          "type": "String",
+          "origin": "hauntology_monsters_attributes"
+        },
+        {
+          "key": "profile_text",
+          "type": "String",
+          "origin": "hauntology_monsters_attributes"
+        }
+      ]
+    }
+  ],
+  "localTransforms": [
+    {
+      "id": "local-transform:local-upload:official-demo-hauntology-houses:0",
+      "sourceNodeId": "local-upload:official-demo-hauntology-houses:0",
+      "label": "Produce Embeddings",
+      "steps": [
+        {
+          "id": "text-to-embeddings-input",
+          "kind": "concatenateStrings",
+          "columnKey": "name",
+          "separator": " ",
+          "outputColumnKey": "text_to_embeddings_input"
+        },
+        {
+          "id": "text-to-embeddings",
+          "kind": "imageToEmbeddings",
+          "columnKey": "text_to_embeddings_input",
+          "outputColumnKey": "text_to_embeddings",
+          "outputMode": "simple",
+          "mediaMimeType": "text/plain"
+        }
+      ]
+    }
+  ],
+  "localOutputs": [
+    {
+      "id": "local-output:local-upload:official-demo-hauntology-monsters:0",
+      "sourceNodeId": "local-upload:official-demo-hauntology-monsters:0",
+      "targetName": "Monster",
+      "fileName": "Monster.csv",
+      "datasetName": "Monster",
+      "columns": [
+        {
+          "sourceKey": "monster_id",
+          "key": "Monster Id",
+          "type": "String",
+          "origin": "Monster"
+        }
+      ],
+      "ontologyOutput": {
+        "objectTypeName": "Monster",
+        "objectTypePluralName": "Monsters",
+        "objectTypeId": "b19ea211-5a73-4733-b02a-106a35e00b33",
+        "icon": "key",
+        "color": "#d64b8a",
+        "primaryKeyColumnKey": "Monster Id",
+        "fields": [
+          {
+            "columnKey": "Monster Id",
+            "displayName": "Monster Id",
+            "type": "String",
+            "primaryKey": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "local-output:local-transform:local-upload:official-demo-hauntology-houses:0",
+      "sourceNodeId": "local-transform:local-upload:official-demo-hauntology-houses:0",
+      "targetName": "Haunted House",
+      "fileName": "Haunted House.csv",
+      "datasetName": "Haunted House",
+      "columns": [
+        {
+          "sourceKey": "house_id",
+          "key": "House Id",
+          "type": "String",
+          "origin": "Haunted House"
+        },
+        {
+          "sourceKey": "text_to_embeddings",
+          "key": "Embedding",
+          "type": "embeddedvector",
+          "origin": "Haunted House"
+        }
+      ],
+      "ontologyOutput": {
+        "objectTypeName": "Haunted House",
+        "objectTypePluralName": "Haunted Houses",
+        "objectTypeId": "bdb3dd9c-302c-4290-8789-b565e9b6190c",
+        "icon": "office",
+        "color": "#d64b8a",
+        "primaryKeyColumnKey": "House Id",
+        "fields": [
+          {
+            "columnKey": "House Id",
+            "displayName": "House Id",
+            "type": "String",
+            "primaryKey": true
+          },
+          {
+            "columnKey": "Embedding",
+            "displayName": "Embedding",
+            "type": "embeddedvector"
+          }
+        ]
+      }
+    }
+  ]
+}

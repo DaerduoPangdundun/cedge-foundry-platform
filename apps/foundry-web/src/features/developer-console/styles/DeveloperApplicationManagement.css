@@ -1,0 +1,863 @@
+/* Developer Console application management: SDK versions, resources, clients, and settings. */
+
+/* DeveloperApplicationManagementOverview */
+/* Application overview and shared management cards. */
+/* Application resource and authorization management panels. */
+.developer-console-detail__card > header {
+  display: flex;
+  min-height: 50px;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid #e0e4e9;
+  padding: 0 18px;
+  gap: 12px;
+}
+
+.developer-console-detail__card h2 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.developer-console-detail__card dl {
+  display: grid;
+  margin: 0;
+  padding: 6px 18px;
+}
+
+.developer-console-detail__card dl div {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr);
+  border-bottom: 1px solid #edf0f3;
+  padding: 13px 0;
+  gap: 16px;
+}
+
+.developer-console-detail__card dt {
+  color: #68717d;
+}
+
+.developer-console-detail__card dd {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.developer-console-detail__sdk-card > strong,
+.developer-console-detail__sdk-card > p,
+.developer-console-detail__sdk-card > .developer-console-detail__artifact-actions {
+  margin-right: 18px;
+  margin-left: 18px;
+}
+
+.developer-console-detail__version {
+  display: block;
+  margin-top: 22px;
+  color: #1d2732;
+}
+
+.developer-console-detail__sdk-card > p,
+.developer-console-detail__card > p {
+  color: #68717d;
+  line-height: 1.5;
+}
+
+.developer-console-detail__artifact-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.developer-console-detail__resource-groups {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.developer-console-detail__resource-group {
+  min-height: 160px;
+  border: 1px solid #ccd3dc;
+  border-radius: 2px;
+  box-shadow: none;
+  padding: 0;
+}
+
+.developer-console-detail__resource-group > header {
+  display: flex;
+  min-height: 48px;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid #e0e4e9;
+  padding: 0 16px;
+}
+
+.developer-console-detail__resource-group > header > span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.developer-console-detail__resource-group h2 {
+  margin: 0;
+  font-size: 14px;
+}
+
+.developer-console-detail__resource-group > div {
+  display: flex;
+  flex-wrap: wrap;
+  padding: 16px;
+  gap: 7px;
+}
+
+.developer-console-detail__resource-group > p {
+  margin: 0;
+  color: #7a8490;
+  padding: 22px 16px;
+}
+
+.developer-console-detail__list-card {
+  overflow: hidden;
+  border: 1px solid #ccd3dc;
+  background: #fff;
+}
+
+.developer-console-detail__list-card > header,
+.developer-console-detail__list-card > article {
+  display: grid;
+  min-height: 58px;
+  grid-template-columns: minmax(0, 1.5fr) minmax(100px, .5fr) minmax(150px, .6fr) minmax(140px, .6fr);
+  align-items: center;
+  border-bottom: 1px solid #e0e4e9;
+  padding: 0 18px;
+  gap: 18px;
+}
+
+.developer-console-detail__list-card > header {
+  min-height: 40px;
+  color: #59636f;
+  font-size: 11px;
+  text-transform: uppercase;
+}
+
+.developer-console-detail__list-card > article > span:first-child {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+
+.developer-console-detail__list-card small {
+  overflow: hidden;
+  color: #6d7783;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.developer-console-detail__decision-bar {
+  display: flex;
+  height: 9px;
+  margin: 24px 18px 0;
+  overflow: hidden;
+  background: #e7ebef;
+}
+
+.developer-console-detail__decision-bar span {
+  background: #2e8b68;
+}
+
+.developer-console-detail__decision-bar i {
+  background: #c45151;
+}
+
+.developer-console-detail__dimension-list {
+  display: grid;
+  margin: 0 18px 18px;
+}
+
+.developer-console-detail__dimension-list > span {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-top: 1px solid #edf0f3;
+  padding: 8px 0;
+}
+
+.developer-console-detail__binding-list {
+  display: grid;
+  padding: 8px 18px;
+}
+
+.developer-console-detail__binding-list article {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr) auto;
+  align-items: center;
+  border-bottom: 1px solid #edf0f3;
+  padding: 10px 0;
+  gap: 9px;
+}
+
+.developer-console-detail__binding-list article > span {
+  display: grid;
+  gap: 2px;
+}
+
+.developer-console-detail__binding-list small {
+  color: #6d7783;
+}
+
+/* DeveloperApplicationManagementResources */
+/* Ontology resource editor and picker. */
+.developer-console-resource-editor,
+.developer-console-sdk-manager,
+.developer-console-client-manager {
+  display: grid;
+  gap: 16px;
+}
+
+.developer-console-resource-editor__toolbar,
+.developer-console-sdk-manager__generator,
+.developer-console-client-manager__toolbar {
+  display: flex;
+  min-height: 112px;
+  align-items: center;
+  justify-content: space-between;
+  border: 1px solid #cbd3dd;
+  border-radius: 2px;
+  box-shadow: none;
+  padding: 20px 22px;
+  gap: 24px;
+}
+
+.developer-console-resource-editor__toolbar > div,
+.developer-console-sdk-manager__generator > div,
+.developer-console-client-manager__toolbar > div {
+  display: grid;
+  min-width: 0;
+  gap: 5px;
+}
+
+.developer-console-resource-editor__toolbar h2,
+.developer-console-sdk-manager__generator h2,
+.developer-console-client-manager__toolbar h2 {
+  margin: 0;
+  color: #18212b;
+  font-size: 17px;
+}
+
+.developer-console-resource-editor__toolbar p,
+.developer-console-sdk-manager__generator p,
+.developer-console-client-manager__toolbar p {
+  max-width: 700px;
+  margin: 0;
+  color: #65707c;
+  line-height: 1.45;
+}
+
+.developer-console-resource-editor__toolbar > span,
+.developer-console-client-manager__toolbar > span {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 10px;
+}
+
+.developer-console-resource-editor__categories {
+  display: flex;
+  overflow-x: auto;
+  border: 1px solid #ccd3dc;
+  background: #fff;
+}
+
+.developer-console-resource-editor__categories .bp6-button {
+  min-height: 46px;
+  flex: 1 0 auto;
+  border-right: 1px solid #e0e4e9;
+  border-radius: 0;
+  padding-inline: 16px;
+}
+
+.developer-console-resource-editor__categories .bp6-button.bp6-active {
+  box-shadow: inset 0 -3px #2f6f9f;
+  background: #eef5fa;
+  color: #245d89;
+}
+
+.developer-console-resource-editor__categories .bp6-button-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.developer-console-resource-editor__catalog {
+  overflow: hidden;
+  border: 1px solid #cbd3dd;
+  border-radius: 2px;
+  box-shadow: none;
+  padding: 0;
+}
+
+.developer-console-resource-editor__catalog > header {
+  display: flex;
+  min-height: 64px;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid #dce1e7;
+  background: #f8fafc;
+  padding: 10px 16px;
+  gap: 18px;
+}
+
+.developer-console-resource-editor__catalog > header > div,
+.developer-console-resource-editor__catalog > header > span,
+.developer-console-resource-editor__catalog > header > div > span {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.developer-console-resource-editor__catalog > header > div > span {
+  display: grid;
+  gap: 2px;
+}
+
+.developer-console-resource-editor__catalog h3 {
+  margin: 0;
+  color: #1d2630;
+  font-size: 14px;
+}
+
+.developer-console-resource-editor__catalog header small {
+  color: #6b7581;
+}
+
+.developer-console-resource-editor__catalog .bp6-input-group {
+  width: min(320px, 30vw);
+}
+
+.developer-console-resource-editor__items {
+  display: grid;
+  max-height: 520px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  overflow: auto;
+  padding: 12px;
+  gap: 10px;
+}
+
+.developer-console-resource-editor__items > .bp6-non-ideal-state {
+  min-height: 240px;
+  grid-column: 1 / -1;
+}
+
+.developer-console-resource-editor__items:has(.developer-console-resource-editor__selected-object) {
+  grid-template-columns: 1fr;
+  padding: 0 12px;
+  gap: 0;
+}
+
+.developer-console-resource-editor__selected-object {
+  display: grid;
+  min-height: 126px;
+  align-content: start;
+  border-bottom: 1px solid #dfe4e9;
+  padding: 14px 8px;
+  gap: 8px;
+}
+
+.developer-console-resource-editor__selected-object > header {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+}
+
+.developer-console-resource-editor__selected-object > header strong {
+  color: #1e2832;
+  font-size: 13px;
+}
+
+.developer-console-resource-editor__selected-object > header code {
+  color: #6a7480;
+  font-size: 10px;
+}
+
+.developer-console-resource-editor__selected-object > header .bp6-tag {
+  margin-left: 2px;
+}
+
+.developer-console-resource-editor__selected-object > header .bp6-button {
+  margin-left: auto;
+  opacity: 0;
+}
+
+.developer-console-resource-editor__selected-object:hover > header .bp6-button,
+.developer-console-resource-editor__selected-object:focus-within > header .bp6-button {
+  opacity: 1;
+}
+
+.developer-console-resource-editor__selected-object > div {
+  display: grid;
+  margin-left: 22px;
+  gap: 4px;
+}
+
+.developer-console-resource-editor__selected-object > div > span {
+  display: flex;
+  align-items: center;
+  color: #7b858f;
+  font-size: 10px;
+  text-transform: uppercase;
+  gap: 3px;
+}
+
+.developer-console-resource-editor__selected-object > div > span:first-child {
+  color: #4f5c68;
+}
+
+.developer-console-resource-editor__changes {
+  display: flex;
+  min-height: 58px;
+  align-items: center;
+  justify-content: flex-end;
+  border-top: 1px solid #dce1e7;
+  padding: 10px 14px;
+  gap: 10px;
+}
+
+.developer-console-resource-editor__changes > span {
+  display: inline-flex;
+  align-items: center;
+  margin-left: auto;
+  color: #23845d;
+  font-weight: 600;
+  gap: 4px;
+}
+
+.developer-console-resource-editor__item.bp6-control {
+  min-height: 108px;
+  margin: 0;
+  border: 1px solid #d5dbe3;
+  background: #fff;
+  padding: 14px 14px 14px 40px;
+}
+
+.developer-console-resource-editor__item.bp6-control:hover {
+  border-color: #8ca9c1;
+  background: #f8fbfd;
+}
+
+.developer-console-resource-editor__item.bp6-control:has(input:checked) {
+  border-color: #4e84ad;
+  box-shadow: inset 3px 0 #3f7aa7;
+  background: #eef6fb;
+}
+
+.developer-console-resource-editor__item .bp6-control-indicator {
+  top: 15px;
+  left: 14px;
+}
+
+.developer-console-resource-editor__item > span:last-child {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+}
+
+.developer-console-resource-editor__item strong,
+.developer-console-resource-editor__item code,
+.developer-console-resource-editor__item small,
+.developer-console-resource-editor__item em {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.developer-console-resource-editor__item strong {
+  color: #1b2530;
+  font-size: 13px;
+}
+
+.developer-console-resource-editor__item code {
+  color: #486078;
+  font-size: 10px;
+}
+
+.developer-console-resource-editor__item small {
+  color: #6a7480;
+  font-size: 11px;
+}
+
+.developer-console-resource-editor__item em {
+  color: #7b8793;
+  font-size: 10px;
+  font-style: normal;
+  text-transform: uppercase;
+}
+
+.developer-console-resource-editor .bp6-callout ul {
+  margin: 8px 0 0;
+  padding-left: 18px;
+}
+
+.developer-console-resource-picker {
+  width: min(1000px, calc(100vw - 40px));
+  height: min(650px, calc(100vh - 48px));
+  padding-bottom: 0;
+}
+
+.developer-console-resource-picker .bp6-dialog-body {
+  display: grid;
+  min-height: 0;
+  grid-template-rows: auto minmax(0, 1fr);
+  margin: 0;
+  padding: 0;
+}
+
+.developer-console-resource-picker .bp6-dialog-body > .bp6-input-group {
+  margin: 10px;
+}
+
+.developer-console-resource-picker__workspace {
+  display: grid;
+  min-height: 0;
+  grid-template-columns: 280px minmax(300px, 1fr) minmax(280px, 1fr);
+  border-top: 1px solid #d7dde5;
+}
+
+.developer-console-resource-picker__workspace > aside,
+.developer-console-resource-picker__workspace > section {
+  min-width: 0;
+  overflow: auto;
+  border-right: 1px solid #d7dde5;
+  padding: 14px 12px;
+}
+
+.developer-console-resource-picker__workspace > aside:last-child {
+  border-right: 0;
+}
+
+.developer-console-resource-picker__workspace > aside > strong,
+.developer-console-resource-picker__workspace > section > strong {
+  display: block;
+  margin-bottom: 10px;
+  color: #4b5763;
+  font-size: 12px;
+}
+
+.developer-console-resource-picker__workspace > aside > span {
+  display: block;
+  margin: 14px 8px 7px;
+  color: #697581;
+  font-size: 12px;
+}
+
+.developer-console-resource-picker__result-kind {
+  display: block;
+  margin: 2px 8px 8px;
+  color: #687480;
+  font-size: 12px;
+}
+
+.developer-console-resource-picker__result.bp6-button {
+  min-height: 46px;
+  border-bottom: 1px solid #e2e6eb;
+  border-radius: 0;
+  color: #25313d;
+}
+
+.developer-console-resource-picker__result .bp6-button-text {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  gap: 2px;
+}
+
+.developer-console-resource-picker__result .bp6-button-text strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.developer-console-resource-picker__result .bp6-button-text small {
+  color: #7a6950;
+  font-size: 10px;
+}
+
+.developer-console-resource-picker__result .bp6-icon:last-child,
+.developer-console-resource-picker__result > span:last-child {
+  color: #236a9f;
+}
+
+.developer-console-resource-picker__result:not(:hover):not(:focus-visible):not(.bp6-active) > span:last-child:not(.bp6-button-text) {
+  opacity: 0;
+}
+
+.developer-console-resource-picker__workspace > section > .bp6-control {
+  display: block;
+  min-height: 62px;
+  margin: 0;
+  border-bottom: 1px solid #e2e6eb;
+  padding: 12px 10px 12px 34px;
+}
+
+.developer-console-resource-picker__workspace > section > .bp6-control > span:last-child {
+  display: grid;
+  gap: 4px;
+}
+
+.developer-console-resource-picker__workspace > section small {
+  color: #71808e;
+}
+
+.developer-console-resource-picker__details > div {
+  display: grid;
+  gap: 10px;
+}
+
+.developer-console-resource-picker__details h3,
+.developer-console-resource-picker__details p {
+  margin: 0;
+}
+
+.developer-console-resource-picker__details .bp6-non-ideal-state {
+  min-height: 360px;
+}
+
+.developer-console-resource-picker__skeleton {
+  display: grid;
+  gap: 16px;
+}
+
+.developer-console-resource-picker__skeleton i {
+  width: 72%;
+  height: 18px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, #eef1f4 25%, #f7f8fa 50%, #eef1f4 75%);
+  background-size: 200% 100%;
+  animation: developer-console-resource-picker-shimmer 1.2s linear infinite;
+}
+
+@keyframes developer-console-resource-picker-shimmer {
+  to { background-position: -200% 0; }
+}
+
+/* DeveloperApplicationManagementClients */
+/* SDK versions and authorization clients. */
+.developer-console-sdk-manager__generator {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(230px, 300px) auto;
+}
+
+.developer-console-sdk-manager__generator .bp6-form-group {
+  margin: 0;
+}
+
+.developer-console-sdk-manager__versions,
+.developer-console-client-manager__list {
+  overflow: hidden;
+  border: 1px solid #cbd3dd;
+  background: #fff;
+}
+
+.developer-console-sdk-manager__versions > header,
+.developer-console-sdk-manager__versions > article {
+  display: grid;
+  min-height: 66px;
+  grid-template-columns: minmax(170px, 1.15fr) 90px minmax(120px, .7fr) minmax(140px, .75fr) minmax(140px, .7fr) minmax(150px, .8fr);
+  align-items: center;
+  border-bottom: 1px solid #e0e4e9;
+  padding: 0 18px;
+  gap: 16px;
+}
+
+.developer-console-sdk-manager__versions > header,
+.developer-console-client-manager__list > header {
+  min-height: 40px;
+  background: #f8fafc;
+  color: #59636f;
+  font-size: 10px;
+  text-transform: uppercase;
+}
+
+.developer-console-sdk-manager__versions article > span,
+.developer-console-client-manager__list article > span {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+
+.developer-console-sdk-manager__versions strong,
+.developer-console-client-manager__list strong,
+.developer-console-client-manager__list code {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.developer-console-sdk-manager__versions small,
+.developer-console-client-manager__list small {
+  color: #6b7580;
+  font-size: 10px;
+}
+
+.developer-console-client-manager__list > header,
+.developer-console-client-manager__list > article {
+  display: grid;
+  min-height: 72px;
+  grid-template-columns: minmax(220px, 1.35fr) minmax(130px, .7fr) minmax(170px, .85fr) minmax(120px, .55fr) minmax(160px, .75fr);
+  align-items: center;
+  border-bottom: 1px solid #e0e4e9;
+  padding: 0 18px;
+  gap: 16px;
+}
+
+.developer-console-client-manager__list code {
+  color: #536579;
+  font-size: 10px;
+}
+
+.developer-console-client-dialog .bp6-dialog-body {
+  display: grid;
+  gap: 12px;
+}
+
+.developer-console-client-dialog textarea {
+  resize: vertical;
+}
+
+/* DeveloperApplicationManagementSettings */
+/* Application settings. */
+.developer-console-settings {
+  display: grid;
+  gap: 18px;
+}
+
+.developer-console-settings__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(320px, .75fr);
+  gap: 18px;
+}
+
+.developer-console-settings__card {
+  overflow: hidden;
+  border: 1px solid #cbd3dd;
+  border-radius: 2px;
+  box-shadow: none;
+  padding: 0;
+}
+
+.developer-console-settings__card > header {
+  display: flex;
+  min-height: 82px;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid #dde2e8;
+  background: #f8fafc;
+  padding: 16px 20px;
+  gap: 18px;
+}
+
+.developer-console-settings__card > header > div {
+  display: grid;
+  gap: 4px;
+}
+
+.developer-console-settings__card h2 {
+  margin: 0;
+  color: #1b2530;
+  font-size: 16px;
+}
+
+.developer-console-settings__card header p {
+  margin: 0;
+  color: #66717d;
+  line-height: 1.4;
+}
+
+.developer-console-settings__form {
+  display: grid;
+  padding: 20px;
+  gap: 4px;
+}
+
+.developer-console-settings__form .bp6-form-group:last-child {
+  margin-bottom: 0;
+}
+
+.developer-console-settings__form textarea {
+  resize: vertical;
+}
+
+.developer-console-settings__identity dl {
+  display: grid;
+  margin: 0;
+  padding: 6px 18px;
+}
+
+.developer-console-settings__identity dl > div {
+  display: grid;
+  grid-template-columns: 130px minmax(0, 1fr);
+  border-bottom: 1px solid #edf0f3;
+  padding: 13px 0;
+  gap: 12px;
+}
+
+.developer-console-settings__identity dt {
+  color: #68737f;
+}
+
+.developer-console-settings__identity dd {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.developer-console-settings__identity code {
+  color: #42566b;
+  font-size: 10px;
+}
+.developer-console-settings__icon-picker {
+  align-items: center;
+  display: grid;
+  gap: 10px;
+  grid-template-columns: 42px minmax(180px, 1fr);
+}
+
+.developer-console-settings__icon-picker > span {
+  align-items: center;
+  color: var(--developer-console-icon-color, #4c90d9);
+  display: flex;
+  justify-content: center;
+}
+
+.developer-console-settings__icon-colors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  grid-column: 1 / -1;
+}
+
+.developer-console-settings__icon-color::before {
+  background: var(--developer-console-swatch);
+  border-radius: 50%;
+  content: "";
+  height: 16px;
+  width: 16px;
+}
+
+.developer-console-settings__danger {
+  align-items: center;
+  border-color: #c87676;
+  display: flex;
+  gap: 24px;
+  justify-content: space-between;
+}
+
+.developer-console-settings__danger h2,
+.developer-console-settings__danger p {
+  margin: 0;
+}
+
+.developer-console-settings__danger p {
+  color: var(--foundry-text-muted);
+  margin-top: 6px;
+}

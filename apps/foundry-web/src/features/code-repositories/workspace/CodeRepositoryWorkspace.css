@@ -1,0 +1,14 @@
+@import "./CodeWorkspaceShell.css";
+@import "../styles/CodeRepositoryPanels.css";
+@import "../styles/diff/CodeDiffStatus.css";
+@import "./CodeOfficialNavigation.css";
+
+@media (max-width: 1100px) {
+  .code-ide {
+    grid-template-columns: 42px 286px minmax(0, 1fr);
+  }
+
+  .code-run-actions {
+    overflow-x: auto;
+  }
+}

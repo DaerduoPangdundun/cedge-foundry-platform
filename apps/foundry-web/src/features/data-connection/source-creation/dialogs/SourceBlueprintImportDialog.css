@@ -1,0 +1,22 @@
+.dc-source-blueprint-import {
+  width: min(680px, calc(100vw - 32px));
+}
+
+.dc-source-blueprint-import__file {
+  display: none;
+}
+
+.dc-source-blueprint-import__choose,
+.dc-source-blueprint-import__callout {
+  margin-top: 12px;
+}
+
+.dc-source-blueprint-import__summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.dc-source-blueprint-import__callout p {
+  margin: 8px 0 0;
+}

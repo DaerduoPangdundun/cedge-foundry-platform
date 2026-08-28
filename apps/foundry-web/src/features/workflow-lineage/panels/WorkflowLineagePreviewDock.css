@@ -1,0 +1,528 @@
+.workflow-lineage-preview-dock {
+  display: grid;
+  grid-template-rows: 30px minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+  border-top: 1px solid #c7d1dc;
+  background: #ffffff;
+}
+
+.workflow-lineage-preview-dock.collapsed {
+  grid-template-rows: 30px;
+}
+
+.workflow-lineage-preview-dock.has-sql-console {
+  grid-template-rows: 30px minmax(0, 1fr) minmax(112px, 38%);
+}
+
+.workflow-lineage-preview-tabs {
+  justify-content: flex-start;
+  border-bottom: 1px solid #d9e1ea;
+  background: #f8fafc;
+}
+
+.workflow-lineage-preview-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 100%;
+  border: 0;
+  border-right: 1px solid #d9e1ea;
+  background: transparent;
+  color: #365a78;
+  padding: 0 10px;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.workflow-lineage-preview-tabs button.active {
+  background: #e8f1fb;
+  box-shadow: inset 0 -2px 0 #1f6fb2;
+}
+
+.workflow-lineage-preview-tabs .workflow-lineage-sql-console-tab {
+  margin-left: 0;
+}
+
+.workflow-lineage-preview-tabs > .workflow-lineage-preview-collapse {
+  margin-left: 4px;
+  border-right: 1px solid #d9e1ea;
+  border-left: 1px solid #d9e1ea;
+  color: #526170;
+  font-weight: 600;
+}
+
+.workflow-lineage-preview-selection-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  margin-left: auto;
+  padding: 0 4px 0 10px;
+  color: #435466;
+}
+
+.workflow-lineage-preview-selection-summary strong {
+  max-width: min(320px, 30vw);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workflow-lineage-preview-body {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr) 270px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.workflow-lineage-preview-about,
+.workflow-lineage-preview-provenance {
+  min-width: 0;
+  overflow: auto;
+  padding: 9px 10px;
+}
+
+.workflow-lineage-preview-about {
+  border-right: 1px solid #d9e1ea;
+}
+
+.workflow-lineage-preview-provenance {
+  border-left: 1px solid #d9e1ea;
+}
+
+.workflow-lineage-preview-about > strong,
+.workflow-lineage-preview-provenance > strong,
+.workflow-lineage-preview-resources > strong {
+  display: block;
+  min-width: 0;
+  margin-bottom: 8px;
+  overflow: hidden;
+  color: #1f2933;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workflow-lineage-preview-about dl,
+.workflow-lineage-preview-provenance dl {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  gap: 8px 10px;
+  margin: 0;
+  font-size: 12px;
+}
+
+.workflow-lineage-preview-about dt,
+.workflow-lineage-preview-provenance dt {
+  color: #708195;
+}
+
+.workflow-lineage-preview-about dd,
+.workflow-lineage-preview-provenance dd {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: #263442;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workflow-lineage-preview-relations {
+  display: grid;
+  grid-template-rows: 30px minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+}
+
+.workflow-lineage-dataset-preview {
+  display: grid;
+  grid-template-rows: 30px auto minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+}
+
+.workflow-lineage-dataset-preview.empty {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 7px;
+  padding: 18px;
+  color: #536476;
+}
+
+.workflow-lineage-dataset-preview.empty > strong {
+  color: #1f2933;
+}
+
+.workflow-lineage-dataset-preview.empty code,
+.workflow-lineage-preview-table-source code {
+  overflow: hidden;
+  color: #17212b;
+  font-family: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workflow-lineage-dataset-preview header,
+.workflow-lineage-preview-relations header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid #d9e1ea;
+  padding: 0 10px;
+}
+
+.workflow-lineage-preview-table-source {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px;
+  border-bottom: 1px solid #e5ebf1;
+  padding: 7px 10px;
+  color: #647587;
+  font-size: 12px;
+}
+
+.workflow-lineage-preview-table-scroll {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+}
+
+.workflow-lineage-preview-table-scroll table {
+  width: max-content;
+  min-width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.workflow-lineage-preview-table-scroll th,
+.workflow-lineage-preview-table-scroll td {
+  max-width: 180px;
+  border-bottom: 1px solid #e7edf3;
+  padding: 7px 9px;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workflow-lineage-preview-table-scroll th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #f6f8fb;
+  color: #526273;
+  font-weight: 700;
+}
+
+.workflow-lineage-preview-table-scroll td {
+  color: #1f2933;
+}
+
+.workflow-lineage-relation-list {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+}
+
+.workflow-lineage-relation-row {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) minmax(120px, 0.8fr) auto;
+  gap: 8px;
+  min-height: 30px;
+  border-bottom: 1px solid #e5ebf1;
+  padding: 5px 9px;
+}
+
+.workflow-lineage-relation-row span,
+.workflow-lineage-relation-row small {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workflow-lineage-relation-row small {
+  color: #637384;
+}
+
+.workflow-lineage-preview-resources {
+  display: grid;
+  gap: 5px;
+  margin-top: 9px;
+}
+
+.workflow-lineage-preview-resources button {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  gap: 7px;
+  min-height: 28px;
+  border: 1px solid #d9e2eb;
+  border-radius: 3px;
+  background: #ffffff;
+  color: #263442;
+  padding: 5px 7px;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.workflow-lineage-preview-resources button:hover {
+  border-color: #2f80d0;
+  background: #f7fbff;
+}
+
+.workflow-lineage-preview-resources button span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workflow-lineage-preview-provenance ul {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  color: #526273;
+}
+
+.workflow-lineage-sql-console {
+  display: grid;
+  grid-template-rows: 34px minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+  border-top: 1px solid #d9e1ea;
+  background: #ffffff;
+}
+
+.workflow-lineage-sql-console-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid #e5ebf1;
+  padding: 0 10px;
+}
+
+.workflow-lineage-sql-console-header > strong {
+  color: #1f2933;
+  font-size: 12px;
+}
+
+.workflow-lineage-sql-console-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.workflow-lineage-sql-console-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 24px;
+  border: 1px solid #d6dee8;
+  border-radius: 3px;
+  background: #ffffff;
+  color: #17212b;
+  padding: 0 9px;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.workflow-lineage-sql-console-actions button:hover,
+.workflow-lineage-sql-console-actions button:focus-visible {
+  border-color: #9dbfe4;
+  color: #1f5f9f;
+  outline: none;
+}
+
+.workflow-lineage-sql-query {
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  overflow: auto;
+  background: #f6f8fb;
+  color: #17212b;
+  font-size: 12px;
+  line-height: 1.6;
+  padding: 12px;
+}
+
+.workflow-lineage-sql-query code {
+  font-family: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+}
+
+.workflow-lineage-muted {
+  display: block;
+  padding: 8px 10px;
+  color: #708195;
+  font-size: 12px;
+}
+
+.workflow-lineage-resource-list {
+  min-height: 0;
+  overflow: auto;
+  padding: 12px;
+}
+
+.workflow-lineage-resource-card,
+.workflow-lineage-resource-row {
+  width: 100%;
+  border: 1px solid #d9e2eb;
+  border-radius: 4px;
+  background: #ffffff;
+  text-align: left;
+  cursor: pointer;
+}
+
+.workflow-lineage-resource-card {
+  display: grid;
+  gap: 7px;
+  margin-bottom: 9px;
+  padding: 10px;
+}
+
+.workflow-lineage-resource-card:hover,
+.workflow-lineage-resource-row:hover {
+  border-color: #2f80d0;
+  background: #f7fbff;
+}
+
+.workflow-lineage-resource-card span {
+  gap: 8px;
+}
+
+.workflow-lineage-resource-card strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workflow-lineage-resource-card small {
+  color: #68788a;
+  font-size: 11px;
+}
+
+.workflow-lineage-resource-card p {
+  margin: 0;
+  color: #44566c;
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.workflow-lineage-resources-table,
+.workflow-lineage-history {
+  min-height: 0;
+  overflow: auto;
+  padding: 14px;
+}
+
+.workflow-lineage-resource-row {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) 140px 92px 90px 152px;
+  align-items: center;
+  min-height: 42px;
+  margin-bottom: 7px;
+  padding: 8px 10px;
+  gap: 10px;
+}
+
+.workflow-lineage-resource-row span {
+  gap: 8px;
+  font-weight: 600;
+}
+
+.workflow-lineage-resource-row span,
+.workflow-lineage-resource-row small,
+.workflow-lineage-resource-row em,
+.workflow-lineage-resource-row time {
+  overflow: hidden;
+  color: #647589;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workflow-lineage-resource-row span {
+  color: #263442;
+}
+
+.workflow-lineage-resource-row em {
+  font-style: normal;
+}
+
+.workflow-lineage-history {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+}
+
+.workflow-lineage-history article {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 5px 10px;
+  border: 1px solid #d9e2eb;
+  border-radius: 4px;
+  background: #ffffff;
+  padding: 12px;
+}
+
+.workflow-lineage-history article span {
+  grid-column: 1 / -1;
+  color: #647589;
+  font-size: 12px;
+}
+
+.workflow-lineage-empty {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 8px;
+  min-height: 100%;
+  color: #718195;
+  text-align: center;
+}
+
+.workflow-lineage-empty.compact {
+  min-height: 90px;
+  border: 1px dashed #cad5df;
+  border-radius: 4px;
+  background: #f8fafc;
+}
+
+.app-shell[data-theme="dark"] .workflow-lineage-app {
+  background: #111923;
+  color: #e6edf5;
+}
+
+.app-shell[data-theme="dark"] .workflow-lineage-graph-toolbar,
+.app-shell[data-theme="dark"] .workflow-lineage-node,
+.app-shell[data-theme="dark"] .workflow-lineage-preview-dock,
+.app-shell[data-theme="dark"] .workflow-lineage-sql-console,
+.app-shell[data-theme="dark"] .workflow-lineage-sql-console-actions button,
+.app-shell[data-theme="dark"] .workflow-lineage-resource-card,
+.app-shell[data-theme="dark"] .workflow-lineage-resource-row,
+.app-shell[data-theme="dark"] .workflow-lineage-history article,
+.app-shell[data-theme="dark"] .workflow-lineage-preview-resources button {
+  border-color: #2c3c4d;
+  background: #17212c;
+  color: #e6edf5;
+}
+
+.app-shell[data-theme="dark"] .workflow-lineage-canvas-shell {
+  background-color: #101923;
+  background-image:
+    linear-gradient(#1e2d3a 1px, transparent 1px),
+    linear-gradient(90deg, #1e2d3a 1px, transparent 1px);
+}
+
+.app-shell[data-theme="dark"] .workflow-lineage-summary div,
+.app-shell[data-theme="dark"] .workflow-lineage-preview-tabs,
+.app-shell[data-theme="dark"] .workflow-lineage-sql-query,
+.app-shell[data-theme="dark"] .workflow-lineage-empty.compact {
+  border-color: #2c3c4d;
+  background: #121b25;
+}
+

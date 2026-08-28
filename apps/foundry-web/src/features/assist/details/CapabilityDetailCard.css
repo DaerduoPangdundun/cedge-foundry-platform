@@ -1,0 +1,95 @@
+.capability-detail-card {
+  display: grid;
+  gap: 12px;
+}
+
+.capability-detail-summary {
+  margin: 0;
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.capability-detail-meta,
+.capability-detail-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.capability-detail-groups {
+  display: grid;
+  gap: 8px;
+}
+
+.capability-detail-group {
+  display: grid;
+  gap: 7px;
+  border: 1px solid var(--line-soft);
+  border-radius: 5px;
+  background: var(--surface);
+  padding: 9px;
+}
+
+.capability-detail-group > div:first-child {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.capability-detail-group > div:first-child strong {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: var(--weight-label);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.capability-detail-group small {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.capability-detail-bullets {
+  display: grid;
+  gap: 6px;
+}
+
+.capability-detail-bullets strong,
+.capability-detail-issues strong {
+  color: var(--text);
+  font-size: 12px;
+  font-weight: var(--weight-label);
+}
+
+.capability-detail-bullets ul {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+  padding-left: 18px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.capability-detail-issues {
+  display: grid;
+  gap: 7px;
+  border-top: 1px solid var(--line-soft);
+  padding-top: 10px;
+}
+
+.capability-detail-issues span {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+

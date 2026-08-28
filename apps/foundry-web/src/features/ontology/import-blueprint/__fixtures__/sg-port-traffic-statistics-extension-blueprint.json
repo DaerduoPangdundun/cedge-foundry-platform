@@ -1,0 +1,82 @@
+{
+  "version": "2026-07-21.3",
+  "projectId": "project-singapore-maritime-operations-english-86949451",
+  "projectName": "新加坡航运系统专项1.1",
+  "storyId": "SG-PORT-CALL-DR-001",
+  "policy": {
+    "publishMode": "draft_then_approval",
+    "defaultGeneratedActionKinds": [],
+    "productionWriteback": false,
+    "syntheticRecordsMustBeMarked": true
+  },
+  "objects": [
+    {
+      "apiName": "PortTrafficStatistic",
+      "displayName": "Port traffic statistic",
+      "pluralDisplayName": "Port traffic statistics",
+      "description": "A provenance-rich MPA public statistic normalized across total arrivals, vessel-type breakdowns, and vessel-call purposes.",
+      "primaryKey": "statisticId",
+      "titleProperty": "periodLabel",
+      "generatedActionKinds": [],
+      "sources": [
+        {
+          "kind": "pipeline_output",
+          "resourceId": "sg-maritime-data-pipeline",
+          "outputName": "sg_mpa_port_traffic_statistics_20260720",
+          "file": "../normalized/sg-mpa-port-traffic-statistics-20260720.csv",
+          "deploymentStatus": "deployed",
+          "dataClass": "public",
+          "recordCount": 5398
+        },
+        {
+          "kind": "pipeline_output",
+          "resourceId": "project-singapore-maritime-operations-english-86949451-data-pipeline-a51be4dc",
+          "outputName": "sg_mpa_registered_vessels_monthly_official",
+          "deploymentStatus": "deployed",
+          "dataClass": "public",
+          "datasetId": "d_56f64b2d5a31eb0ee465cc51e83ac60a",
+          "recordCount": 377
+        },
+        {
+          "kind": "pipeline_output",
+          "resourceId": "project-singapore-maritime-operations-english-86949451-data-pipeline-a51be4dc",
+          "outputName": "sg_mpa_container_throughput_monthly_official",
+          "deploymentStatus": "deployed",
+          "dataClass": "public",
+          "datasetId": "d_da030f7028200d19ffcbe4a2d71af39c",
+          "recordCount": 377
+        },
+        {
+          "kind": "pipeline_output",
+          "resourceId": "project-singapore-maritime-operations-english-86949451-data-pipeline-a51be4dc",
+          "outputName": "sg_mpa_bunker_sales_monthly_official",
+          "deploymentStatus": "deployed",
+          "dataClass": "public",
+          "datasetId": "d_89d2874dad74a273270369334f1e7d28",
+          "recordCount": 377
+        }
+      ],
+      "properties": [
+        { "id": "statisticId", "label": "Statistic ID", "type": "string", "required": true, "sourceField": "statisticId" },
+        { "id": "periodLabel", "label": "Period", "type": "string", "required": true, "sourceField": "periodLabel" },
+        { "id": "periodStart", "label": "Period start", "type": "timestamp", "required": true, "sourceField": "periodStart" },
+        { "id": "metricType", "label": "Metric type", "type": "string", "required": true, "sourceField": "metricType" },
+        { "id": "dimensionType", "label": "Dimension type", "type": "string", "required": true, "sourceField": "dimensionType" },
+        { "id": "dimensionValue", "label": "Dimension value", "type": "string", "required": true, "sourceField": "dimensionValue" },
+        { "id": "numberOfVessels", "label": "Number of vessels", "type": "double", "required": false, "sourceField": "numberOfVessels" },
+        { "id": "numberOfVesselCalls", "label": "Number of vessel calls", "type": "double", "required": false, "sourceField": "numberOfVesselCalls" },
+        { "id": "grossTonnage", "label": "Gross tonnage", "type": "double", "required": false, "sourceField": "grossTonnage" },
+        { "id": "containerThroughput", "label": "Container throughput (source value)", "type": "double", "required": false, "sourceField": "containerThroughput" },
+        { "id": "bunkerSales", "label": "Bunker sales (source value)", "type": "double", "required": false, "sourceField": "bunkerSales" },
+        { "id": "sourceRowId", "label": "Source row ID", "type": "double", "required": false, "sourceField": "sourceRowId" },
+        { "id": "scopeDescription", "label": "Scope description", "type": "string", "required": true, "sourceField": "scopeDescription" },
+        { "id": "dataClass", "label": "Data class", "type": "string", "required": true, "sourceField": "dataClass" },
+        { "id": "sourceId", "label": "Source ID", "type": "string", "required": true, "sourceField": "sourceId" },
+        { "id": "sourceUrl", "label": "Source URL", "type": "string", "required": false, "sourceField": "sourceUrl" },
+        { "id": "licence", "label": "Licence", "type": "string", "required": false, "sourceField": "licence" },
+        { "id": "sourceUpdatedAt", "label": "Source synchronized at", "type": "timestamp", "required": true, "sourceField": "sourceUpdatedAt" }
+      ]
+    }
+  ],
+  "links": []
+}

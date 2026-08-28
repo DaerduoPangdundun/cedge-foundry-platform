@@ -1,0 +1,205 @@
+.dc-source-wizard-surface {
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: #eef3f7;
+}
+
+.dc-source-wizard-sidebar {
+  display: grid;
+  grid-template-rows: 44px minmax(74px, auto) minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+  border-right: 1px solid #cfd8e3;
+  background: #ffffff;
+}
+
+.dc-source-wizard-sidebar > .bp6-button {
+  justify-self: start;
+  margin: 8px 12px;
+}
+
+.dc-source-wizard-title {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  border-top: 1px solid #edf1f5;
+  border-bottom: 1px solid #d8e0e8;
+  padding: 12px 15px;
+}
+
+.dc-source-wizard-title > .dc-source-catalog-avatar {
+  flex: 0 0 28px;
+  width: 28px;
+  height: 28px;
+}
+
+.dc-source-wizard-surface.source-type-oceans-x-weather .dc-source-wizard-title > .dc-source-catalog-avatar {
+  width: 52px;
+}
+
+.dc-source-wizard-surface.source-type-oceans-x-weather .dc-source-wizard-title .dc-connector-logo-img {
+  width: 48px;
+  height: 24px;
+}
+
+.dc-source-wizard-surface.source-type-oceans-x-vessel .dc-source-wizard-title > .dc-source-catalog-avatar {
+  width: 36px;
+  height: 36px;
+}
+
+.dc-source-wizard-surface.source-type-oceans-x-vessel .dc-source-wizard-title .dc-connector-logo-img {
+  width: 32px;
+  height: 32px;
+}
+
+.dc-source-wizard-title > div {
+  min-width: 0;
+  max-width: calc(100% - 36px);
+}
+
+.dc-source-wizard-title > div > strong,
+.dc-source-wizard-title > div > span {
+  display: block;
+  min-width: 0;
+}
+
+.dc-source-wizard-title > div > strong {
+  overflow-wrap: anywhere;
+  white-space: normal;
+  line-height: 1.25;
+  text-overflow: clip;
+}
+
+.dc-source-wizard-title > div > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dc-source-wizard-title > div > strong {
+  font-weight: var(--weight-heading);
+}
+
+.dc-source-wizard-title > div > span {
+  color: #657687;
+  font-size: 12px;
+}
+
+.dc-source-wizard-sidebar nav {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  min-height: 0;
+  overflow: auto;
+  padding: 10px 8px;
+}
+
+.dc-source-wizard-sidebar nav button {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  min-height: 38px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: transparent;
+  color: #2f3f4f;
+  cursor: pointer;
+  font: inherit;
+  padding: 7px 10px;
+  text-align: left;
+}
+
+.dc-source-wizard-sidebar nav button:hover,
+.dc-source-wizard-sidebar nav button.active {
+  border-color: #9db8d0;
+  background: #edf7ff;
+}
+
+.dc-source-wizard-sidebar nav button span {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #eef3f7;
+  color: #52606d;
+  font-size: 11px;
+  font-weight: var(--weight-heading);
+}
+
+.dc-source-wizard-sidebar nav button.active span {
+  background: #2f6f9f;
+  color: #ffffff;
+}
+
+.dc-source-wizard-sidebar nav button strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: var(--weight-label);
+}
+
+.dc-source-wizard-main {
+  display: grid;
+  grid-template-rows: 72px minmax(0, 1fr) 52px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.dc-source-wizard-topline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  max-width: 720px;
+  width: min(720px, calc(100% - 48px));
+  margin: 0 auto;
+}
+
+.dc-source-wizard-topline h1 {
+  margin: 0;
+  color: #202b33;
+  font-size: 18px;
+  font-weight: var(--weight-heading);
+}
+
+.dc-source-wizard-content {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  padding: 0 24px 22px;
+}
+
+.dc-source-wizard-content > * {
+  width: min(720px, 100%);
+  margin: 0 auto;
+}
+
+.dc-source-wizard-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border-top: 1px solid #cfd8e3;
+  background: #ffffff;
+  padding: 9px 14px;
+}
+
+.dc-source-wizard-footer-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-left: auto;
+}
+

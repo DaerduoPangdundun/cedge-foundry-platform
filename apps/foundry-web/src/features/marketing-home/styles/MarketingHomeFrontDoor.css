@@ -1,0 +1,650 @@
+/* IBM-style public front door refresh. */
+.marketing-topbar {
+  align-items: stretch;
+  box-shadow: 0 1px 0 rgba(22, 22, 22, 0.04);
+}
+
+.marketing-brand {
+  width: clamp(220px, 16vw, 260px);
+  gap: 9px;
+  padding: 0 20px 0 28px;
+}
+
+.marketing-brand-mark {
+  color: #161616;
+  font-size: 28px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.marketing-brand-name {
+  color: #161616;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.marketing-nav-links .marketing-nav-item {
+  display: flex;
+  height: 48px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 18px;
+  color: #262626;
+  font-size: 15px;
+}
+
+.marketing-nav-links .marketing-nav-item.is-active {
+  background: #f4f4f4;
+  box-shadow: inset 0 -2px 0 #0f62fe;
+  color: #0f62fe;
+}
+
+.marketing-chevron {
+  width: 7px;
+  height: 7px;
+  border-right: 1px solid currentColor;
+  border-bottom: 1px solid currentColor;
+  transform: rotate(45deg) translateY(-2px);
+}
+
+.marketing-utility-button,
+.marketing-account-button,
+.marketing-workspace-button {
+  display: inline-flex;
+  height: 48px;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-left: 1px solid #e0e0e0;
+  background: #ffffff;
+  color: #393939;
+  cursor: pointer;
+  font: inherit;
+}
+
+.marketing-utility-button {
+  width: 48px;
+}
+
+.marketing-utility-button:hover,
+.marketing-account-button:hover,
+.marketing-workspace-button:hover,
+.marketing-locale-menu .locale-menu__button:hover {
+  background: #e8e8e8;
+}
+
+.marketing-utility-search span,
+.marketing-utility-support span,
+.marketing-account-icon {
+  position: relative;
+  display: inline-block;
+  width: 18px;
+  height: 18px;
+}
+
+.marketing-utility-search span::before {
+  position: absolute;
+  inset: 2px 5px 5px 2px;
+  border: 1.8px solid #393939;
+  border-radius: 50%;
+  content: "";
+}
+
+.marketing-utility-search span::after {
+  position: absolute;
+  right: 1px;
+  bottom: 2px;
+  width: 7px;
+  height: 1.8px;
+  background: #393939;
+  content: "";
+  transform: rotate(45deg);
+  transform-origin: center;
+}
+
+.marketing-utility-support span::before {
+  position: absolute;
+  inset: 3px 2px 5px;
+  border: 1.6px solid #393939;
+  content: "";
+}
+
+.marketing-utility-support span::after {
+  position: absolute;
+  right: 3px;
+  bottom: 2px;
+  width: 7px;
+  height: 7px;
+  border-left: 1.6px solid #393939;
+  border-bottom: 1.6px solid #393939;
+  content: "";
+}
+
+.marketing-locale-menu .locale-menu__button {
+  gap: 0;
+}
+
+.marketing-locale-menu .locale-menu__button[aria-expanded="true"] {
+  background: #e8e8e8;
+  box-shadow: inset 0 -2px 0 #0f62fe;
+}
+
+.marketing-locale-menu .locale-menu__popover {
+  position: absolute;
+  top: 49px;
+  right: 0;
+  z-index: 45;
+  width: 320px;
+  border: 1px solid #c6c6c6;
+  border-radius: 2px;
+  background: #ffffff;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 30%);
+  color: #161616;
+  overflow: hidden;
+}
+
+.marketing-locale-menu .locale-menu__current {
+  display: grid;
+  gap: 16px;
+  min-height: 78px;
+  background: #373737;
+  color: #ffffff;
+  padding: 16px;
+}
+
+.marketing-locale-menu .locale-menu__current span {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.marketing-locale-menu .locale-menu__current strong {
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.marketing-locale-menu .locale-menu__section-label {
+  border-bottom: 1px solid #e0e0e0;
+  color: #161616;
+  font-size: 13px;
+  font-weight: 400;
+  padding: 14px 16px;
+}
+
+.marketing-locale-menu .locale-menu__option {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 45px;
+  border: 0;
+  border-bottom: 1px solid #c8c8c8;
+  background: #ffffff;
+  color: #161616;
+  cursor: pointer;
+  font: inherit;
+  font-size: 14px;
+  padding: 0 16px;
+  text-align: left;
+}
+
+.marketing-locale-menu .locale-menu__option:last-child {
+  border-bottom: 0;
+}
+
+.marketing-locale-menu .locale-menu__option:hover:not(:disabled) {
+  background: #f4f4f4;
+}
+
+.marketing-locale-menu .locale-menu__option.is-disabled,
+.marketing-locale-menu .locale-menu__option:disabled {
+  background: #f7f8fa;
+  color: #7a8794;
+  cursor: not-allowed;
+}
+
+.marketing-account-button {
+  max-width: 250px;
+  gap: 8px;
+  padding: 0 16px;
+}
+
+.marketing-account-menu-wrap {
+  position: relative;
+  display: flex;
+}
+
+.marketing-account-button > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.marketing-account-button:disabled {
+  cursor: default;
+  color: #8d8d8d;
+}
+
+.marketing-account-button.is-authenticated {
+  color: #0f62fe;
+}
+
+.marketing-account-button.is-authenticated[aria-expanded="true"] {
+  background: #f4f4f4;
+  box-shadow: inset 0 -2px 0 #0f62fe;
+}
+
+.marketing-account-menu {
+  position: absolute;
+  top: 49px;
+  right: 0;
+  z-index: 40;
+  width: 280px;
+  border: 1px solid #c6c6c6;
+  background: #ffffff;
+  box-shadow: 0 12px 32px rgba(22, 22, 22, 0.18);
+  color: #161616;
+}
+
+.marketing-account-menu::before {
+  position: absolute;
+  top: -1px;
+  right: 0;
+  left: 0;
+  height: 2px;
+  background: #0f62fe;
+  content: "";
+}
+
+.marketing-account-menu-head {
+  display: grid;
+  gap: 4px;
+  border-bottom: 1px solid #e0e0e0;
+  padding: 16px;
+}
+
+.marketing-account-menu-head strong,
+.marketing-account-menu-head span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.marketing-account-menu-head strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.marketing-account-menu-head span {
+  color: #6f6f6f;
+  font-size: 12px;
+}
+
+.marketing-account-menu button {
+  display: flex;
+  width: 100%;
+  min-height: 48px;
+  align-items: center;
+  border: 0;
+  background: #ffffff;
+  color: #da1e28;
+  cursor: pointer;
+  font: inherit;
+  font-size: 14px;
+  padding: 0 16px;
+  text-align: left;
+}
+
+.marketing-account-menu button:hover {
+  background: #fff1f1;
+}
+
+.marketing-account-icon::before {
+  position: absolute;
+  top: 2px;
+  left: 6px;
+  width: 6px;
+  height: 6px;
+  border: 1.6px solid currentColor;
+  border-radius: 50%;
+  content: "";
+}
+
+.marketing-account-icon::after {
+  position: absolute;
+  right: 3px;
+  bottom: 2px;
+  left: 3px;
+  height: 7px;
+  border: 1.6px solid currentColor;
+  border-radius: 8px 8px 0 0;
+  content: "";
+}
+
+.marketing-workspace-button {
+  min-width: 112px;
+  padding: 0 20px;
+  background: #0f62fe;
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.marketing-workspace-button:hover {
+  background: #0043ce;
+}
+
+.marketing-hero {
+  max-width: 1584px;
+  min-height: 674px;
+  grid-template-columns: minmax(360px, 0.72fr) minmax(520px, 1.28fr);
+  gap: 44px;
+  align-items: stretch;
+  border-bottom: 0;
+  background: #f4f4f4;
+  color: #161616;
+  overflow: hidden;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+.marketing-hero-copy {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  padding: 40px 0 58px;
+}
+
+.marketing-breadcrumb {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 28px;
+  color: #525252;
+  font-size: 14px;
+}
+
+.marketing-breadcrumb a {
+  color: #0f62fe;
+}
+
+.marketing-hero .marketing-blue {
+  color: #0f62fe;
+}
+
+.marketing-hero h1 {
+  max-width: 640px;
+  color: #161616;
+  font-size: clamp(48px, 4.7vw, 76px);
+  font-weight: 300;
+  line-height: 1.12;
+}
+
+.marketing-hero-summary {
+  max-width: 560px;
+  color: #262626;
+  font-size: 22px;
+  line-height: 1.48;
+}
+
+.marketing-hero-meta {
+  display: grid;
+  max-width: 560px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
+  margin-top: 28px;
+  background: #d0d0d0;
+}
+
+.marketing-hero-meta span {
+  min-height: 42px;
+  background: #ffffff;
+  padding: 12px 14px;
+  color: #393939;
+  font-size: 14px;
+}
+
+.marketing-hero .marketing-secondary {
+  border-color: #8d8d8d;
+  color: #161616;
+}
+
+.marketing-hero .marketing-secondary:hover {
+  border-color: #0f62fe;
+  color: #0f62fe;
+}
+
+.marketing-hero-visual {
+  position: relative;
+  min-height: 674px;
+  overflow: hidden;
+  padding: 132px 32px 54px;
+}
+
+.marketing-visual-orbit {
+  position: absolute;
+  border: 2px solid #8d8d8d;
+  border-radius: 50%;
+  opacity: 0.72;
+  pointer-events: none;
+}
+
+.marketing-visual-orbit-one {
+  top: -64px;
+  right: -210px;
+  width: 690px;
+  height: 690px;
+}
+
+.marketing-visual-orbit-two {
+  top: 110px;
+  right: 72px;
+  width: 330px;
+  height: 330px;
+}
+
+.marketing-visual-line {
+  position: absolute;
+  top: 370px;
+  right: 84px;
+  left: 16px;
+  height: 2px;
+  background: #8d8d8d;
+  transform: rotate(-10deg);
+  transform-origin: right center;
+}
+
+.marketing-visual-core {
+  position: absolute;
+  top: 314px;
+  right: 160px;
+  display: grid;
+  width: 108px;
+  height: 108px;
+  place-items: center;
+  border: 2px solid #8d8d8d;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 28% 28%, rgba(120, 169, 255, 0.48), transparent 0 18%, transparent 19%),
+    radial-gradient(circle at 70% 32%, rgba(15, 98, 254, 0.18), transparent 0 20%, transparent 21%),
+    radial-gradient(circle at 36% 72%, rgba(120, 169, 255, 0.34), transparent 0 22%, transparent 23%),
+    #f4f4f4;
+  color: #0f62fe;
+  font-family: "IBM Plex Mono", Consolas, monospace;
+  font-size: 24px;
+  font-weight: 700;
+}
+
+.marketing-hero-visual .marketing-panel-label {
+  position: absolute;
+  top: 46px;
+  left: 32px;
+  color: #525252;
+}
+
+.marketing-model-list--timeline {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(108px, 1fr));
+  gap: 0;
+  min-height: 430px;
+  align-items: end;
+}
+
+.marketing-model-list--timeline .marketing-model-step {
+  position: relative;
+  display: block;
+  min-height: 228px;
+  border: 0;
+  border-left: 1px solid #8d8d8d;
+  background: transparent;
+  color: #161616;
+  padding: 104px 14px 0;
+}
+
+.marketing-model-list--timeline .marketing-model-step:hover {
+  background: transparent;
+  color: #0f62fe;
+}
+
+.marketing-model-list--timeline .marketing-model-step::before {
+  position: absolute;
+  top: 75px;
+  left: -7px;
+  width: 13px;
+  height: 13px;
+  border: 2px solid #0f62fe;
+  background: #0f62fe;
+  content: "";
+}
+
+.marketing-model-list--timeline .marketing-model-step:nth-child(1) {
+  padding-top: 172px;
+}
+
+.marketing-model-list--timeline .marketing-model-step:nth-child(1)::before {
+  top: 143px;
+}
+
+.marketing-model-list--timeline .marketing-model-step:nth-child(2) {
+  padding-top: 126px;
+}
+
+.marketing-model-list--timeline .marketing-model-step:nth-child(2)::before {
+  top: 97px;
+  background: #ffffff;
+}
+
+.marketing-model-list--timeline .marketing-model-step:nth-child(4) {
+  padding-top: 58px;
+}
+
+.marketing-model-list--timeline .marketing-model-step:nth-child(4)::before {
+  top: 29px;
+}
+
+.marketing-model-list--timeline .marketing-step-num {
+  display: block;
+  margin-bottom: 12px;
+  color: #161616;
+  font-size: 28px;
+  font-weight: 700;
+}
+
+.marketing-model-list--timeline .marketing-model-step strong {
+  color: #161616;
+  font-size: 18px;
+}
+
+.marketing-model-list--timeline .marketing-model-step small {
+  color: #525252;
+  font-size: 13px;
+}
+
+/* Keep the refined top navigation, but restore the Foundry dark hero. */
+.marketing-hero {
+  display: grid;
+  max-width: none;
+  min-height: 620px;
+  grid-template-columns: minmax(0, 1.02fr) minmax(360px, 0.98fr);
+  gap: 56px;
+  align-items: center;
+  border-bottom: 1px solid #262626;
+  background-color: #161616;
+  background-image:
+    linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+  background-size: 80px 80px;
+  color: #ffffff;
+  overflow: visible;
+  padding: 56px max(24px, calc((100vw - 1200px) / 2));
+}
+
+.marketing-hero-copy {
+  display: block;
+  padding: 0;
+}
+
+.marketing-hero .marketing-blue {
+  color: #78a9ff;
+}
+
+.marketing-hero h1 {
+  max-width: 880px;
+  color: #ffffff;
+  font-size: clamp(44px, 5vw, 74px);
+  font-weight: 700;
+  line-height: 1.02;
+}
+
+.marketing-hero-summary {
+  max-width: 760px;
+  color: #e0e0e0;
+  font-size: 20px;
+  line-height: 1.62;
+}
+
+.marketing-hero .marketing-secondary {
+  border-color: #8d8d8d;
+  color: #ffffff;
+}
+
+.marketing-hero .marketing-secondary:hover {
+  border-color: #78a9ff;
+  color: #78a9ff;
+}
+
+.marketing-model-panel {
+  border: 1px solid #525252;
+  background: rgba(22, 22, 22, 0.72);
+  padding: 24px;
+}
+
+.marketing-model-list {
+  display: grid;
+  gap: 12px;
+}
+
+.marketing-model-step {
+  display: grid;
+  grid-template-columns: 50px 1fr;
+  gap: 18px;
+  border-left: 4px solid #78a9ff;
+  background: #262626;
+  padding: 18px 20px;
+  color: #ffffff;
+}
+
+.marketing-model-step:hover {
+  border-left-color: #0f62fe;
+  background: #0f62fe;
+  color: #ffffff;
+}
+
+.marketing-model-step strong {
+  color: #ffffff;
+}
+
+.marketing-model-step small {
+  color: #ffffff;
+}

@@ -1,0 +1,74 @@
+@media (max-width: 900px) {
+  .notepad-home-hero__inner,
+  .notepad-home-content {
+    width: min(100% - 32px, 1040px);
+  }
+
+  .notepad-home-hero__inner {
+    grid-template-columns: 1fr;
+    gap: 10px;
+    padding: 18px 0 16px;
+  }
+
+  .notepad-home-hero__art {
+    height: 86px;
+  }
+
+  .notepad-create-panel {
+    padding: 14px;
+  }
+
+  .notepad-reference-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .notepad-editor-workspace,
+  .notepad-editor-workspace.with-assist {
+    grid-template-columns: 1fr;
+    padding: 18px;
+  }
+
+  .notepad-template-row {
+    grid-template-columns: 1fr;
+  }
+
+  .notepad-table-shell {
+    overflow-x: auto;
+  }
+
+  .notepad-format-toolbar {
+    padding: 8px 10px;
+    overflow-x: auto;
+  }
+
+  .notepad-block-selection-toolbar {
+    align-self: stretch;
+    top: 8px;
+    max-width: 100%;
+    overflow-x: auto;
+  }
+
+  .notepad-inline-selection-toolbar {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+
+  .notepad-toolbar-group {
+    flex: 0 0 auto;
+  }
+
+  .notepad-document-stage {
+    padding: 26px 0 24px;
+  }
+
+  .notepad-document-page {
+    width: min(var(--notepad-page-width, 794px), 100%);
+    height: min(var(--notepad-page-height, 1123px), 920px);
+    min-height: min(var(--notepad-page-height, 1123px), 920px);
+    padding:
+      min(var(--notepad-page-margin-top, 82px), 54px)
+      min(var(--notepad-page-margin-right, 86px), 38px)
+      min(var(--notepad-page-margin-bottom, 88px), 54px)
+      min(var(--notepad-page-margin-left, 86px), 38px);
+  }
+}
