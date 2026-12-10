@@ -29,6 +29,9 @@ storage contracts.
 This public distribution does not include the private `client` tree, customer
 deployment runbooks, or private engineering-cost test data.
 
+See the [public release notes](docs/public-release-notes.md) for changes available
+in this repository.
+
 ## Platform at a glance
 
 - **Ontology-first operations** — model objects, relationships, actions, and

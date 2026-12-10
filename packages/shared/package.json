@@ -267,6 +267,50 @@
     "./calculation-analysis": {
       "types": "./dist/calculation_analysis.d.ts",
       "default": "./dist/calculation_analysis.js"
+    },
+    "./cad-drawing-repair-limits": {
+      "types": "./dist/cad_drawing_repair_limits.d.ts",
+      "default": "./dist/cad_drawing_repair_limits.js"
+    },
+    "./cad-camera-path": {
+      "types": "./dist/cad_camera_path.d.ts",
+      "default": "./dist/cad_camera_path.js"
+    },
+    "./cad-spline": {
+      "types": "./dist/cad_spline.d.ts",
+      "default": "./dist/cad_spline.js"
+    },
+    "./cad-text-dxf-writer": {
+      "types": "./dist/cad_text_dxf_writer.d.ts",
+      "default": "./dist/cad_text_dxf_writer.js"
+    },
+    "./cad-region": {
+      "types": "./dist/cad_region.d.ts",
+      "default": "./dist/cad_region.js"
+    },
+    "./cad-dxf-affine": {
+      "types": "./dist/cad_dxf_affine.d.ts",
+      "default": "./dist/cad_dxf_affine.js"
+    },
+    "./cad-text-dxf": {
+      "types": "./dist/cad_text_dxf.d.ts",
+      "default": "./dist/cad_text_dxf.js"
+    },
+    "./cad-imported-step-frame": {
+      "types": "./dist/cad_imported_step_frame.d.ts",
+      "default": "./dist/cad_imported_step_frame.js"
+    },
+    "./cad-model-preview": {
+      "types": "./dist/cad_model_preview.d.ts",
+      "default": "./dist/cad_model_preview.js"
+    },
+    "./cad-revolution": {
+      "types": "./dist/cad_revolution.d.ts",
+      "default": "./dist/cad_revolution.js"
+    },
+    "./cad-profile": {
+      "types": "./dist/cad_profile.d.ts",
+      "default": "./dist/cad_profile.js"
     }
   },
   "scripts": {
