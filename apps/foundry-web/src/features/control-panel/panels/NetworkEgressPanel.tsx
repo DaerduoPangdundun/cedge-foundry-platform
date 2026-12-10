@@ -141,7 +141,7 @@ export function ControlPanelNetworkEgress({
   }
 
   async function requestEgressApproval(row: NetworkEgressRow) {
-    if (!canRead || pendingApprovalsBySourceId.has(row.source.id)) return;
+    if (!canRead || row.source.runtime === "postgres_client" || pendingApprovalsBySourceId.has(row.source.id)) return;
     setCreatingApprovalSourceId(row.source.id);
     setError(null);
     setMessage(null);
@@ -342,7 +342,7 @@ export function ControlPanelNetworkEgress({
                     {row.source.agentIds.map((agentId) => <Tag key={agentId} minimal intent={Intent.PRIMARY}>{agentId}</Tag>)}
                     {!row.sourceType?.setupRequirements.length && !row.source.agentIds.length ? <Tag minimal>{i18n.t("aipControl.networkEgress.noRequirements")}</Tag> : null}
                   </div>
-                  {row.needsPolicy || row.source.status === "blocked" ? (
+                  {row.source.runtime !== "postgres_client" && (row.needsPolicy || row.source.status === "blocked") ? (
                     <div className="aip-control-network-source-actions">
                       <Button
                         icon={pendingApprovalsBySourceId.has(row.source.id) ? "time" : "endorsed"}

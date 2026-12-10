@@ -558,6 +558,7 @@ const dataConnectionTextKeys = {
   "Connector runtime is reachable; configured table was not found.": "dataConnection.connectorRuntimeConfiguredTableMissing",
   "Connector runtime is reachable; scoped table preview is available.": "dataConnection.connectorRuntimeTablePreviewAvailable",
   "Connector endpoint is configured but not reachable through the selected path.": "dataConnection.connectorEndpointNotReachableSelectedPath",
+  "No active network route is configured for this PostgreSQL source.": "dataConnection.postgresNetworkRouteMissing",
   "Connector runtime is reachable; keyspace preview is available.": "dataConnection.connectorRuntimeKeyspacePreviewAvailable",
   "S3-compatible object storage endpoint is reachable; configured prefix preview is available.": "dataConnection.s3ConfiguredPrefixPreviewAvailable",
   "Connector runtime is using control-plane credentials.": "dataConnection.connectorRuntimeControlPlaneCredentials",

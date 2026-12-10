@@ -14,7 +14,7 @@ import {
   postgresTableFromObjectRef,
   postgresTableRef
 } from "./postgres_instance_adapter.js";
-import { estimateRows } from "./postgres_connector_client.js";
+import { estimateRows, postgresHealth } from "./postgres_connector_client.js";
 import {
   inspectPostgresCdcCapability,
   parseTestDecodingChange,
@@ -171,6 +171,18 @@ describe("postgres data connection connector", () => {
     assert.equal(postgresTableRef({ schema: "public", table: "orders" }), "table:public.orders");
     assert.deepEqual(postgresTableFromObjectRef("table:public.orders"), { schema: "public", table: "orders" });
     assert.equal(postgresTableFromObjectRef("table:public.orders;drop table users"), null);
+  });
+
+  it("reports a missing network route separately from an unreachable PostgreSQL endpoint", async () => {
+    const config = postgresSourceConfigFromProject({
+      endpoint: "db.internal:5432",
+      database: "operations"
+    }, null, { sourceId: "source-project-postgres", policy: undefined });
+
+    const health = await postgresHealth(config);
+
+    assert.equal(health.status, "blocked");
+    assert.equal(health.summary, "No active network route is configured for this PostgreSQL source.");
   });
 
   it("uses bounded partition-aware planner estimates instead of full-table counts", async () => {

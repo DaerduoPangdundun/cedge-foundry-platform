@@ -852,6 +852,7 @@
   "dataConnection.postgresConnector": "PostgreSQL 连接器",
   "dataConnection.postgresHostHelp": "Foundry 直连或连接中继可访问的 PostgreSQL 主机和端口。",
   "dataConnection.postgresLessonOne": "数据连接课程：Postgres 1",
+  "dataConnection.postgresNetworkRouteMissing": "此 PostgreSQL 数据源尚未配置可用的网络访问路径。",
   "dataConnection.postgresOlderVersionJdbcHelp": "如果你使用的 postgres 版本早于 8.2（该版本发布于 2006 年），请使用通用 JDBC 来源类型并配置合适的驱动。",
   "dataConnection.postgresPreviewTableHelp": "此 PostgreSQL 来源预览默认使用的表。",
   "dataConnection.postgresRuntimeCredentialsConfigured": "PostgreSQL 连接器已通过运行时凭据配置。",

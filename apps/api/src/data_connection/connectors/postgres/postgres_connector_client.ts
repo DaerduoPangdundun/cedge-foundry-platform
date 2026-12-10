@@ -196,6 +196,14 @@ export async function postgresHealth(config: PostgresSourceConfig): Promise<Post
       diagnostics: ["Configure an explicit PostgreSQL schema before discovery."]
     };
   }
+  if (!config.networkRoute) {
+    return {
+      status: "blocked",
+      configured: false,
+      summary: "No active network route is configured for this PostgreSQL source.",
+      diagnostics: ["Configure a network egress policy for the source host and port, then test the connection again."]
+    };
+  }
   try {
     return await withPostgresClient(config, async (client) => {
       await client.query("select 1");

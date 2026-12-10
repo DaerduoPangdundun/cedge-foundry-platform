@@ -852,6 +852,7 @@
   "dataConnection.postgresConnector": "PostgreSQL connector",
   "dataConnection.postgresHostHelp": "The PostgreSQL host and port reachable by Foundry direct or an Agent.",
   "dataConnection.postgresLessonOne": "Data Connection Lesson: Postgres 1",
+  "dataConnection.postgresNetworkRouteMissing": "No active network route is configured for this PostgreSQL source.",
   "dataConnection.postgresOlderVersionJdbcHelp": "If you're using a version of postgres older than 8.2 (which was released in 2006), then please use the general JDBC source type with the proper driver.",
   "dataConnection.postgresPreviewTableHelp": "Default table used for this PostgreSQL source preview.",
   "dataConnection.postgresRuntimeCredentialsConfigured": "PostgreSQL connector is configured through runtime credentials.",

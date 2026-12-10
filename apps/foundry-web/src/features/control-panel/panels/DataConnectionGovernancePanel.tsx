@@ -23,6 +23,7 @@ type DataConnectionControlRow = {
   detail: string;
   icon: IconName;
   kind: "source" | "sync" | "agent" | "webhook" | "configuration" | "gap";
+  skipApproval?: boolean;
   owner: string;
   searchText: string;
   status: string;
@@ -94,6 +95,7 @@ export function ControlPanelDataConnectionGovernance({
       icon: source.agentIds.length ? "console" : "database",
       id: `source-${source.id}`,
       kind: "source",
+      skipApproval: source.runtime === "postgres_client",
       owner: source.owner,
       searchText: [
         source.id,
@@ -200,7 +202,7 @@ export function ControlPanelDataConnectionGovernance({
     .filter((dataConnectionGovernanceRowId): dataConnectionGovernanceRowId is string => typeof dataConnectionGovernanceRowId === "string")), [approvals]);
 
   async function requestDataConnectionApproval(row: DataConnectionControlRow) {
-    if (!canRead || row.status === "ready" || pendingApprovalsByRowId.has(row.id)) return;
+    if (!canRead || row.skipApproval || row.status === "ready" || pendingApprovalsByRowId.has(row.id)) return;
     setCreatingApprovalRowId(row.id);
     setError(null);
     setMessage(null);
@@ -333,7 +335,7 @@ export function ControlPanelDataConnectionGovernance({
             <div className="aip-control-data-list">
               {visibleRows.map((row) => {
                 const hasPendingApproval = pendingApprovalsByRowId.has(row.id);
-                const canRequestApproval = row.status !== "ready";
+                const canRequestApproval = !row.skipApproval && row.status !== "ready";
                 return (
                   <Card className="aip-control-data-row" key={row.id}>
                   <span className="control-panel-task-card-icon"><Icon icon={row.icon} /></span>

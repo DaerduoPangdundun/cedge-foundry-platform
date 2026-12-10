@@ -852,6 +852,7 @@
   "dataConnection.postgresConnector": "PostgreSQL 接続機能",
   "dataConnection.postgresHostHelp": "Foundry 直接接続または接続中継から到達可能な PostgreSQL ホストとポート。",
   "dataConnection.postgresLessonOne": "データ接続の学習手順: Postgres 1",
+  "dataConnection.postgresNetworkRouteMissing": "この PostgreSQL ソースには有効なネットワークルートが設定されていません。",
   "dataConnection.postgresOlderVersionJdbcHelp": "8.2 (2006 年公開) より古い版の PostgreSQL を使用している場合は、適切なドライバーを備えた一般的な JDBC 参照元種別を使用します。",
   "dataConnection.postgresPreviewTableHelp": "この PostgreSQL 参照元の内容確認に使用される標準の表。",
   "dataConnection.postgresRuntimeCredentialsConfigured": "PostgreSQL 接続機能は、実行時資格情報を通じて設定されます。",
