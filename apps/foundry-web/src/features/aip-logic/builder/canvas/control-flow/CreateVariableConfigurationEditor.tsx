@@ -2,6 +2,8 @@ import { FormGroup, HTMLSelect, InputGroup, NumericInput, TextArea } from "@blue
 import "../../../../../styles/vendor/blueprint-deferred-forms.scss";
 import { useEffect, useState } from "react";
 import type { LogicBlockDefinition, LogicParameterDefinition } from "../../../../../shared/types";
+import { useI18n } from "../../../../../i18n/context";
+import type { MessageKey } from "../../../../../i18n/core";
 
 type CreateVariableMode =
   | "formula"
@@ -30,6 +32,7 @@ export function CreateVariableConfigurationEditor({
     outputPatch?: Partial<LogicParameterDefinition>
   ) => void;
 }) {
+  const copy = useCreateVariableCopy();
   const mode = configuredMode(block);
   if (block.semanticSearch) return null;
   const setMode = (nextMode: CreateVariableMode) =>
@@ -37,29 +40,29 @@ export function CreateVariableConfigurationEditor({
 
   return (
     <div className="logic-builder-variable-configuration logic-builder-variable-expression">
-      <FormGroup label="Computation">
+      <FormGroup label={copy.computation}>
         <HTMLSelect
-          aria-label="Create variable computation"
+          aria-label={copy.computation}
           disabled={disabled}
           fill
           value={mode}
           onChange={(event) => setMode(event.currentTarget.value as CreateVariableMode)}
         >
-          <option value="formula">Formula</option>
-          <option value="aggregation">Aggregation</option>
-          <option value="join">Join</option>
-          <option value="collection">Collection</option>
-          <option value="object_set">ObjectSet operation</option>
-          <option value="batch">Object-keyed batch</option>
-          <option value="table">Table projection</option>
-          <option value="text">Text projection</option>
-          <option value="identity">Identity resolution</option>
-          <option value="proposal">Governed mutation proposal</option>
+          <option value="formula">{copy.formula}</option>
+          <option value="aggregation">{copy.aggregation}</option>
+          <option value="join">{copy.join}</option>
+          <option value="collection">{copy.collection}</option>
+          <option value="object_set">{copy.objectSetOperation}</option>
+          <option value="batch">{copy.objectKeyedBatch}</option>
+          <option value="table">{copy.tableProjection}</option>
+          <option value="text">{copy.textProjection}</option>
+          <option value="identity">{copy.identityResolution}</option>
+          <option value="proposal">{copy.governedMutationProposal}</option>
         </HTMLSelect>
       </FormGroup>
       {mode === "formula" ? (
         <TextArea
-          aria-label="Formula expression"
+          aria-label={copy.formulaExpression}
           disabled={disabled}
           fill
           placeholder="clamp(input.value, 0, 100)"
@@ -157,6 +160,7 @@ function AggregationEditor({
   disabled,
   onUpdate
 }: EditorProps & { availableValues: LogicParameterDefinition[] }) {
+  const copy = useCreateVariableCopy();
   const configuration = block.aggregation!;
   const definition = configuration.definition;
   const update = (
@@ -176,11 +180,11 @@ function AggregationEditor({
       <ValueSelect
         availableValues={availableValues}
         disabled={disabled}
-        label="Source ObjectSet or list"
+        label={copy.sourceObjectSetOrList}
         value={configuration.sourceRef}
         onChange={(sourceRef) => update({ sourceRef })}
       />
-      <FormGroup label="Reducer">
+      <FormGroup label={copy.reducer}>
         <HTMLSelect
           disabled={disabled}
           fill
@@ -194,11 +198,11 @@ function AggregationEditor({
             "count", "sum", "average", "min", "max", "cardinality", "median", "percentile",
             "variance_population", "variance_sample",
             "standard_deviation_population", "standard_deviation_sample"
-          ].map((reducer) => <option key={reducer} value={reducer}>{reducer}</option>)}
+          ].map((reducer) => <option key={reducer} value={reducer}>{copy.reducerLabels[reducer] ?? reducer}</option>)}
         </HTMLSelect>
       </FormGroup>
       {definition.reducer !== "count" ? (
-        <FormGroup label="Value property path">
+        <FormGroup label={copy.valuePropertyPath}>
           <InputGroup
             disabled={disabled}
             placeholder="properties.value"
@@ -208,7 +212,7 @@ function AggregationEditor({
         </FormGroup>
       ) : null}
       {definition.reducer === "percentile" ? (
-        <FormGroup label="Percentile">
+        <FormGroup label={copy.percentile}>
           <NumericInput
             disabled={disabled}
             fill
@@ -219,7 +223,7 @@ function AggregationEditor({
           />
         </FormGroup>
       ) : null}
-      <FormGroup helperText="Zero, one, or two comma-separated property paths." label="Group paths">
+      <FormGroup helperText={copy.groupPathsHelp} label={copy.groupPaths}>
         <InputGroup
           disabled={disabled}
           placeholder="properties.status, properties.region"
@@ -245,6 +249,7 @@ function JoinEditor({
   disabled,
   onUpdate
 }: EditorProps & { availableValues: LogicParameterDefinition[] }) {
+  const copy = useCreateVariableCopy();
   const configuration = block.joinCalculation!;
   const definition = configuration.definition;
   const update = (
@@ -259,25 +264,25 @@ function JoinEditor({
   });
   return (
     <>
-      <ValueSelect availableValues={availableValues} disabled={disabled} label="Left source" value={configuration.leftSourceRef} onChange={(leftSourceRef) => update({ leftSourceRef })} />
-      <ValueSelect availableValues={availableValues} disabled={disabled} label="Right source" value={configuration.rightSourceRef} onChange={(rightSourceRef) => update({ rightSourceRef })} />
-      <FormGroup label="Join type">
+      <ValueSelect availableValues={availableValues} disabled={disabled} label={copy.leftSource} value={configuration.leftSourceRef} onChange={(leftSourceRef) => update({ leftSourceRef })} />
+      <ValueSelect availableValues={availableValues} disabled={disabled} label={copy.rightSource} value={configuration.rightSourceRef} onChange={(rightSourceRef) => update({ rightSourceRef })} />
+      <FormGroup label={copy.joinType}>
         <HTMLSelect disabled={disabled} fill value={definition.joinType} onChange={(event) => update({}, { joinType: event.currentTarget.value as typeof definition.joinType })}>
-          <option value="inner">inner</option>
-          <option value="left">left</option>
+          <option value="inner">{copy.innerJoin}</option>
+          <option value="left">{copy.leftJoin}</option>
         </HTMLSelect>
       </FormGroup>
-      <FormGroup label="Cardinality">
+      <FormGroup label={copy.cardinality}>
         <HTMLSelect disabled={disabled} fill value={definition.cardinality} onChange={(event) => update({}, { cardinality: event.currentTarget.value as typeof definition.cardinality })}>
-          <option value="one_to_one">one_to_one</option>
-          <option value="many_to_one">many_to_one</option>
-          <option value="one_to_many">one_to_many</option>
+          <option value="one_to_one">{copy.oneToOne}</option>
+          <option value="many_to_one">{copy.manyToOne}</option>
+          <option value="one_to_many">{copy.oneToMany}</option>
         </HTMLSelect>
       </FormGroup>
-      <TextField disabled={disabled} label="Left key path" value={definition.leftKeyPath} onChange={(leftKeyPath) => update({}, { leftKeyPath })} />
-      <TextField disabled={disabled} label="Right key path" value={definition.rightKeyPath} onChange={(rightKeyPath) => update({}, { rightKeyPath })} />
-      <TextField disabled={disabled} label="Left alias" value={definition.leftAlias} onChange={(leftAlias) => update({}, { leftAlias })} />
-      <TextField disabled={disabled} label="Right alias" value={definition.rightAlias} onChange={(rightAlias) => update({}, { rightAlias })} />
+      <TextField disabled={disabled} label={copy.leftKeyPath} value={definition.leftKeyPath} onChange={(leftKeyPath) => update({}, { leftKeyPath })} />
+      <TextField disabled={disabled} label={copy.rightKeyPath} value={definition.rightKeyPath} onChange={(rightKeyPath) => update({}, { rightKeyPath })} />
+      <TextField disabled={disabled} label={copy.leftAlias} value={definition.leftAlias} onChange={(leftAlias) => update({}, { leftAlias })} />
+      <TextField disabled={disabled} label={copy.rightAlias} value={definition.rightAlias} onChange={(rightAlias) => update({}, { rightAlias })} />
     </>
   );
 }
@@ -288,6 +293,7 @@ function CollectionEditor({
   disabled,
   onUpdate
 }: EditorProps & { availableValues: LogicParameterDefinition[] }) {
+  const copy = useCreateVariableCopy();
   const configuration = block.collectionCalculation!;
   const definition = configuration.definition;
   const update = (
@@ -306,13 +312,13 @@ function CollectionEditor({
   };
   return (
     <>
-      <FormGroup label="Operation">
+      <FormGroup label={copy.operation}>
         <HTMLSelect disabled={disabled} fill value={definition.operation} onChange={(event) => update({}, { operation: event.currentTarget.value as typeof definition.operation })}>
           {["concat", "distinct", "sort", "slice", "set_union", "set_intersect", "set_subtract", "map_keys", "map_values", "map_entries", "range_contains"]
-            .map((operation) => <option key={operation} value={operation}>{operation}</option>)}
+            .map((operation) => <option key={operation} value={operation}>{copy.operationLabels[operation] ?? operation}</option>)}
         </HTMLSelect>
       </FormGroup>
-      <FormGroup helperText="Comma-separated exact Function inputs or prior block outputs." label="Sources">
+      <FormGroup helperText={copy.sourcesHelp} label={copy.sources}>
         <InputGroup
           disabled={disabled}
           list="logic-create-variable-values"
@@ -322,9 +328,9 @@ function CollectionEditor({
           })}
         />
       </FormGroup>
-      <FormGroup label="Output collection type">
+      <FormGroup label={copy.outputCollectionType}>
         <HTMLSelect disabled={disabled} fill value={definition.outputType} onChange={(event) => update({}, { outputType: event.currentTarget.value as typeof definition.outputType })}>
-          {["array", "list", "set", "map", "range"].map((type) => <option key={type} value={type}>{type}</option>)}
+          {["array", "list", "set", "map", "range"].map((type) => <option key={type} value={type}>{copy.collectionTypeLabels[type] ?? type}</option>)}
         </HTMLSelect>
       </FormGroup>
       <datalist id="logic-create-variable-values">
@@ -335,6 +341,7 @@ function CollectionEditor({
 }
 
 function ObjectSetEditor({ block, disabled, onUpdate }: EditorProps) {
+  const copy = useCreateVariableCopy();
   const configuration = block.objectSetOperation!;
   const definition = configuration.definition;
   const update = (
@@ -349,16 +356,16 @@ function ObjectSetEditor({ block, disabled, onUpdate }: EditorProps) {
   });
   return (
     <>
-      <FormGroup label="Operation">
+      <FormGroup label={copy.operation}>
         <HTMLSelect disabled={disabled} fill value={definition.operation} onChange={(event) => update({}, { operation: event.currentTarget.value as typeof definition.operation })}>
-          <option value="union">union</option>
-          <option value="intersect">intersect</option>
-          <option value="subtract">subtract</option>
+          <option value="union">{copy.union}</option>
+          <option value="intersect">{copy.intersect}</option>
+          <option value="subtract">{copy.subtract}</option>
         </HTMLSelect>
       </FormGroup>
-      <TextField disabled={disabled} label="Source ObjectSets" value={configuration.sourceRefs.join(", ")} onChange={(value) => update({ sourceRefs: value.split(",").map((item) => item.trim()).filter(Boolean) })} />
-      <TextField disabled={disabled} label="Identity path" value={definition.identityPath} onChange={(identityPath) => update({}, { identityPath })} />
-      <TextField disabled={disabled} label="Object type path" value={definition.objectTypePath} onChange={(objectTypePath) => update({}, { objectTypePath })} />
+      <TextField disabled={disabled} label={copy.sourceObjectSets} value={configuration.sourceRefs.join(", ")} onChange={(value) => update({ sourceRefs: value.split(",").map((item) => item.trim()).filter(Boolean) })} />
+      <TextField disabled={disabled} label={copy.identityPath} value={definition.identityPath} onChange={(identityPath) => update({}, { identityPath })} />
+      <TextField disabled={disabled} label={copy.objectTypePath} value={definition.objectTypePath} onChange={(objectTypePath) => update({}, { objectTypePath })} />
     </>
   );
 }
@@ -369,15 +376,16 @@ function BatchEditor({
   disabled,
   onUpdate
 }: EditorProps & { availableValues: LogicParameterDefinition[] }) {
+  const copy = useCreateVariableCopy();
   const configuration = block.batchCalculation!;
   const update = (patch: Partial<typeof configuration>) => onUpdate(block.id, {
     batchCalculation: { ...configuration, ...patch }
   });
   return (
     <>
-      <ValueSelect availableValues={availableValues} disabled={disabled} label="Source ObjectSet or list" value={configuration.sourceRef} onChange={(sourceRef) => update({ sourceRef })} />
-      <TextField disabled={disabled} label="Identity path" value={configuration.identityPath} onChange={(identityPath) => update({ identityPath })} />
-      <FormGroup label="Per-object formula">
+      <ValueSelect availableValues={availableValues} disabled={disabled} label={copy.sourceObjectSetOrList} value={configuration.sourceRef} onChange={(sourceRef) => update({ sourceRef })} />
+      <TextField disabled={disabled} label={copy.identityPath} value={configuration.identityPath} onChange={(identityPath) => update({ identityPath })} />
+      <FormGroup label={copy.perObjectFormula}>
         <TextArea disabled={disabled} fill value={configuration.calculationSource ?? ""} onChange={(event) => update({ calculationSource: event.currentTarget.value, calculation: undefined })} />
       </FormGroup>
     </>
@@ -390,6 +398,7 @@ function TableEditor({
   disabled,
   onUpdate
 }: EditorProps & { availableValues: LogicParameterDefinition[] }) {
+  const copy = useCreateVariableCopy();
   const configuration = block.table!;
   const [definitionDraft, setDefinitionDraft] = useState(() =>
     JSON.stringify(configuration.definition, null, 2));
@@ -401,18 +410,18 @@ function TableEditor({
       <ValueSelect
         availableValues={availableValues}
         disabled={disabled}
-        label="Source ObjectSet or list"
+        label={copy.sourceObjectSetOrList}
         value={configuration.sourceRef}
         onChange={(sourceRef) => onUpdate(block.id, {
           table: { ...configuration, sourceRef }
         })}
       />
       <FormGroup
-        helperText="Configuration is stored in the Function definition; expressions use the deterministic calculation AST."
-        label="Projection definition"
+        helperText={copy.projectionDefinitionHelp}
+        label={copy.projectionDefinition}
       >
         <TextArea
-          aria-label="Table projection definition"
+          aria-label={copy.projectionDefinition}
           disabled={disabled}
           fill
           value={definitionDraft}
@@ -439,6 +448,7 @@ function TextProjectionEditor({
   disabled,
   onUpdate
 }: EditorProps & { availableValues: LogicParameterDefinition[] }) {
+  const copy = useCreateVariableCopy();
   const configuration = block.textProjection!;
   const definition = configuration.definition;
   const update = (
@@ -456,28 +466,28 @@ function TextProjectionEditor({
       <ValueSelect
         availableValues={availableValues}
         disabled={disabled}
-        label="Source Function value"
+        label={copy.sourceFunctionValue}
         value={configuration.sourceRef}
         onChange={(sourceRef) => update({ sourceRef })}
       />
       <TextField
         disabled={disabled}
-        label="Item collection paths"
+        label={copy.itemCollectionPaths}
         value={definition.itemSourcePaths.join(", ")}
         onChange={(value) => update({}, { itemSourcePaths: commaSeparated(value) })}
       />
       <TextField
         disabled={disabled}
-        label="Item text paths"
+        label={copy.itemTextPaths}
         value={definition.itemTextPaths.join(", ")}
         onChange={(value) => update({}, { itemTextPaths: commaSeparated(value) })}
       />
       <FormGroup
-        helperText="One Label=property.path entry per line. Every path is persisted with the Function version."
-        label="Header fields"
+        helperText={copy.headerFieldsHelp}
+        label={copy.headerFields}
       >
         <TextArea
-          aria-label="Text projection header fields"
+          aria-label={copy.headerFields}
           disabled={disabled}
           fill
           value={(definition.headers ?? []).map((header) => `${header.label}=${header.valuePath}`).join("\n")}
@@ -498,7 +508,7 @@ function TextProjectionEditor({
           })}
         />
       </FormGroup>
-      <FormGroup label="Maximum items">
+      <FormGroup label={copy.maximumItems}>
         <NumericInput
           disabled={disabled}
           fill
@@ -509,19 +519,19 @@ function TextProjectionEditor({
       </FormGroup>
       <TextField
         disabled={disabled}
-        label="Separator"
+        label={copy.separator}
         value={definition.separator ?? "\n"}
         onChange={(separator) => update({}, { separator })}
       />
-      <FormGroup label="Duplicate text">
+      <FormGroup label={copy.duplicateText}>
         <HTMLSelect
           disabled={disabled}
           fill
           value={definition.deduplicate === false ? "keep" : "remove"}
           onChange={(event) => update({}, { deduplicate: event.currentTarget.value !== "keep" })}
         >
-          <option value="remove">Remove duplicates</option>
-          <option value="keep">Keep duplicates</option>
+          <option value="remove">{copy.removeDuplicates}</option>
+          <option value="keep">{copy.keepDuplicates}</option>
         </HTMLSelect>
       </FormGroup>
     </>
@@ -541,10 +551,11 @@ function ValueSelect({
   value: string;
   onChange: (value: string) => void;
 }) {
+  const copy = useCreateVariableCopy();
   return (
     <FormGroup label={label}>
       <HTMLSelect disabled={disabled} fill value={value} onChange={(event) => onChange(event.currentTarget.value)}>
-        <option value="">Select a Function value</option>
+        <option value="">{copy.selectFunctionValue}</option>
         {availableValues.map((candidate) => (
           <option key={candidate.id} value={candidate.id}>{candidate.id} ({candidate.type})</option>
         ))}
@@ -577,6 +588,7 @@ function IdentityResolutionEditor({
   disabled,
   onUpdate
 }: EditorProps & { availableValues: LogicParameterDefinition[] }) {
+  const copy = useCreateVariableCopy();
   const configuration = block.identityResolution!;
   const update = (patch: Partial<typeof configuration>) => onUpdate(block.id, {
     identityResolution: { ...configuration, ...patch }
@@ -588,42 +600,42 @@ function IdentityResolutionEditor({
     <div className="logic-builder-identity-resolution-editor">
       <TextField
         disabled={disabled}
-        label="Governed target object type ID"
+        label={copy.governedTargetObjectTypeId}
         value={configuration.objectTypeId}
         onChange={(objectTypeId) => update({ objectTypeId })}
       />
       <div className="logic-builder-identity-signals">
         {configuration.signals.map((signal, index) => (
           <fieldset key={`${signal.id}-${index}`}>
-            <legend>Identity signal {index + 1}</legend>
-            <TextField disabled={disabled} label="Signal ID" value={signal.id} onChange={(id) => updateSignal(index, { id })} />
-            <TextField disabled={disabled} label="Signal label" value={signal.label ?? ""} onChange={(label) => updateSignal(index, { label })} />
+            <legend>{copy.identitySignal(index + 1)}</legend>
+            <TextField disabled={disabled} label={copy.signalId} value={signal.id} onChange={(id) => updateSignal(index, { id })} />
+            <TextField disabled={disabled} label={copy.signalLabel} value={signal.label ?? ""} onChange={(label) => updateSignal(index, { label })} />
             <ValueSelect
               availableValues={availableValues}
               disabled={disabled}
-              label="Source Function value"
+              label={copy.sourceFunctionValue}
               value={signal.sourceRef}
               onChange={(sourceRef) => updateSignal(index, { sourceRef })}
             />
-            <TextField disabled={disabled} label="Target ontology property ID" value={signal.targetPropertyId} onChange={(targetPropertyId) => updateSignal(index, { targetPropertyId })} />
-            <FormGroup label="Normalizer">
+            <TextField disabled={disabled} label={copy.targetOntologyPropertyId} value={signal.targetPropertyId} onChange={(targetPropertyId) => updateSignal(index, { targetPropertyId })} />
+            <FormGroup label={copy.normalizer}>
               <HTMLSelect disabled={disabled} fill value={signal.normalizer} onChange={(event) => updateSignal(index, { normalizer: event.currentTarget.value as typeof signal.normalizer })}>
-                <option value="exact">Exact</option>
-                <option value="trim_lowercase">Trim and lowercase</option>
-                <option value="email">Email</option>
-                <option value="digits">Digits only</option>
+                <option value="exact">{copy.exact}</option>
+                <option value="trim_lowercase">{copy.trimLowercase}</option>
+                <option value="email">{copy.email}</option>
+                <option value="digits">{copy.digitsOnly}</option>
               </HTMLSelect>
             </FormGroup>
-            <FormGroup label="Weight (0–1)">
+            <FormGroup label={copy.weight}>
               <NumericInput disabled={disabled} fill max={1} min={0.01} stepSize={0.05} value={signal.weight} onValueChange={(weight) => updateSignal(index, { weight })} />
             </FormGroup>
             <label>
               <input checked={Boolean(signal.required)} disabled={disabled} type="checkbox" onChange={(event) => updateSignal(index, { required: event.currentTarget.checked })} />
-              Require this signal at runtime
+              {copy.requireSignal}
             </label>
             {configuration.signals.length > 1 ? (
               <button disabled={disabled} type="button" onClick={() => update({ signals: configuration.signals.filter((_, signalIndex) => signalIndex !== index) })}>
-                Remove signal
+                {copy.removeSignal}
               </button>
             ) : null}
           </fieldset>
@@ -641,28 +653,28 @@ function IdentityResolutionEditor({
             }]
           })}
         >
-          Add identity signal
+          {copy.addIdentitySignal}
         </button>
       </div>
-      <FormGroup label="Candidate minimum score">
+      <FormGroup label={copy.candidateMinimumScore}>
         <NumericInput disabled={disabled} fill max={1} min={0} stepSize={0.05} value={configuration.candidateMinimumScore} onValueChange={(candidateMinimumScore) => update({ candidateMinimumScore })} />
       </FormGroup>
-      <FormGroup label="Matched minimum score">
+      <FormGroup label={copy.matchedMinimumScore}>
         <NumericInput disabled={disabled} fill max={1} min={0} stepSize={0.05} value={configuration.matchedMinimumScore} onValueChange={(matchedMinimumScore) => update({ matchedMinimumScore })} />
       </FormGroup>
-      <FormGroup label="Unique match margin">
+      <FormGroup label={copy.uniqueMatchMargin}>
         <NumericInput disabled={disabled} fill max={1} min={0} stepSize={0.05} value={configuration.uniqueMatchMargin} onValueChange={(uniqueMatchMargin) => update({ uniqueMatchMargin })} />
       </FormGroup>
-      <FormGroup label="Minimum matched signals">
+      <FormGroup label={copy.minimumMatchedSignals}>
         <NumericInput disabled={disabled} fill min={1} stepSize={1} value={configuration.minimumMatchedSignals} onValueChange={(minimumMatchedSignals) => update({ minimumMatchedSignals })} />
       </FormGroup>
-      <FormGroup label="Maximum returned candidates">
+      <FormGroup label={copy.maximumReturnedCandidates}>
         <NumericInput disabled={disabled} fill max={25} min={1} stepSize={1} value={configuration.maxCandidates} onValueChange={(maxCandidates) => update({ maxCandidates })} />
       </FormGroup>
-      <FormGroup label="Governed scan limit">
+      <FormGroup label={copy.governedScanLimit}>
         <NumericInput disabled={disabled} fill max={10_000} min={1} stepSize={50} value={configuration.scanLimit} onValueChange={(scanLimit) => update({ scanLimit })} />
       </FormGroup>
-      <p>Identity resolution never writes to CRM. Ambiguous or low-confidence results remain review candidates.</p>
+      <p>{copy.identitySafetyHelp}</p>
     </div>
   );
 }
@@ -673,39 +685,88 @@ function GovernedMutationProposalEditor({
   disabled,
   onUpdate
 }: EditorProps & { availableValues: LogicParameterDefinition[] }) {
+  const copy = useCreateVariableCopy();
   const configuration = block.governedMutationProposal!;
   const update = (patch: Partial<typeof configuration>) => onUpdate(block.id, {
     governedMutationProposal: { ...configuration, ...patch }
   }, { type: "action_proposal", objectTypeId: undefined, elementType: undefined });
   return (
     <div className="logic-builder-governed-proposal-editor">
-      <ValueSelect availableValues={availableValues} disabled={disabled} label="Identity resolution value" value={configuration.identityRef} onChange={(identityRef) => update({ identityRef })} />
-      <ValueSelect availableValues={availableValues} disabled={disabled} label="Proposed changes list" value={configuration.changesRef} onChange={(changesRef) => update({ changesRef })} />
-      <ValueSelect availableValues={availableValues} disabled={disabled} label="Immutable evidence ID" value={configuration.evidenceIdRef} onChange={(evidenceIdRef) => update({ evidenceIdRef })} />
-      <ValueSelect availableValues={availableValues} disabled={disabled} label="Evidence SHA-256" value={configuration.evidenceDigestRef} onChange={(evidenceDigestRef) => update({ evidenceDigestRef })} />
-      <ValueSelect availableValues={availableValues} disabled={disabled} label="Evidence HTTPS source URI" value={configuration.sourceUriRef} onChange={(sourceUriRef) => update({ sourceUriRef })} />
-      <TextField disabled={disabled} label="Action type ID after review (optional)" value={configuration.actionTypeId ?? ""} onChange={(actionTypeId) => update({ actionTypeId: actionTypeId || undefined })} />
+      <ValueSelect availableValues={availableValues} disabled={disabled} label={copy.identityResolutionValue} value={configuration.identityRef} onChange={(identityRef) => update({ identityRef })} />
+      <ValueSelect availableValues={availableValues} disabled={disabled} label={copy.proposedChangesList} value={configuration.changesRef} onChange={(changesRef) => update({ changesRef })} />
+      <ValueSelect availableValues={availableValues} disabled={disabled} label={copy.immutableEvidenceId} value={configuration.evidenceIdRef} onChange={(evidenceIdRef) => update({ evidenceIdRef })} />
+      <ValueSelect availableValues={availableValues} disabled={disabled} label={copy.evidenceSha256} value={configuration.evidenceDigestRef} onChange={(evidenceDigestRef) => update({ evidenceDigestRef })} />
+      <ValueSelect availableValues={availableValues} disabled={disabled} label={copy.evidenceSourceUri} value={configuration.sourceUriRef} onChange={(sourceUriRef) => update({ sourceUriRef })} />
+      <TextField disabled={disabled} label={copy.actionTypeAfterReview} value={configuration.actionTypeId ?? ""} onChange={(actionTypeId) => update({ actionTypeId: actionTypeId || undefined })} />
       <TextField
         disabled={disabled}
-        label="Allowed target property IDs (comma separated)"
+        label={copy.allowedTargetPropertyIds}
         value={configuration.allowedTargetFieldIds.join(", ")}
         onChange={(value) => update({
           allowedTargetFieldIds: Array.from(new Set(value.split(",").map((field) => field.trim()).filter(Boolean)))
         })}
       />
-      <FormGroup label="Minimum field confidence">
+      <FormGroup label={copy.minimumFieldConfidence}>
         <NumericInput disabled={disabled} fill max={1} min={0} stepSize={0.05} value={configuration.minimumChangeConfidence} onValueChange={(minimumChangeConfidence) => update({ minimumChangeConfidence })} />
       </FormGroup>
-      <FormGroup label="Maximum field changes">
+      <FormGroup label={copy.maximumFieldChanges}>
         <NumericInput disabled={disabled} fill max={100} min={1} stepSize={1} value={configuration.maximumChanges} onValueChange={(maximumChanges) => update({ maximumChanges })} />
       </FormGroup>
       <label>
         <input checked={configuration.requireMatchedIdentity} disabled={disabled} type="checkbox" onChange={(event) => update({ requireMatchedIdentity: event.currentTarget.checked })} />
-        Require a uniquely matched governed identity
+        {copy.requireUniqueIdentity}
       </label>
-      <p>This block only packages a review candidate. It never persists a write proposal, creates an outbox entry, or updates a source system.</p>
+      <p>{copy.proposalSafetyHelp}</p>
     </div>
   );
+}
+
+function useCreateVariableCopy() {
+  const i18n = useI18n();
+  const t = (key: string, values?: Record<string, string | number>) =>
+    i18n.t(`logic.createVariableConfig.${key}` as MessageKey, values);
+  const labels = (prefix: string, values: readonly string[]): Record<string, string> =>
+    Object.fromEntries(values.map((value) => [value, t(`${prefix}.${value}`)]));
+  return {
+    actionTypeAfterReview: t("actionTypeAfterReview"), addIdentitySignal: t("addIdentitySignal"),
+    aggregation: t("aggregation"), allowedTargetPropertyIds: t("allowedTargetPropertyIds"),
+    candidateMinimumScore: t("candidateMinimumScore"), cardinality: t("cardinality"),
+    collection: t("collection"), computation: t("computation"), digitsOnly: t("digitsOnly"),
+    duplicateText: t("duplicateText"), email: t("email"), evidenceSha256: t("evidenceSha256"),
+    evidenceSourceUri: t("evidenceSourceUri"), exact: t("exact"), formula: t("formula"),
+    formulaExpression: t("formulaExpression"), governedMutationProposal: t("governedMutationProposal"),
+    governedScanLimit: t("governedScanLimit"), governedTargetObjectTypeId: t("governedTargetObjectTypeId"),
+    groupPaths: t("groupPaths"), groupPathsHelp: t("groupPathsHelp"), headerFields: t("headerFields"),
+    headerFieldsHelp: t("headerFieldsHelp"), identityPath: t("identityPath"),
+    identityResolution: t("identityResolution"), identityResolutionValue: t("identityResolutionValue"),
+    identitySafetyHelp: t("identitySafetyHelp"), identitySignal: (index: number) => t("identitySignal", { index }),
+    immutableEvidenceId: t("immutableEvidenceId"), innerJoin: t("innerJoin"), intersect: t("intersect"),
+    itemCollectionPaths: t("itemCollectionPaths"), itemTextPaths: t("itemTextPaths"), join: t("join"),
+    joinType: t("joinType"), keepDuplicates: t("keepDuplicates"), leftAlias: t("leftAlias"),
+    leftJoin: t("leftJoin"), leftKeyPath: t("leftKeyPath"), leftSource: t("leftSource"),
+    manyToOne: t("manyToOne"), matchedMinimumScore: t("matchedMinimumScore"),
+    maximumFieldChanges: t("maximumFieldChanges"), maximumItems: t("maximumItems"),
+    maximumReturnedCandidates: t("maximumReturnedCandidates"), minimumFieldConfidence: t("minimumFieldConfidence"),
+    minimumMatchedSignals: t("minimumMatchedSignals"), normalizer: t("normalizer"),
+    objectKeyedBatch: t("objectKeyedBatch"), objectSetOperation: t("objectSetOperation"),
+    objectTypePath: t("objectTypePath"), oneToMany: t("oneToMany"), oneToOne: t("oneToOne"),
+    operation: t("operation"), outputCollectionType: t("outputCollectionType"), percentile: t("percentile"),
+    perObjectFormula: t("perObjectFormula"), projectionDefinition: t("projectionDefinition"),
+    projectionDefinitionHelp: t("projectionDefinitionHelp"), proposalSafetyHelp: t("proposalSafetyHelp"),
+    proposedChangesList: t("proposedChangesList"), reducer: t("reducer"), removeDuplicates: t("removeDuplicates"),
+    removeSignal: t("removeSignal"), requireSignal: t("requireSignal"), requireUniqueIdentity: t("requireUniqueIdentity"),
+    rightAlias: t("rightAlias"), rightKeyPath: t("rightKeyPath"), rightSource: t("rightSource"),
+    selectFunctionValue: t("selectFunctionValue"), separator: t("separator"), signalId: t("signalId"),
+    signalLabel: t("signalLabel"), sourceFunctionValue: t("sourceFunctionValue"),
+    sourceObjectSetOrList: t("sourceObjectSetOrList"), sourceObjectSets: t("sourceObjectSets"),
+    sources: t("sources"), sourcesHelp: t("sourcesHelp"), subtract: t("subtract"),
+    tableProjection: t("tableProjection"), targetOntologyPropertyId: t("targetOntologyPropertyId"),
+    textProjection: t("textProjection"), trimLowercase: t("trimLowercase"), union: t("union"),
+    uniqueMatchMargin: t("uniqueMatchMargin"), valuePropertyPath: t("valuePropertyPath"), weight: t("weight"),
+    collectionTypeLabels: labels("collectionType", ["array", "list", "set", "map", "range"]),
+    operationLabels: labels("operation", ["concat", "distinct", "sort", "slice", "set_union", "set_intersect", "set_subtract", "map_keys", "map_values", "map_entries", "range_contains"]),
+    reducerLabels: labels("reducer", ["count", "sum", "average", "min", "max", "cardinality", "median", "percentile", "variance_population", "variance_sample", "standard_deviation_population", "standard_deviation_sample"])
+  };
 }
 
 function configuredMode(block: LogicBlockDefinition): CreateVariableMode {

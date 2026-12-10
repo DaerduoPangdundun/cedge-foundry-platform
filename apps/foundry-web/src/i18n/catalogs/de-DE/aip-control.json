@@ -1013,6 +1013,7 @@
   "aipControl.longTurnMemory.objectTypeCatalog": "Objekttypkatalog",
   "aipControl.longTurnMemory.objectTypeName": "Objekttypname",
   "aipControl.longTurnMemory.objectTypes": "Objekttypen",
+  "aipControl.longTurnMemory.ontologizePublicOntology": "Öffentliche Ontologie modellieren",
   "aipControl.longTurnMemory.ontology": "Ontologie",
   "aipControl.longTurnMemory.ontologyContext": "Ontologie",
   "aipControl.longTurnMemory.ontologyContextPickerHint": "Dieser Objekttyp wird mit jeder Nachricht als Ontologie-Abrufkontext gesendet.",

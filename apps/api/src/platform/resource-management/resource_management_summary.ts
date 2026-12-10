@@ -21,7 +21,7 @@ import type {
   PlatformProjectResourceRecord,
   PlatformProjectService
 } from "../projects/platform_project_contract.js";
-import { projectAccessIsElevated } from "../projects/platform_project_access_elevation.js";
+import { projectAccessIsElevated } from "../projects/access/platform_project_access_elevation.js";
 import type { PlatformResourceManagementService } from "./platform_resource_management.js";
 
 export interface ResourceManagementSummaryOptions {
@@ -246,7 +246,6 @@ function summarizeProjects(
     byProject.set(project.projectId, {
       projectId: project.projectId,
       name: project.name,
-      portfolio: project.portfolio,
       status: project.status,
       tags: project.tags,
       resourceCount: 0,
@@ -274,12 +273,12 @@ function summarizeUsageAccounts(
 ): ResourceManagementUsageAccountSummary[] {
   const accounts = new Map<string, ResourceManagementUsageAccountSummary>();
   projects.forEach((project) => {
-    const name = project.portfolio || "Default usage account";
+    const name = project.name;
     const account = ensureUsageAccount(accounts, name);
     account.projectCount += 1;
   });
   rows.forEach(({ project, resource }) => {
-    const account = ensureUsageAccount(accounts, project.portfolio || "Default usage account");
+    const account = ensureUsageAccount(accounts, project.name);
     account.resourceCount += 1;
     account.fileCount += resourceFileCount(resource);
   });
@@ -369,8 +368,8 @@ function buildSignals(
     {
       id: "usage_accounts",
       status: "connected",
-      source: "project.portfolio",
-      description: "Usage accounts are derived from project portfolio grouping until a dedicated usage-account store exists."
+      source: "project.name",
+      description: "Usage accounts are derived from project names until a dedicated usage-account store exists."
     },
     {
       id: "project_labels",

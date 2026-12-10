@@ -1,6 +1,7 @@
 import pg from "pg";
 import type { WorkflowLineageRelationshipHistoryItem } from "#shared/workflow-lineage";
 import type {
+  PlatformWorkflowLineageOverlayCompactionOptions,
   PlatformWorkflowLineagePersistence,
   PlatformWorkflowLineageRelationshipStatePage,
   PlatformWorkflowLineageRelationshipsSnapshot,
@@ -16,13 +17,19 @@ import type {
   PlatformPersistenceUpsertWorkflowLineageRemovedEdgeOperation
 } from "../../platform_persistence_extensions.js";
 import type { PlatformTenantScope } from "../../../../platform/tenancy/platform_tenant_scope.js";
+import { PlatformPersistenceConflictError } from "../../platform_persistence_helpers.js";
 import { platformTenantScope } from "../../../../platform/tenancy/platform_tenant_scope.js";
+import type { WorkflowLineageStorageScope } from "../../../../workflow_lineage/persistence/workflow_lineage_scope.js";
+import { workflowLineageCompactionEvent } from "../../../../workflow_lineage/relationships/relationship_operations.js";
+import { appendPostgresEvent } from "../platform_persistence_postgres_append.js";
+import { completePostgresMaterializationJobOrThrow } from "./platform_persistence_postgres_materializations.js";
 import {
   boundedLimit,
   iso,
   optionalBoolean,
   optionalNumber,
   optionalString,
+  preciseCursorTimestampSql,
   relationshipFromWorkflowLineageEventPayload,
   writeBatchTransactionGuardStatements
 } from "../platform_persistence_postgres_model.js";
@@ -34,7 +41,8 @@ import {
 import {
   queryPostgresTenant,
   releasePostgresTenantClient,
-  setPostgresTenantContext
+  setPostgresTenantContext,
+  withPostgresTenantSnapshotQueryContext
 } from "../platform_persistence_postgres_tenant.js";
 
 export async function upsertPostgresWorkflowLineageRelationship(
@@ -620,30 +628,32 @@ export async function upsertPostgresWorkflowLineageSnapshot(
     storageMode: "normalized_rows"
   }, { valueLabel: "Workflow Lineage snapshot metadata" });
   const tenant = await setPostgresTenantContext(client, operation);
-  const existing = await client.query<{ storage_mode: string | null }>(
-    `select payload ->> 'storageMode' as storage_mode
+  const existing = await client.query<{ storage_mode: string | null; snapshot_version: string }>(
+    `select payload ->> 'storageMode' as storage_mode, xmin::text as snapshot_version
      from platform_workflow_lineage_snapshots
      where organization_id = $1 and space_id = $2 and namespace = $3 and runtime_id = $4
      for update`,
     [tenant.organizationId, tenant.spaceId, operation.namespace, snapshot.runtimeId]
   );
-  if (existing.rows[0]?.storage_mode !== "normalized_rows") {
-    await seedNormalizedPostgresWorkflowLineageSnapshot(client, operation, tenant);
+  const head = existing.rows[0];
+  const expectedVersion = operation.expectedSnapshotVersion;
+  if (expectedVersion !== undefined && expectedVersion !== (head?.snapshot_version ?? null)) {
+    throw new PlatformPersistenceConflictError("Workflow Lineage changed before publishing. Reload and retry.");
   }
-  await client.query(
+  const saved = await client.query(
     `insert into platform_workflow_lineage_snapshots
       (organization_id, space_id, namespace, runtime_id, project_id, resource_id, resource_type,
        relationship_count, removed_edge_count, updated_at, updated_by, payload)
      values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::timestamptz, $11, $12::jsonb)
      on conflict (organization_id, space_id, namespace, runtime_id)
-     do update set project_id = excluded.project_id,
+     ${expectedVersion === null ? "do nothing" : `do update set project_id = excluded.project_id,
                    resource_id = excluded.resource_id,
                    resource_type = excluded.resource_type,
                    relationship_count = excluded.relationship_count,
                    removed_edge_count = excluded.removed_edge_count,
                    updated_at = excluded.updated_at,
                    updated_by = excluded.updated_by,
-                   payload = excluded.payload`,
+                   payload = excluded.payload`}`,
     [
       tenant.organizationId,
       tenant.spaceId,
@@ -659,6 +669,13 @@ export async function upsertPostgresWorkflowLineageSnapshot(
       snapshotPayload.json
     ]
   );
+  // No row could be locked when both writers observed an empty runtime.
+  if (expectedVersion === null && saved.rowCount !== 1) {
+    throw new PlatformPersistenceConflictError("Workflow Lineage changed before publishing. Reload and retry.");
+  }
+  if (head?.storage_mode !== "normalized_rows") {
+    await seedNormalizedPostgresWorkflowLineageSnapshot(client, operation, tenant);
+  }
 }
 
 async function seedNormalizedPostgresWorkflowLineageSnapshot(
@@ -792,6 +809,10 @@ function workflowLineageOperationTenantGroups<T>(
 export class PostgresPlatformWorkflowLineagePersistence implements PlatformWorkflowLineagePersistence {
   constructor(private readonly pool: pg.Pool) {}
 
+  withRelationshipReadSnapshot<T>(tenantScope: PlatformTenantScope, read: () => Promise<T>): Promise<T> {
+    return withPostgresTenantSnapshotQueryContext(this.pool, tenantScope, 30_000, read);
+  }
+
   async getSettings(
     namespace: string,
     runtimeId: string,
@@ -815,17 +836,29 @@ export class PostgresPlatformWorkflowLineagePersistence implements PlatformWorkf
     runtimeId: string,
     tenantScope: PlatformTenantScope = {}
   ): Promise<PlatformWorkflowLineageRelationshipsSnapshot | null> {
+    return (await this.getRelationshipsSnapshotHead(namespace, runtimeId, tenantScope)).snapshot;
+  }
+
+  async getRelationshipsSnapshotHead(
+    namespace: string,
+    runtimeId: string,
+    tenantScope: PlatformTenantScope = {}
+  ): Promise<{ snapshot: PlatformWorkflowLineageRelationshipsSnapshot | null; version: string | null }> {
     const tenant = platformTenantScope(tenantScope);
-    const result = await queryPostgresTenant(
+    const result = await queryPostgresTenant<{
+      payload: PlatformWorkflowLineageRelationshipsSnapshot;
+      snapshot_version: string;
+    }>(
       this.pool,
       tenant,
-      `select payload
+      `select payload, xmin::text as snapshot_version
        from platform_workflow_lineage_snapshots
        where organization_id = $1 and space_id = $2 and namespace = $3 and runtime_id = $4
        limit 1`,
       [tenant.organizationId, tenant.spaceId, namespace, runtimeId]
     );
-    return (result.rows[0]?.payload as PlatformWorkflowLineageRelationshipsSnapshot | undefined) ?? null;
+    const head = result.rows[0];
+    return { snapshot: head?.payload ?? null, version: head?.snapshot_version ?? null };
   }
 
   async listRelationshipStates(
@@ -863,6 +896,72 @@ export class PostgresPlatformWorkflowLineagePersistence implements PlatformWorkf
     });
   }
 
+  async getRelationshipState(
+    namespace: string,
+    runtimeId: string,
+    relationshipId: string,
+    tenantScope: PlatformTenantScope = {}
+  ): Promise<PlatformWorkflowLineageRelationshipState | null> {
+    const tenant = platformTenantScope(tenantScope);
+    const result = await queryPostgresTenant(
+      this.pool,
+      tenant,
+      `with live as materialized (
+         select runtime_id, relationship_id, state, payload, updated_at, deleted_at, updated_by
+         from platform_workflow_lineage_relationships
+         where organization_id = $1 and space_id = $2 and namespace = $3 and runtime_id = $4
+           and relationship_id = $5
+       )
+       select * from live
+       union all
+       (select runtime_id, relationship_id, 'deleted' as state, payload, updated_at, deleted_at, updated_by
+        from platform_workflow_lineage_relationship_tombstones
+        where organization_id = $1 and space_id = $2 and namespace = $3 and runtime_id = $4
+          and relationship_id = $5 and not exists (select 1 from live)
+        order by tombstoned_at desc
+        limit 1)`,
+      [tenant.organizationId, tenant.spaceId, namespace, runtimeId, relationshipId]
+    );
+    return result.rows[0] ? workflowLineageRelationshipStateFromRow(result.rows[0]) : null;
+  }
+
+  async listCompactedRelationshipStates(
+    namespace: string,
+    runtimeId: string,
+    tenantScope: PlatformTenantScope,
+    filters: { from?: string; to?: string; relationType?: string; limit: number }
+  ): Promise<PlatformWorkflowLineageRelationshipState[]> {
+    const tenant = platformTenantScope(tenantScope);
+    const values: unknown[] = [tenant.organizationId, tenant.spaceId, namespace, runtimeId];
+    const selection: string[] = [];
+    if (filters.from) selection.push(`archived.from_node_id = $${values.push(filters.from)}`);
+    if (filters.to) selection.push(`archived.to_node_id = $${values.push(filters.to)}`);
+    if (filters.relationType) selection.push(`archived.relation_type = $${values.push(filters.relationType)}`);
+    const limit = values.push(boundedLimit(filters.limit, 100, 500));
+    const result = await queryPostgresTenant(this.pool, tenant,
+      `select archived.runtime_id, archived.relationship_id, 'deleted' as state,
+              archived.payload, archived.updated_at, archived.deleted_at, archived.updated_by
+       from platform_workflow_lineage_relationship_tombstones archived
+       where archived.organization_id = $1 and archived.space_id = $2
+         and archived.namespace = $3 and archived.runtime_id = $4
+         and not exists (
+           select 1 from platform_workflow_lineage_relationships live
+           where (live.organization_id, live.space_id, live.namespace, live.runtime_id, live.relationship_id)
+             = (archived.organization_id, archived.space_id, archived.namespace, archived.runtime_id, archived.relationship_id)
+         )
+         and not exists (
+           select 1 from platform_workflow_lineage_relationship_tombstones newer
+           where (newer.organization_id, newer.space_id, newer.namespace, newer.runtime_id, newer.relationship_id)
+             = (archived.organization_id, archived.space_id, archived.namespace, archived.runtime_id, archived.relationship_id)
+             and newer.tombstoned_at > archived.tombstoned_at
+         )
+         ${selection.length ? `and ${selection.join(" and ")}` : ""}
+       order by date_trunc('milliseconds', archived.updated_at) desc, archived.relationship_id collate "C"
+       limit $${limit}`,
+      values);
+    return result.rows.map(workflowLineageRelationshipStateFromRow);
+  }
+
   async listRelationshipStatesPage(
     namespace: string,
     runtimeId: string,
@@ -877,17 +976,15 @@ export class PostgresPlatformWorkflowLineagePersistence implements PlatformWorkf
       params.push(options.cursor.updatedAt, options.cursor.id);
       const updatedAtParam = params.length - 1;
       const idParam = params.length;
-      cursorSql = `and (
-         updated_at < $${updatedAtParam}::timestamptz
-         or (updated_at = $${updatedAtParam}::timestamptz and relationship_id < $${idParam})
-       )`;
+      cursorSql = `and (updated_at, relationship_id) < ($${updatedAtParam}::timestamptz, $${idParam})`;
     }
     params.push(limit + 1);
     const limitParam = params.length;
     const result = await queryPostgresTenant(
       this.pool,
       tenant,
-      `select runtime_id, relationship_id, state, payload, updated_at, deleted_at, updated_by
+      `select runtime_id, relationship_id, state, payload, updated_at, deleted_at, updated_by,
+              ${preciseCursorTimestampSql("updated_at")}
        from platform_workflow_lineage_relationships
        where organization_id = $1 and space_id = $2 and namespace = $3 and runtime_id = $4
        ${cursorSql}
@@ -895,11 +992,11 @@ export class PostgresPlatformWorkflowLineagePersistence implements PlatformWorkf
        limit $${limitParam}`,
       params
     );
-    const states = result.rows.slice(0, limit).map((row) => workflowLineageRelationshipStateFromRow(row));
-    const last = result.rows.length > limit ? states[states.length - 1] : undefined;
+    const rows = result.rows.slice(0, limit);
+    const last = result.rows.length > limit ? rows.at(-1) : undefined;
     return {
-      states,
-      ...(last ? { nextCursor: { updatedAt: last.updatedAt, id: last.relationshipId } } : {})
+      states: rows.map(workflowLineageRelationshipStateFromRow),
+      ...(last ? { nextCursor: { updatedAt: last.cursor_timestamp ?? iso(last.updated_at), id: String(last.relationship_id) } } : {})
     };
   }
 
@@ -950,17 +1047,15 @@ export class PostgresPlatformWorkflowLineagePersistence implements PlatformWorkf
       params.push(options.cursor.updatedAt, options.cursor.id);
       const updatedAtParam = params.length - 1;
       const idParam = params.length;
-      cursorSql = `and (
-         updated_at < $${updatedAtParam}::timestamptz
-         or (updated_at = $${updatedAtParam}::timestamptz and edge_id < $${idParam})
-       )`;
+      cursorSql = `and (updated_at, edge_id) < ($${updatedAtParam}::timestamptz, $${idParam})`;
     }
     params.push(limit + 1);
     const limitParam = params.length;
     const result = await queryPostgresTenant(
       this.pool,
       tenant,
-      `select runtime_id, edge_id, state, payload, updated_at, updated_by
+      `select runtime_id, edge_id, state, payload, updated_at, updated_by,
+              ${preciseCursorTimestampSql("updated_at")}
        from platform_workflow_lineage_removed_edges
        where organization_id = $1 and space_id = $2 and namespace = $3 and runtime_id = $4
        ${cursorSql}
@@ -968,19 +1063,19 @@ export class PostgresPlatformWorkflowLineagePersistence implements PlatformWorkf
        limit $${limitParam}`,
       params
     );
-    const states = result.rows.slice(0, limit).map((row) => workflowLineageRemovedEdgeStateFromRow(row));
-    const last = result.rows.length > limit ? states[states.length - 1] : undefined;
+    const rows = result.rows.slice(0, limit);
+    const last = result.rows.length > limit ? rows.at(-1) : undefined;
     return {
-      states,
-      ...(last ? { nextCursor: { updatedAt: last.updatedAt, id: last.edgeId } } : {})
+      states: rows.map(workflowLineageRemovedEdgeStateFromRow),
+      ...(last ? { nextCursor: { updatedAt: last.cursor_timestamp ?? iso(last.updated_at), id: String(last.edge_id) } } : {})
     };
   }
 
   async compactRelationshipOverlays(
     namespace: string,
     runtimeId: string,
-    tenantScope: PlatformTenantScope = {},
-    options: { updatedAtThrough: string; limit?: number }
+    tenantScope: WorkflowLineageStorageScope,
+    options: PlatformWorkflowLineageOverlayCompactionOptions
   ): Promise<{ relationshipRowsDeleted: number; removedEdgeRowsDeleted: number; updatedAtThrough: string }> {
     const limit = boundedLimit(options.limit ?? 5000, 5000, 20000);
     const client = await this.pool.connect();
@@ -991,39 +1086,74 @@ export class PostgresPlatformWorkflowLineagePersistence implements PlatformWorkf
         await client.query(statement);
       }
       const tenant = await setPostgresTenantContext(client, tenantScope);
+      const scopeParams = [tenant.organizationId, tenant.spaceId, namespace, runtimeId, options.updatedAtThrough];
+      // Keep the published head stable until both overlay deletes and the summary update commit.
+      const { rows: [head] } = await client.query<{ snapshot_version: string; covers_cutoff: boolean; storage_mode: string | null }>(
+        `select xmin::text as snapshot_version, updated_at >= $5::timestamptz as covers_cutoff,
+                payload ->> 'storageMode' as storage_mode
+         from platform_workflow_lineage_snapshots
+         where organization_id = $1 and space_id = $2 and namespace = $3 and runtime_id = $4
+         for share`,
+        scopeParams
+      );
+      if (!head?.covers_cutoff || (options.expectedSnapshotVersion !== undefined
+        && options.expectedSnapshotVersion !== head.snapshot_version)) {
+        throw new PlatformPersistenceConflictError("Workflow Lineage snapshot changed before compaction. Reload and retry.");
+      }
+      if (head.storage_mode !== "normalized_rows") {
+        throw new PlatformPersistenceConflictError("Rebuild the legacy Workflow Lineage snapshot before compaction.");
+      }
       const relationshipResult = await client.query(
         `delete from platform_workflow_lineage_relationships rows
          where rows.ctid in (
-           select ctid
-           from platform_workflow_lineage_relationships
+           select candidate.ctid
+           from platform_workflow_lineage_relationships candidate
            where organization_id = $1
              and space_id = $2
              and namespace = $3
              and runtime_id = $4
              and state = 'deleted'
              and updated_at <= $5::timestamptz
+             and exists (
+               select 1 from platform_workflow_lineage_relationship_tombstones proof
+               where (proof.organization_id, proof.space_id, proof.namespace, proof.runtime_id, proof.relationship_id)
+                   = (candidate.organization_id, candidate.space_id, candidate.namespace, candidate.runtime_id, candidate.relationship_id)
+                 and proof.tombstoned_at = coalesce(candidate.deleted_at, candidate.updated_at)
+                 and proof.updated_at = candidate.updated_at
+                 and proof.payload = candidate.payload
+               for key share
+             )
            order by updated_at asc, relationship_id asc
            limit $6
            for update skip locked
          )`,
-        [tenant.organizationId, tenant.spaceId, namespace, runtimeId, options.updatedAtThrough, limit]
+        [...scopeParams, limit]
       );
       const removedEdgeResult = await client.query(
         `delete from platform_workflow_lineage_removed_edges rows
          where rows.ctid in (
-           select ctid
-           from platform_workflow_lineage_removed_edges
+           select candidate.ctid
+           from platform_workflow_lineage_removed_edges candidate
            where organization_id = $1
              and space_id = $2
              and namespace = $3
              and runtime_id = $4
              and state = 'inactive'
              and updated_at <= $5::timestamptz
+             and exists (
+               select 1 from platform_workflow_lineage_removed_edge_tombstones proof
+               where (proof.organization_id, proof.space_id, proof.namespace, proof.runtime_id, proof.edge_id)
+                   = (candidate.organization_id, candidate.space_id, candidate.namespace, candidate.runtime_id, candidate.edge_id)
+                 and proof.tombstoned_at = candidate.updated_at
+                 and proof.updated_at = candidate.updated_at
+                 and proof.payload = candidate.payload
+               for key share
+             )
            order by updated_at asc, edge_id asc
            limit $6
            for update skip locked
         )`,
-        [tenant.organizationId, tenant.spaceId, namespace, runtimeId, options.updatedAtThrough, limit]
+        [...scopeParams, limit]
       );
       await refreshPostgresWorkflowLineageRuntimeSummaries(client, [{
         organization_id: tenant.organizationId,
@@ -1031,12 +1161,16 @@ export class PostgresPlatformWorkflowLineagePersistence implements PlatformWorkf
         namespace,
         runtime_id: runtimeId
       }]);
-      await client.query("commit");
-      return {
+      const result = {
         relationshipRowsDeleted: relationshipResult.rowCount ?? 0,
         removedEdgeRowsDeleted: removedEdgeResult.rowCount ?? 0,
         updatedAtThrough: options.updatedAtThrough
       };
+      await appendPostgresEvent(client, workflowLineageCompactionEvent(namespace, runtimeId, tenantScope, options.audit, result));
+      const completion = options.prepareCompletion?.(result);
+      if (completion) await completePostgresMaterializationJobOrThrow(client, completion);
+      await client.query("commit");
+      return result;
     } catch (error) {
       operationFailed = true;
       await client.query("rollback");

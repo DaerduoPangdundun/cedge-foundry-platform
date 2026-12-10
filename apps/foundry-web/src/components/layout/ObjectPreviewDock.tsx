@@ -1,8 +1,8 @@
 import { Button, HTMLTable, Icon, InputGroup, Tag } from "@blueprintjs/core";
-import type { PlatformObjectQueryResponse, PlatformObjectRecord } from "#shared/objects";
+import type { PlatformObjectRecord } from "#shared/objects";
 import { useEffect, useState } from "react";
 import { useI18n } from "../../i18n/context";
-import { apiGet } from "../../shared/api";
+import { loadObjectRecordPreview, objectRecordPreviewRequest, ontologyRecordPreviewScope } from "../../shared/object-record-preview";
 import type { ObjectType, SectionId, Selection } from "../../shared/types";
 import { objectTypeDisplayName, objectTypeName, objectTypeProperties, propertyDisplayName } from "../../shared/foundry-model";
 import "../common.css";
@@ -13,11 +13,13 @@ const MIN_PREVIEW_HEIGHT = 126;
 const MAX_PREVIEW_HEIGHT = 460;
 
 export function ObjectPreviewDock({
+  branchId = "main",
   objectType,
   projectId,
   section,
   onSelect
 }: {
+  branchId?: string;
   objectType: ObjectType;
   projectId?: string | null;
   section: SectionId;
@@ -31,39 +33,42 @@ export function ObjectPreviewDock({
   const [searchOpen, setSearchOpen] = useState(false);
   const [total, setTotal] = useState<number | null>(null);
   const [totalIsLowerBound, setTotalIsLowerBound] = useState(false);
+  const [previewStatus, setPreviewStatus] = useState<"idle" | "loading" | "ready" | "error">("idle");
+  const searchVisible = searchOpen && !collapsed;
   const activeName = objectTypeDisplayName(objectType, i18n);
   const previewColumns = previewColumnsForObject(objectType, i18n);
   const previewRows = previewRowsForObject(records, previewColumns);
+  const { projectId: scopedProjectId, objectTypeId, includeDrafts, resourceId, resourceType } =
+    ontologyRecordPreviewScope(objectType, projectId, branchId);
 
   useEffect(() => {
-    const scopedProjectId = projectId?.trim();
-    if (!objectType.id || !scopedProjectId) {
+    const request = objectRecordPreviewRequest({ projectId: scopedProjectId, objectTypeId, includeDrafts,
+      resourceId, resourceType, branchId }, query);
+    if (!request) {
       setRecords([]);
       setTotal(null);
       setTotalIsLowerBound(false);
+      setPreviewStatus("idle");
       return;
     }
     const controller = new AbortController();
-    const params = new URLSearchParams({
-      objectTypeId: objectType.id,
-      projectId: scopedProjectId,
-      limit: "8"
-    });
     const normalizedQuery = query.trim();
-    if (normalizedQuery) params.set("q", normalizedQuery);
+    setPreviewStatus("loading");
     const loadPreview = () => {
-      apiGet<PlatformObjectQueryResponse>(`/api/objects?${params.toString()}`, { signal: controller.signal })
+      loadObjectRecordPreview(request, controller.signal)
         .then((response) => {
           if (controller.signal.aborted) return;
           setRecords(response.items);
           setTotal(response.total ?? response.items.length);
           setTotalIsLowerBound(response.totalMode === "lower_bound" && response.page.nextCursor !== null);
+          setPreviewStatus("ready");
         })
         .catch(() => {
           if (controller.signal.aborted) return;
           setRecords([]);
           setTotal(null);
           setTotalIsLowerBound(false);
+          setPreviewStatus("error");
         });
     };
     const handle = normalizedQuery ? window.setTimeout(loadPreview, 150) : undefined;
@@ -72,7 +77,7 @@ export function ObjectPreviewDock({
       controller.abort();
       if (handle !== undefined) window.clearTimeout(handle);
     };
-  }, [objectType.id, projectId, query]);
+  }, [branchId, includeDrafts, objectTypeId, query, resourceId, resourceType, scopedProjectId]);
 
   function beginResize(event: React.PointerEvent<HTMLDivElement>) {
     event.preventDefault();
@@ -105,7 +110,7 @@ export function ObjectPreviewDock({
           {total !== null ? <Tag minimal>{`${totalIsLowerBound ? "≥" : ""}${i18n.number(total)}`}</Tag> : null}
         </div>
         <div className="preview-actions">
-          {searchOpen ? (
+          {searchVisible ? (
             <InputGroup
               autoFocus
               small
@@ -117,26 +122,26 @@ export function ObjectPreviewDock({
             />
           ) : null}
           <Button
-            active={searchOpen}
+            active={searchVisible}
             icon="search"
             minimal
+            aria-expanded={searchVisible}
             aria-label={i18n.t("preview.searchRows")}
             onClick={() => {
-              setSearchOpen((current) => !current);
-              if (searchOpen) setQuery("");
+              setSearchOpen(!searchVisible);
+              if (searchVisible) {
+                setQuery("");
+              } else {
+                setCollapsed(false);
+              }
             }}
           />
-          <span className="preview-mode-label">
-            <Icon icon="cube" />
-            {i18n.t("preview.objects")}
-          </span>
-          <span className="preview-mode-label">
-            <Icon icon="th" />
-            {i18n.t("preview.table")}
-          </span>
           <Button
             icon={collapsed ? "chevron-up" : "chevron-down"}
-            minimal
+            minimal={!collapsed}
+            small
+            text={collapsed ? i18n.t("preview.expand") : undefined}
+            aria-expanded={!collapsed}
             aria-label={collapsed ? i18n.t("preview.expand") : i18n.t("preview.collapse")}
             onClick={() => setCollapsed((current) => !current)}
           />
@@ -149,7 +154,7 @@ export function ObjectPreviewDock({
             <span>{i18n.t("preview.callout")}</span>
           </div>
           <div className="preview-table-wrap">
-            {previewRows.length ? (
+            {previewStatus === "ready" && previewRows.length ? (
               <HTMLTable compact striped className="data-table preview-table">
                 <thead>
                   <tr>
@@ -187,7 +192,8 @@ export function ObjectPreviewDock({
             ) : (
               <div className="preview-empty">
                 <Icon icon="search" size={30} />
-                <strong>{i18n.t("preview.noObjects")}</strong>
+                <strong>{i18n.t(previewStatus === "loading" ? "common.loading"
+                  : previewStatus === "error" ? "common.notAvailable" : "preview.noObjects")}</strong>
               </div>
             )}
           </div>

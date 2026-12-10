@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import type { PlatformPersistenceWriteOperation } from "./platform_persistence_service.js";
 import type {
   PlatformPersistenceProjectionBatch,
   PlatformPersistenceProjectionBatchClaim,
@@ -33,7 +34,11 @@ export interface PlatformProjectionBatchPersistence {
   releaseProjectionLease(release: PlatformPersistenceProjectionLeaseRelease): Promise<boolean>;
 }
 
-export interface PlatformProjectionRunnerOptions<TTransactionPayload = unknown, TCheckpointState = unknown> {
+type ProjectionBatchHandler<TResult, TTransactionPayload, TCheckpointState> = (
+  batch: PlatformPersistenceProjectionBatch<TTransactionPayload, TCheckpointState>
+) => TResult | Promise<TResult>;
+
+export type PlatformProjectionRunnerOptions<TTransactionPayload = unknown, TCheckpointState = unknown> = {
   persistence: PlatformProjectionBatchPersistence;
   namespace: string;
   area: string;
@@ -46,10 +51,16 @@ export interface PlatformProjectionRunnerOptions<TTransactionPayload = unknown, 
   spaceId?: string;
   clock?: PlatformProjectionRunnerClock;
   leaseTokenFactory?: () => string;
-  project(
-    batch: PlatformPersistenceProjectionBatch<TTransactionPayload, TCheckpointState>
-  ): Promise<TCheckpointState | undefined> | TCheckpointState | undefined;
-}
+} & (
+  | { project: ProjectionBatchHandler<TCheckpointState | undefined, TTransactionPayload, TCheckpointState>; plan?: never }
+  | {
+      project?: never;
+      plan: ProjectionBatchHandler<{
+        state: TCheckpointState;
+        operations: PlatformPersistenceWriteOperation[];
+      }, TTransactionPayload, TCheckpointState>;
+    }
+);
 
 export interface PlatformProjectionLeaseTaskOptions {
   persistence: Pick<PlatformProjectionBatchPersistence, "claimProjectionLease" | "releaseProjectionLease">;
@@ -189,8 +200,13 @@ export async function runPlatformProjectionBatch<TTransactionPayload = unknown, 
     clock
   );
   let state: TCheckpointState | undefined;
+  let operations: PlatformPersistenceWriteOperation[] | undefined;
   try {
-    state = await options.project(batch);
+    if (options.plan) {
+      ({ state, operations } = await options.plan(batch));
+    } else {
+      state = await options.project(batch);
+    }
   } finally {
     await heartbeat.stop();
   }
@@ -217,7 +233,8 @@ export async function runPlatformProjectionBatch<TTransactionPayload = unknown, 
     ...scope,
     workerId: options.workerId,
     leaseToken,
-    checkpoint
+    checkpoint,
+    ...(operations?.length ? { operations } : {})
   });
 
   return {

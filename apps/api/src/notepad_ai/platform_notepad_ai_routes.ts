@@ -1,3 +1,4 @@
+import {createRouteAipModelAccess} from "../http/route_aip_model_access.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { z } from "zod";
 import { RUNTIME_NOTEPAD_RESOURCE_TYPE } from "#shared/notepad";
@@ -23,7 +24,7 @@ import {
   routeSessionTenantScope,
   sessionHasPlatformPermission
 } from "../http/route_session_auth.js";
-import { projectManageAccessElevation } from "../platform/projects/platform_project_access_elevation.js";
+import { projectManageAccessElevation } from "../platform/projects/access/platform_project_access_elevation.js";
 import {
   createAipPlatformNotepadAiInfrastructure,
   createPlatformNotepadAiOrchestrationAdapter
@@ -95,6 +96,7 @@ export async function handlePlatformNotepadAiRoutes(
     }
     const session = await requireRouteSessionUser(request, context.auth);
     const tenant = routeSessionTenantScope(session);
+    const modelAccess = context.service ? undefined : createRouteAipModelAccess(request, context.auth, session);
     const access: PlatformProjectAccessOptions = {
       actor: session.user.userId,
       actorGroups: uniqueText([...(session.principal?.groups ?? []), ...(session.user.groups ?? [])]),
@@ -147,6 +149,7 @@ export async function handlePlatformNotepadAiRoutes(
     const referenceRetrieval = body.allowPlatformTools && context.vectorStore
       ? createPlatformNotepadAiReferenceRetrieval({
           appRoot: context.appRoot,
+          modelAccess,
           access,
           organizationId: tenant.organizationId,
           spaceId: tenant.spaceId,
@@ -160,6 +163,7 @@ export async function handlePlatformNotepadAiRoutes(
     const infrastructure = context.service ? null : createAipPlatformNotepadAiInfrastructure({
       appRoot: context.appRoot,
       actor: { userId: session.user.userId },
+      modelAccess,
       tenant,
       persistence: context.persistence,
       storage: context.storage,

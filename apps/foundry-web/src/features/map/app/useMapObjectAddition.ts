@@ -11,6 +11,7 @@ import type { ObjectType } from "../../../shared/types";
 import { mapObjectPoints, type MapObjectPoint } from "../model/data/mapData";
 import { defaultMapLayerStyleForObjectType } from "../model/layers/mapLayerStyle";
 import {
+  clearMapLayerObjectLoadErrors,
   createMapLayerId
 } from "../model/layers/mapLayers";
 import {
@@ -61,7 +62,8 @@ export function useMapObjectAddition(options: {
             excludedObjectIds: layer.excludedObjectIds.filter((id) => !restoredIds.has(id)),
             status: "ready",
             visible: true,
-            message: undefined
+            message: undefined,
+            ...clearMapLayerObjectLoadErrors(layer, restoredIds)
           }
         : layer);
     });
@@ -81,6 +83,7 @@ export function useMapObjectAddition(options: {
           ? {
               ...layer,
               membershipMode: "all",
+              unloadedObjectIds: undefined,
               records: [],
               points: [],
               objectRecordsStatus: "idle",

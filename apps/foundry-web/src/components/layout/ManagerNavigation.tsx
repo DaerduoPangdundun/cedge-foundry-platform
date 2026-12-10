@@ -3,6 +3,8 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { useI18n } from "../../i18n/context";
 import type { ActionDetailTab, ActionType, FileExplorerRecord, FunctionDetailTab, LogicFunctionDefinition, ObjectDetailNavStats, ObjectDetailTab, ObjectType, OntologyManagerView, OntologyResourceCategory, SectionId } from "../../shared/types";
 import { actionName } from "../../shared/action-type-model";
+import { objectTypeDisplayName } from "../../shared/foundry-model";
+import { projectBindingFromUnknown } from "../../shared/project-binding-model";
 
 type ManagerResourceItem = {
   id: string;
@@ -11,7 +13,6 @@ type ManagerResourceItem = {
   count?: number;
   active?: boolean;
   separated?: boolean;
-  nested?: boolean;
   targetSection: SectionId;
   onClick: () => void;
 };
@@ -25,7 +26,7 @@ type ManagerNavigationProps = {
   interfaceCount: number;
   linkCount: number;
   objectCount: number;
-  sourceMappingCount: number;
+  sourceMappingCount?: number;
   ontologyHealthIssueCount: number;
   ontologyCodeRepositoryCount: number;
   objectDetailStats: ObjectDetailNavStats | null;
@@ -250,7 +251,6 @@ export function ManagerNavigation({
       label: i18n.t("cleanup.flagSettings"),
       active: section === "ontology" && ontologyView === "cleanupFlags",
       targetSection: "ontology",
-      nested: true,
       onClick: () => onOntologyViewChange("cleanupFlags")
     },
     {
@@ -265,7 +265,7 @@ export function ManagerNavigation({
   const managerResources = managerResourcesAll.filter((item) => canNavigate(item.targetSection));
   const contextTitle = projectContext?.name || i18n.t("ontology.contextName");
   const contextSpace = projectContext
-    ? projectContext.portfolio || workspaceName || i18n.t("ontology.contextSpace")
+    ? workspaceName || i18n.t("ontology.contextSpace")
     : workspaceName || i18n.t("ontology.contextSpace");
   const contextIcon = projectContext?.icon || "folder-close";
 
@@ -327,7 +327,6 @@ export function ManagerNavigation({
                 </span>
                 <span className="ontology-context-option__body">
                   <strong>{project.name}</strong>
-                  <small>{project.portfolio}</small>
                 </span>
                 {selected ? <Icon icon="tick" /> : null}
               </button>
@@ -339,9 +338,9 @@ export function ManagerNavigation({
   );
 
   if (isObjectDetailMode && selectedObjectType && objectDetailStats) {
-    const objectName = typeof selectedObjectType.name === "string" && selectedObjectType.name.trim()
-      ? selectedObjectType.name
-      : selectedObjectType.id;
+    const objectName = objectTypeDisplayName(selectedObjectType, i18n);
+    const binding = projectBindingFromUnknown(selectedObjectType);
+    const resourceName = binding?.resourceId ? binding.resourceName || binding.resourceId : undefined;
     const objectDetailItems: Array<{
       id?: ObjectDetailTab;
       icon: string;
@@ -388,6 +387,7 @@ export function ManagerNavigation({
             </span>
             <span>
               <strong>{objectName}</strong>
+              {resourceName ? <small title={resourceName}>{resourceName}</small> : null}
               <small>{objectDetailStats.objectCount === undefined
                 ? i18n.t(`ontology.objectIndex.${objectDetailStats.objectCountStatus}`)
                 : i18n.t("common.objects", { count: i18n.number(objectDetailStats.objectCount) })}</small>
@@ -596,7 +596,7 @@ export function ManagerNavigation({
         {managerResources.map((item) => (
           <button
             aria-label={item.label}
-            className={`${item.active ? "nav-item active" : "nav-item"}${item.separated ? " nav-item--separated" : ""}${item.nested ? " nav-item--nested" : ""}`}
+            className={`${item.active ? "nav-item active" : "nav-item"}${item.separated ? " nav-item--separated" : ""}`}
             key={item.id}
             onClick={item.onClick}
             title={item.label}

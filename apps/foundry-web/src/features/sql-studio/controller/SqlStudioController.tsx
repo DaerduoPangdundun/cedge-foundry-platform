@@ -7,6 +7,7 @@ import type {
   SqlStudioWorkspaceResponse as SqlStudioWorkspace
 } from "#shared/sql-studio";
 import { useI18n } from "../../../i18n/context";
+import { ApiError } from "../../../shared/api";
 import { withProjectIdQuery } from "../../../shared/project-query";
 import type { AipControlSettingsResponse, FileExplorerRecord, SectionId, Selection, ThemeMode } from "../../../shared/types";
 import { sqlStudioScratchpadEditorPath } from "../editor/sqlStudioEditorDocument";
@@ -61,6 +62,13 @@ import "../SqlStudio.css";
 type SqlStudioEditorInstance = Parameters<NonNullable<EditorProps["onMount"]>>[0];
 type SqlStudioMonacoInstance = Parameters<NonNullable<EditorProps["onMount"]>>[1];
 type SqlStudioNoticeIntent = "info" | "danger";
+type SqlStudioFunctionPublicationTarget = {
+  projectId: string;
+  worksheetId: string;
+  worksheetVersion: number;
+  name: string;
+  parameterNames: string[];
+};
 
 export function SqlStudioController({
   aipControl,
@@ -120,7 +128,8 @@ export function SqlStudioController({
   const [saveLocation, setSaveLocation] = useState("analytics_tables");
   const [runRowLimit, setRunRowLimit] = useState<SqlStudioRunRowLimit>(1000);
   const [savingWorksheet, setSavingWorksheet] = useState(false);
-  const [publishFunctionOpen, setPublishFunctionOpen] = useState(false);
+  const [publishTarget, setPublishTarget] = useState<SqlStudioFunctionPublicationTarget | null>(null);
+  const [publishError, setPublishError] = useState<string | null>(null);
   const [publishingFunction, setPublishingFunction] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [aiModel, setAiModel] = useState<SqlStudioAiModelSelection | null>(null);
@@ -179,6 +188,7 @@ export function SqlStudioController({
 
   useEffect(() => {
     setLastAiModel(null);
+    setPublishTarget(null);
   }, [projectContextId]);
 
   useEffect(() => {
@@ -209,7 +219,7 @@ export function SqlStudioController({
           restoredWorkspaceProjectIdRef.current = response.project.id;
           applyWorkspaceSession(response);
         } else {
-          openTableRouteTarget(response);
+          openWorkspaceRouteTarget(response);
         }
       })
       .catch((error: unknown) => {
@@ -458,7 +468,7 @@ export function SqlStudioController({
   }, [canQueryExtended, runRowLimit]);
 
   const {
-    openTableRouteTarget, applyWorkspaceSession, selectProject, insertTableSnippet,
+    openWorkspaceRouteTarget, applyWorkspaceSession, selectProject, insertTableSnippet,
     hydrateDatasetTable, openExplorerTable, openWorksheet, closeWorksheetTab,
     browseAllProjectWorksheets, replaceEditorDocument, openScratchpadEditorDocument, openWorksheetEditorDocument,
     clearExecutionContext, updateSql, runSql, cancelRun,
@@ -726,7 +736,14 @@ export function SqlStudioController({
               });
             }}
             onOpenSavedAnalyticsDataset={openSavedAnalyticsDataset}
-            onPublishFunction={() => setPublishFunctionOpen(true)}
+            onPublishFunction={() => {
+              if (!currentProjectId || !selectedWorksheet || !ontologyFunctionReadiness.ready || !ontologyFunctionReadiness.source) return;
+              setPublishError(null);
+              setPublishTarget({
+                projectId: currentProjectId, worksheetId: selectedWorksheet.id, worksheetVersion: selectedWorksheet.version,
+                name: selectedWorksheet.name, parameterNames: ontologyFunctionReadiness.source.parameters.map(parameter => parameter.name)
+              });
+            }}
             onOpenSqlAi={openSqlAiPanel}
             onRestoreVersion={restoreWorksheetVersion}
             onRun={runWithPermission}
@@ -797,29 +814,33 @@ export function SqlStudioController({
         />
       ) : null}
 
-      {publishFunctionOpen && selectedWorksheet && ontologyFunctionReadiness.source ? (
+      {publishTarget && publishTarget.projectId === currentProjectId ? (
         <SqlStudioPublishFunctionDialog
-          defaultName={selectedWorksheet.name}
-          parameterNames={ontologyFunctionReadiness.source.parameters.map((parameter) => parameter.name)}
+          defaultName={publishTarget.name}
+          error={publishError}
+          parameterNames={publishTarget.parameterNames}
           publishing={publishingFunction}
           onClose={() => {
-            if (!publishingFunction) setPublishFunctionOpen(false);
+            if (!publishingFunction) setPublishTarget(null);
           }}
           onPublish={(name, apiName) => {
-            if (!currentProjectId) return;
             setPublishingFunction(true);
+            setPublishError(null);
             void publishSqlStudioOntologyFunction(
-              withProjectIdQuery("/api/sql-studio/ontology-functions", currentProjectId),
-              { worksheetId: selectedWorksheet.id, name, apiName }
+              withProjectIdQuery("/api/sql-studio/ontology-functions", publishTarget.projectId),
+              { worksheetId: publishTarget.worksheetId, worksheetVersion: publishTarget.worksheetVersion, name, apiName }
             ).then((response) => {
-              setPublishFunctionOpen(false);
+              setPublishTarget(null);
               setToast(i18n.t("sqlStudio.function.publishSuccess", {
                 apiName: response.apiName,
                 version: response.version
               }));
               setNotice(null);
             }).catch((error: unknown) => {
-              setNotice(error instanceof Error ? error.message : i18n.t("sqlStudio.function.publishFailed"), "danger");
+              const changed = error instanceof ApiError && error.status === 409
+                && (error.body as { code?: string } | null)?.code === "sql_studio_worksheet_version_changed";
+              setPublishError(changed ? i18n.t("sqlStudio.publishedSource.changedBeforePublish")
+                : error instanceof Error ? error.message : i18n.t("sqlStudio.function.publishFailed"));
             }).finally(() => {
               setPublishingFunction(false);
             });

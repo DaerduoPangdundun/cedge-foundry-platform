@@ -62,7 +62,7 @@ export function WorkshopMapPointDisplayConfiguration({
       </HTMLSelect>
     </FormGroup>
     {display.markerShape === "icon" ? <>
-      <FormGroup label="Icon source">
+      <FormGroup label={i18n.t("workshop.map.pointDisplay.iconSource")}>
         <HTMLSelect fill value={display.iconSource?.type ?? "object-default"} onChange={(event) => {
           const type = event.currentTarget.value;
           onChange({ iconSource: type === "fixed"
@@ -71,12 +71,12 @@ export function WorkshopMapPointDisplayConfiguration({
               ? { type, propertyId: firstPropertyId }
               : { type: "object-default" } });
         }}>
-          <option value="object-default">Object type icon</option>
-          <option value="fixed">Fixed icon</option>
-          <option disabled={!firstPropertyId} value="property">Icon property</option>
+          <option value="object-default">{i18n.t("workshop.map.pointDisplay.objectTypeIcon")}</option>
+          <option value="fixed">{i18n.t("workshop.map.pointDisplay.fixedIcon")}</option>
+          <option disabled={!firstPropertyId} value="property">{i18n.t("workshop.map.pointDisplay.iconProperty")}</option>
         </HTMLSelect>
       </FormGroup>
-      {display.iconSource?.type === "fixed" ? <FormGroup label="Icon">
+      {display.iconSource?.type === "fixed" ? <FormGroup label={i18n.t("workshop.map.pointDisplay.icon")}>
         <HTMLSelect fill value={display.iconSource.icon} onChange={(event) => onChange({
           iconSource: { type: "fixed", icon: event.currentTarget.value as WorkshopMapPointIconName }
         })}>
@@ -84,13 +84,13 @@ export function WorkshopMapPointDisplayConfiguration({
         </HTMLSelect>
       </FormGroup> : null}
       {display.iconSource?.type === "property" ? <MapPropertySelect
-        label="Icon property"
+        label={i18n.t("workshop.map.pointDisplay.iconProperty")}
         objectType={objectType}
         value={display.iconSource.propertyId}
         onChange={(propertyId) => onChange({ iconSource: { type: "property", propertyId } })}
       /> : null}
     </> : null}
-    <FormGroup label="Size mode">
+    <FormGroup label={i18n.t("workshop.map.pointDisplay.sizeMode")}>
       <HTMLSelect fill value={sizeStyle.mode} onChange={(event) => onChange({
         sizeStyle: event.currentTarget.value === "property" && numericValueSource
           ? {
@@ -104,15 +104,15 @@ export function WorkshopMapPointDisplayConfiguration({
             }
           : { mode: "fixed" }
       })}>
-        <option value="fixed">Fixed</option>
-        <option disabled={!numericValueSource} value="property">Numeric value</option>
+        <option value="fixed">{i18n.t("workshop.map.pointDisplay.fixed")}</option>
+        <option disabled={!numericValueSource} value="property">{i18n.t("workshop.map.pointDisplay.numericValue")}</option>
       </HTMLSelect>
     </FormGroup>
     {sizeStyle.mode === "fixed" ? <NumberField label={i18n.t("workshop.map.markerSize")} max={48} min={6} value={display.size ?? 18} onChange={(size) => onChange({ size })} /> : <>
       {configuredSizeSource ? <WorkshopMapValueSourceEditor
         allowTimeSeries
         functionCandidates={functionCandidates}
-        label="Size value"
+        label={i18n.t("workshop.map.pointDisplay.sizeValue")}
         numericOnly
         objectType={objectType}
         value={configuredSizeSource}
@@ -122,22 +122,22 @@ export function WorkshopMapPointDisplayConfiguration({
           propertyId: valueSource.type === "property" ? valueSource.propertyId : undefined,
           valueSource
         } })}
-      /> : <Callout intent="warning">No compatible numeric value source is available.</Callout>}
-      <FormGroup label="Size mapping">
+      /> : <Callout intent="warning">{i18n.t("workshop.map.pointDisplay.noNumericSource")}</Callout>}
+      <FormGroup label={i18n.t("workshop.map.pointDisplay.sizeMapping")}>
         <HTMLSelect fill value={sizeStyle.mapping ?? "scaled"} onChange={(event) => onChange({ sizeStyle: {
           ...sizeStyle,
           mapping: event.currentTarget.value as "scaled" | "none"
         } })}>
-          <option value="scaled">Scaled</option>
-          <option value="none">Use value directly</option>
+          <option value="scaled">{i18n.t("workshop.map.pointDisplay.scaled")}</option>
+          <option value="none">{i18n.t("workshop.map.pointDisplay.useValueDirectly")}</option>
         </HTMLSelect>
       </FormGroup>
       {sizeStyle.mapping !== "none" ? <div className="workshop-canonical__map-style-range">
-        <NumberField label="Minimum size" max={48} min={2} value={sizeStyle.outputMin ?? 8} onChange={(outputMin) => onChange({ sizeStyle: { ...sizeStyle, outputMin } })} />
-        <NumberField label="Maximum size" max={96} min={4} value={sizeStyle.outputMax ?? 32} onChange={(outputMax) => onChange({ sizeStyle: { ...sizeStyle, outputMax } })} />
+        <NumberField label={i18n.t("workshop.map.pointDisplay.minimumSize")} max={48} min={2} value={sizeStyle.outputMin ?? 8} onChange={(outputMin) => onChange({ sizeStyle: { ...sizeStyle, outputMin } })} />
+        <NumberField label={i18n.t("workshop.map.pointDisplay.maximumSize")} max={96} min={4} value={sizeStyle.outputMax ?? 32} onChange={(outputMax) => onChange({ sizeStyle: { ...sizeStyle, outputMax } })} />
       </div> : null}
     </>}
-    <FormGroup label="Rotation mode">
+    <FormGroup label={i18n.t("workshop.map.pointDisplay.rotationMode")}>
       <HTMLSelect fill value={rotation.mode} onChange={(event) => {
         const mode = event.currentTarget.value;
         onChange({ rotation: mode === "fixed"
@@ -146,15 +146,15 @@ export function WorkshopMapPointDisplayConfiguration({
             ? { mode, valueSource: rotationValueSource, mapping: "none" }
             : { mode: "automatic" } });
       }}>
-        <option value="automatic">Automatic</option>
-        <option value="fixed">Fixed angle</option>
-        <option disabled={!rotationValueSource} value="value">Numeric value</option>
+        <option value="automatic">{i18n.t("workshop.map.pointDisplay.automatic")}</option>
+        <option value="fixed">{i18n.t("workshop.map.pointDisplay.fixedAngle")}</option>
+        <option disabled={!rotationValueSource} value="value">{i18n.t("workshop.map.pointDisplay.numericValue")}</option>
       </HTMLSelect>
     </FormGroup>
-    {rotation.mode === "fixed" ? <NumberField label="Degrees" max={360} min={-360} value={rotation.degrees} onChange={(degrees) => onChange({ rotation: { ...rotation, degrees } })} /> : null}
+    {rotation.mode === "fixed" ? <NumberField label={i18n.t("workshop.map.pointDisplay.degrees")} max={360} min={-360} value={rotation.degrees} onChange={(degrees) => onChange({ rotation: { ...rotation, degrees } })} /> : null}
     {rotation.mode === "value" ? <WorkshopMapValueSourceEditor
       functionCandidates={functionCandidates}
-      label="Rotation value"
+      label={i18n.t("workshop.map.pointDisplay.rotationValue")}
       numericOnly
       objectType={objectType}
       value={rotation.valueSource}
@@ -164,28 +164,28 @@ export function WorkshopMapPointDisplayConfiguration({
         valueSource
       } })}
     /> : null}
-    <Switch checked={display.cluster?.enabled === true} label="Cluster nearby points" onChange={(event) => onChange({
+    <Switch checked={display.cluster?.enabled === true} label={i18n.t("workshop.map.pointDisplay.clusterNearby")} onChange={(event) => onChange({
       cluster: event.currentTarget.checked
         ? { enabled: true, radius: 50, maxZoom: 14, aggregation: "count" }
         : { enabled: false }
     })} />
     {display.cluster?.enabled ? <>
       <div className="workshop-canonical__map-style-range">
-        <NumberField label="Cluster radius" max={160} min={10} value={display.cluster.radius ?? 50} onChange={(radius) => onChange({ cluster: { ...display.cluster!, radius } })} />
-        <NumberField label="Maximum zoom" max={24} min={0} value={display.cluster.maxZoom ?? 14} onChange={(maxZoom) => onChange({ cluster: { ...display.cluster!, maxZoom } })} />
+        <NumberField label={i18n.t("workshop.map.pointDisplay.clusterRadius")} max={160} min={10} value={display.cluster.radius ?? 50} onChange={(radius) => onChange({ cluster: { ...display.cluster!, radius } })} />
+        <NumberField label={i18n.t("workshop.map.pointDisplay.maximumZoom")} max={24} min={0} value={display.cluster.maxZoom ?? 14} onChange={(maxZoom) => onChange({ cluster: { ...display.cluster!, maxZoom } })} />
       </div>
-      <FormGroup label="Cluster aggregation">
+      <FormGroup label={i18n.t("workshop.map.pointDisplay.clusterAggregation")}>
         <HTMLSelect fill value={display.cluster.aggregation ?? "count"} onChange={(event) => onChange({ cluster: {
           ...display.cluster!,
           aggregation: event.currentTarget.value as "count" | "sum" | "average"
         } })}>
-          <option value="count">Count</option>
-          <option value="sum">Sum</option>
-          <option value="average">Average</option>
+          <option value="count">{i18n.t("workshop.map.pointDisplay.count")}</option>
+          <option value="sum">{i18n.t("workshop.map.pointDisplay.sum")}</option>
+          <option value="average">{i18n.t("workshop.map.pointDisplay.average")}</option>
         </HTMLSelect>
       </FormGroup>
       {display.cluster.aggregation !== "count" ? <MapPropertySelect
-        label="Cluster property"
+        label={i18n.t("workshop.map.pointDisplay.clusterProperty")}
         numericOnly
         objectType={objectType}
         value={display.cluster.propertyId ?? ""}

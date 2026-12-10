@@ -8,12 +8,18 @@ import type {
   OntologyObjectTypeDefinition,
   OntologyRegistryResponse
 } from "#shared/ontology";
-import { ontologySharedPropertyIdsEqual } from "#shared/ontology";
 import type {
   PlatformObjectService,
   PlatformObjectSetAccessRequest,
   PlatformOntologyService
 } from "../../core/runtime/platform_runtime_services.js";
+import {
+  interfaceActionLinkBacking,
+  objectTypeImplementsActionInterface,
+  resolveInterfaceActionLinks,
+  type ResolvedInterfaceActionLink
+} from "./action_interface_link_resolution.js";
+import { resolveInterfaceActionPropertyMappings } from "./action_interface_property_resolution.js";
 
 export type ActionInterfaceSubmissionResolution =
   | { ok: true; request: WriteProposalRequest }
@@ -39,6 +45,8 @@ export async function resolveActionInterfaceSubmission(
   }
   const ontology = context.ontology.registry({
     scope: "project",
+    organizationId: context.access?.organizationId ?? request.organizationId,
+    spaceId: context.access?.spaceId ?? request.spaceId,
     projectId: request.projectId ?? actionType.projectId,
     resourceId: request.resourceId ?? actionType.resourceId,
     resourceType: request.resourceType ?? actionType.resourceType
@@ -101,8 +109,10 @@ async function resolveEffect(
         `Interface create rule '${effect.id}' requires a current object type implementing '${binding.interfaceId}'.`
       );
     }
-    const propertyMappings = resolveSharedPropertyMappings(effect, ontologyInterface, objectType);
-    if (!propertyMappings.ok) return propertyMappings;
+    const propertyMappings = resolveInterfaceActionPropertyMappings(
+      ontology, ontologyInterface, objectType, effect.propertyMappings?.map((mapping) => mapping.propertyId) ?? []
+    );
+    if (!propertyMappings.ok) return rejected(`Interface rule '${effect.id}': ${propertyMappings.error}`);
     if (!propertyMappings.mappings.some((mapping) => mapping.objectPropertyId === objectType.primaryKey)) {
       return rejected(
         `Interface create rule '${effect.id}' must map shared property '${objectType.primaryKey}' used as the concrete primary key for '${objectType.id}'.`
@@ -147,9 +157,11 @@ async function resolveEffect(
     if (!object.ok) return object;
     parameters[parameterId] = object.value;
     const propertyMappings = binding.operation === "update"
-      ? resolveSharedPropertyMappings(effect, ontologyInterface, objectType)
+      ? resolveInterfaceActionPropertyMappings(
+          ontology, ontologyInterface, objectType, effect.propertyMappings?.map((mapping) => mapping.propertyId) ?? []
+        )
       : { ok: true as const, mappings: [] };
-    if (!propertyMappings.ok) return propertyMappings;
+    if (!propertyMappings.ok) return rejected(`Interface rule '${effect.id}': ${propertyMappings.error}`);
     if (
       binding.operation === "update"
       && propertyMappings.mappings.some((mapping) => mapping.objectPropertyId === objectType.primaryKey)
@@ -179,43 +191,27 @@ async function resolveEffect(
   if (!source || !sourceType || !target) {
     return rejected(`Interface link rule '${effect.id}' requires concrete source and target object references.`);
   }
-  const constraint = ontologyInterface.linkTypeConstraints?.find((candidate) =>
-    candidate.id === binding.linkConstraintId
-  );
-  if (!constraint) {
-    return rejected(`Interface link rule '${effect.id}' references an unavailable link constraint.`);
-  }
-  if (constraint.targetKind === "objectType" && target.objectTypeId !== constraint.targetId) {
-    return rejected(`Interface link rule '${effect.id}' target must be object type '${constraint.targetId}'.`);
-  }
-  if (constraint.targetKind === "interface") {
-    const targetInterface = ontology.interfaces?.find((candidate) => candidate.id === constraint.targetId);
-    const targetImplementations = targetInterface ? concreteImplementations(targetInterface, ontology) : [];
-    if (!targetImplementations.some((candidate) => candidate.id === target.objectTypeId)) {
-      return rejected(`Interface link rule '${effect.id}' target must implement '${constraint.targetId}'.`);
-    }
-  }
+  const linkReference = {
+    interfaceId: binding.interfaceId,
+    linkConstraintId: binding.linkConstraintId,
+    concreteObjectTypeId: source.objectTypeId,
+    concreteTargetObjectTypeId: target.objectTypeId
+  };
+  const resolved = resolveInterfaceActionLinks(ontology, linkReference);
+  if (!resolved.ok) return rejected(`Interface link rule '${effect.id}': ${resolved.error}`);
   const sourceObject = await authorizedObject(source, sourceParameterId, context);
   if (!sourceObject.ok) return sourceObject;
   const targetObject = await authorizedObject(target, targetParameterId, context);
   if (!targetObject.ok) return targetObject;
   parameters[sourceParameterId] = sourceObject.value;
   parameters[targetParameterId] = targetObject.value;
-  const concreteLinkTypeIds = constraint.fulfilledByLinkTypeIds.filter((linkTypeId) =>
-    ontology.links.some((link) =>
-      link.id === linkTypeId
-      && link.implemented
-      && link.from === source.objectTypeId
-      && link.to === target.objectTypeId
-    )
-  );
   if (
-    (binding.operation === "create_link" && concreteLinkTypeIds.length !== 1)
-    || (binding.operation === "delete_link" && concreteLinkTypeIds.length === 0)
+    (binding.operation === "create_link" && resolved.links.length !== 1)
+    || (binding.operation === "delete_link" && resolved.links.length === 0)
   ) {
     return rejected(
       binding.operation === "create_link"
-        ? `Interface link rule '${effect.id}' must resolve exactly one concrete link implementation; found ${concreteLinkTypeIds.length}.`
+        ? `Interface link rule '${effect.id}' must resolve exactly one concrete link implementation; found ${resolved.links.length}.`
         : `Interface link rule '${effect.id}' has no concrete link implementation to delete.`
     );
   }
@@ -223,7 +219,7 @@ async function resolveEffect(
     request,
     operation: binding.operation,
     effectId: effect.id,
-    concreteLinkTypeIds,
+    links: resolved.links,
     source,
     target,
     ontology,
@@ -234,13 +230,11 @@ async function resolveEffect(
     ok: true,
     resolution: {
       effectId: effect.id,
-      interfaceId: binding.interfaceId,
+      ...linkReference,
       operation: binding.operation,
-      concreteObjectTypeId: source.objectTypeId,
       concreteObjectId: source.objectId,
-      concreteTargetObjectTypeId: target.objectTypeId,
       concreteTargetObjectId: target.objectId,
-      concreteLinkTypeIds,
+      concreteLinkTypeIds: resolved.links.map(({ link }) => link.id),
       concreteLinkBackings: concreteLinkBackings.value,
       propertyMappings: []
     }
@@ -251,7 +245,7 @@ async function resolveConcreteLinkBackings(input: {
   request: WriteProposalRequest;
   operation: "create_link" | "delete_link";
   effectId: string;
-  concreteLinkTypeIds: string[];
+  links: ResolvedInterfaceActionLink[];
   source: { objectTypeId: string; objectId: string };
   target: { objectTypeId: string; objectId: string };
   ontology: OntologyRegistryResponse;
@@ -267,22 +261,21 @@ async function resolveConcreteLinkBackings(input: {
   | { ok: false; status: 422 | 501; error: string }
 > {
   const backings: NonNullable<ActionInterfaceExecutionResolution["concreteLinkBackings"]> = [];
-  for (const linkTypeId of input.concreteLinkTypeIds) {
-    const link = input.ontology.links.find((candidate) => candidate.id === linkTypeId);
-    if (!link?.backingObject) {
+  for (const link of input.links) {
+    const mapping = interfaceActionLinkBacking(link);
+    if (!mapping) {
       return rejected(
-        `Interface link rule '${input.effectId}' resolves '${linkTypeId}' without an authoritative backing-object mapping.`
+        `Interface link rule '${input.effectId}' resolves '${link.link.id}' without an authoritative backing-object mapping.`
       );
     }
-    const mapping = link.backingObject;
     const backingObject = input.ontology.objectTypes.find((candidate) =>
-      candidate.id === mapping.objectTypeId
+      candidate.id === mapping.backingObjectTypeId
     );
     if (!backingObject
-      || !backingObject.properties.some((property) => property.id === mapping.fromProperty)
-      || !backingObject.properties.some((property) => property.id === mapping.toProperty)) {
+      || !backingObject.properties.some((property) => property.id === mapping.sourcePropertyId)
+      || !backingObject.properties.some((property) => property.id === mapping.targetPropertyId)) {
       return rejected(
-        `Interface link '${linkTypeId}' has an invalid backing-object endpoint mapping.`
+        `Interface link '${mapping.linkTypeId}' has an invalid backing-object endpoint mapping.`
       );
     }
     let backingObjectId: string | undefined;
@@ -297,8 +290,8 @@ async function resolveConcreteLinkBackings(input: {
       const response = await input.context.objects.query({
         objectTypeId: backingObject.id,
         filters: {
-          [mapping.fromProperty]: input.source.objectId,
-          [mapping.toProperty]: input.target.objectId
+          [mapping.sourcePropertyId]: input.source.objectId,
+          [mapping.targetPropertyId]: input.target.objectId
         },
         limit: 2,
         projectId: input.request.projectId,
@@ -308,17 +301,14 @@ async function resolveConcreteLinkBackings(input: {
       }, input.context.access);
       if (response.items.length !== 1 || response.total !== 1) {
         return rejected(
-          `Interface delete-link rule '${input.effectId}' must resolve exactly one authorized backing object for '${linkTypeId}'; found ${response.total}.`
+          `Interface delete-link rule '${input.effectId}' must resolve exactly one authorized backing object for '${mapping.linkTypeId}'; found ${response.total}.`
         );
       }
       backingObjectId = response.items[0]!.objectId;
     }
     backings.push({
-      linkTypeId,
-      backingObjectTypeId: backingObject.id,
-      ...(backingObjectId ? { backingObjectId } : {}),
-      sourcePropertyId: mapping.fromProperty,
-      targetPropertyId: mapping.toProperty
+      ...mapping,
+      ...(backingObjectId ? { backingObjectId } : {})
     });
   }
   return { ok: true, value: backings };
@@ -328,53 +318,9 @@ function concreteImplementations(
   ontologyInterface: OntologyInterfaceDefinition,
   ontology: OntologyRegistryResponse
 ): OntologyObjectTypeDefinition[] {
-  const declared = new Set(ontologyInterface.implementedBy);
   return ontology.objectTypes.filter((objectType) =>
-    declared.has(objectType.id)
-    && objectType.interfaces?.includes(ontologyInterface.id)
+    objectTypeImplementsActionInterface(objectType, ontologyInterface)
   );
-}
-
-function resolveSharedPropertyMappings(
-  effect: ActionTypeDefinition["effects"][number],
-  ontologyInterface: OntologyInterfaceDefinition,
-  objectType: OntologyObjectTypeDefinition
-):
-  | {
-      ok: true;
-      mappings: ActionInterfaceExecutionResolution["propertyMappings"];
-    }
-  | { ok: false; status: 422; error: string } {
-  const interfacePropertyIds = new Set([
-    ...ontologyInterface.propertyIds,
-    ...(ontologyInterface.propertyRequirements ?? []).map((requirement) => requirement.propertyId)
-  ]);
-  const mappings: ActionInterfaceExecutionResolution["propertyMappings"] = [];
-  for (const mapping of effect.propertyMappings ?? []) {
-    if (!interfacePropertyIds.has(mapping.propertyId)) {
-      return rejected(
-        `Interface rule '${effect.id}' can map only shared properties declared by '${ontologyInterface.id}'; '${mapping.propertyId}' is not shared.`
-      );
-    }
-    const requirement = ontologyInterface.propertyRequirements?.find((candidate) =>
-      candidate.propertyId === mapping.propertyId
-    );
-    const candidates = objectType.properties.filter((property) =>
-      property.id === mapping.propertyId
-      || ontologySharedPropertyIdsEqual(property.sharedPropertyId, requirement?.sharedPropertyId)
-      || ontologySharedPropertyIdsEqual(property.sharedPropertyId, mapping.propertyId)
-    );
-    if (candidates.length !== 1) {
-      return rejected(
-        `Interface property '${mapping.propertyId}' must resolve to exactly one concrete property on '${objectType.id}'; found ${candidates.length}.`
-      );
-    }
-    mappings.push({
-      interfacePropertyId: mapping.propertyId,
-      objectPropertyId: candidates[0]!.id
-    });
-  }
-  return { ok: true, mappings };
 }
 
 async function authorizedObject(

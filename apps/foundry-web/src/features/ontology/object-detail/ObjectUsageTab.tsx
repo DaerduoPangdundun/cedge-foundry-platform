@@ -55,6 +55,9 @@ export function ObjectUsageTab({
       {telemetryError ? <Callout intent="warning">{telemetryError || i18n.t("ontology.objectUsage.unavailable")}</Callout> : null}
       {telemetry ? (
         <>
+          {telemetry.attributionComplete === false ? (
+            <Callout intent="warning">{i18n.t("ontology.objectUsage.unattributed")}</Callout>
+          ) : null}
           {!telemetry.coverage.complete ? (
             <Callout
               intent="warning"

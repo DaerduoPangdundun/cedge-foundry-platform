@@ -1,3 +1,4 @@
+import { ontologyScopedResourceKey, resolveOntologyLinkObjectType } from "#shared/ontology";
 import { localizedText } from "./localized-text";
 import { actionName, actionRequiredContext } from "./action-type-model";
 import type { ActionType, DataSource, LinkType, ObjectType, ProjectResourceBinding } from "./types";
@@ -30,9 +31,32 @@ export function objectTypeMatchesEndpoint(objectType: ObjectType, value: string 
   return collectionHasExact([value].filter((item): item is string => Boolean(item)), objectType.id, objectTypeName(objectType));
 }
 
-export function isRelatedLink(objectType: ObjectType, link: LinkType): boolean {
-  if (!resourceVisibleForObjectScope(objectType, link)) return false;
+export function isRelatedLink(objectType: ObjectType, link: LinkType, projectId?: string | null): boolean {
+  if (projectId) {
+    const objectProject = projectResourceScope(objectType).projectId;
+    const linkProject = projectResourceScope(link).projectId;
+    if ((objectProject && objectProject !== projectId) || (linkProject && linkProject !== projectId)) return false;
+  } else if (!resourceVisibleForObjectScope(objectType, link)) {
+    return false;
+  }
   return objectTypeMatchesEndpoint(objectType, link.from) || objectTypeMatchesEndpoint(objectType, link.to);
+}
+
+export function relatedOntologyLinks(
+  objectType: ObjectType,
+  objectTypes: readonly ObjectType[],
+  links: readonly LinkType[],
+  projectId?: string | null
+): LinkType[] {
+  const currentTypeKey = ontologyScopedResourceKey(objectType);
+  const endpointDefinitions = objectTypes.filter((type) => type.id === objectType.id);
+  if (!endpointDefinitions.some((type) => ontologyScopedResourceKey(type) === currentTypeKey)) endpointDefinitions.push(objectType);
+  return links.filter((link) => {
+    if (!isRelatedLink(objectType, link, projectId)) return false;
+    if (endpointDefinitions.length < 2 || (link.from !== objectType.id && link.to !== objectType.id)) return true;
+    const endpoint = resolveOntologyLinkObjectType(endpointDefinitions, link, objectType.id, projectId ?? undefined);
+    return endpoint && ontologyScopedResourceKey(endpoint) === currentTypeKey;
+  });
 }
 
 export function isRelatedAction(objectType: ObjectType, action: ActionType): boolean {

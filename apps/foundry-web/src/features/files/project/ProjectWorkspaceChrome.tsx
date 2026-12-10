@@ -7,6 +7,7 @@ import {
 import type { FileExplorerRecord } from "../../../shared/types";
 import type { InlineRenameSource, ProjectRenameTarget, ProjectWorkspaceViewMode } from "../catalog/filesExplorerCatalog";
 import type { ProjectWorkspaceFile } from "../model/filesProjectModel";
+import { ProjectFolderIcon } from "./ProjectFolderIcon";
 
 export type ProjectWorkspaceText = {
   autosaved: string;
@@ -55,12 +56,12 @@ export function ProjectWorkspaceTopbar({
       <span className="project-path__segment project-path__segment--editable">
         {currentFolderPath.length ? (
           <button onClick={() => handlersRef.current.onBackToFolder(null)} type="button">
-            <Icon icon="folder-open" />
+            <ProjectFolderIcon open size={16} />
             <strong>{activeProjectDisplayName}</strong>
           </button>
         ) : (
           <span className="project-path__current">
-            <Icon icon="folder-open" />
+            <ProjectFolderIcon open size={16} />
             {canManageActiveProject ? renderInlineRenameControlRef.current(
                 { kind: "project", id: activeProject.id, name: activeProjectDisplayName },
                 "breadcrumb",
@@ -77,7 +78,7 @@ export function ProjectWorkspaceTopbar({
             <Icon icon="chevron-right" />
             {isLast ? (
               <span className="project-path__current">
-                <Icon icon="folder-open" />
+                <ProjectFolderIcon open size={16} />
                 {renderInlineRenameControlRef.current(
                   { kind: "file", file: folder },
                   "breadcrumb",
@@ -87,7 +88,7 @@ export function ProjectWorkspaceTopbar({
               </span>
             ) : (
               <button onClick={() => handlersRef.current.onBackToFolder(folder.id)} type="button">
-                <Icon icon="folder-close" />
+                <ProjectFolderIcon size={16} />
                 <span>{folder.name}</span>
               </button>
             )}
@@ -138,7 +139,7 @@ export function ProjectWorkspaceSidebar({
         </button>
         <div className="project-side-section-label">{text.projectWorkspace}</div>
         <button className={activeView === "files" ? "active" : undefined} type="button" onClick={onOpenFiles}>
-          <Icon icon="folder-open" />
+          <ProjectFolderIcon open size={16} />
           <span>{text.files}</span>
         </button>
         <button className={activeView === "autosaved" ? "active" : undefined} type="button" onClick={onOpenAutosaved}>

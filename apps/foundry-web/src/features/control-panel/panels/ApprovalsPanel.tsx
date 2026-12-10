@@ -21,6 +21,7 @@ import {
   loadCompleteControlPanelApprovalDirectory
 } from "../shared/approvals";
 import { compactDateTimeLabel, serviceAccountErrorMessage } from "../shared/utils";
+import { ProjectApprovalInbox } from "./ProjectApprovalInbox";
 import {
   buildActionTrainingLabelDecisionUrl,
   buildApprovalProductSummary,
@@ -39,7 +40,17 @@ const initialCreateApprovalForm = {
 
 const DATA_CONNECTION_RETENTION_MODULE_ID = "data-connection-retention";
 
-export function ControlPanelApprovals({ authSession }: { authSession: PlatformAuthSessionResponse | null }) {
+export function ControlPanelApprovals({ authSession, projectId = null }: { authSession: PlatformAuthSessionResponse | null; projectId?: string | null }) {
+  const [global, setGlobal] = useState(false);
+  const i18n = useI18n();
+  if (projectId && !global) return <ProjectApprovalInbox projectId={projectId} authSession={authSession} onGlobal={() => setGlobal(true)} />;
+  return <>
+    {projectId ? <Button icon="arrow-left" onClick={() => setGlobal(false)}>{i18n.t("controlPanel.approvals.inbox.backToProject")}</Button> : null}
+    <GlobalControlPanelApprovals authSession={authSession} projectId={null} />
+  </>;
+}
+
+function GlobalControlPanelApprovals({ authSession, projectId }: { authSession: PlatformAuthSessionResponse | null; projectId: string | null }) {
   const i18n = useI18n();
   const canRead = sessionHasPlatformPermission(authSession, PLATFORM_ADMIN_PERMISSION);
   const [approvals, setApprovals] = useState<ControlPanelApprovalRecord[]>([]);
@@ -81,8 +92,13 @@ export function ControlPanelApprovals({ authSession }: { authSession: PlatformAu
     () => selectedApproval ? buildApprovalProductSummary(selectedApproval) : null,
     [selectedApproval]
   );
-  const currentApprovalActor = authSession?.user?.username ?? authSession?.principal?.id;
-  const selfApprovalBlocked = sameApprovalActor(selectedApproval?.requestedBy, currentApprovalActor);
+  const currentApprovalActors = [authSession?.user?.userId, authSession?.user?.username,
+    authSession?.user?.displayName, authSession?.principal?.id];
+  const selfApproval = [selectedApproval?.requestedByPrincipalId, selectedApproval?.requestedBy]
+    .some((requester) => currentApprovalActors.some((actor) => sameApprovalActor(requester, actor)));
+  const adminSelfApproval = selfApproval && canRead && Boolean(selectedApproval)
+    && !isActionTrainingLabelApproval(selectedApproval!);
+  const selfApprovalBlocked = selfApproval && !adminSelfApproval;
   const trainingLabelScopeMissing = Boolean(
     selectedApproval
     && isActionTrainingLabelApproval(selectedApproval)
@@ -109,6 +125,7 @@ export function ControlPanelApprovals({ authSession }: { authSession: PlatformAu
     try {
       const cursor = append ? approvalPage?.nextCursor : undefined;
       const directoryOptions = {
+        ...(projectId ? { projectId } : {}),
         ...(requestedFilter !== "all" ? { status: requestedFilter } : {}),
         ...(requestedModule !== "all" ? { moduleId: requestedModule } : {}),
         limit: 50
@@ -159,7 +176,7 @@ export function ControlPanelApprovals({ authSession }: { authSession: PlatformAu
     setRetentionLoading(true);
     try {
       const response = await apiGet<ControlPanelDataConnectionRetentionRequestsResponse>(
-        "/api/control-panel/data-connection-retention/requests?limit=250",
+        `/api/control-panel/data-connection-retention/requests?limit=250${projectId ? `&projectId=${encodeURIComponent(projectId)}` : ""}`,
         signal ? { signal } : undefined
       );
       if (signal?.aborted) return;
@@ -183,13 +200,13 @@ export function ControlPanelApprovals({ authSession }: { authSession: PlatformAu
     const controller = new AbortController();
     void loadApprovals(false, filter, moduleFilter, controller.signal);
     return () => controller.abort();
-  }, [canRead, filter, moduleFilter]);
+  }, [canRead, filter, moduleFilter, projectId]);
 
   useEffect(() => {
     const controller = new AbortController();
     if (retentionModuleSelected && createOpen) void loadRetentionRequests(controller.signal);
     return () => controller.abort();
-  }, [canRead, createOpen, retentionModuleSelected]);
+  }, [canRead, createOpen, retentionModuleSelected, projectId]);
 
   useEffect(() => {
     setDecisionNotes("");
@@ -299,6 +316,10 @@ export function ControlPanelApprovals({ authSession }: { authSession: PlatformAu
     const body: ControlPanelApprovalDecisionRequest = {
       expectedStatus: selectedApproval.status,
       expectedUpdatedAt: selectedApproval.updatedAt,
+      ...(decision === "approved" && adminSelfApproval ? {
+        allowSelfApproval: true,
+        selfApprovalReason: decisionNotes.trim() || "Platform administrator self approval"
+      } : {}),
       notes: decisionNotes.trim() ? [decisionNotes.trim()] : []
     };
     setDecisionLoading(decision);
@@ -331,6 +352,7 @@ export function ControlPanelApprovals({ authSession }: { authSession: PlatformAu
     setError(null);
     try {
       const response = await loadCompleteControlPanelApprovalDirectory({
+        ...(projectId ? { projectId } : {}),
         ...(filter !== "all" ? { status: filter } : {}),
         ...(moduleFilter !== "all" ? { moduleId: moduleFilter } : {}),
         limit: 500
@@ -620,14 +642,14 @@ export function ControlPanelApprovals({ authSession }: { authSession: PlatformAu
               </div>
               {selectedApproval.status === "pending" ? (
                 <div className="control-panel-service-form control-panel-approval-decision-form">
-                  {selfApprovalBlocked ? (
+                  {selfApproval ? (
                     <Callout
                       className="control-panel-service-form-wide"
                       icon="lock"
                       intent={Intent.WARNING}
-                      title={i18n.t("controlPanel.approvals.selfApprovalBlockedTitle")}
+                      title={i18n.t(adminSelfApproval ? "controlPanel.approvals.adminSelfApprovalTitle" : "controlPanel.approvals.selfApprovalBlockedTitle")}
                     >
-                      {i18n.t("controlPanel.approvals.selfApprovalBlockedDescription")}
+                      {i18n.t(adminSelfApproval ? "controlPanel.approvals.adminSelfApprovalDescription" : "controlPanel.approvals.selfApprovalBlockedDescription")}
                     </Callout>
                   ) : null}
                   {trainingLabelScopeMissing ? (

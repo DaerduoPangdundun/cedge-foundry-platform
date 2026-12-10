@@ -371,7 +371,7 @@ export function WorkshopCanonicalWorkspace({
                 <Tag minimal>{filteredSelectedPageWidgets.length}</Tag>
               </div>
               {filteredSelectedPageWidgets.length > 0
-                ? <Menu>{filteredSelectedPageWidgets.map((widget) => <MenuItem key={widget.id} active={widget.id === selectedWidgetId} icon="layers" text={workshopMenuText(widget.name)} label={workshopWidgetLabel(widget.kind, i18n)} onClick={() => onSelectWidget(widget.id)} />)}</Menu>
+                ? <Menu>{filteredSelectedPageWidgets.map((widget) => <MenuItem key={widget.id} active={widget.id === selectedWidgetId} icon="layers" text={workshopMenuText(widget.name, workshopWidgetLabel(widget.kind, i18n))} title={`${widget.name} · ${workshopWidgetLabel(widget.kind, i18n)}`} onClick={() => onSelectWidget(widget.id)} />)}</Menu>
                 : <WorkshopPanelEmpty icon="layers" text={normalizedVariableSearch ? i18n.t("workshop.noMatchingWidgets") : i18n.t("workshop.layersEmpty")} />}
             </> : null}
             {panel === "objects" ? <>
@@ -443,7 +443,7 @@ export function WorkshopCanonicalWorkspace({
               <WorkshopPublishValidationPanel validation={publishValidation} />
               {!compilation.ok ? <Callout intent="warning" title={i18n.t("workshop.moduleIssues", { count: compilation.issues.length })}>{compilation.issues.slice(0, 6).map((issue) => <div key={`${issue.path}:${issue.code}`}>{issue.path}: {issue.message}</div>)}</Callout> : null}
             </div>
-            <ModulePreview actionTypes={actionTypes} binding={binding} compiled={compilation.compiled} module={module} onPageIdChange={onSelectPage} onWidgetSelect={previewMode ? undefined : (widgetId) => { onPanelChange("layers"); onSelectWidget(widgetId); }} pageId={selectedPageId} projectId={projectId} selectedWidgetId={selectedWidgetId} variablesById={variablesById} />
+            <ModulePreview onLayoutUpdate={previewMode ? undefined : onUpdate} actionTypes={actionTypes} binding={binding} compiled={compilation.compiled} module={module} onPageIdChange={onSelectPage} onWidgetSelect={previewMode ? undefined : (widgetId) => { onPanelChange("layers"); onSelectWidget(widgetId); }} pageId={selectedPageId} projectId={projectId} selectedWidgetId={selectedWidgetId} variablesById={variablesById} />
           </div>
         </main>
 
@@ -477,8 +477,8 @@ export function WorkshopCanonicalWorkspace({
   );
 }
 
-function workshopMenuText(value: string): JSX.Element {
-  return <span className="workshop-canonical__menu-label" title={value}>{value}</span>;
+function workshopMenuText(value: string, detail?: string): JSX.Element {
+  return <span className="workshop-canonical__menu-label" title={detail ? `${value} · ${detail}` : value}>{value}</span>;
 }
 
 function defaultInspectorOpen(): boolean {

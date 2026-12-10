@@ -1,4 +1,5 @@
-import { Spinner } from "@blueprintjs/core";
+import { Button, Spinner } from "@blueprintjs/core";
+import { WorkflowLineageLoading } from "../../features/workflow-lineage/loading/WorkflowLineageLoading";
 import { lazy, Suspense, type ReactNode } from "react";
 import type { I18nApi, MessageKey } from "../../i18n";
 import type {
@@ -9,12 +10,13 @@ import type {
   FoundryConfigDraftRecord,
   FoundryData,
   FunctionDetailTab,
+  LinkDetailTab,
   LogicFunctionDefinition,
   MarketplaceInstallation,
   ObjectDetailTab,
   ObjectType,
   OntologyActionTypeCreateRequest,
-  OntologyHealthResponse,
+  SaveObjectTypeConfig,
   OntologyManagerView,
   PlatformAuthSessionResponse,
   SectionId,
@@ -22,13 +24,16 @@ import type {
   ThemeMode
 } from "../../shared/types";
 import type { OntologyAuxiliaryResourceDraft } from "../../shared/ontology-auxiliary-resource-model";
+import type { OntologyHealthState } from "../../shared/use-ontology-health";
+import type { OntologyWorkingCatalogState } from "../../shared/use-ontology-working-catalog";
 import type { OntologyBlueprintDraft } from "../../shared/ontology-blueprint-model";
 import type { OntologyWorkingState } from "#shared/ontology";
-import { sectionDefinition } from "../../shared/section-registry";
+import { sectionDefinition, sectionRequiresProject } from "../../shared/section-registry";
+import { EmptyState } from "../../components/common";
+import type { OntologyResourceRouteProblem } from "../AppModel";
 import { hasRuntimeService } from "../../shared/runtime-capabilities";
 import {
-  replaceWorkflowLineageResourceEntryRoute,
-  replaceWorkflowLineageWorkshopLandingRoute
+  replaceWorkflowLineageResourceEntryRoute
 } from "../../features/workflow-lineage/persistence/WorkflowLineageDraftSession";
 
 const OverviewSection = lazy(() => import("../../features/overview/Overview").then((module) => ({ default: module.Overview })));
@@ -63,6 +68,7 @@ const VertexSection = lazy(() => import("../../features/vertex/VertexApp").then(
 const MachinerySection = lazy(() => import("../../features/machinery/MachineryApp").then((module) => ({ default: module.MachineryApp })));
 const AnalysisSection = lazy(() => import("../../features/analysis/AnalysisView").then((module) => ({ default: module.AnalysisView })));
 const WorkshopSection = lazy(() => import("../../features/workshop/Workshop").then((module) => ({ default: module.Workshop })));
+const CadSection = lazy(() => import("../../features/cad-platform/CadWorkspace").then((module) => ({ default: module.CadWorkspace })));
 const MapSection = lazy(() => import("../../features/map").then((module) => ({ default: module.MapWorkspace })));
 const ObjectExplorerSection = lazy(() =>
   import("../../features/object-explorer/ObjectExplorerApp").then((module) => ({ default: module.ObjectExplorerApp }))
@@ -80,6 +86,7 @@ export interface SectionRendererContext {
   i18n: I18nApi;
   authSession: PlatformAuthSessionResponse | null;
   data: FoundryData;
+  publishedOntology: FoundryData["ontology"];
   query: string;
   projectContext: FileExplorerRecord | null;
   ontologyBranchId: string;
@@ -90,7 +97,9 @@ export interface SectionRendererContext {
   objectDetailTab: ObjectDetailTab;
   actionDetailTab: ActionDetailTab;
   functionDetailTab: FunctionDetailTab;
+  linkDetailTab: LinkDetailTab;
   ontologyView: OntologyManagerView;
+  ontologyResourceProblem: OntologyResourceRouteProblem | null;
   ontologyWorkingStates: OntologyWorkingState[];
   refreshing: boolean;
   runtimeDataError: string | null;
@@ -108,19 +117,22 @@ export interface SectionRendererContext {
   onObjectDetailTabChange: (tab: ObjectDetailTab) => void;
   onActionDetailTabChange: (tab: ActionDetailTab) => void;
   onFunctionDetailTabChange: (tab: FunctionDetailTab) => void;
+  onLinkDetailTabChange: (tab: LinkDetailTab) => void;
   onOntologyRefresh: () => void;
-  onOntologyHealthChange: (health: OntologyHealthResponse) => void;
-  onSaveObjectConfig: (objectType: ObjectType) => Promise<void>;
+  ontologyHealth: OntologyHealthState;
+  workingOntologyCatalog?: OntologyWorkingCatalogState;
+  onSaveObjectConfig: SaveObjectTypeConfig;
   onDeleteObjectType: (objectType: ObjectType) => void;
   onCreateActionTypeDraft: (payload: Record<string, unknown>) => Promise<void>;
   onSaveAuxiliaryResourceDraft: (draft: OntologyAuxiliaryResourceDraft) => Promise<void>;
   onImportOntologyBlueprint: (draft: OntologyBlueprintDraft, fileName: string) => Promise<void>;
   onOpenOntologyReviewDraft: (draftId: string) => void;
+  onOpenLineageProposal: (draftId: string) => void;
   onOntologyViewChange: (view: OntologyManagerView) => void;
   onCreateActionTypeFromLogic: (request: OntologyActionTypeCreateRequest) => void;
   onLogicFunctionPublished: (definition: LogicFunctionDefinition) => void;
   onDraftAction: (draft: FoundryConfigDraftRecord, action: FoundryConfigDraftAction) => void;
-  onFoundryConfigChanged: () => void;
+  onFoundryConfigChanged: () => Promise<void>;
   onDataConnectionChanged: () => void;
   onAipControlChanged: (response: AipControlSettingsResponse) => void;
   onAipControlRequested: () => void;
@@ -168,6 +180,9 @@ export function DataConnectionSectionLoadingFallback({
 }
 
 function registeredSectionLoadingFallback(context: SectionRendererContext): ReactNode {
+  if (context.section === "workflowLineage") {
+    return <WorkflowLineageLoading label={`${context.i18n.t("common.loading")} ${context.i18n.t("workflowLineage.title")}`} />;
+  }
   if (context.section === "dataConnection" && typeof window !== "undefined") {
     const url = new URL(window.location.href);
     const sourceId = url.searchParams.get("sourceId")?.trim();
@@ -291,6 +306,7 @@ export const sectionRenderers: Record<SectionId, SectionRenderer> = {
       onCreateActionType={context.onCreateActionTypeFromLogic}
       onOpenOntologyFunction={(definition) => openOntologyFunction(context, definition)}
       onLogicFunctionPublished={context.onLogicFunctionPublished}
+      onNavigate={context.onNavigate}
       onSelect={context.onSelect}
     />
   ),
@@ -365,11 +381,13 @@ export const sectionRenderers: Record<SectionId, SectionRenderer> = {
   ),
   workflowLineage: (context) => (
     <WorkflowLineageSection
+      authSession={context.authSession}
       data={context.data}
       projectContext={context.projectContext}
       query={context.query}
       selection={context.selection}
       onNavigate={context.onManagerNavigate}
+      onOpenOntologyProposal={context.onOpenLineageProposal}
       onSelect={context.onSelect}
     />
   ),
@@ -402,15 +420,17 @@ export const sectionRenderers: Record<SectionId, SectionRenderer> = {
   ),
   workshop: (context) => (
     <WorkshopSection
-      data={context.data}
-      onBackHome={context.onBackHome}
       projectContext={context.projectContext}
       query={context.query}
       selection={context.selection}
-      onOpenWorkflowLineage={(draftId) => {
-        replaceWorkflowLineageWorkshopLandingRoute(draftId);
-        context.onManagerNavigate("workflowLineage");
-      }}
+      onSelect={context.onSelect}
+    />
+  ),
+  cad: (context) => (
+    <CadSection
+      projectContext={context.projectContext}
+      selection={context.selection}
+      onNavigate={context.onManagerNavigate}
       onSelect={context.onSelect}
     />
   ),
@@ -423,7 +443,7 @@ export const sectionRenderers: Record<SectionId, SectionRenderer> = {
   ),
   objectExplorer: (context) => (
     <ObjectExplorerSection
-      ontology={context.data.ontology}
+      ontology={context.publishedOntology}
       projectContext={context.projectContext}
       routeSearch={typeof window === "undefined" ? "" : window.location.search}
     />
@@ -432,6 +452,7 @@ export const sectionRenderers: Record<SectionId, SectionRenderer> = {
     <OntologySection
       authSession={context.authSession}
       data={context.data.ontology}
+      publishedOntology={context.publishedOntology}
       catalog={context.data.ontologyCatalog}
       aipControl={context.data.aipControl}
       actionTypes={context.data.actions?.actionTypes ?? []}
@@ -439,6 +460,7 @@ export const sectionRenderers: Record<SectionId, SectionRenderer> = {
       applicationRegistry={context.data.applicationRegistry}
       actionDetailTab={context.actionDetailTab}
       functionDetailTab={context.functionDetailTab}
+      linkDetailTab={context.linkDetailTab}
       foundryConfig={context.data.foundryConfig}
       logicFunctions={context.data.logic?.functions ?? []}
       objectDetailTab={context.objectDetailTab}
@@ -448,7 +470,7 @@ export const sectionRenderers: Record<SectionId, SectionRenderer> = {
       projectOptions={context.projectOptions}
       query={context.query}
       runtime={context.data.runtime}
-      refreshing={context.refreshing}
+      refreshing={context.refreshing || context.workingOntologyCatalog?.status === "loading"}
       saving={context.saving}
       selection={context.selection}
       spaceId={context.authSession?.user?.defaultSpaceId ?? context.authSession?.session?.spaceId ?? ""}
@@ -456,14 +478,17 @@ export const sectionRenderers: Record<SectionId, SectionRenderer> = {
       onObjectDetailTabChange={context.onObjectDetailTabChange}
       onActionDetailTabChange={context.onActionDetailTabChange}
       onFunctionDetailTabChange={context.onFunctionDetailTabChange}
+      onLinkDetailTabChange={context.onLinkDetailTabChange}
       onRefresh={context.onOntologyRefresh}
-      onHealthChange={context.onOntologyHealthChange}
+      healthState={context.ontologyHealth}
+      workingOntologyCatalog={context.workingOntologyCatalog}
       onSaveObjectConfig={context.onSaveObjectConfig}
       onDeleteObjectType={context.onDeleteObjectType}
       onCreateActionType={context.onCreateActionTypeFromLogic}
       onCreateActionTypeDraft={context.onCreateActionTypeDraft}
       onSaveAuxiliaryResourceDraft={context.onSaveAuxiliaryResourceDraft}
       onImportOntologyBlueprint={context.onImportOntologyBlueprint}
+      onRefreshDrafts={context.onFoundryConfigChanged}
       onOpenReviewDraft={context.onOpenOntologyReviewDraft}
       onOpenWorkflowLineage={(resourceId) => {
         replaceWorkflowLineageResourceEntryRoute(resourceId, "ontologyManager");
@@ -519,6 +544,42 @@ export const sectionRenderers: Record<SectionId, SectionRenderer> = {
 };
 
 export function renderRegisteredSection(context: SectionRendererContext): ReactNode {
+  if (sectionRequiresProject(context.section) && !context.projectContext?.id) {
+    if (!context.projectContextInitialized) return registeredSectionLoadingFallback(context);
+    return <EmptyState
+      icon="folder-open"
+      title={context.i18n.t("workspace.projectSelectionRequiredTitle")}
+      description={context.i18n.t("workspace.projectSelectionRequiredDescription")}
+      action={<Button intent="primary" onClick={() => context.onNavigate("files")}>{context.i18n.t("sqlStudio.selectProject")}</Button>}
+    />;
+  }
+  if (context.section === "ontology" && context.ontologyResourceProblem) {
+    const { status, category } = context.ontologyResourceProblem;
+    if (status === "loading") return registeredSectionLoadingFallback(context);
+    if (status === "loadFailed") {
+      return <EmptyState
+        icon="offline"
+        title={context.i18n.t("ontology.resourceLoadFailed")}
+        description={context.workingOntologyCatalog?.error ?? context.i18n.t("ontology.resourceLoadFailedDescription")}
+        action={<Button icon="refresh" intent="primary" loading={context.refreshing} onClick={context.onOntologyRefresh}>
+          {context.i18n.t("ontology.retryLoad")}
+        </Button>}
+      />;
+    }
+    const message = status === "ambiguous"
+      ? category === "linkTypes" ? "ontology.linkBindingRequired" : "ontology.definitionBindingRequired"
+      : "ontology.resourceUnavailable";
+    return <EmptyState
+      title={context.i18n.t(message)}
+      description={context.i18n.t(`${message}Description`)}
+      action={<Button icon="arrow-left" intent="primary" onClick={() => {
+        context.onQueryChange("");
+        context.onSelect({ type: "ontologyResourceCategory", id: category, payload: { category } });
+      }}>
+        {context.i18n.t("ontology.backToResourceList")}
+      </Button>}
+    />;
+  }
   return (
     <Suspense fallback={registeredSectionLoadingFallback(context)}>
       {sectionRenderers[context.section](context)}

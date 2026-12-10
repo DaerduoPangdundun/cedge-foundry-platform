@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import {
   randomUUID, isDeepStrictEqual,
   summarizeLogicFunctionRuns, PlatformPersistenceEvent,
@@ -84,8 +85,7 @@ import {
   PlatformMemoryLongTurnIngestJobPageOptions, PlatformMemoryLongTurnIngestJobQueuePointerPageOptions,
   PlatformMemorySettingsRecord, PersistedToolResultRecord,
   AiScenarioRunRecord, SqlStudioWorkspaceStateRecord,
-  SqlStudioHistoryItem, PersistedCheckoutIntentRecord,
-  PersistedSubscriptionRecord, PlatformSubscriptionPersistence,
+  SqlStudioHistoryItem,
   PlatformAssetGraphPersistedSnapshot, platformAssetGraphPersistedSnapshot,
   PlatformResourceManagementPersistence, platformAgentJobHasRuntimeContinuationClaimAffinity,
   PlatformAgentProviderUsageState, PlatformAgentRuntimeSessionFileRecord,
@@ -122,7 +122,6 @@ import {
   compareProjectResourceFileMetadata, compareProjectResourceFileCursor,
   compareProjectResourceFileTransaction, compareProjectResourceFileTransactionCursor,
   compareProjectResourceFileBranch, projectResourceFileTransactionViewKey,
-  subscriptionKey, subscriptionCheckoutIntentKey,
   resourceManagementKey, resourceManagementKeyPrefix,
   listMemoryResourceManagementRecords, boundedResourceManagementLimit,
   recordKey, valueKey,
@@ -211,22 +210,35 @@ export function createMemoryProjectFilePersistence(context: MemoryPlatformPersis
     dataConnectionOperations, dataConnectionSourceAccesses, dataConnectionSyncRuns, dataConnectionSyncSnapshots,
     dataConnectionSyncSchedules, dataConnectionSourceMirrors, dataConnectionSourceMirrorRuns, dataConnectionSourceMirrorCheckpoints,
     dataConnectionMirrorSchemaSnapshots, dataConnectionMirrorSchemaReviews, dataConnectionMirroredDatasetRows, dataConnectionMirroredDatasetRowEvents,
-    dataConnectionWriteBackProposals, agentSessions, toolResults, memorySettings,
+    dataConnectionWriteBackProposals, toolResults, memorySettings,
     memoryEntries, memoryProposals, memorySkills, memoryLongTurnIngestJobs,
-    memoryLongTurnIngestJobQueuePointers, scenarioRuns, aipControlSettings, sqlStudioStates,
+    scenarioRuns, aipControlSettings, sqlStudioStates,
     sqlStudioHistory, applicationWorkbenchApps, applicationWorkbenchVersions, modelStudioModels,
     modelStudioTrainingJobs, modelResourceRegistries, platformSecrets, marketplaceInstallations,
     workshopDrafts, workshopPublishedApps, controlPanelApprovals, projectResourceFiles,
     projectResourceFileTransactions, projectResourceFileTransactionViews, projectResourceFileBranches, writeProposals,
-    writeExecutionOutbox, subscriptions, subscriptionCheckoutIntents, resourceManagementAipUsage,
+    writeExecutionOutbox, resourceManagementAipUsage,
     resourceManagementUsage, resourceManagementBudgets, resourceManagementAnomalyDetectors, resourceManagementResourceQueues,
     governedWriteEvents, materializationJobs, pipelineEventReplayGovernanceAlerts, pipelineEventReplayGovernanceRuns,
     status, rememberProjectResourceFileTransaction, appendFoundryConfigTransaction, ontologyDefinitionKey,
     replaceOntologyDefinitions, activateOntologyVersion, replaceOntologyHealthObservations, ontologyDefinitionUsageRows,
     completeMemoryMaterializationJob, upsertMemoryProjectResourceFileBranch,
   } = context;
+  const heldAdvisoryLocks = new AsyncLocalStorage<ReadonlySet<string>>();
   return {
     projectResourceFiles: {
+      listRetainedBlobReferences: async (namespace, projectId, resourceId, options = {}) => {
+        const collectionKey = projectResourceFileCollectionKey({ namespace, projectId, resourceId, ...options });
+        const files = [...(projectResourceFiles.get(collectionKey) ?? [])];
+        for (const transaction of projectResourceFileTransactions.get(collectionKey) ?? []) {
+          files.push(...(projectResourceFileTransactionViews.get(projectResourceFileTransactionViewKey(collectionKey, transaction.transactionId)) ?? []));
+        }
+        const limit = boundedProjectResourceFileListLimit(options.limit);
+        const refs = [...new Set(files.flatMap((file) => file.storage?.kind === "blob-ref" && file.storage.blobRef ? [file.storage.blobRef] : []))]
+          .filter((ref) => !options.cursor || ref > options.cursor).sort();
+        const blobRefs = refs.slice(0, limit);
+        return { blobRefs, ...(refs.length > limit ? { nextCursor: blobRefs.at(-1) } : {}) };
+      },
       listFiles: async (
         namespace,
         projectId,
@@ -354,6 +366,21 @@ export function createMemoryProjectFilePersistence(context: MemoryPlatformPersis
         const { content: _content, storage: _storage, ...metadata } = file;
         return metadata;
       },
+      findFilesBySha256: async (namespace, projectId, sha256, tenant = {}): Promise<PlatformProjectResourceFileMetadata[]> => {
+        const prefix = projectResourceFileCollectionKey({ namespace, projectId, resourceId: "", ...tenant });
+        const matches: PlatformProjectResourceFileMetadata[] = [];
+        for (const [key, files] of projectResourceFiles.entries()) {
+          if (!key.startsWith(prefix)) continue;
+          for (const file of files) {
+            if (file.sha256 !== sha256) continue;
+            const { content: _content, storage: _storage, ...metadata } = file;
+            matches.push(metadata);
+          }
+        }
+        return matches.sort((left, right) => left.createdAt.localeCompare(right.createdAt)
+          || left.resourceId.localeCompare(right.resourceId)
+          || left.fileId.localeCompare(right.fileId)).slice(0, 100);
+      },
       getFileStorageReference: async (namespace, projectId, resourceId, fileId, tenant = {}): Promise<PlatformProjectResourceFileStorageManifest | null> => {
         const file = (projectResourceFiles.get(projectResourceFileCollectionKey({ namespace, projectId, resourceId, ...tenant })) ?? [])
           .find((item) => item.fileId === fileId);
@@ -384,6 +411,8 @@ export function createMemoryProjectFilePersistence(context: MemoryPlatformPersis
       }
     },
     withAdvisoryLock: async (key, task, options = {}) => {
+      const held = heldAdvisoryLocks.getStore();
+      if (held?.has(key)) return task();
       const timeoutMs = platformAdvisoryLockTimeoutMs(options);
       const startedAt = Date.now();
       advisoryLockMetrics.waitStarted();
@@ -404,7 +433,7 @@ export function createMemoryProjectFilePersistence(context: MemoryPlatformPersis
       const waitedMs = Date.now() - startedAt;
       advisoryLockMetrics.lockAcquired(waitedMs);
       try {
-        return await task();
+        return await heldAdvisoryLocks.run(new Set([...(held ?? []), key]), task);
       } finally {
         advisoryLockMetrics.lockReleased();
         permit.release();

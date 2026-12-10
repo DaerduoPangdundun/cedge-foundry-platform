@@ -5,9 +5,9 @@ import type {
 } from "#shared/actions";
 import type { PlatformObjectRecord } from "#shared/objects";
 import { HttpRouteError } from "../../http/route_helpers.js";
-import type { PlatformObjectService } from "../../core/runtime/platform_runtime_object_services.js";
+import type { PlatformObjectService } from "../../core/runtime/services/platform_runtime_object_services.js";
 import type { PlatformProjectService } from "../../platform/projects/platform_project_contract.js";
-import { propagatedProjectAccessElevation } from "../../platform/projects/platform_project_access_elevation.js";
+import { propagatedProjectAccessElevation } from "../../platform/projects/access/platform_project_access_elevation.js";
 import type { PlatformOutcomeEvidenceVerificationInput } from "../proposals/write_proposal_service.js";
 import {
   ontologyObjectOutcomeSourceId,

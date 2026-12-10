@@ -1,19 +1,20 @@
 import {
-  escapeSvgText,
-  keyboardEventTargetsEditableControl,
-  markdownPlainText,
-  structuredCloneRecord,
   workflowLineageActionRule,
   workflowLineageAipUsageAccent,
-  workflowLineageLocalId,
   workflowLineageNodeAccent,
   workflowLineageOntologyPermissionAccent,
   workflowLineageResourcePermissionAccent,
   workflowLineageOntologyStatus
 } from "../controllers/WorkflowLineageControllerUtils";
 import { useWorkflowLineageController } from "../controllers/useWorkflowLineageController";
+import { WorkflowLineageLoading } from "../loading/WorkflowLineageLoading";
 import { useWorkflowLineageSecurityAnalysis } from "../security/useWorkflowLineageSecurityAnalysis";
 import { WorkflowLineageColorLegend } from "../graph/color/WorkflowLineageColorLegend";
+import { CodeLineageToolbar, CodeLineageToolRail } from "../panels/CodeLineageControls";
+import { WorkflowLineageDatasetDetails, type WorkflowLineageDatasetPanel } from "../panels/WorkflowLineageDatasetDetails";
+import { workflowLineageRelatedArtifacts } from "../domain/WorkflowLineageArtifactRelations";
+import { workflowLineageFlowEdgeIds } from "../domain/WorkflowLineageImpact";
+import { WorkflowLineageBranchResourcesPanel, WorkflowLineageResourcesTable } from "../panels/WorkflowLineageResourceLists";
 import { clearWorkflowLineageDraftSession } from "../persistence/WorkflowLineageDraftSession";
 import { useWorkflowLineageWorkshopLanding } from "../home/useWorkflowLineageWorkshopLanding";
 import {
@@ -25,10 +26,9 @@ import {
   workflowLineageMetadataColorModes,
   type WorkflowLineageMetadataColorMode
 } from "../graph/color/WorkflowLineageOfficialColorModes";
-import { Button, Callout, Icon, InputGroup, Tag } from "@blueprintjs/core";
+import { Button, Callout, Icon, InputGroup } from "@blueprintjs/core";
 import "../../../styles/vendor/blueprint-deferred-forms.scss";
 import {
-  useCallback,
   useEffect,
   useLayoutEffect,
   lazy,
@@ -36,76 +36,18 @@ import {
   useMemo,
   useRef,
   useState,
-  type CSSProperties,
-  type MouseEvent as ReactMouseEvent,
-  type PointerEvent as ReactPointerEvent,
-  type WheelEvent as ReactWheelEvent
+  type CSSProperties
 } from "react";
 import type {
-  WorkflowLineageAipUsageMetric,
-  WorkflowLineageAipUsageOutcome,
-  WorkflowLineageBranchResource,
-  WorkflowLineageEdge,
   WorkflowLineageGraphColorMode,
-  WorkflowLineageGraphState,
-  WorkflowLineageNode,
-  WorkflowLineageResponse,
-  WorkflowLineageTextNode
+  WorkflowLineageNode
 } from "#shared/workflow-lineage";
-import { ApiError } from "../../../shared/api";
 import type { MessageKey } from "../../../i18n";
-import { useI18n } from "../../../i18n/context";
+import type { PlatformAuthSessionResponse } from "#shared/identity";
 import type { FileExplorerRecord, FoundryData, SectionId, Selection } from "../../../shared/types";
-import { matchesQuery, statusIntent } from "../../../shared/utils";
-import { SQL_STUDIO_TABLE_ROUTE_PARAM, sqlStudioTableRouteTargetFromHref } from "../../sql-studio/model/sqlStudioRoute";
 import "../../../styles/workflow-lineage.css";
 
-import {
-  branchResourceNodeId,
-  canvasBoundsForNodes,
-  canvasHeight,
-  canvasWidth,
-  clamp,
-  clearBrowserSelection,
-  codeLineageDataSourcesFromRegistry,
-  codeLineageSeedFromSelection,
-  codeLineageSessionStorageKey,
-  compact,
-  dataConnectionLineagePreviewTableForRoute,
-  dataConnectionMirrorLineageGraphFromRegistry,
-  defaultRelationshipType,
-  defaultViewport,
-  edgeLabelPosition,
-  edgePath,
-  emptyStats,
-  formatTime,
-  isActionLikeNode,
-  isObjectLikeNode,
-  layoutPositionsForNodes,
-  maxZoom,
-  minZoom,
-  nodeHeight,
-  nodeWidth,
-  readWorkflowLineageLayout,
-  readCodeLineageSessionState,
-  statusLabels,
-  workflowAuditLabel,
-  workflowLineageLayoutStorageKey,
-  writeWorkflowLineageLayout,
-  writeCodeLineageSessionState,
-  workflowLineageDependencyNodeIds,
-  workflowLineageDirectionalSelectionNodeIds,
-  type CanvasPanState,
-  type CanvasInteractionMode,
-  type CanvasViewport,
-  type CodeLineageDataSource,
-  type NodeDragState,
-  type NodePosition,
-  type RelationshipDraft,
-  type ResourceFilter,
-  type WorkflowLineageLayoutMode,
-  type WorkflowTab
-} from "../domain/WorkflowLineageModel";
+import { edgeLabelPosition, edgePath } from "../domain/WorkflowLineageModel";
 import {
   CodeLineageCanvasVertices,
   CodeLineageGraphLegend,
@@ -123,7 +65,9 @@ import {
   WorkflowLineageTextNodeContextMenu
 } from "../graph/presentation/WorkflowLineageTextPresentation";
 import { WorkflowLineageCanvasToolbar } from "../graph/canvas/WorkflowLineageCanvasToolbar";
+import { WorkflowLineageNodeCardContent } from "../graph/canvas/WorkflowLineageNodeCardContent";
 import { WorkflowLineageModeRail } from "../panels/WorkflowLineageModeRail";
+import { useWorkflowLineageDatasetSearch } from "../controllers/useWorkflowLineageDatasetSearch";
 import { workflowLineagePanelVisibility } from "../domain/WorkflowLineagePanelVisibility";
 import {
   workflowLineageAutomationTriggerNodeIds,
@@ -141,22 +85,14 @@ import {
   workflowLineageAipUsageValue
 } from "../panels/WorkflowLineageAipUsagePanel";
 import { WorkflowLineageBulkDialogs } from "../bulk-actions/WorkflowLineageBulkDialogs";
-import {
-  workflowLineageActionCriteriaCandidate,
-  workflowLineageActionTypeId,
-  workflowLineageFunctionUpgradeCandidate,
-  workflowLineageModelReplacementCandidate,
-  workflowLineageNodeMatchesFocusResource,
-  workflowLineageOntologyObjectTypeId,
-  workflowLineageWorkshopFunctionUpgradeCandidate,
-  workflowLineageWorkshopPublishCandidate
-} from "../bulk-actions/WorkflowLineageBulkOperations";
-import {
-  pushWorkflowLineageGraphHistorySnapshot,
-  restoredWorkflowLineageGraphEditSnapshot,
-  workflowLineageGraphEditSnapshot,
-  type WorkflowLineageGraphEditSnapshot
-} from "../graph/history/WorkflowLineageGraphHistory";
+
+const datasetLineageColors: Partial<Record<WorkflowLineageNode["kind"], string>> = {
+  source: "var(--code-lineage-source)",
+  sync: "var(--dataset-lineage-pipeline)",
+  output: "var(--code-lineage-dataset)",
+  ontology: "var(--dataset-lineage-object)",
+  workshop: "var(--dataset-lineage-workshop)"
+};
 
 const LazyWorkflowLineageMarketplacePanel = lazy(() =>
   import("../integrations/marketplace/WorkflowLineageMarketplacePanel")
@@ -209,20 +145,24 @@ type PanelVisibilityState = {
 
 export function WorkflowLineageApp({
   data,
+  authSession,
   projectContext,
   query,
   selection,
   onNavigate,
+  onOpenOntologyProposal,
   onSelect
 }: {
   data: FoundryData;
+  authSession?: PlatformAuthSessionResponse | null;
   projectContext: FileExplorerRecord | null;
   query: string;
   selection: Selection;
   onNavigate: (section: SectionId) => void;
+  onOpenOntologyProposal: (draftId: string) => void;
   onSelect: (selection: Selection) => void;
 }) {
-  const controller = useWorkflowLineageController({ data, projectContext, query, selection, onNavigate, onSelect });
+  const controller = useWorkflowLineageController({ data, projectContext, query, selection, onNavigate, onOpenOntologyProposal, onSelect });
   const { context, workspace, graph, bulk, graphView, commands } = controller;
   const {
     i18n,
@@ -288,6 +228,7 @@ export function WorkflowLineageApp({
     relationshipDeletingId,
     homeVisible,
     setHomeVisible,
+    setHiddenNodeIds,
     nodePositions,
     viewport,
     leftCollapsed,
@@ -299,20 +240,23 @@ export function WorkflowLineageApp({
     codeLineageVertexPanelOpen,
     codeLineageVertices,
     selectedCodeLineageVertexId,
-    setSelectedCodeLineageVertexId,
     codeLineageExpanded,
     selectedCodeLineageVertex,
     draggingNodeId,
     panning,
     canvasSelectionRect,
     canvasRef,
-    codeLineageAddVertexButtonRef
+    codeLineage
   } = workspace;
   const {
     nodes,
     branchResources,
     workflowName,
     workflowAudit,
+    workflowDisplayName,
+    workflowTitleEditable,
+    canSaveGraph,
+    artifactViewActive,
     workspaceLabel,
     branchLabel,
     relationshipEditingEnabled,
@@ -328,6 +272,7 @@ export function WorkflowLineageApp({
   } = graph;
   const {
     selectedOntologyObjectTypeIds,
+    selectedOntologyObjectTypeBindings,
     selectedOntologyActionTypeIds,
     selectedNodesSupportBulkDelete,
     selectedWorkshopPublishCandidates,
@@ -431,6 +376,8 @@ export function WorkflowLineageApp({
     focusBranchResources,
     openGraphFromHome,
     openWorkshopFromHome,
+    openHistoryFromHome,
+    openResourceFromHome,
     addCodeLineageDataSource,
     removeCodeLineageDataSource,
     openCodeLineageDataset,
@@ -459,7 +406,10 @@ export function WorkflowLineageApp({
   }, [selectedNode?.id, selectedNode?.kind]);
   const workshopPreviewNode = graphNodes.find((node) => node.id === workshopPreviewNodeId);
   const [marketplacePanelOpen, setMarketplacePanelOpen] = useState(false);
+  const [datasetPanel, setDatasetPanel] = useState<WorkflowLineageDatasetPanel>("properties");
+  const [flowAnimationEnabled, setFlowAnimationEnabled] = useState(true);
   const ontologyStatusAvailable = graphMemberNodes.some((node) => workflowLineageOntologyStatus(node) !== null);
+  const hasCanvasAnnotations = !codeLineageSeed && textNodes.length > 0;
   const actionRuleAvailable = graphMemberNodes.some((node) => workflowLineageActionRule(node) !== null);
   const availableMetadataColorModes = useMemo(
     () => workflowLineageAvailableMetadataColorModes(graphMemberNodes),
@@ -477,6 +427,7 @@ export function WorkflowLineageApp({
     "ontologyPermission" | "resourcePermission"
   >("ontologyPermission");
   const [automationTriggersVisible, setAutomationTriggersVisible] = useState(false);
+  const [impactPanelRequest, setImpactPanelRequest] = useState(0);
   const ontologyContexts = useMemo(
     () => workflowLineageOntologyContexts(graphMemberNodes),
     [graphMemberNodes]
@@ -498,6 +449,10 @@ export function WorkflowLineageApp({
     }),
     [automationTriggerNodeIds, automationTriggersVisible, graphEdges, graphNodes]
   );
+  const flowEdgeIds = useMemo(() => workflowLineageFlowEdgeIds(
+    automationGraph.edges,
+    flowAnimationEnabled ? selectedNodeIds : []
+  ), [automationGraph.edges, flowAnimationEnabled, selectedNodeIds]);
   useEffect(() => {
     setAutomationTriggersVisible(false);
   }, [selectedNode?.id]);
@@ -512,6 +467,12 @@ export function WorkflowLineageApp({
     [securityAnalysis.analysis]
   );
   const activeColorLegendItems = useMemo(() => {
+    if (artifactViewActive && graphColorMode === "nodeType") {
+      return graphColorLegendItems.map((item) => ({
+        ...item,
+        color: datasetLineageColors[item.value as WorkflowLineageNode["kind"]] ?? item.color
+      }));
+    }
     if (
       (graphColorMode !== "ontologyPermission" && graphColorMode !== "resourcePermission")
       || !securityAnalysis.analysis
@@ -533,7 +494,7 @@ export function WorkflowLineageApp({
       ),
       value
     })).sort((left, right) => left.label.localeCompare(right.label, i18n.locale));
-  }, [graphColorLegendItems, graphColorMode, graphMemberNodeIdSet, i18n, securityAnalysis.analysis]);
+  }, [artifactViewActive, graphColorLegendItems, graphColorMode, graphMemberNodeIdSet, i18n, securityAnalysis.analysis]);
   const { detailsPanelOpen, workshopPanelOpen } = workflowLineagePanelVisibility({
     leftCollapsed,
     presentationMode,
@@ -541,6 +502,55 @@ export function WorkflowLineageApp({
     selectedNodeKind: detailsNode?.kind,
     workshopPreviewAvailable: Boolean(workshopPreviewNode)
   });
+  const datasetDetail = artifactViewActive && detailsNode?.artifact?.resourceType === "dataset" ? detailsNode : null;
+  const graphActive = activeTab === "graph";
+  const datasetDetailsOpen = Boolean(datasetDetail && detailsPanelOpen && rightCollapsed && graphActive);
+  const publishedEdges = lineage?.edges ?? graphEdges;
+  const relatedArtifacts = useMemo(() => workflowLineageRelatedArtifacts(datasetDetail, publishedEdges, nodeById),
+    [datasetDetail, nodeById, publishedEdges]);
+  const datasetBuild = datasetDetail?.artifact?.publication;
+  const datasetProducer = relatedArtifacts.find((artifact) => artifact.type === "pipeline");
+  const datasetSchedulesAvailable = datasetBuild?.dataBranchName === "main"
+    && Boolean(datasetBuild.outputId && datasetProducer?.node.resourceId);
+  const supportedDatasetPanel = ((datasetPanel === "build" && !datasetBuild)
+    || (datasetPanel === "schedules" && !datasetSchedulesAvailable)) ? "properties" : datasetPanel;
+  const activeDatasetPanel = datasetDetailsOpen ? supportedDatasetPanel : null;
+  const selectionDetailsOpen = graphActive && detailsPanelOpen && !datasetDetail;
+  const branchPanelOpen = graphActive && !rightCollapsed && !marketplacePanelOpen;
+  const marketplaceOpen = graphActive && !rightCollapsed && marketplacePanelOpen;
+  const searchActive = graphActive && (toolbarSearchOpen || Boolean(localQuery));
+  const datasetSearch = useWorkflowLineageDatasetSearch(
+    searchActive && !codeLineageSeed && !presentationMode ? currentProjectId : null,
+    localQuery
+  );
+  const codePanelsVisible = graphActive && !presentationMode;
+  const inspectorOpen = codeLineageSeed
+    ? codePanelsVisible && (codeLineageVertexPanelOpen || codeLineage.detailsPanelOpen)
+    : selectionDetailsOpen || datasetDetailsOpen;
+
+  function toggleDatasetPanel(panel: WorkflowLineageDatasetPanel) {
+    setActiveTab("graph");
+    setMarketplacePanelOpen(false);
+    setRightCollapsed(true);
+    setLeftCollapsed(activeDatasetPanel === panel);
+    setDatasetPanel(panel);
+  }
+
+  function showBranchResources() {
+    setMarketplacePanelOpen(false);
+    focusBranchResources();
+  }
+
+  function closeGraphSearch() {
+    setToolbarSearchOpen(false);
+    setLocalQuery("");
+  }
+
+  function toggleGraphSearch() {
+    setActiveTab("graph");
+    if (searchActive) closeGraphSearch();
+    else setToolbarSearchOpen(true);
+  }
 
   function changeGraphColorMode(mode: WorkflowLineageGraphColorMode) {
     if (mode === graphColorMode) return;
@@ -559,6 +569,29 @@ export function WorkflowLineageApp({
   function saveLayoutSnapshot() {
     return saveLayoutSnapshotFromController();
   }
+
+  function saveCodeLineageView() {
+    if (!codeLineage.vertices.length) return;
+    setNotice(i18n.t(codeLineage.saveLayout()
+      ? "workflowLineage.notice.savedLocally"
+      : "workflowLineage.notice.graphSaveFailed"));
+  }
+
+  function openSavedCodeLineageView() {
+    setNotice(i18n.t(codeLineage.openSavedLayout()
+      ? "workflowLineage.notice.graphOpened"
+      : "workflowLineage.noResources"));
+  }
+
+  const codeFitKey = codeLineageSeed && codeLineage.vertices.length && !codeLineage.vertexPanelOpen
+    ? `${codeLineageSeed.resource.resourceId}:${codeLineage.vertices.length}:${codeLineage.expanded}:${Boolean(codeLineage.selectedVertexId)}:${codeLineage.detailsPanelOpen}`
+    : "";
+  const lastCodeFitKey = useRef("");
+  useLayoutEffect(() => {
+    if (lastCodeFitKey.current === codeFitKey) return;
+    lastCodeFitKey.current = codeFitKey;
+    if (codeFitKey) fitGraphToView();
+  }, [codeFitKey, fitGraphToView]);
 
   const workshopLanding = useWorkflowLineageWorkshopLanding(
     currentProjectId,
@@ -580,25 +613,33 @@ export function WorkflowLineageApp({
   if (homeVisible && !codeLineageSeed && !dataConnectionLineageGraph) {
     return (
       <WorkflowLineageHome
+        actorKey={authSession?.user?.userId && authSession.session?.organizationId && authSession.session.spaceId ? JSON.stringify([authSession.session.organizationId, authSession.session.spaceId, authSession.user.userId]) : null}
         available={Boolean(workflowSettings?.updatedBy || workflowSettings?.graph)}
         currentProjectId={currentProjectId}
         i18n={i18n}
         loading={loading}
+        nodes={nodes}
+        edges={lineage?.edges ?? []}
         workshopApps={workshopLanding.apps}
         workshopAppsLoading={workshopLanding.loading}
+        workshopAppsFailed={workshopLanding.failed}
+        onRetryWorkshopApps={workshopLanding.retry}
         notice={notice}
         title={workflowName}
         workspaceLabel={workspaceLabel}
         onNewWorkflow={() => { void startNewWorkflowFromHome(); }}
         onNoticeDismiss={() => setNotice(null)}
         onOpenGraph={() => { void openGraphFromHome(); }}
+        onOpenHistory={openHistoryFromHome}
+        onOpenResource={(node) => { void openResourceFromHome(node.id); }}
         onOpenWorkshop={openWorkshopFromHome}
       />
     );
   }
 
   return (
-    <section className="workflow-lineage-app workflow-lineage-official" aria-label={i18n.t("workflowLineage.title")}>
+    <section className={`workflow-lineage-app workflow-lineage-official${loading ? " is-loading" : ""}`} aria-busy={loading} aria-label={i18n.t("workflowLineage.title")}>
+      {loading ? <WorkflowLineageLoading label={`${i18n.t("common.loading")} ${i18n.t("workflowLineage.title")}`} /> : null}
       {securityAnalysis.open ? <Suspense fallback={null}><LazyWorkflowLineageSecurityAnalysisDialog
         busy={securityAnalysis.busy}
         directoryBusy={securityAnalysis.directoryBusy}
@@ -631,7 +672,21 @@ export function WorkflowLineageApp({
         branchLabel={branchLabel}
         canRedo={canRedoGraphChange}
         canUndo={canUndoGraphChange}
+        codeLineageActions={codeLineageSeed ? {
+          flowAnimationEnabled,
+          hasNodes: codeLineage.vertices.length > 0,
+          savedLayoutAvailable: codeLineage.savedLayoutAvailable,
+          onFit: () => fitGraphToView(),
+          onFlowAnimationToggle: () => setFlowAnimationEnabled((enabled) => !enabled),
+          onOpenDataset: openCodeLineageDataset,
+          onOpenSavedLayout: openSavedCodeLineageView,
+          onSaveLayout: saveCodeLineageView
+        } : undefined}
         codeLineageMode={Boolean(codeLineageSeed)}
+        artifactViewActive={artifactViewActive}
+        graphReadOnly={!canSaveGraph}
+        historyMode={activeTab === "history"}
+        titleEditable={workflowTitleEditable}
         editingTitle={workflowNameEditing}
         graphSaving={graphSaving}
         i18n={i18n}
@@ -641,14 +696,14 @@ export function WorkflowLineageApp({
         savedGraphAvailable={Boolean(workflowSettings?.graph)}
         selectedNode={selectedNode ?? null}
         shareCopied={graphShareCopied}
-        title={workflowName}
+        title={workflowDisplayName}
         titleAudit={workflowAudit}
         titleDraft={workflowNameDraft}
         workspaceLabel={workspaceLabel}
         onCancelTitleEdit={cancelWorkflowNameEdit}
         onCenterSelectedNode={() => selectedNode ? centerNode(selectedNode) : undefined}
         onEditTitle={startWorkflowNameEdit}
-        onFocusBranchResources={focusBranchResources}
+        onFocusBranchResources={showBranchResources}
         onCopySavedGraphLink={() => { void copySavedGraphLink(); }}
         onExportGraphSvg={() => exportGraphSvg({
           ontology: new Map(
@@ -665,7 +720,10 @@ export function WorkflowLineageApp({
           )
         })}
         onOpenSavedGraph={openSavedGraph}
-        onOpenReview={openReviewIssues}
+        onOpenReview={() => {
+          setMarketplacePanelOpen(false);
+          openReviewIssues();
+        }}
         onRedo={redoGraphChange}
         onResetSelectedNodePosition={resetSelectedNodePosition}
         onSaveLayoutSnapshot={saveLayoutSnapshot}
@@ -702,48 +760,67 @@ export function WorkflowLineageApp({
         </Callout>
       ) : null}
 
-      <main className={`workflow-lineage-shell${detailsPanelOpen ? "" : " left-collapsed"}${rightCollapsed ? " right-collapsed" : ""}${codeLineageSeed ? " code-lineage-mode" : ""}${presentationMode ? " presentation-mode" : ""}`}>
+      <main className={`workflow-lineage-shell${inspectorOpen ? " inspector-open" : ""}${rightCollapsed ? " right-collapsed" : ""}${codeLineageSeed ? " code-lineage-mode" : ""}${codeLineageSeed && !codeLineage.colorNodes ? " code-lineage-uncolored" : ""}${artifactViewActive ? " dataset-lineage-mode" : ""}${presentationMode ? " presentation-mode" : ""}`}>
+        {codeLineageSeed && !presentationMode ? <CodeLineageToolRail graph={codeLineage} i18n={i18n} /> : null}
         {!codeLineageSeed && !presentationMode ? (
           <WorkflowLineageModeRail
-            branchPanelOpen={!rightCollapsed}
+            datasetTools={datasetDetail ? {
+              activePanel: activeDatasetPanel,
+              buildAvailable: Boolean(datasetBuild),
+              relatedCount: relatedArtifacts.length,
+              schedulesAvailable: datasetSchedulesAvailable,
+              onToggle: toggleDatasetPanel
+            } : undefined}
+            branchPanelOpen={branchPanelOpen}
             branchResourceCount={branchResources.length}
             detailsAvailable={Boolean(detailsNode)}
-            detailsPanelOpen={detailsPanelOpen}
+            detailsPanelOpen={activeDatasetPanel === "properties" || selectionDetailsOpen}
+            graphActive={graphActive}
             i18n={i18n}
-            marketplacePanelOpen={marketplacePanelOpen}
-            searchActive={toolbarSearchOpen || Boolean(localQuery)}
+            marketplacePanelOpen={marketplaceOpen}
+            searchActive={searchActive}
+            securityAvailable={Boolean(currentProjectId)}
+            securityOpen={securityAnalysis.open}
             onBranchPanelToggle={() => {
               setActiveTab("graph");
+              setRightCollapsed(branchPanelOpen);
               setMarketplacePanelOpen(false);
-              setRightCollapsed((current) => !current);
+            }}
+            onCollapsePanels={() => {
+              closeGraphSearch();
+              setLeftCollapsed(true);
+              setRightCollapsed(true);
+              setMarketplacePanelOpen(false);
             }}
             onDetailsPanelToggle={() => {
               if (!detailsNode) return;
-              if (workshopPanelOpen && selectedNode?.kind === "workshop") {
-                setPreviewCollapsed(true);
-                setLeftCollapsed(false);
+              setActiveTab("graph");
+              if (datasetDetail) {
+                toggleDatasetPanel("properties");
                 return;
               }
-              setLeftCollapsed((current) => !current);
+              if (workshopPanelOpen && detailsNode.kind === "workshop") setPreviewCollapsed(true);
+              setRightCollapsed(true);
+              setMarketplacePanelOpen(false);
+              setLeftCollapsed(selectionDetailsOpen);
             }}
             onGraphOpen={() => setActiveTab("graph")}
             onMarketplacePanelToggle={() => {
               setActiveTab("graph");
-              if (marketplacePanelOpen) {
-                setMarketplacePanelOpen(false);
-                setRightCollapsed(true);
-              } else {
-                setMarketplacePanelOpen(true);
-                setRightCollapsed(false);
-              }
+              setMarketplacePanelOpen(!marketplaceOpen);
+              setRightCollapsed(marketplaceOpen);
             }}
-            onSearchOpen={() => {
+            onSearchToggle={toggleGraphSearch}
+            onSecurityOpen={() => {
               setActiveTab("graph");
-              setToolbarSearchOpen(true);
+              setPendingSecurityColorMode(graphColorMode === "resourcePermission" || graphColorMode === "ontologyPermission"
+                ? graphColorMode
+                : artifactViewActive ? "resourcePermission" : "ontologyPermission");
+              securityAnalysis.openDialog();
             }}
           />
         ) : null}
-        {!codeLineageSeed && detailsPanelOpen ? (
+        {!codeLineageSeed && selectionDetailsOpen ? (
           <WorkflowLineageSidePanel
             branchLabel={branchLabel}
             i18n={i18n}
@@ -770,6 +847,26 @@ export function WorkflowLineageApp({
             previewCollapsed={previewCollapsed}
           />
         ) : null}
+        {codeLineageSeed && codePanelsVisible && codeLineageVertexPanelOpen ? (
+          <CodeLineageVertexPanel
+            dataConnection={data.dataConnection}
+            datasetName={codeLineageSeed.datasetName}
+            i18n={i18n}
+            resource={codeLineageSeed.resource}
+            selectedDataSourceId={selectedCodeLineageVertexId}
+            onAddDataSource={addCodeLineageDataSource}
+            onClose={closeCodeLineageVertexPanel}
+          />
+        ) : null}
+        {codeLineageSeed && codePanelsVisible && codeLineage.detailsPanelOpen && selectedCodeLineageVertex ? (
+          <CodeLineageVertexDetails
+            i18n={i18n}
+            vertex={selectedCodeLineageVertex}
+            onClose={codeLineage.closeDetailsPanel}
+            onOpenDataset={openCodeLineageDataset}
+            onRemove={() => removeCodeLineageDataSource(selectedCodeLineageVertex.id)}
+          />
+        ) : null}
 
         <section className={`workflow-lineage-graph-pane tab-${activeTab}${previewCollapsed ? " preview-collapsed" : ""}${workshopPanelOpen ? " workshop-open" : ""}${aipUsagePanelOpen && selectedAipUsageNodes.length ? " aip-usage-open" : ""}`}>
           {!codeLineageSeed ? <div className="workflow-lineage-graph-toolbar workflow-lineage-floating-ui">
@@ -784,14 +881,16 @@ export function WorkflowLineageApp({
               layoutMode={graphLayoutMode}
               layoutModeLabel={graphLayoutModeLabel}
               relationshipEditingEnabled={relationshipEditingEnabled && !loading}
-              searchActive={toolbarSearchOpen || Boolean(localQuery)}
+              searchActive={searchActive}
               selectedTextNodeId={selectedTextNodeId}
               settings={{
                 aipUsageAvailable: Boolean(aipUsageNodes.length),
                 aipUsagePanelOpen,
+                flowAnimationEnabled,
                 previewCollapsed,
                 onAipUsageToggle: () => setAipUsagePanelOpen((current) => !current),
-                onFocusBranchResources: focusBranchResources,
+                onFocusBranchResources: showBranchResources,
+                onFlowAnimationToggle: () => setFlowAnimationEnabled((enabled) => !enabled),
                 onOpenHistory: () => setActiveTab("history"),
                 onOpenResources: openResourcesTab,
                 onResetLayout: resetLayout,
@@ -800,36 +899,28 @@ export function WorkflowLineageApp({
               onAddTextNode={addTextNode}
               onAutomationTriggersToggle={() => setAutomationTriggersVisible((current) => !current)}
               onDependencyScopeChange={setGraphDependencyScope}
+              onImpactOpen={() => { setPreviewCollapsed(false); setImpactPanelRequest(value => value + 1); }}
               onFitGraph={() => fitGraphToView()}
               onInteractionModeChange={setCanvasInteractionMode}
               onLayoutModeChange={applyGraphLayout}
-              onSearchToggle={() => setToolbarSearchOpen((current) => !current)}
+              onRemoveSelected={() => removeNodesFromGraph(selectedNodeIds)}
+              onSearchToggle={toggleGraphSearch}
             />
-            {toolbarSearchOpen || localQuery ? (
+            {searchActive ? (
               <Suspense fallback={null}><LazyWorkflowLineageResourceSearchPopover
+                datasetSearch={datasetSearch}
                 i18n={i18n}
                 matchingNodes={hiddenMatchingNodes}
                 query={localQuery}
                 showAvailableResources={Boolean(hiddenNodeIds.length)}
-                onClose={() => setToolbarSearchOpen(false)}
+                onClose={closeGraphSearch}
                 onQueryChange={setLocalQuery}
                 onRestoreNodes={restoreNodesToGraph}
               /></Suspense>
             ) : null}
-          </div> : codeLineageVertices.length ? (
-            <div className="workflow-lineage-code-toolbar workflow-lineage-floating-ui">
-              <Button
-                active={codeLineageVertexPanelOpen}
-                aria-label={i18n.t("workflowLineage.codeLineage.addVertex")}
-                ref={codeLineageAddVertexButtonRef}
-                icon="plus"
-                onClick={openCodeLineageVertexPanel}
-                small
-              >
-                {i18n.t("workflowLineage.codeLineage.addVertex")}
-              </Button>
-            </div>
-          ) : null}
+          </div> : (
+            <CodeLineageToolbar graph={codeLineage} i18n={i18n} onFit={() => fitGraphToView()} onSave={saveCodeLineageView} />
+          )}
           {activeTab === "graph" ? (
             <>
               <div
@@ -845,14 +936,14 @@ export function WorkflowLineageApp({
                 onPointerUp={finishCanvasPan}
                 onWheel={handleCanvasWheel}
               >
-                {!codeLineageSeed && displayNodes.length > 0 ? (
+                {!codeLineageSeed ? (
                   <>
-                  <WorkflowLineageOntologySelector
+                  {displayNodes.length > 0 ? <WorkflowLineageOntologySelector
                     contexts={ontologyContexts}
                     i18n={i18n}
                     selectedOntologyId={effectiveOntologyId}
                     onSelect={setSelectedOntologyId}
-                  />
+                  /> : null}
                   <WorkflowLineageColorLegend
                     actionRuleAvailable={actionRuleAvailable}
                     aipUsageAvailable={Boolean(aipUsageNodes.length)}
@@ -862,6 +953,7 @@ export function WorkflowLineageApp({
                     i18n={i18n}
                     items={activeColorLegendItems}
                     ontologyStatusAvailable={ontologyStatusAvailable}
+                    startCollapsed={artifactViewActive}
                     securityPrincipalLabel={securityAnalysis.analysis
                       ? i18n.t("workflowLineage.security.viewingAs", {
                           user: securityAnalysis.analysis.principal.displayName
@@ -883,27 +975,9 @@ export function WorkflowLineageApp({
                   />
                   </>
                 ) : null}
-                {codeLineageSeed && codeLineageVertexPanelOpen ? (
-                  <CodeLineageVertexPanel
-                    dataConnection={data.dataConnection}
-                    datasetName={codeLineageSeed.datasetName}
-                    i18n={i18n}
-                    resource={codeLineageSeed.resource}
-                    selectedDataSourceId={selectedCodeLineageVertexId}
-                    onAddDataSource={addCodeLineageDataSource}
-                    onClose={closeCodeLineageVertexPanel}
-                  />
-                ) : null}
-                {codeLineageSeed && selectedCodeLineageVertex && !codeLineageVertexPanelOpen ? (
-                  <CodeLineageVertexDetails
-                    i18n={i18n}
-                    vertex={selectedCodeLineageVertex}
-                    onClose={() => setSelectedCodeLineageVertexId(null)}
-                    onOpenDataset={openCodeLineageDataset}
-                    onRemove={() => removeCodeLineageDataSource(selectedCodeLineageVertex.id)}
-                  />
-                ) : null}
-                {codeLineageSeed && codeLineageExpanded ? <CodeLineageGraphLegend i18n={i18n} /> : null}
+                {codeLineageSeed && codeLineage.showLegend && codeLineage.colorNodes && codeLineage.vertices.length
+                  ? <CodeLineageGraphLegend expanded={codeLineageExpanded} i18n={i18n} />
+                  : null}
                 {!codeLineageSeed && !presentationMode && !rightCollapsed && marketplacePanelOpen ? (
                   <Suspense fallback={<div aria-busy="true" className="workflow-lineage-panel-loading" role="status" />}><LazyWorkflowLineageMarketplacePanel
                     currentProjectId={currentProjectId}
@@ -919,65 +993,17 @@ export function WorkflowLineageApp({
                   /></Suspense>
                 ) : null}
                 {!codeLineageSeed && !presentationMode && !rightCollapsed && !marketplacePanelOpen ? (
-                  <aside className="workflow-lineage-branch-panel workflow-lineage-floating-ui">
-                    <header>
-                      <div>
-                        <strong>{i18n.t("workflowLineage.resourcesOnBranch")}</strong>
-                        <span>{i18n.t("workflowLineage.resourcesOnBranchSubtitle")}</span>
-                      </div>
-                      <Button
-                        aria-label={i18n.t("workflowLineage.collapseResources")}
-                        icon="cross"
-                        minimal
-                        onClick={() => setRightCollapsed(true)}
-                        small
-                        title={i18n.t("workflowLineage.collapseResources")}
-                      />
-                    </header>
-                    <div className="workflow-lineage-branch-search-controls">
-                      <InputGroup
-                        aria-label={i18n.t("workflowLineage.branchSearch.placeholder")}
-                        leftIcon="search"
-                        onChange={(event) => setBranchResourceQuery(event.currentTarget.value)}
-                        placeholder={i18n.t("workflowLineage.branchSearch.placeholder")}
-                        small
-                        value={branchResourceQuery}
-                      />
-                      {hiddenBranchResourceNodeIds.length ? (
-                        <Button
-                          icon="plus"
-                          intent="primary"
-                          onClick={() => restoreNodesToGraph(hiddenBranchResourceNodeIds)}
-                          outlined
-                          small
-                        >
-                          {i18n.t("workflowLineage.branchSearch.addAllModified", { count: i18n.number(hiddenBranchResourceNodeIds.length) })}
-                        </Button>
-                      ) : null}
-                    </div>
-                    <div className="workflow-lineage-resource-list">
-                      {branchPanelResources.map((resource) => {
-                        const resourceNodeId = branchResourceNodeId(resource.id);
-                        const hidden = hiddenNodeIdSet.has(resourceNodeId);
-                        return (
-                          <article className={`workflow-lineage-branch-search-result ${resource.status}`} key={resource.id}>
-                            <button className="workflow-lineage-resource-card" type="button" onClick={() => hidden ? restoreNodesToGraph([resourceNodeId]) : selectResource(resource)}>
-                              <span>
-                                <Icon icon="git-branch" />
-                                <strong>{resource.name}</strong>
-                              </span>
-                              <small>{resource.kind} - {resource.change}</small>
-                              <p>{resource.summary}</p>
-                            </button>
-                            <Button icon={hidden ? "plus" : "locate"} onClick={() => hidden ? restoreNodesToGraph([resourceNodeId]) : selectResource(resource)} outlined small>
-                              {i18n.t(hidden ? "workflowLineage.branchSearch.addToGraph" : "workflowLineage.branchSearch.viewOnGraph")}
-                            </Button>
-                          </article>
-                        );
-                      })}
-                      {!branchPanelResources.length ? <div className="workflow-lineage-empty compact"><Icon icon="search" /><strong>{i18n.t("workflowLineage.noResources")}</strong></div> : null}
-                    </div>
-                  </aside>
+                  <WorkflowLineageBranchResourcesPanel
+                    hiddenNodeIds={hiddenNodeIdSet}
+                    hiddenResourceNodeIds={hiddenBranchResourceNodeIds}
+                    i18n={i18n}
+                    onClose={() => setRightCollapsed(true)}
+                    onQueryChange={setBranchResourceQuery}
+                    onRestoreNodes={restoreNodesToGraph}
+                    onSelectResource={selectResource}
+                    query={branchResourceQuery}
+                    resources={branchPanelResources}
+                  />
                 ) : null}
                 {!codeLineageSeed && selectedNodes.length > 1 ? (
                   <WorkflowLineageSelectionSummary
@@ -989,7 +1015,9 @@ export function WorkflowLineageApp({
                     }}
                     onRemove={() => removeNodesFromGraph(selectedNodeIds)}
                     onDeleteResources={selectedNodesSupportBulkDelete
-                      ? () => { void bulkDelete.openDialog(selectedOntologyObjectTypeIds, selectedOntologyActionTypeIds); }
+                      ? () => {
+                          void bulkDelete.openDialog(selectedOntologyObjectTypeIds, selectedOntologyActionTypeIds, selectedOntologyObjectTypeBindings);
+                        }
                       : undefined}
                     onPublishWorkshop={selectedNodesSupportBulkPublish
                       ? () => bulkPublish.openDialog(selectedWorkshopPublishCandidates)
@@ -1030,9 +1058,11 @@ export function WorkflowLineageApp({
                         if (!from || !to) return null;
                         const selected = selectedNodeIdSet.has(edge.from) || selectedNodeIdSet.has(edge.to);
                         const label = edgeLabelPosition(from, to);
+                        const path = edgePath(from, to);
                         return (
-                          <g className={`workflow-lineage-edge ${edge.branchState ?? "live"} ${selected ? "selected" : ""}`} key={edge.id}>
-                            <path d={edgePath(from, to)} />
+                          <g className={`workflow-lineage-edge ${edge.branchState ?? "live"} ${selected ? "selected" : ""}`} data-edge-id={edge.id} key={edge.id}>
+                            <path d={path} />
+                            {flowEdgeIds.has(edge.id) ? <path className="workflow-lineage-edge-flow" d={path} /> : null}
                             {edge.label ? (
                               <text x={label.x} y={label.y}>{edge.label}</text>
                             ) : null}
@@ -1046,9 +1076,6 @@ export function WorkflowLineageApp({
                       const branchResourceCount = resourceCountByNodeId.get(node.id) ?? 0;
                       const metrics = relationMetricsByNodeId.get(node.id) ?? { upstream: 0, downstream: 0, resources: 0 };
                       const dependencyGroups = dependencyGroupsByNodeId.get(node.id) ?? [];
-                      const statusLabel = i18n.t(statusLabels[node.status]);
-                      const diagnostic = node.provenance.diagnostics?.[0];
-                      const issueLabel = diagnostic ? `${statusLabel}: ${diagnostic}` : statusLabel;
                       const aipUsage = workflowLineageAipUsage(node);
                       const aipUsageValue = aipUsage
                         ? workflowLineageAipUsageValue(aipUsage, activeAipUsageMetric, aipUsageOutcome)
@@ -1080,6 +1107,9 @@ export function WorkflowLineageApp({
                       const customColorAccent = graphColorMode === "custom"
                         ? customColorGroupByNodeId.get(node.id)?.color
                         : undefined;
+                      const datasetKindAccent = artifactViewActive && graphColorMode === "nodeType"
+                        ? datasetLineageColors[node.kind]
+                        : undefined;
                       const nodeAccent = aipUsageAccent
                         ?? ontologyStatusAccent
                         ?? actionRuleAccent
@@ -1087,6 +1117,7 @@ export function WorkflowLineageApp({
                         ?? ontologyPermissionAccent
                         ?? resourcePermissionAccent
                         ?? customColorAccent
+                        ?? datasetKindAccent
                         ?? workflowLineageNodeAccent(node, graphColorMode);
                       const nodeOntology = workflowLineageNodeOntologyContext(node);
                       const crossOntology = workflowLineageNodeIsCrossOntology(
@@ -1149,81 +1180,18 @@ export function WorkflowLineageApp({
                           tabIndex={0}
                           title={node.label}
                         >
-                          {node.kind !== "source" ? <span className="workflow-lineage-node-port in" aria-hidden /> : null}
-                          {node.kind !== "output" ? <span className="workflow-lineage-node-port out" aria-hidden /> : null}
-                          <span className="workflow-lineage-node-header">
-                            <span className="workflow-lineage-node-icon"><Icon icon={node.icon as never} /></span>
-                            <strong title={node.label}>{compact(node.label, 25)}</strong>
-                            <span className="workflow-lineage-node-flags">
-                              {node.status === "partial" || node.status === "blocked" ? (
-                                <span aria-label={issueLabel} className="workflow-lineage-node-warning" title={issueLabel}>
-                                  <Icon icon="warning-sign" />
-                                </span>
-                              ) : null}
-                              {crossOntology ? (
-                                <span
-                                  aria-label={i18n.t("workflowLineage.ontology.foreign", {
-                                    ontology: foreignOntologyLabel
-                                  })}
-                                  className="workflow-lineage-node-ontology-warning"
-                                  title={i18n.t("workflowLineage.ontology.foreign", {
-                                    ontology: foreignOntologyLabel
-                                  })}
-                                >
-                                  <Icon icon="warning-sign" />
-                                </span>
-                              ) : null}
-                              {branchResourceCount ? (
-                                <span
-                                  aria-label={`${i18n.t("workflowLineage.resourcesOnBranch")}: ${i18n.number(branchResourceCount)}`}
-                                  className="workflow-lineage-node-resource-badge"
-                                  title={`${i18n.t("workflowLineage.resourcesOnBranch")}: ${i18n.number(branchResourceCount)}`}
-                                >
-                                  <Icon icon="git-branch" />
-                                  {i18n.number(branchResourceCount)}
-                                </span>
-                              ) : null}
-                            </span>
-                          </span>
-                          <span className="workflow-lineage-node-copy">
-                            <small>{compact(node.subtitle, 34)}</small>
-                          </span>
-                          <span className="workflow-lineage-node-metrics">
-                            {aipUsage ? <span aria-label={`${graphColorModeLabel}: ${i18n.number(aipUsageValue)}`} className="workflow-lineage-node-aip-usage" title={`${graphColorModeLabel}: ${i18n.number(aipUsageValue)}`}><Icon icon={activeAipUsageMetric === "token_usage" ? "numerical" : "predictive-analysis"} />{i18n.number(aipUsageValue)}</span> : null}
-                            {dependencyGroups.map((group) => {
-                              const kindLabel = i18n.t(`workflowLineage.kind.${group.kind}` as MessageKey);
-                              const actionLabel = i18n.t(
-                                group.expanded
-                                  ? "workflowLineage.dependency.hide"
-                                  : "workflowLineage.dependency.show",
-                                {
-                                  count: i18n.number(group.count),
-                                  kind: kindLabel
-                                }
-                              );
-                              return (
-                                <Button
-                                  active={group.expanded}
-                                  aria-label={actionLabel}
-                                  aria-pressed={group.expanded}
-                                  className="workflow-lineage-node-dependency"
-                                  icon={group.icon as never}
-                                  key={group.id}
-                                  minimal
-                                  onClick={(event) => {
-                                    event.stopPropagation();
-                                    toggleDependencyGroup(group);
-                                  }}
-                                  onDoubleClick={(event) => event.stopPropagation()}
-                                  onPointerDown={(event) => event.stopPropagation()}
-                                  small
-                                  text={i18n.number(group.count)}
-                                  title={actionLabel}
-                                />
-                              );
-                            })}
-                            <span aria-label={`${i18n.t("workflowLineage.detail.resources")}: ${i18n.number(metrics.resources)}`} title={`${i18n.t("workflowLineage.detail.resources")}: ${i18n.number(metrics.resources)}`}><Icon icon="git-branch" />{i18n.number(metrics.resources)}</span>
-                          </span>
+                          <WorkflowLineageNodeCardContent
+                            activeAipUsageMetric={activeAipUsageMetric}
+                            aipUsageValue={aipUsage ? aipUsageValue : null}
+                            branchResourceCount={branchResourceCount}
+                            dependencyGroups={dependencyGroups}
+                            foreignOntologyLabel={crossOntology ? foreignOntologyLabel : undefined}
+                            graphColorModeLabel={graphColorModeLabel}
+                            i18n={i18n}
+                            node={node}
+                            onToggleDependencyGroup={toggleDependencyGroup}
+                            resourceCount={metrics.resources}
+                          />
                         </div>
                       );
                     })}
@@ -1259,6 +1227,7 @@ export function WorkflowLineageApp({
                     {codeLineageSeed ? (
                       <CodeLineageCanvasVertices
                         expanded={codeLineageExpanded}
+                        flowAnimationEnabled={flowAnimationEnabled}
                         i18n={i18n}
                         selectedVertexId={selectedCodeLineageVertexId}
                         vertices={codeLineageVertices}
@@ -1305,7 +1274,7 @@ export function WorkflowLineageApp({
                 <div className="workflow-lineage-zoom-tools workflow-lineage-floating-ui">
                   <Button aria-label={i18n.t("workflowLineage.zoomIn")} icon="zoom-in" onClick={() => zoomBy(1.15)} small title={i18n.t("workflowLineage.zoomIn")} />
                   <Button aria-label={i18n.t("workflowLineage.zoomOut")} icon="zoom-out" onClick={() => zoomBy(1 / 1.15)} small title={i18n.t("workflowLineage.zoomOut")} />
-                  {!codeLineageSeed ? <Button aria-label={i18n.t("workflowLineage.zoomToFit")} icon="zoom-to-fit" onClick={() => fitGraphToView()} small title={i18n.t("workflowLineage.zoomToFit")} /> : null}
+                  <Button aria-label={i18n.t("workflowLineage.zoomToFit")} disabled={Boolean(codeLineageSeed && !codeLineage.vertices.length)} icon="zoom-to-fit" onClick={() => fitGraphToView()} small title={i18n.t("workflowLineage.zoomToFit")} />
                   {!codeLineageSeed ? (
                     <WorkflowLineagePresentationTool
                       activeFrameId={activePresentationFrameId}
@@ -1333,7 +1302,6 @@ export function WorkflowLineageApp({
                     <strong>{i18n.t("workflowLineage.codeLineage.emptyTitle")}</strong>
                     <div>
                       <Button
-                        ref={codeLineageAddVertexButtonRef}
                         intent="primary"
                         icon="plus"
                         onClick={(event) => {
@@ -1346,7 +1314,7 @@ export function WorkflowLineageApp({
                       </Button>
                     </div>
                   </div>
-                ) : !codeLineageSeed && !graphMemberNodes.length ? (
+                ) : !codeLineageSeed && !graphMemberNodes.length && !hasCanvasAnnotations ? (
                   <div className="workflow-lineage-empty workflow-lineage-empty-graph" onPointerDown={(event) => event.stopPropagation()}>
                     <Icon icon={loading ? "refresh" : "diagram-tree"} />
                     <strong>{i18n.t(loading
@@ -1361,16 +1329,16 @@ export function WorkflowLineageApp({
                       intent="primary"
                       onClick={(event) => {
                         event.stopPropagation();
+                        setToolbarSearchOpen(true);
                       }}
                       onPointerDown={(event) => {
                         event.stopPropagation();
-                        setToolbarSearchOpen(true);
                       }}
                     >
                       {i18n.t("workflowLineage.emptyGraph.addResources")}
                     </Button>
                   </div>
-                ) : !visibleNodes.length ? (
+                ) : !visibleNodes.length && !hasCanvasAnnotations ? (
                   <div className="workflow-lineage-empty">
                     <Icon icon="search" />
                     <strong>{i18n.t("workflowLineage.noMatches")}</strong>
@@ -1399,6 +1367,20 @@ export function WorkflowLineageApp({
                 i18n={i18n}
                 projectId={currentProjectId}
                 relatedEdges={relatedEdges}
+                impactNodes={nodes}
+                impactEdges={lineage?.edges ?? []}
+                impactPanelRequest={impactPanelRequest}
+                onImpactSelect={(nodeIds) => {
+                  recordGraphChange();
+                  const revealed = new Set(nodeIds);
+                  setHiddenNodeIds((current) => current.filter(id => !revealed.has(id)));
+                  setGraphDependencyScope("all");
+                  setFilter("all");
+                  setLocalQuery("");
+                  updateGraphSelection(nodeIds);
+                  const target = nodeById.get(nodeIds[0]);
+                  if (target) centerNode(target);
+                }}
                 previewTable={selectedPreviewTable}
                 resources={selectedResources}
                 selectedNode={selectedNode}
@@ -1416,37 +1398,36 @@ export function WorkflowLineageApp({
               /> : null}
             </>
           ) : activeTab === "resources" ? (
-            <div className="workflow-lineage-resources-table">
-              {visibleResources.map((resource) => (
-                <button className="workflow-lineage-resource-row" key={resource.id} type="button" onClick={() => selectResource(resource)}>
-                  <span><Icon icon="document" />{resource.name}</span>
-                  <small>{resource.kind}</small>
-                  <Tag minimal intent={statusIntent(resource.status)} className={resource.status}>{i18n.t(statusLabels[resource.status])}</Tag>
-                  <em>{resource.change}</em>
-                  <time>{formatTime(resource.updatedAt, i18n)}</time>
-                </button>
-              ))}
-              {!visibleResources.length ? <div className="workflow-lineage-empty"><Icon icon="search" /><strong>{i18n.t("workflowLineage.noResources")}</strong></div> : null}
-            </div>
+            <WorkflowLineageResourcesTable i18n={i18n} onSelectResource={selectResource} resources={visibleResources} />
           ) : (
             <div className="workflow-lineage-history">
               <Suspense fallback={<div aria-busy="true" className="workflow-lineage-panel-loading" role="status" />}>
-                <LazyWorkflowLineageRunHistoryPanel i18n={i18n} projectId={currentProjectId} selectedNode={selectedNode} />
+                <LazyWorkflowLineageRunHistoryPanel i18n={i18n} nodes={nodes} projectId={currentProjectId} selectedNode={selectedNode} />
               </Suspense>
-              <section className="workflow-lineage-graph-history" aria-label={i18n.t("workflowLineage.graphHistory.title")}>
-                <header><strong>{i18n.t("workflowLineage.graphHistory.title")}</strong><small>{i18n.t("workflowLineage.graphHistory.description")}</small></header>
-                {(lineage?.history ?? []).map((item) => (
-                  <article key={item.id}>
-                    <strong>{item.title}</strong>
-                    <span>{item.detail}</span>
-                    <Tag minimal intent={statusIntent(item.status)}>{i18n.t(statusLabels[item.status])}</Tag>
-                  </article>
-                ))}
-              </section>
             </div>
           )}
         </section>
-
+        {datasetDetail && activeDatasetPanel ? (
+          <WorkflowLineageDatasetDetails
+            dataset={datasetDetail}
+            i18n={i18n}
+            key={datasetDetail.id}
+            panel={activeDatasetPanel}
+            producer={datasetProducer}
+            relatedArtifacts={relatedArtifacts}
+            onClose={() => setLeftCollapsed(true)}
+            onLocate={(node) => {
+              setGraphDependencyScope("all");
+              setFilter("all");
+              closeGraphSearch();
+              if (hiddenNodeIdSet.has(node.id)) restoreNodesToGraph([node.id]);
+              else {
+                setSingleNodeSelection(node.id);
+                centerNode(node);
+              }
+            }}
+          />
+        ) : null}
       </main>
     </section>
   );

@@ -1,6 +1,7 @@
 import { Button, HTMLSelect, Icon, Tag, TextArea } from "@blueprintjs/core";
 import { useEffect, useMemo, useState } from "react";
 import { useI18n } from "../../../../i18n/context";
+import type { I18nApi } from "../../../../i18n/core";
 import type {
   CodeMergeMode,
   FileExplorerRecord,
@@ -19,7 +20,7 @@ import "./CodePullRequestDetail.css";
 
 export type CodePullRequestDetailProps = {
   proposal: FoundryCodeProposal;
-  defaultPortfolio: string;
+  
   projectContext: FileExplorerRecord | null;
   repoId: string;
   repoSettings?: FoundryCodeRepo["settings"];
@@ -35,7 +36,6 @@ export type CodePullRequestDetailProps = {
 
 export function CodePullRequestDetail({
   proposal,
-  defaultPortfolio,
   projectContext,
   repoId,
   repoSettings,
@@ -45,6 +45,7 @@ export function CodePullRequestDetail({
   onReview
 }: CodePullRequestDetailProps) {
   const i18n = useI18n();
+  const copy = useMemo(() => pullRequestDetailCopy(i18n), [i18n]);
   const [comment, setComment] = useState("");
   const [reviewBody, setReviewBody] = useState("");
   const [mergeMode, setMergeMode] = useState<CodeMergeMode>(repoSettings?.mergeModes[0] ?? "squash");
@@ -63,8 +64,8 @@ export function CodePullRequestDetail({
   const selectedDiff = fileDiffs.find((file) => file.path === selectedPath) ?? fileDiffs[0];
   const isActive = proposal.status === "open" || proposal.status === "blocked";
   const mergeBlockers = useMemo(
-    () => getPullRequestMergeBlockers(proposal, repoSettings, mergeMode),
-    [mergeMode, proposal, repoSettings]
+    () => getPullRequestMergeBlockers(proposal, repoSettings, mergeMode, copy.mergeBlockers),
+    [copy.mergeBlockers, mergeMode, proposal, repoSettings]
   );
   const reviewerRequirements = useMemo(
     () => getPullRequestReviewerRequirements(proposal, repoSettings),
@@ -77,7 +78,7 @@ export function CodePullRequestDetail({
     setComparisonError("");
     void compareCodeBranches(
       repoId,
-      { defaultPortfolio, projectContext },
+      { projectContext },
       proposal.targetBranch,
       proposal.branch
     ).then((result) => {
@@ -85,12 +86,12 @@ export function CodePullRequestDetail({
       setComparison(result.comparison);
       setSelectedPath((current) => current || result.comparison.files[0]?.path || "");
     }).catch((error: unknown) => {
-      if (active) setComparisonError(error instanceof Error ? error.message : "Failed to load pull request diff.");
+      if (active) setComparisonError(error instanceof Error ? error.message : copy.diffLoadFailed);
     });
     return () => {
       active = false;
     };
-  }, [defaultPortfolio, projectContext?.id, proposal.branch, proposal.proposalId, proposal.targetBranch, repoId]);
+  }, [copy.diffLoadFailed, projectContext?.id, proposal.branch, proposal.proposalId, proposal.targetBranch, repoId]);
 
   async function submitComment() {
     if (!comment.trim() || !onComment) return;
@@ -127,26 +128,26 @@ export function CodePullRequestDetail({
   }
 
   return (
-    <section className="code-pull-request-detail" aria-label={`Pull request ${proposal.title}`}>
+    <section className="code-pull-request-detail" aria-label={copy.pullRequestAria(proposal.title)}>
       <div className="code-pull-request-detail__header">
-        <Button icon="arrow-left" minimal onClick={onBack}>Pull requests</Button>
+        <Button icon="arrow-left" minimal onClick={onBack}>{copy.pullRequests}</Button>
         <div>
           <h3>{proposal.title} <span>#{proposal.proposalId.slice(0, 8)}</span></h3>
           <p>{proposal.branch} → {proposal.targetBranch}</p>
         </div>
         <Tag intent={proposal.status === "blocked" ? "danger" : proposal.status === "merged" ? "success" : "primary"}>
-          {proposal.status}
+          {copy.status(proposal.status)}
         </Tag>
       </div>
 
-      <nav className="code-pull-request-detail__tabs" aria-label="Pull request sections">
+      <nav className="code-pull-request-detail__tabs" aria-label={copy.sectionsAria}>
         <button
           aria-current={activeTab === "overview" ? "page" : undefined}
           className={activeTab === "overview" ? "active" : ""}
           onClick={() => setActiveTab("overview")}
           type="button"
         >
-          Overview
+          {copy.overview}
         </button>
         <button
           aria-current={activeTab === "commits" ? "page" : undefined}
@@ -154,7 +155,7 @@ export function CodePullRequestDetail({
           onClick={() => setActiveTab("commits")}
           type="button"
         >
-          Commits <span>{comparison?.commits.length ?? 0}</span>
+          {copy.commits} <span>{comparison?.commits.length ?? 0}</span>
         </button>
         <button
           aria-current={activeTab === "files" ? "page" : undefined}
@@ -162,20 +163,20 @@ export function CodePullRequestDetail({
           onClick={() => setActiveTab("files")}
           type="button"
         >
-          Files changed <span>{proposal.changeSummary.summary.changedFiles}</span>
+          {copy.filesChanged} <span>{proposal.changeSummary.summary.changedFiles}</span>
         </button>
       </nav>
 
       <div className="code-pull-request-detail__grid">
         <div className="code-pull-request-detail__main">
           {activeTab === "overview" ? <section>
-            <h4>Description</h4>
+            <h4>{copy.description}</h4>
             <p>{proposal.description}</p>
           </section> : null}
           {activeTab === "commits" ? <section>
-            <h4>Commits on {proposal.branch}</h4>
+            <h4>{copy.commitsOn(proposal.branch)}</h4>
             {comparisonError ? <p className="code-pull-request-muted">{comparisonError}</p> : null}
-            {!comparison && !comparisonError ? <p className="code-pull-request-muted">Loading commits…</p> : null}
+            {!comparison && !comparisonError ? <p className="code-pull-request-muted">{copy.loadingCommits}</p> : null}
             {comparison?.commits.length ? (
               <ol className="code-pull-request-commits">
                 {comparison.commits.map((commit) => (
@@ -189,13 +190,13 @@ export function CodePullRequestDetail({
                   </li>
                 ))}
               </ol>
-            ) : comparison ? <p className="code-pull-request-muted">No commits are unique to this branch.</p> : null}
+            ) : comparison ? <p className="code-pull-request-muted">{copy.noUniqueCommits}</p> : null}
           </section> : null}
           {activeTab === "files" ? <section>
-            <h4>Files changed ({proposal.changeSummary.summary.changedFiles})</h4>
+            <h4>{copy.filesChangedCount(proposal.changeSummary.summary.changedFiles)}</h4>
             {proposal.changeSummary.files.length ? (
               <div className="code-pull-request-diff-layout">
-                <nav className="code-pull-request-files" aria-label="Changed files">
+                <nav className="code-pull-request-files" aria-label={copy.changedFilesAria}>
                   {proposal.changeSummary.files.map((file) => (
                     <button
                       className={selectedPath === file.path ? "active" : ""}
@@ -203,16 +204,16 @@ export function CodePullRequestDetail({
                       onClick={() => setSelectedPath(file.path)}
                       type="button"
                     >
-                      <Tag minimal>{file.status}</Tag><code>{file.path}</code>
+                      <Tag minimal>{copy.fileStatus(file.status)}</Tag><code>{file.path}</code>
                     </button>
                   ))}
                 </nav>
                 <div className="code-pull-request-diff">
                   {comparisonError ? <p className="code-pull-request-muted">{comparisonError}</p> : null}
-                  {!comparison && !comparisonError ? <p className="code-pull-request-muted">Loading file diff…</p> : null}
+                  {!comparison && !comparisonError ? <p className="code-pull-request-muted">{copy.loadingFileDiff}</p> : null}
                   {selectedDiff ? (
                     <>
-                      <header><code>{selectedDiff.path}</code><span>{selectedDiff.lines.length} lines</span></header>
+                      <header><code>{selectedDiff.path}</code><span>{copy.lines(selectedDiff.lines.length)}</span></header>
                       <div className="code-pull-request-diff-lines">
                         {selectedDiff.lines.map((line, index) => {
                           const reviewLine = line.newLine ?? line.oldLine ?? index + 1;
@@ -224,7 +225,7 @@ export function CodePullRequestDetail({
                           );
                           return <div className={`code-pull-request-diff-row ${line.kind}`} key={`${line.kind}-${reviewLine}-${index}`}>
                             <button
-                              aria-label={`Comment on ${selectedDiff.path} ${reviewSide} line ${reviewLine}`}
+                              aria-label={copy.commentOnLine(selectedDiff.path, reviewSide, reviewLine)}
                               className="code-pull-request-diff-line-number"
                               onClick={() => {
                                 setInlineTarget({ path: selectedDiff.path, line: reviewLine, side: reviewSide });
@@ -243,14 +244,14 @@ export function CodePullRequestDetail({
                             && inlineTarget.side === reviewSide ? (
                               <div className="code-pull-request-inline-compose">
                                 <TextArea
-                                  aria-label={`Inline comment on ${reviewSide} line ${reviewLine}`}
+                                  aria-label={copy.inlineCommentAria(reviewSide, reviewLine)}
                                   fill
                                   value={inlineComment}
                                   onChange={(event) => setInlineComment(event.currentTarget.value)}
                                 />
                                 <div>
-                                  <Button disabled={!inlineComment.trim()} loading={submitting === "comment"} onClick={() => void submitInlineComment()}>Comment</Button>
-                                  <Button minimal onClick={() => setInlineTarget(null)}>Cancel</Button>
+                                  <Button disabled={!inlineComment.trim()} loading={submitting === "comment"} onClick={() => void submitInlineComment()}>{copy.comment}</Button>
+                                  <Button minimal onClick={() => setInlineTarget(null)}>{copy.cancel}</Button>
                                 </div>
                               </div>
                             ) : null}
@@ -258,13 +259,13 @@ export function CodePullRequestDetail({
                         })}
                       </div>
                     </>
-                  ) : comparison ? <p className="code-pull-request-muted">No textual diff is available.</p> : null}
+                  ) : comparison ? <p className="code-pull-request-muted">{copy.noTextualDiff}</p> : null}
                 </div>
               </div>
-            ) : <p className="code-pull-request-muted">No changed file details were recorded.</p>}
+            ) : <p className="code-pull-request-muted">{copy.noChangedFileDetails}</p>}
           </section> : null}
           {activeTab === "overview" ? <section>
-            <h4>Conversation</h4>
+            <h4>{copy.conversation}</h4>
             {proposal.comments.length ? proposal.comments.map((entry) => (
               <article className="code-pull-request-comment" key={entry.commentId}>
                 <strong>{entry.createdBy}</strong>
@@ -272,18 +273,18 @@ export function CodePullRequestDetail({
                 <p>{entry.body}</p>
                 {entry.path ? <code>{entry.path}{entry.line ? `:${entry.line}` : ""}</code> : null}
               </article>
-            )) : <p className="code-pull-request-muted">No comments yet.</p>}
+            )) : <p className="code-pull-request-muted">{copy.noComments}</p>}
             {onComment && isActive ? (
               <div className="code-pull-request-compose">
                 <TextArea
-                  aria-label="Add a comment"
+                  aria-label={copy.addCommentAria}
                   fill
                   onChange={(event) => setComment(event.currentTarget.value)}
-                  placeholder="Leave a comment"
+                  placeholder={copy.leaveComment}
                   value={comment}
                 />
                 <Button disabled={!comment.trim()} loading={submitting === "comment"} onClick={() => void submitComment()}>
-                  Comment
+                  {copy.comment}
                 </Button>
               </div>
             ) : null}
@@ -292,7 +293,7 @@ export function CodePullRequestDetail({
 
         <aside className="code-pull-request-detail__sidebar">
           <section>
-            <h4>Checks</h4>
+            <h4>{copy.checks}</h4>
             {proposal.checks.map((check) => (
               <div className="code-pull-request-check" key={check.checkId}>
                 <Icon icon={check.status === "passing" ? "tick-circle" : "error"} intent={checkIntent(check.status)} />
@@ -301,10 +302,10 @@ export function CodePullRequestDetail({
             ))}
           </section>
           <section>
-            <h4>Reviews</h4>
+            <h4>{copy.reviews}</h4>
             {reviewerRequirements.length ? (
-              <div className="code-pull-request-review-requirements" aria-label="Required reviewers">
-                <strong>Required reviewers</strong>
+              <div className="code-pull-request-review-requirements" aria-label={copy.requiredReviewers}>
+                <strong>{copy.requiredReviewers}</strong>
                 {reviewerRequirements.map(({ requirement, satisfied }) => (
                   <div key={`${requirement.principalType}:${requirement.principalId}`}>
                     <Icon
@@ -313,7 +314,7 @@ export function CodePullRequestDetail({
                     />
                     <span>
                       <strong>{requirement.principalId}</strong>
-                      <small>{requirement.principalType} · {satisfied ? "Approved" : "Awaiting approval"}</small>
+                      <small>{copy.principalType(requirement.principalType)} · {satisfied ? copy.approved : copy.awaitingApproval}</small>
                     </span>
                   </div>
                 ))}
@@ -321,43 +322,43 @@ export function CodePullRequestDetail({
             ) : null}
             {proposal.reviews.length ? proposal.reviews.map((review) => (
               <div className="code-pull-request-review" key={review.reviewId}>
-                <Tag intent={review.state === "approved" ? "success" : "danger"} minimal>{review.state}</Tag>
+                <Tag intent={review.state === "approved" ? "success" : "danger"} minimal>{copy.reviewState(review.state)}</Tag>
                 <span>{review.createdBy}</span>
                 {review.body ? <small>{review.body}</small> : null}
               </div>
-            )) : <p className="code-pull-request-muted">No reviews submitted.</p>}
+            )) : <p className="code-pull-request-muted">{copy.noReviews}</p>}
             {onReview && isActive ? (
               <div className="code-pull-request-compose">
                 <TextArea
-                  aria-label="Review summary"
+                  aria-label={copy.reviewSummary}
                   fill
                   onChange={(event) => setReviewBody(event.currentTarget.value)}
-                  placeholder="Review summary (optional)"
+                  placeholder={copy.reviewSummaryOptional}
                   value={reviewBody}
                 />
                 <div>
-                  <Button intent="success" loading={submitting === "review"} onClick={() => void submitReview("approved")}>Approve</Button>
-                  <Button intent="danger" loading={submitting === "review"} onClick={() => void submitReview("rejected")}>Reject</Button>
+                  <Button intent="success" loading={submitting === "review"} onClick={() => void submitReview("approved")}>{copy.approve}</Button>
+                  <Button intent="danger" loading={submitting === "review"} onClick={() => void submitReview("rejected")}>{copy.reject}</Button>
                 </div>
               </div>
             ) : null}
           </section>
           {onMerge && isActive ? (
             <section className="code-pull-request-merge">
-              <h4>Merge pull request</h4>
+              <h4>{copy.mergePullRequest}</h4>
               <HTMLSelect
-                aria-label="Merge mode"
+                aria-label={copy.mergeMode}
                 fill
                 onChange={(event) => setMergeMode(event.currentTarget.value as CodeMergeMode)}
                 value={mergeMode}
               >
                 {(repoSettings?.mergeModes ?? ["squash", "merge", "fast-forward"]).map((mode) => (
-                  <option key={mode} value={mode}>{mode}</option>
+                  <option key={mode} value={mode}>{copy.mergeModeLabel(mode)}</option>
                 ))}
               </HTMLSelect>
               {mergeBlockers.length ? (
                 <div className="code-pull-request-merge__blocked" role="status">
-                  <strong>Merge blocked</strong>
+                  <strong>{copy.mergeBlocked}</strong>
                   <ul>
                     {mergeBlockers.map((blocker) => <li key={blocker}>{blocker}</li>)}
                   </ul>
@@ -365,7 +366,7 @@ export function CodePullRequestDetail({
               ) : (
                 <div className="code-pull-request-merge__ready">
                   <Icon icon="tick-circle" intent="success" />
-                  <span>All merge requirements have passed.</span>
+                  <span>{copy.mergeReady}</span>
                 </div>
               )}
               <Button
@@ -374,7 +375,7 @@ export function CodePullRequestDetail({
                 loading={submitting === "merge"}
                 onClick={() => void submitMerge()}
               >
-                Merge
+                {copy.merge}
               </Button>
             </section>
           ) : null}
@@ -382,4 +383,69 @@ export function CodePullRequestDetail({
       </div>
     </section>
   );
+}
+
+export function pullRequestDetailCopy(i18n: I18nApi) {
+  return {
+    pullRequests: i18n.t("code.pullRequests.detail.back"),
+    pullRequestAria: (title: string) => i18n.t("code.pullRequests.detail.aria", { title }),
+    sectionsAria: i18n.t("code.pullRequests.detail.sectionsAria"),
+    overview: i18n.t("code.pullRequests.detail.overview"),
+    commits: i18n.t("code.pullRequests.detail.commits"),
+    filesChanged: i18n.t("code.pullRequests.detail.filesChanged"),
+    description: i18n.t("code.pullRequests.detail.description"),
+    commitsOn: (branch: string) => i18n.t("code.pullRequests.detail.commitsOn", { branch }),
+    loadingCommits: i18n.t("code.pullRequests.detail.loadingCommits"),
+    noUniqueCommits: i18n.t("code.pullRequests.detail.noUniqueCommits"),
+    filesChangedCount: (count: number) => i18n.t("code.pullRequests.detail.filesChangedCount", { count }),
+    changedFilesAria: i18n.t("code.pullRequests.detail.changedFilesAria"),
+    loadingFileDiff: i18n.t("code.pullRequests.detail.loadingFileDiff"),
+    lines: (count: number) => i18n.t("code.pullRequests.detail.lines", { count }),
+    commentOnLine: (path: string, side: string, line: number) => i18n.t("code.pullRequests.detail.commentOnLine", { path, side: side === "old" ? i18n.t("code.pullRequests.detail.side.old") : i18n.t("code.pullRequests.detail.side.new"), line }),
+    inlineCommentAria: (side: string, line: number) => i18n.t("code.pullRequests.detail.inlineCommentAria", { side: side === "old" ? i18n.t("code.pullRequests.detail.side.old") : i18n.t("code.pullRequests.detail.side.new"), line }),
+    comment: i18n.t("code.pullRequests.detail.comment"),
+    cancel: i18n.t("code.pullRequests.detail.cancel"),
+    noTextualDiff: i18n.t("code.pullRequests.detail.noTextualDiff"),
+    noChangedFileDetails: i18n.t("code.pullRequests.detail.noChangedFileDetails"),
+    conversation: i18n.t("code.pullRequests.detail.conversation"),
+    noComments: i18n.t("code.pullRequests.detail.noComments"),
+    addCommentAria: i18n.t("code.pullRequests.detail.addCommentAria"),
+    leaveComment: i18n.t("code.pullRequests.detail.leaveComment"),
+    checks: i18n.t("code.pullRequests.detail.checks"),
+    reviews: i18n.t("code.pullRequests.detail.reviews"),
+    requiredReviewers: i18n.t("code.pullRequests.detail.requiredReviewers"),
+    approved: i18n.t("code.pullRequests.detail.approved"),
+    awaitingApproval: i18n.t("code.pullRequests.detail.awaitingApproval"),
+    noReviews: i18n.t("code.pullRequests.detail.noReviews"),
+    reviewSummary: i18n.t("code.pullRequests.detail.reviewSummary"),
+    reviewSummaryOptional: i18n.t("code.pullRequests.detail.reviewSummaryOptional"),
+    approve: i18n.t("code.pullRequests.detail.approve"),
+    reject: i18n.t("code.pullRequests.detail.reject"),
+    mergePullRequest: i18n.t("code.pullRequests.detail.mergePullRequest"),
+    mergeMode: i18n.t("code.pullRequests.detail.mergeMode"),
+    mergeBlocked: i18n.t("code.pullRequests.detail.mergeBlocked"),
+    mergeReady: i18n.t("code.pullRequests.detail.mergeReady"),
+    merge: i18n.t("code.pullRequests.detail.merge"),
+    diffLoadFailed: i18n.t("code.pullRequests.detail.diffLoadFailed"),
+    status: (status: FoundryCodeProposal["status"]) => i18n.t(`code.pullRequests.detail.status.${status}`),
+    fileStatus: (status: FoundryCodeProposal["changeSummary"]["files"][number]["status"]) => i18n.t(`code.pullRequests.detail.fileStatus.${status}`),
+    reviewState: (state: FoundryCodeProposal["reviews"][number]["state"]) => i18n.t(`code.pullRequests.detail.reviewState.${state}`),
+    principalType: (type: string) => type === "group" ? i18n.t("code.pullRequests.detail.principal.group") : i18n.t("code.pullRequests.detail.principal.user"),
+    mergeModeLabel: (mode: CodeMergeMode) => i18n.t(`code.pullRequests.detail.mergeMode.${mode}`),
+    mergeBlockers: {
+      closed: i18n.t("code.pullRequests.detail.blocker.closed"),
+      alreadyMerged: i18n.t("code.pullRequests.detail.blocker.alreadyMerged"),
+      mergeModeDisabled: i18n.t("code.pullRequests.detail.blocker.mergeModeDisabled"),
+      checksRequired: i18n.t("code.pullRequests.detail.blocker.checksRequired"),
+      approvalRequired: i18n.t("code.pullRequests.detail.blocker.approvalRequired"),
+      rejectionsUnresolved: i18n.t("code.pullRequests.detail.blocker.rejectionsUnresolved"),
+      reviewerRequired: (principalType: string, principalId: string) => i18n.t("code.pullRequests.detail.blocker.reviewerRequired", { principalType: typeLabel(i18n, principalType), principalId }),
+      oneAdvancedRuleRequired: i18n.t("code.pullRequests.detail.blocker.oneAdvancedRuleRequired"),
+      advancedApprovalRequired: (rules: string) => i18n.t("code.pullRequests.detail.blocker.advancedApprovalRequired", { rules })
+    }
+  };
+}
+
+function typeLabel(i18n: I18nApi, type: string) {
+  return type === "group" ? i18n.t("code.pullRequests.detail.principal.group") : i18n.t("code.pullRequests.detail.principal.user");
 }

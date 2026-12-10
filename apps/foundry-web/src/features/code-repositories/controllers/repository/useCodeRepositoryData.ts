@@ -28,7 +28,7 @@ import {
 
 type UseCodeRepositoryDataOptions = {
   activeFile: FoundryCodeFile | null;
-  defaultPortfolio: string;
+  
   i18n: I18nApi;
   projectContext: FileExplorerRecord | null;
   onLoadWorkspaceStart: () => void;
@@ -43,7 +43,6 @@ type UseCodeRepositoryDataOptions = {
 
 export function useCodeRepositoryData({
   activeFile,
-  defaultPortfolio,
   i18n,
   projectContext,
   onLoadWorkspaceStart,
@@ -52,6 +51,7 @@ export function useCodeRepositoryData({
   onOpenInitialFile
 }: UseCodeRepositoryDataOptions) {
   const [workspace, setWorkspace] = useState<FoundryCodeWorkspaceResponse | null>(null);
+  const [catalogProjectId, setCatalogProjectId] = useState<string | null>(null);
   const [repos, setRepos] = useState<FoundryCodeRepo[]>([]);
   const [repositoryTemplates, setRepositoryTemplates] = useState<FoundryCodeRepositoryTemplate[]>([]);
   const [repoId, setRepoId] = useState("");
@@ -74,7 +74,7 @@ export function useCodeRepositoryData({
     if (!targetRepoId || item.kind !== "directory" || item.children !== undefined) return;
     setLoadingTreePaths((current) => new Set(current).add(item.path));
     try {
-      const result = await loadCodeDirectoryTree(targetRepoId, { defaultPortfolio, projectContext }, item.path);
+      const result = await loadCodeDirectoryTree(targetRepoId, { projectContext }, item.path);
       setTree((current) => updateTreeChildren(current, result.root.path, result.root.children ?? []));
     } catch (err) {
       onNotice(err instanceof Error ? err.message : "Failed to load directory.");
@@ -89,7 +89,7 @@ export function useCodeRepositoryData({
 
   async function refreshChecksAndChanges(targetRepoId = repoId) {
     if (!targetRepoId) return;
-    const reviewState = await loadCodeRepositoryReviewState(targetRepoId, { defaultPortfolio, projectContext });
+    const reviewState = await loadCodeRepositoryReviewState(targetRepoId, { projectContext });
     setChecks(reviewState.checks);
     setChanges(reviewState.changes);
     setDiff(reviewState.diff);
@@ -99,14 +99,14 @@ export function useCodeRepositoryData({
 
   async function loadRepo(
     nextRepoId: string,
-    projectContextOverride?: FoundryCodeProjectContext
+    projectContextOverride?: FoundryCodeProjectContext,
+    filePath?: string
   ): Promise<boolean> {
     if (!nextRepoId) return false;
     setLoading(true);
     onNotice(null);
     try {
       const runtime = await loadCodeRepositoryRuntime(nextRepoId, {
-        defaultPortfolio,
         projectContext: projectContextOverride ?? projectContext
       });
       setRepoId(nextRepoId);
@@ -123,10 +123,12 @@ export function useCodeRepositoryData({
       setDiff(runtime.diff);
       onDiffPathReset();
       setCommits(runtime.commits);
-      const file = activeFile?.repoId === nextRepoId ? activeFile : firstFileInTree(runtime.tree);
-      if (file?.path) {
+      const initialPath = filePath ?? (
+        activeFile?.repoId === nextRepoId ? activeFile.path : firstFileInTree(runtime.tree)?.path
+      );
+      if (initialPath) {
         try {
-          await onOpenInitialFile(file.path, nextRepoId, projectContextOverride);
+          await onOpenInitialFile(initialPath, nextRepoId, projectContextOverride);
         } catch (error) {
           onNotice(error instanceof Error ? error.message : "Failed to open the initial repository file.");
         }
@@ -140,32 +142,35 @@ export function useCodeRepositoryData({
     }
   }
 
-  async function loadWorkspace() {
+  useEffect(() => {
+    let active = true;
+    setCatalogProjectId(null);
     setLoading(true);
     onNotice(null);
     onLoadWorkspaceStart();
-    try {
-      const catalog = await loadCodeWorkspaceCatalog({ defaultPortfolio, projectContext });
+    void loadCodeWorkspaceCatalog({ projectContext }).then((catalog) => {
+      if (!active) return;
       setWorkspace(catalog.workspace);
       setWorkspaceProposals(catalog.proposals);
       setRepos(catalog.repos);
       setRepositoryTemplates(catalog.templates);
-      const initialRepoId = repoId || catalog.workspace.defaultRepoId || catalog.repos[0]?.repoId || "";
-      setRepoId(initialRepoId);
-    } catch (err) {
+      setRepoId((current) => catalog.repos.some((repository) => repository.repoId === current)
+        ? current
+        : catalog.workspace.defaultRepoId || catalog.repos[0]?.repoId || "");
+      setCatalogProjectId(projectContext?.id ?? null);
+    }).catch((err: unknown) => {
+      if (!active) return;
       onNotice(err instanceof Error ? err.message : i18n.t("code.loadFailed"));
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  useEffect(() => {
-    void loadWorkspace();
+    }).finally(() => {
+      if (active) setLoading(false);
+    });
+    return () => { active = false; };
   }, [projectContext?.id]);
 
   return {
     branches,
     builds,
+    catalogProjectId,
     changes,
     checks,
     commits,

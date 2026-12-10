@@ -1,5 +1,8 @@
 .agent-studio-editor__cad-preview {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  max-width: 100%;
   gap: 8px;
   box-sizing: border-box;
   width: min(820px, 100%);
@@ -8,6 +11,64 @@
   background: #fff;
   padding: 10px;
 }
+
+/* Drawing appearance is local to the viewer; unscoped previews retain their light palette. */
+[data-drawing-appearance="dark"].agent-studio-editor__cad-preview,
+[data-drawing-appearance="dark"].agent-studio-editor__cad-preview-dialog > section,
+.agent-studio-editor__cad-engine[data-drawing-appearance="dark"] {
+  color: #e2e8f0;
+  background: #17212b;
+  border-color: #415264;
+  color-scheme: dark;
+}
+[data-drawing-appearance="dark"] :is(.agent-studio-editor__cad-engine-sidebar, .agent-studio-editor__cad-engine-toolbar, .agent-studio-editor__cad-overview),
+.agent-studio-editor__cad-engine[data-drawing-appearance="dark"] .agent-studio-editor__cad-handle-search {
+  color: #e2e8f0;
+  background: #243242;
+  border-color: #415264;
+}
+[data-drawing-appearance="dark"] :is(.agent-studio-editor__cad-engine-loading, .agent-studio-editor__cad-engine-suspended, .agent-studio-editor__cad-engine canvas) {
+  background: #17212b;
+}
+[data-drawing-appearance="dark"] :is(.agent-studio-editor__cad-engine-toolbar > span, .agent-studio-editor__cad-engine-sidebar dt, .agent-studio-editor__cad-engine-sidebar p, .agent-studio-editor__cad-engine-sidebar h4 span, .agent-studio-editor__cad-engine-loading, footer, footer code) {
+  color: #b6c6d6;
+}
+[data-drawing-appearance="dark"] .agent-studio-editor__cad-engine-rendering {
+  background: rgb(23 33 43 / 94%);
+  color: #b6c6d6;
+}
+[data-drawing-appearance="dark"] :is(.agent-studio-editor__cad-engine-layers, .agent-studio-editor__cad-preview-dialog header) { border-color: #415264; }
+.agent-studio-editor__cad-engine[data-drawing-appearance="dark"] :is(.bp6-button, .bp6-control),
+.agent-studio-editor__cad-preview[data-drawing-appearance="dark"] > header .bp6-button,
+.agent-studio-editor__cad-preview-dialog[data-drawing-appearance="dark"] > section > header .bp6-button { color: #e2e8f0; }
+.agent-studio-editor__cad-engine[data-drawing-appearance="dark"] .bp6-button:hover { background: #35485c; }
+.agent-studio-editor__cad-engine[data-drawing-appearance="dark"] .bp6-button .bp6-icon { color: inherit; }
+.agent-studio-editor__cad-engine[data-drawing-appearance="dark"] .bp6-button:disabled { color: #91a2b5; }
+.agent-studio-editor__cad-engine[data-drawing-appearance="dark"] .agent-studio-editor__cad-handle-search-input input {
+  background: #243242;
+  color: #e2e8f0;
+  -webkit-text-fill-color: #e2e8f0;
+  caret-color: #c4a5ff;
+}
+.agent-studio-editor__cad-engine[data-drawing-appearance="dark"] .agent-studio-editor__cad-handle-search-input input::placeholder {
+  color: #b6c6d6;
+  -webkit-text-fill-color: #b6c6d6;
+}
+.agent-studio-editor__cad-engine[data-drawing-appearance="dark"] .agent-studio-editor__cad-handle-search button { color: #e2e8f0; border-color: #415264; }
+.agent-studio-editor__cad-engine[data-drawing-appearance="dark"] .agent-studio-editor__cad-handle-search-results button:hover:not(:disabled) { background: #35485c; color: #e2e8f0; }
+.agent-studio-editor__cad-engine[data-drawing-appearance="dark"] .agent-studio-editor__cad-handle-search-results button[aria-pressed="true"] { background: #493668; color: #f0e8ff; box-shadow: inset 3px 0 #c4a5ff; }
+.agent-studio-editor__cad-engine[data-drawing-appearance="dark"] .agent-studio-editor__cad-handle-search-results button:disabled { color: #b6c6d6; }
+.agent-studio-editor__cad-engine[data-drawing-appearance="dark"] .agent-studio-editor__cad-handle-search :is(input, button):focus-visible { outline-color: #c4a5ff; }
+[data-drawing-appearance="dark"] .agent-studio-editor__cad-handle-search-selection,
+[data-drawing-appearance="dark"] .agent-studio-editor__cad-selection-label { color: #f0e8ff; background: #342947; border-color: #c4a5ff; }
+[data-drawing-appearance="dark"] .agent-studio-editor__cad-selection-ranges rect { fill: rgb(196 165 255 / 14%); stroke: #c4a5ff; }
+[data-drawing-appearance="dark"] :is(.cad-review-toolbar-slot, .cad-review-panel, .cad-review-context, .cad-review-calibration, .cad-review-instruction, .cad-review-comparison-status) { background: #243242; color: #e2e8f0; border-color: #415264; }
+[data-drawing-appearance="dark"] :is(.cad-review-controls, .cad-review-panel, .cad-review-context, .cad-review-calibration, .cad-review-instruction) button,
+[data-drawing-appearance="dark"] :is(.cad-review-panel, .cad-review-calibration) :is(input, select, textarea) { background: #243242; color: #e2e8f0; border-color: #415264; }
+[data-drawing-appearance="dark"] :is(.cad-review-controls button[aria-pressed="true"], .cad-review-controls button[aria-expanded="true"], .cad-review-panel button.active) { background: #35485c; color: #a8cbff; border-color: #a8cbff; }
+[data-drawing-appearance="dark"] .cad-review-controls button.primary { background: #0f62fe; color: #fff; }
+[data-drawing-appearance="dark"] :is(.cad-review-panel article small, .cad-review-panel code, .cad-review-boundary) { color: #b6c6d6; }
+[data-drawing-appearance="dark"] .cad-review-error { background: #3b222a; color: #ffb3b8; border-color: #ff8389; }
 .agent-studio-editor__cad-preview > header,
 .agent-studio-editor__cad-preview > footer,
 .agent-studio-editor__cad-preview-dialog header {
@@ -15,6 +76,51 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+}
+
+.agent-studio-editor__cad-coverage-note {
+  flex: 0 0 auto;
+  border-left: 3px solid var(--cds-support-warning, #f1c21b);
+  padding: 6px 10px;
+  color: var(--cds-text-primary, inherit);
+  background: var(--cds-layer-accent, transparent);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.agent-studio-editor__cad-preview.is-embedded.is-partial-scene {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+.agent-studio-editor__cad-preview.is-embedded > .agent-studio-editor__cad-coverage-note {
+  position: absolute;
+  inset: auto auto 12px 12px;
+  z-index: 4;
+  max-width: min(720px, calc(100% - 24px));
+  margin: 0;
+  border: 0;
+  border-radius: 2px;
+  padding: 4px 8px;
+  color: var(--cds-text-secondary, #64748b);
+  background: color-mix(in srgb, var(--cds-layer, #fff) 90%, transparent);
+  font-size: 11px;
+  line-height: 1.4;
+  pointer-events: none;
+}
+.agent-studio-editor__cad-preview.is-embedded.is-partial-scene > .agent-studio-editor__cad-engine {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.agent-studio-editor__cad-preview-dialog > section.is-partial-scene {
+  grid-template-rows: auto auto minmax(0, 1fr);
+}
+.agent-studio-editor__cad-engine-loading {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.agent-studio-editor__cad-engine-loading > span {
+  min-width: 0;
 }
 .agent-studio-editor__cad-preview > header > span {
   display: inline-flex;
@@ -72,7 +178,48 @@
 .agent-studio-editor__cad-engine.is-large .agent-studio-editor__cad-engine-stage {
   min-height: 0;
 }
+.agent-studio-editor__cad-engine.is-pdf {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) 80px;
+  grid-template-areas: "stage" "notice";
+}
+.agent-studio-editor__cad-engine.is-pdf.has-review {
+  grid-template-rows: auto minmax(0, 1fr) 80px;
+  grid-template-areas: "review" "stage" "notice";
+}
+.agent-studio-editor__cad-engine.is-large.is-pdf {
+  grid-template-columns: minmax(0, 1fr) 280px;
+  grid-template-areas: "stage sidebar" "notice notice";
+}
+.agent-studio-editor__cad-engine.is-large.is-pdf.has-review {
+  grid-template-areas: "review review" "stage sidebar" "notice notice";
+}
+.agent-studio-editor__cad-engine.is-pdf > .cad-review-toolbar-slot {
+  grid-area: review;
+}
+.agent-studio-editor__cad-engine.is-pdf > .agent-studio-editor__cad-engine-stage {
+  grid-area: stage;
+}
+.agent-studio-editor__cad-engine.is-large.is-pdf > .agent-studio-editor__cad-engine-sidebar {
+  grid-area: sidebar;
+  min-width: 0;
+  overflow: auto;
+}
+.agent-studio-editor__cad-engine > .agent-studio-editor__cad-native-status {
+  position: static;
+  grid-area: notice;
+  grid-column: 1 / -1;
+  height: 80px;
+  overflow: auto;
+  border-radius: 0;
+  box-sizing: border-box;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
 .agent-studio-editor__cad-engine canvas {
+  position: absolute;
+  left: 0;
+  top: 0;
   display: block;
   width: 100%;
   height: 100%;
@@ -83,6 +230,9 @@
   user-select: none;
   will-change: transform;
 }
+.agent-studio-editor__cad-engine.is-large canvas {
+  min-height: 0;
+}
 .agent-studio-editor__cad-engine-interaction {
   position: absolute;
   z-index: 1;
@@ -91,13 +241,90 @@
   overscroll-behavior: contain;
   touch-action: none;
 }
+.agent-studio-editor__cad-thumbnail-scene,
+.agent-studio-editor__cad-engine.is-thumbnail,
+.agent-studio-editor__cad-engine.is-thumbnail .agent-studio-editor__cad-engine-stage,
+.agent-studio-editor__cad-engine.is-thumbnail canvas {
+  width: 100%;
+  height: 112px;
+  min-height: 112px;
+}
+.agent-studio-editor__cad-engine.is-thumbnail {
+  border: 0;
+  border-radius: 3px;
+  pointer-events: none;
+}
+.agent-studio-editor__cad-engine.is-thumbnail .agent-studio-editor__cad-engine-interaction {
+  display: none;
+}
+.agent-studio-editor__cad-thumbnail-loading {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 112px;
+  overflow: hidden;
+  background: #f8fafc;
+  color: #738694;
+  font-size: 10px;
+  text-align: center;
+}
+.agent-studio-editor__cad-thumbnail-loading span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.agent-studio-editor__cad-preview-recovery {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  width: min(820px, 100%);
+  min-height: 64px;
+  border: 1px solid #cbd6e2;
+  border-radius: 6px;
+  background: #f8fafc;
+  color: #5c7080;
+  padding: 10px 12px;
+}
+.agent-studio-editor__cad-preview-recovery.failed {
+  border-color: #d9822b;
+  background: #fff8ef;
+  color: #8a4b08;
+}
+.agent-studio-editor__cad-preview-recovery > span {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+.agent-studio-editor__cad-preview-recovery code {
+  overflow: hidden;
+  color: inherit;
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.agent-studio-editor__cad-engine-rendering {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #5c7080;
+  background: rgb(248 250 252/94%);
+  font-size: 12px;
+  pointer-events: none;
+}
 .agent-studio-editor__cad-engine-interaction:active,
 .agent-studio-editor__cad-engine-interaction[data-interaction="pan"] {
   cursor: grabbing;
 }
+.agent-studio-editor__cad-engine-interaction[data-cad-drawing-navigation="blender"] { cursor: default; }
+.agent-studio-editor__cad-engine-interaction[data-cad-drawing-navigation="blender"][data-interaction="pan"] { cursor: grabbing; }
 .agent-studio-editor__cad-engine-toolbar {
   position: absolute;
-  z-index: 2;
+  z-index: 3;
   top: 8px;
   left: 8px;
   display: flex;
@@ -115,9 +342,89 @@
   font-size: 10px;
   text-align: center;
 }
+.agent-studio-editor__cad-selection-ranges {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.agent-studio-editor__cad-annotation-paths {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.agent-studio-editor__cad-annotation-warning {
+  position: absolute;
+  z-index: 3;
+  right: 12px;
+  top: 12px;
+  padding: 7px 10px;
+  border-radius: 4px;
+  background: #fff6e5;
+  color: #9c5800;
+  font-size: 14px;
+}
+.agent-studio-editor__cad-selection-ranges rect {
+  fill: rgb(77 0 210/10%);
+  stroke: #4d00d2;
+  stroke-width: 2px;
+}
+.cad-source-box-selection,
+.cad-source-box-selection-hint { position: absolute; z-index: 3; pointer-events: none; }
+.cad-source-box-selection { border: 1px dashed #4676c5; background: rgb(70 118 197 / 16%); }
+.cad-source-box-selection-hint { top: 48px; left: 12px; padding: 4px 8px; background: #f5f8ff; color: #29436e; }
+.agent-studio-editor__cad-engine-interaction[data-box-armed="true"] { cursor: crosshair; }
+.agent-studio-editor__cad-engine-interaction[data-object-pick="true"]:not([data-box-armed="true"]):not([data-interaction="pan"]) {
+  cursor: var(--cad-object-pick-cursor, crosshair);
+}
+.cad-source-object-hover { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.cad-source-overlap-hint { top: auto; bottom: 12px; }
+.agent-studio-editor__cad-selection-label {
+  position: absolute;
+  z-index: 3;
+  top: 48px;
+  left: 8px;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  box-sizing: border-box;
+  max-width: calc(100% - 16px);
+  border: 1px solid #4d00d2;
+  border-radius: 4px;
+  background: rgb(255 255 255/94%);
+  color: #291348;
+  padding: 4px 6px;
+  font-size: 11px;
+  line-height: 1.4;
+  pointer-events: none;
+}
+.agent-studio-editor__cad-selection-label > div {
+  display: flex;
+  flex-wrap: wrap;
+  min-width: 0;
+  gap: 2px 10px;
+  overflow-wrap: anywhere;
+}
+.agent-studio-editor__cad-selection-label span {
+  min-width: 0;
+}
+.agent-studio-editor__cad-selection-label > .cad-source-selection-filter {
+  display: inline-block;
+  max-width: 150px;
+  flex-shrink: 0;
+  pointer-events: auto;
+}
+.cad-source-selection-filter select { max-width: 100%; }
+.agent-studio-editor__cad-selection-label button {
+  flex-shrink: 0;
+  pointer-events: auto;
+}
 .agent-studio-editor__cad-engine-sidebar {
   display: grid;
-  grid-template-rows: auto minmax(100px, 1fr) auto auto;
+  grid-template-rows: auto minmax(100px, 1fr) auto auto auto;
   min-height: 0;
   border-left: 1px solid #d8e1ea;
   background: #fff;
@@ -128,18 +435,89 @@
   justify-content: space-between;
   margin: 4px 0 8px;
 }
+
+.agent-studio-editor__cad-engine-sidebar.has-overview {
+  grid-template-rows: auto auto minmax(60px, 1fr) auto auto;
+}
+
+.agent-studio-editor__cad-overview {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  padding: 0;
+  margin-bottom: 8px;
+  border: 1px solid #d8e1ea;
+  border-radius: 4px;
+  background: #f8fafc;
+  cursor: pointer;
+}
+
+.agent-studio-editor__cad-overview:hover,
+.agent-studio-editor__cad-overview:focus-visible {
+  border-color: #2d72d2;
+  outline: 2px solid #2d72d2;
+  outline-offset: 1px;
+}
+
+.agent-studio-editor__cad-overview > .agent-studio-editor__cad-engine.is-thumbnail,
+.agent-studio-editor__cad-overview > .agent-studio-editor__cad-engine.is-thumbnail > .agent-studio-editor__cad-engine-stage,
+.agent-studio-editor__cad-overview > .agent-studio-editor__cad-engine.is-thumbnail > .agent-studio-editor__cad-engine-stage > canvas {
+  height: clamp(112px, 20vh, 180px);
+  min-height: 112px;
+}
+.agent-studio-editor__cad-engine .agent-studio-editor__cad-handle-search {
+  position: absolute; z-index: 4; top: 8px; right: 8px;
+  width: min(360px, calc(100% - 160px)); min-width: 140px; max-width: calc(100% - 16px);
+  border: 1px solid #cbd6e2; border-radius: 4px; background: rgb(255 255 255/96%);
+  box-shadow: 0 1px 4px rgb(17 24 39/12%); font-size: 11px; overflow-wrap: anywhere; color: #1f2b3e;
+}
+.agent-studio-editor__cad-handle-search-input { display: flex; align-items: center; padding: 2px; }
+.agent-studio-editor__cad-engine .agent-studio-editor__cad-handle-search-input input {
+  min-width: 0; width: 100%; padding: 5px; border: 0; background: #fff; font: inherit;
+  color: #1f2b3e; -webkit-text-fill-color: #1f2b3e; caret-color: #5124af;
+}
+.agent-studio-editor__cad-engine .agent-studio-editor__cad-handle-search-input input::placeholder { color: #596c84; -webkit-text-fill-color: #596c84; opacity: 1; }
+.agent-studio-editor__cad-handle-search-results { max-height: 220px; overflow: auto; }
+.agent-studio-editor__cad-engine .agent-studio-editor__cad-handle-search button { color: #1f2b3e; }
+.agent-studio-editor__cad-engine .agent-studio-editor__cad-handle-search-results button {
+  display: block; width: 100%; padding: 6px; text-align: left; font: inherit;
+  background: transparent; border: 0; border-top: 1px solid #e5eaf0; cursor: pointer;
+}
+.agent-studio-editor__cad-engine .agent-studio-editor__cad-handle-search-results button:hover:not(:disabled) { background: #e1f0ff; color: #1f2b3e; }
+.agent-studio-editor__cad-engine .agent-studio-editor__cad-handle-search-results button[aria-pressed="true"] { background: #e1e6ff; color: #291348; box-shadow: inset 3px 0 #5124af; }
+.agent-studio-editor__cad-engine .agent-studio-editor__cad-handle-search-results button:disabled { cursor: default; color: #596c84; }
+.agent-studio-editor__cad-engine .agent-studio-editor__cad-handle-search :is(strong, small, span) { color: inherit; }
+.agent-studio-editor__cad-engine .agent-studio-editor__cad-handle-search :is(input, button):focus-visible { outline: 2px solid #5124af; outline-offset: -2px; }
+.agent-studio-editor__cad-handle-search small { display: block; padding: 2px 6px; }
+.agent-studio-editor__cad-handle-search > [role="status"],
+.agent-studio-editor__cad-handle-search-results > [role="status"] { padding: 6px; }
+.agent-studio-editor__cad-handle-search-selection { border-top: 1px solid #d8e1ea; padding: 6px; color: #291348; }
 .agent-studio-editor__cad-engine-sidebar h4 span {
   color: #738694;
   font-weight: 400;
 }
 .agent-studio-editor__cad-engine-layers {
-  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
   border-block: 1px solid #e5eaf0;
-  padding: 8px 0;
+  padding: 6px 0;
 }
-.agent-studio-editor__cad-engine-layers .bp6-control {
-  margin: 0 0 4px;
+.cad-source-layer-list { overflow-y: auto; min-height: 0; }
+.cad-source-layer-list .bp6-control {
+  display: block;
+  min-width: 0;
+  min-height: 20px;
+  margin: 0;
+  padding-block: 2px;
   font-size: 11px;
+  line-height: 16px;
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .agent-studio-editor__cad-engine-sidebar dl {
   display: grid;
@@ -215,11 +593,55 @@
     grid-template-columns: 1fr;
     grid-template-rows: minmax(0, 1fr) 180px;
   }
+  .agent-studio-editor__cad-engine.is-large.has-review {
+    grid-template-rows: auto minmax(0, 1fr) 180px;
+  }
+  .agent-studio-editor__cad-engine.is-large.has-review > .agent-studio-editor__cad-engine-sidebar {
+    grid-column: 1;
+    grid-row: 3;
+  }
+  .agent-studio-editor__cad-engine.is-large.is-pdf {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) clamp(80px, 26dvh, 180px) 80px;
+    grid-template-areas: "stage" "sidebar" "notice";
+  }
+  .agent-studio-editor__cad-engine.is-large.is-pdf.has-review {
+    grid-template-rows: auto minmax(0, 1fr) clamp(80px, 26dvh, 180px) 80px;
+    grid-template-areas: "review" "stage" "sidebar" "notice";
+  }
+  .agent-studio-editor__cad-engine.is-large.is-pdf.has-review > .agent-studio-editor__cad-engine-sidebar {
+    grid-area: sidebar;
+  }
   .agent-studio-editor__cad-engine-sidebar {
     grid-template-columns: 1fr 1fr;
     grid-template-rows: auto minmax(0, 1fr);
     border-top: 1px solid #d8e1ea;
     border-left: 0;
+  }
+  .agent-studio-editor__cad-engine-sidebar.has-overview {
+    grid-template-columns: minmax(80px, 140px) minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 0 8px;
+  }
+  .agent-studio-editor__cad-engine-sidebar.has-overview > .agent-studio-editor__cad-overview {
+    grid-column: 1;
+    grid-row: 1 / 3;
+    margin: 0;
+  }
+  .agent-studio-editor__cad-engine-sidebar.has-overview > h4:first-of-type { grid-column: 2; grid-row: 1; }
+  .agent-studio-editor__cad-engine-sidebar.has-overview > .agent-studio-editor__cad-engine-layers { grid-column: 2; grid-row: 2; }
+  .agent-studio-editor__cad-engine-sidebar.has-overview > h4:last-of-type { grid-column: 3; grid-row: 1; }
+  .agent-studio-editor__cad-engine-sidebar.has-overview > :is(dl, p) {
+    grid-column: 3;
+    grid-row: 2;
+    overflow: auto;
+    overflow-wrap: anywhere;
+  }
+  .agent-studio-editor__cad-overview > .agent-studio-editor__cad-engine.is-thumbnail,
+  .agent-studio-editor__cad-overview > .agent-studio-editor__cad-engine.is-thumbnail > .agent-studio-editor__cad-engine-stage,
+  .agent-studio-editor__cad-overview > .agent-studio-editor__cad-engine.is-thumbnail > .agent-studio-editor__cad-engine-stage > canvas {
+    height: 100%;
+    min-height: 0;
   }
   .agent-studio-editor__cad-preview > footer {
     display: grid;
@@ -228,3 +650,16 @@
     max-width: 100%;
   }
 }
+.agent-studio-editor__cad-selection-label:has(> .cad-source-selection-measurements) {
+  width:min(540px,calc(100% - 16px));
+  flex-wrap:wrap;
+  align-items:center;
+}
+.cad-source-selection-measurements { order:1; flex-basis:100%; min-width:0; }
+.cad-source-selection-measurements p { margin:4px 0; }
+.cad-source-selection-measurements__rows { max-height:172px; overflow:auto; }
+.cad-source-selection-measurements__rows table { width:100%; }
+.cad-source-selection-measurements__rows th,.cad-source-selection-measurements__rows td { padding:4px 6px; }
+.cad-source-selection-measurements__rows :is(th,td):last-child { text-align:right; font-variant-numeric:tabular-nums; }
+.cad-source-selection-measurements__pages { display:flex; align-items:center; gap:6px; }
+.agent-studio-editor__cad-selection-ranges rect[data-measurement-located="true"] { stroke:#e07815; stroke-width:4px; }

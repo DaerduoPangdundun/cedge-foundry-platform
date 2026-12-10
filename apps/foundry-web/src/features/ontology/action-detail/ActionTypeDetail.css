@@ -438,9 +438,9 @@ button.action-type-builder-row.bp6-button.is-selected {
   color: var(--blue);
 }
 
-.action-type-preflight-card__summary span,
-.action-type-preflight-card__gates article span,
-.action-type-preflight-card__boundary span {
+.action-type-preflight-card__summary article > span:not(.bp6-icon),
+.action-type-preflight-card__gates article > span:not(.bp6-icon, .bp6-tag),
+.action-type-preflight-card__boundary-evidence {
   display: grid;
   min-width: 0;
   gap: 3px;
@@ -524,8 +524,15 @@ button.action-type-builder-row.bp6-button.is-selected {
   padding-top: 10px;
 }
 
-.action-type-preflight-card__boundary > span {
+.action-type-preflight-card__boundary-evidence {
   flex: 1;
+}
+
+.action-type-preflight-card__boundary-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
 }
 
 .action-type-ui-body,

@@ -33,7 +33,7 @@ export interface LinkTypeGovernanceModel {
 export function buildLinkTypeGovernanceModel(options: {
   linkTypeId: string;
   workingStates: OntologyWorkingState[];
-  versions: OntologyVersionsResponse;
+  versions?: OntologyVersionsResponse;
   publishedHistory?: OntologyWorkingStateHistoryEvent[];
 }): LinkTypeGovernanceModel {
   const relevant = options.workingStates
@@ -45,11 +45,11 @@ export function buildLinkTypeGovernanceModel(options: {
     ...(pending ? { pending, approval: approvalModel(pending, options.linkTypeId) } : {}),
     ...(published ? { published } : {}),
     publication: publicationEvidence({
-      activeVersionId: options.versions.activeVersion?.versionId,
+      activeVersionId: options.versions?.activeVersion?.versionId,
       history: options.publishedHistory ?? [],
       linkTypeId: options.linkTypeId,
       published,
-      versions: options.versions.versions
+      versions: options.versions?.versions ?? []
     })
   };
 }

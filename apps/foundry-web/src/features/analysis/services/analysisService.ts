@@ -1,6 +1,6 @@
 import type { AnalysisWorkspaceResponse } from "#shared/analysis";
 import { apiFetch, apiGet, apiPatch, apiPost } from "../../../shared/api";
-import { loadAllProjectResources } from "../../../shared/projectResourcePagination";
+import { loadAllProjectResources, loadAllProjectResourceFiles } from "../../../shared/projectResourcePagination";
 import type {
   PlatformProjectResourceFileListResponse,
   PlatformProjectResourceListResponse,
@@ -25,7 +25,7 @@ export async function loadAnalysisProjectResources(
   projectId: string,
   {
     limitPerType = ANALYSIS_PROJECT_RESOURCE_PAGE_LIMIT,
-    resourceTypes = ["upload-files", "runtime-analysis"],
+    resourceTypes = ["upload-files", "runtime-analysis", "dataset"],
     signal
   }: {
     limitPerType?: number;
@@ -63,29 +63,32 @@ async function loadAnalysisProjectResourcePages(
 
 export function loadAnalysisProjectResource(
   projectId: string,
-  resourceId: string
+  resourceId: string,
+  signal?: AbortSignal
 ): Promise<PlatformProjectResourceResponse> {
   return apiGet<PlatformProjectResourceResponse>(
-    `/api/projects/${encodeURIComponent(projectId)}/resources/${encodeURIComponent(resourceId)}`
+    `/api/projects/${encodeURIComponent(projectId)}/resources/${encodeURIComponent(resourceId)}`,
+    signal ? { signal } : undefined
   );
 }
 
 export function loadAnalysisResourceFiles(
   projectId: string,
-  resourceId: string
+  resourceId: string,
+  signal?: AbortSignal
 ): Promise<PlatformProjectResourceFileListResponse> {
-  return apiGet<PlatformProjectResourceFileListResponse>(
-    `/api/projects/${encodeURIComponent(projectId)}/resources/${encodeURIComponent(resourceId)}/files`
-  );
+  return loadAllProjectResourceFiles({ context: "Analysis dataset files", projectId, resourceId, signal });
 }
 
 export async function loadAnalysisDatasetPreviewText(
   projectId: string,
   resourceId: string,
-  fileId: string
+  fileId: string,
+  signal?: AbortSignal
 ): Promise<string> {
   const response = await apiFetch(
-    `/api/projects/${encodeURIComponent(projectId)}/resources/${encodeURIComponent(resourceId)}/files/${encodeURIComponent(fileId)}`
+    `/api/projects/${encodeURIComponent(projectId)}/resources/${encodeURIComponent(resourceId)}/files/${encodeURIComponent(fileId)}`,
+    signal ? { signal } : undefined
   );
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   return response.text();

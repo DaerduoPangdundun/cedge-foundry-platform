@@ -1,42 +1,41 @@
+import { ontologyDefinitionScope, ontologyResourceBinding, ontologyScopedResourceKey } from "#shared/ontology";
 import type {
   LocalizedText,
   OntologyCatalogHealthIssue,
   OntologyCatalogResponse,
   OntologyLinkDefinition,
   OntologyObjectTypeDefinition,
+  OntologyProjectScope,
   OntologyRegistryResponse,
+  OntologyResourceBinding,
   OntologySourceFieldMapping,
+  OntologySourceMappingCatalogContext,
   OntologySourceMappingDefinition
 } from "#shared/ontology";
+import { ontologySourceMappingTargetResolver } from "./platform_ontology_endpoints.js";
 
 export function buildOntologyCatalogRouteResponse(
   registry: OntologyRegistryResponse,
   draftObjectTypes: OntologyObjectTypeDefinition[] = [],
-  draftLinks: OntologyLinkDefinition[] = []
+  draftLinks: OntologyLinkDefinition[] = [],
+  sourceMappingScope?: Pick<OntologySourceMappingCatalogContext, "projectId" | "branchId" | "branchReference">
 ): OntologyCatalogResponse {
-  const sourceMappings = canonicalOntologySourceMappings(registry.sourceMappings ?? []);
-  const semanticById = new Map<string, Array<{ index: number; objectType: OntologyObjectTypeDefinition }>>();
-  registry.objectTypes.forEach((objectType, index) => {
-    const candidates = semanticById.get(objectType.id) ?? [];
-    candidates.push({ index, objectType });
-    semanticById.set(objectType.id, candidates);
-  });
-  const canonicalObjectTypes = [...semanticById.values()].map(preferredSemanticDefinition);
+  const sourceMappings = canonicalOntologySourceMappings(registry.sourceMappings ?? [], registry.objectTypes);
+  const canonicalObjectTypes = canonicalOntologyObjectTypes(registry.objectTypes, objectType => objectType.id);
   const canonicalIds = new Set(canonicalObjectTypes.map((objectType) => objectType.id));
-  const linksById = new Map<string, Array<{ index: number; link: OntologyLinkDefinition }>>();
+  const linksByScope = new Map<string, Array<{ index: number; link: OntologyLinkDefinition }>>();
   registry.links.forEach((link, index) => {
-    const candidates = linksById.get(link.id) ?? [];
+    const key = ontologyResourceBinding(link).resourceId ? ontologyScopedResourceKey(link) : ontologyScopedResourceKey({ id: link.id });
+    const candidates = linksByScope.get(key) ?? [];
     candidates.push({ index, link });
-    linksById.set(link.id, candidates);
+    linksByScope.set(key, candidates);
   });
-  const links = [...linksById.values()]
-    .map(preferredLinkDefinition)
-    .filter((link) => canonicalIds.has(link.from) && canonicalIds.has(link.to));
+  const catalogLinkDefinitions = [...linksByScope.values()].map(preferredLinkDefinition);
+  const links = catalogLinkDefinitions.filter((link) => canonicalIds.has(link.from) && canonicalIds.has(link.to));
   const healthIssues = ontologyCatalogHealthIssues({
-    canonicalObjectTypes,
+    objectTypes: registry.objectTypes,
     draftObjectTypes,
-    links,
-    semanticById,
+    links: catalogLinkDefinitions,
     sourceMappings
   });
   return {
@@ -48,6 +47,13 @@ export function buildOntologyCatalogRouteResponse(
     draftObjectTypes,
     draftLinks,
     sourceMappings,
+    ...(sourceMappingScope ? {
+      sourceMappingContext: {
+        ...sourceMappingScope,
+        objectTypes: registry.objectTypes,
+        dataSources: registry.dataSources
+      }
+    } : {}),
     links,
     healthIssues,
     summary: {
@@ -71,11 +77,14 @@ export function buildOntologyCatalogRouteResponse(
  * selecting the newest observed version of the same logical mapping.
  */
 export function canonicalOntologySourceMappings(
-  sourceMappings: OntologySourceMappingDefinition[]
+  sourceMappings: OntologySourceMappingDefinition[],
+  objectTypes: OntologyObjectTypeDefinition[] = []
 ): OntologySourceMappingDefinition[] {
+  const resolveTarget = ontologySourceMappingTargetResolver(objectTypes);
   const byLogicalIdentity = new Map<string, Array<{ index: number; mapping: OntologySourceMappingDefinition }>>();
   sourceMappings.forEach((mapping, index) => {
-    const identity = ontologySourceMappingLogicalIdentity(mapping);
+    const target = mapping.promotion?.targetObjectTypeBinding ?? resolveTarget(mapping);
+    const identity = ontologySourceMappingLogicalIdentity(mapping, target && ontologyResourceBinding(target));
     const candidates = byLogicalIdentity.get(identity) ?? [];
     candidates.push({ index, mapping });
     byLogicalIdentity.set(identity, candidates);
@@ -129,6 +138,23 @@ export function ontologySourceMappingFromUnknown(value: unknown): OntologySource
 }
 
 
+export function ontologyObjectTypesByResource(objectTypes: readonly OntologyObjectTypeDefinition[]): OntologyObjectTypeDefinition[] {
+  return canonicalOntologyObjectTypes(objectTypes, ontologyScopedResourceKey);
+}
+
+function canonicalOntologyObjectTypes(
+  objectTypes: readonly OntologyObjectTypeDefinition[], identity: (objectType: OntologyObjectTypeDefinition) => string
+): OntologyObjectTypeDefinition[] {
+  const definitions = new Map<string, Array<{ index: number; objectType: OntologyObjectTypeDefinition }>>();
+  objectTypes.forEach((objectType, index) => {
+    const key = identity(objectType);
+    const candidates = definitions.get(key) ?? [];
+    candidates.push({ index, objectType });
+    definitions.set(key, candidates);
+  });
+  return [...definitions.values()].map(preferredSemanticDefinition);
+}
+
 function preferredSemanticDefinition(
   candidates: Array<{ index: number; objectType: OntologyObjectTypeDefinition }>
 ): OntologyObjectTypeDefinition {
@@ -168,7 +194,7 @@ function ontologyDefinitionScopeRank(definition: {
   return (projectScoped ? 20 : 0) + (resourceScoped ? 10 : 0);
 }
 
-function ontologySourceMappingLogicalIdentity(mapping: OntologySourceMappingDefinition): string {
+function ontologySourceMappingLogicalIdentity(mapping: OntologySourceMappingDefinition, targetBinding?: OntologyResourceBinding): string {
   const binding = mapping.projectBinding;
   return [
     binding?.projectId ?? mapping.projectId ?? "global",
@@ -177,7 +203,8 @@ function ontologySourceMappingLogicalIdentity(mapping: OntologySourceMappingDefi
     mapping.sourceInstanceId ?? mapping.sourceId,
     mapping.syncId ?? "",
     mapping.entityId,
-    mapping.targetObjectTypeId ?? ""
+    mapping.targetObjectTypeId ?? "",
+    targetBinding ? JSON.stringify([targetBinding.resourceType, targetBinding.resourceId]) : ""
   ].join("\u0000");
 }
 
@@ -219,44 +246,54 @@ function ontologySourceMappingStatusRank(status: OntologySourceMappingDefinition
 }
 
 function ontologyCatalogHealthIssues({
-  canonicalObjectTypes,
+  objectTypes,
   draftObjectTypes,
   links,
-  semanticById,
   sourceMappings
 }: {
-  canonicalObjectTypes: OntologyObjectTypeDefinition[];
+  objectTypes: OntologyObjectTypeDefinition[];
   draftObjectTypes: OntologyObjectTypeDefinition[];
   links: OntologyLinkDefinition[];
-  semanticById: Map<string, Array<{ index: number; objectType: OntologyObjectTypeDefinition }>>;
   sourceMappings: OntologySourceMappingDefinition[];
 }): OntologyCatalogHealthIssue[] {
   const issues: OntologyCatalogHealthIssue[] = [];
-  for (const [id, candidates] of semanticById) {
-    if (candidates.length > 1) {
+  const definitionsByScope = new Map<string, { objectType: OntologyObjectTypeDefinition; count: number }>();
+  for (const objectType of objectTypes) {
+    const key = ontologyScopedResourceKey(objectType);
+    const entry = definitionsByScope.get(key);
+    if (entry) entry.count += 1;
+    else definitionsByScope.set(key, { objectType, count: 1 });
+  }
+  for (const { objectType, count } of definitionsByScope.values()) {
+    if (count > 1) {
       issues.push(issue(
         "duplicate_semantic_id",
-        id,
+        objectType,
         "object_type",
         "error",
-        `${candidates.length} visible semantic definitions resolve to the same object type id.`,
-        candidates.map(({ objectType }) => scopedResourceIdentity(objectType))
+        `${count} object definitions share the same ID within one definition scope.`,
+        [scopedResourceIdentity(objectType)]
       ));
     }
   }
-  for (const objectType of canonicalObjectTypes) {
+  for (const objectType of objectTypes) {
+    const propertyIds = new Set(objectType.properties.map(property => property.id));
     if (!objectType.primaryKey?.trim()) {
-      issues.push(issue("missing_primary_key", objectType.id, "object_type", "error", "Primary key is not configured."));
+      issues.push(issue("missing_primary_key", objectType, "object_type", "error", "Primary key is not configured."));
+    } else if (propertyIds.size && !propertyIds.has(objectType.primaryKey)) {
+      issues.push(issue("missing_primary_key", objectType, "object_type", "error", "The configured primary key property is missing.", [objectType.primaryKey]));
     }
     if (!objectType.displayField?.trim()) {
-      issues.push(issue("missing_display_field", objectType.id, "object_type", "error", "Title property is not configured."));
+      issues.push(issue("missing_display_field", objectType, "object_type", "error", "Title property is not configured."));
+    } else if (propertyIds.size && !propertyIds.has(objectType.displayField)) {
+      issues.push(issue("missing_display_field", objectType, "object_type", "error", "The configured title property is missing.", [objectType.displayField]));
     }
     if (!objectType.properties.length) {
-      issues.push(issue("missing_properties", objectType.id, "object_type", "error", "Object type has no properties."));
+      issues.push(issue("missing_properties", objectType, "object_type", "error", "Object type has no properties."));
     }
   }
   const knownObjectTypeIds = new Set([
-    ...canonicalObjectTypes.map((objectType) => objectType.id),
+    ...objectTypes.map((objectType) => objectType.id),
     ...draftObjectTypes.map((objectType) => objectType.id)
   ]);
   for (const link of links) {
@@ -264,7 +301,7 @@ function ontologyCatalogHealthIssues({
     if (missing.length) {
       issues.push(issue(
         "orphan_link_endpoint",
-        link.id,
+        link,
         "link_type",
         "error",
         `Link references missing object type endpoints: ${missing.join(", ")}.`,
@@ -273,10 +310,11 @@ function ontologyCatalogHealthIssues({
     }
   }
   for (const mapping of sourceMappings) {
+    if (mapping.status === "stale" && mapping.promotion?.state === "superseded") continue;
     if (mapping.status === "review_required" || mapping.mirrorGovernance?.reviewState === "schema_changed_review_recommended") {
       issues.push(issue(
         "source_schema_change",
-        mapping.id,
+        mapping,
         "source_mapping",
         "warning",
         "The backing source schema changed and its mapping requires review before promotion.",
@@ -290,14 +328,17 @@ function ontologyCatalogHealthIssues({
 
 function issue(
   code: OntologyCatalogHealthIssue["code"],
-  resourceId: string,
+  definition: OntologyProjectScope & { id: string },
   resourceKind: OntologyCatalogHealthIssue["resourceKind"],
   severity: OntologyCatalogHealthIssue["severity"],
   detail: string,
   evidence: string[] = [],
   blocksPublication = severity === "error"
 ): OntologyCatalogHealthIssue {
-  return { code, resourceId, resourceKind, severity, detail, blocksPublication, evidence };
+  return {
+    code, resourceId: definition.id, resourceKind, severity, detail, blocksPublication, evidence,
+    ...(resourceKind === "object_type" || resourceKind === "link_type" ? { resourceScope: ontologyDefinitionScope(definition) } : {})
+  };
 }
 
 function dedupeSourceMappings(mappings: OntologySourceMappingDefinition[]): OntologySourceMappingDefinition[] {
@@ -320,10 +361,11 @@ function sourceFieldMappingFromUnknown(value: unknown): OntologySourceFieldMappi
 }
 
 function scopedResourceIdentity(objectType: OntologyObjectTypeDefinition): string {
+  const scope = ontologyDefinitionScope(objectType);
   return [
-    objectType.projectId ?? objectType.projectBinding?.projectId ?? "global",
-    objectType.resourceType ?? objectType.projectBinding?.resourceType ?? "",
-    objectType.resourceId ?? objectType.projectBinding?.resourceId ?? "",
+    scope.projectId ?? "global",
+    scope.resourceType ?? "",
+    scope.resourceId ?? "",
     objectType.id
   ].join(":");
 }

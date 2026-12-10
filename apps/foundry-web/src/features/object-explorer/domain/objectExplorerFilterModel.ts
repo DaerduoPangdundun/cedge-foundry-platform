@@ -4,7 +4,7 @@ import type {
   PlatformObjectLinkDirection,
   PlatformObjectPropertyFilterOperator
 } from "#shared/objects";
-import { ontologyPropertyTypeIsNumeric } from "#shared/ontology";
+import { ontologyPropertyTypeIsNumeric, ontologyScopedResourceKey, resolveOntologyLinkObjectType } from "#shared/ontology";
 import type { LinkType, ObjectType, OntologyProperty } from "../../../shared/types";
 import { localizedText } from "../../../shared/localized-text";
 
@@ -100,35 +100,39 @@ export function objectExplorerFilterValue(propertyType: string, value: string): 
 }
 
 export function objectExplorerRelations(
-  objectTypeId: string,
+  objectType: ObjectType,
   links: LinkType[],
   objectTypes: ObjectType[],
-  locale: string
+  locale: string,
+  projectId?: string
 ): ObjectExplorerRelationOption[] {
-  const objectTypesById = new Map(objectTypes.map((objectType) => [objectType.id, objectType]));
+  const selectedKey = ontologyScopedResourceKey(objectType);
   return links
-    .filter((link) => link.implemented !== false && (link.from === objectTypeId || link.to === objectTypeId))
+    .filter((link) => link.implemented !== false && (link.from === objectType.id || link.to === objectType.id))
     .flatMap((link) => {
       const label = localizedText(link.label, locale) ?? link.id;
+      const from = resolveOntologyLinkObjectType(objectTypes, link, link.from, projectId);
+      const to = resolveOntologyLinkObjectType(objectTypes, link, link.to, projectId);
+      const linkKey = ontologyScopedResourceKey(link);
       const options: ObjectExplorerRelationOption[] = [];
-      if (link.from === objectTypeId) {
+      if (from && ontologyScopedResourceKey(from) === selectedKey) {
         options.push({
-          id: `${link.id}:outgoing`,
+          id: `${linkKey}:outgoing`,
           linkTypeId: link.id,
           label,
           direction: "outgoing",
           linkedObjectTypeId: link.to,
-          linkedObjectType: objectTypesById.get(link.to)
+          linkedObjectType: to
         });
       }
-      if (link.to === objectTypeId) {
+      if (to && ontologyScopedResourceKey(to) === selectedKey) {
         options.push({
-          id: `${link.id}:incoming`,
+          id: `${linkKey}:incoming`,
           linkTypeId: link.id,
           label,
           direction: "incoming",
           linkedObjectTypeId: link.from,
-          linkedObjectType: objectTypesById.get(link.from)
+          linkedObjectType: from
         });
       }
       return options;

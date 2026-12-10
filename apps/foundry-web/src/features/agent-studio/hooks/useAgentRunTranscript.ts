@@ -52,6 +52,7 @@ export function agentConversationsFromRunHistory(runs: PlatformAgentRunRecord[])
     const turn: AgentRunTranscriptTurn = {
       id: `run-${run.runId}`,
       input: run.input,
+      imageUrls: run.inputImageUrls,
       toolNames: run.toolCalls.map((call) => call.name),
       run
     };
@@ -123,7 +124,7 @@ export function useAgentRunTranscript() {
     });
   }
 
-  function beginRunTranscript(input: string, toolNames: string[]) {
+  function beginRunTranscript(input: string, toolNames: string[], imageUrls?: string[]) {
     const turnId = `draft-${Date.now()}-${(turnSequenceRef.current += 1)}`;
     const draft: AgentRunTranscriptDraft = {
       input,
@@ -137,7 +138,7 @@ export function useAgentRunTranscript() {
     updateConversation(activeConversationId, (conversation) => {
       const turns = [
         ...conversation.turns.filter((turn) => !(turn.pendingRun && turn.pendingRun.phase !== "failed")),
-        { id: turnId, input, toolNames, pendingRun: draft }
+        { id: turnId, input, toolNames, pendingRun: draft, imageUrls }
       ].slice(-MAX_LOCAL_TRANSCRIPT_TURNS);
       return {
         ...conversation,
@@ -169,6 +170,7 @@ export function useAgentRunTranscript() {
             ? {
                 id: pendingTurnId,
                 input: run.input || turn.input,
+                imageUrls: turn.imageUrls,
                 progressEvents: turn.pendingRun?.progressEvents ?? turn.progressEvents,
                 toolNames: turn.toolNames,
                 run
@@ -244,6 +246,11 @@ export function useAgentRunTranscript() {
     );
   }
 
+  function persistedConversationIds(conversationId: string): string[] {
+    const turns = conversations.find(item => item.conversationId === conversationId)?.turns ?? [];
+    return [...new Set(turns.flatMap(turn => turn.run?.conversationId ? [turn.run.conversationId] : []))];
+  }
+
   function deleteConversation(conversationId: string) {
     const remaining = conversations.filter((conversation) => conversation.conversationId !== conversationId);
     if (!remaining.length) {
@@ -259,6 +266,7 @@ export function useAgentRunTranscript() {
   }
 
   return {
+    persistedConversationIds,
     activeConversationId,
     conversations: conversations
       .map(({ turns: _turns, ...conversation }) => conversation)

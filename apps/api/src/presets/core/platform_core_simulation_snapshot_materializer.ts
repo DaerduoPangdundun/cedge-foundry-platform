@@ -1,13 +1,13 @@
 import {
   createDetachedSimulationAdapters,
   type SimulationSnapshotMaterializer
-} from "../../platform/simulation/simulation_adapters.js";
+} from "../../platform/simulation/runtime/simulation_adapters.js";
 import {
   createObjectSetSimulationSnapshotMaterializer
-} from "../../platform/simulation/object_set_snapshot_materializer.js";
+} from "../../platform/simulation/snapshots/object_set_snapshot_materializer.js";
 import {
   createManualSimulationSnapshotMaterializer
-} from "../../platform/simulation/simulation_snapshot_materializer.js";
+} from "../../platform/simulation/snapshots/simulation_snapshot_materializer.js";
 
 type CoreSimulationSnapshotObjects = Parameters<
   typeof createObjectSetSimulationSnapshotMaterializer

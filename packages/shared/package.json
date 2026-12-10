@@ -8,9 +8,65 @@
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "exports": {
+    "./cad-drawing-repair-limits": {
+      "types": "./dist/cad_drawing_repair_limits.d.ts",
+      "default": "./dist/cad_drawing_repair_limits.js"
+    },
+    "./cad-camera-path": {
+      "types": "./dist/cad_camera_path.d.ts",
+      "default": "./dist/cad_camera_path.js"
+    },
+    "./cad-spline": {
+      "types": "./dist/cad_spline.d.ts",
+      "default": "./dist/cad_spline.js"
+    },
+    "./cad-text-dxf-writer": {
+      "types": "./dist/cad_text_dxf_writer.d.ts",
+      "default": "./dist/cad_text_dxf_writer.js"
+    },
+    "./cad-region": {
+      "types": "./dist/cad_region.d.ts",
+      "default": "./dist/cad_region.js"
+    },
+    "./cad-dxf-affine": {
+      "types": "./dist/cad_dxf_affine.d.ts",
+      "default": "./dist/cad_dxf_affine.js"
+    },
+    "./cad-text-dxf": {
+      "types": "./dist/cad_text_dxf.d.ts",
+      "default": "./dist/cad_text_dxf.js"
+    },
+    "./http-response": {
+      "types": "./dist/http_response.d.ts",
+      "default": "./dist/http_response.js"
+    },
+    "./cad-imported-step-frame": {
+      "types": "./dist/cad_imported_step_frame.d.ts",
+      "default": "./dist/cad_imported_step_frame.js"
+    },
+    "./cad-model-preview": {
+      "types": "./dist/cad_model_preview.d.ts",
+      "default": "./dist/cad_model_preview.js"
+    },
+    "./cad-revolution": {
+      "types": "./dist/cad_revolution.d.ts",
+      "default": "./dist/cad_revolution.js"
+    },
+    "./cad-profile": {
+      "types": "./dist/cad_profile.d.ts",
+      "default": "./dist/cad_profile.js"
+    },
+    "./textile": {
+      "types": "./dist/textile.d.ts",
+      "default": "./dist/textile.js"
+    },
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./price-calculation": {
+      "types": "./dist/price_calculation.d.ts",
+      "default": "./dist/price_calculation.js"
     },
     "./ai": {
       "types": "./dist/ai.d.ts",
@@ -75,6 +131,10 @@
     "./mcp-protocol": {
       "types": "./dist/mcp_protocol.d.ts",
       "default": "./dist/mcp_protocol.js"
+    },
+    "./platform-operations": {
+      "types": "./dist/platform_operations.d.ts",
+      "default": "./dist/platform_operations.js"
     },
     "./models": {
       "types": "./dist/models.d.ts",
@@ -212,6 +272,10 @@
       "types": "./dist/simulation.d.ts",
       "default": "./dist/simulation.js"
     },
+    "./workflow-orchestration": {
+      "types": "./dist/workflow_orchestration.d.ts",
+      "default": "./dist/workflow_orchestration.js"
+    },
     "./workflow-lineage": {
       "types": "./dist/workflow_lineage.d.ts",
       "default": "./dist/workflow_lineage.js"
@@ -267,50 +331,6 @@
     "./calculation-analysis": {
       "types": "./dist/calculation_analysis.d.ts",
       "default": "./dist/calculation_analysis.js"
-    },
-    "./cad-drawing-repair-limits": {
-      "types": "./dist/cad_drawing_repair_limits.d.ts",
-      "default": "./dist/cad_drawing_repair_limits.js"
-    },
-    "./cad-camera-path": {
-      "types": "./dist/cad_camera_path.d.ts",
-      "default": "./dist/cad_camera_path.js"
-    },
-    "./cad-spline": {
-      "types": "./dist/cad_spline.d.ts",
-      "default": "./dist/cad_spline.js"
-    },
-    "./cad-text-dxf-writer": {
-      "types": "./dist/cad_text_dxf_writer.d.ts",
-      "default": "./dist/cad_text_dxf_writer.js"
-    },
-    "./cad-region": {
-      "types": "./dist/cad_region.d.ts",
-      "default": "./dist/cad_region.js"
-    },
-    "./cad-dxf-affine": {
-      "types": "./dist/cad_dxf_affine.d.ts",
-      "default": "./dist/cad_dxf_affine.js"
-    },
-    "./cad-text-dxf": {
-      "types": "./dist/cad_text_dxf.d.ts",
-      "default": "./dist/cad_text_dxf.js"
-    },
-    "./cad-imported-step-frame": {
-      "types": "./dist/cad_imported_step_frame.d.ts",
-      "default": "./dist/cad_imported_step_frame.js"
-    },
-    "./cad-model-preview": {
-      "types": "./dist/cad_model_preview.d.ts",
-      "default": "./dist/cad_model_preview.js"
-    },
-    "./cad-revolution": {
-      "types": "./dist/cad_revolution.d.ts",
-      "default": "./dist/cad_revolution.js"
-    },
-    "./cad-profile": {
-      "types": "./dist/cad_profile.d.ts",
-      "default": "./dist/cad_profile.js"
     }
   },
   "scripts": {

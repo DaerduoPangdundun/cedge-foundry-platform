@@ -1025,8 +1025,8 @@
 }
 .machinery-edges path {
   fill: none;
-  stroke: #738091;
-  stroke-width: 2;
+  stroke: #8793a2;
+  stroke-width: 1.5;
   marker-end: url(#machinery-arrow);
 }
 .machinery-edges marker path {
@@ -1223,23 +1223,24 @@
 .machinery-state-metric-card {
   position: absolute;
   z-index: 9;
-  top: -1px;
-  left: calc(100% + 5px);
+  top: calc(100% - 1px);
+  left: -1px;
   display: none;
-  width: 208px;
+  width: calc(100% + 2px);
   max-height: 260px;
   padding: 6px;
   overflow-y: auto;
   border: 1px solid #c5cbd3;
-  border-radius: 5px;
+  border-radius: 0 0 5px 5px;
   background: #fff;
-  box-shadow: 0 3px 10px rgba(17, 20, 24, 0.2);
+  box-shadow: 0 3px 8px rgba(17, 20, 24, 0.12);
 }
 .machinery-state.metric-card-left .machinery-state-metric-card {
-  right: calc(100% + 5px);
-  left: auto;
+  right: auto;
+  left: -1px;
 }
-.machinery-state:hover {
+.machinery-state:hover,
+.machinery-state:focus-within {
   z-index: 8;
 }
 .machinery-canvas.show-metric-cards .machinery-state .machinery-state-metric-card,
@@ -1255,8 +1256,8 @@
   align-items: center;
   gap: 10px;
   width: 100%;
-  min-height: 34px;
-  padding: 7px 8px;
+  min-height: 28px;
+  padding: 5px 6px;
   border: 0;
   border-radius: 4px;
   background: transparent;
@@ -2563,6 +2564,7 @@
 .machinery-data-setup-drawer-body {
   flex: 1 1 auto;
   display: grid;
+  grid-auto-rows: max-content;
   align-content: start;
   gap: 14px;
   min-height: 0;

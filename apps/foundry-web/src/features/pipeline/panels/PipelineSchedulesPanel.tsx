@@ -19,7 +19,11 @@ import type {
 } from "#shared/pipeline";
 import type { I18nApi } from "../../../i18n";
 import type { DataConnectionRegistryResponse } from "../../../shared/types";
-import { pipelineScheduleRuntimeSummary } from "../scheduling/pipelineScheduleRuntimeModel";
+import {
+  pipelineScheduleRuntimeSummary,
+  pipelineScheduleTimeLabel,
+  pipelineScheduleTriggerSummary
+} from "../scheduling/pipelineScheduleRuntimeModel";
 import type { PipelineNode } from "../core/pipelineTypes";
 
 function outputDisplayLabel(node: PipelineNode): string {
@@ -453,67 +457,6 @@ export function pipelineScheduleParentOptions(
   );
 }
 
-function scheduleTriggerSummary(
-  schedule: PipelineBuildScheduleRecord,
-  parents: Map<string, string>,
-  i18n: I18nApi
-): string {
-  const trigger = schedule.trigger;
-  const eventSummary = (event: PipelineBuildScheduleTrigger): string => {
-    if (event.kind === "parent_update") return i18n.t("pipeline.schedule.parentSummary", {
-      parent: parents.get(event.parentResourceId) ?? event.parentResourceId
-    });
-    if (event.kind === "new_logic") return i18n.t("pipeline.schedule.newLogicSummary");
-    if (event.kind === "job_succeeded") return i18n.t("pipeline.schedule.jobSucceededSummary", {
-      job: event.jobResourceId
-    });
-    if (event.kind === "schedule_succeeded") return i18n.t("pipeline.schedule.scheduleSucceededSummary", { schedule: event.scheduleId });
-    if (event.kind === "compound") return i18n.t("pipeline.schedule.compoundSummary", {
-      operator: event.operator.toUpperCase(),
-      left: eventSummary(event.triggers[0]),
-      right: eventSummary(event.triggers[1])
-    });
-    return i18n.t("pipeline.schedule.timeSummary", {
-      cadence: i18n.t(`pipeline.schedule.cadence.${event.cadence}`),
-      interval: i18n.number(event.interval),
-      timezone: event.timezone
-    });
-  };
-  if (trigger.kind === "parent_update") {
-    return i18n.t("pipeline.schedule.parentSummary", {
-      parent: parents.get(trigger.parentResourceId) ?? trigger.parentResourceId
-    });
-  }
-  if (trigger.kind === "new_logic") {
-    return i18n.t("pipeline.schedule.newLogicSummary");
-  }
-  if (trigger.kind === "job_succeeded") {
-    return i18n.t("pipeline.schedule.jobSucceededSummary", { job: trigger.jobResourceId });
-  }
-  if (trigger.kind === "schedule_succeeded") {
-    return i18n.t("pipeline.schedule.scheduleSucceededSummary", { schedule: trigger.scheduleId });
-  }
-  if (trigger.kind === "compound") {
-    return i18n.t("pipeline.schedule.compoundSummary", {
-      operator: trigger.operator.toUpperCase(),
-      left: eventSummary(trigger.triggers[0]),
-      right: eventSummary(trigger.triggers[1])
-    });
-  }
-  return i18n.t("pipeline.schedule.timeSummary", {
-    cadence: i18n.t(`pipeline.schedule.cadence.${trigger.cadence}`),
-    interval: i18n.number(trigger.interval),
-    timezone: trigger.timezone
-  });
-}
-
-function scheduleTimeLabel(value: string, locale: string): string {
-  const date = new Date(value);
-  return Number.isFinite(date.getTime())
-    ? date.toLocaleString(locale, { dateStyle: "short", timeStyle: "short" })
-    : value;
-}
-
 export function PipelineSchedulesPanel({
   dataConnection,
   dataConnectionInputs,
@@ -895,14 +838,14 @@ export function PipelineSchedulesPanel({
                     <div className="pipeline-schedule-list-icon"><Icon icon="calendar" /></div>
                     <div>
                       <strong>{outputNameById.get(schedule.targetOutputId) ?? schedule.targetOutputName}</strong>
-                      <small>{scheduleTriggerSummary(schedule, parentLabels, i18n)}</small>
+                      <small>{pipelineScheduleTriggerSummary(schedule.trigger, i18n, parentLabels)}</small>
                       <Tag intent={schedule.enabled ? "success" : "none"} minimal>
                         {schedule.enabled ? i18n.t("pipeline.schedule.active") : i18n.t("pipeline.schedule.paused")}
                       </Tag>
                       {runtime.nextRunAt ? (
                         <small className="pipeline-schedule-runtime">
                           {i18n.t("pipeline.schedule.nextRun", {
-                            time: scheduleTimeLabel(runtime.nextRunAt, i18n.locale)
+                            time: pipelineScheduleTimeLabel(runtime.nextRunAt, i18n.locale)
                           })}
                         </small>
                       ) : null}
@@ -912,25 +855,25 @@ export function PipelineSchedulesPanel({
                             runtime.status === "succeeded"
                               ? "pipeline.schedule.lastRunSucceeded"
                               : "pipeline.schedule.lastRunFailed",
-                            { time: scheduleTimeLabel(runtime.statusAt, i18n.locale) }
+                            { time: pipelineScheduleTimeLabel(runtime.statusAt, i18n.locale) }
                           )}
                         </small>
                       ) : runtime.observedParentUpdateAt ? (
                         <small className="pipeline-schedule-runtime">
                           {i18n.t("pipeline.schedule.parentBaseline", {
-                            time: scheduleTimeLabel(runtime.observedParentUpdateAt, i18n.locale)
+                            time: pipelineScheduleTimeLabel(runtime.observedParentUpdateAt, i18n.locale)
                           })}
                         </small>
                       ) : runtime.observedLogicUpdateAt ? (
                         <small className="pipeline-schedule-runtime">
                           {i18n.t("pipeline.schedule.logicBaseline", {
-                            time: scheduleTimeLabel(runtime.observedLogicUpdateAt, i18n.locale)
+                            time: pipelineScheduleTimeLabel(runtime.observedLogicUpdateAt, i18n.locale)
                           })}
                         </small>
                       ) : runtime.observedEventAt ? (
                         <small className="pipeline-schedule-runtime">
                           {i18n.t("pipeline.schedule.eventBaseline", {
-                            time: scheduleTimeLabel(runtime.observedEventAt, i18n.locale)
+                            time: pipelineScheduleTimeLabel(runtime.observedEventAt, i18n.locale)
                           })}
                         </small>
                       ) : runtime.observedTriggerAtByIndex ? (

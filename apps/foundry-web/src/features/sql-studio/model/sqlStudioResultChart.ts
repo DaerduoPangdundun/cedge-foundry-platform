@@ -102,7 +102,8 @@ export function aggregateResultChartRows(
 
 export function aggregateResultHistogramRows(
   rows: Array<Record<string, SqlStudioValue | undefined>>,
-  numericColumnId: string
+  numericColumnId: string,
+  locale = "en-US"
 ): SqlStudioResultChartRow[] {
   const values = rows
     .map((row) => Number(row[numericColumnId]))
@@ -110,11 +111,11 @@ export function aggregateResultHistogramRows(
   if (!values.length) return [];
   const min = Math.min(...values);
   const max = Math.max(...values);
-  if (min === max) return [{ label: formatResultChartBinLabel(min), value: values.length }];
+  if (min === max) return [{ label: formatResultChartBinLabel(min, locale), value: values.length }];
   const binCount = Math.min(8, Math.max(3, Math.ceil(Math.sqrt(values.length))));
   const width = (max - min) / binCount;
   const bins = Array.from({ length: binCount }, (_, index) => ({
-    label: `${formatResultChartBinLabel(min + width * index)}-${formatResultChartBinLabel(index === binCount - 1 ? max : min + width * (index + 1))}`,
+    label: `${formatResultChartBinLabel(min + width * index, locale)}-${formatResultChartBinLabel(index === binCount - 1 ? max : min + width * (index + 1), locale)}`,
     value: 0
   }));
   values.forEach((value) => {
@@ -131,10 +132,10 @@ export function resultChartSegmentColor(index: number) {
   return ["#2f7aa3", "#4f6fd7", "#2f8f83", "#c27432", "#8f63c7", "#c54d6b", "#6b7f95", "#56a9c3"][index % 8];
 }
 
-function formatResultChartBinLabel(value: number) {
+function formatResultChartBinLabel(value: number, locale: string) {
   if (Math.abs(value) >= 1_000_000) return value.toExponential(1);
-  if (Math.abs(value) >= 100) return Math.round(value).toLocaleString();
-  if (Number.isInteger(value)) return value.toLocaleString();
+  if (Math.abs(value) >= 100) return new Intl.NumberFormat(locale).format(Math.round(value));
+  if (Number.isInteger(value)) return new Intl.NumberFormat(locale).format(value);
   return value.toFixed(1);
 }
 

@@ -1,4 +1,5 @@
 import type { PlatformObjectBlobStoreConfig } from "../persistence/platform_storage.js";
+import { parseSupervisionAdditionalProjectIds } from "../../platform/agent-supervision/platform_agent_supervision.js";
 
 // This module is evaluated directly by the tsx test/runtime loader. Import the
 // package runtime export instead of the local `#shared` type-condition alias,
@@ -111,7 +112,7 @@ const DEFAULT_FOUNDRY_CONFIG_APPROVAL_TTL_SECONDS = 24 * 60 * 60;
 
 export type PlatformRuntimeBlobBackend = "local-fs" | "s3" | "oss";
 
-export type SavedObjectSetTargetPolicySource = "explicit_env" | "real_writes" | "required_default";
+export type SavedObjectSetTargetPolicySource = "explicit_env" | "real_writes" | "required_default" | "proposal_only";
 
 export interface SavedObjectSetTargetPolicy {
   requireSavedObjectSet: boolean;
@@ -377,6 +378,7 @@ export function platformMarketplaceReconciliationSchedulerConfig(): {
 
 export function platformAgentJobSchedulerConfig(): {
   enabled: boolean;
+  projectId?: string;
   intervalMs: number;
   maxJobsPerTick: number;
   leaseMs: number;
@@ -384,6 +386,9 @@ export function platformAgentJobSchedulerConfig(): {
 } {
   return {
     enabled: envFlag(PLATFORM_AGENT_JOB_SCHEDULER_ENABLED_ENV_FLAG),
+    ...(process.env.PLATFORM_AGENT_JOB_SCHEDULER_PROJECT_ID?.trim()
+      ? { projectId: process.env.PLATFORM_AGENT_JOB_SCHEDULER_PROJECT_ID.trim() }
+      : {}),
     intervalMs: envNumber(PLATFORM_AGENT_JOB_SCHEDULER_INTERVAL_MS_ENV_FLAG) ?? 5000,
     maxJobsPerTick: envNumber(PLATFORM_AGENT_JOB_SCHEDULER_MAX_JOBS_ENV_FLAG) ?? 5,
     leaseMs: envNumber(PLATFORM_AGENT_JOB_SCHEDULER_LEASE_MS_ENV_FLAG) ?? 30000,
@@ -535,5 +540,16 @@ export function foundryConfigApprovalPolicyDefaults(): {
     sourceRuntimeId: envValue(FOUNDRY_CONFIG_SOURCE_RUNTIME_ID_ENV_FLAG),
     targetRuntimeId: envValue(FOUNDRY_CONFIG_TARGET_RUNTIME_ID_ENV_FLAG),
     environment: envValue(FOUNDRY_CONFIG_ENVIRONMENT_ENV_FLAG)
+  };
+}
+
+/** Explicit user Goals have their own dispatcher; ordinary queued jobs remain opt-in. */
+export function platformAgentSupervisionConfig(): { enabled: boolean; intervalMs: number; additionalProjectIds?: string[] } {
+  const configured = process.env.PLATFORM_AGENT_SUPERVISION_ENABLED?.trim().toLowerCase();
+  const additionalProjectIds = parseSupervisionAdditionalProjectIds(process.env.PLATFORM_AGENT_SUPERVISION_ADDITIONAL_PROJECT_IDS);
+  return {
+    enabled: configured === undefined || configured === "" || ["1", "true", "yes", "on"].includes(configured),
+    intervalMs: envNumber("PLATFORM_AGENT_SUPERVISION_INTERVAL_MS") ?? 2000,
+    ...(additionalProjectIds.length ? { additionalProjectIds } : {})
   };
 }

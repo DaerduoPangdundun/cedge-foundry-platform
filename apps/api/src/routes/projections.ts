@@ -1,3 +1,5 @@
+import {bodylessMutationRequestSchema} from "../http/bodyless_mutation_request_schema.js";
+import {readJsonBodyWithLimitAndSchema} from "../http/route_helpers.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { z } from "zod";
 import { sendJson } from "../http/http.js";
@@ -67,6 +69,7 @@ export async function handleProjectionRoutes(
   if (request.method === "POST" && url.pathname === "/api/runtime/projections/scheduler/start") {
     await requireProjectionAdmin(request, context.auth, "projection scheduler start requires platform admin permission");
     const scheduler = requireProjectionScheduler(context);
+    await readJsonBodyWithLimitAndSchema(request, 1024, bodylessMutationRequestSchema);
     scheduler.start();
     sendJson(response, {
       ok: true,
@@ -80,6 +83,7 @@ export async function handleProjectionRoutes(
   if (request.method === "POST" && url.pathname === "/api/runtime/projections/scheduler/stop") {
     await requireProjectionAdmin(request, context.auth, "projection scheduler stop requires platform admin permission");
     const scheduler = requireProjectionScheduler(context);
+    await readJsonBodyWithLimitAndSchema(request, 1024, bodylessMutationRequestSchema);
     scheduler.stop();
     sendJson(response, {
       ok: true,
@@ -93,6 +97,7 @@ export async function handleProjectionRoutes(
   if (request.method === "POST" && url.pathname === "/api/runtime/projections/scheduler/run") {
     await requireProjectionAdmin(request, context.auth, "projection scheduler run requires platform admin permission");
     const scheduler = requireProjectionScheduler(context);
+    await readJsonBodyWithLimitAndSchema(request, 1024, bodylessMutationRequestSchema);
     sendJson(response, {
       ok: true,
       kind: "platform_projection_scheduler_run",

@@ -5,6 +5,7 @@ import { MAP_RESOURCE_TYPE } from "../../map/model/resource/mapResource";
 import { MAP_TEMPLATE_RESOURCE_TYPE } from "#shared/projects";
 import type { PlatformObjectRecord } from "#shared/objects";
 import { useState } from "react";
+import { useI18n } from "../../../i18n/context";
 import type { PlacedWidget, WorkshopMapRuntimeEvent } from "../workshopTypes";
 import { useWorkshopMapScenario } from "../runtime/useWorkshopMapScenario";
 
@@ -38,6 +39,7 @@ export function WorkshopMapTemplateWidget({
   refreshKey: string;
   widget: PlacedWidget;
 }) {
+  const i18n = useI18n();
   const [actionApplicationRevision, setActionApplicationRevision] = useState(0);
   const scenario = useWorkshopMapScenario({
     projectId: widget.mapTemplateProjectId,
@@ -47,12 +49,12 @@ export function WorkshopMapTemplateWidget({
   if (!widget.mapTemplateProjectId || !widget.mapTemplateResourceId) {
     return (
       <div className="workshop-map-status is-error" role="status">
-        {widget.mapIncompleteInputsMessage || "Select a Map template resource."}
+        {widget.mapIncompleteInputsMessage || i18n.t("workshop.map.selectTemplateResource")}
       </div>
     );
   }
   if (scenario.status === "loading") {
-    return <div className="workshop-map-status is-loading" role="status">Loading Scenario\u2026</div>;
+    return <div className="workshop-map-status is-loading" role="status">{i18n.t("workshop.map.loadingScenario")}</div>;
   }
   if (scenario.status === "error") {
     return <div className="workshop-map-status is-error" role="status">{scenario.error}</div>;

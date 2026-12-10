@@ -1,7 +1,9 @@
 import type {
   OntologyRegistryResponse,
   OntologyActiveVersion,
+  OntologyProjectBinding,
   OntologyWorkingStateMetadata,
+  OntologyWorkingStateResourceRef,
   OntologyWorkingStateResourceReview
 } from "./ontology.js";
 import type { PageEnvelope } from "./pagination.js";
@@ -37,6 +39,7 @@ export interface FoundryConfigOntologyPromotionValidationIssue {
   field: FoundryConfigOntologyPromotionValidationField;
   value: string;
   message: string;
+  resource?: OntologyWorkingStateResourceRef;
 }
 
 export interface FoundryConfigOntologyPromotionPromoted {
@@ -329,8 +332,15 @@ export interface FoundryConfigOntologyOverlayImportFailureResult extends Foundry
   ok: false;
 }
 
+export interface FoundryConfigOntologyOverlayImportSkippedResult extends FoundryConfigOntologyOverlayImportResultBase {
+  ok: true;
+  imported: 0;
+  errors: [];
+}
+
 export type FoundryConfigOntologyOverlayImportResult =
   | FoundryConfigOntologyOverlayImportSuccessResult
+  | FoundryConfigOntologyOverlayImportSkippedResult
   | FoundryConfigOntologyOverlayImportFailureResult;
 
 export interface FoundryConfigOntologyOverlayImportConflictRecordSummary {
@@ -379,6 +389,16 @@ export interface FoundryConfigOntologyOverlayImportPreview {
   };
   overlays: number;
   artifact: FoundryConfigOntologyOverlayArtifactEvaluation;
+  approvalPolicy?: {
+    requireApproval: boolean;
+    requireChangeTicket: boolean;
+    requireSeparateImporter: boolean;
+    requireRuntimeBinding: boolean;
+    approvalTtlSeconds?: number;
+    sourceRuntimeId?: string;
+    targetRuntimeId?: string;
+    environment?: string;
+  };
   errors: string[];
   warnings: string[];
   promoted: FoundryConfigOntologyPromotionPromoted;
@@ -447,14 +467,22 @@ export interface FoundryConfigObjectTypeDeletePreflightResponse {
   validation: FoundryConfigValidation;
 }
 
+export interface FoundryConfigObjectTypeDeleteBinding {
+  objectTypeId: string;
+  resourceId?: string;
+  resourceType?: string;
+}
+
 export interface FoundryConfigObjectTypesDeleteRequest extends FoundryConfigDraftCreateRequest {
   objectTypeIds: string[];
+  objectTypeBindings?: FoundryConfigObjectTypeDeleteBinding[];
 }
 
 export interface FoundryConfigObjectTypesDeletePreflightItem {
   objectTypeId: string;
   objectTypeLabel: string;
   deletionImpact: FoundryConfigObjectTypeDeleteImpact;
+  projectBinding?: OntologyProjectBinding;
 }
 
 export interface FoundryConfigObjectTypesDeletePreflightResponse {
@@ -472,8 +500,7 @@ export interface FoundryConfigObjectTypesDeletePreflightResponse {
   validation: FoundryConfigValidation;
 }
 
-export interface FoundryConfigOntologyResourcesDeleteRequest extends FoundryConfigDraftCreateRequest {
-  objectTypeIds: string[];
+export interface FoundryConfigOntologyResourcesDeleteRequest extends FoundryConfigObjectTypesDeleteRequest {
   actionTypeIds: string[];
   linkTypeIds?: string[];
 }

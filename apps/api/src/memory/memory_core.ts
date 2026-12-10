@@ -1,4 +1,6 @@
-﻿
+import {bindMemoryChunkAuthority} from "./retrieval/memory_runtime_authority.js";
+import type {MemoryIngestAdmission, MemorySourceSeal, MemoryChunkSourceProof, GovernedMemoryChunk} from "./retrieval/memory_runtime_authority.js";
+
 import { randomUUID, timingSafeEqual } from "node:crypto";
 import { lookup as dnsLookup } from "node:dns/promises";
 import { isIP } from "node:net";
@@ -66,13 +68,17 @@ import type { PlatformStorageOptions } from "../core/persistence/platform_storag
 import { approvalSecret, REAL_WRITE_ENV_FLAG } from "../core/runtime/runtime_env.js";
 import type {
   PlatformMemoryLongTurnIngestJobCursor,
+  PlatformMemoryLongTurnIngestJobQueueCursor,
   PlatformMemorySettingsRecord
 } from "./memory_persistence.js";
 import type { PlatformVectorStoreService } from "../platform/vector-store/platform_vector_store.js";
 import type { PlatformVectorStoreRecord } from "#shared/vector-store";
 import {
   createAipEmbeddingProviderConfig,
+  readAipControlSettings,
+  registeredEmbeddingModelEndpoint,
   requestAipEmbedding,
+  type AipModelAccessContext,
   type AipEmbeddingProviderConfig
 } from "../aip_control/aip_control.js";
 import type { PlatformModelResourceRegistryService } from "../platform/model-resources/platform_model_resource_registry.js";
@@ -93,7 +99,6 @@ export const SAFE_MEMORY_ID_RE = /^[a-z0-9_.:-]{2,40}$/i;
 export const MEMORY_AREA = "memory";
 export const MEMORY_ENTRY_RECORD_TYPE = "entry";
 export const LONG_TURN_INGEST_JOB_RECORD_TYPE = "long-turn-ingest-job";
-export const LONG_TURN_INGEST_JOB_QUEUE_RECORD_TYPE = "long-turn-ingest-job-queue-pointer";
 export const LEGACY_EMBEDDING_ENV_FALLBACK_ENV = "ALLOW_LEGACY_EMBEDDING_ENV_FALLBACK";
 
 export function throwIfAborted(signal: AbortSignal | undefined): void {
@@ -122,8 +127,10 @@ export type LongTurnMemoryIngestJobState = PlatformLongTurnMemoryIngestJobRecord
   attempts: number;
   failedAttempts: number;
   maxAttempts: number;
-  request: PlatformLongTurnMemoryIngestRequest;
-};
+} & (
+  | { request: PlatformLongTurnMemoryIngestRequest; authority?: MemoryIngestAdmission }
+  | { status: "completed"; request?: undefined; authority?: undefined }
+);
 
 export interface LongTurnMemoryIngestCursor {
   documentIndex: number;
@@ -137,8 +144,8 @@ export type LongTurnMemoryIngestBatchResponse = PlatformLongTurnMemoryIngestResp
 
 export type LongTurnMemoryIngestJobQueuePointer = Pick<
   PlatformLongTurnMemoryIngestJobRecord,
-  "jobId" | "idempotencyKey" | "status" | "datasetId" | "organizationId" | "spaceId" | "projectId" | "resourceId" | "resourceType" | "indexId" | "claimedBy" | "leaseToken" | "leaseUntil" | "nextDocumentIndex" | "nextChunkIndex" | "createdAt" | "updatedAt"
-> & Pick<LongTurnMemoryIngestJobState, "attempts" | "failedAttempts" | "maxAttempts">;
+  "jobId" | "status" | "organizationId" | "spaceId" | "projectId" | "resourceId" | "resourceType" | "indexId" | "leaseUntil" | "createdAt" | "updatedAt"
+> & Pick<LongTurnMemoryIngestJobState, "failedAttempts" | "maxAttempts">;
 
 export interface PlatformMemorySeedEntry {
   scope: PlatformMemoryEntry["scope"];
@@ -301,14 +308,20 @@ export function requireLongTurnAccessScope(
 }
 
 export function chunkText(text: string, chunkChars: number, overlapChars: number): string[] {
-  const chunks: string[] = [];
+  return longTurnChunkWindows(text, chunkChars, overlapChars).map((chunk) => chunk.text);
+}
+
+function longTurnChunkWindows(text: string, chunkChars: number, overlapChars: number): { text: string; start: number }[] {
+  const chunks: { text: string; start: number }[] = [];
   const size = Math.max(300, Math.min(4000, chunkChars));
   const overlap = Math.max(0, Math.min(Math.floor(size / 2), overlapChars));
   let cursor = 0;
   while (cursor < text.length && chunks.length < 200) {
     const end = Math.min(text.length, cursor + size);
-    const slice = text.slice(cursor, end).trim();
-    if (slice) chunks.push(slice);
+    const window = text.slice(cursor, end);
+    const leftTrimmed = window.trimStart();
+    const content = leftTrimmed.trimEnd();
+    if (content) chunks.push({ text: content, start: Math.trunc(cursor) + window.length - leftTrimmed.length });
     if (end >= text.length) break;
     cursor = Math.max(cursor + 1, end - overlap);
   }
@@ -344,6 +357,7 @@ export async function embedLongTurnChunk(
         vector
       };
     } catch (error) {
+      if (isModelAuthorityDenial(error)) throw error;
       return {
         embedding: {
           ...embeddingDescriptor,
@@ -543,11 +557,23 @@ export async function resolveLongTurnEmbeddingEndpointConfig(
   persistence?: PlatformPersistenceService,
   modelResources?: PlatformModelResourceRegistryService,
   request: Pick<PlatformLongTurnMemoryIngestRequest, "embeddingEndpoint" | "embeddingModel" | "embeddingModelId" | "embeddingProvider"> = {},
-  tenant: PlatformTenantScope = {}
+  tenant: PlatformTenantScope = {},
+  modelAccess?: AipModelAccessContext
 ): Promise<LongTurnEmbeddingEndpointConfig | undefined> {
   const requestedEndpoint = cleanOptionalString(request.embeddingEndpoint);
   if (requestedEndpoint) {
     await assertRequestEmbeddingEndpointAllowed(requestedEndpoint);
+    if (persistence || modelResources) {
+      const settings = await readAipControlSettings(appRoot, storage, persistence, modelResources, tenant);
+      const matches = settings.registeredModels.filter(model => model.kind === "embedding" && sameEmbeddingEndpoint(registeredEmbeddingModelEndpoint(settings, model), requestedEndpoint));
+      if (matches.length) {
+        const requestedModel = request.embeddingModelId ?? request.embeddingModel;
+        const selected = matches.find(item => item.id === requestedModel || item.model === requestedModel);
+        if (requestedModel && !selected) throw new MemoryError("Requested embedding model does not match the registered endpoint", 409);
+        const model = selected ?? matches.find(item => item.id === settings.defaultEmbeddingModelId) ?? matches[0];
+        return resolveAipControlLongTurnEmbeddingEndpointConfig(appRoot, storage, persistence, modelResources, {...request, embeddingModelId: model.id}, tenant, modelAccess, true);
+      }
+    }
     return {
       endpoint: requestedEndpoint,
       endpointSource: "request",
@@ -562,7 +588,8 @@ export async function resolveLongTurnEmbeddingEndpointConfig(
     persistence,
     modelResources,
     request,
-    tenant
+    tenant,
+    modelAccess
   );
   if (aipControlConfig) return aipControlConfig;
   if (!legacyEmbeddingEnvFallbackEnabled()) return undefined;
@@ -592,40 +619,54 @@ export async function resolveAipControlLongTurnEmbeddingEndpointConfig(
   persistence: PlatformPersistenceService | undefined,
   modelResources: PlatformModelResourceRegistryService | undefined,
   request: Pick<PlatformLongTurnMemoryIngestRequest, "embeddingModel" | "embeddingModelId" | "embeddingProvider">,
-  tenant: PlatformTenantScope = {}
+  tenant: PlatformTenantScope = {},
+  modelAccess?: AipModelAccessContext,
+  configuredEndpointMatch = false
 ): Promise<LongTurnEmbeddingEndpointConfig | undefined> {
-  if (!modelResources) return undefined;
-  try {
-    const resolution = await createAipEmbeddingProviderConfig({
-      appRoot,
-      storage,
-      persistence,
-      modelResources,
-      modelId: cleanOptionalString(request.embeddingModelId) ?? cleanOptionalString(request.embeddingModel) ?? "runtime-default",
-      enforceAccess: true,
-      tenant
-    });
-    const endpoint = `${resolution.config.apiBase.replace(/\/$/, "")}${resolution.config.apiPath.startsWith("/") ? resolution.config.apiPath : `/${resolution.config.apiPath}`}`;
-    return {
-      endpoint,
-      endpointSource: "aip_control",
-      model: resolution.config.model,
-      ...(resolution.selectedModel?.id || resolution.requestedModelId ? { modelId: resolution.selectedModel?.id ?? resolution.requestedModelId } : {}),
-      provider: cleanOptionalString(request.embeddingProvider) ?? resolution.config.provider,
-      aipConfig: resolution.config
-    };
-  } catch {
-    return undefined;
-  }
+  if (!modelResources && !configuredEndpointMatch && !await persistence?.aipControl?.getSettings(memoryPersistenceNamespace(storage), tenant)) return undefined;
+  const resolution = await createAipEmbeddingProviderConfig({
+    appRoot,
+    storage,
+    persistence,
+    modelResources,
+    modelId: cleanOptionalString(request.embeddingModelId) ?? cleanOptionalString(request.embeddingModel) ?? "runtime-default",
+    enforceAccess: true,
+    modelAccess,
+    actor: modelAccess ? {userId: modelAccess.actorId} : undefined,
+    tenant
+  });
+  const endpoint = `${resolution.config.apiBase.replace(/\/$/, "")}${resolution.config.apiPath.startsWith("/") ? resolution.config.apiPath : `/${resolution.config.apiPath}`}`;
+  return {
+    endpoint,
+    endpointSource: "aip_control",
+    model: resolution.config.model,
+    ...(resolution.selectedModel?.id || resolution.requestedModelId ? { modelId: resolution.selectedModel?.id ?? resolution.requestedModelId } : {}),
+    provider: cleanOptionalString(request.embeddingProvider) ?? resolution.config.provider,
+    aipConfig: resolution.config
+  };
 }
 
-export function longTurnChunkFromEntry(entry: PlatformMemoryEntry): PlatformLongTurnMemoryChunk | null {
+function sameEmbeddingEndpoint(configured: string | undefined, requested: string): boolean {
+  if (!configured) return false;
+  const canonical = (value: string) => {
+    const url = new URL(value);
+    const path = new URL(`${url.origin}${decodeURIComponent(url.pathname).replace(/\/+/gu, "/")}`).pathname.replace(/\/+$/u, "");
+    return `${url.protocol}//${url.hostname.toLowerCase().replace(/\.$/u, "")}:${url.port || (url.protocol === "https:" ? "443" : "80")}${path}`;
+  };
+  return canonical(configured) === canonical(requested);
+}
+
+function isModelAuthorityDenial(error: unknown): boolean {
+  return typeof error === "object" && error !== null && "status" in error && [401, 403, 409, 503].includes(Number(error.status));
+}
+
+export function longTurnChunkFromEntry(entry: PlatformMemoryEntry): GovernedMemoryChunk | null {
   if (entry.status !== "active") return null;
   if (!entry.tags.includes(LONG_TURN_TAG) || entry.source.type !== LONG_TURN_SOURCE_TYPE) return null;
   const metadata = parseLongTurnSourceNote(entry.source.note);
   if (!metadata) return null;
   const sourceUri = metadata.sourceUri ?? inferLongTurnSourceUri(entry.content);
-  return {
+  return bindMemoryChunkAuthority({
     chunkId: metadata.chunkId,
     datasetId: metadata.datasetId,
     ...(metadata.organizationId ? { organizationId: metadata.organizationId } : {}),
@@ -644,7 +685,7 @@ export function longTurnChunkFromEntry(entry: PlatformMemoryEntry): PlatformLong
     embedding: metadata.embedding,
     memoryId: entry.memoryId,
     updatedAt: entry.updatedAt
-  };
+  }, {seal: (metadata as typeof metadata & {originSeal?: MemorySourceSeal<MemoryChunkSourceProof>}).originSeal, scope: entry.scope});
 }
 
 export function parseLongTurnSourceNote(note: string | undefined): Omit<PlatformLongTurnMemoryChunk, "title" | "text" | "tags" | "memoryId" | "updatedAt"> | null {
@@ -708,8 +749,45 @@ export function longTurnJobMatchesOptionalScope(
 export function publicLongTurnIngestJob(
   job: PlatformLongTurnMemoryIngestJobRecord | LongTurnMemoryIngestJobState
 ): PlatformLongTurnMemoryIngestJobRecord {
-  const { attempts: _attempts, maxAttempts: _maxAttempts, request: _request, ...publicJob } = job as LongTurnMemoryIngestJobState;
+  const { attempts: _attempts, maxAttempts: _maxAttempts, request: _request, authority: _authority, ...publicJob } = job as LongTurnMemoryIngestJobState;
   return publicJob;
+}
+
+function legacyIngestRequestFullyStored(job: LongTurnMemoryIngestJobState): boolean {
+  const request = job.request;
+  if (!request || job.completedDocuments !== request.documents.length) return false;
+
+  // The batch puts newly generated chunks first and guarantees room for this many entries.
+  const maxBatchChunks = boundedLongTurnBatchChunks(request.maxChunksPerRun) ?? job.chunks;
+  if (Math.min(job.chunks, maxBatchChunks) > LONG_TURN_MAX_ENTRIES) return false;
+
+  const documentIds = new Set<string>();
+  let expectedChunks = 0;
+  for (const [index, document] of request.documents.entries()) {
+    if (document.metadata && Object.keys(document.metadata).length) return false;
+
+    const fallbackId = `doc-${index + 1}`;
+    const documentId = document.documentId || fallbackId;
+    if (documentId !== safeId(documentId, fallbackId) || documentIds.has(documentId)) return false;
+    documentIds.add(documentId);
+
+    const tags = cleanTags([LONG_TURN_TAG, job.datasetId, ...(document.tags ?? [])]);
+    if (document.title !== cleanText(document.title, 140) || document.tags?.some((tag) => !tags.includes(tag))) return false;
+
+    const text = cleanLongText(document.text);
+    if (!text || text !== document.text) return false;
+    if (document.sourceUri && document.sourceUri !== normalizeLongTurnDocumentSourceUri(document, text)) return false;
+
+    const chunks = longTurnChunkWindows(text, request.chunkChars ?? 1400, request.overlapChars ?? 180);
+    let coveredThrough = 0;
+    for (const chunk of chunks) {
+      if (chunk.start > coveredThrough) return false;
+      coveredThrough = Math.max(coveredThrough, chunk.start + Math.min(chunk.text.length, LONG_TURN_ENTRY_CHARS));
+    }
+    if (coveredThrough !== text.length) return false;
+    expectedChunks += chunks.length;
+  }
+  return expectedChunks === job.chunks;
 }
 
 export async function persistLongTurnIngestJob(
@@ -722,20 +800,16 @@ export async function persistLongTurnIngestJob(
   const persistenceService = requireMemoryPersistence(persistence);
   const memoryPersistence = requireDedicatedMemoryPersistence(persistenceService);
   const namespace = memoryPersistenceNamespace(storage);
+  let storedJob = job;
+  if (job.status === "completed" && !job.authority && legacyIngestRequestFullyStored(job)) {
+    const { request: _request, authority: _authority, ...receipt } = job;
+    storedJob = { ...receipt, status: "completed" };
+  }
   await memoryPersistence.upsertLongTurnIngestJob(
     {
       namespace,
       jobId: job.jobId,
-      job,
-      status: job.status,
-      ...memoryRecordTenant(job),
-      createdAt: job.createdAt,
-      updatedAt: job.updatedAt
-    },
-    {
-      namespace,
-      jobId: job.jobId,
-      pointer: longTurnJobQueuePointer(job),
+      job: storedJob,
       status: job.status,
       ...memoryRecordTenant(job),
       createdAt: job.createdAt,
@@ -768,21 +842,14 @@ export async function persistLongTurnIngestJob(
 export function longTurnJobQueuePointer(job: LongTurnMemoryIngestJobState): LongTurnMemoryIngestJobQueuePointer {
   return {
     jobId: job.jobId,
-    ...(job.idempotencyKey ? { idempotencyKey: job.idempotencyKey } : {}),
     status: job.status,
-    datasetId: job.datasetId,
     organizationId: job.organizationId,
     spaceId: job.spaceId,
     projectId: job.projectId,
     ...(job.resourceId ? { resourceId: job.resourceId } : {}),
     ...(job.resourceType ? { resourceType: job.resourceType } : {}),
     ...(job.indexId ? { indexId: job.indexId } : {}),
-    ...(job.claimedBy ? { claimedBy: job.claimedBy } : {}),
-    ...(job.leaseToken ? { leaseToken: job.leaseToken } : {}),
     ...(job.leaseUntil ? { leaseUntil: job.leaseUntil } : {}),
-    ...(job.nextDocumentIndex === undefined ? {} : { nextDocumentIndex: job.nextDocumentIndex }),
-    ...(job.nextChunkIndex === undefined ? {} : { nextChunkIndex: job.nextChunkIndex }),
-    attempts: job.attempts,
     failedAttempts: job.failedAttempts,
     maxAttempts: job.maxAttempts,
     createdAt: job.createdAt,
@@ -836,7 +903,7 @@ export async function listAllLongTurnIngestJobQueuePointers(
   const pointers: LongTurnMemoryIngestJobQueuePointer[] = [];
   const seenJobs = new Set<string>();
   const seenCursors = new Set<string>();
-  let cursor: PlatformMemoryLongTurnIngestJobCursor | undefined;
+  let cursor: PlatformMemoryLongTurnIngestJobQueueCursor | undefined;
   do {
     const page = await memoryPersistence.listLongTurnIngestJobQueuePointersPage<LongTurnMemoryIngestJobQueuePointer>(namespace, {
       limit: 500,
@@ -849,7 +916,9 @@ export async function listAllLongTurnIngestJobQueuePointers(
       pointers.push(pointer);
     }
     const nextCursor = page.nextCursor;
-    const cursorKey = nextCursor ? longTurnIngestJobCursorKey(nextCursor) : "";
+    const cursorKey = nextCursor
+      ? `${longTurnIngestJobCursorKey(nextCursor)}\0${nextCursor.organizationId}\0${nextCursor.spaceId}`
+      : "";
     if (!nextCursor) {
       cursor = undefined;
     } else if (seenCursors.has(cursorKey)) {

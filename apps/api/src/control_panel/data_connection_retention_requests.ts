@@ -66,12 +66,12 @@ export function createDataConnectionRetentionRequestProvider(
   let bundleModulePromise: Promise<RequestBundleModule> | undefined;
 
   const loadStorageModule = async (): Promise<StorageDiagnosticModule> => {
-    storageModulePromise ??= import(pathToFileURL(join(appRoot, "tools", "check_foundry_platform_db_storage.mjs")).href)
+    storageModulePromise ??= import(pathToFileURL(join(appRoot, "tools", "database", "check_foundry_platform_db_storage.mjs")).href)
       .then((module) => module as unknown as StorageDiagnosticModule);
     return storageModulePromise;
   };
   const loadBundleModule = async (): Promise<RequestBundleModule> => {
-    bundleModulePromise ??= import(pathToFileURL(join(appRoot, "tools", "prepare_data_connection_retention_requests.mjs")).href)
+    bundleModulePromise ??= import(pathToFileURL(join(appRoot, "tools", "storage", "prepare_data_connection_retention_requests.mjs")).href)
       .then((module) => module as unknown as RequestBundleModule);
     return bundleModulePromise;
   };

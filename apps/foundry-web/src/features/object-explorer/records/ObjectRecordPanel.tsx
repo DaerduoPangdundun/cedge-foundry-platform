@@ -1,15 +1,18 @@
 import type { PlatformObjectRecord } from "#shared/objects";
+import type { OntologyResourceBinding } from "#shared/ontology";
 import { Button, Icon } from "@blueprintjs/core";
 import type { ObjectExplorerCopy } from "../presentation/objectExplorerCopy";
 import { displayRecordValue } from "../domain/objectExplorerModel";
 import { ObjectRecordActions } from "./ObjectRecordActions";
 
 export function ObjectRecordPanel({
+  actionBinding,
   copy,
   projectId,
   record,
   onClose
 }: {
+  actionBinding?: OntologyResourceBinding;
   copy: ObjectExplorerCopy;
   projectId?: string | null;
   record: PlatformObjectRecord | null;
@@ -32,7 +35,7 @@ export function ObjectRecordPanel({
           <strong>{record.displayName || record.objectId}</strong>
           <small>{record.objectTypeId} · {record.objectId}</small>
         </div>
-        <Button aria-label="Close" icon="cross" minimal onClick={onClose} />
+        <Button aria-label={copy.close} icon="cross" minimal onClick={onClose} />
       </header>
       <section>
         <h3>{copy.properties}</h3>
@@ -45,9 +48,10 @@ export function ObjectRecordPanel({
           ))}
         </dl>
       </section>
-      <ObjectRecordActions projectId={projectId} record={record} />
+      <ObjectRecordActions key={JSON.stringify([projectId, record.objectTypeId, record.objectId])}
+        actionBinding={actionBinding} projectId={projectId} record={record} />
       {record.updatedAt ? (
-        <footer><Icon icon="time" />{copy.updatedAt}: {new Date(record.updatedAt).toLocaleString()}</footer>
+        <footer><Icon icon="time" />{copy.updatedAt}: {copy.dateTime(record.updatedAt)}</footer>
       ) : null}
     </aside>
   );

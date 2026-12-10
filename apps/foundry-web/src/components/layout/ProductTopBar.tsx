@@ -1,11 +1,10 @@
-import { Icon } from "@blueprintjs/core";
-import { Apps, ChatBot, Help, Settings } from "@carbon/icons-react";
+import { Button, Icon } from "@blueprintjs/core";
+import { Apps, ChatBot, Notification, Search, User } from "@carbon/icons-react";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { type Locale } from "../../i18n/core";
 import { useI18n } from "../../i18n/context";
 import { BrandMark } from "../../branding/BrandMark";
 import { productBrand } from "../../branding/brandConfig";
-import type { AdminContactAccount } from "../support/AdminContactDialog";
 import type { PlatformSearchResponse, ProductRailNavItem, SectionId } from "../../shared/types";
 import { LocaleMenu } from "./LocaleMenu";
 import { ProductRailIcon } from "./ProductRailIcon";
@@ -14,17 +13,23 @@ import type { ProductContextMode } from "./ProductContextActions";
 
 type SearchResult = PlatformSearchResponse["results"][number];
 
+function visibleApplicationMenuItems(menu: HTMLDivElement | null): HTMLButtonElement[] {
+  return Array.from(menu?.querySelectorAll<HTMLButtonElement>('button[role="menuitem"]') ?? [])
+    .filter((item) => window.getComputedStyle(item).display !== "none");
+}
+
 const GlobalSearchDialog = lazy(() =>
   import("./GlobalSearchDialog").then((module) => ({ default: module.GlobalSearchDialog }))
 );
-const AdminContactDialog = lazy(() =>
-  import("../support/AdminContactDialog").then((module) => ({ default: module.AdminContactDialog }))
+const NotificationInboxPopover = lazy(() =>
+  import("./NotificationInboxPopover").then((module) => ({ default: module.NotificationInboxPopover }))
 );
 
 type ProductTopBarProps = {
   accountDisplayName: string;
-  adminContactAccount?: AdminContactAccount | null;
   activeSection: SectionId;
+  assistOpen?: boolean;
+  assistAvailable?: boolean;
   contextActions?: ReactNode;
   contextCrumb?: ReactNode;
   contextMenu?: ReactNode;
@@ -67,6 +72,7 @@ const appCenterSectionIds = new Set<SectionId>([
   "machinery",
   "analysis",
   "workshop",
+  "cad",
   "map",
   "objectExplorer",
   "resourceManagement",
@@ -106,6 +112,8 @@ type ApplicationPanelPosition = {
   width: number;
 };
 
+type NotificationPopoverPosition = ApplicationPanelPosition;
+
 export function applicationPanelPosition(
   trigger: Pick<DOMRect, "left" | "bottom">,
   viewportWidth: number,
@@ -119,10 +127,27 @@ export function applicationPanelPosition(
   };
 }
 
+export function notificationPopoverPosition(
+  trigger: Pick<DOMRect, "left" | "bottom" | "width">,
+  viewportWidth: number,
+  preferredWidth = 440,
+  viewportPadding = 12
+): NotificationPopoverPosition {
+  const padding = Math.min(viewportPadding, viewportWidth / 2);
+  const width = Math.max(0, Math.min(preferredWidth, viewportWidth - (padding * 2)));
+  const centeredLeft = trigger.left + (trigger.width / 2) - (width / 2);
+  return {
+    left: Math.max(padding, Math.min(centeredLeft, viewportWidth - padding - width)),
+    top: trigger.bottom + 8,
+    width
+  };
+}
+
 export function ProductTopBar({
   accountDisplayName,
-  adminContactAccount,
   activeSection,
+  assistOpen = false,
+  assistAvailable = false,
   contextActions,
   contextCrumb,
   contextMenu,
@@ -150,7 +175,8 @@ export function ProductTopBar({
   const i18n = useI18n();
   const [appCenterOpen, setAppCenterOpen] = useState(false);
   const [appPanelPosition, setAppPanelPosition] = useState<ApplicationPanelPosition | null>(null);
-  const [adminContactOpen, setAdminContactOpen] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [notificationPopoverLayout, setNotificationPopoverLayout] = useState<NotificationPopoverPosition | null>(null);
   const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
   const [globalSearchExpanded, setGlobalSearchExpanded] = useState(false);
   // Seed the current non-pinned section as a window on the first render. The
@@ -165,6 +191,12 @@ export function ProductTopBar({
   const [draggedTemporarySectionId, setDraggedTemporarySectionId] = useState<SectionId | null>(null);
   const appCenterRef = useRef<HTMLDivElement>(null);
   const appCenterTriggerRef = useRef<HTMLButtonElement>(null);
+  const appCenterMenuRef = useRef<HTMLDivElement>(null);
+  const appCenterInitialFocus = useRef<"first" | "last" | null>(null);
+  const notificationsRef = useRef<HTMLDivElement>(null);
+  const notificationsTriggerRef = useRef<HTMLButtonElement>(null);
+  const actionsRef = useRef<HTMLDivElement>(null);
+  const globalSearchTriggerRef = useRef<HTMLButtonElement>(null);
   const globalSearchInputRef = useRef<HTMLInputElement>(null);
   const temporaryTabRefs = useRef(new Map<SectionId, HTMLButtonElement>());
   const navigationItems = useMemo(
@@ -172,7 +204,7 @@ export function ProductTopBar({
     [items]
   );
   const appCenterItems = useMemo(
-    () => navigationItems.filter((item) => item.targetSection && !pinnedSectionIdSet.has(item.targetSection)),
+    () => navigationItems.filter((item) => item.targetSection && item.targetSection !== "workflowLineage" && !pinnedSectionIdSet.has(item.targetSection)),
     [navigationItems]
   );
   const pinnedItems = useMemo(
@@ -182,13 +214,13 @@ export function ProductTopBar({
     [navigationItems]
   );
   const assistItem = items.find((item) => item.action === "assist");
-  const controlPanelItem = items.find((item) => item.targetSection === "controlPanel");
   const trimmedContextName = contextName.trim();
   const shortContextName = truncateContextLabel(trimmedContextName);
   const contextTopBarMenu = contextMenu ?? null;
   const showContextIdentity = showContextChrome && contextMenu !== false;
   const resourceContext = showContextIdentity && contextMode === "resource";
   const workshopApplicationContext = showContextIdentity && activeSection === "workshop";
+  const pipelineApplicationContext = showContextIdentity && activeSection === "pipeline";
   const hasProjectContext = Boolean(projectId?.trim());
   const hasContextActions = Boolean(contextActions);
   const accountTopBarLabel = i18n.t("account.topBarLabel", { name: accountDisplayName });
@@ -209,6 +241,10 @@ export function ProductTopBar({
   const narrowWorkshopWindow = workshopApplicationContext
     ? temporaryItems.find((item) => item.targetSection === "workshop")
     : undefined;
+  const activeWindow = temporaryItems.find((item) => item.targetSection === activeSectionTarget);
+  const compactTarget = activeWindow?.targetSection;
+  const compactMenuItems = [...pinnedItems, ...temporaryItems].filter((item) =>
+    !appCenterItems.some((candidate) => candidate.targetSection === item.targetSection));
   const crowdedNavigation = temporaryItems.length >= 3;
 
   useEffect(() => {
@@ -232,7 +268,7 @@ export function ProductTopBar({
     return sectionId === activeSectionTarget || (sectionId === "ontology" && ontologySections.has(activeSection));
   }
 
-  function handleCloseTemporaryTab(sectionId: SectionId, event: MouseEvent<HTMLButtonElement>) {
+  function handleCloseTemporaryTab(sectionId: SectionId, event: MouseEvent<HTMLElement>) {
     event.stopPropagation();
     const closingActiveSection = isSectionTargetActive(sectionId);
     const currentIndex = temporarySectionIds.indexOf(sectionId);
@@ -269,20 +305,69 @@ export function ProductTopBar({
   function openGlobalSearch() {
     if (globalSearchDisabled) return;
     setAppCenterOpen(false);
+    setNotificationsOpen(false);
     setGlobalSearchExpanded(true);
     setGlobalSearchOpen(true);
+  }
+
+  function openApplicationMenu(trigger: HTMLButtonElement) {
+    setNotificationsOpen(false);
+    setGlobalSearchOpen(false);
+    setGlobalSearchExpanded(false);
+    setAppPanelPosition(applicationPanelPosition(trigger.getBoundingClientRect(), window.innerWidth));
+    setAppCenterOpen(true);
+  }
+
+  function handleApplicationTriggerKeyDown(event: ReactKeyboardEvent<HTMLButtonElement>) {
+    const backwards = event.key === "ArrowUp";
+    if (!backwards && !["ArrowDown", "Enter", " "].includes(event.key)) return;
+    event.preventDefault();
+    if (appCenterOpen) {
+      visibleApplicationMenuItems(appCenterMenuRef.current).at(backwards ? -1 : 0)?.focus();
+    } else {
+      appCenterInitialFocus.current = backwards ? "last" : "first";
+      openApplicationMenu(event.currentTarget);
+    }
+  }
+
+  function handleApplicationMenuKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
+    const items = visibleApplicationMenuItems(event.currentTarget);
+    const current = items.indexOf(event.target as HTMLButtonElement);
+    if (!items.length || current < 0) return;
+    const last = items.length - 1;
+    let next: number;
+    switch (event.key) {
+      case "ArrowDown": next = current === last ? 0 : current + 1; break;
+      case "ArrowUp": next = current === 0 ? last : current - 1; break;
+      case "Home": next = 0; break;
+      case "End": next = last; break;
+      default: return;
+    }
+    event.preventDefault();
+    items[next]?.focus();
   }
 
   function expandGlobalSearch() {
     if (globalSearchDisabled) return;
     setAppCenterOpen(false);
+    setNotificationsOpen(false);
     setGlobalSearchExpanded(true);
     window.requestAnimationFrame(() => globalSearchInputRef.current?.focus());
   }
 
+  function toggleNotifications() {
+    setAppCenterOpen(false);
+    setGlobalSearchOpen(false);
+    setGlobalSearchExpanded(false);
+    setNotificationsOpen((open) => !open);
+  }
+
   function handleGlobalSearchOpenChange(open: boolean) {
     setGlobalSearchOpen(open);
-    if (!open && !query.trim()) setGlobalSearchExpanded(false);
+    if (!open) {
+      setGlobalSearchExpanded(false);
+      globalSearchTriggerRef.current?.focus();
+    }
   }
 
   useEffect(() => {
@@ -298,6 +383,11 @@ export function ProductTopBar({
 
   useEffect(() => {
     if (!appCenterOpen) return;
+    if (appCenterInitialFocus.current) {
+      const index = appCenterInitialFocus.current === "last" ? -1 : 0;
+      appCenterInitialFocus.current = null;
+      visibleApplicationMenuItems(appCenterMenuRef.current).at(index)?.focus();
+    }
     function updateAppPanelPosition() {
       const trigger = appCenterTriggerRef.current;
       if (!trigger) return;
@@ -308,7 +398,9 @@ export function ProductTopBar({
       setAppCenterOpen(false);
     }
     function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") setAppCenterOpen(false);
+      if (event.key !== "Escape") return;
+      if (appCenterRef.current?.contains(document.activeElement)) appCenterTriggerRef.current?.focus();
+      setAppCenterOpen(false);
     }
     updateAppPanelPosition();
     window.addEventListener("pointerdown", handlePointerDown);
@@ -322,6 +414,64 @@ export function ProductTopBar({
       window.removeEventListener("scroll", updateAppPanelPosition, true);
     };
   }, [appCenterOpen]);
+
+  useEffect(() => {
+    if (!notificationsOpen) {
+      setNotificationPopoverLayout(null);
+      return;
+    }
+    function updateNotificationPopoverPosition() {
+      const trigger = notificationsTriggerRef.current;
+      if (!trigger) return;
+      const nextPosition = notificationPopoverPosition(
+        trigger.getBoundingClientRect(),
+        window.innerWidth
+      );
+      setNotificationPopoverLayout((current) => (
+        current?.left === nextPosition.left
+        && current.top === nextPosition.top
+        && current.width === nextPosition.width
+          ? current
+          : nextPosition
+      ));
+    }
+    function handlePointerDown(event: PointerEvent) {
+      if (notificationsRef.current?.contains(event.target as Node)) return;
+      setNotificationsOpen(false);
+    }
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") setNotificationsOpen(false);
+    }
+    updateNotificationPopoverPosition();
+    const firstFrame = window.requestAnimationFrame(updateNotificationPopoverPosition);
+    const secondFrame = window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(updateNotificationPopoverPosition);
+    });
+    const layoutObserver = typeof ResizeObserver === "undefined" || !actionsRef.current
+      ? null
+      : new ResizeObserver(updateNotificationPopoverPosition);
+    layoutObserver?.observe(actionsRef.current as HTMLDivElement);
+    const actionsMutationObserver = actionsRef.current ? new MutationObserver(updateNotificationPopoverPosition) : null;
+    actionsMutationObserver?.observe(actionsRef.current as HTMLDivElement, { childList: true });
+    const fontReady = document.fonts?.ready.then(updateNotificationPopoverPosition);
+    const delayedUpdate = window.setTimeout(updateNotificationPopoverPosition, 160);
+    window.addEventListener("pointerdown", handlePointerDown);
+    window.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("resize", updateNotificationPopoverPosition);
+    window.addEventListener("scroll", updateNotificationPopoverPosition, true);
+    return () => {
+      window.removeEventListener("pointerdown", handlePointerDown);
+      window.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("resize", updateNotificationPopoverPosition);
+      window.removeEventListener("scroll", updateNotificationPopoverPosition, true);
+      window.cancelAnimationFrame(firstFrame);
+      window.cancelAnimationFrame(secondFrame);
+      layoutObserver?.disconnect();
+      actionsMutationObserver?.disconnect();
+      void fontReady;
+      window.clearTimeout(delayedUpdate);
+    };
+  }, [notificationsOpen]);
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
@@ -341,11 +491,14 @@ export function ProductTopBar({
     <header
       className={[
         "product-top-bar",
+        activeSection === "ontology" && !trimmedContextName ? "is-ontology-context" : "",
         resourceContext ? "is-resource-context" : "",
         workshopApplicationContext ? "is-workshop-application-context" : "",
+        pipelineApplicationContext ? "is-pipeline-application-context" : "",
         crowdedNavigation ? "has-crowded-navigation" : "",
       ].filter(Boolean).join(" ")}
       aria-label={i18n.t("app.productNavigation")}
+      data-brand={productBrand.id}
     >
       {showContextIdentity ? (
         <div className="product-top-bar__context-brand">
@@ -376,7 +529,12 @@ export function ProductTopBar({
           ) : null}
           <div className="product-top-bar__context-details">
             <div className="product-top-bar__context-crumb">
-              {contextCrumb ?? (trimmedContextName ? (
+              {activeSection === "ontology" ? (trimmedContextName ? (
+                <>
+                  <ProductRailIcon icon="folder-close" />
+                  <span title={trimmedContextName}>{shortContextName}</span>
+                </>
+              ) : <strong>{i18n.t("ontology.title")}</strong>) : contextCrumb ?? (trimmedContextName ? (
                 <>
                   <ProductRailIcon icon="folder-close" />
                   <span title={trimmedContextName}>{shortContextName}</span>
@@ -385,9 +543,9 @@ export function ProductTopBar({
                 </>
               ) : <strong>{contextSectionTitle}</strong>)}
             </div>
-            <div className="product-top-bar__context-menu" aria-label={i18n.t("appContext.menuLabel")}>
+            {activeSection !== "ontology" ? <div className="product-top-bar__context-menu" aria-label={i18n.t("appContext.menuLabel")}>
               {contextTopBarMenu}
-            </div>
+            </div> : null}
           </div>
           {narrowWorkshopWindow ? (
             <div className="product-top-bar__narrow-workshop-window">
@@ -429,6 +587,7 @@ export function ProductTopBar({
           {pinnedItems.map((item) => (
             <button
               aria-current={isActive(item) ? "page" : undefined}
+              aria-label={item.label}
               className={isActive(item) ? "product-top-bar__pinned-item is-active" : "product-top-bar__pinned-item"}
               key={item.id}
               onClick={() => item.targetSection && onSectionChange(item.targetSection)}
@@ -441,36 +600,63 @@ export function ProductTopBar({
           ))}
         </nav>
 
-        <div className="product-top-bar__app-center" ref={appCenterRef}>
+        <div
+          className="product-top-bar__app-center"
+          onBlur={(event) => {
+            if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setAppCenterOpen(false);
+          }}
+          ref={appCenterRef}
+        >
           <button
             aria-label={activeItem?.label ?? i18n.t("launch.title")}
+            aria-controls={appCenterOpen ? "product-top-bar-application-menu" : undefined}
             aria-expanded={appCenterOpen}
             aria-haspopup="menu"
             aria-current={activeItem?.targetSection === activeSection ? "page" : undefined}
             className="product-top-bar__app-trigger"
             onClick={(event) => {
-              if (!appCenterOpen) {
-                setAppPanelPosition(applicationPanelPosition(event.currentTarget.getBoundingClientRect(), window.innerWidth));
-              }
-              setAppCenterOpen((open) => !open);
+              if (appCenterOpen) setAppCenterOpen(false);
+              else openApplicationMenu(event.currentTarget);
             }}
+            onKeyDown={handleApplicationTriggerKeyDown}
             ref={appCenterTriggerRef}
             title={activeItem?.label ?? i18n.t("launch.title")}
             type="button"
           >
-            <Apps className="product-top-bar__carbon-section-icon" />
-            <span>
+            <Apps className="product-top-bar__carbon-section-icon product-top-bar__app-trigger-grid-icon" />
+            <SectionCarbonIcon
+              className="product-top-bar__carbon-section-icon product-top-bar__app-trigger-current-icon"
+              sectionId={activeItem?.targetSection}
+            />
+            <span className="product-top-bar__app-trigger-label">
               <em>{i18n.t("primary.applications")}</em>
               <strong>{activeItem?.label ?? i18n.t("launch.title")}</strong>
             </span>
             <Icon icon={appCenterOpen ? "caret-up" : "caret-down"} aria-hidden="true" />
           </button>
+          {activeWindow && compactTarget ? (
+            <Button
+              aria-label={`${i18n.t("common.close")} ${activeWindow.label}`}
+              className="product-top-bar__compact-close"
+              icon="cross"
+              minimal
+              onClick={(event) => {
+                setAppCenterOpen(false);
+                handleCloseTemporaryTab(compactTarget, event);
+                window.requestAnimationFrame(() => appCenterTriggerRef.current?.focus());
+              }}
+              title={`${i18n.t("common.close")} ${activeWindow.label}`}
+            />
+          ) : null}
 
           {appCenterOpen ? (
             <div
               className="product-top-bar__app-panel"
               role="menu"
               aria-label={i18n.t("primary.applications")}
+              id="product-top-bar-application-menu"
+              onKeyDown={handleApplicationMenuKeyDown}
+              ref={appCenterMenuRef}
               style={appPanelPosition as CSSProperties | undefined}
             >
               <header>
@@ -478,19 +664,26 @@ export function ProductTopBar({
                 <span>{i18n.t("launch.openModule")}</span>
               </header>
               <div className="product-top-bar__app-grid">
-                {appCenterItems.map((item) => (
+                {[...appCenterItems, ...compactMenuItems].map((item) => (
                   <button
                     aria-current={isActive(item) ? "page" : undefined}
-                    className={isActive(item) ? "product-top-bar__app-tile is-active" : "product-top-bar__app-tile"}
+                    className={[
+                      "product-top-bar__app-tile",
+                      isActive(item) ? "is-active" : "",
+                      compactMenuItems.includes(item) ? "is-compact-only" : ""
+                    ].filter(Boolean).join(" ")}
                     data-section-id={item.targetSection}
                     key={item.id}
                     onClick={() => {
                       if (item.targetSection) onSectionChange(item.targetSection);
                       setAppCenterOpen(false);
+                      setNotificationsOpen(false);
+                      appCenterTriggerRef.current?.focus();
                     }}
                     onFocus={() => item.targetSection && onSectionPreload?.(item.targetSection)}
                     onPointerEnter={() => item.targetSection && onSectionPreload?.(item.targetSection)}
                     role="menuitem"
+                    tabIndex={-1}
                     type="button"
                   >
                     <SectionCarbonIcon sectionId={item.targetSection} />
@@ -581,7 +774,7 @@ export function ProductTopBar({
         <div className="product-top-bar__rail-fill" aria-hidden="true" />
       </div> : null}
 
-      <div className="product-top-bar__actions">
+      <div className="product-top-bar__actions" ref={actionsRef}>
         <div className={`product-top-bar__search${globalSearchExpanded ? " is-expanded" : ""}`}>
           <button
             aria-expanded={globalSearchExpanded}
@@ -589,16 +782,19 @@ export function ProductTopBar({
             className="product-top-bar__search-trigger"
             disabled={globalSearchDisabled}
             onClick={expandGlobalSearch}
+            ref={globalSearchTriggerRef}
             title={searchPlaceholder}
             type="button"
           >
-            <Icon icon="search" aria-hidden="true" />
+            <Search className="product-top-bar__carbon-icon" size={20} aria-hidden="true" />
           </button>
           <input
+            aria-hidden={!globalSearchExpanded}
             aria-label={i18n.t("home.searchAria")}
             disabled={globalSearchDisabled}
             placeholder={searchPlaceholder}
             ref={globalSearchInputRef}
+            tabIndex={globalSearchExpanded ? 0 : -1}
             value={query}
             onChange={(event) => {
               onQueryChange(event.currentTarget.value);
@@ -608,43 +804,49 @@ export function ProductTopBar({
           />
         </div>
         {hasContextActions ? <div className="product-top-bar__context-actions">{contextActions}</div> : null}
-        {showPlatformUtilities && controlPanelItem ? (
-          <button
-            aria-current={activeSection === "controlPanel" ? "page" : undefined}
-            aria-label={controlPanelItem.label}
-            className={activeSection === "controlPanel" ? "product-top-bar__icon-button is-active" : "product-top-bar__icon-button"}
-            onClick={() => onSectionChange("controlPanel")}
-            title={controlPanelItem.label}
-            type="button"
-          >
-            <Settings className="product-top-bar__carbon-icon" />
-          </button>
-        ) : null}
-        {showPlatformUtilities ? (
-          <button
-            className="product-top-bar__icon-button"
-            type="button"
-            onClick={() => setAdminContactOpen(true)}
-            title={i18n.t("adminContact.topBar")}
-            aria-label={i18n.t("adminContact.topBar")}
-          >
-            <Help className="product-top-bar__carbon-icon" aria-hidden="true" />
-          </button>
+        {hasProjectContext ? (
+          <div className="product-top-bar__notifications" ref={notificationsRef}>
+            <button
+              aria-expanded={notificationsOpen}
+              aria-haspopup="dialog"
+              aria-label={i18n.t("primary.notifications")}
+              className={notificationsOpen ? "product-top-bar__icon-button is-active" : "product-top-bar__icon-button"}
+              onClick={toggleNotifications}
+              ref={notificationsTriggerRef}
+              title={i18n.t("primary.notifications")}
+              type="button"
+            >
+              <Notification className="product-top-bar__carbon-icon" size={20} aria-hidden="true" />
+            </button>
+            {notificationsOpen && notificationPopoverLayout ? (
+              <Suspense fallback={null}>
+                <NotificationInboxPopover
+                  open={notificationsOpen}
+                  projectId={projectId}
+                  onClose={() => setNotificationsOpen(false)}
+                  position={notificationPopoverLayout}
+                />
+              </Suspense>
+            ) : null}
+          </div>
         ) : null}
         {showPlatformUtilities && assistItem ? (
-          <button className="product-top-bar__icon-button" type="button" onClick={onAssistOpen} title={assistItem.label} aria-label={assistItem.label}>
-            <ChatBot className="product-top-bar__carbon-icon" />
+          <button className={`product-top-bar__icon-button${assistOpen ? " is-active-assist" : ""}`} aria-pressed={assistOpen} type="button" onClick={onAssistOpen} title={assistItem.label} aria-label={assistItem.label}>
+            <span className="product-top-bar__assist-icon">
+              <ChatBot className="product-top-bar__carbon-icon" size={20} aria-hidden="true" />
+              {assistAvailable ? <span className="product-top-bar__assist-status" aria-hidden="true" /> : null}
+            </span>
           </button>
         ) : null}
         {!showContextChrome ? <LocaleMenu className="product-top-bar__locale-menu" locale={locale} onLocaleChange={onLocaleChange} /> : null}
         {showPlatformUtilities ? (
           <button className="product-top-bar__account" type="button" onClick={onAccountOpen} title={accountTopBarLabel} aria-label={accountTopBarLabel}>
-            <ProductRailIcon icon="user" />
+            <User className="product-top-bar__carbon-icon" size={20} aria-hidden="true" />
             <span className="product-top-bar__account-label">{accountTopBarLabel}</span>
           </button>
         ) : null}
         {!hasContextActions ? (
-          <button className="product-top-bar__workspace" type="button" onClick={() => onSectionChange("overview")}>
+          <button className="product-top-bar__workspace" type="button" onClick={() => onSectionChange("controlPanel")}>
             {i18n.t("workspace.configuration")}
           </button>
         ) : null}
@@ -665,16 +867,6 @@ export function ProductTopBar({
             setAppCenterOpen(false);
             onSectionChange(nextSection);
           }}
-        />
-      </Suspense>
-    ) : null}
-    {adminContactOpen ? (
-      <Suspense fallback={null}>
-        <AdminContactDialog
-          account={adminContactAccount ?? { displayName: accountDisplayName }}
-          open={adminContactOpen}
-          source="top-bar"
-          onOpenChange={setAdminContactOpen}
         />
       </Suspense>
     ) : null}

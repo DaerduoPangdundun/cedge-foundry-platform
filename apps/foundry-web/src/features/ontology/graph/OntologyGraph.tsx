@@ -1,4 +1,5 @@
 import { Icon, Tag } from "@blueprintjs/core";
+import { ontologyScopedResourceKey } from "#shared/ontology";
 import { EmptyState } from "../../../components/common";
 import { useI18n } from "../../../i18n/context";
 import type { OntologyRegistryResponse, Selection } from "../../../shared/types";
@@ -43,7 +44,7 @@ export function OntologyGraph({
         <svg className="graph-lines" role="presentation" viewBox="0 0 100 100" preserveAspectRatio="none">
           {graph.visibleLinks.map(({ edgeClassName, fromPosition, link, toPosition }) => (
             <line
-              key={link.id}
+              key={ontologyScopedResourceKey(link)}
               x1={fromPosition.left}
               y1={fromPosition.top}
               x2={toPosition.left}

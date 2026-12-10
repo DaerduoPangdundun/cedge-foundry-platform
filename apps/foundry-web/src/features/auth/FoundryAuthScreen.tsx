@@ -4,6 +4,7 @@ import { BrandMark } from "../../branding/BrandMark";
 import { productBrand } from "../../branding/brandConfig";
 import { AdminContactDialog } from "../../components/support/AdminContactDialog";
 import { useI18n } from "../../i18n/context";
+import { useWorkspaceEdition } from "../../app/WorkspaceEdition";
 import type { PlatformAuthSessionResponse } from "../../shared/types";
 import { FoundryAuthForm } from "./sign-in/FoundryAuthForm";
 import { useFoundryAuthController } from "./sign-in/useFoundryAuthController";
@@ -29,6 +30,7 @@ export function FoundryAuthScreen({
   onReturnHome
 }: FoundryAuthScreenProps) {
   const i18n = useI18n();
+  const { AuthLegalLinks } = useWorkspaceEdition();
   const bootstrap = auth?.auth.bootstrapRequired ?? false;
   const externalProviders = auth?.auth.externalProviders ?? [];
   const selfRegistration = auth?.auth.loginPolicy?.selfRegistration !== false;
@@ -98,9 +100,13 @@ export function FoundryAuthScreen({
           ) : (
             <FoundryAuthForm bootstrap={bootstrap} mode={mode} onModeChange={setMode} controller={controller} externalProviders={externalProviders} />
           )}
+          {AuthLegalLinks ? <AuthLegalLinks /> : null}
         </div>
 
         <div className="auth-help-row">
+          {!bootstrap && !loading && mode === "signIn" ? (
+            <button type="button" onClick={() => setMode("recover")}>{i18n.t("foundryAuth.forgotPassword")}</button>
+          ) : null}
           <button type="button" onClick={() => setAdminContactOpen(true)}>{i18n.t("foundryAuth.help")}</button>
           <button type="button" onClick={() => setAdminContactOpen(true)}>{i18n.t("foundryAuth.contactAdmin")}</button>
         </div>

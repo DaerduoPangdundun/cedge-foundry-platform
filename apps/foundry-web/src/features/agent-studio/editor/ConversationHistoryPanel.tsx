@@ -33,12 +33,17 @@ export function ConversationHistoryPanel({
 }) {
   const i18n = useI18n();
   const [deletingConversationId, setDeletingConversationId] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   async function deleteConversation(conversationId: string): Promise<void> {
     if (disabled || deletingConversationId) return;
     setDeletingConversationId(conversationId);
+    setDeleteError(null);
     try {
-      await onDeleteConversation(conversationId);
+      const deleted = await onDeleteConversation(conversationId);
+      if (deleted === false) setDeleteError(i18n.t("agentStudio.runStatus.failed"));
+    } catch (error) {
+      setDeleteError(error instanceof Error ? error.message : String(error));
     } finally {
       setDeletingConversationId((current) => (current === conversationId ? null : current));
     }
@@ -69,6 +74,7 @@ export function ConversationHistoryPanel({
         text={i18n.t("agentStudio.newConversation")}
       />
       <div className="agent-studio-conversations__list">
+        {deleteError ? <p role="alert">{deleteError}</p> : null}
         {conversations.map((conversation) => {
           const active = conversation.conversationId === activeConversationId;
           const deleting = conversation.conversationId === deletingConversationId;

@@ -1,8 +1,9 @@
 import { createHash, randomUUID } from "node:crypto";
-import { createReadStream, type Stats } from "node:fs";
-import { copyFile, lstat, mkdir, mkdtemp, open, readdir, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
+import type { Stats } from "node:fs";
+import { copyFile, link, lstat, mkdir, mkdtemp, open, readdir, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, sep } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import {
   DeleteObjectCommand,
   GetObjectCommand,
@@ -35,6 +36,7 @@ const SAFE_SEGMENT_RE = /^[A-Za-z0-9_.-]+$/;
 const SHA256_RE = /^[a-f0-9]{64}$/;
 const DEFAULT_BLOB_NAMESPACE = "default";
 const DEFAULT_BLOB_COLLECTION = "general";
+const LOCAL_BLOB_RENAME_ATTEMPT_DELAYS_MS = [0, 10, 20, 40, 80, 160, 320] as const;
 const OBJECT_BLOB_CHUNK_MANIFEST_FORMAT = "platform-chunk-manifest-v3";
 const DEFAULT_OBJECT_BLOB_GC_MINIMUM_AGE_MS = 48 * 60 * 60 * 1000;
 const DEFAULT_OBJECT_BLOB_GC_MAX_DELETES = 1000;
@@ -255,7 +257,8 @@ export function createLocalPlatformBlobStore(
       const collection = safeBlobSegment(input.collection ?? DEFAULT_BLOB_COLLECTION, "collection");
       const sha256 = createHash("sha256").update(input.content).digest("hex");
       const target = await resolveConfinedLocalBlobPath(root, { collection, sha256 }, true);
-      await writeBlobAtomically(target, input.content);
+      await writeBlobAtomically(target, sha256, input.content.byteLength,
+        (temporary) => writeFile(temporary, input.content, { flag: "wx" }));
       const written = await stat(target);
       return {
         backend: "local-fs",
@@ -281,7 +284,8 @@ export function createLocalPlatformBlobStore(
       try {
         await input.validateBeforePublish?.({ sha256: spooled.sha256, sizeBytes: spooled.sizeBytes });
         const target = await resolveConfinedLocalBlobPath(root, { collection, sha256: spooled.sha256 }, true);
-        await writeSpooledBlobAtomically(target, spooled.path, spooled.sha256, spooled.sizeBytes);
+        await writeBlobAtomically(target, spooled.sha256, spooled.sizeBytes,
+          (temporary) => copyFile(spooled.path, temporary));
         return {
           backend: "local-fs",
           blobRef: localPlatformBlobRef(namespace, collection, spooled.sha256),
@@ -821,7 +825,7 @@ async function publishChunkedObjectBlob(input: {
   const attemptedChunkKeys = new Set<string>();
   const chunkEpoch = objectBlobChunkEpoch(new Date());
   const writerId = randomUUID();
-  let pending: Buffer[] = [];
+  let pending = Buffer.alloc(0);
   let pendingBytes = 0;
   let sizeBytes = 0;
   const uploadPending = async () => {
@@ -829,9 +833,11 @@ async function publishChunkedObjectBlob(input: {
     if (chunks.length >= PLATFORM_OBJECT_BLOB_MAX_CHUNKS) {
       throw new Error(`platform chunked blob exceeds ${PLATFORM_OBJECT_BLOB_MAX_CHUNKS} chunks`);
     }
-    const body = Buffer.concat(pending, pendingBytes);
-    pending = [];
+    const body = pending.subarray(0, pendingBytes);
+    pending = Buffer.alloc(0);
     pendingBytes = 0;
+    digest.update(body);
+    sizeBytes += body.byteLength;
     const sha256 = createHash("sha256").update(body).digest("hex");
     const chunkKey = objectBlobChunkKey(input.keyPrefix, input.namespace, chunkEpoch, writerId, sha256);
     attemptedChunkKeys.add(chunkKey);
@@ -855,15 +861,20 @@ async function publishChunkedObjectBlob(input: {
   let body = Buffer.alloc(0);
   let key = "";
   try {
-    for await (const value of input.content) {
-      const bytes = Buffer.isBuffer(value) ? value : Buffer.from(value);
-      digest.update(bytes);
-      sizeBytes += bytes.byteLength;
+    for await (const bytes of input.content) {
       let offset = 0;
       while (offset < bytes.byteLength) {
         const take = Math.min(PLATFORM_OBJECT_BLOB_CHUNK_BYTES - pendingBytes, bytes.byteLength - offset);
-        pending.push(bytes.subarray(offset, offset + take));
-        pendingBytes += take;
+        const requiredCapacity = pendingBytes + take;
+        if (requiredCapacity > pending.byteLength) {
+          const capacity = Math.min(PLATFORM_OBJECT_BLOB_CHUNK_BYTES, Math.max(requiredCapacity, pending.byteLength * 2));
+          const expanded = Buffer.allocUnsafe(capacity);
+          pending.copy(expanded, 0, 0, pendingBytes);
+          pending = expanded;
+        }
+        // A producer can reuse its buffer as soon as it resumes.
+        pending.set(bytes.subarray(offset, offset + take), pendingBytes);
+        pendingBytes = requiredCapacity;
         offset += take;
         if (pendingBytes === PLATFORM_OBJECT_BLOB_CHUNK_BYTES) await uploadPending();
       }
@@ -1013,7 +1024,9 @@ function safeBlobSegment(value: string, label: string): string {
 }
 
 function fileCreatedAt(file: Stats): string | undefined {
-  return isoDate(file.birthtime) ?? isoDate(file.mtime);
+  // Re-publishing an existing content address renews the upload grace period.
+  const timestamps = [file.birthtime.getTime(), file.mtime.getTime()].filter(Number.isFinite);
+  return timestamps.length ? isoDate(new Date(Math.max(...timestamps))) : undefined;
 }
 
 function isoDate(value: unknown): string | undefined {
@@ -1180,9 +1193,9 @@ async function* verifiedLocalBlobStream(path: string, expectedSha256: string): A
   const handle = await open(path, "r");
   try {
     const metadata = await handle.stat();
-    await assertLocalBlobHandleMatchesPath(path, metadata);
+    await assertLocalBlobHandleMatchesPath(path, metadata, true);
     yield* verifiedBlobStream(handle.createReadStream({ autoClose: false }), expectedSha256);
-    await assertLocalBlobHandleMatchesPath(path, metadata);
+    await assertLocalBlobHandleMatchesPath(path, metadata, true);
   } finally {
     await handle.close();
   }
@@ -1190,7 +1203,8 @@ async function* verifiedLocalBlobStream(path: string, expectedSha256: string): A
 
 async function assertLocalBlobHandleMatchesPath(
   path: string,
-  handleInfo: Awaited<ReturnType<Awaited<ReturnType<typeof open>>["stat"]>>
+  handleInfo: Awaited<ReturnType<Awaited<ReturnType<typeof open>>["stat"]>>,
+  verifyContentMetadata = false
 ): Promise<void> {
   const pathInfo = await lstat(path);
   if (
@@ -1198,6 +1212,8 @@ async function assertLocalBlobHandleMatchesPath(
     || !pathInfo.isFile()
     || pathInfo.dev !== handleInfo.dev
     || pathInfo.ino !== handleInfo.ino
+    // Removing the publisher's staging link can change ctime without changing the contents.
+    || verifyContentMetadata && (pathInfo.size !== handleInfo.size || pathInfo.mtimeMs !== handleInfo.mtimeMs)
   ) {
     throw new Error("platform blob file changed while it was being opened");
   }
@@ -1284,27 +1300,78 @@ async function listDirectoryNames(path: string): Promise<string[]> {
   }
 }
 
-async function writeBlobAtomically(target: string, content: Buffer): Promise<void> {
-  try {
-    if (await existingLocalBlobEquals(target, content)) return;
-    await rm(target, { force: true });
-  } catch (error) {
-    if (!isNotFoundError(error)) throw error;
-  }
-
+async function writeBlobAtomically(
+  target: string,
+  sha256: string,
+  sizeBytes: number,
+  stage: (temporary: string) => Promise<void>
+): Promise<void> {
+  const existing = await inspectExistingLocalBlob(target, sha256, sizeBytes);
+  if (existing?.matches) return;
   const temporary = join(dirname(target), `.${randomUUID()}.tmp`);
   try {
-    await writeFile(temporary, content, { flag: "wx" });
-    await rename(temporary, target);
-  } catch (error) {
-    await rm(temporary, { force: true });
+    await stage(temporary);
     try {
-      if (await existingLocalBlobEquals(target, content)) return;
-    } catch {
-      // Keep the original write failure.
+      // Only the first writer creates the digest path. Established readers keep their inode.
+      await link(temporary, target);
+    } catch (error) {
+      if (!canPublishLocalBlobByRename(error)) throw error;
+      await publishLocalBlobByRename(temporary, target, sha256, sizeBytes, existing?.file);
     }
-    throw error;
+  } finally {
+    await rm(temporary, { force: true });
   }
+}
+
+async function publishLocalBlobByRename(
+  temporary: string,
+  target: string,
+  sha256: string,
+  sizeBytes: number,
+  lastMismatch: Stats | undefined
+): Promise<void> {
+  let renameFailure: unknown;
+  for (const waitMs of LOCAL_BLOB_RENAME_ATTEMPT_DELAYS_MS) {
+    if (waitMs > 0) await delay(waitMs);
+    const current = await lstat(target).catch((error) => {
+      if (isNotFoundError(error)) return undefined;
+      throw error;
+    });
+    if (current && (current.isSymbolicLink() || !current.isFile())) {
+      throw new Error("platform blob target must be a real file");
+    }
+    // Reopening an unchanged corrupt file on each retry can itself block Windows renames.
+    if (current && (!lastMismatch || !sameLocalBlobVersion(current, lastMismatch))) {
+      const existing = await inspectExistingLocalBlob(target, sha256, sizeBytes);
+      if (existing?.matches) return;
+      lastMismatch = existing?.file;
+    }
+    try {
+      await rename(temporary, target);
+      return;
+    } catch (error) {
+      renameFailure = error;
+      if (!isLocalBlobRenameSharingError(error)) break;
+    }
+  }
+  const winner = await inspectExistingLocalBlob(target, sha256, sizeBytes).catch(() => undefined);
+  if (winner?.matches) return;
+  throw renameFailure;
+}
+
+function sameLocalBlobVersion(first: Stats, second: Stats): boolean {
+  return first.dev === second.dev && first.ino === second.ino
+    && first.size === second.size && first.mtimeMs === second.mtimeMs && first.ctimeMs === second.ctimeMs;
+}
+
+function isLocalBlobRenameSharingError(error: unknown): boolean {
+  return typeof error === "object" && error !== null && "code" in error
+    && (error.code === "EPERM" || error.code === "EBUSY" || error.code === "EACCES");
+}
+
+function canPublishLocalBlobByRename(error: unknown): boolean {
+  return typeof error === "object" && error !== null && "code" in error && typeof error.code === "string"
+    && ["EEXIST", "ENOSYS", "ENOTSUP", "EOPNOTSUPP", "EPERM", "EXDEV"].includes(error.code);
 }
 
 async function spoolPlatformBlobStream(content: AsyncIterable<Uint8Array>): Promise<{
@@ -1344,55 +1411,24 @@ async function spoolPlatformBlobStream(content: AsyncIterable<Uint8Array>): Prom
   };
 }
 
-async function writeSpooledBlobAtomically(
+async function inspectExistingLocalBlob(
   target: string,
-  source: string,
-  expectedSha256: string,
+  sha256: string,
   sizeBytes: number
-): Promise<void> {
-  try {
-    const existing = await stat(target);
-    if (existing.isFile() && existing.size === sizeBytes && await localFileSha256(target) === expectedSha256) return;
-    await rm(target, { force: true });
-  } catch (error) {
-    if (!isNotFoundError(error)) throw error;
-  }
-  const temporary = join(dirname(target), `.${randomUUID()}.tmp`);
-  try {
-    await copyFile(source, temporary);
-    await rename(temporary, target);
-  } catch (error) {
-    await rm(temporary, { force: true });
+): Promise<{ file: Stats; matches: boolean } | undefined> {
+  const handle = await open(target, "r").catch((error) => {
+    if (isNotFoundError(error)) return undefined;
     throw error;
-  }
-}
-
-async function localFileSha256(path: string): Promise<string> {
-  const hash = createHash("sha256");
-  for await (const chunk of createReadStream(path)) hash.update(chunk);
-  return hash.digest("hex");
-}
-
-async function existingLocalBlobEquals(target: string, content: Buffer): Promise<boolean> {
-  const handle = await open(target, "r");
+  });
+  if (!handle) return undefined;
   try {
     const metadata = await handle.stat();
-    await assertLocalBlobHandleMatchesPath(target, metadata);
-    if (!metadata.isFile() || metadata.size !== content.byteLength) return false;
-    const existing = Buffer.allocUnsafe(content.byteLength);
-    let offset = 0;
-    while (offset < existing.byteLength) {
-      const { bytesRead } = await handle.read(
-        existing,
-        offset,
-        existing.byteLength - offset,
-        offset
-      );
-      if (!bytesRead) throw new Error("platform blob ended before its declared size");
-      offset += bytesRead;
-    }
-    await assertLocalBlobHandleMatchesPath(target, metadata);
-    return existing.equals(content);
+    await assertLocalBlobHandleMatchesPath(target, metadata, true);
+    if (metadata.size !== sizeBytes) return { file: metadata, matches: false };
+    const hash = createHash("sha256");
+    for await (const chunk of handle.createReadStream({ autoClose: false })) hash.update(chunk);
+    await assertLocalBlobHandleMatchesPath(target, metadata, true);
+    return { file: metadata, matches: hash.digest("hex") === sha256 };
   } finally {
     await handle.close();
   }

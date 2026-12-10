@@ -20,6 +20,7 @@ import type {
 } from "../../../shared/ontology-usage-model";
 import { statusIntent } from "../../../shared/utils";
 import { categoryTitle, type OntologyCatalogEntry } from "./OntologyCatalogModel";
+import "../overview/OntologyOverview.css";
 
 export function OntologyAuxiliaryResourceDetail({
   entry,
@@ -157,15 +158,16 @@ export function OntologyAuxiliaryResourceDetail({
             </span>
           </div>
           {usage.rows.length ? usage.rows.map((row) => {
-            const Row = row.target && onOpenUsageTarget ? "button" : "div";
+            const opensResource = row.target && onOpenUsageTarget;
+            const Row = row.href ? "a" : opensResource ? "button" : "div";
             return (
             <Row
-              className={`ontology-object-row ontology-resource-detail-row${row.target && onOpenUsageTarget ? " ontology-resource-detail-row--interactive" : ""}`}
+              className={`ontology-object-row ontology-resource-detail-row${row.href || opensResource ? " ontology-resource-detail-row--interactive" : ""}`}
               key={row.id}
-              {...(row.target && onOpenUsageTarget
+              {...(row.href ? { href: row.href } : opensResource
                 ? {
                     type: "button" as const,
-                    onClick: () => onOpenUsageTarget(row)
+                    onClick: () => opensResource(row)
                   }
                 : {})}
             >

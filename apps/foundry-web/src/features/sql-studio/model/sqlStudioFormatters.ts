@@ -1,7 +1,13 @@
 import type { SqlStudioColumnType, SqlStudioTable } from "#shared/sql-studio";
+import type { I18nApi } from "../../../i18n/core";
 import type { DatasetPreviewColumnType, DatasetPreviewTable } from "../../dataset-preview/domain/datasetPreviewModel";
 import type { PlatformProjectResourceRecord } from "../../../shared/types";
 import { sqlStudioDisplayValue } from "./sqlStudioResultData";
+
+export function formatSqlStudioRowCount(table: SqlStudioTable, i18n: Pick<I18nApi, "number">): string {
+  const count = i18n.number(table.rowCount);
+  return table.rowCountMode === "lower_bound" ? `≥${count}` : count;
+}
 
 export function typeGlyph(type: SqlStudioColumnType): string {
   if (type === "long" || type === "double") return "123";
@@ -91,7 +97,7 @@ export function tableToProjectResource(table: SqlStudioTable, projectId: string)
       rowCount: table.rowCount,
       columns: table.columns.length,
       typeDisplay: "Dataset",
-      sizeDisplay: `${table.columns.length} columns | ${table.rowCount} rows | ${table.sizeLabel}`,
+      sizeDisplay: `${table.columns.length} columns | ${table.rowCountMode === "lower_bound" ? "≥" : ""}${table.rowCount} rows | ${table.sizeLabel}`,
       updatedViaDisplay: table.updatedVia ?? "SQL Studio",
       ...(table.writeOrder ? { sqlStudioWriteOrderDisplay: sqlStudioWriteOrderLabel(table.writeOrder) } : {}),
       ...(table.identifierFields?.length

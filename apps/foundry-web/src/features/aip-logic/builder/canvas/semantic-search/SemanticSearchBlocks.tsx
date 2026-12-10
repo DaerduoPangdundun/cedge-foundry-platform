@@ -408,6 +408,7 @@ function GovernedCitationContractEditor({
   properties: SemanticObjectSetPropertyOption[];
   onChange: (configuration: NonNullable<NonNullable<LogicBlockDefinition["semanticSearch"]>["citations"]> | undefined) => void;
 }) {
+  const i18n = useI18n();
   const enabled = Boolean(configuration);
   const publishMapping = (
     key: keyof NonNullable<typeof configuration>,
@@ -425,29 +426,29 @@ function GovernedCitationContractEditor({
           type="checkbox"
           onChange={(event) => onChange(event.currentTarget.checked ? emptyCitationContract() : undefined)}
         />
-        <span>Require governed citations</span>
+        <span>{i18n.t("logic.citations.requireGoverned")}</span>
       </label>
       {!configuration ? null : (
         <div className="logic-builder-citation-contract-fields">
-          <p>Only records with complete mapped citations are embedded. HTTPS sources are enforced by default.</p>
-          {citationPropertyMappings().map(({ key, label, required }) => (
+          <p>{i18n.t("logic.citations.governanceHelp")}</p>
+          {citationPropertyMappings().map(({ key, labelKey, required }) => (
             <label className="logic-builder-citation-property" key={key}>
-              <span>{label} <small>{required ? "(required)" : "(optional)"}</small></span>
+              <span>{i18n.t(labelKey)} <small>{required ? i18n.t("logic.citations.required") : i18n.t("logic.citations.optional")}</small></span>
               <select disabled={disabled} value={String(configuration[key] ?? "")} onChange={(event) => publishMapping(key, event.currentTarget.value)}>
-                <option value="">Select ontology property</option>
+                <option value="">{i18n.t("logic.citations.selectProperty")}</option>
                 {properties.map((property) => <option key={property.id} value={property.id}>{property.label}</option>)}
               </select>
             </label>
           ))}
           {configuration.statusPropertyId ? (
             <label className="logic-builder-citation-property">
-              <span>Allowed status values <small>(comma-separated, required)</small></span>
+              <span>{i18n.t("logic.citations.allowedStatusValues")} <small>{i18n.t("logic.citations.commaSeparatedRequired")}</small></span>
               <input disabled={disabled} value={(configuration.allowedStatusValues ?? []).join(", ")} onChange={(event) => publishMapping("allowedStatusValues", csvValues(event.currentTarget.value))} />
             </label>
           ) : null}
           {configuration.sensitivityPropertyId ? (
             <label className="logic-builder-citation-property">
-              <span>Allowed sensitivity values <small>(comma-separated, required)</small></span>
+              <span>{i18n.t("logic.citations.allowedSensitivityValues")} <small>{i18n.t("logic.citations.commaSeparatedRequired")}</small></span>
               <input disabled={disabled} value={(configuration.allowedSensitivityValues ?? []).join(", ")} onChange={(event) => publishMapping("allowedSensitivityValues", csvValues(event.currentTarget.value))} />
             </label>
           ) : null}
@@ -471,20 +472,20 @@ function emptyCitationContract(): NonNullable<NonNullable<LogicBlockDefinition["
 
 function citationPropertyMappings(): Array<{
   key: "documentIdPropertyId" | "chunkIdPropertyId" | "titlePropertyId" | "versionPropertyId" | "sourceUriPropertyId" | "citationLabelPropertyId" | "effectiveDatePropertyId" | "checksumPropertyId" | "statusPropertyId" | "sensitivityPropertyId";
-  label: string;
+  labelKey: MessageKey;
   required: boolean;
 }> {
   return [
-    { key: "documentIdPropertyId", label: "Document ID", required: true },
-    { key: "chunkIdPropertyId", label: "Chunk ID", required: true },
-    { key: "titlePropertyId", label: "Document title", required: true },
-    { key: "versionPropertyId", label: "Version", required: true },
-    { key: "sourceUriPropertyId", label: "Source URI", required: true },
-    { key: "citationLabelPropertyId", label: "Citation label", required: true },
-    { key: "effectiveDatePropertyId", label: "Effective date", required: false },
-    { key: "checksumPropertyId", label: "Checksum", required: false },
-    { key: "statusPropertyId", label: "Approval status", required: false },
-    { key: "sensitivityPropertyId", label: "Sensitivity", required: false }
+    { key: "documentIdPropertyId", labelKey: "logic.citations.documentId", required: true },
+    { key: "chunkIdPropertyId", labelKey: "logic.citations.chunkId", required: true },
+    { key: "titlePropertyId", labelKey: "logic.citations.documentTitle", required: true },
+    { key: "versionPropertyId", labelKey: "logic.citations.version", required: true },
+    { key: "sourceUriPropertyId", labelKey: "logic.citations.sourceUri", required: true },
+    { key: "citationLabelPropertyId", labelKey: "logic.citations.citationLabel", required: true },
+    { key: "effectiveDatePropertyId", labelKey: "logic.citations.effectiveDate", required: false },
+    { key: "checksumPropertyId", labelKey: "logic.citations.checksum", required: false },
+    { key: "statusPropertyId", labelKey: "logic.citations.approvalStatus", required: false },
+    { key: "sensitivityPropertyId", labelKey: "logic.citations.sensitivity", required: false }
   ];
 }
 

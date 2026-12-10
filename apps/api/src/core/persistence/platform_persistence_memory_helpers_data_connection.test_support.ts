@@ -84,8 +84,7 @@ import {
   PlatformMemoryLongTurnIngestJobPageOptions, PlatformMemoryLongTurnIngestJobQueuePointerPageOptions,
   PlatformMemorySettingsRecord, PersistedToolResultRecord,
   AiScenarioRunRecord, SqlStudioWorkspaceStateRecord,
-  SqlStudioHistoryItem, PersistedCheckoutIntentRecord,
-  PersistedSubscriptionRecord, PlatformSubscriptionPersistence,
+  SqlStudioHistoryItem,
   PlatformAssetGraphPersistedSnapshot, platformAssetGraphPersistedSnapshot,
   PlatformResourceManagementPersistence, platformAgentJobHasRuntimeContinuationClaimAffinity,
   PlatformAgentProviderUsageState, PlatformAgentRuntimeSessionFileRecord,
@@ -122,7 +121,6 @@ import {
   compareProjectResourceFileMetadata, compareProjectResourceFileCursor,
   compareProjectResourceFileTransaction, compareProjectResourceFileTransactionCursor,
   compareProjectResourceFileBranch, projectResourceFileTransactionViewKey,
-  subscriptionKey, subscriptionCheckoutIntentKey,
   resourceManagementKey, resourceManagementKeyPrefix,
   listMemoryResourceManagementRecords, boundedResourceManagementLimit,
   recordKey, valueKey,
@@ -471,6 +469,9 @@ export function dataConnectionMirrorSchemaSnapshotMatches(
 export function dataConnectionMirroredDatasetRowMatches(
   record: DataConnectionMirroredDatasetRowRecord,
   filters: {
+    projectId?: string;
+    resourceId?: string;
+    resourceType?: string;
     mirrorId?: string;
     rowId?: string;
     sourceId?: string;
@@ -482,7 +483,10 @@ export function dataConnectionMirroredDatasetRowMatches(
     active?: boolean;
   }
 ): boolean {
-  return (!filters.mirrorId || record.mirrorId === filters.mirrorId)
+  return (!filters.projectId || record.projectId === filters.projectId)
+    && (!filters.resourceId || record.resourceId === filters.resourceId)
+    && (!filters.resourceType || record.resourceType === filters.resourceType)
+    && (!filters.mirrorId || record.mirrorId === filters.mirrorId)
     && (!filters.rowId || record.rowId === filters.rowId)
     && (!filters.sourceId || record.sourceId === filters.sourceId)
     && (!filters.sourceInstanceId || record.sourceInstanceId === filters.sourceInstanceId)
@@ -496,6 +500,9 @@ export function dataConnectionMirroredDatasetRowMatches(
 export function dataConnectionMirroredDatasetRowEventMatches(
   record: DataConnectionMirroredDatasetRowEventRecord,
   filters: {
+    projectId?: string;
+    resourceId?: string;
+    resourceType?: string;
     mirrorId?: string;
     rowId?: string;
     sourceId?: string;
@@ -517,7 +524,7 @@ export function dataConnectionMirroredDatasetRowEventMatches(
     },
     filters
   )
-    && (!filters.eventIds?.length || filters.eventIds.includes(record.eventId))
+    && (filters.eventIds === undefined || filters.eventIds.includes(record.eventId))
     && (!filters.runId || record.runId === filters.runId)
     && (!filters.operation || record.operation === filters.operation);
 }

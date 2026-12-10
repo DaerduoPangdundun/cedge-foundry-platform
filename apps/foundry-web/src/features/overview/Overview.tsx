@@ -1,13 +1,18 @@
-import { Button, Icon, Tag } from "@blueprintjs/core";
+import {useOverviewRecentResources} from "./useOverviewRecentResources";
+import {useOverviewApplicationPreferences} from "./useOverviewApplicationPreferences";
+import {workspaceProjectFilesPath} from "../../shared/workspace-route-state";
+import { Button, Icon, Spinner, Tag } from "@blueprintjs/core";
+import { ArrowRight, ArrowLeft, Folder, Pin, PinFilled, Store } from "@carbon/icons-react";
 import type { WriteProposalApprovalTask } from "#shared/actions";
 import type { PlatformApplicationSummary } from "#shared/applications";
 import type { I18nApi, MessageKey } from "../../i18n";
 import { useI18n } from "../../i18n/context";
 import { localizedRuntimeText, runtimeWorkspaceName, sectionFromRuntime, toneFromRuntime } from "../../shared/runtime-ui";
 import { sectionDefinition } from "../../shared/section-registry";
+import { isSectionAvailable } from "../../shared/runtime-capabilities";
 import type { FileExplorerRecord, FoundryData, PlatformAuthSessionResponse, RuntimeNavigationAsset, SectionId, Selection } from "../../shared/types";
 import { count, matchesQuery } from "../../shared/utils";
-import { ProductRailIcon } from "../../components/layout/ProductRailIcon";
+import { SectionCarbonIcon } from "../../components/layout/SectionCarbonIcon";
 import { objectTypeDisplayName, scenarioDisplayName, sourceDescription, sourceDisplayName } from "../../shared/foundry-model";
 import { operationalWorkshopBinding } from "../operational-app/model/operationalApplication";
 import "./Overview.css";
@@ -46,6 +51,7 @@ const homeTones: readonly HomeTone[] = ["blue", "teal", "orange", "green", "ambe
 
 const fallbackRecommendedApps: RecommendedApp[] = [
   { icon: "folder-open", labelKey: "home.appProjectsFiles", tone: "blue", section: "files" },
+  { icon: "cube", labelKey: "section.cad.label", tone: "teal", section: "cad" },
   { icon: "database", labelKey: "section.dataConnection.label", tone: "orange", section: "dataConnection" },
   { icon: "flow-linear", labelKey: "home.appPipelineBuilder", tone: "teal", section: "pipeline" },
   { icon: "timeline-line-chart", labelKey: "home.appContour", tone: "amber", section: "analysis" },
@@ -61,7 +67,6 @@ export function Overview({
   data,
   projectContext,
   query,
-  onAssistOpen,
   onNavigate,
   onSelect
 }: {
@@ -74,135 +79,117 @@ export function Overview({
   onSelect: (selection: Selection) => void;
 }) {
   const i18n = useI18n();
-  const rows = projectContext ? buildHomeRows(data, i18n, projectContext) : [];
+
   const workspaceName = runtimeWorkspaceName(data.runtime, i18n);
   const accountName = authSessionDisplayName(authSession) ?? workspaceName;
-  const homeRecommendedApps = buildRecommendedApps(data.runtime?.applications ?? [], i18n);
-  const filteredRows = rows
-    .filter((row) => matchesQuery(query, row.name, row.detail ?? ""))
-    .slice(0, 8);
-  const workItems = filteredRows.length ? filteredRows : rows.slice(0, 8);
+  const homeRecommendedApps = buildRecommendedApps(data.runtime?.applications ?? [], i18n, isSectionAvailable(data.runtime, "cad"));
+  const identityScope = JSON.stringify([authSession?.session?.organizationId ?? authSession?.user?.organizationId ?? "",
+    authSession?.session?.spaceId ?? "", authSession?.user?.userId ?? "anonymous", data.runtime?.id ?? "workspace"]);
+  const preferenceKey = ["foundry:home:applications", authSession?.user?.organizationId ?? "",
+    authSession?.user?.userId ?? "anonymous", data.runtime?.id ?? "workspace"].join(":");
+  const preferences = useOverviewApplicationPreferences(preferenceKey);
+  const recent = useOverviewRecentResources(projectContext?.id, identityScope);
+  const workItems = recent.items.filter((item) => matchesQuery(query, item.name)).slice(0, 8);
+  const applications = [...homeRecommendedApps].sort((left, right) => {
+    const leftRank = preferences.pinned.indexOf(left.id), rightRank = preferences.pinned.indexOf(right.id);
+    return (leftRank < 0 ? Infinity : leftRank) - (rightRank < 0 ? Infinity : rightRank);
+  });
 
-  function openRow(row: HomeRow) {
-    onSelect({ type: row.selectionType ?? (row.tab === "projects" ? "workspaceProject" : "homeResource"), id: row.id, payload: row.payload });
-    onNavigate(row.section);
+  function openResource(resourceId: string) {
+    if (!projectContext) return;
+    window.history.replaceState(window.history.state, "", workspaceProjectFilesPath(window.location.href, projectContext.id, resourceId));
+    onSelect({type: "workspaceProject", id: projectContext.id, payload: projectContext});
+    onNavigate("files");
   }
 
   return (
     <div className="overview-page">
       <section className="overview-hero" aria-label={i18n.t("home.ariaHome")}>
         <div className="overview-hero__copy">
-          <span>{i18n.t("home.notionalStrip")}</span>
+          <span>{workspaceName}</span>
           <h1>{i18n.t("home.welcomeNamed", { name: accountName })}</h1>
           <p>{i18n.t("section.overview.description")}</p>
         </div>
-        <PlatformFlowIllustration />
+        <Button minimal className="overview-project" type="button" onClick={() => onNavigate("files")}>
+          <Folder size={24} className="overview-project__icon" aria-hidden="true" />
+          <span className="overview-project__copy">
+            <small>{i18n.t("home.currentProjectFiles")}</small>
+            <strong>{projectContext?.name ?? i18n.t("sqlStudio.selectProject")}</strong>
+          </span>
+          <ArrowRight size={24} className="overview-project__arrow" aria-hidden="true" />
+        </Button>
       </section>
 
-      <section className="overview-command-grid" aria-label={i18n.t("home.gettingStartedAria")}>
-        <button className="overview-command overview-command--primary" type="button" onClick={() => onNavigate("files")}>
-          <span>{i18n.t("home.gettingStartedAria")}</span>
-          <strong>{i18n.t("home.actionGetStartedTitle")}</strong>
-          <small>{i18n.t("home.actionGetStartedHint")}</small>
-          <span className="overview-command__footer">
-            <CarbonPictogram kind="folder" />
-            <Icon icon="arrow-right" />
-          </span>
-        </button>
-        <button className="overview-command overview-command--install" type="button" onClick={() => onNavigate("marketplace")}>
-          <span>{i18n.t("section.marketplace.label")}</span>
-          <strong>{i18n.t("home.actionInstallTitle")}</strong>
-          <small>{i18n.t("home.actionInstallHint")}</small>
-          <span className="overview-command__footer">
-            <CarbonPictogram kind="data" />
-            <Icon icon="arrow-right" />
-          </span>
-        </button>
-        <button className="overview-command overview-command--community" type="button" onClick={onAssistOpen}>
-          <span>{i18n.t("home.assistTitle")}</span>
-          <strong>{i18n.t("home.actionHelpTitle")}</strong>
-          <small>{i18n.t("home.actionHelpHint")}</small>
-          <span className="overview-command__footer">
-            <CarbonPictogram kind="ai" />
-            <Icon icon="arrow-right" />
-          </span>
-        </button>
-      </section>
+      <div className="overview-shortcuts" aria-label={i18n.t("home.gettingStartedAria")}>
+        <Button minimal className="overview-shortcut" icon={<Folder size={18} />} onClick={() => onNavigate("files")}>{i18n.t("home.actionGetStartedTitle")}</Button>
+        <Button minimal className="overview-shortcut" icon={<Store size={18} />} onClick={() => onNavigate("marketplace")}>{i18n.t("home.actionInstallTitle")}</Button>
+      </div>
 
       <section className="overview-workbench">
         <div className="overview-section-heading overview-section-heading--files">
-          <span>{i18n.t("primary.recent")}</span>
-          <h2>{i18n.t("home.tableFileName")}</h2>
+          <h2>{i18n.t("home.recentUpdates")}</h2>
+          <Button minimal type="button" onClick={() => onNavigate("files")}>{i18n.t("home.viewAll")} <ArrowRight size={16} aria-hidden="true" /></Button>
         </div>
         <div className="overview-section-heading overview-section-heading--apps">
-          <span>{i18n.t("home.recommendedApplications")}</span>
-          <h2>{i18n.t("home.viewAll")}</h2>
+          <h2>{i18n.t("home.applicationsTitle")}</h2>
+          <Button minimal onClick={() => preferences.setEditing(!preferences.editing)}>{i18n.t(preferences.editing ? "home.finishCustomization" : "home.customizeApplications")}</Button>
         </div>
 
-        <div className="overview-table" role="table" aria-label={i18n.t("primary.recent")}>
-          {projectContext ? (
-            <>
-              <div className="overview-table__head" role="row">
-                <span role="columnheader">{i18n.t("home.tableFileName")}</span>
-                <span role="columnheader">{i18n.t("section.overview.label")}</span>
-                <span role="columnheader">{i18n.t("home.tableLastUpdated")}</span>
-              </div>
-              {workItems.map((row) => (
-                <button className="overview-row" key={row.id} type="button" role="row" onClick={() => openRow(row)}>
-                  <span className="overview-row__name" role="cell">
-                    <Icon icon={row.icon as never} />
-                    <span>
-                      <strong>{row.name}</strong>
-                      {row.detail ? <small>{row.detail}</small> : null}
-                    </span>
-                  </span>
-                  <span role="cell"><Tag minimal>{row.section}</Tag></span>
-                  <span role="cell">{row.updated}</span>
-                </button>
-              ))}
-              {workItems.length ? null : (
-                <div className="overview-table__empty" role="row">
-                  <Icon icon="search" />
-                  <strong>{i18n.t("home.noMatchingResources")}</strong>
-                </div>
-              )}
-            </>
-          ) : (
-            <div className="overview-table__empty overview-table__empty--project" role="row">
-              <Icon icon="folder-open" />
-              <strong>{i18n.t("sqlStudio.noProjectSelected")}</strong>
+        <div className="overview-table" role="table" aria-label={i18n.t("home.recentUpdates")} aria-busy={recent.loading}>
+          <div className="overview-table__head" role="row">
+            <span role="columnheader">{i18n.t("home.tableFileName")}</span>
+            <span role="columnheader">{i18n.t("home.tableType")}</span>
+            <span role="columnheader">{i18n.t("home.tableLastUpdated")}</span>
+          </div>
+          {recent.loading ? <div className="overview-table__empty" role="status"><Spinner size={20} /><span>{i18n.t("common.loading")}</span></div>
+            : recent.error ? <div className="overview-table__empty" role="alert">{i18n.t("home.resourcesUnavailable")}</div>
+            : projectContext ? <>
+              {workItems.map((resource) => {
+                const section = sectionFromRuntime(resource.section) ?? "files";
+                return <Button minimal className="overview-row" key={resource.resourceId} role="row" onClick={() => openResource(resource.resourceId)}>
+                  <span className="overview-row__name" role="cell"><SectionCarbonIcon sectionId={section} className="overview-row__icon" /><strong>{resource.name}</strong></span>
+                  <span role="cell"><Tag minimal>{resource.kind === "folder" ? i18n.t("files.newResource.folder") : i18n.t(sectionDefinition(section).labelKey)}</Tag></span>
+                  <span role="cell"><time dateTime={resource.updatedAt}>{relativeTime(resource.updatedAt, i18n)}</time></span>
+                </Button>;
+              })}
+              {!workItems.length ? <div className="overview-table__empty"><Folder size={28} /><strong>{i18n.t(query ? "home.noMatchingResources" : "home.noRecentResources")}</strong></div> : null}
+            </> : <div className="overview-table__empty overview-table__empty--project">
+              <Folder size={28} /><strong>{i18n.t("sqlStudio.noProjectSelected")}</strong>
               <p>{i18n.t("home.projectRequiredDescription")}</p>
-              <Button icon="folder-open" minimal onClick={() => onNavigate("files")}>{i18n.t("sqlStudio.selectProject")}</Button>
-            </div>
-          )}
+              <Button minimal onClick={() => onNavigate("files")}>{i18n.t("sqlStudio.selectProject")}</Button>
+            </div>}
         </div>
 
         <div className="overview-apps">
-          {homeRecommendedApps.slice(0, 8).map((app) => (
-            <button key={app.id} className={`overview-app tone-${app.tone}`} type="button" onClick={() => onNavigate(app.section)}>
-              <span className="overview-app__label">{app.label}</span>
-              <span className="overview-app__icon" aria-hidden="true">
-                <HomeApplicationIcon section={app.section} />
-              </span>
-              <span className="overview-app__footer" aria-hidden="true">
-                <Icon icon="arrow-right" />
-              </span>
-            </button>
-          ))}
-        </div>
-        <div className="overview-support">
-          <span>{i18n.t("home.assistTitle")}</span>
-          <p>{i18n.t("home.assistDescription")}</p>
-          <Button icon="chat" onClick={onAssistOpen}>{i18n.t("home.openAssist")}</Button>
+          {(preferences.editing ? applications : applications.slice(0, 8)).map((app) => {
+            const pinIndex = preferences.pinned.indexOf(app.id);
+            return <div key={app.id} className={`overview-app-tile tone-${app.tone}`}>
+              <Button minimal className="overview-app" type="button" aria-label={app.label} onClick={() => onNavigate(app.section)}>
+                <span className="overview-app__icon" aria-hidden="true"><HomeApplicationIcon section={app.section} /></span>
+                <span className="overview-app__copy"><span className="overview-app__label">{app.label}</span><small>{i18n.t(sectionDefinition(app.section).descriptionKey)}</small></span>
+                <span className="overview-app__footer" aria-hidden="true">
+                  <ArrowRight size={24} aria-hidden="true" />
+                </span>
+              </Button>
+              {preferences.editing ? <div className="overview-app__tools">
+                <Button minimal icon={pinIndex < 0 ? <Pin size={16} /> : <PinFilled size={16} />} aria-pressed={pinIndex >= 0} aria-label={i18n.t(pinIndex < 0 ? "home.pinApplication" : "home.unpinApplication")} onClick={() => preferences.togglePin(app.id)} />
+                {pinIndex >= 0 ? <>
+                  <Button minimal disabled={pinIndex === 0} icon={<ArrowLeft size={16} />} aria-label={i18n.t("home.moveApplicationEarlier")} onClick={() => preferences.movePin(app.id, -1)} />
+                  <Button minimal disabled={pinIndex === preferences.pinned.length - 1} icon={<ArrowRight size={16} />} aria-label={i18n.t("home.moveApplicationLater")} onClick={() => preferences.movePin(app.id, 1)} />
+                </> : null}
+              </div> : null}
+            </div>;
+          })}
         </div>
       </section>
     </div>
   );
 }
 
-function buildRecommendedApps(
+export function buildRecommendedApps(
   runtimeApps: RuntimeNavigationAsset[],
-  i18n: I18nApi
+  i18n: I18nApi,
+  cadAvailable: boolean
 ): HomeRecommendedApp[] {
   const apps = runtimeApps
     .slice()
@@ -221,8 +208,13 @@ function buildRecommendedApps(
     })
     .filter((app): app is HomeRecommendedApp => Boolean(app));
 
-  if (apps.length) return apps;
-  return fallbackRecommendedApps.map((app) => ({
+  if (apps.length) {
+    if (cadAvailable && !apps.some((app) => app.section === "cad")) {
+      apps.splice(1, 0, { id: "section-cad", icon: "cube", label: i18n.t("section.cad.label"), tone: "teal", section: "cad" });
+    }
+    return apps;
+  }
+  return fallbackRecommendedApps.filter((app) => app.section !== "cad" || cadAvailable).map((app) => ({
     id: app.labelKey,
     icon: app.icon,
     label: i18n.t(app.labelKey),
@@ -284,78 +276,14 @@ export function homeOperationalApplicationsState(
 }
 
 function HomeApplicationIcon({ section }: { section: SectionId }) {
-  if (section === "agentStudio") return <Icon className="home-app-robot-icon" icon="application" />;
-
-  const iconBySection: Partial<Record<SectionId, string>> = {
-    controlPanel: "cog",
-    aipLogic: "data-lineage",
-    analysis: "timeline-line-chart",
-    code: "code",
-    dataConnection: "database",
-    files: "folder-open",
-    marketplace: "shop",
-    modelStudio: "cube",
-    notepad: "document",
-    ontology: "graph",
-    pipeline: "flow-linear",
-    resourceManagement: "timeline-line-chart",
-    sqlStudio: "database",
-    workshop: "layout"
-  };
-
-  return <ProductRailIcon className="overview-app__glyph" icon={iconBySection[section] ?? "applications"} />;
-}
-
-function PlatformFlowIllustration() {
-  return (
-    <svg className="overview-illustration" viewBox="0 0 520 260" aria-hidden="true" focusable="false">
-      <path className="overview-illustration__grid" d="M48 210h420M48 150h420M48 90h420M110 36v190M230 36v190M350 36v190M468 36v190" />
-      <g className="overview-illustration__tile overview-illustration__tile--blue">
-        <rect className="overview-illustration__shape overview-illustration__shape--square" x="78" y="118" width="96" height="96" />
-      </g>
-      <g className="overview-illustration__tile overview-illustration__tile--teal">
-        <rect className="overview-illustration__shape overview-illustration__shape--rectangle" x="246" y="62" width="154" height="94" />
-      </g>
-      <g className="overview-illustration__tile overview-illustration__tile--gray">
-        <circle className="overview-illustration__shape overview-illustration__shape--circle" cx="404" cy="190" r="48" />
-      </g>
-      <path className="overview-illustration__flow" d="M62 178c54-82 107-98 160-48c62 60 122 51 182-27c25-32 53-48 86-50" />
-    </svg>
-  );
-}
-
-function CarbonPictogram({ kind }: { kind: string }) {
-  return (
-    <svg className="carbon-pictogram" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
-      {kind === "folder" ? (
-        <>
-          <path d="M6 15h14l4 5h18v20H6z" />
-          <path d="M6 20h36" />
-          <path d="M14 30h20" />
-        </>
-      ) : kind === "data" ? (
-        <>
-          <ellipse cx="24" cy="12" rx="15" ry="6" />
-          <path d="M9 12v22c0 3.3 6.7 6 15 6s15-2.7 15-6V12" />
-          <path d="M9 23c0 3.3 6.7 6 15 6s15-2.7 15-6" />
-          <path d="M9 34c0 3.3 6.7 6 15 6s15-2.7 15-6" />
-        </>
-      ) : (
-        <>
-          <rect x="13" y="13" width="22" height="22" rx="2" />
-          <path d="M18 8v5M24 8v5M30 8v5M18 35v5M24 35v5M30 35v5M8 18h5M8 24h5M8 30h5M35 18h5M35 24h5M35 30h5" />
-          <path d="M19 26l3-7 3 7M20 24h4M29 19v7" />
-        </>
-      )}
-    </svg>
-  );
+  return <SectionCarbonIcon sectionId={section} className={`overview-app__glyph ${section === "agentStudio" ? "home-app-robot-icon" : ""}`} />;
 }
 
 export function buildHomeRows(data: FoundryData, i18n: I18nApi, projectContext?: FileExplorerRecord | null): HomeRow[] {
   const generatedAt = data.foundryConfig?.generatedAt ?? new Date().toISOString();
   const workspaceName = runtimeWorkspaceName(data.runtime, i18n);
   const currentProjectName = projectContext?.name ?? workspaceName;
-  const currentProjectDetail = projectContext?.description || projectContext?.portfolio || i18n.t("home.rowOperatingLayerDetail");
+  const currentProjectDetail = projectContext?.description || i18n.t("home.rowOperatingLayerDetail");
   const presetDescription = localizedRuntimeText(data.runtime?.preset.description, i18n.locale) ?? i18n.t("home.rowOperatingLayerDetail");
   const sourceSystemName = localizedRuntimeText(data.runtime?.sourceSystem?.name, i18n.locale) ?? i18n.t("home.rowDataConnectionName");
   const sourceSystemDescription = localizedRuntimeText(data.runtime?.sourceSystem?.description, i18n.locale);

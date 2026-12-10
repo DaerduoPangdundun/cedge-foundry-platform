@@ -1,10 +1,10 @@
 import type {
   PlatformDatasetKernelActiveView,
   PlatformDatasetKernelProjectionPublishReceipt
-} from "./platform_dataset_kernel_core.js";
+} from "./platform_dataset_kernel.js";
 import type {
   PlatformDatasetKernelTransactionProjectionReadModel
-} from "./platform_dataset_kernel_transaction_plan.js";
+} from "./platform_dataset_kernel.js";
 
 export type CodeNodeKind = "dataset" | "transform";
 export type CodeBuildStatus = "queued" | "running" | "succeeded" | "failed";
@@ -66,7 +66,6 @@ export interface CodeRepositorySettings {
 export interface CodeProjectContext {
   projectId: string;
   name: string;
-  portfolio: string;
   location: string;
   pathSegments: string[];
 }
@@ -289,6 +288,8 @@ export interface CodeBranchComparison {
   base: string;
   head: string;
   mergeBase?: string;
+  baseCommitHash?: string;
+  headCommitHash?: string;
   generatedAt: string;
   ahead: number;
   behind: number;
@@ -500,6 +501,29 @@ export interface CodeFileDeleteResult {
   changes: CodeChangeSummary;
 }
 
+export interface CodeDirectoryRenameRequest {
+  path: string;
+  newPath: string;
+  expectedUpdatedAt: string;
+  actor?: string;
+}
+
+export interface CodeDirectoryDeleteRequest {
+  path: string;
+  expectedUpdatedAt: string;
+  actor?: string;
+}
+
+export interface CodeDirectoryMutationResult {
+  ok: true;
+  repoId: string;
+  path: string;
+  newPath?: string;
+  changedAt: string;
+  affectedFiles: number;
+  changes: CodeChangeSummary;
+}
+
 export interface CodeBranchCreateRequest {
   name?: string;
   checkout?: boolean;
@@ -549,7 +573,6 @@ export interface CodeTagResponse extends CodeTagsResponse {
 export interface CodeBranchMergeRequest {
   source?: string;
   target?: string;
-  proposalId?: string;
   message?: string;
   actor?: string;
   dryRun?: boolean;
@@ -615,9 +638,12 @@ export interface CodeLineage {
 }
 
 export interface CodeBuildRecord {
+  /** Server-only idempotent admission witness; never accepted from public build JSON. */
+  operationAdmission?: {keyDigest: string; requestDigest: string};
   buildId: string;
   repoId: string;
   branch: string;
+  sourceCommitHash?: string;
   status: CodeBuildStatus;
   requestedAt: string;
   completedAt: string;
@@ -1033,9 +1059,53 @@ export interface CodePreview {
   ok: true;
   repoId: string;
   dataset: string;
-  source: "mock_preview";
+  source: "build_execution";
+  buildId: string;
+  artifactSha256: string;
+  entrypoint: string;
+  generatedAt: string;
+  durationMs: number;
   columns: string[];
   rows: Array<Record<string, unknown>>;
+  logs: string[];
+}
+
+export interface CodePreviewRequest {
+  buildId?: string;
+  input?: Record<string, unknown>;
+}
+
+export interface CodeNpmDependency {
+  name: string;
+  spec: string;
+  resolvedVersion?: string;
+  locked: boolean;
+  builtin: boolean;
+}
+
+export interface CodeNpmDependenciesResponse {
+  ok: true;
+  repoId: string;
+  ecosystem: "npm";
+  manifestPath: "package.json";
+  lockPath: "package-lock.json";
+  manifestModifiedAt?: string;
+  lockModifiedAt?: string;
+  registryEnabled: boolean;
+  registryReason?: string;
+  dependencies: CodeNpmDependency[];
+}
+
+export interface CodeNpmDependencyInstallRequest {
+  name: string;
+  spec: string;
+  expectedManifestModifiedAt?: string;
+  expectedLockModifiedAt?: string;
+}
+
+export interface CodeNpmDependencyInstallResponse extends CodeNpmDependenciesResponse {
+  installed: CodeNpmDependency;
+  logs: string[];
 }
 
 export interface CodeProposalRecord {
@@ -1049,6 +1119,10 @@ export interface CodeProposalRecord {
   status: CodeProposalStatus;
   createdAt: string;
   createdBy: string;
+  sourceCommitHash?: string;
+  targetCommitHash?: string;
+  validationBuildId?: string;
+  validationSourceDigest?: string;
   changeSummary: CodeChangeSummary;
   checks: CodeCheck[];
   comments: CodeProposalComment[];
@@ -1138,6 +1212,10 @@ export interface CodeTreeResponse {
 
 export interface CodeFileResponse {
   file: CodeFile;
+}
+
+export interface CodeBuildSourceFileResponse extends CodeFileResponse {
+  source: { branch: string; commitHash: string };
 }
 
 export interface CodeBranchComparisonResponse {

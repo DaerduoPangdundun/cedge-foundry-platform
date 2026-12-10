@@ -1,0 +1,11 @@
+.cad-layer-tools { display: grid; gap: 3px; padding: 4px 6px; }
+.cad-layer-tools__actions,.cad-layer-tools__filter { display: flex; align-items: center; flex-wrap: wrap; gap: 2px; }
+.cad-layer-tools__count { margin-inline-start: auto; padding-inline: 3px; font-size: 11px; opacity: .8; }
+.cad-layer-row { display: flex; align-items: center; gap: 3px; min-width: 0; padding-inline-end: 4px; }
+.cad-layer-row > .bp6-control { flex: 1; min-width: 0; margin-bottom: 0; overflow-wrap: anywhere; }
+.cad-layer-row[data-layer-marked="true"],.cad-drawing-layer-group[data-layer-marked="true"] { background: #137cbd18; }
+.cad-layer-mark { flex: none; }
+.cad-layer-row[data-layer-located="true"],.cad-drawing-layer-group[data-layer-located="true"] {
+  box-shadow: inset 2px 0 #137cbd;
+  background: #137cbd18;
+}

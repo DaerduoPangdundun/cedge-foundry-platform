@@ -1,6 +1,7 @@
-import { Intent, Spinner } from "@blueprintjs/core";
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Callout, Intent, Spinner } from "@blueprintjs/core";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
 import { apiGet, apiPost } from "../../shared/api";
+import { aipLogicPublishedSourceTarget } from "../../shared/aip-logic-route";
 import { EmptyState } from "../../components/common";
 import { useI18n } from "../../i18n/context";
 import { withProjectIdQuery } from "../../shared/project-query";
@@ -59,12 +60,9 @@ import type { LogicInputPatch } from "./builder/canvas/shared/InputInterfaceCard
 import { DEFAULT_LOGIC_LLM_MODEL, effectiveLogicLlmModelOptions, normalizeLogicLlmModel } from "./builder/logic-models";
 import type { LogicRunOptions } from "./builder/logic-run-utils";
 import {
-  aipLogicModeFromUrl,
-  aipLogicModeUrl,
-  aipLogicResourcePath,
-  aipLogicRouteTargetCanFail,
-  parseAipLogicRouteTarget,
-  type AipLogicRouteTarget
+  initialLogicMode,
+  initialAipLogicRouteTarget,
+  syncLogicModeToUrl
 } from "./aipLogicRoute";
 import { logicDisplayText } from "./shared/logic-format";
 import {
@@ -96,6 +94,8 @@ import {
   type LogicFunctionView,
   type LogicHomeRow
 } from "./AipLogicHome";
+import { AipLogicPublishedSource } from "./builder/versions/AipLogicPublishedSource";
+import { useAipLogicRouteSelection } from "./useAipLogicRouteSelection";
 import "../../styles/aip-logic.css";
 
 const LazyLogicBuilder = lazy(() =>
@@ -104,7 +104,17 @@ const LazyLogicBuilder = lazy(() =>
 
 export { CreateLogicProjectDialog } from "./AipLogicHome";
 
-export function AipLogic({
+export function AipLogic(props: ComponentProps<typeof AipLogicWorkspace>) {
+  const href = typeof window === "undefined" ? null : window.location.href;
+  const source = useMemo(() => href ? aipLogicPublishedSourceTarget(href) : undefined, [href]);
+  if (source !== undefined) {
+    const projectId = projectRecordFromFileRecord(props.projectContext)?.projectId ?? props.projectContext?.id ?? null;
+    return <AipLogicPublishedSource key={JSON.stringify(source)} target={source} projectId={projectId} />;
+  }
+  return <AipLogicWorkspace {...props} />;
+}
+
+function AipLogicWorkspace({
   actions,
   aipControl,
   authSession,
@@ -165,7 +175,7 @@ export function AipLogic({
   const [projectDrafts, setProjectDrafts] = useState<LogicDraftRecord[]>([]);
   const [loadingProjectLogic, setLoadingProjectLogic] = useState(false);
   const [projectLogicLoadedFor, setProjectLogicLoadedFor] = useState<string | null>(null);
-  const routeTargetRef = useRef<AipLogicRouteTarget | null>(initialAipLogicRouteTarget());
+  const [initialRouteTarget] = useState(initialAipLogicRouteTarget);
   const pendingProjectResourceDraftRef = useRef<string | null>(null);
   const handledProjectResourceDraftRef = useRef<string | null>(null);
   const handledProjectCreateIntentRef = useRef<string | null>(null);
@@ -414,47 +424,19 @@ export function AipLogic({
   }, [currentProjectId, i18n]);
 
   useEffect(() => {
-    if (routeTargetRef.current) return;
+    // An explicit route owns the initial selection even after its target is
+    // consumed. Mount effects may replay before the selected state commits.
+    if (initialRouteTarget) return;
     if (mode !== "builder" || activeFunctionId || activeDraftDefinition || loadedDraft) return;
     if (activeFunction) openFunction(activeFunction);
-  }, [activeDraftDefinition, activeFunction, activeFunctionId, loadedDraft, mode]);
+  }, [activeDraftDefinition, activeFunction, activeFunctionId, initialRouteTarget, loadedDraft, mode]);
 
-  useEffect(() => {
-    const target = routeTargetRef.current;
-    if (!target || !currentProjectId || target.projectId !== currentProjectId) return;
-
-    const draft = projectDrafts.find((item) =>
-      item.resourceId === target.resourceId ||
-      item.draftId === target.resourceId ||
-      item.definition.projectBinding?.resourceId === target.resourceId
-    );
-    if (draft) {
-      routeTargetRef.current = null;
-      restoreLogicDraft(draft, { announce: false });
-      return;
-    }
-
-    const definition = functions.find((item) =>
-      item.id === target.resourceId ||
-      item.projectBinding?.resourceId === target.resourceId
-    );
-    if (definition) {
-      routeTargetRef.current = null;
-      openFunction(definition);
-      return;
-    }
-
-    if (aipLogicRouteTargetCanFail({
-      currentProjectId,
-      logicLoaded: Boolean(effectiveLogic),
-      loadingProjectLogic,
-      projectLogicLoadedFor
-    })) {
-      routeTargetRef.current = null;
-      setMode("home");
-      setNotice(i18n.t("logic.draftLoadFailed"));
-    }
-  }, [currentProjectId, effectiveLogic, functions, i18n, loadingProjectLogic, projectDrafts, projectLogicLoadedFor]);
+  const routedDraftStatus = useAipLogicRouteSelection({
+    target: initialRouteTarget, projectId: currentProjectId, projectDrafts, functions,
+    logicLoaded: Boolean(effectiveLogic), loadingDrafts: loadingProjectLogic, projectLogicLoadedFor,
+    onDraft: draft => restoreLogicDraft(draft, { announce: false }), onFunction: openFunction,
+    onUnavailable: () => { setMode("home"); setNotice(i18n.t("logic.draftLoadFailed")); }
+  });
 
   function setMode(nextMode: LogicMode) {
     setModeState(nextMode);
@@ -862,6 +844,8 @@ export function AipLogic({
   }
 
   if (mode === "builder") {
+    if (routedDraftStatus === "loading") return <div className="aip-logic-loading-state" role="status"><Spinner size={24} /></div>;
+    if (routedDraftStatus === "unavailable") return <Callout intent="warning">{i18n.t("logic.draftLoadFailed")}</Callout>;
     const draftDefinition = activeDraftDefinition ?? draftLogicFunctionDefinition;
     const builderDefinition = applyDraftBuilderConfig(localizeDraftDefinition(draftDefinition, i18n), draftConfig, i18n);
     const semanticSearch = builderStage === "semanticSearch";
@@ -979,21 +963,4 @@ export function AipLogic({
       onUpdateCreateDialog={updateCreateDialog}
     />
   );
-}
-
-
-
-
-function initialLogicMode(): LogicMode {
-  if (typeof window === "undefined") return "home";
-  return aipLogicModeFromUrl(window.location.href);
-}
-
-function initialAipLogicRouteTarget(): AipLogicRouteTarget | null {
-  return typeof window === "undefined" ? null : parseAipLogicRouteTarget(window.location.href);
-}
-
-function syncLogicModeToUrl(mode: LogicMode) {
-  if (typeof window === "undefined") return;
-  window.history.replaceState(null, "", aipLogicModeUrl(window.location.href, mode));
 }

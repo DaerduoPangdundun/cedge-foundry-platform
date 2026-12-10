@@ -1,12 +1,21 @@
 import type { I18nApi } from "../../../i18n";
 import {
+  isLegacyOntologyConfigurationNotice,
+  legacyValidationMessageMentionsResource,
+  ontologyValidationResourceKey
+} from "../ontology-validation-warnings";
+import {
   ontologyConditionalFormattingValidation,
   ontologyPropertyRenderHintsAreValid,
   ontologyPropertyTypeClassesValidation,
   ontologyPropertyTypeAcceptsSourceType,
   ontologyPropertyValueFormattingValidation,
+  ontologySourceMappingAppliesToObjectType,
+  ontologySourceMappingMatchesTargetBinding,
   ontologyStructFieldTypes,
+  parseOntologyProjectDatasetDataSourceId,
   type OntologyPropertyDefinition,
+  type OntologyProjectScope,
   type OntologyConditionalFormattingRule,
   type OntologyPropertyRenderHint,
   type OntologyPropertyTypeClass,
@@ -24,6 +33,7 @@ import type {
   ObjectTypeConfigForm,
   OntologySourceMapping,
   PlatformRuntimeResponse,
+  ProjectResourceBinding,
   QueryPattern,
   RuntimeBusinessCapability
 } from "../../../shared/types";
@@ -53,6 +63,7 @@ import {
 import { generatedActionRowsForObject, pluralizeObjectName, type ObjectActionRow } from "../../../shared/ontology-model";
 import { objectRecordCountStatus } from "../../../shared/ontology-relations";
 import { ontologyLinkDisplayStatus } from "../../../shared/ontology-link-status";
+import { projectBindingFromUnknown } from "../../../shared/project-binding-model";
 
 export type ObjectBackingDatasourceRow = {
   id: string;
@@ -247,27 +258,20 @@ export function buildBackingDatasources(
   relatedSources: DataSource[],
   i18n: I18nApi
 ): ObjectBackingDatasourceRow[] {
+  const objectBinding = objectType.projectBinding ?? projectBindingFromUnknown(objectType);
   const registeredRows = relatedSources.map((source) => {
-    const datasetReference = parseDatasetDataSourceId(source.id);
-    const sourceProjectBinding = source.projectBinding ?? (
-      source.projectId
-        ? {
-            projectId: source.projectId,
-            ...(source.resourceId ? { resourceId: source.resourceId } : {}),
-            ...(source.resourceType ? { resourceType: source.resourceType } : {}),
-            ...(source.resourceName ? { resourceName: source.resourceName } : {})
-          }
-        : undefined
-    );
+    const datasetReference = parseOntologyProjectDatasetDataSourceId(source.id);
+    const sourceProjectBinding = source.projectBinding ?? projectBindingFromUnknown(source);
     const projectDataset = Boolean(datasetReference || sourceProjectBinding);
-    const resourceId = datasetReference?.resourceId ?? sourceProjectBinding?.resourceId ?? objectType.projectBinding?.resourceId ?? objectType.resourceId ?? source.id;
+    const projectId = datasetReference?.projectId ?? sourceProjectBinding?.projectId ?? i18n.t("ontology.contextSpace");
+    const resourceId = datasetReference?.resourceId ?? sourceProjectBinding?.resourceId ?? source.id;
     return {
       id: source.id,
       name: projectDataset
-        ? projectDatasetDisplayName(objectType, resourceId, i18n, sourceProjectBinding?.resourceName ?? source.resourceName)
+        ? projectDatasetDisplayName({ projectId, resourceId }, objectBinding, sourceProjectBinding?.resourceName ?? source.resourceName)
         : sourceDisplayName(source, i18n),
       path: projectDataset
-        ? `/${datasetReference?.projectId ?? sourceProjectBinding?.projectId ?? objectType.projectBinding?.projectId ?? objectType.projectId ?? i18n.t("ontology.contextSpace")}/${resourceId}`
+        ? `/${projectId}/${resourceId}`
         : source.kind ? `${source.kind} / ${source.id}` : source.id,
       description: projectDataset
         ? i18n.t("detail.projectFileBackingDataset")
@@ -287,10 +291,10 @@ export function buildBackingDatasources(
       : [`generated:data/${objectType.id.toLowerCase()}`];
 
   return [...registeredRows, ...fallbackSourceIds.map((sourceId) => {
-    const datasetReference = parseDatasetDataSourceId(sourceId);
+    const datasetReference = parseOntologyProjectDatasetDataSourceId(sourceId);
     const cleanId = sourceId.replace(/^generated:/, "");
     const sourceName = datasetReference
-      ? projectDatasetDisplayName(objectType, datasetReference.resourceId, i18n)
+      ? projectDatasetDisplayName(datasetReference, objectBinding)
       : cleanId.split("/").filter(Boolean).at(-1) ?? cleanId;
     return {
       id: sourceId,
@@ -430,9 +434,12 @@ export function objectValidationState(
   const validation = resourceValidation ?? registryValidation;
   const promotionIssues = validation?.promotion?.issues ?? [];
   const promotionMessages = new Set(promotionIssues.map((issue) => issue.message));
+  const resourceKey = ontologyValidationResourceKey({ ...objectType, kind: "object_type" });
   const resourcePromotionIssues = promotionIssues.filter((issue) =>
-    (issue.field === "objectTypes" && issue.value === objectType.id)
-    || issue.message.includes(`Object type ${objectType.id}`)
+    issue.resource
+      ? ontologyValidationResourceKey(issue.resource) === resourceKey
+      : (issue.field === "objectTypes" && issue.value === objectType.id)
+        || legacyValidationMessageMentionsResource(issue.message, `Object type ${objectType.id}`)
   );
   const validationErrors = [
     ...(resourceValidation?.errors ?? []).filter((message) => !promotionMessages.has(message)),
@@ -445,7 +452,7 @@ export function objectValidationState(
     ...resourcePromotionIssues
       .filter((issue) => issue.severity === "warning")
       .map((issue) => issue.message)
-  ];
+  ].filter((message) => !isLegacyOntologyConfigurationNotice(message));
   const validationItems = [
     ...validationErrors.map((message) => ({ severity: "error" as const, message })),
     ...validationWarnings.map((message) => ({ severity: "warning" as const, message }))
@@ -571,6 +578,8 @@ export function objectPropertyDraftValidation(
 ): ObjectValidationItem[] {
   const items: ObjectValidationItem[] = [];
   const draftProperties = draftObjectType.properties ?? [];
+  const columnsBySource = new Map(buildObjectSourceColumns(draftObjectType.id, sourceMappings, draftObjectType.dataSources, draftObjectType)
+    .map((column) => [column.sourceField, column]));
   const draftIds = draftProperties.map((property) => property.id.trim()).filter(Boolean);
   const originalById = new Map((originalObjectType.properties ?? []).map((property) => [property.id, property]));
   const draftById = new Map(draftProperties.map((property) => [property.id, property]));
@@ -663,10 +672,7 @@ export function objectPropertyDraftValidation(
         })
       });
     }
-    const mappedField = sourceMappings
-      .filter((mapping) => !mapping.targetObjectTypeId || mapping.targetObjectTypeId === draftObjectType.id)
-      .flatMap((mapping) => mapping.fields)
-      .find((field) => field.targetPropertyId === property.id || field.sourceField === property.sourceField);
+    const mappedField = property.sourceField ? columnsBySource.get(property.sourceField) : undefined;
     if (
       property.sourceField
       && mappedField?.sourceType
@@ -713,7 +719,8 @@ export function objectPropertyDraftValidation(
 export function buildObjectSourceColumns(
   objectTypeId: string,
   sourceMappings: readonly OntologySourceMapping[],
-  dataSourceIds: readonly string[] = []
+  dataSourceIds: readonly string[] = [],
+  objectTypeScope?: OntologyProjectScope
 ): ObjectSourceColumn[] {
   const backingDataSourceIds = new Set(dataSourceIds);
   const grouped = new Map<string, {
@@ -724,13 +731,8 @@ export function buildObjectSourceColumns(
     mappingIds: Set<string>;
   }>();
   sourceMappings
-    .filter((mapping) =>
-      mapping.status !== "rejected"
-      && mapping.status !== "stale"
-      && (mapping.targetObjectTypeId
-        ? mapping.targetObjectTypeId === objectTypeId
-        : backingDataSourceIds.has(mapping.dataSourceId))
-    )
+    .filter((mapping) => ontologySourceMappingAppliesToObjectType(mapping, objectTypeId, backingDataSourceIds)
+      && (!objectTypeScope || ontologySourceMappingMatchesTargetBinding(mapping, objectTypeScope)))
     .forEach((mapping) => {
       mapping.fields.forEach((field) => {
         const sourceField = field.sourceField.trim();
@@ -761,32 +763,44 @@ export function buildObjectSourceColumns(
     .sort((left, right) => left.sourceField.localeCompare(right.sourceField));
 }
 
+export function objectSourceColumnAvailable(
+  column: ObjectSourceColumn,
+  property: Pick<ObjectPropertyRow, "id" | "type" | "derived">,
+  properties: readonly ObjectPropertyRow[]
+): boolean {
+  return !property.derived
+    && !column.ambiguous
+    && (!column.mappedPropertyId || column.mappedPropertyId === property.id)
+    && (!column.sourceType || ontologyPropertyTypeAcceptsSourceType(property.type, column.sourceType))
+    && !properties.some((other) => other.id !== property.id && other.isMapped && other.source === column.sourceField);
+}
+
 export function automapObjectProperties(
   properties: readonly ObjectPropertyRow[],
   sourceColumns: readonly ObjectSourceColumn[]
 ): ObjectPropertyAutomapResult {
-  const assignments: Record<string, string> = {};
-  const usedSourceFields = new Set(
-    properties.filter((property) => property.isMapped).map((property) => property.source)
-  );
   const eligibleProperties = properties.filter((property) => !property.derived && !property.isMapped);
-  for (const property of eligibleProperties) {
+  const claimCount = new Map<string, number>();
+  const candidates = eligibleProperties.map((property) => {
     const names = new Set([property.id, property.apiName, property.name].map(normalizedMappingName).filter(Boolean));
     const matches = sourceColumns.filter((column) =>
-      !column.ambiguous
-      && !usedSourceFields.has(column.sourceField)
-      && (!column.mappedPropertyId || column.mappedPropertyId === property.id)
-      && names.has(normalizedMappingName(column.sourceField))
-      && (!column.sourceType || ontologyPropertyTypeAcceptsSourceType(property.type, column.sourceType))
+      names.has(normalizedMappingName(column.sourceField)) && objectSourceColumnAvailable(column, property, properties)
     );
-    if (matches.length !== 1) continue;
-    assignments[property.id] = matches[0]!.sourceField;
-    usedSourceFields.add(matches[0]!.sourceField);
-  }
+    for (const { sourceField } of matches) {
+      claimCount.set(sourceField, (claimCount.get(sourceField) ?? 0) + 1);
+    }
+    return { id: property.id, matches };
+  });
+  const entries = candidates.flatMap(({ id, matches }) => {
+    const match = matches[0];
+    return matches.length === 1 && match && claimCount.get(match.sourceField) === 1
+      ? [[id, match.sourceField] as const]
+      : [];
+  });
   return {
-    assignments,
-    mappedCount: Object.keys(assignments).length,
-    skippedCount: eligibleProperties.length - Object.keys(assignments).length
+    assignments: Object.fromEntries(entries),
+    mappedCount: entries.length,
+    skippedCount: eligibleProperties.length - entries.length
   };
 }
 
@@ -1146,25 +1160,16 @@ function objectTypePropertyCount(objectType: ObjectType): number {
   return objectType.properties?.length ? objectType.properties.length : count(objectTypeProperties(objectType));
 }
 
-function parseDatasetDataSourceId(sourceId: string): { projectId: string; resourceId: string } | null {
-  const match = /^dataset:([^:]+):(.+)$/.exec(sourceId);
-  if (!match) return null;
-  return { projectId: match[1], resourceId: match[2] };
-}
-
-function readableResourceName(resourceId: string): string {
-  const withoutPrefix = resourceId.replace(/^[a-z0-9-]+-upload-files-/, "");
-  return withoutPrefix === resourceId ? resourceId : withoutPrefix;
-}
-
-function projectDatasetDisplayName(objectType: ObjectType, resourceId: string, i18n: I18nApi, sourceResourceName?: string): string {
-  const explicitName = sourceResourceName ?? objectType.projectBinding?.resourceName ?? objectType.resourceName;
-  if (explicitName) return explicitName.replace(/\.[^.]+$/, "");
-  const description = objectTypeDescription(objectType, i18n);
-  const uploadedDatasetName = /uploaded dataset\s+([^.\s]+)(?:\.[a-z0-9]+)?/i.exec(description ?? "")?.[1];
-  if (uploadedDatasetName) return uploadedDatasetName;
-  const objectName = objectTypeDisplayName(objectType, i18n);
-  return objectName ? objectName.toLowerCase() : readableResourceName(resourceId);
+function projectDatasetDisplayName(
+  dataset: { projectId: string; resourceId: string },
+  objectBinding: ProjectResourceBinding | undefined,
+  sourceResourceName?: string
+): string {
+  const boundName = objectBinding?.projectId === dataset.projectId && objectBinding.resourceId === dataset.resourceId
+    ? objectBinding.resourceName
+    : undefined;
+  const explicitName = sourceResourceName ?? boundName;
+  return explicitName?.replace(/\.[^.]+$/, "") || dataset.resourceId;
 }
 
 function objectDataPreviewColumns(properties: ObjectPropertyRow[]): ObjectDataPreviewColumn[] {
@@ -1178,7 +1183,7 @@ function objectDataPreviewColumns(properties: ObjectPropertyRow[]): ObjectDataPr
     }));
 }
 
-function objectDataPreviewRows(
+export function objectDataPreviewRows(
   records: PlatformObjectRecord[],
   columns: ObjectDataPreviewColumn[]
 ): ObjectDataPreviewRow[] {

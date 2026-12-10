@@ -21,6 +21,8 @@ import type {
   CodeResourceImportsUpdateRequest
 } from "#shared/code";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useI18n } from "../../../../i18n/context";
+import type { I18nApi } from "../../../../i18n/core";
 import type { FileExplorerRecord, FoundryCodeProjectContext, SectionId } from "../../../../shared/types";
 import {
   loadCodeResourceImports,
@@ -30,29 +32,30 @@ import "./CodeResourceImportsPanel.css";
 
 type ResourceFilter = "all" | "ontology" | "models" | "sources" | "functions" | "platformSdk";
 
-const FILTERS: Array<{ id: ResourceFilter; icon?: "cube" | "diagram-tree" | "globe-network" | "function" | "code"; label: string }> = [
-  { id: "all", label: "All" },
-  { id: "ontology", icon: "cube", label: "Ontology" },
-  { id: "functions", icon: "function", label: "Query Functions" },
-  { id: "models", icon: "diagram-tree", label: "Models" },
-  { id: "sources", icon: "globe-network", label: "Sources" },
-  { id: "platformSdk", icon: "code", label: "Platform SDK" }
+const FILTERS: Array<{ id: ResourceFilter; icon?: "cube" | "diagram-tree" | "globe-network" | "function" | "code" }> = [
+  { id: "all" },
+  { id: "ontology", icon: "cube" },
+  { id: "functions", icon: "function" },
+  { id: "models", icon: "diagram-tree" },
+  { id: "sources", icon: "globe-network" },
+  { id: "platformSdk", icon: "code" }
 ];
 
 export function CodeResourceImportsPanel({
-  defaultPortfolio,
   projectContext,
   repoId,
   onNavigate,
   onOpenFile
 }: {
-  defaultPortfolio: string;
+  
   projectContext: FileExplorerRecord | FoundryCodeProjectContext | null;
   repoId: string;
   onNavigate: (section: SectionId) => void;
   onOpenFile: (path: string) => void;
 }) {
-  const context = useMemo(() => ({ defaultPortfolio, projectContext }), [defaultPortfolio, projectContext]);
+  const i18n = useI18n();
+  const copy = resourceImportsCopy(i18n);
+  const context = useMemo(() => ({ projectContext }), [projectContext]);
   const [data, setData] = useState<CodeResourceImportsResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -82,11 +85,11 @@ export function CodeResourceImportsPanel({
       setData(response);
       restartCodeAssist(repoId, response);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Unable to load Resource imports.");
+      setError(cause instanceof Error ? cause.message : copy.loadFailed);
     } finally {
       setLoading(false);
     }
-  }, [context, repoId]);
+  }, [context, copy.loadFailed, repoId]);
 
   useEffect(() => {
     void refresh();
@@ -166,7 +169,7 @@ export function CodeResourceImportsPanel({
       setAliasDialogOpen(false);
       restartCodeAssist(repoId, response);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Unable to update Resource imports.");
+      setError(cause instanceof Error ? cause.message : copy.updateFailed);
     } finally {
       setSaving(false);
     }
@@ -175,9 +178,9 @@ export function CodeResourceImportsPanel({
   return (
     <>
       <aside className="code-side-panel code-resource-imports-panel">
-        <header><h2>Resource imports</h2></header>
+        <header><h2>{copy.title}</h2></header>
 
-        <nav className="code-resource-filter-tabs" aria-label="Filter imported resources">
+        <nav className="code-resource-filter-tabs" aria-label={copy.filterImportedAria}>
           {FILTERS.filter((item) =>
             item.id !== "platformSdk"
             || data?.repositoryRuntime === "typescript_v2"
@@ -191,12 +194,12 @@ export function CodeResourceImportsPanel({
             return (
               <Button
                 active={sidebarFilter === item.id}
-                aria-label={item.label}
+                aria-label={copy.filter(item.id)}
                 icon={item.icon}
                 key={item.id}
                 minimal
                 onClick={() => setSidebarFilter(item.id)}
-                text={item.id === "all" ? "All" : String(count)}
+                text={item.id === "all" ? copy.filter("all") : String(count)}
               />
             );
           })}
@@ -205,30 +208,30 @@ export function CodeResourceImportsPanel({
         <div className="code-resource-search-add">
           <InputGroup
             onValueChange={setSidebarQuery}
-            placeholder="Filter…"
+            placeholder={copy.filterPlaceholder}
             value={sidebarQuery}
           />
           {sidebarFilter === "platformSdk" ? (
-            <Button disabled={loading} icon="plus" intent="primary" onClick={() => openAliasDialog()} text="New alias" />
+            <Button disabled={loading} icon="plus" intent="primary" onClick={() => openAliasDialog()} text={copy.newAlias} />
           ) : (
             <Popover
               content={(
                 <Menu>
-                  <MenuItem icon="cube" onClick={openOntologyResources} text="Ontology" />
-                  <MenuItem icon="function" onClick={() => openSelector("functions")} text="Query Functions" />
-                  <MenuItem icon="diagram-tree" onClick={() => openSelector("models")} text="Models" />
-                  <MenuItem icon="globe-network" onClick={() => openSelector("sources")} text="Sources" />
+                  <MenuItem icon="cube" onClick={openOntologyResources} text={copy.filter("ontology")} />
+                  <MenuItem icon="function" onClick={() => openSelector("functions")} text={copy.filter("functions")} />
+                  <MenuItem icon="diagram-tree" onClick={() => openSelector("models")} text={copy.filter("models")} />
+                  <MenuItem icon="globe-network" onClick={() => openSelector("sources")} text={copy.filter("sources")} />
                 </Menu>
               )}
               placement="bottom-end"
             >
-              <Button disabled={loading} endIcon="caret-down" intent="primary" text="Add" />
+              <Button disabled={loading} endIcon="caret-down" intent="primary" text={copy.add} />
             </Popover>
           )}
         </div>
 
         {loading && !data ? (
-          <div className="code-resource-imports-state"><Spinner size={18} /> Loading resources…</div>
+          <div className="code-resource-imports-state"><Spinner size={18} /> {copy.loading}</div>
         ) : null}
         {error ? <Callout compact intent="danger">{error}</Callout> : null}
         {data?.diagnostics.map((diagnostic, index) => (
@@ -241,8 +244,8 @@ export function CodeResourceImportsPanel({
           <section className="code-custom-aliases">
             <header>
               <div>
-                <strong>Custom aliases</strong>
-                <small>Portable configuration values for TypeScript v2 and Python Functions.</small>
+                <strong>{copy.customAliases}</strong>
+                <small>{copy.customAliasesDescription}</small>
               </div>
               <Tag minimal>{data.aliases?.custom.length ?? 0}</Tag>
             </header>
@@ -254,9 +257,9 @@ export function CodeResourceImportsPanel({
                   <small>{alias.value}</small>
                   {alias.description ? <em>{alias.description}</em> : null}
                 </span>
-                <Button aria-label={`Edit ${alias.key}`} icon="edit" minimal small onClick={() => openAliasDialog(alias)} />
+                <Button aria-label={copy.editAliasAria(alias.key)} icon="edit" minimal small onClick={() => openAliasDialog(alias)} />
                 <Button
-                  aria-label={`Delete ${alias.key}`}
+                  aria-label={copy.deleteAliasAria(alias.key)}
                   disabled={saving}
                   icon="trash"
                   intent="danger"
@@ -273,8 +276,8 @@ export function CodeResourceImportsPanel({
             {!data.aliases?.custom.length ? (
               <div className="code-resource-imports-state">
                 <Icon icon="property" />
-                <strong>No custom aliases</strong>
-                <span>Select New alias to add portable configuration.</span>
+                <strong>{copy.noCustomAliases}</strong>
+                <span>{copy.noCustomAliasesDescription}</span>
               </div>
             ) : null}
           </section>
@@ -291,7 +294,7 @@ export function CodeResourceImportsPanel({
                     onClick={() => setExpanded((current) => toggleSet(current, group.id))}
                     type="button"
                   >
-                    <strong>{group.label === "Query Functions" ? "Query Functions" : group.label}</strong>
+                    <strong>{copy.filter(group.id)}</strong>
                     <Tag minimal>{resources.length}</Tag>
                     <Icon icon={isExpanded ? "chevron-down" : "chevron-right"} />
                   </button>
@@ -299,6 +302,7 @@ export function CodeResourceImportsPanel({
                     <ResourceRow
                       key={resourceKey(resource)}
                       resource={resource}
+                      copy={copy}
                       saving={saving}
                       onRemove={() => {
                         const change = resourceChange(resource, "remove");
@@ -313,18 +317,18 @@ export function CodeResourceImportsPanel({
         ) : data ? (
           <div className="code-resource-imports-state">
             <Icon icon="import" />
-            <strong>No resources imported</strong>
-            <span>Use Add to import Ontology, Query Functions, Models, or Sources.</span>
+            <strong>{copy.noResources}</strong>
+            <span>{copy.noResourcesDescription}</span>
           </div>
         ) : null}
 
         <footer className="code-resource-ontology-footer">
-          <span><Icon icon="cube" /><strong>{data?.ontology?.name ?? "Ontology"}</strong></span>
+          <span><Icon icon="cube" /><strong>{data?.ontology?.name ?? copy.filter("ontology")}</strong></span>
           <Button
             disabled={!data?.ontology}
             minimal
             onClick={openOntologySelector}
-            text={data?.ontology ? "Edit" : "Select"}
+            text={data?.ontology ? copy.edit : copy.select}
           />
           <Button minimal small text="resources.json" onClick={() => onOpenFile("resources.json")} />
         </footer>
@@ -334,14 +338,14 @@ export function CodeResourceImportsPanel({
         className="code-resource-selector"
         isOpen={selectorOpen}
         onClose={() => setSelectorOpen(false)}
-        title={`Add ${filterLabel(selectorFilter)}`}
+        title={copy.addResource(copy.filter(selectorFilter))}
       >
         <DialogBody>
           <InputGroup
             autoFocus
             leftIcon="search"
             onValueChange={setSelectorQuery}
-            placeholder={`Search for ${filterLabel(selectorFilter).toLocaleLowerCase()}…`}
+            placeholder={copy.searchResources(copy.filter(selectorFilter))}
             value={selectorQuery}
           />
           <div className="code-resource-selector-grid">
@@ -362,11 +366,12 @@ export function CodeResourceImportsPanel({
                   </button>
                 );
               })}
-              {!available.length ? <div className="code-resource-imports-state">No matching resources.</div> : null}
+              {!available.length ? <div className="code-resource-imports-state">{copy.noMatches}</div> : null}
             </section>
 
             <ResourcePreview
               resource={preview}
+              copy={copy}
               selected={Boolean(preview && cart.has(resourceKey(preview)))}
               onToggle={() => {
                 if (!preview?.importable) return;
@@ -378,8 +383,8 @@ export function CodeResourceImportsPanel({
             />
 
             <section className="code-resource-selection-overview">
-              <header><strong>Selection overview</strong><Tag minimal>{cart.size}</Tag></header>
-              <h4>Just added</h4>
+              <header><strong>{copy.selectionOverview}</strong><Tag minimal>{cart.size}</Tag></header>
+              <h4>{copy.justAdded}</h4>
               {(data?.resources ?? []).filter((resource) => cart.has(resourceKey(resource))).map((resource) => (
                 <button key={resourceKey(resource)} onClick={() => setPreviewKey(resourceKey(resource))} type="button">
                   <Icon icon={resourceIcon(resource.kind)} />
@@ -387,8 +392,8 @@ export function CodeResourceImportsPanel({
                   <Icon icon="tick" intent="primary" />
                 </button>
               ))}
-              {!cart.size ? <small>No resources selected.</small> : null}
-              <h4>Previously added</h4>
+              {!cart.size ? <small>{copy.noSelected}</small> : null}
+              <h4>{copy.previouslyAdded}</h4>
               {(data?.resources ?? []).filter((resource) =>
                 resource.imported && matchesFilter(resource, selectorFilter)
               ).map((resource) => (
@@ -402,7 +407,7 @@ export function CodeResourceImportsPanel({
         <DialogFooter
           actions={(
             <>
-              <Button disabled={saving} onClick={() => setSelectorOpen(false)} text="Cancel" />
+              <Button disabled={saving} onClick={() => setSelectorOpen(false)} text={copy.cancel} />
               <Button
                 disabled={!cart.size}
                 intent="primary"
@@ -413,7 +418,7 @@ export function CodeResourceImportsPanel({
                     const change = resourceChange(resource, "add");
                     return change ? [change] : [];
                   }))}
-                text="Confirm selection"
+                text={copy.confirmSelection}
               />
             </>
           )}
@@ -423,26 +428,26 @@ export function CodeResourceImportsPanel({
       <Dialog
         isOpen={aliasDialogOpen}
         onClose={() => setAliasDialogOpen(false)}
-        title={aliasOriginalKey ? "Edit custom alias" : "New alias"}
+        title={aliasOriginalKey ? copy.editCustomAlias : copy.newAlias}
       >
         <DialogBody>
-          <FormGroup helperText="Keys must be unique portable identifiers." label="Key" labelFor="custom-alias-key">
+          <FormGroup helperText={copy.aliasKeyHelp} label={copy.key} labelFor="custom-alias-key">
             <InputGroup id="custom-alias-key" onValueChange={setAliasKey} value={aliasKey} />
           </FormGroup>
-          <FormGroup label="Value" labelFor="custom-alias-value">
+          <FormGroup label={copy.value} labelFor="custom-alias-value">
             <InputGroup id="custom-alias-value" onValueChange={setAliasValue} value={aliasValue} />
           </FormGroup>
-          <FormGroup label="Description (optional)" labelFor="custom-alias-description">
+          <FormGroup label={copy.descriptionOptional} labelFor="custom-alias-description">
             <InputGroup id="custom-alias-description" onValueChange={setAliasDescription} value={aliasDescription} />
           </FormGroup>
-          <FormGroup helperText="Comma-separated values available to Marketplace installers." label="Presets (optional)" labelFor="custom-alias-presets">
+          <FormGroup helperText={copy.presetsHelp} label={copy.presetsOptional} labelFor="custom-alias-presets">
             <InputGroup id="custom-alias-presets" onValueChange={setAliasPresets} value={aliasPresets} />
           </FormGroup>
         </DialogBody>
         <DialogFooter
           actions={(
             <>
-              <Button disabled={saving} onClick={() => setAliasDialogOpen(false)} text="Cancel" />
+              <Button disabled={saving} onClick={() => setAliasDialogOpen(false)} text={copy.cancel} />
               <Button
                 disabled={!/^[A-Za-z][A-Za-z0-9_]{0,127}$/.test(aliasKey.trim())}
                 intent="primary"
@@ -458,7 +463,7 @@ export function CodeResourceImportsPanel({
                     presets: aliasPresets.split(",").map((preset) => preset.trim()).filter(Boolean)
                   } : {})
                 }])}
-                text={aliasOriginalKey ? "Save" : "Create"}
+                text={aliasOriginalKey ? copy.save : copy.create}
               />
             </>
           )}
@@ -469,11 +474,11 @@ export function CodeResourceImportsPanel({
         className="code-ontology-selector"
         isOpen={ontologySelectorOpen}
         onClose={() => setOntologySelectorOpen(false)}
-        title="Select Ontology"
+        title={copy.selectOntology}
       >
         <DialogBody>
-          <p>A code repository can be associated with one Ontology. Changing it replaces the current Ontology imports.</p>
-          <div className="code-ontology-selector-list" role="radiogroup" aria-label="Available Ontologies">
+          <p>{copy.selectOntologyDescription}</p>
+          <div className="code-ontology-selector-list" role="radiogroup" aria-label={copy.availableOntologiesAria}>
             {(data?.availableOntologies ?? (data?.ontology ? [data.ontology] : [])).map((ontology) => (
               <button
                 aria-checked={pendingOntologyId === ontology.id}
@@ -486,20 +491,20 @@ export function CodeResourceImportsPanel({
                 <Icon icon="cube" />
                 <span>
                   <strong>{ontology.name}</strong>
-                  <small>{ontology.id} · Version {ontology.version}</small>
+                  <small>{ontology.id} · {copy.version(ontology.version)}</small>
                 </span>
                 {pendingOntologyId === ontology.id ? <Icon icon="tick" intent="primary" /> : null}
               </button>
             ))}
             {!data?.availableOntologies?.length && !data?.ontology ? (
-              <Callout intent="warning">No Ontology is available in the current project scope.</Callout>
+              <Callout intent="warning">{copy.noOntology}</Callout>
             ) : null}
           </div>
         </DialogBody>
         <DialogFooter
           actions={(
             <>
-              <Button onClick={() => setOntologySelectorOpen(false)} text="Cancel" />
+              <Button onClick={() => setOntologySelectorOpen(false)} text={copy.cancel} />
               <Button
                 disabled={!pendingOntologyId}
                 intent="primary"
@@ -507,7 +512,7 @@ export function CodeResourceImportsPanel({
                   setOntologySelectorOpen(false);
                   openSelector("ontology");
                 }}
-                text="Select"
+                text={copy.select}
               />
             </>
           )}
@@ -519,16 +524,18 @@ export function CodeResourceImportsPanel({
 
 function ResourcePreview({
   resource,
+  copy,
   selected,
   onToggle,
   onRepairApiName
 }: {
   resource: CodeResourceImportCatalogItem | null;
+  copy: ResourceImportsCopy;
   selected: boolean;
   onToggle: () => void;
   onRepairApiName: () => void;
 }) {
-  if (!resource) return <section className="code-resource-preview code-resource-imports-state">Select a resource to preview it.</section>;
+  if (!resource) return <section className="code-resource-preview code-resource-imports-state">{copy.selectToPreview}</section>;
   return (
     <section className="code-resource-preview">
       <header>
@@ -536,19 +543,19 @@ function ResourcePreview({
         <Button
           disabled={!resource.importable}
           onClick={onToggle}
-          text={selected ? "Unselect" : "Select"}
+          text={selected ? copy.unselect : copy.select}
         />
       </header>
       <small>{resource.apiName ?? resource.rid}</small>
       {resource.description ? <p>{resource.description}</p> : null}
       <dl>
-        <dt>Resource type</dt><dd>{kindLabel(resource.kind)}</dd>
-        <dt>Version</dt><dd>{resource.version ?? "Current"}</dd>
+        <dt>{copy.resourceType}</dt><dd>{copy.kind(resource.kind)}</dd>
+        <dt>{copy.versionLabel}</dt><dd>{resource.version ?? copy.current}</dd>
         <dt>RID</dt><dd>{resource.rid}</dd>
       </dl>
       {resource.dependencies.length ? (
         <div>
-          <h4>Dependencies ({resource.dependencies.length})</h4>
+          <h4>{copy.dependencies(resource.dependencies.length)}</h4>
           {resource.dependencies.map((dependency) => (
             <Tag key={`${dependency.collection}:${dependency.rid}`} minimal>
               {dependency.name ?? dependency.rid}
@@ -558,7 +565,7 @@ function ResourcePreview({
       ) : null}
       {resource.warnings.map((warning) => <Callout compact intent="warning" key={warning}>{warning}</Callout>)}
       {needsApiName(resource) ? (
-        <Button icon="edit" intent="primary" onClick={onRepairApiName} text="Add API name" />
+        <Button icon="edit" intent="primary" onClick={onRepairApiName} text={copy.addApiName} />
       ) : null}
     </section>
   );
@@ -566,10 +573,12 @@ function ResourcePreview({
 
 function ResourceRow({
   resource,
+  copy,
   saving,
   onRemove
 }: {
   resource: CodeResourceImportCatalogItem;
+  copy: ResourceImportsCopy;
   saving: boolean;
   onRemove: () => void;
 }) {
@@ -579,20 +588,20 @@ function ResourceRow({
       <div className="code-resource-import-row">
         <Icon icon={resourceIcon(resource.kind)} />
         <span>
-          <strong>{resource.name}{resource.dependencies.length ? ` (+${resource.dependencies.length} dependencies)` : ""}</strong>
+          <strong>{resource.name}{resource.dependencies.length ? copy.dependencySuffix(resource.dependencies.length) : ""}</strong>
           <small>{resource.apiName ?? resource.rid}</small>
           {resource.warnings.map((warning) => <em key={warning}>{warning}</em>)}
         </span>
         {resource.dependencies.length ? (
           <Button
-            aria-label={`Show dependencies for ${resource.name}`}
+            aria-label={copy.showDependenciesAria(resource.name)}
             icon={showDependencies ? "chevron-down" : "chevron-right"}
             minimal
             small
             onClick={() => setShowDependencies((value) => !value)}
           />
         ) : null}
-        <Button aria-label={`Remove ${resource.name}`} disabled={saving} icon="cross" intent="danger" minimal small onClick={onRemove} />
+        <Button aria-label={copy.removeResourceAria(resource.name)} disabled={saving} icon="cross" intent="danger" minimal small onClick={onRemove} />
       </div>
       {showDependencies ? (
         <div className="code-resource-dependencies">
@@ -646,14 +655,6 @@ function matchesFilter(resource: CodeResourceImportCatalogItem, filter: Resource
   return resource.kind === "function";
 }
 
-function filterLabel(filter: ResourceFilter): string {
-  return FILTERS.find((item) => item.id === filter)?.label ?? "resources";
-}
-
-function kindLabel(kind: CodeResourceImportCatalogItem["kind"]): string {
-  return kind.replaceAll("_", " ");
-}
-
 function resourceIcon(kind: CodeResourceImportCatalogItem["kind"]) {
   if (kind === "source") return "globe-network";
   if (kind === "function" || kind === "function_interface") return "function";
@@ -689,3 +690,58 @@ function restartCodeAssist(repoId: string, response: CodeResourceImportsResponse
     }
   }));
 }
+
+export function resourceImportsCopy(i18n: I18nApi) {
+  const filter = (value: ResourceFilter) => ({
+    all: i18n.t("code.resourceImports.filter.all"),
+    ontology: i18n.t("code.resourceImports.filter.ontology"),
+    functions: i18n.t("code.resourceImports.filter.functions"),
+    models: i18n.t("code.resourceImports.filter.models"),
+    sources: i18n.t("code.resourceImports.filter.sources"),
+    platformSdk: i18n.t("code.resourceImports.filter.platformSdk")
+  })[value];
+  const kind = (value: CodeResourceImportCatalogItem["kind"]) => ({
+    object_type: i18n.t("code.resourceImports.kind.objectType"),
+    interface: i18n.t("code.resourceImports.kind.interface"),
+    link_type: i18n.t("code.resourceImports.kind.linkType"),
+    value_type: i18n.t("code.resourceImports.kind.valueType"),
+    function_interface: i18n.t("code.resourceImports.kind.functionInterface"),
+    function: i18n.t("code.resourceImports.kind.function"),
+    model: i18n.t("code.resourceImports.kind.model"),
+    live_deployment: i18n.t("code.resourceImports.kind.liveDeployment"),
+    source: i18n.t("code.resourceImports.kind.source")
+  })[value];
+  return {
+    title: i18n.t("code.resourceImports.title"), filterImportedAria: i18n.t("code.resourceImports.filterImportedAria"), filter,
+    filterPlaceholder: i18n.t("code.resourceImports.filterPlaceholder"), newAlias: i18n.t("code.resourceImports.newAlias"),
+    add: i18n.t("code.resourceImports.add"), loading: i18n.t("code.resourceImports.loading"),
+    loadFailed: i18n.t("code.resourceImports.loadFailed"), updateFailed: i18n.t("code.resourceImports.updateFailed"),
+    customAliases: i18n.t("code.resourceImports.customAliases"), customAliasesDescription: i18n.t("code.resourceImports.customAliasesDescription"),
+    editAliasAria: (key: string) => i18n.t("code.resourceImports.editAliasAria", { key }),
+    deleteAliasAria: (key: string) => i18n.t("code.resourceImports.deleteAliasAria", { key }),
+    noCustomAliases: i18n.t("code.resourceImports.noCustomAliases"), noCustomAliasesDescription: i18n.t("code.resourceImports.noCustomAliasesDescription"),
+    noResources: i18n.t("code.resourceImports.noResources"), noResourcesDescription: i18n.t("code.resourceImports.noResourcesDescription"),
+    edit: i18n.t("code.resourceImports.edit"), select: i18n.t("code.resourceImports.select"),
+    addResource: (resource: string) => i18n.t("code.resourceImports.addResource", { resource }),
+    searchResources: (resource: string) => i18n.t("code.resourceImports.searchResources", { resource }),
+    noMatches: i18n.t("code.resourceImports.noMatches"), selectionOverview: i18n.t("code.resourceImports.selectionOverview"),
+    justAdded: i18n.t("code.resourceImports.justAdded"), noSelected: i18n.t("code.resourceImports.noSelected"),
+    previouslyAdded: i18n.t("code.resourceImports.previouslyAdded"), cancel: i18n.t("code.resourceImports.cancel"),
+    confirmSelection: i18n.t("code.resourceImports.confirmSelection"), editCustomAlias: i18n.t("code.resourceImports.editCustomAlias"),
+    aliasKeyHelp: i18n.t("code.resourceImports.aliasKeyHelp"), key: i18n.t("code.resourceImports.key"),
+    value: i18n.t("code.resourceImports.value"), descriptionOptional: i18n.t("code.resourceImports.descriptionOptional"),
+    presetsHelp: i18n.t("code.resourceImports.presetsHelp"), presetsOptional: i18n.t("code.resourceImports.presetsOptional"),
+    save: i18n.t("code.resourceImports.save"), create: i18n.t("code.resourceImports.create"),
+    selectOntology: i18n.t("code.resourceImports.selectOntology"), selectOntologyDescription: i18n.t("code.resourceImports.selectOntologyDescription"),
+    availableOntologiesAria: i18n.t("code.resourceImports.availableOntologiesAria"),
+    version: (version: string) => i18n.t("code.resourceImports.version", { version }), noOntology: i18n.t("code.resourceImports.noOntology"),
+    selectToPreview: i18n.t("code.resourceImports.selectToPreview"), unselect: i18n.t("code.resourceImports.unselect"),
+    resourceType: i18n.t("code.resourceImports.resourceType"), versionLabel: i18n.t("code.resourceImports.versionLabel"),
+    current: i18n.t("code.resourceImports.current"), dependencies: (count: number) => i18n.t("code.resourceImports.dependencies", { count }),
+    addApiName: i18n.t("code.resourceImports.addApiName"), dependencySuffix: (count: number) => i18n.t("code.resourceImports.dependencySuffix", { count }),
+    showDependenciesAria: (name: string) => i18n.t("code.resourceImports.showDependenciesAria", { name }),
+    removeResourceAria: (name: string) => i18n.t("code.resourceImports.removeResourceAria", { name }), kind
+  };
+}
+
+export type ResourceImportsCopy = ReturnType<typeof resourceImportsCopy>;

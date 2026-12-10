@@ -1,5 +1,8 @@
 import { useEffect, type Dispatch, type SetStateAction } from "react";
+import type { I18nApi } from "../../../../i18n";
+import { clearCodeRepositoryRouteTarget, codeRepositoryRouteTarget } from "../../../../shared/code-repository-route";
 import type {
+  FileExplorerRecord,
   FoundryCodeFile,
   FoundryCodeRepo,
   FoundryCodeRepositoryTemplate,
@@ -12,7 +15,8 @@ import type {
   codeRepositoryOpenIntentFromSelection
 } from "../../home/domain/codeHomeModel";
 import type { CodeMode, OpenFileBuffer } from "../../domain/codeTypes";
-import { toVsCodeUri } from "../../domain/codeUtils";
+import { downloadCodeRepositoryArchive, loadCodeRepositoryBranches } from "../../clients/codeRepositoryClient";
+import { selectCodeWorkspaceBranch } from "../../domain/codeWorkspaceBranch";
 
 type CodeHomeSelectionHelpers = {
   codeHomeCardIdFromSelection: typeof codeHomeCardIdFromSelection;
@@ -20,14 +24,16 @@ type CodeHomeSelectionHelpers = {
 };
 
 type UseCodeRepositoryNavigationOptions = CodeHomeSelectionHelpers & {
-  activeFile: FoundryCodeFile | null;
+  catalogProjectId: string | null;
   clearFileSearchResults: () => void;
+  i18n: I18nApi;
   handledCreateIntentId: string | null;
   handledRepositoryIntentId: string | null;
-  loadRepo: (repoId: string) => Promise<boolean>;
-  openFile: (path: string, targetRepoId?: string) => Promise<void>;
+  loadRepo: (repoId: string, projectOverride?: undefined, filePath?: string) => Promise<boolean>;
+  projectContext: FileExplorerRecord | null;
   repo: FoundryCodeRepo | null;
   repoId: string;
+  repos: FoundryCodeRepo[];
   repositoryTemplates: FoundryCodeRepositoryTemplate[];
   selection: Selection;
   setActiveFile: Dispatch<SetStateAction<FoundryCodeFile | null>>;
@@ -51,16 +57,18 @@ type UseCodeRepositoryNavigationOptions = CodeHomeSelectionHelpers & {
 };
 
 export function useCodeRepositoryNavigation({
-  activeFile,
+  catalogProjectId,
   clearFileSearchResults,
   codeHomeCardIdFromSelection,
   codeRepositoryOpenIntentFromSelection,
   handledCreateIntentId,
   handledRepositoryIntentId,
+  i18n,
   loadRepo,
-  openFile,
+  projectContext,
   repo,
   repoId,
+  repos,
   repositoryTemplates,
   selection,
   setActiveFile,
@@ -107,25 +115,59 @@ export function useCodeRepositoryNavigation({
   ]);
 
   useEffect(() => {
-    const intent = codeRepositoryOpenIntentFromSelection(selection);
-    if (!intent || !selection?.id || handledRepositoryIntentId === selection.id) return;
-    setHandledRepositoryIntentId(selection.id);
+    const selected = codeRepositoryOpenIntentFromSelection(selection);
+    const route = codeRepositoryRouteTarget(window.location.href);
+    const scopedRoute = route && route.projectId === projectContext?.id && route.projectId === catalogProjectId
+      ? route
+      : null;
+    const intentId = selected ? selection?.id : scopedRoute && JSON.stringify(scopedRoute);
+    if (!intentId || handledRepositoryIntentId === intentId) return;
+    setHandledRepositoryIntentId(intentId);
+    if (!selected && scopedRoute) {
+      const url = new URL(window.location.href);
+      clearCodeRepositoryRouteTarget(url);
+      window.history.replaceState(window.history.state, "", url);
+    }
+    const targetRepoId = selected?.repoId ?? scopedRoute?.repoId ?? repos.find((candidate) =>
+      scopedRoute?.resourceId && (candidate.resourceId === scopedRoute.resourceId
+        || candidate.projectBinding?.resourceId === scopedRoute.resourceId)
+    )?.repoId;
+    if (!targetRepoId) {
+      setNotice(i18n.t("code.loadFailed"));
+      return;
+    }
     setMode("code");
     void (async () => {
-      const loaded = await loadRepo(intent.repoId);
-      if (!loaded) return;
-      setDeveloperHomeOpen(false);
-      if (intent.entrypoint) await openFile(intent.entrypoint, intent.repoId);
+      try {
+        if (!selected && scopedRoute?.branch) {
+          const branch = scopedRoute.branch;
+          const { branches } = await loadCodeRepositoryBranches(targetRepoId, { projectContext });
+          if (!branches.some((candidate) => candidate.name === branch)) {
+            setNotice(`${i18n.t("code.loadFailed")} ${i18n.t("code.branch")} ${branch}`);
+            return;
+          }
+          selectCodeWorkspaceBranch(targetRepoId, branch);
+        }
+        if (await loadRepo(targetRepoId, undefined, selected ? selected.entrypoint : scopedRoute?.filePath)) {
+          setDeveloperHomeOpen(false);
+        }
+      } catch (error) {
+        setNotice(error instanceof Error ? error.message : i18n.t("code.loadFailed"));
+      }
     })();
   }, [
+    catalogProjectId,
     codeRepositoryOpenIntentFromSelection,
     handledRepositoryIntentId,
+    i18n,
     loadRepo,
-    openFile,
+    projectContext?.id,
+    repos,
     selection,
     setDeveloperHomeOpen,
     setHandledRepositoryIntentId,
-    setMode
+    setMode,
+    setNotice
   ]);
 
   async function handleRepoChange(nextRepoId: string) {
@@ -142,15 +184,19 @@ export function useCodeRepositoryNavigation({
     await loadRepo(nextRepoId);
   }
 
-  function handleOpenVSCode() {
+  async function handleDownloadSource() {
     if (!repo) return;
-    const targetPath = activeFile ? `${repo.root.replace(/[\\/]$/, "")}/${activeFile.path}` : repo.root;
-    window.location.href = toVsCodeUri(targetPath);
-    setNotice(activeFile ? `Opening ${activeFile.path} in VS Code.` : `Opening ${repo.name} in VS Code.`);
+    setNotice(null);
+    try {
+      await downloadCodeRepositoryArchive(repo.repoId, { projectContext });
+      setNotice(`Exported ${repo.name} as a source archive.`);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Repository export failed.");
+    }
   }
 
   return {
-    handleOpenVSCode,
+    handleDownloadSource,
     handleRepoChange
   };
 }

@@ -7,9 +7,9 @@ import { requestPositiveIntegerSchema, requestRequiredTextSchema, requestStrictO
 import type { PlatformAssistantService } from "../core/runtime/platform_runtime_services.js";
 import type { PlatformAuthService } from "../platform/identity/platform_auth.js";
 import type { PlatformProjectService } from "../platform/projects/platform_project_contract.js";
-import { projectContextFiltersFromUrl } from "../platform/projects/project_context_filtering.js";
+import { projectContextFiltersFromUrl } from "../platform/projects/access/project_context_filtering.js";
 import { requireRouteUser } from "./route_auth.js";
-import { requireRouteProjectAccess } from "./route_project_access.js";
+import { requireRouteProjectAccess } from "./access/route_project_access.js";
 
 interface AssistantRouteContext {
   assistant: PlatformAssistantService;

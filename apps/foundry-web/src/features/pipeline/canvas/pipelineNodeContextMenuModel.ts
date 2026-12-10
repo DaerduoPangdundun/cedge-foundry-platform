@@ -1,4 +1,4 @@
-import type { MessageKey } from "../../../i18n";
+import type { Locale, MessageKey } from "../../../i18n";
 import {
   defaultPipelineSamplingStrategy,
   defaultPipelineSyncReadMode,
@@ -23,7 +23,7 @@ export {
   type PipelineNodeContextMenuCapabilities
 } from "./pipelineNodeCapabilities";
 
-type LocaleLabel = Partial<Record<"zh-CN" | "en-US" | "ja-JP" | "de-DE", string>>;
+type LocaleLabel = Partial<Record<Locale, string>>;
 
 export type PipelineNodeContextMenuAction =
   | "open"

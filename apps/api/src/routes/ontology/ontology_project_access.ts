@@ -1,29 +1,30 @@
 import type { IncomingMessage } from "node:http";
+import { canonicalOntologyGroupId } from "../../ontology/registry/ontology_resource_derivation.js";
 import {
   PLATFORM_PERMISSION_ONTOLOGY_EDIT,
   PLATFORM_PERMISSION_ONTOLOGY_OBJECT_SECURITY_MANAGE,
   PLATFORM_PERMISSION_ONTOLOGY_PUBLISH,
   PLATFORM_PERMISSION_ONTOLOGY_REVIEW,
   type PlatformAuthService,
-  type PlatformAuthSessionResponse
+  type PlatformAuthRouteSession
 } from "../../platform/identity/platform_auth.js";
 import {
   projectPrincipalOntologyCapabilities,
   projectPrincipalOntologyResourceCapabilities,
   projectPrincipalRole
-} from "../../platform/projects/platform_project_model.js";
+} from "../../platform/projects/model/platform_project_model.js";
 import type { PlatformProjectService } from "../../platform/projects/platform_project_contract.js";
 import type {
   PlatformProjectOntologyCapability,
   PlatformProjectOntologyResourceKind
 } from "../../platform/projects/platform_project_contract.js";
-import type { PlatformProjectContextFilters } from "../../platform/projects/project_context_filtering.js";
+import type { PlatformProjectContextFilters } from "../../platform/projects/access/project_context_filtering.js";
 import { HttpRouteError } from "../../http/route_helpers.js";
 import { readRouteSession, sessionHasPlatformPermission } from "../route_auth.js";
 import {
   requireRouteProjectAccess,
   type RouteProjectAccessResult
-} from "../route_project_access.js";
+} from "../access/route_project_access.js";
 
 export type OntologyProjectCapability = "edit" | "manageObjectSecurity" | "review" | "publish";
 
@@ -157,7 +158,7 @@ export async function resolveRouteOntologyProjectResourceVisibility(
         ? projectPrincipalOntologyResourceCapabilities(hydratedAccess.project, {
             actor: hydratedAccess.actor,
             groups: hydratedAccess.actorGroups ?? []
-          }, resource)
+          }, normalizedResourceTarget(resource))
         : new Set();
       return capabilities.has("view");
     }
@@ -169,11 +170,18 @@ function dedupeOntologyProjectResourceTargets(
 ): OntologyProjectResourceTarget[] {
   const unique = new Map<string, OntologyProjectResourceTarget>();
   for (const resource of resources) {
-    const resourceId = resource.resourceId.trim();
-    if (!resourceId) continue;
-    unique.set(`${resource.resourceKind}:${resourceId}`, { ...resource, resourceId });
+    const target = normalizedResourceTarget(resource);
+    if (!target.resourceId) continue;
+    unique.set(`${target.resourceKind}:${target.resourceId}`, target);
   }
   return [...unique.values()];
+}
+
+function normalizedResourceTarget(resource: OntologyProjectResourceTarget): OntologyProjectResourceTarget {
+  const resourceId = resource.resourceKind === "group"
+    ? canonicalOntologyGroupId(resource.resourceId)
+    : resource.resourceId.trim();
+  return { ...resource, resourceId };
 }
 
 export async function resolveRouteOntologyProjectAccess(
@@ -194,13 +202,14 @@ export async function resolveRouteOntologyProjectAccess(
     mode: "write",
     area
   });
-  const hydratedAccess = options.resource
-    ? await hydrateRouteOntologyResourceAccess(access, options.projects, [options.resource])
+  const resource = options.resource && normalizedResourceTarget(options.resource);
+  const hydratedAccess = resource
+    ? await hydrateRouteOntologyResourceAccess(access, options.projects, [resource])
     : access;
   const session = await readRouteSession(request, options.auth!);
   return {
     access: hydratedAccess,
-    capabilities: ontologyProjectCapabilitiesForAccess(hydratedAccess, session, options.resource)
+    capabilities: ontologyProjectCapabilitiesForAccess(hydratedAccess, session, resource)
   };
 }
 
@@ -222,7 +231,7 @@ async function hydrateRouteOntologyResourceAccess(
 
 function ontologyProjectCapabilitiesForAccess(
   access: RouteProjectAccessResult,
-  session: PlatformAuthSessionResponse,
+  session: PlatformAuthRouteSession,
   resource?: OntologyProjectResourceTarget
 ): OntologyProjectCapabilities {
   const projectRole = access.project && access.actor

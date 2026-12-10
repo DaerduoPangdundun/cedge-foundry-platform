@@ -24,15 +24,15 @@ import {
   listResourceTypes,
   type ResourceInventoryRow,
   type ResourceStatusFilter
-} from "./ResourceManagementModel";
+} from "./model/ResourceManagementModel";
 import {
   resourceManagementNavigationItem,
   resourceManagementViewFromSearch,
   searchForResourceManagementView,
   type ResourceManagementViewId
-} from "./ResourceManagementNavigation";
-import { ResourceManagementSidebar } from "./ResourceManagementShell";
-import type { ResourceActionState } from "./ResourceManagementTypes";
+} from "./model/ResourceManagementNavigation";
+import { ResourceManagementSidebar } from "./shell/ResourceManagementShell";
+import type { ResourceActionState } from "./model/ResourceManagementTypes";
 import { ResourceManagementAipUsage } from "./views/ResourceManagementAipUsage";
 import { ResourceManagementAnalysis } from "./views/ResourceManagementAnalysis";
 import { ResourceManagementAnomalies } from "./views/ResourceManagementAnomalies";

@@ -1,4 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
+import type { PlatformObjectSetAccessRequest } from "#shared/objects";
+import { requestHasApplicationToken } from "../http/application_token_header.js";
 import { HttpRouteError } from "../http/route_helpers.js";
 import { PLATFORM_PERMISSION_PLATFORM_ADMIN } from "../platform/identity/platform_auth.js";
 import type { ResolvedPlatformTenantScope } from "../platform/tenancy/platform_tenant_scope.js";
@@ -7,13 +9,11 @@ import {
   requireRouteSessionUser,
   routeSessionTenantScope
 } from "./route_auth.js";
-import { requireRouteProjectAccess } from "./route_project_access.js";
+import { requireRouteProjectAccess } from "./access/route_project_access.js";
+import { objectSetPrincipalFromSession } from "./access/route_object_set_principal.js";
 import type { OntologyRouteContext } from "./ontology/ontology_route_context.js";
-import {
-  currentOntologyRegistry,
-  ontologyControlPlaneNamespace
-} from "./ontology/ontology_route_context.js";
-import { ontologyScopeFromUrl } from "./ontology/ontology_route_scope.js";
+import { ontologyControlPlaneNamespace } from "./ontology/ontology_route_context.js";
+import { ontologyObjectScopeFromUrl, ontologyScopeFromUrl } from "./ontology/ontology_route_scope.js";
 import { handleOntologyBranchRoutes } from "./ontology/ontology_branch_routes.js";
 import { handleOntologyLifecycleRoutes } from "./ontology/ontology_lifecycle_routes.js";
 import { handleOntologyManagerRoutes } from "./ontology/ontology_manager_routes.js";
@@ -31,13 +31,24 @@ export async function handleOntologyRoutes(
   if (!url.pathname.startsWith("/api/ontology")) {
     return false;
   }
+  response.setHeader("Cache-Control", "no-store");
   const session = await requireRouteSessionUser(request, context.auth);
   const user = session.user;
   const tenant = await requireOntologyScopeAccess(request, url, context, session);
+  const objectScope = ontologyObjectScopeFromUrl(url);
+  // Application grants are checked on Object operations. Schema discovery cannot grant an Object read.
+  const objectReadAccess: PlatformObjectSetAccessRequest | undefined = requestHasApplicationToken(request) ? undefined : {
+    ...tenant,
+    ...objectScope,
+    mode: "read",
+    principal: objectSetPrincipalFromSession(session),
+    ...(objectScope.projectId ? { datasourceAccess: { source: "project_acl", projectIds: [objectScope.projectId] } }
+      : objectScope.scope === "all" ? { datasourceAccess: { source: "system" } } : {})
+  };
   const foundryConfig = context.foundryConfig?.forTenant(tenant);
   const namespace = ontologyControlPlaneNamespace(context);
 
-  const requestContext = { request, response, url, context, user, tenant, foundryConfig, namespace };
+  const requestContext = { request, response, url, context: { ...context, objectReadAccess }, user, tenant, foundryConfig, namespace };
   if (await handleOntologyBranchRoutes(request, response, url, context, user, tenant)) return true;
   if (await handleOntologyWorkingStateRoutes(request, response, url, context, user, tenant, foundryConfig)) return true;
 
@@ -83,8 +94,7 @@ async function requireOntologyScopeAccess(
           spaceId: access.spaceId
         },
         projectId: scope.projectId,
-        branchId: scope.branchId,
-        currentVersion: currentOntologyRegistry(context.ontology).version
+        branchId: scope.branchId
       });
     }
     return {

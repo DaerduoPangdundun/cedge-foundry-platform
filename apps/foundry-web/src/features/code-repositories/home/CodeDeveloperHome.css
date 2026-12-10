@@ -44,6 +44,17 @@
   background: transparent;
 }
 
+.code-home-hero--compact .code-home-hero__inner {
+  display: block;
+  width: min(1120px, calc(100vw - 96px));
+  min-height: 0;
+  padding: 48px 0 20px;
+}
+
+.code-home-hero--compact h1 { font-size: 32px; line-height: 1.2; color: #182b3a; }
+.code-home-hero--compact p { margin-top: 14px; font-size: 14px; line-height: 1.8; }
+.code-home-hero--compact .code-home-project-context { margin-top: 16px; padding: 0; border: 0; border-radius: 0; background: transparent; color: #5c7082; }
+
 .code-home-hero__inner {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 300px;

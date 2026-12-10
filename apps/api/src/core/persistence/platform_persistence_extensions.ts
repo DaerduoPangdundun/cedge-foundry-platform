@@ -7,7 +7,7 @@ import type {
   GovernedWriteProposalUpsertOperation,
   PlatformWriteProposalPersistence
 } from "../../actions/proposals/write_proposal_persistence.js";
-import type { PlatformSubscriptionPersistence } from "../../platform/subscriptions/platform_subscription_persistence.js";
+import type { PlatformAccountUsagePersistence } from "../../platform/identity/activity/platform_account_usage.js";
 import type { PlatformResourceManagementPersistence } from "../../platform/resource-management/platform_resource_management_persistence.js";
 import type { PlatformGlobalSearchPersistence } from "../../platform/search/platform_global_search_persistence.js";
 import type {
@@ -77,7 +77,7 @@ import type {
   PlatformObjectSetUpsertOperation,
   PlatformSavedObjectSetDeleteOperation,
   PlatformSavedObjectSetUpsertOperation
-} from "../../platform/objects/platform_object_index_persistence.js";
+} from "../../platform/objects/index/platform_object_index_persistence.js";
 import type {
   PlatformProjectResourceFilePersistence,
   PlatformProjectResourceFilesAppendOperation,
@@ -85,14 +85,14 @@ import type {
   PlatformProjectResourceFilesDeleteOperation,
   PlatformProjectResourceFilesReplaceOperation,
   PlatformProjectResourceFilesStageOperation
-} from "../../platform/projects/platform_project_resource_file_persistence.js";
+} from "../../platform/projects/files/platform_project_resource_file_persistence.js";
 import type {
   PlatformProjectOntologyResourceAccessReplaceOperation,
   PlatformProjectResourceDeleteOperation,
   PlatformProjectResourcePersistence,
   PlatformProjectResourceUpsertOperation,
   PlatformProjectUpsertOperation
-} from "../../platform/projects/platform_project_resource_persistence.js";
+} from "../../platform/projects/resources/platform_project_resource_persistence.js";
 import type {
   PlatformLogicDraftPersistence,
   PlatformLogicDraftUpsertOperation,
@@ -105,7 +105,7 @@ import type {
   PlatformLogicFunctionAlertNotificationUpsertOperation,
   PlatformLogicFunctionAlertSubscriptionUpsertOperation,
   PlatformLogicRunUpsertOperation
-} from "../../platform/logic/platform_logic_draft_persistence.js";
+} from "../../platform/logic/drafts/platform_logic_draft_persistence.js";
 import type {
   ModelResourceRegistryUpsertOperation,
   PlatformModelResourceRegistryPersistence
@@ -122,13 +122,15 @@ import type {
   PlatformAgentRuntimeSessionFilesUpsertOperation,
   PlatformAgentRuntimeBudgetPolicyUpsertOperation,
   PlatformAgentRunUpsertOperation
-} from "../../platform/agents/platform_agent_persistence.js";
+} from "../../platform/agents/support/platform_agent_persistence.js";
 import type {
   FoundryConfigPersistence,
   FoundryConfigWriteOperation
-} from "../../platform/foundry-config/foundry_config_persistence.js";
+} from "../../platform/foundry-config/persistence/foundry_config_persistence.js";
 import type {
   DataConnectionAuditPersistence,
+  DataConnectionBackgroundScopeReader,
+  DataConnectionBackgroundWorkerKind,
   DataConnectionMirrorSchemaReviewCursor,
   DataConnectionMirrorSchemaReviewFilters,
   DataConnectionMirrorSchemaReviewPage,
@@ -191,7 +193,6 @@ import type {
   DataConnectionWriteBackProposalUpsertOperation
 } from "../../data_connection/storage/data_connection_audit_persistence.js";
 import type {
-  PlatformAgentSessionUpsertOperation,
   PlatformCoreAuditPersistence,
   PlatformToolResultUpsertOperation
 } from "./platform_core_audit_persistence.js";
@@ -209,16 +210,16 @@ import type {
 import type {
   SimulationScenarioDeleteOperation,
   SimulationScenarioUpsertOperation
-} from "../../platform/simulation/simulation_persistence.js";
+} from "../../platform/simulation/stores/simulation_persistence.js";
 import type {
   PlatformSqlStudioPersistence,
   SqlStudioHistoryAppendOperation,
   SqlStudioWorkspaceStateUpsertOperation
-} from "../../platform/sql-studio/platform_sql_studio_persistence.js";
+} from "../../platform/sql-studio/persistence/platform_sql_studio_persistence.js";
 import type {
   PlatformApplicationWorkbenchPersistence,
   PlatformApplicationWorkbenchUpsertOperation
-} from "../../platform/applications/platform_application_workbench_persistence.js";
+} from "../../platform/applications/workbench/platform_application_workbench_persistence.js";
 import type { DeveloperApplicationPersistence } from "../../platform/developer-applications/developer_application_persistence.js";
 import type {
   ModelStudioModelUpsertOperation,
@@ -263,6 +264,8 @@ export type {
 } from "../../data_connection/storage/data_connection_connector_agent_persistence.js";
 export type {
   DataConnectionAuditPersistence,
+  DataConnectionBackgroundScopeReader,
+  DataConnectionBackgroundWorkerKind,
   DataConnectionMirrorSchemaReviewCursor,
   DataConnectionMirrorSchemaReviewFilters,
   DataConnectionMirrorSchemaReviewPage,
@@ -327,11 +330,13 @@ export type {
   DataConnectionWriteBackProposalUpsertOperation
 } from "../../data_connection/storage/data_connection_audit_persistence.js";
 export type {
+  DataConnectionLegacyImportedRowEventScope,
   DataConnectionMirroredDatasetRowCursor,
   DataConnectionMirroredDatasetRowEventFilters,
   DataConnectionMirroredDatasetRowFilters,
   DataConnectionMirroredDatasetRowPage,
   DataConnectionMirroredDatasetRowPageOptions,
+  DataConnectionMirroredDatasetRowPageReader,
   DataConnectionMirrorDatasetPersistence
 } from "../../data_connection/storage/data_connection_mirror_dataset_persistence.js";
 export type {
@@ -339,6 +344,7 @@ export type {
   DataConnectionMirrorGenerationActivateOperation,
   DataConnectionMirrorGenerationBeginInput,
   DataConnectionMirrorGenerationBeginResult,
+  DataConnectionMirrorGenerationChanges,
   DataConnectionMirrorGenerationDeleteCursor,
   DataConnectionMirrorGenerationIdentity,
   DataConnectionMirrorGenerationPersistence,
@@ -381,6 +387,7 @@ export interface PlatformPersistenceUpsertWorkflowLineageRemovedEdgeOperation {
 }
 
 export type PlatformPersistenceExtensionWriteOperation =
+  | import("./platform_execution_batch_commit.js").PlatformExecutionCompareAndSetWriteOperation
   | AipControlSettingsUpsertOperation
   | MapControlSettingsUpsertOperation
   | PlatformOntologyDefinitionReplaceOperation
@@ -453,7 +460,6 @@ export type PlatformPersistenceExtensionWriteOperation =
   | DataConnectionWriteBackProposalUpsertOperation
   | GovernedWriteProposalUpsertOperation
   | GovernedWriteExecutionOutboxUpsertOperation
-  | PlatformAgentSessionUpsertOperation
   | PlatformToolResultUpsertOperation
   | PlatformMemorySettingsUpsertOperation
   | PlatformMemoryEntryUpsertOperation
@@ -490,6 +496,12 @@ export type PlatformPersistenceExtensionWriteOperation =
   | PlatformPersistenceUpsertWorkflowLineageRemovedEdgeOperation;
 
 export interface PlatformPersistenceExtensions {
+  agentGoals?: import("../../platform/agent-supervision/platform_agent_supervision_storage.js").AgentGoalRepository;
+  agentSituations?: import("../../platform/agent-supervision/platform_agent_supervision_storage.js").AgentSituationRepository;
+  applicationResultShares?: import("./platform_application_result_share_persistence.js").PlatformApplicationResultSharePersistence;
+  freeApplicationAnalysis?: import("./platform_free_application_analysis_persistence.js").PlatformFreeApplicationAnalysisPersistence;
+  freeApplicationState?: import("./platform_free_application_state_persistence.js").PlatformFreeApplicationStatePersistence;
+  freeApplicationHistory?: import("./platform_free_application_history_persistence.js").PlatformFreeApplicationHistoryPersistence;
   executions?: import("../../platform/executions/platform_execution_kernel.js").PlatformExecutionKernelPersistence;
   ontologyManager?: PlatformOntologyManagerPersistence;
   actionAttachments?: PlatformActionAttachmentPersistence;
@@ -531,7 +543,7 @@ export interface PlatformPersistenceExtensions {
   projectResources?: PlatformProjectResourcePersistence;
   projectResourceFiles?: PlatformProjectResourceFilePersistence;
   writeProposals?: PlatformWriteProposalPersistence;
-  subscriptions?: PlatformSubscriptionPersistence;
+  accountUsage?: PlatformAccountUsagePersistence;
   resourceManagement?: PlatformResourceManagementPersistence;
   globalSearch?: PlatformGlobalSearchPersistence;
   materializations?: PlatformMaterializationPersistence;

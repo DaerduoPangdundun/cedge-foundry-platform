@@ -25,7 +25,7 @@ export {
   resourceFileEvidencePreview,
   shortJsonPreview,
   stringValue,
-  toolCadPreviewArtifact,
+  toolCadPreviewArtifacts,
   toolChartArtifact,
   toolResultColumns,
   toolResultRows,
@@ -293,6 +293,12 @@ export function agentProgressMeta(event: AgentRunProgressEvent): string {
     event.turn ? `turn ${event.turn}` : "",
     event.status,
   ].filter(Boolean).join(" / ");
+}
+
+export function compactAgentProgressMessage(message: string, maxCharacters = 24): string {
+  const characters = Array.from(message.trim());
+  if (characters.length <= maxCharacters) return characters.join("");
+  return `${characters.slice(0, maxCharacters).join("")}…`;
 }
 
 function timestampMs(value: string | undefined): number | null {

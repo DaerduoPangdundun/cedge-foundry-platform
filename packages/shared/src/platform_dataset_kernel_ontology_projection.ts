@@ -28,6 +28,8 @@ import {
 } from "./platform_dataset_kernel_fixed_digest.js";
 import { platformStorageKernelReadSurfaceContract } from "./platform_storage_kernel.js";
 
+export const ONTOLOGY_PROJECTION_REPLAY_DATASET_ID = "ontology-projection-replay";
+
 interface OntologyReadSurfaceDescriptor {
   surfaceId: string;
   readerId: string;
@@ -121,13 +123,37 @@ export interface PlatformDatasetKernelOntologyProjectionReplaceInput {
   definitions: PlatformDatasetKernelOntologyProjectionDefinitionInput[];
 }
 
+interface OntologyProjectionRow {
+  operation: PlatformDatasetKernelOntologyProjectionReplaceInput;
+  definition: PlatformDatasetKernelOntologyProjectionDefinitionInput;
+}
+
+function effectiveOntologyProjectionRows(
+  operations: PlatformDatasetKernelOntologyProjectionReplaceInput[]
+): OntologyProjectionRow[] {
+  const rows = new Map<string, OntologyProjectionRow>();
+  const ordered = [...operations].sort((left, right) => left.publishedAt.localeCompare(right.publishedAt)
+    || left.draftId.localeCompare(right.draftId)
+    || left.publishedVersion.localeCompare(right.publishedVersion));
+  for (const operation of ordered) {
+    for (const definition of operation.definitions) {
+      rows.set(ontologyProjectionDefinitionRowId(definition), { operation, definition });
+    }
+  }
+  return [...rows.values()];
+}
+
 export function platformDatasetKernelWriteProjectionFromOntologyProjectionRebuild(options: {
   generatedAt: string;
   snapshotId: string;
   operations: PlatformDatasetKernelOntologyProjectionReplaceInput[];
+  coverage?: NonNullable<PlatformDatasetKernelActiveView["coverage"]>;
+  datasetId?: typeof ONTOLOGY_PROJECTION_REPLAY_DATASET_ID;
 }): PlatformDatasetKernelTransactionProjectionReadModel {
-  const dataset: PlatformDatasetKernelDatasetRef = { datasetId: "ontology-projection" };
-  const schemaGovernance = platformDatasetKernelSchemaGovernanceFromOntologyProjectionRebuild(options);
+  const dataset: PlatformDatasetKernelDatasetRef = { datasetId: options.datasetId ?? "ontology-projection" };
+  const coverage = options.coverage ?? "full_snapshot";
+  const rows = effectiveOntologyProjectionRows(options.operations);
+  const schemaGovernance = ontologyProjectionSchemaGovernance(options.snapshotId, rows, dataset.datasetId);
   const transactionSource = {
     sourceId: "ontology-definition.projections",
     sourceSystem: "foundry_config",
@@ -135,33 +161,32 @@ export function platformDatasetKernelWriteProjectionFromOntologyProjectionRebuil
   };
   const rowEvents: PlatformDatasetKernelRowEvent[] = [];
   let activeDefinitionCount = 0;
-  for (const operation of options.operations) {
-    for (const definition of operation.definitions) {
-      rowEvents.push(ontologyProjectionDefinitionRowEvent({
-        dataset,
-        snapshotId: options.snapshotId,
-        generatedAt: options.generatedAt,
-        operation,
-        definition,
-        transactionSource,
-        schemaGovernance
-      }));
-      if (!isDeletedOntologyProjectionDefinition(definition)) activeDefinitionCount += 1;
-    }
+  for (const { operation, definition } of rows) {
+    rowEvents.push(ontologyProjectionDefinitionRowEvent({
+      dataset,
+      snapshotId: options.snapshotId,
+      generatedAt: options.generatedAt,
+      operation,
+      definition,
+      transactionSource,
+      schemaGovernance
+    }));
+    if (!isDeletedOntologyProjectionDefinition(definition)) activeDefinitionCount += 1;
   }
-  const contentDigest = ontologyProjectionContentDigest(options.operations);
+  const contentDigest = ontologyProjectionContentDigest(rows);
   const activeView = ontologyProjectionActiveView({
     dataset,
     snapshotId: options.snapshotId,
     generatedAt: options.generatedAt,
     rowCount: activeDefinitionCount,
+    coverage,
     contentDigest,
     schemaDigest: schemaGovernance.schemaDigest
   });
   const transaction = platformDatasetKernelTransactionFromProvider("ontology_projection", {
     transactionId: options.snapshotId,
     dataset,
-    operation: "snapshot",
+    operation: coverage === "change_batch" ? "update" : "snapshot",
     status: "committed",
     committedAt: options.generatedAt,
     createdAt: options.generatedAt,
@@ -191,10 +216,15 @@ export function platformDatasetKernelSchemaGovernanceFromOntologyProjectionRebui
   snapshotId: string;
   operations: PlatformDatasetKernelOntologyProjectionReplaceInput[];
 }): PlatformDatasetKernelSchemaGovernance {
-  const fieldFingerprint = ontologyProjectionSchemaFingerprint(options.operations);
+  return ontologyProjectionSchemaGovernance(options.snapshotId, effectiveOntologyProjectionRows(options.operations));
+}
+
+function ontologyProjectionSchemaGovernance(snapshotId: string, rows: OntologyProjectionRow[], datasetId = "ontology-projection"): PlatformDatasetKernelSchemaGovernance {
+  const entries = [...new Set(rows.map(({ definition }) => `${definition.definitionType}:${definition.resourceType ?? "resource:any"}`))].sort();
+  const fieldFingerprint = entries.join("|") || "ontology-projection:empty";
   return platformDatasetKernelSchemaGovernance({
     schemaDigest: [
-      "ontology-projection",
+      datasetId,
       fieldFingerprint
     ].join(":"),
     schemaVersion: "ontology-projection.v1",
@@ -202,8 +232,8 @@ export function platformDatasetKernelSchemaGovernanceFromOntologyProjectionRebui
     reviewState: "ontology_projection_schema_tracked",
     changeStatus: "unchanged",
     evidence: [
-      `ontology-projection-schema:${options.snapshotId}`,
-      ...ontologyProjectionSchemaEntries(options.operations).map((entry) =>
+      `ontology-projection-schema:${snapshotId}`,
+      ...entries.map((entry) =>
         `ontology-projection-shape:${entry}`)
     ]
   });
@@ -269,14 +299,16 @@ function ontologyProjectionActiveView(options: {
   snapshotId: string;
   generatedAt: string;
   rowCount: number;
+  coverage: NonNullable<PlatformDatasetKernelActiveView["coverage"]>;
   contentDigest: string;
   schemaDigest?: string;
 }): PlatformDatasetKernelActiveView {
   return platformDatasetKernelActiveView({
     dataset: options.dataset,
-    viewId: "ontology-projection:active-view",
+    viewId: `${options.dataset.datasetId}:active-view`,
     transactionId: options.snapshotId,
     transactionCommittedAt: options.generatedAt,
+    coverage: options.coverage,
     rowCount: options.rowCount,
     contentDigest: options.contentDigest,
     ...(options.schemaDigest ? { schemaDigest: options.schemaDigest } : {}),
@@ -287,12 +319,10 @@ function ontologyProjectionActiveView(options: {
 function ontologyProjectionDefinitionRowId(
   definition: PlatformDatasetKernelOntologyProjectionDefinitionInput
 ): string {
-  return [
-    definition.projectId ?? "global",
-    definition.resourceId ?? "resource:any",
-    definition.definitionType,
-    definition.definitionId
-  ].join(":");
+  if (!definition.projectId) return `global:resource:any:${definition.definitionType}:${definition.definitionId}`;
+  return `scope:${JSON.stringify([
+    definition.projectId, definition.resourceType ?? null, definition.resourceId ?? null, definition.definitionType, definition.definitionId
+  ])}`;
 }
 
 function isDeletedOntologyProjectionDefinition(
@@ -301,29 +331,15 @@ function isDeletedOntologyProjectionDefinition(
   return definition.payload.deleted === true || definition.payload.operation === "delete";
 }
 
-function ontologyProjectionContentDigest(
-  operations: PlatformDatasetKernelOntologyProjectionReplaceInput[]
-): string {
-  if (!operations.some((operation) => operation.definitions.length)) return "ontology-projection:empty";
+function ontologyProjectionContentDigest(rows: OntologyProjectionRow[]): string {
+  if (!rows.length) return "ontology-projection:empty";
   return platformDatasetKernelFixedCollectionDigest(
     "ontology-projection",
-    ontologyProjectionDigestEntries(operations)
+    rows.map(({ operation, definition }) => [
+      ontologyProjectionDefinitionRowId(definition),
+      ontologyProjectionDefinitionContentDigest(operation, definition)
+    ]).sort(([left], [right]) => left.localeCompare(right))
   );
-}
-
-function* ontologyProjectionDigestEntries(
-  operations: PlatformDatasetKernelOntologyProjectionReplaceInput[]
-): Generator<unknown> {
-  for (const operation of operations) {
-    for (const definition of operation.definitions) {
-      yield [
-        operation.draftId,
-        operation.publishedVersion,
-        ontologyProjectionDefinitionRowId(definition),
-        isDeletedOntologyProjectionDefinition(definition) ? "delete" : "upsert"
-      ];
-    }
-  }
 }
 
 function ontologyProjectionDefinitionContentDigest(
@@ -337,23 +353,4 @@ function ontologyProjectionDefinitionContentDigest(
     isDeletedOntologyProjectionDefinition(definition) ? "delete" : "upsert",
     definition
   ]);
-}
-
-function ontologyProjectionSchemaFingerprint(
-  operations: PlatformDatasetKernelOntologyProjectionReplaceInput[]
-): string {
-  const entries = ontologyProjectionSchemaEntries(operations);
-  return entries.length ? entries.join("|") : "ontology-projection:empty";
-}
-
-function ontologyProjectionSchemaEntries(
-  operations: PlatformDatasetKernelOntologyProjectionReplaceInput[]
-): string[] {
-  const entries = new Set<string>();
-  for (const operation of operations) {
-    for (const definition of operation.definitions) {
-      entries.add([definition.definitionType, definition.resourceType ?? "resource:any"].join(":"));
-    }
-  }
-  return [...entries].sort();
 }

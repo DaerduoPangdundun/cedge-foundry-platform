@@ -1,4 +1,4 @@
-import { Callout, FormGroup, HTMLSelect, InputGroup, NumericInput, Switch } from "@blueprintjs/core";
+import { Button, Callout, FormGroup, HTMLSelect, InputGroup, NumericInput, Switch } from "@blueprintjs/core";
 import type { WorkshopWidgetInstance } from "#shared/workshop";
 import type { ActionType } from "../../../shared/types";
 import { useI18n } from "../../../i18n/context";
@@ -141,11 +141,27 @@ export function WorkshopCanonicalCoreWidgetConfiguration({ actionTypes, onChange
 
 function PropertyKeysInput({ configuration, update }: ConfigurationFieldProps): JSX.Element {
   const i18n = useI18n();
+  const keys = stringArray(configuration.propertyKeys);
+  const move = (from: number, to: number) => {
+    if (to < 0 || to >= keys.length) return;
+    const ordered = [...keys];
+    const [key] = ordered.splice(from, 1); ordered.splice(to, 0, key!);
+    update({ propertyKeys: ordered });
+  };
   return <FormGroup label={i18n.t("workshop.visibleProperties")} helperText={i18n.t("workshop.visiblePropertiesHelp")}>
     <InputGroup
       value={stringArray(configuration.propertyKeys).join(", ")}
       onChange={(event) => update({ propertyKeys: parsePropertyKeys(event.target.value) })}
     />
+    {keys.map((key, index) => <div key={key} draggable
+      onDragStart={event => { event.stopPropagation(); event.dataTransfer.setData("application/x-workshop-property", String(index)); }}
+      onDragOver={event => { if (event.dataTransfer.types.includes("application/x-workshop-property")) event.preventDefault(); }}
+      onDrop={event => { const raw = event.dataTransfer.getData("application/x-workshop-property"); if (!raw) return; event.preventDefault(); event.stopPropagation(); const from = Number(raw); if (Number.isInteger(from) && from >= 0 && from < keys.length) move(from, index); }}
+      style={{ display: "flex", alignItems: "center", gap: 4, padding: "3px 0", cursor: "grab" }}>
+      <span aria-hidden="true">⠿</span><span style={{ flex: 1, minWidth: 0 }}>{key}</span>
+      <Button minimal small icon="chevron-up" aria-label={`${key} ↑`} disabled={index === 0} onClick={() => move(index, index - 1)} />
+      <Button minimal small icon="chevron-down" aria-label={`${key} ↓`} disabled={index === keys.length - 1} onClick={() => move(index, index + 1)} />
+    </div>)}
   </FormGroup>;
 }
 

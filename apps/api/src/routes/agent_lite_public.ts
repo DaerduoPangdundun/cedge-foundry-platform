@@ -1,9 +1,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { z } from "zod";
 import type {
   PlatformAgentPublishedAppSummary,
   PlatformAgentRunRequest,
-  PlatformAgentSessionFileUploadInput,
   PlatformAgentSessionFilesListRequest,
   PlatformAgentSessionGetRequest,
   PlatformAgentSessionCloseRequest
@@ -27,11 +25,9 @@ import {
   sendRouteError
 } from "../http/route_helpers.js";
 import {
-  requestLongTextSchema,
   requestPositiveIntegerSchema,
   requestRequiredTextSchema,
-  requestStrictObject,
-  requestTextSchema
+  requestStrictObject
 } from "../http/request_schema.js";
 import type {
   PlatformLogicService,
@@ -51,13 +47,13 @@ import {
   PLATFORM_AGENT_LITE_ACCESS_TOKEN_HEADER,
   PLATFORM_AGENT_LITE_VISITOR_TOKEN_HEADER,
   verifyPlatformAgentLiteAccessToken
-} from "../platform/agents/platform_agent_lite_public_access.js";
-import type { PlatformAgentRuntimeProgressEvent } from "../platform/agents/platform_agent_runtime_types.js";
+} from "../platform/agents/access/platform_agent_lite_public_access.js";
+import type { PlatformAgentRuntimeProgressEvent } from "../platform/agents/runtime/platform_agent_runtime_types.js";
 import {
   projectContextFiltersFromUrl,
   type PlatformProjectContextFilters
-} from "../platform/projects/project_context_filtering.js";
-import { projectServiceAccessElevation } from "../platform/projects/platform_project_access_elevation.js";
+} from "../platform/projects/access/project_context_filtering.js";
+import { projectServiceAccessElevation } from "../platform/projects/access/platform_project_access_elevation.js";
 import { streamAgentRuntimeRun } from "./agents.js";
 
 interface PublicAgentLiteRouteContext {
@@ -83,20 +79,10 @@ interface PublicAgentLiteAccess {
 
 const PUBLIC_AGENT_LITE_TTL_SECONDS = 2 * 60 * 60;
 const PUBLIC_AGENT_LITE_MIN_TTL_SECONDS = 5 * 60;
-const PUBLIC_AGENT_LITE_MAX_FILES = 8;
 const PUBLIC_AGENT_LITE_MAX_INPUT_CHARS = 20_000;
 const PUBLIC_AGENT_LITE_RATE_LIMIT_WINDOW_SECONDS = 60;
 const publicAgentLiteSessionCreateSchema = requestStrictObject({
   ttlSeconds: requestPositiveIntegerSchema.optional()
-});
-const publicAgentLiteFileSchema = requestStrictObject({
-  fileName: requestRequiredTextSchema.max(255),
-  mimeType: requestTextSchema.max(255).optional(),
-  contentBase64: z.string().max(16 * 1024 * 1024).optional(),
-  text: requestLongTextSchema.optional()
-}).refine((value) => Boolean(value.contentBase64 || value.text), "file content is required");
-const publicAgentLiteFileUploadSchema = requestStrictObject({
-  files: z.array(publicAgentLiteFileSchema).min(1).max(PUBLIC_AGENT_LITE_MAX_FILES)
 });
 const publicAgentLiteRunSchema = requestStrictObject({
   input: requestRequiredTextSchema.max(PUBLIC_AGENT_LITE_MAX_INPUT_CHARS)
@@ -180,37 +166,6 @@ function publicAgentLiteTtl(value: unknown): number {
     PUBLIC_AGENT_LITE_MIN_TTL_SECONDS,
     Math.min(Math.floor(value), PUBLIC_AGENT_LITE_TTL_SECONDS)
   );
-}
-
-function publicAgentLiteFiles(value: unknown): PlatformAgentSessionFileUploadInput[] {
-  if (!Array.isArray(value) || !value.length) {
-    throw new HttpRouteError("Agent Lite files are required", 400);
-  }
-  if (value.length > PUBLIC_AGENT_LITE_MAX_FILES) {
-    throw new HttpRouteError(`Agent Lite accepts up to ${PUBLIC_AGENT_LITE_MAX_FILES} files per upload`, 400);
-  }
-  return value.map((entry, index) => {
-    if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
-      throw new HttpRouteError(`Agent Lite file ${index + 1} is invalid`, 400);
-    }
-    const record = entry as Record<string, unknown>;
-    const fileName = typeof record.fileName === "string" ? record.fileName.trim() : "";
-    if (!fileName || fileName.length > 255) {
-      throw new HttpRouteError(`Agent Lite file ${index + 1} has an invalid name`, 400);
-    }
-    const mimeType = typeof record.mimeType === "string" ? record.mimeType.trim() : "";
-    const contentBase64 = typeof record.contentBase64 === "string" ? record.contentBase64 : undefined;
-    const text = typeof record.text === "string" ? record.text : undefined;
-    if (!contentBase64 && !text) {
-      throw new HttpRouteError(`Agent Lite file ${index + 1} has no content`, 400);
-    }
-    return {
-      fileName,
-      ...(mimeType ? { mimeType: mimeType.slice(0, 255) } : {}),
-      ...(contentBase64 ? { contentBase64 } : {}),
-      ...(text ? { text } : {})
-    };
-  });
 }
 
 function publicAgentLiteProgress(event: PlatformAgentRuntimeProgressEvent): {
@@ -395,137 +350,11 @@ export async function handlePublicAgentLiteRoutes(
       return true;
     }
 
-    const access = await requirePublicAgentLiteAccess(request, url, matchedAgentId, context);
-    const actor = publicAgentLiteActor(request, access);
+    // Agent Lite is only a presentation surface. Conversation sessions use the
+    // authenticated Agent API so identity, project authorization, uploads,
+    // tools, history and cleanup all share one lifecycle.
+    throw new HttpRouteError("Agent Lite conversations require sign-in", 401);
 
-    if (sessionsRoute && request.method === "POST") {
-      if (!context.agents.createSession) throw new HttpRouteError("Agent Lite sessions are not available", 501);
-      const body = await readJsonBodyWithSchema(request, publicAgentLiteSessionCreateSchema);
-      const scopedBody = publicSessionRequest(access, actor, {
-        ttlSeconds: publicAgentLiteTtl(body.ttlSeconds),
-        metadata: { accessMode: "anonymous_link" }
-      });
-      const result = await context.agents.createSession(sessionsRoute.agentId, scopedBody);
-      sendJson(response, platformAgentLiteSessionResponse(result), 201);
-      return true;
-    }
-
-    if (sessionFilesRoute && request.method === "POST") {
-      if (!context.agents.uploadSessionFiles) throw new HttpRouteError("Agent Lite file uploads are not available", 501);
-      const body = await readJsonBodyWithSchema(request, publicAgentLiteFileUploadSchema);
-      const scopedBody = publicSessionRequest(access, actor, {
-        files: publicAgentLiteFiles(body.files)
-      });
-      const result = await context.agents.uploadSessionFiles(
-        sessionFilesRoute.agentId,
-        sessionFilesRoute.sessionId,
-        scopedBody
-      );
-      sendJson(response, platformAgentLiteSessionFilesResponse(result), result.job ? 202 : 200);
-      return true;
-    }
-
-    if (sessionFilesRoute && request.method === "GET") {
-      if (!context.agents.listSessionFiles) throw new HttpRouteError("Agent Lite session files are not available", 501);
-      const scopedBody = publicSessionRequest(access, actor, {}) as PlatformAgentSessionFilesListRequest;
-      sendJson(response, platformAgentLiteSessionFilesResponse(await context.agents.listSessionFiles(
-        sessionFilesRoute.agentId,
-        sessionFilesRoute.sessionId,
-        scopedBody
-      )));
-      return true;
-    }
-
-    if (sessionIngestJobRoute && request.method === "GET") {
-      if (!context.agents.getSessionIngestJob) throw new HttpRouteError("Agent Lite ingest jobs are not available", 501);
-      const scopedBody = publicSessionRequest(access, actor, {}) as PlatformAgentSessionGetRequest;
-      sendJson(response, platformAgentLiteSessionIngestJobResponse(await context.agents.getSessionIngestJob(
-        sessionIngestJobRoute.agentId,
-        sessionIngestJobRoute.sessionId,
-        sessionIngestJobRoute.jobId,
-        scopedBody
-      )));
-      return true;
-    }
-
-    if (sessionRunsStreamRoute && request.method === "POST") {
-      if (!context.agents.runSession) throw new HttpRouteError("Agent Lite session runs are not available", 501);
-      const body = await readJsonBodyWithSchema(request, publicAgentLiteRunSchema);
-      const input = typeof body.input === "string" ? body.input.trim() : "";
-      if (!input) throw new HttpRouteError("Agent Lite input is required", 400);
-      if (input.length > PUBLIC_AGENT_LITE_MAX_INPUT_CHARS) {
-        throw new HttpRouteError(`Agent Lite input exceeds ${PUBLIC_AGENT_LITE_MAX_INPUT_CHARS} characters`, 400);
-      }
-      await enforcePublicAgentLiteRunRateLimit(response, context, access, actor);
-      const scopedBody = publicSessionRequest(access, actor, {
-        input,
-        credentialActor: platformAgentLitePublisherCredentialActor(access.app, access.scope)
-      }) as PlatformAgentRunRequest;
-      const objectSecurity = publicAgentLiteObjectSecurity(access, actor);
-      await streamAgentRuntimeRun(response, async (runtime) => {
-        const result = await context.agents.runSession!(
-          sessionRunsStreamRoute.agentId,
-          sessionRunsStreamRoute.sessionId,
-          scopedBody,
-          {
-            objects: context.objects,
-            tools: context.tools,
-            logic: context.logic,
-            ...objectSecurity
-          },
-          { runtime }
-        );
-        if (result.kind !== "agent_run") {
-          throw new HttpRouteError("Agent Lite requires a published Agent", 409);
-        }
-        return result;
-      }, {
-        progress: publicAgentLiteProgress,
-        result: platformAgentLiteRunResponse,
-        error: publicAgentLiteStreamError
-      });
-      return true;
-    }
-
-    if (sessionHeartbeatRoute && request.method === "POST") {
-      if (!context.agents.heartbeatSession) throw new HttpRouteError("Agent Lite sessions are not available", 501);
-      const body = await readJsonBodyWithSchema(request, publicAgentLiteHeartbeatSchema);
-      const scopedBody = publicSessionRequest(access, actor, {
-        extendTtlSeconds: publicAgentLiteTtl(body.extendTtlSeconds)
-      });
-      sendJson(response, platformAgentLiteSessionResponse(await context.agents.heartbeatSession(
-        sessionHeartbeatRoute.agentId,
-        sessionHeartbeatRoute.sessionId,
-        scopedBody
-      )));
-      return true;
-    }
-
-    if (sessionDetailRoute && request.method === "GET") {
-      if (!context.agents.getSession) throw new HttpRouteError("Agent Lite sessions are not available", 501);
-      const scopedBody = publicSessionRequest(access, actor, {}) as PlatformAgentSessionGetRequest;
-      sendJson(response, platformAgentLiteSessionResponse(await context.agents.getSession(
-        sessionDetailRoute.agentId,
-        sessionDetailRoute.sessionId,
-        scopedBody
-      )));
-      return true;
-    }
-
-    if (sessionDetailRoute && request.method === "DELETE") {
-      if (!context.agents.closeSession) throw new HttpRouteError("Agent Lite sessions are not available", 501);
-      await readJsonBodyWithSchema(request, publicAgentLiteEmptyBodySchema);
-      const scopedBody = publicSessionRequest(access, actor, {}) as PlatformAgentSessionCloseRequest;
-      sendJson(response, platformAgentLiteSessionResponse(await context.agents.closeSession(
-        sessionDetailRoute.agentId,
-        sessionDetailRoute.sessionId,
-        scopedBody
-      )));
-      return true;
-    }
-
-    sendJson(response, { error: "Agent Lite endpoint not found" }, 404);
-    return true;
   } catch (error) {
     sendRouteError(response, error);
     return true;

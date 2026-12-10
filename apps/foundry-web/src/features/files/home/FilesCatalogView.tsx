@@ -19,7 +19,6 @@ import { ProjectNewProjectDialog } from "../project/ProjectNewProjectDialog";
 type FilesCatalogViewProps = {
   activeTab: FilesTab;
   activeTabLabel: string;
-  browsePortfolioLabel: (record: FileExplorerRecord) => string;
   browserSkeletonRowCount: number;
   browserVisibleRows: FileExplorerRecord[];
   catalogMode: FilesCatalogMode;
@@ -33,32 +32,25 @@ type FilesCatalogViewProps = {
   newProjectDescription: string;
   newProjectName: string;
   newProjectOpen: boolean;
-  newProjectPortfolio: string;
   notice: string | null;
   onCloseNewProjectDialog: () => void;
   onLocalQueryChange: (value: string) => void;
   onNewProjectDescriptionChange: (description: string) => void;
   onNewProjectNameChange: (name: string) => void;
-  onNewProjectPortfolioChange: (portfolio: string) => void;
   onOpenCatalogTab: (tabId: FilesTab) => void;
   onOpenExploreCatalog: () => void;
   onOpenNewProjectDialog: () => void;
   onOpenRecord: (record: FileExplorerRecord) => void;
   onProjectFilterChange: (filter: "recents" | "favorites") => void;
-  onSpaceFilterChange: (space: string) => void;
   onSortModeChange: (sort: FilesCatalogSort) => void;
   onSubmitNewProject: (event: FormEvent<HTMLFormElement>) => void;
   onTagFilterChange: (tag: string) => void;
   onToggleFavorite: (record: FileExplorerRecord) => void;
-  portfolioDescription: string;
-  portfolioOptions: string[];
   projectFilter: "recents" | "favorites";
-  projectPortfolioLabel: (portfolio?: string) => string;
   renderProjectActions: (project: FileExplorerRecord) => ReactNode;
   renderProjectDescription: (project: FileExplorerRecord) => ReactNode;
   renderProjectName: (project: FileExplorerRecord) => ReactNode;
   renderRepositoryActions: (repo: FoundryCodeRepo | null) => ReactNode;
-  spaceFilter: string;
   sortMode: FilesCatalogSort;
   tagFilter: string;
   tagOptions: string[];
@@ -69,7 +61,6 @@ type FilesCatalogViewProps = {
 export function FilesCatalogView({
   activeTab,
   activeTabLabel,
-  browsePortfolioLabel,
   browserSkeletonRowCount,
   browserVisibleRows,
   catalogMode,
@@ -83,32 +74,25 @@ export function FilesCatalogView({
   newProjectDescription,
   newProjectName,
   newProjectOpen,
-  newProjectPortfolio,
   notice,
   onCloseNewProjectDialog,
   onLocalQueryChange,
   onNewProjectDescriptionChange,
   onNewProjectNameChange,
-  onNewProjectPortfolioChange,
   onOpenCatalogTab,
   onOpenExploreCatalog,
   onOpenNewProjectDialog,
   onOpenRecord,
   onProjectFilterChange,
-  onSpaceFilterChange,
   onSortModeChange,
   onSubmitNewProject,
   onTagFilterChange,
   onToggleFavorite,
-  portfolioDescription,
-  portfolioOptions,
   projectFilter,
-  projectPortfolioLabel,
   renderProjectActions,
   renderProjectDescription,
   renderProjectName,
   renderRepositoryActions,
-  spaceFilter,
   sortMode,
   tagFilter,
   tagOptions,
@@ -120,49 +104,24 @@ export function FilesCatalogView({
   const [selectedRowId, setSelectedRowId] = useState<string | null>(null);
   const handlersRef = useRef({
     onOpenCatalogTab,
-    onOpenExploreCatalog,
-    onSpaceFilterChange
+    onOpenExploreCatalog
   });
   handlersRef.current = {
     onOpenCatalogTab,
-    onOpenExploreCatalog,
-    onSpaceFilterChange
+    onOpenExploreCatalog
   };
   const contextMenu = false;
   const contextActions = useMemo(() => (
-    <div className="files-topbar-actions">
-      <div className="files-tabs files-tabs--topbar" role="tablist">
-        {tabs.map((tab) => (
-          <button
-            aria-selected={!isExploreCatalog && activeTab === tab.id}
-            className={!isExploreCatalog && activeTab === tab.id ? "active" : ""}
-            key={tab.id}
-            onClick={() => handlersRef.current.onOpenCatalogTab(tab.id)}
-            role="tab"
-            type="button"
-          >
-            <Icon icon={filesTabIcon(tab.id) as never} />
-            <span>{tab.label}</span>
-          </button>
-        ))}
-      </div>
-      <div className="files-space-tools">
-        <select
-          aria-label={i18n.t("files.allPortfolios")}
-          className="locale-select"
-          value={spaceFilter}
-          onChange={(event) => handlersRef.current.onSpaceFilterChange(event.currentTarget.value)}
-        >
-          <option value="all">{i18n.t("files.allPortfolios")}</option>
-          {portfolioOptions.map((portfolio) => (
-            <option key={portfolio} value={portfolio}>
-              {portfolio}
-            </option>
-          ))}
-        </select>
-      </div>
+    <div className="files-tabs files-tabs--topbar" role="tablist">
+      {tabs.map((tab) => (
+        <button aria-selected={!isExploreCatalog && activeTab === tab.id}
+          className={!isExploreCatalog && activeTab === tab.id ? "active" : ""}
+          key={tab.id} onClick={() => handlersRef.current.onOpenCatalogTab(tab.id)} role="tab" type="button">
+          <Icon icon={filesTabIcon(tab.id) as never} /><span>{tab.label}</span>
+        </button>
+      ))}
     </div>
-  ), [activeTab, i18n, isExploreCatalog, portfolioOptions, spaceFilter, tabs]);
+  ), [activeTab, i18n, isExploreCatalog, tabs]);
 
   useProductContextMenu(contextMenu);
   useProductContextCrumb(null);
@@ -252,7 +211,7 @@ export function FilesCatalogView({
                 <thead>
                   <tr>
                     <th>{i18n.t("files.name")}</th>
-                    <th>{i18n.t("files.portfolio")}</th>
+                    
                     <th>{i18n.t("files.role")}</th>
                     <th>{i18n.t("files.lastViewed")}</th>
                     <th>{i18n.t("files.actions")}</th>
@@ -294,7 +253,7 @@ export function FilesCatalogView({
                           {row.stats?.slice(0, 3).map((stat) => <Tag key={stat} minimal>{stat}</Tag>)}
                         </div>
                       </td>
-                      <td>{projectPortfolioLabel(row.portfolio)}</td>
+                      
                       <td>{i18n.t(projectRoleLabelKey(row.role))}</td>
                       <td>{formatLastViewed(row.lastViewed)}</td>
                       <td>
@@ -367,7 +326,7 @@ export function FilesCatalogView({
                     <th aria-label={i18n.t("files.views")}></th>
                     <th>{i18n.t("files.lastModified")} <Icon icon="sort" /></th>
                     <th>{i18n.t("files.tags")}</th>
-                    <th>{i18n.t("files.portfolio")}</th>
+                    
                     <th>{i18n.t("files.actions")}</th>
                   </tr>
                 </thead>
@@ -408,7 +367,7 @@ export function FilesCatalogView({
                       <td className="files-browser-count-cell" aria-label={i18n.t("common.notReported")}>—</td>
                       <td>{formatBrowseLastModified(row)}</td>
                       <td>{row.stats?.slice(0, 2).map((stat) => <Tag key={stat} minimal>{stat}</Tag>)}</td>
-                      <td>{browsePortfolioLabel(row)}</td>
+                      
                       <td className="files-browser-history-cell">
                         {row.kind === "repository"
                           ? renderRepositoryActions(row.payload as FoundryCodeRepo)
@@ -424,7 +383,7 @@ export function FilesCatalogView({
                       <td></td>
                       <td><span className="files-browser-skeleton files-browser-skeleton--modified" /></td>
                       <td><span className="files-browser-skeleton files-browser-skeleton--tags" /></td>
-                      <td><span className="files-browser-skeleton files-browser-skeleton--portfolio" /></td>
+                      
                       <td></td>
                     </tr>
                   ))}
@@ -446,13 +405,9 @@ export function FilesCatalogView({
           busy={creatingProject}
           description={newProjectDescription}
           name={newProjectName}
-          portfolio={newProjectPortfolio}
-          portfolioDescription={portfolioDescription}
-          portfolioOptions={portfolioOptions}
           onClose={onCloseNewProjectDialog}
           onDescriptionChange={onNewProjectDescriptionChange}
           onNameChange={onNewProjectNameChange}
-          onPortfolioChange={onNewProjectPortfolioChange}
           onSubmit={onSubmitNewProject}
         />
       ) : null}

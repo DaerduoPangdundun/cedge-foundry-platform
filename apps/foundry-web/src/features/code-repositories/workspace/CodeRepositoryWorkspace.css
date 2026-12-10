@@ -3,6 +3,15 @@
 @import "../styles/diff/CodeDiffStatus.css";
 @import "./CodeOfficialNavigation.css";
 
+.code-ide { position: relative; }
+.code-ide--with-settings { grid-template-columns: var(--code-activity-width, 42px) var(--code-explorer-width, 330px) minmax(0, 1fr) 320px; }
+.code-workspace-settings-panel { min-width: 0; min-height: 0; overflow: hidden; border-left: 1px solid #d8dde3; }
+.code-workspace-message { display: flex; align-items: center; gap: 8px; padding: 7px 12px; font-size: 12px; color: #215e96; background: #edf4fb; border-bottom: 1px solid #d8dde3; }
+.code-workspace-message.is-error { color: #a82a2a; background: #fceded; }
+.code-resource-context-menu { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.code-resource-context-status { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.code-resource-context-status > .bp6-tag { flex: 0 0 auto; font-size: 11px; white-space: nowrap; }
+
 @media (max-width: 1100px) {
   .code-ide {
     grid-template-columns: 42px 286px minmax(0, 1fr);
@@ -11,4 +20,7 @@
   .code-run-actions {
     overflow-x: auto;
   }
+
+  .code-ide--with-settings { grid-template-columns: 42px 286px minmax(0, 1fr); }
+  .code-workspace-settings-panel { position: absolute; right: 0; top: 0; bottom: 0; width: min(340px, 85%); z-index: 5; background: #f8fafc; box-shadow: -5px 0 15px #17212b18; }
 }

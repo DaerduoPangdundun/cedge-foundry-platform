@@ -19,8 +19,6 @@ Ein Objekttyp beschreibt eine fachliche Entität wie Schiff, Hafen, Arbeitsauftr
    - **Vorhandenen Datensatz oder vorhandene Datenquelle verwenden**, um Eigenschaften aus bestehenden Feldern abzuleiten.
 4. Ohne vorhandene Quelle wählen Sie den Speicherort für den Berechtigungsdatensatz. Andernfalls wählen und prüfen Sie die korrekte Datenquelle.
 
-![Datenquelle eines Objekttyps auswählen](../images/create-object-03-source.png)
-
 5. Konfigurieren Sie die Metadaten:
    - **Name**: sichtbare Singularform.
    - **Pluralname**: Bezeichnung in Listen und Übersichten.

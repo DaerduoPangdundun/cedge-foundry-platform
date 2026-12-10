@@ -6,11 +6,11 @@ import {
   HTMLTable,
   Tag
 } from "@blueprintjs/core";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { LocalizedDialog } from "../../../components/LocalizedDialog";
 import type { I18nApi } from "../../../i18n";
 import type { CreateObjectTypeInitialState } from "../../../shared/create-object-type-model";
-import type { ObjectType } from "../../../shared/types";
+import type { ObjectType, ObjectTypeConfigSaveResult } from "../../../shared/types";
 import { objectTypeDisplayName } from "../../../shared/foundry-model";
 import { buildObjectTypeDatasourceAttachmentPlan } from "./ObjectTypeDatasourceAttachmentModel";
 
@@ -28,7 +28,7 @@ export function ObjectTypeDatasourceAttachmentDialog({
   open: boolean;
   saving: boolean;
   target: ObjectType;
-  onAttach: (objectType: ObjectType, alreadyAttached: boolean) => void;
+  onAttach: (objectType: ObjectType, alreadyAttached: boolean) => Promise<ObjectTypeConfigSaveResult>;
   onClose: () => void;
 }) {
   const plan = useMemo(
@@ -37,6 +37,15 @@ export function ObjectTypeDatasourceAttachmentDialog({
   );
   const blocked = Boolean(plan.blockingReason || plan.conflicts.length || plan.propertyOwnershipConflicts.length || !plan.mergedObjectType);
   const targetName = objectTypeDisplayName(target, i18n);
+  const actionLabel = i18n.t(plan.alreadyAttached ? "detail.openExistingObject" : "detail.attachDatasourceAction");
+  const [saveError, setSaveError] = useState("");
+
+  async function attachDatasource() {
+    if (saving || blocked || !plan.mergedObjectType) return;
+    setSaveError("");
+    const result = await onAttach(plan.mergedObjectType, plan.alreadyAttached);
+    if (result.status === "failed") setSaveError(result.message);
+  }
 
   return (
     <LocalizedDialog
@@ -59,6 +68,7 @@ export function ObjectTypeDatasourceAttachmentDialog({
               ? i18n.t("detail.attachDatasourceAlreadyAttached")
               : i18n.t("detail.attachDatasourceGovernance")}
         </Callout>
+        {saveError ? <Callout intent="danger" role="alert">{saveError}</Callout> : null}
 
         <div className="object-type-datasource-attachment-summary">
           <Tag minimal intent="success">
@@ -130,11 +140,12 @@ export function ObjectTypeDatasourceAttachmentDialog({
           <>
             <Button disabled={saving} onClick={onClose} text={i18n.t("common.cancel")} />
             <Button
+              aria-label={actionLabel}
               disabled={blocked || saving}
               intent="primary"
               loading={saving}
-              onClick={() => plan.mergedObjectType && onAttach(plan.mergedObjectType, plan.alreadyAttached)}
-              text={plan.alreadyAttached ? i18n.t("detail.openExistingObject") : i18n.t("detail.attachDatasourceAction")}
+              onClick={attachDatasource}
+              text={actionLabel}
             />
           </>
         )}

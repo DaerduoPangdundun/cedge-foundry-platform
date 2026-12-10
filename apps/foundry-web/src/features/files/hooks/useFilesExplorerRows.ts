@@ -31,7 +31,6 @@ type UseFilesExplorerRowsOptions = {
   projectFilter: "recents" | "favorites";
   query: string;
   repos: FoundryCodeRepo[];
-  spaceFilter: string;
   sortMode: FilesCatalogSort;
   tagFilter: string;
 };
@@ -42,14 +41,12 @@ export function filterAndSortFileExplorerRows(
     projectFilter: "recents" | "favorites";
     query: string;
     sortMode: FilesCatalogSort;
-    spaceFilter: string;
     tagFilter: string;
     filterFavorites: boolean;
   }
 ): FileExplorerRecord[] {
   const filtered = rows.filter((row) =>
-    (options.spaceFilter === "all" || row.portfolio === options.spaceFilter)
-    && (options.tagFilter === "all" || Boolean(row.stats?.includes(options.tagFilter)))
+    (options.tagFilter === "all" || Boolean(row.stats?.includes(options.tagFilter)))
     && (!options.filterFavorites || options.projectFilter !== "favorites" || row.favorite)
     && matchesQuery(options.query, row)
   );
@@ -80,11 +77,9 @@ export function useFilesExplorerRows({
   projectFilter,
   query,
   repos,
-  spaceFilter,
   sortMode,
   tagFilter
 }: UseFilesExplorerRowsOptions) {
-  const defaultPortfolio = runtimeAssetPackName(data.runtime, i18n);
   const projectRows = useMemo<FileExplorerRecord[]>(() => {
     const decorateProject = (project: FileExplorerRecord): FileExplorerRecord => ({
       ...project,
@@ -115,7 +110,6 @@ export function useFilesExplorerRows({
     kind: "repository",
     name: repo.name,
     description: repo.description ?? repo.root,
-    portfolio: repo.projectContext?.portfolio ?? defaultPortfolio,
     role: repo.managed ? "owner" : "member",
     lastViewed: repo.updatedAt,
     icon: "code",
@@ -128,34 +122,7 @@ export function useFilesExplorerRows({
     ],
     favorite: favoriteIds.has(`repo-${repo.repoId}`),
     payload: repo
-  })), [defaultPortfolio, favoriteIds, i18n, repos]);
-
-  const portfolioRows = useMemo<FileExplorerRecord[]>(() => {
-    const grouped = new Map<string, FileExplorerRecord[]>();
-    for (const project of projectRows) {
-      if (!project.portfolio) continue;
-      grouped.set(project.portfolio, [...(grouped.get(project.portfolio) ?? []), project]);
-    }
-    return Array.from(grouped.entries()).map(([portfolio, projects]) => ({
-      id: `portfolio-${portfolio}`,
-      kind: "portfolio",
-      name: portfolio,
-      description: i18n.t("files.portfolioDescription", { count: projects.length }),
-      portfolio,
-      role: "owner",
-      lastViewed: projects.reduce<string | undefined>(
-        (latest, project) => !latest || (project.lastViewed ?? "") > latest ? project.lastViewed : latest,
-        undefined
-      ),
-      icon: "folder-shared-open",
-      section: "ontology",
-      stats: [
-        i18n.t("files.projectCount", { count: projects.length })
-      ],
-      favorite: favoriteIds.has(`portfolio-${portfolio}`),
-      payload: projects
-    }));
-  }, [favoriteIds, i18n, projectRows]);
+  })), [ favoriteIds, i18n, repos]);
 
   const sharedRows = useMemo<FileExplorerRecord[]>(
     () => [
@@ -167,16 +134,10 @@ export function useFilesExplorerRows({
   const ownedRepositoryRows = useMemo(() => repositoryRows.filter((repo) => repo.role === "owner"), [repositoryRows]);
   const rowsByTab = useMemo<Record<FilesTab, FileExplorerRecord[]>>(() => ({
     projects: catalogProjectRows,
-    portfolios: portfolioRows,
     files: ownedRepositoryRows,
     shared: sharedRows,
     trash: archivedProjectRows
-  }), [archivedProjectRows, catalogProjectRows, ownedRepositoryRows, portfolioRows, sharedRows]);
-  const portfolioOptions = useMemo(() => {
-    const names = new Set([...projectRows, ...archivedProjectRows, ...repositoryRows].map((record) => record.portfolio).filter(Boolean));
-    names.add(defaultPortfolio);
-    return Array.from(names).sort();
-  }, [archivedProjectRows, defaultPortfolio, projectRows, repositoryRows]);
+  }), [archivedProjectRows, catalogProjectRows, ownedRepositoryRows, sharedRows]);
   const searchText = [query, localQuery].filter(Boolean).join(" ");
   const isExploreCatalog = catalogMode === "explore";
   const isProjectsBrowseCatalog = catalogMode === "browse" && activeTab === "projects";
@@ -194,15 +155,13 @@ export function useFilesExplorerRows({
     projectFilter,
     query: searchText,
     sortMode,
-    spaceFilter,
     tagFilter
-  }), [activeTab, projectFilter, searchText, sortMode, spaceFilter, tagFilter, visibleRowSource]);
+  }), [activeTab, projectFilter, searchText, sortMode, tagFilter, visibleRowSource]);
   const tabs = useMemo<Array<{ id: FilesTab; label: string; count: number }>>(() => [
     { id: "projects", label: i18n.t("files.projects"), count: catalogProjectRows.length },
-    { id: "portfolios", label: i18n.t("files.portfolios"), count: portfolioRows.length },
     { id: "shared", label: i18n.t("files.sharedWithYou"), count: sharedRows.length },
     { id: "trash", label: i18n.t("files.trash"), count: archivedProjectRows.length }
-  ], [archivedProjectRows.length, catalogProjectRows.length, i18n, portfolioRows.length, sharedRows.length]);
+  ], [archivedProjectRows.length, catalogProjectRows.length, i18n, sharedRows.length]);
   const activeTabLabel = tabs.find((tab) => tab.id === activeTab)?.label ?? i18n.t("files.projects");
   const activeProject = projectContext ? catalogProjectRows.find((project) => project.id === projectContext.id) ?? projectContext : null;
 
@@ -215,7 +174,6 @@ export function useFilesExplorerRows({
     browserVisibleRows: visibleRows,
     isTrashBrowseCatalog,
     isProjectsBrowseCatalog,
-    portfolioOptions,
     tagOptions,
     tabs,
     visibleRows

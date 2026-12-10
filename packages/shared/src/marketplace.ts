@@ -1,3 +1,5 @@
+import type { MarketplaceRuntimeActivation, MarketplaceRuntimeActivationStatus, MarketplaceRuntimePluginPackage } from "./marketplace_runtime.js";
+export type { MarketplaceRuntimeActivation, MarketplaceRuntimeActivationStatus, MarketplaceRuntimePluginPackage } from "./marketplace_runtime.js";
 import type {
   PlatformDatasetKernelActiveView,
   PlatformDatasetKernelProvider,
@@ -43,6 +45,7 @@ import type {
 import type {
   PlatformAgentConversationSettings,
   PlatformAgentGovernanceSettings,
+  PlatformAgentOutputContract,
   PlatformAgentParameterAccessMode,
   PlatformAgentToolBindingMode,
   PlatformAgentTypeId
@@ -97,11 +100,7 @@ export type MarketplaceMaintenanceDay =
 export type MarketplaceActivationMode = "immediate" | "draft_only" | "single_operator";
 export type MarketplaceActivationStatus = "active" | "draft_only" | "pending_runtime_activation" | "failed";
 export type MarketplaceActivationDraftStatus = "active" | "pending_review" | "failed";
-export type MarketplaceRuntimeActivationStatus =
-  | "not_required"
-  | "active"
-  | "failed_registry_activation"
-  | "requires_registry_activation";
+
 
 export interface MarketplaceStore {
   storeId: string;
@@ -742,6 +741,7 @@ export interface MarketplaceAgentResourceDefinition {
   speechModel?: string;
   temperature?: number;
   instructions: string;
+  outputContract?: PlatformAgentOutputContract;
   variables?: MarketplaceAgentResourceVariable[];
   tools?: MarketplaceAgentResourceToolBinding[];
   governance?: PlatformAgentGovernanceSettings;
@@ -857,6 +857,8 @@ export interface MarketplaceFunctionPackage {
 export interface MarketplaceOntologyObjectTypePackage {
   definition: OntologyObjectTypeDefinition;
   datasourceMode: "batch" | "streaming" | "none";
+  /** Bind a portable batch object directly to a reviewed dataset in the target project. */
+  datasetInputId?: string;
 }
 
 /** Portable Ontology link definition installed through a governed Ontology draft. */
@@ -955,6 +957,7 @@ export interface MarketplaceDataSourceBinding {
 }
 
 export type MarketplaceInstallationPreflightIssueCode =
+  | "ontology_dataset_binding_invalid"
   | "ontology_entity_limit_exceeded"
   | "missing_data_source_dependency"
   | "missing_data_source_binding"
@@ -1846,11 +1849,7 @@ export interface MarketplaceProductDraftGroupPublishResponse {
   items: MarketplaceProductDraftGroupPublishItem[];
 }
 
-export interface MarketplaceRuntimePluginPackage {
-  pluginId: string;
-  module: string;
-  exportName?: string;
-}
+
 
 export interface MarketplaceInstallation {
   installationId: string;
@@ -2127,15 +2126,7 @@ export interface MarketplaceActivationDraftKernel {
   publishReceipt?: PlatformDatasetKernelProjectionPublishReceipt;
 }
 
-export interface MarketplaceRuntimeActivation {
-  status: MarketplaceRuntimeActivationStatus;
-  capabilityIds: string[];
-  reason: string;
-  plugin?: MarketplaceRuntimePluginPackage;
-  registrySource?: string;
-  configuredPluginIds?: string[];
-  loadedPluginIds?: string[];
-}
+
 
 export interface MarketplaceInstallationActivation {
   mode: MarketplaceActivationMode;

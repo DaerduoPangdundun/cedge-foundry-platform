@@ -34,7 +34,7 @@ export interface PlatformGeneratedJoinTableReferenceValidation {
 }
 
 interface GeneratedJoinTableReferenceContext {
-  ontology?: Pick<PlatformOntologyService, "registry">;
+  ontology?: Pick<PlatformOntologyService, "registry" | "readRegistry">;
   objects?: Pick<PlatformObjectService, "query">;
   objectAccess?: PlatformObjectSetAccessRequest;
 }
@@ -56,7 +56,13 @@ export async function validateGeneratedJoinTableReferences(input: GeneratedJoinT
       503
     );
   }
-  const registry = input.ontology.registry({ projectId: input.projectId, scope: "project" });
+  const scope = {
+    organizationId: input.objectAccess.organizationId,
+    spaceId: input.objectAccess.spaceId,
+    projectId: input.projectId,
+    scope: "project" as const
+  };
+  const registry = await (input.ontology.readRegistry?.(scope) ?? input.ontology.registry(scope));
   const relationship = publishedRelationshipContract(registry, input);
   if (!input.rows.length) {
     return {
@@ -170,8 +176,7 @@ function assertGeneratedRelationshipMatchesResource(
   const mapping = link.datasetJoin;
   const generated = mapping?.generatedResource;
   if (
-    !link.implemented
-    || link.joinMethod !== "dataset"
+    link.joinMethod !== "dataset"
     || !mapping
     || !generated
     || generated.projectId !== input.projectId
@@ -182,6 +187,12 @@ function assertGeneratedRelationshipMatchesResource(
   ) {
     throw new PlatformGeneratedJoinTableError(
       `Published Link Type ${link.id} does not match this generated join table contract`,
+      409
+    );
+  }
+  if (!link.implemented) {
+    throw new PlatformGeneratedJoinTableError(
+      `Publish Link Type ${link.id} with traversal enabled before maintaining its relationships`,
       409
     );
   }

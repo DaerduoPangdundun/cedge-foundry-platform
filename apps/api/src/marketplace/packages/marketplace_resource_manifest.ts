@@ -11,6 +11,7 @@ import type {
   MarketplaceRuntimeActivation
 } from "#shared/marketplace";
 import { marketplaceScenarioPackages } from "./marketplace_scenario_package.js";
+import { normalizeAgentOutputContract } from "../../platform/agents/models/platform_agent_model.js";
 import {
   MARKETPLACE_CODE_TEMPLATE_REGISTRY_VERSION,
   MARKETPLACE_CODE_TEMPLATE_SOURCE_VERSION,
@@ -991,6 +992,17 @@ function marketplaceAgentResourceIssues(
     }];
   }
   const raw = agent as unknown as Record<string, unknown>;
+  if (raw.outputContract !== undefined) {
+    try {
+      const output = normalizeAgentOutputContract(raw.outputContract);
+      if (!output?.fields.length || !output.fields.some((field) => field.name === output.answerField && field.type === "string")) {
+        throw new Error("a structured output contract requires declared fields and a string answer field");
+      }
+    } catch (error) {
+      issues.push({ code: "invalid_agent_definition", severity: "error", resourceKey,
+        message: `Marketplace Agent resource '${resourceKey}' has an invalid output contract: ${error instanceof Error ? error.message : String(error)}` });
+    }
+  }
   const id = stringValue(raw.id);
   const displayName = stringValue(raw.displayName);
   const model = stringValue(raw.model);

@@ -56,6 +56,7 @@ function platformDatasetKernelProjectionLedgerActiveViewMatchesPrimitive(
     payloadActiveView.viewId === activeView.viewId &&
     payloadActiveView.transactionId === activeView.transactionId &&
     payloadActiveView.transactionCommittedAt === activeView.transactionCommittedAt &&
+    payloadActiveView.coverage === activeView.coverage &&
     payloadActiveView.rowCount === activeView.rowCount &&
     payloadActiveView.contentDigest === activeView.contentDigest &&
     payloadActiveView.schemaDigest === activeView.schemaDigest &&

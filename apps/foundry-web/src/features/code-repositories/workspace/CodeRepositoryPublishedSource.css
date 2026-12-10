@@ -1,0 +1,35 @@
+.code-app.code-published-source {
+  grid-template-rows: auto minmax(0, 1fr);
+  min-width: 0;
+}
+
+.code-published-source__header,
+.code-published-source__title,
+.code-published-source__revision {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.code-published-source__header {
+  justify-content: space-between;
+  padding: 10px 16px;
+  border-bottom: 1px solid currentColor;
+  border-color: color-mix(in srgb, currentColor 18%, transparent);
+}
+
+.code-published-source__title h1 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: var(--weight-heading, 600);
+}
+
+.code-published-source__header code {
+  overflow-wrap: anywhere;
+}
+
+.code-published-source__status {
+  padding: 16px;
+}

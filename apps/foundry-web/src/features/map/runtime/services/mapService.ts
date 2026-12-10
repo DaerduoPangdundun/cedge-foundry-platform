@@ -62,16 +62,41 @@ export function createMapObjectTileProvider(
   );
 }
 
-export function loadMapOntologyCatalog(
+export async function loadMapOntologyCatalog(
   scope: MapProjectScope,
   signal?: AbortSignal
 ): Promise<OntologyCatalogResponse> {
+  signal?.throwIfAborted();
+  if (!scope.projectId) {
+    return {
+      ok: true,
+      kind: "ontology_catalog",
+      generatedAt: new Date().toISOString(),
+      baseVersion: "",
+      canonicalObjectTypes: [],
+      draftObjectTypes: [],
+      draftLinks: [],
+      sourceMappings: [],
+      links: [],
+      healthIssues: [],
+      summary: {
+        canonicalObjectTypes: 0,
+        draftObjectTypes: 0,
+        draftLinks: 0,
+        sourceMappings: 0,
+        links: 0,
+        healthIssues: 0,
+        blockingHealthIssues: 0
+      }
+    };
+  }
+  const catalogPath = withProjectIdQuery("/api/ontology/catalog?projectDefinitionsOnly=true", scope.projectId);
   return withMapReadRetry(
     () => measureMapPerformance(
       "catalog",
       { operation: "ontology_catalog" },
       () => apiGet<OntologyCatalogResponse>(
-        `${withProjectIdQuery("/api/ontology/catalog", scope.projectId)}${scope.projectId ? "&includeDrafts=true" : ""}`,
+        catalogPath,
         { signal }
       ),
       (catalog) => ({

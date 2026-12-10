@@ -14,6 +14,7 @@ import {
   canManageProjectResources,
   type FilesCatalogSort
 } from "../catalog/filesExplorerCatalog";
+import { useProjectApplicationEntries } from "./useProjectApplicationEntries";
 
 function workspaceFileUpdatedTime(file: ProjectWorkspaceFile): number {
   if (!file.lastUpdated) return 0;
@@ -80,12 +81,17 @@ export function useProjectWorkspaceFiles({
   projectResources,
   repos
 }: UseProjectWorkspaceFilesOptions) {
+  const applicationEntries = useProjectApplicationEntries(activeProject?.id, activeProject ? projectResources[activeProject.id] ?? [] : []);
   const allProjectFiles = useMemo<ProjectWorkspaceFile[]>(() => {
     if (!activeProject) return [];
-    const persistedProjectResources = projectResourcesToWorkspaceFiles(projectResources[activeProject.id] ?? [], i18n.t("status.draft"));
+    const persistedProjectResources = projectResourcesToWorkspaceFiles(projectResources[activeProject.id] ?? [], i18n.t("status.draft"))
+      .map(file => {
+        const applicationEntry = applicationEntries.get(file.id);
+        return applicationEntry ? { ...file, name: (file.payload as PlatformProjectResourceRecord).name, icon: "application", applicationEntry } : file;
+      });
     const projectRepoResources = projectRepositoriesToWorkspaceFiles(activeProject, repos);
     return [...persistedProjectResources, ...projectRepoResources];
-  }, [activeProject, i18n, projectResources, repos]);
+  }, [activeProject, i18n, projectResources, repos, applicationEntries]);
 
   const archivedProjectFiles = useMemo<ProjectWorkspaceFile[]>(() => {
     if (!activeProject) return [];

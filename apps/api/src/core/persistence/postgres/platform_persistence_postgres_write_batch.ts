@@ -247,11 +247,6 @@ export const contiguousMaterializationJobUpserts = (
   start: number
 ) => contiguousOperations(operations, start, "materialization-job.upsert", (operation) => operation);
 
-export const contiguousAgentSessionUpserts = (
-  operations: PlatformPersistenceWriteOperation[],
-  start: number
-) => contiguousOperations(operations, start, "agent-session.upsert", (operation) => operation);
-
 export const contiguousScenarioRunUpserts = (
   operations: PlatformPersistenceWriteOperation[],
   start: number

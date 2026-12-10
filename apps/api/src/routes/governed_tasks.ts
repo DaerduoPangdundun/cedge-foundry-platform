@@ -34,7 +34,7 @@ import {
   governedTaskReasonRequestBodySchema,
   governedTaskWorkerHeartbeatRequestBodySchema,
   governedTaskWorkerLifecycleRequestBodySchema
-} from "./governed_task_request_schemas.js";
+} from "./governed-tasks/governed_task_request_schemas.js";
 
 interface GovernedTaskRouteContext {
   tasks: GovernedExternalTaskService;

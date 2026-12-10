@@ -213,6 +213,7 @@ export function InterfaceWizard({
       steps={steps}
       title={existing ? copy.editInterface : copy.createNewInterface}
       onClose={saving ? () => undefined : onClose}
+      onStepChange={setStep}
     >
         {saveError ? <Callout intent="danger" icon="error">{saveError}</Callout> : null}
         {step === 0 ? (
@@ -484,7 +485,7 @@ function InterfaceSaveLocation({
   const visibleProjects = projectOptions.filter((project) => {
     const needle = query.trim().toLowerCase();
     if (!needle) return true;
-    return [project.name, project.id, project.portfolio, project.description]
+    return [project.name, project.id, project.description]
       .filter(Boolean)
       .join(" ")
       .toLowerCase()
@@ -566,7 +567,6 @@ function InterfaceSaveLocation({
               <Icon icon={pendingProjectId === project.id ? "folder-open" : "folder-close"} />
               <span>
                 <strong>{project.name}</strong>
-                <small>{project.portfolio}</small>
               </span>
               <code>{project.id}</code>
               {pendingProjectId === project.id ? <Icon icon="tick-circle" intent="primary" /> : null}

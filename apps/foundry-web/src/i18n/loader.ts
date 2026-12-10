@@ -2,6 +2,7 @@ import {
   createI18nFromMessages,
   type I18nApi,
   type Locale,
+  type MessageDictionary,
   type MessageKey,
   type Messages
 } from "./core";
@@ -15,6 +16,13 @@ const bootstrapMessages: Record<Locale, BootstrapMessages> = {
     "app.errorBoundary.reload": "重新加载",
     "app.errorBoundary.title": "应用视图渲染失败",
     "app.errorBoundary.tryAgain": "重试"
+  },
+  "zh-HK": {
+    "app.errorBoundary.description": "頁面仍在運行，因此可以檢查錯誤，而不會直接變成空白畫面。",
+    "app.errorBoundary.eyebrow": "前端渲染錯誤",
+    "app.errorBoundary.reload": "重新載入",
+    "app.errorBoundary.title": "應用程式畫面渲染失敗",
+    "app.errorBoundary.tryAgain": "再試一次"
   },
   "en-US": {
     "app.errorBoundary.description": "The page is still running so the error can be inspected instead of collapsing into a blank screen.",
@@ -36,14 +44,31 @@ const bootstrapMessages: Record<Locale, BootstrapMessages> = {
     "app.errorBoundary.reload": "Neu laden",
     "app.errorBoundary.title": "Anwendungsansicht konnte nicht gerendert werden",
     "app.errorBoundary.tryAgain": "Erneut versuchen"
+  },
+  "fr-FR": {
+    "app.errorBoundary.description": "La page reste active afin que vous puissiez examiner l’erreur au lieu d’obtenir un écran vide.",
+    "app.errorBoundary.eyebrow": "Erreur d’affichage de l’interface",
+    "app.errorBoundary.reload": "Recharger",
+    "app.errorBoundary.title": "Impossible d’afficher la vue de l’application",
+    "app.errorBoundary.tryAgain": "Réessayer"
+  },
+  "es-ES": {
+    "app.errorBoundary.description": "La página sigue activa para que pueda examinar el error en lugar de quedarse en blanco.",
+    "app.errorBoundary.eyebrow": "Error de renderizado de la interfaz",
+    "app.errorBoundary.reload": "Volver a cargar",
+    "app.errorBoundary.title": "No se pudo mostrar la vista de la aplicación",
+    "app.errorBoundary.tryAgain": "Volver a intentarlo"
   }
 };
 
 const localeLoaders: Record<Locale, () => Promise<Messages>> = {
   "zh-CN": () => import("./locales/zh-CN").then(({ zhCN }) => zhCN),
+  "zh-HK": () => import("./locales/zh-HK").then(({ zhHK }) => zhHK),
   "en-US": () => import("./locales/en-US").then(({ enUS }) => enUS),
   "ja-JP": () => import("./locales/ja-JP").then(({ jaJP }) => jaJP),
-  "de-DE": () => import("./locales/de-DE").then(({ deDE }) => deDE)
+  "de-DE": () => import("./locales/de-DE").then(({ deDE }) => deDE),
+  "fr-FR": () => import("./locales/fr-FR").then(({ frFR }) => frFR),
+  "es-ES": () => import("./locales/es-ES").then(({ esES }) => esES)
 };
 
 const messageCache = new Map<Locale, Messages>();
@@ -78,6 +103,10 @@ export function loadMessages(locale: Locale): Promise<Messages> {
   return promise;
 }
 
-export async function loadI18n(locale: Locale): Promise<I18nApi> {
-  return createI18nFromMessages(locale, await loadMessages(locale));
+export async function loadI18n(
+  locale: Locale,
+  loadAdditionalMessages?: (locale: Locale) => Promise<MessageDictionary>
+): Promise<I18nApi> {
+  const [messages, additional] = await Promise.all([loadMessages(locale), loadAdditionalMessages?.(locale)]);
+  return createI18nFromMessages(locale, additional ? { ...messages, ...additional } : messages);
 }

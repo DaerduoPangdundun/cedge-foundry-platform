@@ -93,6 +93,7 @@ export const DATASET_KERNEL_MODULE_LINE_BUDGETS: Record<string, number> = {
   "platform_dataset_kernel_core.ts": 1000,
   "platform_dataset_kernel_data_connection.ts": 1000,
   "platform_dataset_kernel_execution_history.ts": 1000,
+  "platform_dataset_kernel_fixed_digest.ts": 1000,
   "platform_dataset_kernel_governed_actions.ts": 1000,
   "platform_dataset_kernel_marketplace.ts": 1000,
   "platform_dataset_kernel_metadata.ts": 1000,
@@ -240,6 +241,7 @@ export const PLATFORM_DATASET_KERNEL_PERSISTENCE_TEST_LINE_BUDGETS: Record<strin
   "platform_dataset_kernel_repair_review_external_reference.test.ts": 1000,
   "platform_dataset_kernel_repair_review_lifecycle.test.ts": 1000,
   "platform_dataset_kernel_projection_reader.test.ts": 1000,
+  "platform_dataset_kernel_projection_reader_temporal.test.ts": 1000,
   "platform_dataset_kernel_projection_reader_current_view.test.ts": 1000,
   "platform_dataset_kernel_projection_reader_identity_transaction.test.ts": 1000,
   "platform_dataset_kernel_projection_reader_ledger_consistency.test.ts": 1000,
@@ -247,8 +249,8 @@ export const PLATFORM_DATASET_KERNEL_PERSISTENCE_TEST_LINE_BUDGETS: Record<strin
 };
 
 export const PLATFORM_DATASET_KERNEL_ROUTE_TEST_LINE_BUDGETS: Record<string, number> = {
-  "persistence_dataset_kernel_repair_review.test.ts": 1000,
-  "persistence_dataset_kernel_repair_review_transitions.test.ts": 1000
+  "persistence/persistence_dataset_kernel_repair_review.test.ts": 1000,
+  "persistence/persistence_dataset_kernel_repair_review_transitions.test.ts": 1000
 };
 
 export const DATASET_KERNEL_MIRROR_OWNERSHIP_PRIMITIVES = [
@@ -335,7 +337,8 @@ export const WRITE_PROJECTION_SCHEMA_GOVERNANCE_BY_PROVIDER_MODULE: Record<strin
     "platformDatasetKernelWriteProjectionFromOntologyProjectionRebuild"
   ],
   "platform_dataset_kernel_workflow_lineage.ts": [
-    "platformDatasetKernelWriteProjectionFromWorkflowLineageRebuild"
+    "platformDatasetKernelWriteProjectionFromWorkflowLineageRebuild",
+    "platformDatasetKernelWriteProjectionFromWorkflowLineageMutation"
   ]
 };
 

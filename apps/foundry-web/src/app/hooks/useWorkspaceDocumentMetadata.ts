@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { productBrand, type ProductBrandMark } from "../../branding/brandConfig";
+import { brandFaviconHref, productBrand, type ProductBrandMark } from "../../branding/brandConfig";
 import { localizedText } from "../../shared/localized-text";
 import { payloadValue } from "../../shared/inspector-model";
 import type { LocalizedText, Selection } from "../../shared/types";
@@ -45,12 +45,7 @@ export function workspaceDocumentTitle({
     .join(DOCUMENT_TITLE_SEPARATOR);
 }
 
-export function brandFaviconHref(mark: ProductBrandMark): string {
-  if (mark.kind === "image") return mark.src;
-  const text = escapeSvgText(mark.text.trim().slice(0, 3));
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#111827"/><text x="32" y="33" fill="#fff" font-family="Arial,sans-serif" font-size="26" font-weight="700" text-anchor="middle" dominant-baseline="middle">${text}</text></svg>`;
-  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
-}
+export { brandFaviconHref } from "../../branding/brandConfig";
 
 export function updateBrandFavicon(documentTarget: Document, mark: ProductBrandMark): void {
   let link = documentTarget.head.querySelector<HTMLLinkElement>("link[data-foundry-brand-icon]");
@@ -105,13 +100,4 @@ function isLocalizedText(value: unknown): value is Exclude<LocalizedText, string
     && typeof value === "object"
     && !Array.isArray(value)
     && typeof (value as { default?: unknown }).default === "string";
-}
-
-function escapeSvgText(value: string): string {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&apos;");
 }

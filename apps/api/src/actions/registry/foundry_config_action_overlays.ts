@@ -1,4 +1,5 @@
 import type { AgentRiskLevel } from "#shared";
+import {parseActionReminder, parseActionPrincipalAssignment, parseActionAutomation, parseActionAgentInput, parseActionAgentLifecycle, parseActionLogicEvidencePolicy} from "#shared/actions";
 import type {
   ActionDataConnectionExecutorBinding,
   ActionAuthorizationDefinition,
@@ -27,7 +28,7 @@ import type {
   ActionValidationRuleDefinition
 } from "#shared/actions";
 import type { OntologyObjectTypeId } from "#shared/ontology";
-import type { FoundryConfigDraftRecord } from "../../platform/foundry-config/foundry_config_types.js";
+import type { FoundryConfigDraftRecord } from "../../platform/foundry-config/contracts/foundry_config_types.js";
 
 const PARAMETER_TYPES = new Set<ActionParameterType>([
   "string", "number", "boolean", "enum", "file", "attachment", "media_reference",
@@ -785,6 +786,7 @@ function actionNotificationConfiguration(value: unknown): ActionEffectDefinition
     ...(subject ? { subject } : {}),
     ...(body ? { body } : {}),
     ...(contentFunctionId ? { contentFunctionId } : {}),
+    ...(value.reminder !== undefined ? {reminder: parseActionReminder(value.reminder)} : {}),
     ...(stringField(value, "link") ? { link: stringField(value, "link") } : {}),
     ...(stringField(value, "linkLabel") ? { linkLabel: stringField(value, "linkLabel") } : {})
   };
@@ -1196,6 +1198,17 @@ export function actionTypeDefinitionFromFoundryConfigDraft(
     riskLevel: riskLevel(payload.riskLevel),
     executionMode: executionMode(payload.executionMode),
     approvalRequired: payload.approvalRequired !== false,
+    ...(payload.automaticIntakePolicy && typeof payload.automaticIntakePolicy === "object"
+      && !Array.isArray(payload.automaticIntakePolicy)
+      ? { automaticIntakePolicy: {
+          policyId: stringField(payload.automaticIntakePolicy as Record<string, unknown>, "policyId") ?? "",
+          submitterPrincipalId: stringField(payload.automaticIntakePolicy as Record<string, unknown>, "submitterPrincipalId") ?? "",
+        } } : {}),
+    ...(payload.principalAssignment !== undefined ? {principalAssignment: parseActionPrincipalAssignment(payload.principalAssignment, parameters.map(parameter => parameter.id))} : {}),
+    ...(payload.automation !== undefined ? {automation: parseActionAutomation(payload.automation, parameters.map(parameter => parameter.id))} : {}),
+    ...(payload.agentInput !== undefined ? {agentInput: parseActionAgentInput(payload.agentInput, parameters.map(parameter => parameter.id))} : {}),
+    ...(payload.agentLifecycle !== undefined ? {agentLifecycle: parseActionAgentLifecycle(payload.agentLifecycle, parameters.map(parameter => parameter.id))} : {}),
+    ...(payload.logicEvidence !== undefined ? {logicEvidence: parseActionLogicEvidencePolicy(payload.logicEvidence, parameters.map(parameter => parameter.id))} : {}),
     realWriteEnvironmentFlag: stringField(payload, "realWriteEnvironmentFlag") ?? "PLATFORM_REAL_WRITE_ENABLED",
     parameters,
     ...(form ? { form, formContentOrder: form.contentOrder } : {}),

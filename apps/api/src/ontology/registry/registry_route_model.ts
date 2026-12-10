@@ -32,6 +32,7 @@ interface OntologyRegistryProjectScope {
   projectId: string;
   resourceId?: string;
   resourceType?: string;
+  spaceId?: string;
 }
 
 interface OntologyRouteModelKernelOptions {
@@ -47,15 +48,15 @@ export function withOntologyRegistryObjectIndexState(
     ...ontology,
     objectIndex,
     objectTypes: ontology.objectTypes.map((objectType) => {
-      if (objectIndex.status === "ready" && objectTypeCounts) {
+      if (objectIndex.status === "ready" && objectTypeCounts && Object.hasOwn(objectTypeCounts, objectType.id)) {
         return {
           ...objectType,
-          objectCount: objectTypeCounts[objectType.id] ?? 0,
+          objectCount: objectTypeCounts[objectType.id],
           objectCountStatus: "ready" as const
         };
       }
       const { objectCount: _objectCount, ...definition } = objectType;
-      return { ...definition, objectCountStatus: objectIndex.status };
+      return { ...definition, objectCountStatus: objectIndex.status === "ready" ? "unavailable" as const : objectIndex.status };
     })
   };
 }
@@ -116,13 +117,14 @@ export function buildOntologyObjectTypesRouteResponse(
 export function scopeOntologyRegistryForProject(
   ontology: OntologyRegistryResponse,
   projectId?: string | null,
-  filters: { resourceId?: string | null; resourceType?: string | null } = {},
+  filters: { resourceId?: string | null; resourceType?: string | null; spaceId?: string } = {},
   options: OntologyRouteModelKernelOptions = {}
 ): OntologyRegistryResponse {
   const normalizedProjectId = typeof projectId === "string" ? projectId.trim() : "";
   if (!normalizedProjectId) return ontology;
   const scope: OntologyRegistryProjectScope = {
     projectId: normalizedProjectId,
+    ...(filters.spaceId ? { spaceId: filters.spaceId } : {}),
     ...(stringValue(filters.resourceId ?? undefined) ? { resourceId: stringValue(filters.resourceId ?? undefined) } : {}),
     ...(stringValue(filters.resourceType ?? undefined) ? { resourceType: stringValue(filters.resourceType ?? undefined) } : {})
   };
@@ -178,7 +180,8 @@ export function scopeOntologyRegistryForProject(
 
 export function scopeOntologyRegistryForGlobalDefinitions(
   ontology: OntologyRegistryResponse,
-  options: OntologyRouteModelKernelOptions = {}
+  options: OntologyRouteModelKernelOptions = {},
+  spaceId?: string
 ): OntologyRegistryResponse {
   const objectTypes = ontology.objectTypes.filter((objectType) =>
     ontologyDefinitionVisibleGlobally(objectType, objectType.dataSources)
@@ -207,7 +210,7 @@ export function scopeOntologyRegistryForGlobalDefinitions(
       ontologyDataSourceVisibleGlobally(source)
     )
   );
-  const auxiliaryResources = scopeAuxiliaryResourcesForGlobalDefinitions(ontology, objectTypeIds);
+  const auxiliaryResources = scopeAuxiliaryResourcesForGlobalDefinitions(ontology, objectTypeIds, spaceId);
   return withOntologyRegistryKernel(withDerivedOntologyResources({
     ...ontology,
     summary: {
@@ -267,8 +270,8 @@ function scopeAuxiliaryResourcesForProject(
       .filter((resource) => ontologyDefinitionScopeVisibleInProject(resource, scope))
       .flatMap((resource) => scopeInterfaceToObjectTypes(resource, objectTypeIds)),
     valueTypes: (ontology.valueTypes ?? [])
-      .filter((resource) => ontologyDefinitionScopeVisibleInProject(resource, scope))
-      .flatMap((resource) => scopeValueTypeToObjectTypes(resource, objectTypeIds)),
+      .filter((resource) => ontologyValueTypeVisibleInScope(resource, scope))
+      .flatMap((resource) => scopeOntologyValueTypeUsage(resource, objectTypeIds, scope.spaceId)),
     ontologyCodeRepositories: (ontology.ontologyCodeRepositories ?? [])
       .filter((resource) => ontologyDefinitionScopeVisibleInProject(resource, scope))
   };
@@ -276,7 +279,8 @@ function scopeAuxiliaryResourcesForProject(
 
 function scopeAuxiliaryResourcesForGlobalDefinitions(
   ontology: OntologyRegistryResponse,
-  objectTypeIds: Set<string>
+  objectTypeIds: Set<string>,
+  spaceId?: string
 ): Pick<OntologyRegistryResponse, "sharedProperties" | "groups" | "interfaces" | "valueTypes" | "ontologyCodeRepositories"> {
   return {
     sharedProperties: (ontology.sharedProperties ?? [])
@@ -289,8 +293,8 @@ function scopeAuxiliaryResourcesForGlobalDefinitions(
       .filter(ontologyDefinitionScopeVisibleGlobally)
       .flatMap((resource) => scopeInterfaceToObjectTypes(resource, objectTypeIds)),
     valueTypes: (ontology.valueTypes ?? [])
-      .filter(ontologyDefinitionScopeVisibleGlobally)
-      .flatMap((resource) => scopeValueTypeToObjectTypes(resource, objectTypeIds)),
+      .filter((resource) => ontologyValueTypeVisibleInScope(resource, { spaceId }))
+      .flatMap((resource) => scopeOntologyValueTypeUsage(resource, objectTypeIds, spaceId)),
     ontologyCodeRepositories: (ontology.ontologyCodeRepositories ?? []).filter(ontologyDefinitionScopeVisibleGlobally)
   };
 }
@@ -327,20 +331,33 @@ function scopeInterfaceToObjectTypes(
   return [{ ...resource, implementedBy: implementedBy.length ? implementedBy : resource.implementedBy }];
 }
 
-function scopeValueTypeToObjectTypes(
+export function ontologyValueTypeVisibleInScope(
   resource: OntologyValueTypeDefinition,
-  objectTypeIds: Set<string>
+  scope: Partial<OntologyRegistryProjectScope>
+): boolean {
+  if (resource.spaceId && scope.spaceId) return resource.spaceId === scope.spaceId;
+  return scope.projectId
+    ? ontologyDefinitionScopeVisibleInProject(resource, { ...scope, projectId: scope.projectId })
+    : ontologyDefinitionScopeVisibleGlobally(resource);
+}
+
+export function scopeOntologyValueTypeUsage(
+  resource: OntologyValueTypeDefinition,
+  objectTypeIds: ReadonlySet<string>,
+  spaceId?: string
 ): OntologyValueTypeDefinition[] {
-  const usedByProperties = resource.usedByProperties.filter((propertyId) => objectTypeIds.has(propertyId.split(".")[0] ?? ""));
-  if (resource.usedByProperties.length && !usedByProperties.length) return [];
-  return [{ ...resource, usedByProperties: usedByProperties.length ? usedByProperties : resource.usedByProperties }];
+  const usedByProperties = resource.usedByProperties.filter((propertyId) =>
+    objectTypeIds.has(propertyId.slice(0, propertyId.lastIndexOf(".")))
+  );
+  if (resource.usedByProperties.length && !usedByProperties.length && (!spaceId || resource.spaceId !== spaceId)) return [];
+  return [{ ...resource, usedByProperties }];
 }
 
 function ontologyDefinitionScopeVisibleGlobally(definition: OntologyProjectScope): boolean {
   return !projectIdFromDefinition(definition);
 }
 
-function ontologyDefinitionVisibleInProject(
+export function ontologyDefinitionVisibleInProject(
   definition: OntologyProjectScope,
   dataSourceIds: string[],
   scope: OntologyRegistryProjectScope
@@ -370,7 +387,7 @@ function dataSourceIdsVisibleInProject(dataSourceIds: string[], scope: OntologyR
   return !dataSourceIds.some((sourceId) => sourceId.trim().startsWith("generated:"));
 }
 
-function ontologyDefinitionVisibleGlobally(
+export function ontologyDefinitionVisibleGlobally(
   definition: OntologyProjectScope,
   dataSourceIds: string[]
 ): boolean {
@@ -381,7 +398,7 @@ function ontologyDefinitionVisibleGlobally(
   );
 }
 
-function ontologyDataSourceVisibleInProject(
+export function ontologyDataSourceVisibleInProject(
   source: OntologyRegistryResponse["dataSources"][number],
   scope: OntologyRegistryProjectScope
 ): boolean {
@@ -454,7 +471,7 @@ function ontologyDataSourceStatusRank(status: OntologyDataSourceDefinition["stat
   return 0;
 }
 
-function ontologyDataSourceVisibleGlobally(
+export function ontologyDataSourceVisibleGlobally(
   source: OntologyRegistryResponse["dataSources"][number]
 ): boolean {
   if (projectScopeFromDefinition(source).projectId) return false;

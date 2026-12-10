@@ -1,5 +1,6 @@
 import { apiFetch, apiGet, apiPatch } from "../../../shared/api";
 import { withProjectIdQuery } from "../../../shared/project-query";
+import { applyDatasetDeclaredSchema } from "../domain/datasetDeclaredSchema";
 import type {
   DataConnectionSyncRunsResponse,
   PlatformProjectResourceFileListResponse,
@@ -15,6 +16,13 @@ import {
 
 function datasetResourcePath(resource: Pick<PlatformProjectResourceRecord, "projectId" | "resourceId">): string {
   return `/api/projects/${encodeURIComponent(resource.projectId)}/resources/${encodeURIComponent(resource.resourceId)}`;
+}
+
+export async function loadDatasetResource(resource: Pick<PlatformProjectResourceRecord, "projectId" | "resourceId">) {
+  const response = await apiGet<PlatformProjectResourceResponse>(datasetResourcePath(resource));
+  if (response.resource.projectId !== resource.projectId || response.resource.resourceId !== resource.resourceId)
+    throw new Error("Dataset route response does not match the requested project resource");
+  return response.resource;
 }
 
 export async function loadDatasetResourceFiles(resource: PlatformProjectResourceRecord) {
@@ -33,7 +41,10 @@ export async function loadDatasetFilePreview(
   }
   const response = await apiFetch(path);
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  return parseDatasetPreviewText(await response.text(), file.fileName, limit);
+  const bytes = await response.arrayBuffer();
+  const table = parseDatasetPreviewText(new TextDecoder().decode(bytes), file.fileName, limit);
+  const current = resource.metadata?.tabularFileSchema ? await loadDatasetResource(resource) : resource;
+  return applyDatasetDeclaredSchema(table, current, file, bytes);
 }
 
 export async function loadDatasetSyncHistory(
@@ -54,4 +65,11 @@ export function updateDatasetResourceMetadata(
   metadata: Record<string, unknown>
 ) {
   return apiPatch<PlatformProjectResourceResponse>(datasetResourcePath(resource), { metadata });
+}
+
+export async function renameDatasetResource(resource: PlatformProjectResourceRecord, name: string) {
+  const result = await apiPatch<PlatformProjectResourceResponse>(datasetResourcePath(resource), { name });
+  if (result.resource.projectId !== resource.projectId || result.resource.resourceId !== resource.resourceId)
+    throw new Error("Dataset rename response does not match the requested project resource");
+  return result.resource;
 }

@@ -18,6 +18,7 @@ export type EngineeringCostCadTakeoffMetricKind = "count" | "length" | "area";
 export type EngineeringCostCadTakeoffRule = {
   ruleId: string;
   layerPattern: string;
+  sourceLayerLabel?: string;
   entityType?: string;
   metricKind: EngineeringCostCadTakeoffMetricKind;
   specialty: string;
@@ -37,6 +38,7 @@ export type EngineeringCostCadTakeoffInput = {
   syncId: string;
   targetObjectTypeId: "CadTakeoffSummary";
   rules: EngineeringCostCadTakeoffRule[];
+  englishSafeUnmatchedLabels: boolean;
   output: {
     outputName: string;
     objectTypeId: string;
@@ -176,6 +178,7 @@ export function createEngineeringCostCadTakeoffMappingBlueprintKindHandler(
           return {
             ruleId: string(rule.ruleId, "rule.ruleId"),
             layerPattern,
+            ...(rule.sourceLayerLabel === undefined ? {} : { sourceLayerLabel: string(rule.sourceLayerLabel, "rule.sourceLayerLabel") }),
             ...(rule.entityType === undefined ? {} : { entityType: string(rule.entityType, "rule.entityType") }),
             metricKind,
             specialty: string(rule.specialty, "rule.specialty"),
@@ -198,6 +201,7 @@ export function createEngineeringCostCadTakeoffMappingBlueprintKindHandler(
           syncId: string(input.syncId, "input.syncId"),
           targetObjectTypeId: "CadTakeoffSummary",
           rules,
+          englishSafeUnmatchedLabels: input.englishSafeUnmatchedLabels === true,
           output: {
             outputName: string(output.outputName, "output.outputName"),
             objectTypeId: string(output.objectTypeId, "output.objectTypeId"),
@@ -260,7 +264,7 @@ export function createEngineeringCostCadTakeoffMappingBlueprintKindHandler(
           set("drawingSourceSha256", value(row, "drawingSourceSha256"));
           set("specialty", rule?.specialty ?? "unclassified");
           set("componentCategory", rule?.componentCategory ?? "unclassified");
-          set("componentName", rule?.componentName ?? layer);
+          set("componentName", rule?.componentName ?? (input.englishSafeUnmatchedLabels ? "Unclassified CAD component" : layer));
           set("decision", decision);
           set("positionCount", positionCount);
           set("unitsPerPosition", unitsPerPosition);
@@ -268,7 +272,7 @@ export function createEngineeringCostCadTakeoffMappingBlueprintKindHandler(
           set("metricKind", metricKind);
           set("quantity", quantity);
           set("unit", rule?.outputUnit ?? DEFAULT_OUTPUT_UNITS[metricKind]);
-          set("sourceLayer", layer);
+          set("sourceLayer", rule?.sourceLayerLabel ?? (input.englishSafeUnmatchedLabels ? "UNMATCHED_CAD_LAYER_REVIEW_GATE" : layer));
           set("sourceEntityType", entityType);
           set("ruleReference", rule?.ruleReference ?? "UNMATCHED_LAYER_REVIEW_GATE");
           set("ruleDescription", rule?.ruleDescription ?? "No approved project rule matched this CAD layer; human classification is required.");

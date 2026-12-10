@@ -11,6 +11,7 @@ import { objectInterfaceDialogCopy } from "./ObjectInterfaceCopy";
 
 export function ObjectInterfacesTab({
   actionTypes,
+  canEdit,
   objectType,
   projectBinding,
   registry,
@@ -18,6 +19,7 @@ export function ObjectInterfacesTab({
   onSaveDraft
 }: {
   actionTypes: ActionType[];
+  canEdit: boolean;
   objectType: ObjectType;
   projectBinding?: ProjectResourceBinding;
   registry: OntologyRegistryResponse;
@@ -44,6 +46,7 @@ export function ObjectInterfacesTab({
     return (
       <InterfaceImplementationEditor
         actionTypes={actionTypes}
+        canEdit={canEdit}
         locale={i18n.locale}
         objectType={objectType}
         ontologyInterface={selected}
@@ -63,7 +66,7 @@ export function ObjectInterfacesTab({
             <h2>{i18n.t("detail.interfaces")}</h2>
             <p>{i18n.t("detail.objectInterfacesDescription")}</p>
           </div>
-          <Button disabled={saving} intent="primary" icon="plus" text={i18n.t("objectWizard.implementInterface")} onClick={() => setChooserOpen(true)} />
+          {canEdit ? <Button disabled={saving} intent="primary" icon="plus" text={i18n.t("objectWizard.implementInterface")} onClick={() => setChooserOpen(true)} /> : null}
         </div>
         <Callout icon="info-sign">
           {i18n.t("detail.objectInterfacesApiNotice")}
@@ -97,7 +100,7 @@ export function ObjectInterfacesTab({
         </div>
       </div>
       <LocalizedDialog
-        isOpen={chooserOpen}
+        isOpen={canEdit && chooserOpen}
         onClose={() => setChooserOpen(false)}
         title={i18n.t("detail.objectInterfacesSelect")}
       >
@@ -112,7 +115,7 @@ export function ObjectInterfacesTab({
           {!candidates.length ? <Callout icon="tick-circle" intent="success">{i18n.t("detail.objectInterfacesAllImplemented")}</Callout> : null}
         </div>
       </LocalizedDialog>
-      {selected ? (
+      {canEdit && selected ? (
         <InterfaceImplementationDialog
           actionTypes={actionTypes}
           copy={objectInterfaceDialogCopy(i18n.locale)}

@@ -55,6 +55,7 @@ export function AccountSettingsSessionsView({
         )}
       />
       <Alert
+        className="account-center-confirmation"
         cancelButtonText={i18n.t("account.common.cancel")}
         confirmButtonText={i18n.t("account.sessions.revokeOthersConfirm")}
         icon="log-out"

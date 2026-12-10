@@ -5,6 +5,8 @@ import type {
   WorkflowLineageRelationshipRecord
 } from "#shared/workflow-lineage";
 import type { PlatformTenantScope } from "../../platform/tenancy/platform_tenant_scope.js";
+import type { WorkflowLineageStorageScope } from "./workflow_lineage_scope.js";
+import type { PlatformMaterializationJobCompleteOperation } from "../../core/persistence/platform_materialization_persistence.js";
 
 export interface PlatformWorkflowLineageRelationshipState {
   version: 1;
@@ -66,6 +68,8 @@ export interface WorkflowLineageRelationshipsSnapshotUpsertOperation extends Pla
   kind: "workflow-lineage.relationships.upsert";
   namespace: string;
   snapshot: PlatformWorkflowLineageRelationshipsSnapshot;
+  /** Opaque row version observed by the reader. Null requires a first insert. */
+  expectedSnapshotVersion?: string | null;
 }
 
 export interface PlatformWorkflowLineageStatePageCursor {
@@ -90,7 +94,14 @@ export interface PlatformWorkflowLineageRemovedEdgeStatePage {
 
 export interface PlatformWorkflowLineageOverlayCompactionOptions {
   updatedAtThrough: string;
+  expectedSnapshotVersion?: string;
   limit?: number;
+  audit: {
+    runtimeId: string;
+    compactedAt: string;
+    compactedBy: string;
+  };
+  prepareCompletion?: (result: PlatformWorkflowLineageOverlayCompactionResult) => PlatformMaterializationJobCompleteOperation;
 }
 
 export interface PlatformWorkflowLineageOverlayCompactionResult {
@@ -100,6 +111,7 @@ export interface PlatformWorkflowLineageOverlayCompactionResult {
 }
 
 export interface PlatformWorkflowLineagePersistence {
+  withRelationshipReadSnapshot?<T>(tenantScope: PlatformTenantScope, read: () => Promise<T>): Promise<T>;
   getSettings(
     namespace: string,
     runtimeId: string,
@@ -110,6 +122,23 @@ export interface PlatformWorkflowLineagePersistence {
     runtimeId: string,
     tenantScope?: PlatformTenantScope
   ): Promise<PlatformWorkflowLineageRelationshipsSnapshot | null>;
+  getRelationshipsSnapshotHead?(
+    namespace: string,
+    runtimeId: string,
+    tenantScope?: PlatformTenantScope
+  ): Promise<{ snapshot: PlatformWorkflowLineageRelationshipsSnapshot | null; version: string | null }>;
+  getRelationshipState?(
+    namespace: string,
+    runtimeId: string,
+    relationshipId: string,
+    tenantScope?: PlatformTenantScope
+  ): Promise<PlatformWorkflowLineageRelationshipState | null>;
+  listCompactedRelationshipStates?(
+    namespace: string,
+    runtimeId: string,
+    tenantScope: PlatformTenantScope,
+    filters: { from?: string; to?: string; relationType?: string; limit: number }
+  ): Promise<PlatformWorkflowLineageRelationshipState[]>;
   listRelationshipStates(
     namespace: string,
     runtimeId: string,
@@ -137,7 +166,7 @@ export interface PlatformWorkflowLineagePersistence {
   compactRelationshipOverlays?(
     namespace: string,
     runtimeId: string,
-    tenantScope: PlatformTenantScope | undefined,
+    tenantScope: WorkflowLineageStorageScope,
     options: PlatformWorkflowLineageOverlayCompactionOptions
   ): Promise<PlatformWorkflowLineageOverlayCompactionResult>;
   listRelationshipHistory(

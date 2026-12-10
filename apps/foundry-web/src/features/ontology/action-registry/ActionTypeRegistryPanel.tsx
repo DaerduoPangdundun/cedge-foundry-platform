@@ -1,4 +1,4 @@
-import { Icon, Tag } from "@blueprintjs/core";
+import { Button, Icon, Spinner, Tag } from "@blueprintjs/core";
 import type { ReactNode } from "react";
 import { EmptyState, Panel } from "../../../components/common";
 import { lifecycleSteps } from "../../../shared/constants";
@@ -18,14 +18,36 @@ export function ActionTypeRegistryPanel({
   actionTypes,
   query,
   headerActions,
+  registryLoaded,
+  refreshing,
+  onRefresh,
   onSelectAction
 }: {
   actionTypes: ActionType[];
   query: string;
   headerActions?: ReactNode;
+  registryLoaded: boolean;
+  refreshing: boolean;
+  onRefresh: () => void;
   onSelectAction: (actionType: ActionType) => void;
 }) {
   const i18n = useI18n();
+  if (!registryLoaded) {
+    return (
+      <section className="ontology-action-registry" aria-label={i18n.t("managerNav.actionTypes")}>
+        <Panel title={i18n.t("actions.runtimeRegistry")} icon="endorsed" headingAccessory={headerActions}>
+          {refreshing ? <Spinner aria-label={i18n.t("common.loading")} size={24} /> : (
+            <EmptyState
+              action={<Button icon="refresh" onClick={onRefresh} text={i18n.t("ontology.retryLoad")} />}
+              description={i18n.t("actions.unavailableDescription")}
+              icon="offline"
+              title={i18n.t("actions.unavailable")}
+            />
+          )}
+        </Panel>
+      </section>
+    );
+  }
   const visibleActionTypes = actionTypes.filter((action) => matchesQuery(query, action));
   const runtimeActionTypes = visibleActionTypes.filter((action) => actionTypeSourceKind(action) === "runtime_registry");
   const configOverlayActionTypes = visibleActionTypes.filter((action) => actionTypeSourceKind(action) !== "runtime_registry");
@@ -41,7 +63,10 @@ export function ActionTypeRegistryPanel({
           ))}
         </div>
         {!runtimeActionTypes.length ? (
-          <EmptyState title={i18n.t("actions.noActions")} description={i18n.t("actions.noActionsDescription")} />
+          <EmptyState
+            title={i18n.t(query ? "ontology.catalog.noSearchResults" : "actions.noActions")}
+            description={i18n.t(query ? "ontology.catalog.noSearchResultsDescription" : "actions.noActionsDescription")}
+          />
         ) : null}
       </Panel>
 

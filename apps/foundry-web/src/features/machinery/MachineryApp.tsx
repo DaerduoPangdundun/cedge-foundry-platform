@@ -1,3 +1,4 @@
+import { machineryWorkspaceRoute, machineryResourceFromSelection, machineryResourceIdFromLocation } from "./services/machineryWorkspaceRoute";
 import {
   Button,
   Callout,
@@ -106,6 +107,7 @@ import {
   mineMachineryRuntime,
   listMachinerySavedObjectSets,
   loadMachineryProjectResource,
+  loadMachineryRuntimeInputs,
   loadMachineryWorkspace,
   saveMachineryWorkspace,
 } from "./services/machineryResourceClient";
@@ -427,12 +429,22 @@ export function MachineryApp({
           loadLogData: false,
         },
       ),
+      loadMachineryRuntimeInputs(requestedProjectId, requestedResourceId, controller.signal),
     ])
-      .then(([loadedResource, loaded]) => {
+      .then(([loadedResource, loaded, savedInputs]) => {
+        if (controller.signal.aborted) return;
         if (!loaded) {
           throw new Error(i18n.t("machinery.notice.noDefinition"));
         }
         setResource(loadedResource);
+        if (loadedResource) {
+          const url = new URL(window.location.href);
+          if (url.searchParams.get("section") === "machinery") {
+            window.history.replaceState(window.history.state, "", machineryWorkspaceRoute(
+              url.href, loadedResource.projectId, loadedResource.resourceId,
+            ));
+          }
+        }
         setDefinition(loaded.definition);
         setGraphFeatures(
           machineryGraphFeatureStateFromAnalysis(loaded.definition.analysis),
@@ -440,7 +452,7 @@ export function MachineryApp({
         setEvents(loaded.events);
         setProcessObservations(loaded.processObservations);
         setDataClass(loaded.dataClass);
-        setRootObjectSetIds({});
+        setRootObjectSetIds(savedInputs);
         setRuntimeAnalysis(null);
         setRuntimeDeviationAnalysis(null);
         setRuntimeAnalysisError(null);
@@ -844,6 +856,9 @@ export function MachineryApp({
           definition,
         );
         target = created.resource;
+        if (Object.keys(rootObjectSetIds).length) {
+          await saveMachineryWorkspace(target.projectId, target.resourceId, definition, rootObjectSetIds);
+        }
         setResource(target);
         onSelect({
           type: "projectCreatedResource",
@@ -855,6 +870,7 @@ export function MachineryApp({
           target.projectId,
           target.resourceId,
           definition,
+          rootObjectSetIds,
         );
       }
       setDirty(false);
@@ -1854,6 +1870,7 @@ export function MachineryApp({
                   conforming: runtimeExplore.conformingCount,
                   deviating: runtimeExplore.deviatingCount,
                   deviatingProcessIds: [],
+                  unknown: runtimeExplore.unknownCount ?? 0,
                 }
               : analysisPopulation.conformance}
             definition={graphDisplayDefinition}
@@ -1906,6 +1923,7 @@ export function MachineryApp({
         value={rootObjectSetIds}
         onApply={(next) => {
           setRootObjectSetIds(next);
+          setDirty(true);
           setNotice(null);
           setRuntimeAnalysis(null);
           setRuntimeDeviationAnalysis(null);
@@ -1968,26 +1986,4 @@ function machineryEditableTarget(target: EventTarget | null): boolean {
     target.isContentEditable
     || target.closest("input, textarea, select, [contenteditable='true']") !== null
   );
-}
-
-function machineryResourceFromSelection(
-  selection: Selection,
-): PlatformProjectResourceRecord | null {
-  if (!selection?.payload || typeof selection.payload !== "object") return null;
-  const payload = selection.payload as Record<string, unknown>;
-  const nested = payload.resource;
-  const candidate =
-    nested && typeof nested === "object"
-      ? (nested as Record<string, unknown>)
-      : payload;
-  return candidate.resourceType === MACHINERY_RESOURCE_TYPE &&
-    typeof candidate.resourceId === "string" &&
-    typeof candidate.projectId === "string"
-    ? (candidate as unknown as PlatformProjectResourceRecord)
-    : null;
-}
-
-function machineryResourceIdFromLocation(): string | null {
-  if (typeof window === "undefined") return null;
-  return new URL(window.location.href).searchParams.get("resourceId")?.trim() || null;
 }

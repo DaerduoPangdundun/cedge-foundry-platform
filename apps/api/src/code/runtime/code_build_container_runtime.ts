@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve, sep } from "node:path";
+import type { CodeBuildArtifact } from "#shared/code";
 import type { CodeBuildBundleV1 } from "../build/code_build_artifact.js";
 import { FoundryCodeError, normalizeRepoPath } from "../core/foundry_code_model.js";
 
@@ -16,6 +17,22 @@ export interface CodeBuildFunctionRuntimeOptions {
   deployment: "serverless" | "deployed";
   memoryMb: number;
   snapshotMode?: "default" | "disabled" | "enabled";
+}
+
+export function codeBuildArtifactContainerRuntime(
+  artifact: Pick<CodeBuildArtifact, "languages">,
+  entrypoint?: string
+): CodeBuildFunctionRuntimeOptions {
+  const normalizedEntrypoint = entrypoint?.trim().toLowerCase();
+  const python = normalizedEntrypoint?.endsWith(".py") === true
+    || (artifact.languages.length === 1 && artifact.languages[0] === "python");
+  return {
+    isolation: "container",
+    runtimeKind: python ? "python" : "typescript_v2",
+    deployment: "serverless",
+    memoryMb: 512,
+    snapshotMode: "default"
+  };
 }
 
 export interface ContainerWorkerResult {
@@ -61,7 +78,7 @@ export interface CodeBuildContainerBrokerOptions {
   ) => Promise<unknown>;
 }
 
-interface ContainerRuntimeConfiguration {
+export interface ContainerRuntimeConfiguration {
   command: string;
   nodeImage?: string;
   pythonImage?: string;
@@ -513,7 +530,7 @@ export async function executeCodeBuildBundleInContainer(
   }
 }
 
-function containerRuntimeConfiguration(): ContainerRuntimeConfiguration {
+export function containerRuntimeConfiguration(): ContainerRuntimeConfiguration {
   if (process.env.FOUNDRY_FUNCTIONS_CONTAINER_RUNTIME_ENABLED?.trim().toLowerCase() !== "true") {
     throw new FoundryCodeError(
       "Functions container runtime is disabled; isolated Function execution fails closed",
@@ -525,6 +542,32 @@ function containerRuntimeConfiguration(): ContainerRuntimeConfiguration {
     nodeImage: process.env.FOUNDRY_FUNCTIONS_NODE_IMAGE?.trim() || undefined,
     pythonImage: process.env.FOUNDRY_FUNCTIONS_PYTHON_IMAGE?.trim() || undefined
   };
+}
+
+export function requirePinnedNodeContainerRuntime(): Required<Pick<ContainerRuntimeConfiguration, "command" | "nodeImage">> {
+  const configuration = containerRuntimeConfiguration();
+  if (!configuration.nodeImage) {
+    throw new FoundryCodeError("Functions node container image is not configured", 503);
+  }
+  if (!/@sha256:[a-f0-9]{64}$/i.test(configuration.nodeImage)) {
+    throw new FoundryCodeError("Functions node container image must be pinned by sha256 digest", 503);
+  }
+  return { command: configuration.command, nodeImage: configuration.nodeImage };
+}
+
+export function requirePinnedTestContainerRuntime(runtime: "node" | "python"): {
+  command: string;
+  image: string;
+} {
+  const configuration = containerRuntimeConfiguration();
+  const image = runtime === "node" ? configuration.nodeImage : configuration.pythonImage;
+  if (!image) {
+    throw new FoundryCodeError(`Functions ${runtime} container image is not configured`, 503);
+  }
+  if (!/@sha256:[a-f0-9]{64}$/i.test(image)) {
+    throw new FoundryCodeError(`Functions ${runtime} container image must be pinned by sha256 digest`, 503);
+  }
+  return { command: configuration.command, image };
 }
 
 export async function materializeVerifiedCodeBuildBundle(
@@ -861,7 +904,7 @@ function runContainer(
   });
 }
 
-function forceRemoveContainer(command: string, containerName: string): Promise<void> {
+export function forceRemoveContainer(command: string, containerName: string): Promise<void> {
   return new Promise((resolveRemoval) => {
     const cleanup = spawn(command, ["rm", "--force", containerName], {
       env: containerClientEnvironment(),
@@ -882,7 +925,7 @@ function forceRemoveContainer(command: string, containerName: string): Promise<v
   });
 }
 
-function containerClientEnvironment(): NodeJS.ProcessEnv {
+export function containerClientEnvironment(): NodeJS.ProcessEnv {
   const keys = [
     "PATH",
     "Path",

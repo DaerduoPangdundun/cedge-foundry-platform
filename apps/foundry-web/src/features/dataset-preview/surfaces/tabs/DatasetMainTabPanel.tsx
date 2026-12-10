@@ -11,6 +11,7 @@ import {
 import { dataConnectionSyncDetails, datasetDisplayRid, metadataString } from "../../domain/datasetPreviewMetadata";
 import { sqlStudioTablePreviewTable } from "../../../sql-studio/model/sqlStudioFormatters";
 import { CopyDatasetValueButton, formatBytes, formatRelativeTime } from "../../shared/datasetPreviewPresentation";
+import { DatasetPipelineChecks } from "./DatasetPipelineChecks";
 export function DatasetMainTabPanel({
   activeTab,
   comparisonError,
@@ -169,12 +170,20 @@ export function DatasetMainTabPanel({
       {
         intent: health.previewReady ? "success" : "warning",
         title: i18n.t("datasetPreview.health.previewReady"),
-        detail: i18n.t("datasetPreview.rowsShown" as never, { rows: i18n.number(table.rows.length) } as never)
+        detail: health.emptyCellCoverage === "unavailable"
+          ? i18n.t("datasetPreview.health.noRowsInspected")
+          : i18n.t("datasetPreview.health.previewCoverage", {
+            shown: i18n.number(table.rows.length), total: i18n.number(table.totalRows)
+          })
       },
       {
-        intent: health.emptyCells ? "warning" : "success",
+        intent: health.emptyCells ? "warning" : health.emptyCellCoverage === "full" ? "success" : "neutral",
         title: i18n.t("datasetPreview.health.emptyCells"),
-        detail: i18n.t("datasetPreview.emptyCells", { count: i18n.number(health.emptyCells) } as never)
+        detail: health.emptyCellCoverage === "unavailable"
+          ? i18n.t("datasetPreview.health.noRowsInspected")
+          : i18n.t("datasetPreview.health.emptyCellCoverage", {
+            count: i18n.number(health.emptyCells), rows: i18n.number(table.rows.length)
+          })
       },
       {
         intent: health.sourceReady ? "success" : "warning",
@@ -196,7 +205,7 @@ export function DatasetMainTabPanel({
         <div className="dataset-preview-health-grid">
           {checks.map((check) => (
             <article className={`dataset-preview-health-card is-${check.intent}`} key={check.title}>
-              <Icon icon={check.intent === "success" ? "tick-circle" : "warning-sign"} />
+              <Icon icon={check.intent === "success" ? "tick-circle" : check.intent === "warning" ? "warning-sign" : "info-sign"} />
               <span>
                 <strong>{check.title}</strong>
                 <small>{check.detail}</small>
@@ -204,6 +213,7 @@ export function DatasetMainTabPanel({
             </article>
           ))}
         </div>
+        <DatasetPipelineChecks resource={resource} i18n={i18n} />
       </section>
     );
   }

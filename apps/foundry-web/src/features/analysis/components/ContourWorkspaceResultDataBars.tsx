@@ -74,13 +74,14 @@ function ContourWorkspaceSourceResultBar({
   activePathTableSizeLabel,
   canEdit,
   isResultingSetPath,
-  onCalculateSummary
+  onCalculateSummary,
+  onToggleTableData
 }: ContourWorkspaceResultDataBarsProps) {
   const i18n = useI18n();
 
   return (
     <footer className="contour-analysis-result-bar">
-      <button className="active" type="button">
+      <button className="active" type="button" onClick={() => onToggleTableData("source")}>
         <Icon icon="caret-up" size={12} />
         <span>{i18n.t("contourAnalysis.dataFor")}</span>
         <Tag minimal icon="panel-table">{i18n.t("contourAnalysis.result")}</Tag>

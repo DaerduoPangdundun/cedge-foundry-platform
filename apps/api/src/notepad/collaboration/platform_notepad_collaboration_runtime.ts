@@ -85,7 +85,8 @@ export function createPlatformNotepadCollaborationRuntime(
   const redis = redisEnabled
     ? createPlatformNotepadCollaborationRedis({
         url: requireRedisUrl(redisUrl),
-        identifier: options.instanceId
+        identifier: options.instanceId,
+        loadSnapshot: (context) => store.load(context)
       })
     : undefined;
   let started = false;
@@ -103,20 +104,23 @@ export function createPlatformNotepadCollaborationRuntime(
     },
     initializeDocument: (context) =>
       initializePlatformNotepadCollaborationDocument(options.projects, context),
-    projectDocument: (context, update) =>
-      projectPlatformNotepadCollaborationDocument(options.projects, context, update)
+    projectDocument: (context) =>
+      projectPlatformNotepadCollaborationDocument(options.projects, context, () => store.load(context))
   });
 
+  let shutdown: Promise<void> | undefined;
   return {
     async start(httpServer) {
       if (started) return;
       server.attach(httpServer, websocketPath);
       started = true;
     },
-    async stop() {
-      if (!started) return;
+    stop() {
+      if (shutdown) return shutdown;
+      if (!started) return Promise.resolve();
       started = false;
-      await server.destroy();
+      shutdown = server.destroy();
+      return shutdown;
     },
     isStarted: () => started,
     storageBackend: () => store.backend ?? "custom",

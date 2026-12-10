@@ -11,11 +11,13 @@ import {
 
 type NavigationActionsOptions = {
   centerNode: (node: WorkflowLineageNode) => void;
+  hiddenNodeIds: ReadonlySet<string>;
   i18n: I18nApi;
   nodeById: ReadonlyMap<string, WorkflowLineageNode>;
   onNavigate: (section: SectionId) => void;
   onSelect: (selection: Selection) => void;
   requestHomeGraphFit: () => void;
+  restoreNodesToGraph: (nodeIds: readonly string[]) => void;
   setActiveTab: Dispatch<SetStateAction<WorkflowTab>>;
   setFilter: Dispatch<SetStateAction<ResourceFilter>>;
   setHomeVisible: Dispatch<SetStateAction<boolean>>;
@@ -31,11 +33,13 @@ type NavigationActionsOptions = {
 
 export function useWorkflowLineageNavigationActions({
   centerNode,
+  hiddenNodeIds,
   i18n,
   nodeById,
   onNavigate,
   onSelect,
   requestHomeGraphFit,
+  restoreNodesToGraph,
   setActiveTab,
   setFilter,
   setHomeVisible,
@@ -105,13 +109,18 @@ export function useWorkflowLineageNavigationActions({
     setHomeVisible(false);
     setActiveTab("graph");
     setFilter("all");
-    if (nextNodeId) setSingleNodeSelection(nextNodeId);
+    if (nextNodeId) {
+      if (hiddenNodeIds.has(nextNodeId)) restoreNodesToGraph([nextNodeId]);
+      else setSingleNodeSelection(nextNodeId);
+    }
     requestHomeGraphFit();
     onSelect({ type: "workflowLineageBranchResource", id: resource.id, payload: resource.payload ?? resource });
   }, [
+    hiddenNodeIds,
     nodeById,
     onSelect,
     requestHomeGraphFit,
+    restoreNodesToGraph,
     setActiveTab,
     setFilter,
     setHomeVisible,
@@ -128,12 +137,17 @@ export function useWorkflowLineageNavigationActions({
       ? branchResourceNodeId(resource.id)
       : resource.nodeId;
     if (nextNodeId) {
-      setSingleNodeSelection(nextNodeId);
-      const node = nodeById.get(nextNodeId);
-      if (node) centerNode(node);
+      if (hiddenNodeIds.has(nextNodeId)) {
+        setFilter("all");
+        restoreNodesToGraph([nextNodeId]);
+      } else {
+        setSingleNodeSelection(nextNodeId);
+        const node = nodeById.get(nextNodeId);
+        if (node) centerNode(node);
+      }
     }
     onSelect({ type: "workflowLineageBranchResource", id: resource.id, payload: resource.payload ?? resource });
-  }, [centerNode, nodeById, onSelect, setActiveTab, setSingleNodeSelection]);
+  }, [centerNode, hiddenNodeIds, nodeById, onSelect, restoreNodesToGraph, setActiveTab, setFilter, setSingleNodeSelection]);
 
   const openSqlStudioTable = useCallback((tableId: string) => {
     if (typeof window !== "undefined") {

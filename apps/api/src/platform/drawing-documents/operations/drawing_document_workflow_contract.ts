@@ -1,0 +1,11 @@
+import {drawingJobReferenceSchema as job,drawingSourceSchema as source,drawingOperationOutput} from "./drawing_document_operation_contract.js";
+export const WORKFLOW_NATIVE_READ_OPERATION="platform.workflow.native.read-result.v1";
+export const DRAWING_WORKFLOW_WINDOW_BYTES=128*1024;
+const id={type:"string",minLength:1,maxLength:256},integer=(max:number)=>({type:"integer",minimum:0,maximum:max});
+const closed=(properties:Record<string,unknown>,required=Object.keys(properties))=>({type:"object",additionalProperties:false,properties,required});
+export const drawingWorkflowProjectionSchema={oneOf:[closed({kind:{const:"png_window"},offset:integer(6*1024*1024),limit:{type:"integer",minimum:1,maximum:131072}},["kind"]),
+ closed({kind:{const:"native_index"},startOrdinal:integer(1e6),limit:{type:"integer",minimum:1,maximum:100},kinds:{type:"array",minItems:1,maxItems:5,uniqueItems:true,items:{enum:["vector","text","image","clip","context"]}},text:{type:"string",maxLength:128}},["kind"])]};
+const continuation=closed({operation:{const:WORKFLOW_NATIVE_READ_OPERATION},arguments:closed({runId:id,nodeId:id,projection:drawingWorkflowProjectionSchema})});
+const result={oneOf:[closed({kind:{const:"png_byte_window"},artifact:drawingOperationOutput("artifact"),offset:integer(6*1024*1024),returnedBytes:integer(131072),totalBytes:integer(6*1024*1024),contentBase64:{type:"string",maxLength:174764},eof:{type:"boolean"},nextOffset:{oneOf:[integer(6*1024*1024),{type:"null"}]},continuation:{oneOf:[continuation,{type:"null"}]}}),
+ closed({kind:{const:"native_index_projection"},projection:drawingOperationOutput("query"),continuation:{oneOf:[continuation,{type:"null"}]}})]};
+export const drawingWorkflowTaskCompletionSchema={oneOf:(["succeeded","failed","interrupted"] as const).map(outcome=>closed({phase:{const:"completed"},outcome:{const:outcome},job:{...job,properties:{...job.properties,status:{const:outcome==="succeeded"?"completed":outcome}}},action:{enum:["page","region","index"]},source,quantityEligible:{const:false},engineStopConfirmed:outcome==="succeeded"?{const:true}:{type:"boolean"},...(outcome==="succeeded"?{result}:{failure:closed({code:{enum:["authority_unavailable","unknown_outcome"]}})})}))};

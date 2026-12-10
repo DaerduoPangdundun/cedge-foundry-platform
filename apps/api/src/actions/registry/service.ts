@@ -1,3 +1,6 @@
+import { createHash } from "node:crypto";
+import {actionAuthorityRawRegistry, actionAuthorityResolver, actionRuntimeScope, bindActionRuntimeAuthority, runtimeUnownedActionRegistry,
+  scopeActionRuntimeAuthority, reauthorizeActionRuntime, type ActionRuntimeAuthority} from "./action_runtime_authority.js";
 import {
   actionAuthorizationUsesPrincipalConstraints,
   actionAuthorizationUsesSecurityConstraints,
@@ -6,7 +9,8 @@ import {
   type ActionTypeValidationResponse,
   type ActionTypeId,
   type ActionTypeRegistryResponse,
-  type ActionTypeValidationRequest
+  type ActionTypeValidationRequest,
+  type PublishedActionOverlayBinding
 } from "#shared/actions";
 import type {
   PlatformActionRegistryScope,
@@ -15,7 +19,7 @@ import type {
   PlatformFoundryConfigService,
   PlatformObjectSetAccessRequest
 } from "../../core/runtime/platform_runtime_services.js";
-import { accessCanUseFullObjectScope } from "../../platform/objects/platform_object_scope_access.js";
+import { accessCanUseFullObjectScope } from "../../platform/objects/access/platform_object_scope_access.js";
 import {
   type ActionValidationActionService,
   validateActionTypeRequest
@@ -28,11 +32,14 @@ import {
   validatePlatformActionRegistry,
   type PlatformActionRegistryValidationResult
 } from "../validation/platform_action_registry_validation.js";
-import type { FoundryConfigDraftRecord } from "../../platform/foundry-config/foundry_config_types.js";
+import type { FoundryConfigDraftRecord } from "../../platform/foundry-config/contracts/foundry_config_types.js";
+import type { PlatformTenantScope } from "../../platform/tenancy/platform_tenant_scope.js";
 import {
+  compareFoundryConfigPublishedHistory,
   foundryConfigPublishedAt,
   listFoundryConfigPublishedHistory
-} from "../../platform/foundry-config/foundry_config_published_history.js";
+} from "../../platform/foundry-config/history/foundry_config_published_history.js";
+import { canonicalJson } from "../../platform/foundry-config/overlays/foundry_config_overlay_artifacts.js";
 
 type PlatformActionBaseService = ActionValidationActionService & {
   registry(): ActionTypeRegistryResponse;
@@ -49,6 +56,7 @@ export interface PlatformActionOverlayContext {
 export interface ScopedActionRegistryResult {
   registry: ActionTypeRegistryResponse;
   overlaysApplied: boolean;
+  publishedOverlayBindings: PublishedActionOverlayBinding[];
 }
 
 export interface HistoricalActionDefinitionSource {
@@ -96,19 +104,88 @@ export function actionTypeForScope(
   return actionTypeForScopedRegistry(registry, actionTypeId, scope, access);
 }
 
+export function foundryConfigForActionScope(
+  foundryConfig: PlatformFoundryConfigService | undefined,
+  { organizationId, spaceId }: PlatformTenantScope
+): PlatformFoundryConfigService | undefined {
+  if (!organizationId || !spaceId || !foundryConfig?.forTenant) return foundryConfig;
+  return foundryConfig.forTenant({ organizationId, spaceId });
+}
+
 export async function actionRegistryForScopeWithOverlays(
   context: PlatformActionOverlayContext,
   scope: PlatformActionRegistryScope,
   access?: PlatformObjectSetAccessRequest
 ): Promise<ScopedActionRegistryResult> {
-  const registry = context.actions.registryForScope(scope, access);
-  const publishedState = await publishedFoundryConfigActionState(context, scope);
-  if (!publishedState.overlays.length && !publishedState.deletedActionTypeIds.length) return { registry, overlaysApplied: false };
-  const deletedActionTypeIdSet = new Set(publishedState.deletedActionTypeIds);
-  const publishedActionTypeIds = new Set(publishedState.overlays.map((action) => action.id));
+  return scopedActionRegistryWithOverlays(context, scope, access);
+}
+
+/** Definition input for Foundry Config after application access and tenant verification. */
+export async function actionDefinitionRegistryForAuthoring(
+  context: PlatformActionOverlayContext,
+  scope: PlatformActionRegistryScope & PlatformTenantScope
+): Promise<ActionTypeRegistryResponse> {
+  const organizationId = stringValue(scope.organizationId);
+  const spaceId = stringValue(scope.spaceId);
+  if (!organizationId || !spaceId) {
+    throw new ActionServiceError("Action authoring requires both organizationId and spaceId", 400);
+  }
+  const foundryConfig = context.foundryConfig?.forTenant?.({ organizationId, spaceId });
+  if (!foundryConfig?.listPublishedDrafts) {
+    throw new ActionServiceError("Tenant-scoped Action publication history is unavailable for authoring", 503);
+  }
+
+  const base = actionRegistryForScope(context.actions.registry(), scope);
+  const publishedState = await publishedFoundryConfigActionState(foundryConfig, scope, { matchTombstoneProject: true });
+  const { registry, overlaysApplied } = mergePublishedActionRegistry(base, publishedState);
+  if (!overlaysApplied) return registry;
+
+  const definitions = registry.actionTypes.map(action => [actionIdentityKey(action), action] as const);
+  definitions.sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0);
+  const digest = createHash("sha256").update(canonicalJson(definitions.map(([, action]) => action))).digest("hex");
+  return { ...registry, version: `foundry-config-actions:sha256:${digest}` };
+}
+
+async function scopedActionRegistryWithOverlays(
+  context: PlatformActionOverlayContext,
+  scope: PlatformActionRegistryScope,
+  access: PlatformObjectSetAccessRequest | undefined,
+  actionTypeId?: ActionTypeId
+): Promise<ScopedActionRegistryResult> {
+  const authority = actionAuthorityResolver(context.actions);
+  const runtimeScope = actionRuntimeScope(scope, access);
+  const foundryConfig = foundryConfigForActionScope(context.foundryConfig, runtimeScope);
+  const rawRegistry = actionAuthorityRawRegistry(context.actions, () => context.actions.registryForScope(scope, access));
+  const registry = actionRegistryForScope(actionTypeId === undefined ? rawRegistry : {
+    ...rawRegistry, actionTypes: rawRegistry.actionTypes.filter(action => action.id === actionTypeId)
+  }, scope, access);
+  const publishedState = await publishedFoundryConfigActionState(foundryConfig, scope, {
+    actionTypeId,
+    matchTombstoneProject: scope.scope !== "all" || !accessCanUseFullObjectScope(access)
+  });
+  const merged = mergePublishedActionRegistry(registry, publishedState);
+  const scopedRegistry = await scopeActionRuntimeAuthority(merged.registry, authority, runtimeScope);
+  const overlayIdentities = new Set(publishedState.overlays.map(actionIdentityKey));
+  const publishedOverlayBindings = overlayIdentities.size ? scopedRegistry.actionTypes
+    .filter((action) => overlayIdentities.has(actionIdentityKey(action)))
+    .map((action) => ({ id: action.id, ...actionProjectScope(action) })) : [];
+  return {
+    registry: scopedRegistry,
+    overlaysApplied: merged.overlaysApplied,
+    publishedOverlayBindings
+  };
+}
+
+function mergePublishedActionRegistry(
+  registry: ActionTypeRegistryResponse,
+  { overlays, deletedActionTypeIds }: Pick<PublishedActionState, "overlays" | "deletedActionTypeIds">
+): Pick<ScopedActionRegistryResult, "registry" | "overlaysApplied"> {
+  if (!overlays.length && !deletedActionTypeIds.length) return { registry, overlaysApplied: false };
+  const deletedActionTypeIdSet = new Set(deletedActionTypeIds);
+  const publishedActionTypeIds = new Set(overlays.map((action) => action.id));
   const actionTypes = mergeScopedActionTypes(
     registry.actionTypes.filter((action) => !publishedActionTypeIds.has(action.id)),
-    publishedState.overlays
+    overlays
   )
     .filter((action) => !deletedActionTypeIdSet.has(action.id));
   return {
@@ -135,16 +212,21 @@ export async function actionRegistryForScopeAt(
   const requestedAt = normalizedHistoricalAt(at);
   const envelope = context.actions.registryForScope(scope, access);
   const emptyRegistry = historicalRegistry(envelope, requestedAt, []);
-  if (!context.foundryConfig?.listPublishedDrafts) {
-    return {
-      registry: emptyRegistry,
-      coverage: "unavailable",
-      sources: [],
-      diagnostics: ["Immutable Foundry Config Action publication snapshots are unavailable; current Action definitions were not used."]
-    };
-  }
+  const runtimeScope = actionRuntimeScope(scope, access);
   try {
-    const publishedState = await publishedFoundryConfigActionState(context, scope, requestedAt);
+    const foundryConfig = foundryConfigForActionScope(context.foundryConfig, runtimeScope);
+    if (!foundryConfig?.listPublishedDrafts) {
+      return {
+        registry: emptyRegistry,
+        coverage: "unavailable",
+        sources: [],
+        diagnostics: ["Immutable Foundry Config Action publication snapshots are unavailable; current Action definitions were not used."]
+      };
+    }
+    const publishedState = await publishedFoundryConfigActionState(foundryConfig, scope, {
+      publishedAtTo: requestedAt,
+      matchTombstoneProject: scope.scope !== "all" || !accessCanUseFullObjectScope(access)
+    });
     const deletedActionTypeIds = new Set(publishedState.deletedActionTypeIds);
     const actionTypes = mergeScopedActionTypes([], publishedState.overlays)
       .filter((action) => !deletedActionTypeIds.has(action.id));
@@ -165,10 +247,12 @@ export async function actionRegistryForScopeAt(
         ...(entry.draft.publishedVersion ? { publishedVersion: entry.draft.publishedVersion } : {})
       }];
     });
+    const authorized = await scopeActionRuntimeAuthority(historicalRegistry(envelope, requestedAt, actionTypes), actionAuthorityResolver(context.actions), runtimeScope);
+    const allowed = new Set(authorized.actionTypes.map(action => `${action.id}/${action.version}`));
     return {
-      registry: historicalRegistry(envelope, requestedAt, actionTypes),
+      registry: authorized,
       coverage: "available",
-      sources,
+      sources: sources.filter(source => allowed.has(`${source.definition.id}/${source.definition.version}`)),
       diagnostics: []
     };
   } catch (error) {
@@ -187,7 +271,7 @@ export async function validateActionRegistryForScopeWithOverlays(
   access?: PlatformObjectSetAccessRequest
 ): Promise<PlatformActionRegistryValidationResult> {
   const { registry, overlaysApplied } = await actionRegistryForScopeWithOverlays(context, scope, access);
-  return overlaysApplied
+  return overlaysApplied || actionAuthorityResolver(context.actions)
     ? validatePlatformActionRegistry(registry)
     : context.actions.validateRegistryForScope(scope, access);
 }
@@ -198,8 +282,14 @@ export async function actionTypeForScopeWithOverlays(
   scope: PlatformActionRegistryScope,
   access?: PlatformObjectSetAccessRequest
 ): Promise<ActionTypeDefinition | null> {
-  const { registry } = await actionRegistryForScopeWithOverlays(context, scope, access);
+  const { registry } = await scopedActionRegistryWithOverlays(context, scope, access, actionTypeId);
   return actionTypeForScopedRegistry(registry, actionTypeId, scope, access);
+}
+
+/** Keep custom non-plugin service implementations compatible; managed contributions always use their trusted async gate. */
+export async function runtimeAuthorizedActionType(actions: PlatformActionService, id: ActionTypeId,
+  scope: PlatformActionRegistryScope, access?: PlatformObjectSetAccessRequest): Promise<ActionTypeDefinition | null> {
+  return actionAuthorityResolver(actions) ? actionTypeForScopeWithOverlays({actions}, id, scope, access) : actions.getForScope(id, scope, access);
 }
 
 export async function actionValidationSupportedForScope(
@@ -210,34 +300,41 @@ export async function actionValidationSupportedForScope(
 ): Promise<boolean> {
   const visibleAction = await actionTypeForScopeWithOverlays(context, actionTypeId, scope, access);
   if (!visibleAction) return true;
-  const serviceAction = context.actions.getForScope(actionTypeId, scope, access);
+  const serviceAction = actionTypeForScope(actionAuthorityRawRegistry(context.actions, () => context.actions.registryForScope(scope, access)), actionTypeId, scope, access);
   return Boolean(serviceAction && sameActionIdentity(visibleAction, serviceAction));
 }
 
 export function createScopedActionService(
-  service: PlatformActionBaseService
+  service: PlatformActionBaseService,
+  authority?: ActionRuntimeAuthority
 ): PlatformActionService {
-  return {
-    registry: (access) => actionRegistryForScope(service.registry(), {}, access),
-    validateRegistry: (registryOverride?: ActionTypeRegistryResponse) => service.validateRegistry(registryOverride),
-    get: (actionTypeId) => service.get(actionTypeId),
-    listValidations: (limit) => service.listValidations(limit),
-    getValidation: (validationId) => service.getValidation(validationId),
-    validate: (actionTypeId, request) => service.validate(actionTypeId, request),
-    registryForScope: (scope, access) => actionRegistryForScope(service.registry(), scope, access),
-    validateRegistryForScope: (scope, access) => service.validateRegistry(actionRegistryForScope(service.registry(), scope, access)),
-    getForScope: (actionTypeId, scope, access) => actionTypeForScope(service.registry(), actionTypeId, scope, access),
-    validateRequest: (actionTypeId, request, context) => validateScopedActionTypeRequest(service, actionTypeId, request, context)
+  const visibleRegistry = () => runtimeUnownedActionRegistry(service.registry(), authority);
+  const scoped: PlatformActionService = {
+    registry: (access) => actionRegistryForScope(visibleRegistry(), {}, access),
+    validateRegistry: (registryOverride?: ActionTypeRegistryResponse) => service.validateRegistry(registryOverride ?? visibleRegistry()),
+    get: (id) => {if (authority?.owns(id)) throw new ActionServiceError("Plugin Action requires current scoped authorization", 404); return service.get(id);},
+    listValidations: async (limit) => (await service.listValidations(limit)).filter(record => !authority?.owns(record.actionTypeId)),
+    getValidation: async (id) => {const record = await service.getValidation(id); if (authority?.owns(record.actionTypeId)) throw new ActionServiceError("Plugin validation requires current scoped authorization", 404); return record;},
+    validate: async (id, request) => {if (authority?.owns(id)) throw new ActionServiceError("Plugin Action requires current scoped authorization", 404); return service.validate(id, request);},
+    registryForScope: (scope, access) => actionRegistryForScope(visibleRegistry(), scope, access),
+    validateRegistryForScope: (scope, access) => service.validateRegistry(actionRegistryForScope(visibleRegistry(), scope, access)),
+    getForScope: (id, scope, access) => actionTypeForScope(visibleRegistry(), id, scope, access),
+    validateRequest: (id, request, context) => validateScopedActionTypeRequest(service, id, request, context, authority)
   };
+  if (authority) bindActionRuntimeAuthority(scoped, authority, service.registry);
+  return scoped;
 }
 
 export async function validateScopedActionTypeRequest(
   service: ActionValidationActionService & { registry(): ActionTypeRegistryResponse },
   actionTypeId: ActionTypeId,
   request: ActionTypeValidationRequest,
-  context: PlatformActionValidationContext
+  context: PlatformActionValidationContext,
+  authority?: ActionRuntimeAuthority
 ) {
-  const action = actionTypeForScope(service.registry(), actionTypeId, context.scope, {
+  const runtimeScope = actionRuntimeScope(context.scope, {principal: context.principal, ...context.scope});
+  const registry = await scopeActionRuntimeAuthority(service.registry(), authority, runtimeScope);
+  const action = actionTypeForScope(registry, actionTypeId, context.scope, {
     mode: "read",
     principal: context.principal as any,
     ...context.scope
@@ -255,7 +352,7 @@ export async function validateScopedActionTypeRequest(
       };
     }
   };
-  return validateActionTypeRequest({
+  const result = await validateActionTypeRequest({
     actionTypeId,
     actions: scopedActions,
     objects: context.objects,
@@ -263,6 +360,8 @@ export async function validateScopedActionTypeRequest(
     request,
     targetPolicy: context.targetPolicy
   });
+  await reauthorizeActionRuntime(action, authority, runtimeScope);
+  return result;
 }
 
 export class ActionServiceError extends Error {
@@ -366,12 +465,12 @@ function actionScopeSpecificity(action: ActionTypeDefinition, scope: PlatformAct
 
 function actionIdentityKey(action: ActionTypeDefinition): string {
   const scope = actionProjectScope(action);
-  return [
+  return JSON.stringify([
     action.id,
     scope.projectId ?? "",
     scope.resourceId ?? "",
     scope.resourceType ?? ""
-  ].join("\n");
+  ]);
 }
 
 function sameActionIdentity(left: ActionTypeDefinition, right: ActionTypeDefinition): boolean {
@@ -394,20 +493,36 @@ interface PublishedActionOverlayEntry {
   draft: FoundryConfigDraftRecord;
 }
 
+interface PublishedActionState {
+  overlays: ActionTypeDefinition[];
+  entries: PublishedActionOverlayEntry[];
+  deletedActionTypeIds: string[];
+}
+
 async function publishedFoundryConfigActionState(
-  context: PlatformActionOverlayContext,
+  foundryConfig: PlatformFoundryConfigService | undefined,
   scope: PlatformActionRegistryScope,
-  publishedAtTo?: string
-): Promise<{ overlays: ActionTypeDefinition[]; entries: PublishedActionOverlayEntry[]; deletedActionTypeIds: string[] }> {
-  if (!context.foundryConfig?.listPublishedDrafts) return { overlays: [], entries: [], deletedActionTypeIds: [] };
-  const [actionDrafts, ontologyDrafts] = await Promise.all([
-    listPublishedActionTypeDraftPages(context.foundryConfig, scope, "action_type", publishedAtTo),
-    listPublishedActionTypeDraftPages(context.foundryConfig, scope, "ontology", publishedAtTo)
-  ]);
+  { publishedAtTo, actionTypeId, matchTombstoneProject }: {
+    publishedAtTo?: string;
+    actionTypeId?: ActionTypeId;
+    matchTombstoneProject?: boolean;
+  }
+): Promise<PublishedActionState> {
+  const matchingPublications = actionTypeId === undefined ? undefined : await foundryConfig?.listActionTypePublications?.({
+    actionTypeId, ...(scope.projectId ? { projectId: scope.projectId } : {})
+  });
+  const [actionDrafts, ontologyDrafts] = matchingPublications
+    ? [matchingPublications.filter(draft => draft.kind === "action_type").sort(compareFoundryConfigPublishedHistory),
+       matchingPublications.filter(draft => draft.kind === "ontology")]
+    : await Promise.all([
+      listPublishedActionTypeDraftPages(foundryConfig, scope, "action_type", publishedAtTo),
+      listPublishedActionTypeDraftPages(foundryConfig, scope, "ontology", publishedAtTo)
+    ]);
   const visibleEntries = actionDrafts
     .map((draft): PublishedActionOverlayEntry | null => {
       const definition = actionTypeDefinitionFromFoundryConfigDraft(draft);
-      return definition && actionVisibleForScope(definition, scope) ? { definition, draft } : null;
+      return definition && (actionTypeId === undefined || definition.id === actionTypeId)
+        && actionVisibleForScope(definition, scope) ? { definition, draft } : null;
     })
     .filter((entry): entry is PublishedActionOverlayEntry => Boolean(entry));
   const entries = canonicalPublishedActionOverlayEntries(visibleEntries, scope);
@@ -419,7 +534,13 @@ async function publishedFoundryConfigActionState(
     ));
   }
   const latestDeletionTimestampByActionTypeId = new Map<string, number>();
-  for (const tombstone of actionTypeDeletionTombstonesFromFoundryConfigDrafts(ontologyDrafts)) {
+  // The tenant-wide history scan includes project drafts. Authoring applies deletions only
+  // in the requested project, or at tenant-global scope when there is no project.
+  const deletionDrafts = matchTombstoneProject
+    ? ontologyDrafts.filter(draft => stringValue(draft.projectId) === stringValue(scope.projectId))
+    : ontologyDrafts;
+  for (const tombstone of actionTypeDeletionTombstonesFromFoundryConfigDrafts(deletionDrafts)) {
+    if (actionTypeId !== undefined && tombstone.actionTypeId !== actionTypeId) continue;
     const timestamp = Date.parse(tombstone.publishedAt) || 0;
     latestDeletionTimestampByActionTypeId.set(tombstone.actionTypeId, Math.max(
       latestDeletionTimestampByActionTypeId.get(tombstone.actionTypeId) ?? 0,
@@ -455,21 +576,28 @@ function canonicalPublishedActionOverlayEntries(
   const authoritativeById = new Map<string, PublishedActionOverlayEntry>();
   for (const entry of latestByIdentity.values()) {
     const current = authoritativeById.get(entry.definition.id);
-    if (!current || authoritativeOverlayRank(entry, scope) > authoritativeOverlayRank(current, scope)) {
+    if (!current || compareAuthoritativeActionOverlays(entry, current, scope) > 0) {
       authoritativeById.set(entry.definition.id, entry);
     }
   }
   return [...authoritativeById.values()];
 }
 
-function authoritativeOverlayRank(entry: PublishedActionOverlayEntry, scope: PlatformActionRegistryScope): number {
-  const specificity = actionScopeSpecificity(entry.definition, scope);
-  const publishedAt = publishedDraftTimestamp(entry.draft);
+function compareAuthoritativeActionOverlays(
+  left: PublishedActionOverlayEntry,
+  right: PublishedActionOverlayEntry,
+  scope: PlatformActionRegistryScope
+): number {
+  const recency = publishedDraftTimestamp(left.draft) - publishedDraftTimestamp(right.draft);
   // Exact resource requests choose the exact owner before recency. Project-wide
   // discovery chooses the latest owner publication, using resource ownership as a tie-break.
-  if (scope.resourceId || scope.resourceType) return specificity * 1_000_000_000_000_000 + publishedAt;
-  const actionScope = actionProjectScope(entry.definition);
-  return publishedAt * 10 + (actionScope.resourceId || actionScope.resourceType ? 1 : 0);
+  if (scope.resourceId || scope.resourceType) {
+    return actionScopeSpecificity(left.definition, scope) - actionScopeSpecificity(right.definition, scope) || recency;
+  }
+  if (recency) return recency;
+  const leftScope = actionProjectScope(left.definition);
+  const rightScope = actionProjectScope(right.definition);
+  return Number(Boolean(leftScope.resourceId || leftScope.resourceType)) - Number(Boolean(rightScope.resourceId || rightScope.resourceType));
 }
 
 function normalizedHistoricalAt(at: string): string {
@@ -501,11 +629,12 @@ function publishedDraftTimestamp(draft: FoundryConfigDraftRecord): number {
 }
 
 async function listPublishedActionTypeDraftPages(
-  foundryConfig: Pick<PlatformFoundryConfigService, "listPublishedDrafts">,
+  foundryConfig: Pick<PlatformFoundryConfigService, "listPublishedDrafts"> | undefined,
   scope: PlatformActionRegistryScope,
   kind: "action_type" | "ontology",
   publishedAtTo?: string
 ): Promise<FoundryConfigDraftRecord[]> {
+  if (!foundryConfig) return [];
   return listFoundryConfigPublishedHistory(foundryConfig, {
     kind,
     ...(publishedAtTo ? { publishedAtTo } : {}),

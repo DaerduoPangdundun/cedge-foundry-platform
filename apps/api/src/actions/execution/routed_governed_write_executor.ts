@@ -89,6 +89,7 @@ function unavailableRevert(outbox: WriteExecutionOutboxRecord): WriteExecutorRev
   return {
     ok: false,
     reverted: false,
+    mutationSubmitted: false,
     revertedAt: new Date().toISOString(),
     executorName: "platform_action_executor_router",
     operation: outbox.operation,

@@ -13,7 +13,6 @@ import type {
 } from "./code_persistence.js";
 import {
   FoundryCodeError,
-  normalizeRepoPath,
   nowIso,
   type FoundryCodeBranch,
   type FoundryCodeFile,
@@ -22,11 +21,11 @@ import {
   type FoundryCodeTreeItem
 } from "../core/foundry_code_model.js";
 import { PostgresCodeRepositoryProvider } from "../providers/postgres_code.js";
+import { CODE_BUILD_SOURCE_EXTENSIONS } from "../build/code_source_digest.js";
 
 const FOUNDRY_CODE_ANALYSIS_FILE_LIMIT = 2000;
 const FOUNDRY_CODE_METADATA_LIMIT = 5000;
 const FOUNDRY_CODE_ANALYSIS_EXTENSIONS = [".py", ".json"] as const;
-const FOUNDRY_CODE_BUILD_EXTENSIONS = [".py", ".json", ".js", ".ts", ".tsx"] as const;
 const FOUNDRY_CODE_FILE_READ_CONCURRENCY = 16;
 
 function provider(
@@ -71,7 +70,7 @@ export async function foundryCodeRepoFromRoot(
       "governed lockfile NPM dependency bundles",
       "isolated artifact execution",
       "transform lineage extraction",
-      "mock preview rows"
+      "immutable Function build execution preview"
     ],
     projectContext
   };
@@ -110,7 +109,7 @@ export async function getFoundryCodeWorkspace(
     ],
     nextActions: [
       "Add private-registry credentials, native package builds, and a remote worker fleet.",
-      "Replace mock preview rows with runtime source sample datasets.",
+      "Attach governed dataset sampling for transform repositories.",
       "Add proposal and review flow on top of saved file changes."
     ]
   };
@@ -197,9 +196,14 @@ export async function listFoundryCodeFiles(
   tenant: PlatformTenantScope = {}
 ): Promise<FoundryCodeFile[]> {
   const service = provider(appRoot, storage, persistence, tenant);
-  const tree = await service.getTree(repoId, "", true);
-  const paths = flattenFilePaths(tree.root);
-  return mapWithConcurrency(paths, FOUNDRY_CODE_FILE_READ_CONCURRENCY, (path) => service.readFile(repoId, path));
+  const candidates = await service.listFileMetadata(repoId, {
+    includeDeleted: false,
+    limit: FOUNDRY_CODE_METADATA_LIMIT + 1
+  });
+  if (candidates.length > FOUNDRY_CODE_METADATA_LIMIT) {
+    throw new FoundryCodeError(`repository export exceeds ${FOUNDRY_CODE_METADATA_LIMIT} files`, 413);
+  }
+  return mapWithConcurrency(candidates, FOUNDRY_CODE_FILE_READ_CONCURRENCY, (file) => service.readFile(repoId, file.path));
 }
 
 export async function listFoundryCodeFileMetadata(
@@ -252,7 +256,7 @@ export async function listFoundryCodeBuildFiles(
 ): Promise<{ files: FoundryCodeFile[]; truncated: boolean }> {
   const service = provider(appRoot, storage, persistence, tenant);
   const candidates = await service.listFileMetadata(repoId, {
-    extensions: FOUNDRY_CODE_BUILD_EXTENSIONS,
+    extensions: CODE_BUILD_SOURCE_EXTENSIONS,
     includeDeleted: false,
     limit: FOUNDRY_CODE_ANALYSIS_FILE_LIMIT + 1
   });
@@ -262,9 +266,4 @@ export async function listFoundryCodeBuildFiles(
     files: await mapWithConcurrency(page, FOUNDRY_CODE_FILE_READ_CONCURRENCY, (file) => service.readFile(repoId, file.path)),
     truncated
   };
-}
-
-function flattenFilePaths(item: FoundryCodeTreeItem): string[] {
-  if (item.kind === "file") return [normalizeRepoPath(item.path)];
-  return (item.children ?? []).flatMap(flattenFilePaths);
 }

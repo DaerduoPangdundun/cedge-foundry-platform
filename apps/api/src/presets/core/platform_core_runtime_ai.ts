@@ -43,7 +43,7 @@ function createAiDesign(options: PlatformCoreRuntimeServiceOptions): AiDesignRes
       bomUses: 0,
       containers: 0,
       toolboxes: PLATFORM_RUNTIME_TOOLBOXES.length,
-      tools: PLATFORM_RUNTIME_TOOLS.length,
+      tools: PLATFORM_RUNTIME_TOOLS.length + (options.toolProviders?.length ?? 0),
       auditSessions: 0,
       proposals: 0,
       executions: 0,
@@ -69,7 +69,7 @@ function createAiDesign(options: PlatformCoreRuntimeServiceOptions): AiDesignRes
         summary: "The source-neutral platform runtime is active.",
         metrics: {
           toolboxes: PLATFORM_RUNTIME_TOOLBOXES.length,
-          tools: PLATFORM_RUNTIME_TOOLS.length,
+          tools: PLATFORM_RUNTIME_TOOLS.length + (options.toolProviders?.length ?? 0),
           optionalSourceCapabilities: 0
         },
         evidence: ["Platform runtime metadata and capability registry are generated in-process."]

@@ -1,8 +1,13 @@
+import { ontologyScopedResourceKey } from "#shared/ontology";
 import type { I18nApi } from "../../../i18n/core";
+import { ontologyPropertyDefinitionCandidates, ontologyPropertyLocator } from "../../../shared/ontology-definition-selection";
+import { projectBindingFromUnknown } from "../../../shared/project-binding-model";
+import { selectedLinkForSelection } from "../../../shared/selection-model";
 import type {
   LinkType,
   LocalizedText,
   ObjectType,
+  OntologyProperty,
   OntologyRegistryResponse,
   OntologyResourceCategory,
   Selection
@@ -11,6 +16,7 @@ import type { OntologyAuxiliaryResourceEditorKind } from "../../../shared/ontolo
 
 export type OntologyCatalogEntry = {
   id: string;
+  key?: string;
   title: string;
   description: string;
   category: OntologyResourceCategory;
@@ -26,65 +32,90 @@ export function selectedOntologyCatalogEntry({
   data,
   i18n,
   links,
+  projectId,
   selection
 }: {
   data: OntologyRegistryResponse;
   i18n: I18nApi;
   links: LinkType[];
+  projectId?: string;
   selection: Selection;
 }): OntologyCatalogEntry | null {
   if (!selection) return null;
+  if (selection.type === "link") {
+    const link = selectedLinkForSelection(links, selection);
+    return link ? ontologyLinkEntries([link], i18n)[0] ?? null : null;
+  }
+  if (selection.type === "ontologyProperty") {
+    const scope = projectBindingFromUnknown(selection.payload) ?? { projectId };
+    const candidates = ontologyPropertyDefinitionCandidates(data.objectTypes, selection.id, scope);
+    const candidate = candidates.length === 1 ? candidates[0] : undefined;
+    return candidate ? ontologyPropertyEntry(candidate.objectType, candidate.property, i18n) : null;
+  }
   const entries = auxiliaryEntries(data, links, i18n);
   return entries.find((entry) => entry.selectionType === selection.type && entry.id === selection.id) ?? null;
 }
 
 export function ontologyPropertyEntries(objectTypes: ObjectType[], i18n: I18nApi): OntologyCatalogEntry[] {
   return objectTypes.flatMap((objectType) =>
-    objectType.properties.map((property) => {
-      const id = `${objectType.id}.${property.id}`;
-      const title = `${localizedText(objectType.label ?? objectType.name ?? objectType.id, i18n, objectType.id)} / ${localizedText(property.label ?? property.name ?? property.id, i18n, property.id)}`;
-      return {
-        id,
-        title,
-        description: localizedText(property.description, i18n, property.sourceField ?? property.id),
-        category: "properties",
-        icon: "properties",
-        status: property.required ? "ready" : "partial",
-        stats: [
-          String(property.type ?? "string"),
-          property.required ? i18n.t("detail.required") : i18n.t("ontology.catalog.optional"),
-          objectType.id
-        ],
-        detailRows: compactDetailRows([
-          { label: i18n.t("detail.apiName"), value: property.id },
-          { label: i18n.t("detail.propertySource"), value: property.sourceField },
-          { label: i18n.t("ontology.auxEditor.valueTypeId"), value: property.valueTypeId },
-          { label: i18n.t("createMenu.sharedProperty.title"), value: property.sharedPropertyId }
-        ]),
-        selectionType: "ontologyProperty",
-        payload: { objectTypeId: objectType.id, property }
-      } satisfies OntologyCatalogEntry;
-    })
+    objectType.properties.map((property) => ontologyPropertyEntry(objectType, property, i18n))
   );
 }
 
-export function ontologyLinkEntries(links: LinkType[], i18n: I18nApi): OntologyCatalogEntry[] {
-  return links.map((link) => ({
-    id: link.id,
-    title: localizedText(link.label ?? link.name ?? link.id, i18n, link.id),
-    description: localizedText(link.description, i18n, `${link.from} -> ${link.to}`),
-    category: "linkTypes",
-    icon: "git-merge",
-    status: link.implemented ? "ready" : link.status ?? "planned",
-    stats: [i18n.t(`detail.cardinality.${link.cardinality}`), `${link.from} -> ${link.to}`, i18n.t("common.sources", { count: i18n.number(link.dataSources.length) })],
+function ontologyPropertyEntry(objectType: ObjectType, property: OntologyProperty, i18n: I18nApi): OntologyCatalogEntry {
+  const { id, payload } = ontologyPropertyLocator(objectType, property);
+  const binding = payload.projectBinding;
+  const source = binding?.resourceId ? binding.resourceName || binding.resourceId : undefined;
+  const title = `${localizedText(objectType.label ?? objectType.name ?? objectType.id, i18n, objectType.id)} / ${localizedText(property.label ?? property.name ?? property.id, i18n, property.id)}`;
+  return {
+    id,
+    key: ontologyScopedResourceKey({ ...binding, id }),
+    title,
+    description: localizedText(property.description, i18n, property.sourceField ?? property.id),
+    category: "properties",
+    icon: "properties",
+    status: property.required ? "ready" : "partial",
+    stats: [
+      String(property.type ?? "string"),
+      property.required ? i18n.t("detail.required") : i18n.t("ontology.catalog.optional"),
+      objectType.id,
+      ...(source ? [source] : [])
+    ],
     detailRows: compactDetailRows([
-      { label: i18n.t("detail.apiName"), value: link.id },
-      { label: i18n.t("detail.linkDirection"), value: `${link.from} -> ${link.to}` },
-      { label: i18n.t("common.sources", { count: i18n.number(link.dataSources.length) }), value: link.dataSources.join(", ") }
+      { label: i18n.t("detail.apiName"), value: property.id },
+      { label: i18n.t("detail.propertySource"), value: property.sourceField },
+      { label: i18n.t("detail.backingDatasource"), value: source },
+      { label: i18n.t("ontology.auxEditor.valueTypeId"), value: property.valueTypeId },
+      { label: i18n.t("createMenu.sharedProperty.title"), value: property.sharedPropertyId }
     ]),
-    selectionType: "link",
-    payload: link
-  }));
+    selectionType: "ontologyProperty",
+    payload
+  };
+}
+
+export function ontologyLinkEntries(links: LinkType[], i18n: I18nApi): OntologyCatalogEntry[] {
+  return links.map((link) => {
+    const binding = projectBindingFromUnknown(link);
+    return {
+      id: link.id,
+      key: ontologyScopedResourceKey(link),
+      title: localizedText(link.label ?? link.name ?? link.id, i18n, link.id),
+      description: localizedText(link.description, i18n, `${link.from} -> ${link.to}`),
+      category: "linkTypes",
+      icon: "git-merge",
+      status: link.implemented ? "ready" : link.status ?? "planned",
+      stats: [i18n.t(`detail.cardinality.${link.cardinality}`), `${link.from} -> ${link.to}`,
+        i18n.t("common.sources", { count: i18n.number(link.dataSources.length) }),
+        ...(binding?.resourceId ? [binding.resourceName || binding.resourceId] : [])],
+      detailRows: compactDetailRows([
+        { label: i18n.t("detail.apiName"), value: link.id },
+        { label: i18n.t("detail.linkDirection"), value: `${link.from} -> ${link.to}` },
+        { label: i18n.t("common.sources", { count: i18n.number(link.dataSources.length) }), value: link.dataSources.join(", ") }
+      ]),
+      selectionType: "link",
+      payload: link
+    };
+  });
 }
 
 export function ontologySharedPropertyEntries(
@@ -261,7 +292,6 @@ function auxiliaryEntries(
   i18n: I18nApi
 ): OntologyCatalogEntry[] {
   return [
-    ...ontologyPropertyEntries(data.objectTypes ?? [], i18n),
     ...ontologyLinkEntries(links, i18n),
     ...ontologySharedPropertyEntries(data.sharedProperties ?? [], i18n),
     ...ontologyGroupEntries(data.groups ?? [], i18n),

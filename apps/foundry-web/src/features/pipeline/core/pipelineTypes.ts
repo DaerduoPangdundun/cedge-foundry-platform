@@ -36,6 +36,8 @@ export type Source = DataConnectionRegistryResponse["sources"][number];
 export type Sync = DataConnectionRegistryResponse["syncs"][number];
 export type PipelineSyncTransactionType = NonNullable<Sync["transactionType"]>;
 export type PipelineTab = "graph" | "proposals" | "history";
+export type PipelineDeployPanelEntryTab = "settings" | "buildReport";
+export type PipelineDeployPanelSession = { initialTab: PipelineDeployPanelEntryTab };
 export type PreviewTab = PipelinePreviewTab;
 export type PipelineActionId = "select" | "remove" | "layout" | "text" | "addData" | "parameters" | "customFunctions" | "transform" | "split" | "join" | "union" | "useLlm" | "generate" | "explain" | "trainedModel" | "addOutput" | "inspectOutput" | "addPipelineOutput";
 export type PipelineWelcomeActionId = SharedPipelineWelcomeActionId;
@@ -79,6 +81,7 @@ export type PendingPipelineUploadFile = {
 
 export type PipelineNode = PipelineGraphNode & {
   localPreview?: PipelineLocalFilePreview;
+  localPreviewIsSample?: boolean;
   localResourceId?: string;
   localResourceName?: string;
   localUploadedAt?: string;

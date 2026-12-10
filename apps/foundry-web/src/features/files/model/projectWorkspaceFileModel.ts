@@ -1,5 +1,6 @@
 import type { MessageKey } from "../../../i18n";
 import type { SectionId } from "../../../shared/types";
+import type { ProjectApplicationEntry } from "./projectApplicationEntryModel";
 
 export type ProjectWorkspaceFile = {
   id: string;
@@ -11,6 +12,7 @@ export type ProjectWorkspaceFile = {
   lastUpdated?: string;
   tags?: string[];
   section?: SectionId;
+  applicationEntry?: ProjectApplicationEntry;
   payload?: unknown;
 };
 

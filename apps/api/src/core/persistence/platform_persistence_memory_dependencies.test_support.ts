@@ -1,6 +1,6 @@
 export { randomUUID } from "node:crypto";
 export { isDeepStrictEqual } from "node:util";
-export { summarizeLogicFunctionRuns } from "../../platform/logic/platform_logic_monitoring.js";
+export { summarizeLogicFunctionRuns } from "../../platform/logic/monitoring/platform_logic_monitoring.js";
 export type {
   PlatformPersistenceEvent,
   PlatformPersistenceEventQuery,
@@ -72,7 +72,7 @@ export {
   type PlatformProjectResourceFileStorageManifest,
   type PlatformProjectResourceFileTransactionRecord,
   type PlatformProjectResourceFileTransactionType
-} from "../../platform/projects/platform_project_resource_file_persistence.js";
+} from "../../platform/projects/files/platform_project_resource_file_persistence.js";
 export type {
   PlatformProjectRecord,
   PlatformProjectResourceRecord
@@ -83,7 +83,7 @@ export {
   projectIsAfterCursor,
   projectResourceIsAfterCursor,
   type PlatformProjectResourceSearchFilters
-} from "../../platform/projects/platform_project_resource_persistence.js";
+} from "../../platform/projects/resources/platform_project_resource_persistence.js";
 export type {
   PlatformMaterializationJobClaimOptions,
   PlatformMaterializationJobListFilters,
@@ -131,7 +131,7 @@ export {
   matchesPlatformObjectPropertyFilters,
   matchesPlatformObjectSearch
 } from "#shared/objects";
-export { platformObjectFilterMatcher } from "../../platform/objects/platform_object_filter_expression.js";
+export { platformObjectFilterMatcher } from "../../platform/objects/query/platform_object_filter_expression.js";
 export { spatialPosition, spatialPositionInBounds, type SpatialPosition } from "#shared/spatial";
 export {
   decodeFoundryConfigDraftCursor,
@@ -139,11 +139,11 @@ export {
   foundryConfigDraftAfterCursor,
   foundryConfigPublishedDraftAfterCursor,
   type FoundryConfigDraftListOptions
-} from "../../platform/foundry-config/foundry_config_persistence.js";
+} from "../../platform/foundry-config/persistence/foundry_config_persistence.js";
 export type {
   FoundryConfigDraftRecord,
   FoundryConfigOntologyOverlayApprovalRecord
-} from "../../platform/foundry-config/foundry_config_types.js";
+} from "../../platform/foundry-config/contracts/foundry_config_types.js";
 export type {
   LogicDraftRecord,
   LogicEvalRunComparisonRecord,
@@ -211,28 +211,23 @@ export type {
 export type { PersistedToolResultRecord } from "./platform_core_audit_persistence.js";
 export type { AiScenarioRunRecord } from "#shared/ai";
 export type { SimulationScenario } from "#shared/simulation";
-export type { SqlStudioWorkspaceStateRecord } from "../../platform/sql-studio/platform_sql_studio_persistence.js";
+export type { SqlStudioWorkspaceStateRecord } from "../../platform/sql-studio/persistence/platform_sql_studio_persistence.js";
 export type { SqlStudioHistoryItem } from "#shared/sql-studio";
-export type {
-  PersistedCheckoutIntentRecord,
-  PersistedSubscriptionRecord,
-  PlatformSubscriptionPersistence
-} from "../../platform/subscriptions/platform_subscription_persistence.js";
 export type { PlatformAssetGraphPersistedSnapshot } from "../../asset_graph/platform_asset_graph_persistence.js";
 export { platformAssetGraphPersistedSnapshot } from "../../asset_graph/platform_asset_graph_persistence.js";
 export type { PlatformResourceManagementPersistence } from "../../platform/resource-management/platform_resource_management_persistence.js";
-export { platformAgentJobHasRuntimeContinuationClaimAffinity } from "../../platform/agents/platform_agent_runtime_continuation.js";
+export { platformAgentJobHasRuntimeContinuationClaimAffinity } from "../../platform/agents/runtime/platform_agent_runtime_continuation.js";
 export type {
   PlatformAgentProviderUsageState,
   PlatformAgentRuntimeSessionFileRecord
-} from "../../platform/agents/platform_agent_persistence.js";
+} from "../../platform/agents/support/platform_agent_persistence.js";
 export type { PlatformGovernedWriteAuditEvent } from "../../actions/proposals/write_proposal_persistence.js";
 export {
   claimPlatformAgentRuntimeDynamicSubplanLease,
   platformAgentJobHasRuntimeDynamicSubplanClaimAffinity,
   platformAgentJobsRuntimeDynamicNodeQueueItems,
   summarizePlatformAgentRuntimeDynamicNodeQueueItems
-} from "../../platform/agents/platform_agent_runtime_dynamic_subplan.js";
+} from "../../platform/agents/runtime/platform_agent_runtime_dynamic_subplan.js";
 export type {
   PlatformObjectIndexHistoryEntry,
   PlatformObjectIndexObjectListOptions,
@@ -241,8 +236,8 @@ export type {
   PlatformObjectSetMemberCollectionKind,
   PlatformObjectSetMemberRecord,
   PlatformObjectSetIndexRecord
-} from "../../platform/objects/platform_object_index_persistence.js";
-export { platformObjectSetQueryMembershipVersion } from "../../platform/objects/platform_object_set_membership_version.js";
+} from "../../platform/objects/index/platform_object_index_persistence.js";
+export { platformObjectSetQueryMembershipVersion } from "../../platform/objects/sets/platform_object_set_membership_version.js";
 export {
   decodePlatformObjectIndexCursor,
   decodePlatformObjectIndexHistoryCursor,
@@ -251,7 +246,7 @@ export {
   encodePlatformObjectIndexCursor,
   encodePlatformObjectIndexHistoryCursor,
   platformObjectSetHistoryCoverageSummary
-} from "../../platform/objects/platform_object_index_persistence.js";
+} from "../../platform/objects/index/platform_object_index_persistence.js";
 export type { StoredModelResourceRegistry } from "../../platform/model-resources/platform_model_resource_registry_persistence.js";
 export type {
   PlatformObjectSetPolicyDescriptor,

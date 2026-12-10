@@ -5,6 +5,7 @@ import type {
   WorkflowLineageSettings,
   WorkflowLineageTextNode
 } from "#shared/workflow-lineage";
+import { WORKFLOW_LINEAGE_MIN_ZOOM } from "#shared/workflow-lineage";
 import type { PlatformPersistenceService } from "../../core/persistence/platform_persistence_service.js";
 import {
   persistenceNamespace,
@@ -39,7 +40,6 @@ const graphColorModes = new Set([
   "lastModified",
   "folder",
   "project",
-  "portfolio",
   "functionsRepository",
   "status",
   "branch",
@@ -86,6 +86,11 @@ function normalizeStoredSettings(value: unknown, fallbackName: string): Workflow
   }
   return {
     ...(graph ? { graph } : {}),
+    settingsRevision: typeof settings.settingsRevision === "number"
+      && Number.isSafeInteger(settings.settingsRevision) && settings.settingsRevision >= 0
+      ? settings.settingsRevision : 0,
+    graphRevision: settings.graphRevision ?? (graph ? updatedAt : "0"),
+    nameRevision: settings.nameRevision ?? updatedAt,
     workflowName,
     updatedAt,
     updatedBy: typeof settings.updatedBy === "string" && settings.updatedBy.trim() ? settings.updatedBy : undefined
@@ -209,7 +214,7 @@ function normalizeGraphViewport(value: unknown, path: string): { x: number; y: n
     throw new WorkflowLineageSettingsError(`${path} is invalid`);
   }
   const zoom = Number(viewport.zoom);
-  if (zoom < 0.25 || zoom > 3) throw new WorkflowLineageSettingsError(`${path}.zoom is out of range`);
+  if (zoom < WORKFLOW_LINEAGE_MIN_ZOOM || zoom > 3) throw new WorkflowLineageSettingsError(`${path}.zoom is out of range`);
   return { x: Number(viewport.x), y: Number(viewport.y), zoom };
 }
 
@@ -334,17 +339,21 @@ export async function readWorkflowLineageSettings(
 
   return {
     workflowName: fallbackName,
+    settingsRevision: 0,
+    graphRevision: "0",
+    nameRevision: "0",
     updatedAt: new Date(0).toISOString()
   };
 }
 
 export async function writeWorkflowLineageSettings(
   runtimeId: string,
-  workflowName: string,
+  values: Pick<WorkflowLineageSettings, "workflowName" | "graph" | "graphRevision" | "nameRevision"> & {
+    settingsRevision: number;
+  },
   actor: string,
   persistence?: PlatformPersistenceService,
-  scope: WorkflowLineageStorageScope = {},
-  graph?: WorkflowLineageGraphState
+  scope: WorkflowLineageStorageScope = {}
 ): Promise<WorkflowLineageSettings> {
   const verifiedActor = requiredWorkflowLineageActor(actor);
   const now = new Date().toISOString();
@@ -355,8 +364,7 @@ export async function writeWorkflowLineageSettings(
   const settings: PlatformWorkflowLineageSettingsRecord = {
     version: WORKFLOW_LINEAGE_SETTINGS_VERSION,
     runtimeId: storageRuntimeId,
-    workflowName,
-    ...(graph ? { graph } : {}),
+    ...values,
     updatedAt: now,
     updatedBy: verifiedActor,
     ...scopePayload
@@ -367,6 +375,8 @@ export async function writeWorkflowLineageSettings(
       {
         kind: "workflow-lineage.settings.upsert",
         namespace: workflowLineageNamespace(),
+        organizationId: scopePayload.organizationId,
+        spaceId: scopePayload.spaceId,
         settings
       },
       {
@@ -382,7 +392,7 @@ export async function writeWorkflowLineageSettings(
             runtimeId,
             ...(storageRuntimeId !== runtimeId ? { storageRuntimeId } : {}),
             ...scopePayload,
-            workflowName,
+            workflowName: values.workflowName,
             updatedAt: now,
             updatedBy: verifiedActor
           }
@@ -390,8 +400,7 @@ export async function writeWorkflowLineageSettings(
       }
     ]);
     return {
-      ...(settings.graph ? { graph: settings.graph } : {}),
-      workflowName: settings.workflowName,
+      ...values,
       updatedAt: settings.updatedAt,
       updatedBy: settings.updatedBy
     };

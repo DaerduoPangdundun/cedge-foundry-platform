@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { I18nApi } from "../../../i18n";
 import type { FileExplorerRecord, PlatformProjectResourceRecord, SectionId, Selection } from "../../../shared/types";
 import {
@@ -26,6 +26,7 @@ export function useContourAnalysisHomeController({
   const [notice, setNotice] = useState<string | null>(null);
   const [datasetPickerOpen, setDatasetPickerOpen] = useState(false);
   const [selectedDatasetId, setSelectedDatasetId] = useState<string | null>(null);
+  const openedQueueResourceId = useRef<string | null>(null);
   const handleResourceLoadError = useCallback(() => {
     setNotice(i18n.t("contourHome.datasetLoadFailed"));
   }, [i18n]);
@@ -43,6 +44,10 @@ export function useContourAnalysisHomeController({
   const datasets = useMemo(() => contourDatasetResources(effectiveResources, 6), [effectiveResources]);
   const savedAnalyses = useMemo(() => contourAnalysisResources(resources, 6), [resources]);
   const selectedDataset = datasets.find((resource) => resource.resourceId === selectedDatasetId) ?? datasets[0] ?? null;
+  const requestedQueueKey = useMemo(() => {
+    if (typeof window === "undefined") return null;
+    return new URL(window.location.href).searchParams.get("queue")?.trim() || null;
+  }, []);
 
   useEffect(() => {
     if (!projectContext?.id) setNotice(null);
@@ -88,6 +93,16 @@ export function useContourAnalysisHomeController({
     });
     onNavigate("analysis");
   }, [effectiveResources, i18n, onNavigate, onSelect, projectContext?.id]);
+
+  useEffect(() => {
+    if (!requestedQueueKey || loading || !projectContext?.id) return;
+    const requestedQueue = savedAnalyses.find((resource) =>
+      metadataString(resource.metadata, "helloChinaQueueKey") === requestedQueueKey
+    );
+    if (!requestedQueue || openedQueueResourceId.current === requestedQueue.resourceId) return;
+    openedQueueResourceId.current = requestedQueue.resourceId;
+    void startSavedAnalysis(requestedQueue);
+  }, [loading, projectContext?.id, requestedQueueKey, savedAnalyses, startSavedAnalysis]);
 
   const startNewAnalysis = useCallback(() => {
     if (datasets.length) {
@@ -142,13 +157,13 @@ async function loadSourceDatasetResource({
   const existing = resources.find((resource) =>
     resource.projectId === sourceDatasetProjectId &&
     resource.resourceId === sourceDatasetResourceId &&
-    resource.resourceType === "upload-files" &&
+    contourDatasetResources([resource], 1).length > 0 &&
     resource.status !== "archived"
   );
   if (existing) return existing;
   try {
     const response = await loadAnalysisProjectResource(sourceDatasetProjectId, sourceDatasetResourceId);
-    return response.resource.resourceType === "upload-files" && response.resource.status !== "archived"
+    return contourDatasetResources([response.resource], 1).length > 0
       ? response.resource
       : null;
   } catch {

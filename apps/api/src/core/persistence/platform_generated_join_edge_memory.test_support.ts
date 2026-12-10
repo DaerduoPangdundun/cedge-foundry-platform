@@ -1,10 +1,13 @@
 import { createHash } from "node:crypto";
 import type {
+  PlatformGeneratedJoinEdgeActivation,
+  PlatformGeneratedJoinEdgeActivationInput,
   PlatformGeneratedJoinEdgeCandidate,
   PlatformGeneratedJoinEdgePersistence,
   PlatformGeneratedJoinEdgeScope
 } from "../../ontology/storage/platform_ontology_generated_join_edge_persistence.js";
 import { platformTenantScope } from "../../platform/tenancy/platform_tenant_scope.js";
+import type { PlatformPersistenceService } from "./platform_persistence_service.js";
 
 type State = {
   revision: number;
@@ -15,7 +18,10 @@ type State = {
   mutations: Map<string, Map<string, "upsert" | "delete">>;
 };
 
-export function createMemoryPlatformGeneratedJoinEdgePersistence(): PlatformGeneratedJoinEdgePersistence {
+export function createMemoryPlatformGeneratedJoinEdgePersistence(persistence: {
+  writeBatch: PlatformPersistenceService["writeBatch"];
+  withAdvisoryLock: NonNullable<PlatformPersistenceService["withAdvisoryLock"]>;
+}): PlatformGeneratedJoinEdgePersistence {
   const states = new Map<string, State>();
   const state = (scope: PlatformGeneratedJoinEdgeScope): State => {
     const key = scopeKey(scope);
@@ -32,6 +38,12 @@ export function createMemoryPlatformGeneratedJoinEdgePersistence(): PlatformGene
       states.set(key, current);
     }
     return current;
+  };
+  const withActivationLock = <T>(scope: PlatformGeneratedJoinEdgeScope, task: () => Promise<T>) =>
+    persistence.withAdvisoryLock(`memory-generated-join-edge:${scopeKey(scope)}`, task);
+  const writeActivationOperations = async (input: PlatformGeneratedJoinEdgeActivationInput, activation: PlatformGeneratedJoinEdgeActivation) => {
+    const operations = input.commitOperations?.(activation);
+    if (operations?.length) await persistence.writeBatch(operations);
   };
   return {
     async getHead(scope) {
@@ -98,55 +110,58 @@ export function createMemoryPlatformGeneratedJoinEdgePersistence(): PlatformGene
       const candidate = state(scope).candidates.get(candidateId);
       return candidate ? { ...candidate } : null;
     },
-    async activateCandidate(scope, candidateId, input) {
+    activateCandidate: (scope, candidateId, input) => withActivationLock(scope, async () => {
       const current = state(scope);
       const candidate = current.candidates.get(candidateId);
       if (!candidate) throw new Error("generated join edge candidate was not found");
       if (candidate.status === "activated") {
-        return {
+        const activation = {
           candidate: { ...candidate },
           head: { revision: current.revision, rowCount: current.rowCount, updatedAt: current.updatedAt },
           inserted: 0,
           deleted: 0
         };
+        await writeActivationOperations(input, activation);
+        return activation;
       }
       if (candidate.status !== "pending") throw new Error("generated join edge candidate is not pending");
       if (candidate.baseRevision !== current.revision) throw new Error("generated join edge candidate base revision is stale");
+      const mutations = current.mutations.get(candidateId);
       let inserted = 0;
       let deleted = 0;
-      for (const [key, operation] of current.mutations.get(candidateId) ?? []) {
-        if (operation === "upsert" && !current.edges.has(key)) {
-          current.edges.add(key);
-          inserted += 1;
-        } else if (operation === "delete" && current.edges.delete(key)) {
-          deleted += 1;
-        }
+      for (const [key, operation] of mutations ?? []) {
+        if (operation === "upsert" && !current.edges.has(key)) inserted += 1;
+        if (operation === "delete" && current.edges.has(key)) deleted += 1;
       }
-      current.revision += 1;
-      current.rowCount = current.edges.size;
-      current.updatedAt = input.activatedAt;
+      const head = {
+        revision: current.revision + 1,
+        rowCount: current.rowCount + inserted - deleted,
+        updatedAt: input.activatedAt
+      };
       const updated = {
         ...candidate,
         status: "activated" as const,
         activatedAt: input.activatedAt,
         activatedBy: input.activatedBy,
-        activatedRevision: current.revision
+        activatedRevision: head.revision
       };
+      const activation = { candidate: { ...updated }, head, inserted, deleted };
+      await writeActivationOperations(input, activation);
+      for (const [key, operation] of mutations ?? []) {
+        if (operation === "upsert") current.edges.add(key);
+        else current.edges.delete(key);
+      }
+      Object.assign(current, head);
       current.candidates.set(candidateId, updated);
-      return {
-        candidate: { ...updated },
-        head: { revision: current.revision, rowCount: current.rowCount, updatedAt: current.updatedAt },
-        inserted,
-        deleted
-      };
-    },
-    async discardCandidate(scope, candidateId) {
+      return activation;
+    }),
+    discardCandidate: (scope, candidateId) => withActivationLock(scope, async () => {
       const current = state(scope);
       const candidate = current.candidates.get(candidateId);
       if (!candidate || !["draft", "pending"].includes(candidate.status)) return false;
       current.candidates.set(candidateId, { ...candidate, status: "discarded" });
       return true;
-    }
+    })
   };
 }
 

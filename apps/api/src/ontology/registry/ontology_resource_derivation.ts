@@ -27,6 +27,20 @@ type PropertyOccurrence = {
   propertyRef: string;
 };
 
+// Rebuilt from published Group changes. Keep the exclusions out of the registry JSON.
+const categoryGroupExclusions = Symbol("categoryGroupExclusions");
+type ObjectTypeWithGroupExclusions = OntologyObjectTypeDefinition & {
+  [categoryGroupExclusions]?: ReadonlySet<string>;
+};
+
+// Registry scoping derives the inventory again. Keep authored members separate from derived members.
+const authoredGroupMembers = Symbol("authoredGroupMembers");
+const projectGroupMemberExclusions = Symbol("projectGroupMemberExclusions");
+type GroupWithAuthoredMembers = OntologyGroupDefinition & {
+  [authoredGroupMembers]?: readonly string[] | null;
+  [projectGroupMemberExclusions]?: ReadonlySet<string>;
+};
+
 const SHARED_PROPERTY_IDS = new Set([
   "assetId",
   "bindingId",
@@ -62,20 +76,26 @@ export function withDerivedOntologyResources(
 export function deriveOntologyResources(
   registry: OntologyRegistryResponse
 ): Required<OntologyResourceInventory> {
+  const explicitSharedProperties = (registry.sharedProperties ?? []).map((property) => ({
+    ...property,
+    id: canonicalOntologySharedPropertyId(property.id) || property.id
+  }));
+  const explicitSharedPropertyIds = new Set(explicitSharedProperties.map((property) => property.id));
   const sharedProperties = mergeById([
-    ...deriveSharedProperties(registry.objectTypes),
-    ...(registry.sharedProperties ?? []).map((property) => ({
-      ...property,
-      id: canonicalOntologySharedPropertyId(property.id) || property.id
-    }))
+    ...deriveSharedProperties(registry.objectTypes, explicitSharedPropertyIds),
+    ...explicitSharedProperties
   ], mergeSharedProperty);
-  const groups = mergeById([
-    ...deriveGroups(registry.objectTypes),
-    ...(registry.groups ?? []).map((group) => ({
-      ...group,
-      id: slug(group.id)
-    }))
-  ], mergeGroup);
+  const explicitGroups = (registry.groups ?? []).flatMap((group: GroupWithAuthoredMembers) => {
+    const previousMembers = group[authoredGroupMembers];
+    if (previousMembers === null) return [];
+    const visibleMembers = new Set(group.objectTypeIds);
+    const objectTypeIds = previousMembers?.filter((id) => visibleMembers.has(id)) ?? group.objectTypeIds;
+    return [{ ...group, id: canonicalOntologyGroupId(group.id), objectTypeIds, [authoredGroupMembers]: objectTypeIds }];
+  });
+  const groups = mergeById([...deriveGroups(registry.objectTypes), ...explicitGroups], mergeGroup).map((group) => {
+    const excluded = group[projectGroupMemberExclusions];
+    return excluded?.size ? { ...group, objectTypeIds: group.objectTypeIds.filter((id) => !excluded.has(id)) } : group;
+  });
   const interfaces = mergeById([
     ...deriveInterfaces(registry.objectTypes, registry.links),
     ...(registry.interfaces ?? [])
@@ -98,7 +118,8 @@ export function deriveOntologyResources(
 }
 
 function deriveSharedProperties(
-  objectTypes: OntologyObjectTypeDefinition[]
+  objectTypes: OntologyObjectTypeDefinition[],
+  explicitSharedPropertyIds: ReadonlySet<string>
 ): OntologySharedPropertyDefinition[] {
   const bySharedId = new Map<string, PropertyOccurrence[]>();
   for (const objectType of objectTypes) {
@@ -121,6 +142,7 @@ function deriveSharedProperties(
     .filter(([id, occurrences]) =>
       occurrences.length > 1
       || SHARED_PROPERTY_IDS.has(sharedPropertyLocalId(id))
+      || (explicitSharedPropertyIds.has(id) && occurrences.some(({ property }) => property.sharedPropertyId?.trim()))
     )
     .map(([id, occurrences]): OntologySharedPropertyDefinition => {
       const first = occurrences[0]!;
@@ -155,12 +177,12 @@ function sharedPropertyLocalId(id: string): string {
 
 function deriveGroups(
   objectTypes: OntologyObjectTypeDefinition[]
-): OntologyGroupDefinition[] {
-  const groups = new Map<string, OntologyGroupDefinition>();
+): GroupWithAuthoredMembers[] {
+  const groups = new Map<string, GroupWithAuthoredMembers>();
   for (const objectType of objectTypes) {
     const groupIds = normalizedObjectGroups(objectType);
     for (const groupId of groupIds) {
-      const id = slug(groupId);
+      const id = canonicalOntologyGroupId(groupId);
       const existing = groups.get(id);
       if (existing) {
         existing.objectTypeIds = uniqueStrings([...existing.objectTypeIds, objectType.id]);
@@ -168,6 +190,7 @@ function deriveGroups(
       }
       groups.set(id, {
         id,
+        [authoredGroupMembers]: null,
         apiName: apiNameFromId(groupId),
         label: titleFromId(groupId),
         description: localizedDerivedText(
@@ -289,6 +312,8 @@ function deriveValueTypes(
   return [...valueTypes.values()].sort(compareByLabel);
 }
 
+export const ACTIVE_ONTOLOGY_REGISTRY_REPOSITORY_ID = "ontology-as-code:active-registry";
+
 function deriveOntologyCodeRepositories(
   registry: OntologyRegistryResponse
 ): OntologyCodeRepositoryDefinition[] {
@@ -297,7 +322,7 @@ function deriveOntologyCodeRepositories(
     ? registry.configuration.configured ? "ready" : "partial"
     : "blocked";
   return [{
-    id: "ontology-as-code:active-registry",
+    id: ACTIVE_ONTOLOGY_REGISTRY_REPOSITORY_ID,
     apiName: "activeOntologyRegistry",
     label: localizedDerivedText(
       "Active ontology registry",
@@ -523,12 +548,56 @@ function resourceVisibility(objectTypes: OntologyObjectTypeDefinition[]): "publi
     : "public";
 }
 
-function normalizedObjectGroups(objectType: OntologyObjectTypeDefinition): string[] {
+function objectTypeCategoryGroup(objectType: OntologyObjectTypeDefinition): string {
+  return objectType.category?.trim() || "uncategorized";
+}
+
+function normalizedObjectGroups(objectType: ObjectTypeWithGroupExclusions): string[] {
   const explicit = "groups" in objectType && Array.isArray(objectType.groups)
     ? objectType.groups.map((item) => item.trim()).filter(Boolean)
     : [];
-  const category = objectType.category?.trim();
-  return uniqueStrings(explicit.length ? explicit : category ? [category] : ["uncategorized"]);
+  if (explicit.length) return uniqueStrings(explicit);
+  const category = objectTypeCategoryGroup(objectType);
+  return objectType[categoryGroupExclusions]?.has(canonicalOntologyGroupId(category)) ? [] : [category];
+}
+
+export function detachOntologyGroupMembership(
+  objectType: ObjectTypeWithGroupExclusions,
+  groupId: string,
+  suppressCategory: boolean
+): ObjectTypeWithGroupExclusions {
+  const groups = objectType.groups?.filter((id) => canonicalOntologyGroupId(id) !== groupId);
+  const explicitMembershipChanged = groups?.length !== objectType.groups?.length;
+  const exclusions = objectType[categoryGroupExclusions];
+  const excludeCategory = suppressCategory && !exclusions?.has(groupId)
+    && canonicalOntologyGroupId(objectTypeCategoryGroup(objectType)) === groupId;
+  if (!explicitMembershipChanged && !excludeCategory) return objectType;
+  return {
+    ...objectType,
+    ...(explicitMembershipChanged ? { groups } : {}),
+    ...(excludeCategory ? { [categoryGroupExclusions]: new Set([...(exclusions ?? []), groupId]) } : {})
+  };
+}
+
+export function preserveOntologyCategoryGroupExclusions(
+  previous: ObjectTypeWithGroupExclusions | undefined,
+  next: OntologyObjectTypeDefinition
+): ObjectTypeWithGroupExclusions {
+  const exclusions = previous?.[categoryGroupExclusions];
+  if (!exclusions?.size) return next;
+  const assigned = new Set((next.groups ?? []).map(canonicalOntologyGroupId));
+  const remaining = new Set([...exclusions].filter((groupId) => !assigned.has(groupId)));
+  return remaining.size ? { ...next, [categoryGroupExclusions]: remaining } : next;
+}
+
+export function withOntologyGroupMemberExclusions(
+  group: OntologyGroupDefinition,
+  removed: readonly string[],
+  previous?: GroupWithAuthoredMembers
+): GroupWithAuthoredMembers {
+  const exclusions = new Set([...(previous?.[projectGroupMemberExclusions] ?? []), ...removed]);
+  for (const id of group.objectTypeIds) exclusions.delete(id);
+  return exclusions.size ? { ...group, [projectGroupMemberExclusions]: exclusions } : group;
 }
 
 function normalizedObjectInterfaces(objectType: OntologyObjectTypeDefinition): string[] {
@@ -582,13 +651,15 @@ function mergeSharedProperty(
 }
 
 function mergeGroup(
-  derived: OntologyGroupDefinition,
-  explicit: OntologyGroupDefinition
-): OntologyGroupDefinition {
+  existing: GroupWithAuthoredMembers,
+  incoming: GroupWithAuthoredMembers
+): GroupWithAuthoredMembers {
   return {
-    ...derived,
-    ...explicit,
-    objectTypeIds: uniqueStrings([...derived.objectTypeIds, ...explicit.objectTypeIds])
+    ...existing,
+    ...incoming,
+    objectTypeIds: uniqueStrings([...existing.objectTypeIds, ...incoming.objectTypeIds]),
+    [authoredGroupMembers]: uniqueStrings([...(existing[authoredGroupMembers] ?? []), ...(incoming[authoredGroupMembers] ?? [])]),
+    [projectGroupMemberExclusions]: incoming[projectGroupMemberExclusions]
   };
 }
 
@@ -633,7 +704,7 @@ function mergeOntologyCodeRepository(
   explicit: OntologyCodeRepositoryDefinition
 ): OntologyCodeRepositoryDefinition {
   if (
-    derived.id !== "ontology-as-code:active-registry"
+    derived.id !== ACTIVE_ONTOLOGY_REGISTRY_REPOSITORY_ID
     || derived.source !== "foundry_config"
   ) {
     return { ...derived, ...explicit };
@@ -710,14 +781,21 @@ function titleFromId(value: string): { default: string } {
   return { default: words.join(" ") || value };
 }
 
+export function canonicalOntologyGroupId(value: string): string {
+  return normalizedResourceSlug(value) || value.trim();
+}
+
 function slug(value: string): string {
-  const normalized = value
+  return normalizedResourceSlug(value) || "resource";
+}
+
+function normalizedResourceSlug(value: string): string {
+  return value
     .trim()
     .replace(/([a-z0-9])([A-Z])/g, "$1-$2")
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
-  return normalized || "resource";
 }
 
 function apiNameFromId(value: string): string {

@@ -2,7 +2,7 @@ import { ontologyStructFieldTypes, type OntologyPropertyDefinition } from "#shar
 import type {
   OntologyProjectScopeFields,
   PlatformOntologyPromotionValidationIssue
-} from "./platform_ontology_promotion_validation.js";
+} from "./platform_ontology_promotion_contract.js";
 import { platformOntologyResourceIdentifier } from "./platform_ontology_resource_identity.js";
 import { localizedText, recordArray, stringValue } from "./platform_ontology_payload_primitives.js";
 

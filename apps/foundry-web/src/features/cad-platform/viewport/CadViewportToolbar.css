@@ -1,0 +1,47 @@
+.cad-viewport-toolbar { display:flex; align-items:center; flex-wrap:wrap; gap:5px; color:#333; }
+.cad-viewport-toolbar > .bp6-button-group { border-right:1px solid #8296a245; padding-right:5px; }
+.cad-viewport-help { max-width:340px; margin:0; padding:12px; font-size:12px; line-height:1.9; }
+.cad-viewport-popover.bp6-dark .bp6-popover-content,.cad-viewport-popover.bp6-dark .bp6-menu { background:#303030; color:#d0d0d0; }
+.cad-viewport-popover.bp6-dark .bp6-popover-arrow-fill { fill:#303030; }
+.cad-native-model-stage > .cad-viewport-toolbar { position:absolute; z-index:7; top:10px; left:10px; right:146px; width:fit-content; max-width:calc(100% - 156px); padding:5px; border:1px solid #ccc; border-radius:3px; background:#f2f2f2f5; box-shadow:0 2px 8px #0001; }
+.cad-viewport-toolbar.cad-viewport-toolbar--compact {
+  flex-wrap:nowrap;
+  min-width:0;
+  white-space:nowrap;
+  container-type:inline-size;
+  container-name:cad-viewport-header;
+}
+.cad-native-model-stage > .cad-viewport-toolbar.cad-viewport-toolbar--compact {
+  top:0;
+  left:0;
+  right:0;
+  width:auto;
+  max-width:none;
+  border-width:0 0 1px;
+  box-shadow:none;
+}
+.cad-viewport-toolbar--compact > :not(.cad-viewport-header-spacer) { flex:none; }
+.cad-viewport-header-spacer { flex:1 1 0; min-width:0; }
+@container cad-viewport-header (max-width:500px) {
+  .cad-viewport-toolbar--compact :is(.cad-viewport-views,.cad-viewport-quick,.cad-viewport-orientation) .bp6-button-text { display:none; }
+}
+.cad-viewport-state { position:absolute; left:13px; bottom:12px; z-index:4; display:flex; flex-wrap:wrap; gap:6px 13px; max-width:calc(100% - 26px); padding:5px 8px; border-radius:3px; color:#555; background:#f3f3f3e6; font-size:11px; pointer-events:none; }
+.cad-viewport-properties dl { margin:8px 0; }
+.cad-viewport-properties dl > div { display:flex; flex-wrap:wrap; justify-content:space-between; gap:6px; margin:7px 0; }
+.cad-viewport-properties dt { color:#607787; }.cad-viewport-properties dd { margin:0; overflow-wrap:anywhere; font-variant-numeric:tabular-nums; }
+.cad-viewport-properties code { font-size:10px; overflow-wrap:anywhere; }
+@media(max-width:760px) { .cad-viewport-toolbar { gap:3px; }.cad-viewport-projection .bp6-button-text { max-width:84px; overflow:hidden; text-overflow:ellipsis; }.cad-native-model-stage > .cad-viewport-toolbar { right:106px; max-width:calc(100% - 116px); }.cad-viewport-state { font-size:10px; gap:4px 9px; } }
+
+/* Available stage width, including side panels, controls chrome density. */
+.cad-native-model-stage,.cad-live-stage { container-type:inline-size; container-name:cad-viewport-stage; }
+@container cad-viewport-stage (max-width:900px) {
+  .cad-viewport-pivot .bp6-button-text,.cad-viewport-orientation .bp6-button-text { display:none; }
+}
+@container cad-viewport-stage (max-width:600px) {
+  .cad-viewport-quick .bp6-button-text,.cad-viewport-theme .bp6-button-text,.cad-viewport-projection .bp6-button-text { display:none; }
+}
+
+.cad-viewport-help-content { box-sizing:border-box; max-width:min(364px,calc(100vw - 24px)); max-height:min(70vh,640px); overflow-y:auto; overscroll-behavior:contain; }
+
+.cad-viewport-transform-help p { margin:0 0 10px; }
+.cad-viewport-transform-help p:last-child { margin-bottom:0; }

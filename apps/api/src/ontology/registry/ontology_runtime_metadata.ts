@@ -39,7 +39,23 @@ export function ontologyRegistryWithProviderRuntimeMetadata(
   const objectTypes = ontology.objectTypes.map((objectType) => {
     const evidence = providersByObjectType.get(objectType.id);
     if (!evidence?.length) return objectType;
-    const runtime = runtimeMetadataForObjectType(objectType, evidence, providers.generatedAt);
+    // Mirror providers are registered for every type so future mirror records can be
+    // decoded. Registration alone says nothing about a type's current backing data.
+    const registeredSources = evidence.filter(provider => provider.lineage?.pluginId !== "data-connection-mirror");
+    const indexedAt = ontology.objectIndex?.status === "ready"
+      && objectType.objectCountStatus === "ready" && (objectType.objectCount ?? 0) > 0
+      ? ontology.objectIndex.indexedAt
+      : undefined;
+    const runtime = registeredSources.length
+      ? runtimeMetadataForObjectType(objectType, registeredSources, providers.generatedAt)
+      : undefined;
+    if (indexedAt && (runtime ?? objectType.runtime)?.recordsPreviewAvailable === undefined) {
+      changed = true;
+      return {
+        ...objectType,
+        runtime: mergeRuntimeMetadata(runtime ?? objectType.runtime, { recordsPreviewAvailable: true, observedAt: indexedAt })
+      };
+    }
     if (!runtime) return objectType;
     changed = true;
     return { ...objectType, runtime };

@@ -3,7 +3,7 @@ import { serializedPostgresJsonbValue } from "../platform_persistence_postgres_j
 import type {
   SimulationScenarioDeleteOperation,
   SimulationScenarioUpsertOperation
-} from "../../../../platform/simulation/simulation_persistence.js";
+} from "../../../../platform/simulation/stores/simulation_persistence.js";
 import { setPostgresTenantContext } from "../platform_persistence_postgres_tenant.js";
 
 export async function upsertPostgresSimulationScenario(

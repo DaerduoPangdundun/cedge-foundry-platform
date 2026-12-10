@@ -1,7 +1,6 @@
-import { Alert, Button, Icon, Intent, Tag } from "@blueprintjs/core";
-import { useEffect, useMemo, useState } from "react";
+import { Alert, Button, HTMLSelect, Icon, Intent, Overlay2, Tag } from "@blueprintjs/core";
+import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import type { MouseEvent } from "react";
-import { createPortal } from "react-dom";
 import type {
   OntologySchemaMigrationInstruction,
   OntologyWorkingState,
@@ -11,20 +10,26 @@ import type {
 } from "#shared/ontology";
 import { useI18n } from "../../../i18n/context";
 import type { FoundryConfigDraftAction, FoundryConfigDraftRecord } from "../../../shared/types";
+import { ontologyResourceKindLabelKey } from "../../files/project/ontologyAccessPresentation";
 import {
   countFoundryReviewEdits,
   pendingReviewDrafts,
+  resourcesAwaitingOntologyApproval,
   scopedPendingReviewDrafts
 } from "../../../shared/ontology-review-model";
 import {
   deletionImpactRows,
   deletionPolicyRows,
-  displayPayload,
   generalFields,
   isDeleteDraft,
+  isDeletePayload,
   recordArray,
   ontologyWorkingStateConflictMessage,
-  reviewChangeStatus,
+  reviewBaseSnapshot,
+  reviewObjectPropertyChanges,
+  reviewResourceEntries,
+  reviewResourceIdentity,
+  reviewResourceScope,
   reviewValidationWarningProjection,
   stringArray,
   stringValue,
@@ -68,7 +73,7 @@ export function ReviewChangesDialog({
   saving: boolean;
   onClose: () => void;
   onAdministrativeApproveAll: (workingState: OntologyWorkingState) => void;
-  onDraftAction: (draft: FoundryConfigDraftRecord, action: FoundryConfigDraftAction) => void;
+  onDraftAction: (draft: FoundryConfigDraftRecord, action: FoundryConfigDraftAction, workingState?: OntologyWorkingState) => void;
   onRebase: (workingState: OntologyWorkingState) => void;
   onResourceReview: (
     workingState: OntologyWorkingState,
@@ -99,10 +104,11 @@ export function ReviewChangesDialog({
     [drafts, focusDraftIds, projectId]
   );
   const pendingDrafts = scope === "all" ? allPendingDrafts : currentPendingDrafts;
+  const completedDraft = focusDraftIds?.length === 1 ? drafts.find((draft) =>
+    draft.draftId === focusDraftIds[0] && (draft.status === "published" || draft.status === "rejected")
+  ) : undefined;
   const editCount = useMemo(() => countFoundryReviewEdits(pendingDrafts), [pendingDrafts]);
-  const errorCount = pendingDrafts.reduce((sum, draft) => sum + (draft.validation?.errors.length ?? 0), 0);
   const unvalidatedCount = pendingDrafts.filter((draft) => !draft.validation).length;
-  const invalidValidationCount = pendingDrafts.filter((draft) => draft.validation && !draft.validation.ok).length;
   const hasActionTypeDrafts = pendingDrafts.some((draft) => draft.kind === "action_type");
   const draftsToSubmitCount = pendingDrafts.filter((draft) => draft.status !== "in_review").length;
   const pendingDraftIds = useMemo(() => new Set(pendingDrafts.map((draft) => draft.draftId)), [pendingDrafts]);
@@ -114,16 +120,28 @@ export function ReviewChangesDialog({
     () => new Map(relevantWorkingStates.map((workingState) => [workingState.workingStateId, workingState])),
     [relevantWorkingStates]
   );
-  const affectedResourceIdsByDraft = useMemo(
+  const errorsByDraftId = useMemo(
+    () => new Map(pendingDrafts.map((draft) => {
+      const validationErrors = draft.validation?.errors ?? [];
+      const publicationErrors = workingStateById.get(draft.draftId)?.publicationErrors ?? [];
+      return [draft.draftId, [...new Set([...validationErrors, ...publicationErrors])]];
+    })),
+    [pendingDrafts, workingStateById]
+  );
+  const errorCount = [...errorsByDraftId.values()].reduce((sum, errors) => sum + errors.length, 0);
+  const awaitingApprovals = relevantWorkingStates.some((workingState) =>
+    workingState.policyIssues.some((issue) => issue.code === "resource_approval_required")
+  );
+  const affectedResourcesByDraft = useMemo(
     () => new Map(relevantWorkingStates.map((workingState) => [
       workingState.workingStateId,
-      workingState.affectedResources.map((resource) => resource.id)
+      workingState.affectedResources
     ])),
     [relevantWorkingStates]
   );
   const warningProjection = useMemo(
-    () => reviewValidationWarningProjection(pendingDrafts, affectedResourceIdsByDraft),
-    [affectedResourceIdsByDraft, pendingDrafts]
+    () => reviewValidationWarningProjection(pendingDrafts, affectedResourcesByDraft, allPendingDrafts),
+    [affectedResourcesByDraft, allPendingDrafts, pendingDrafts]
   );
   const warningCount = warningProjection.warningCount;
   const conflictCount = relevantWorkingStates.reduce((sum, workingState) => sum + workingState.conflicts.length, 0);
@@ -139,12 +157,14 @@ export function ReviewChangesDialog({
     0
   );
   const hasWorkingStateBlocks = conflictCount > 0 || migrationBlockCount > 0 || missingWorkingStateCount > 0 || projectPermissionBlockCount > 0;
-  const hasBlockingValidationErrors = errorCount > 0 || invalidValidationCount > 0;
+  const hasBlockingValidationErrors = pendingDrafts.some((draft) =>
+    draft.validation && (!draft.validation.ok || draft.validation.errors.length > 0)
+  );
   const hasBlockedDrafts = hasBlockingValidationErrors || unvalidatedCount > 0 || hasWorkingStateBlocks;
   const visibleDrafts = activeTab === "warnings"
     ? pendingDrafts.filter((draft) => warningProjection.byDraftId.get(draft.draftId)?.length)
     : activeTab === "errors"
-      ? pendingDrafts.filter((draft) => draft.validation?.errors.length)
+      ? pendingDrafts.filter((draft) => errorsByDraftId.get(draft.draftId)?.length)
       : activeTab === "migrations"
         ? pendingDrafts.filter((draft) => (workingStateById.get(draft.draftId)?.breakingChanges.length ?? 0) > 0)
       : activeTab === "transitions"
@@ -164,25 +184,46 @@ export function ReviewChangesDialog({
 
   useEffect(() => {
     if (open) {
-      setWorkspaceTab("overview");
+      setWorkspaceTab(completedDraft ? "changelog" : "overview");
       setActiveTab("all");
       setScope("current");
       setExpandedDraftId(undefined);
     }
+  }, [open, completedDraft?.draftId]);
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    const opener = document.activeElement;
+    if (!(opener instanceof HTMLElement) || opener === document.body) return;
+    // The review workspace unmounts on close, before an overlay exit transition can restore focus.
+    return () => {
+      requestAnimationFrame(() => {
+        if (opener.isConnected && document.activeElement === document.body) opener.focus({ preventScroll: true });
+      });
+    };
   }, [open]);
 
   if (!open) return null;
 
-  return createPortal(
+  return (
     <>
-    <div className="review-changes-backdrop" role="presentation">
+    <Overlay2
+      backdropClassName="review-changes-backdrop"
+      canEscapeKeyClose={!saving}
+      canOutsideClickClose={false}
+      className="review-changes-overlay"
+      isOpen={open}
+      onClose={onClose}
+      shouldReturnFocusOnClose={false}
+    >
       <section aria-label={i18n.t("reviewChanges.title")} className="review-changes-dialog" role="dialog" aria-modal="true">
         <header className="review-changes-header">
           <h2>{i18n.t("reviewChanges.title")}</h2>
-          <Button aria-label={i18n.t("common.cancel")} disabled={saving} icon="cross" minimal onClick={onClose} />
+          <Button aria-label={i18n.t("common.close")} disabled={saving} icon="cross" minimal onClick={onClose} />
         </header>
         <ProposalWorkspaceNavigation
           activeTab={workspaceTab}
+          completed={Boolean(completedDraft)}
           disabled={saving}
           onTabChange={setWorkspaceTab}
         />
@@ -247,13 +288,13 @@ export function ReviewChangesDialog({
               <span>{i18n.t("reviewChanges.actionTypePublishNotice")}</span>
             </div>
           ) : null}
-          {pendingDrafts.length > 0 && draftsToSubmitCount === 0 ? (
+          {draftsToSubmitCount === 0 && awaitingApprovals ? (
             <div className="review-changes-notice" role="status">
               <Icon icon="time" />
               <span>{i18n.t("reviewChanges.awaitingApprovalDescription")}</span>
             </div>
           ) : null}
-          {warningProjection.globalWarnings.length ? (
+          {(activeTab === "all" || activeTab === "warnings") && warningProjection.globalWarnings.length ? (
             <section className="review-changes-global-warnings">
               <header>
                 <Icon icon="warning-sign" />
@@ -270,13 +311,14 @@ export function ReviewChangesDialog({
                 capabilities={capabilities}
                 canUseAdministrativeSelfApproval={canUseAdministrativeSelfApproval}
                 draft={draft}
+                errors={errorsByDraftId.get(draft.draftId) ?? []}
                 expanded={resolvedExpandedDraftId === draft.draftId}
                 key={draft.draftId}
                 saving={saving}
                 validationWarnings={warningProjection.byDraftId.get(draft.draftId) ?? []}
                 workingState={workingStateById.get(draft.draftId)}
                 onReject={() => setPendingRejectedDraft(draft)}
-                onPublish={() => onDraftAction(draft, "publish")}
+                onPublish={() => onDraftAction(draft, "publish", workingStateById.get(draft.draftId))}
                 onAdministrativeApproveAll={() => {
                   const workingState = workingStateById.get(draft.draftId);
                   if (workingState) setPendingAdministrativeApproval(workingState);
@@ -311,8 +353,8 @@ export function ReviewChangesDialog({
           )}
         </div>
         <footer className="review-changes-footer">
-          <Button className="review-discard-action" disabled={saving} onClick={onClose}>
-            {i18n.t("reviewChanges.discard")}
+          <Button disabled={saving} onClick={onClose}>
+            {i18n.t("common.close")}
           </Button>
           {capabilities.edit ? <Button
             className="review-save-action"
@@ -320,7 +362,6 @@ export function ReviewChangesDialog({
             loading={saving}
             disabled={saving || !pendingDrafts.some((draft) => draft.status !== "in_review") || hasBlockedDrafts}
             onClick={() => onSaveToOntology(pendingDrafts.map((draft) => draft.draftId))}
-            rightIcon="caret-down"
           >
             {i18n.t(hasActionTypeDrafts ? "reviewChanges.saveToOntologyWithActionOverlays" : "reviewChanges.saveToOntology")}
           </Button> : null}
@@ -329,15 +370,18 @@ export function ReviewChangesDialog({
         ) : (
           <ProposalWorkspacePanel
             activeTab={workspaceTab}
-            drafts={pendingDrafts}
+            drafts={completedDraft ? [completedDraft] : pendingDrafts}
             projectId={projectId}
-            workingStates={relevantWorkingStates}
+            workingStates={completedDraft
+              ? workingStates.filter((state) => state.workingStateId === completedDraft.draftId)
+              : relevantWorkingStates}
           />
         )}
       </section>
-    </div>
+    </Overlay2>
     <Alert
       cancelButtonText={i18n.t("common.cancel")}
+      canEscapeKeyCancel={!saving}
       className="review-changes-admin-alert"
       confirmButtonText={i18n.t("reviewChanges.confirmAdministrativeApproveAll")}
       icon="endorsed"
@@ -355,11 +399,12 @@ export function ReviewChangesDialog({
       }}
     >
       <p>{i18n.t("reviewChanges.administrativeApprovalWarning", {
-        count: pendingAdministrativeApproval?.protectionPolicies.length ?? 0
+        count: pendingAdministrativeApproval ? resourcesAwaitingOntologyApproval(pendingAdministrativeApproval).length : 0
       })}</p>
     </Alert>
     <Alert
       cancelButtonText={i18n.t("common.cancel")}
+      canEscapeKeyCancel={!saving}
       className="review-changes-reject-alert"
       confirmButtonText={i18n.t("reviewChanges.confirmRemoveChange")}
       icon="trash"
@@ -377,8 +422,7 @@ export function ReviewChangesDialog({
     >
       {i18n.t("reviewChanges.removeChangeConfirm", { title: pendingRejectedDraft?.title ?? "" })}
     </Alert>
-    </>,
-    document.body
+    </>
   );
 }
 
@@ -410,6 +454,7 @@ function ReviewDraftCard({
   capabilities,
   canUseAdministrativeSelfApproval,
   draft,
+  errors,
   expanded,
   saving,
   validationWarnings,
@@ -427,6 +472,7 @@ function ReviewDraftCard({
   capabilities: OntologyProjectCapabilities;
   canUseAdministrativeSelfApproval: boolean;
   draft: FoundryConfigDraftRecord;
+  errors: string[];
   expanded: boolean;
   saving: boolean;
   validationWarnings: string[];
@@ -442,20 +488,31 @@ function ReviewDraftCard({
   onValidate: () => void;
 }) {
   const i18n = useI18n();
-  const payload = displayPayload(draft);
-  const payloadId = stringValue(payload.id);
-  const baseSnapshot = workingState?.baseSnapshots?.find((snapshot) =>
-    !payloadId || snapshot.resource.id === payloadId
-  );
+  const [selectedResource, setSelectedResource] = useState<string>();
+  const resources = reviewResourceEntries(draft).map((entry) => ({
+    entry,
+    key: reviewResourceIdentity(draft, entry),
+    snapshot: reviewBaseSnapshot(draft, workingState?.baseSnapshots, entry)
+  }));
+  const { entry, key: selectedKey, snapshot: baseSnapshot } = resources.find(({ key }) => key === selectedResource) ?? resources[0]!;
+  const { payload, kind } = entry;
+  const hasMultipleResources = resources.length > 1;
   const basePayload = baseSnapshot?.exists && baseSnapshot.value ? baseSnapshot.value : undefined;
-  const changeStatus = reviewChangeStatus(draft, baseSnapshot?.exists === true);
+  const deleteDraft = isDeleteDraft(draft);
+  const detailDeleted = hasMultipleResources ? isDeletePayload(payload) : deleteDraft;
+  const changeStatus = detailDeleted ? "deleted" : baseSnapshot?.exists ? "edited" : "created";
+  const changeStatusLabel = changeStatus === "deleted"
+    ? "reviewChanges.deleted"
+    : changeStatus === "edited" ? "reviewChanges.edited" : "reviewChanges.created";
   const fields = generalFields(
     draft,
     (value) => i18n.t(value ? "bool.yes" : "bool.no"),
     i18n.t("reviewChanges.operation.delete"),
-    basePayload
+    basePayload,
+    i18n.t("detail.notConfigured"),
+    hasMultipleResources ? entry : undefined
   );
-  const visibleFields = draft.kind === "action_type"
+  const visibleFields = kind === "action_type"
     ? [
       ...fields,
       {
@@ -464,12 +521,14 @@ function ReviewDraftCard({
       }
     ]
     : fields;
-  const deleteDraft = isDeleteDraft(draft);
-  const properties = recordArray(payload.properties);
-  const actionTypeParameters = draft.kind === "action_type" ? recordArray(payload.parameters) : [];
+  const properties = reviewObjectPropertyChanges(payload, kind === "object_type" && !detailDeleted ? basePayload : undefined);
+  const actionTypeParameters = kind === "action_type" ? recordArray(payload.parameters) : [];
   const actionKinds = stringArray(payload.generatedActionKinds);
   const impactRows = deleteDraft ? deletionImpactRows(draft, i18n) : [];
   const policyRows = deleteDraft ? deletionPolicyRows(draft, i18n) : [];
+  const canValidate = capabilities.edit && (
+    !draft.validation || draft.validation.errors.length > 0 || draft.validation.warnings.length > 0
+  );
   const blockingPolicyIssueMessages = (workingState?.policyIssues ?? [])
     .filter((issue) => issue.code !== "resource_approval_required")
     .map((issue) => i18n.t(
@@ -489,9 +548,9 @@ function ReviewDraftCard({
           <strong>{draft.title}</strong>
         </span>
         <span className="review-change-card__tools">
-          {draft.validation?.errors.length ? (
+          {errors.length ? (
             <Tag icon="error" minimal intent={Intent.DANGER}>
-              {i18n.t("reviewChanges.errorBadge", { count: i18n.number(draft.validation.errors.length) })}
+              {i18n.t("reviewChanges.errorBadge", { count: i18n.number(errors.length) })}
             </Tag>
           ) : null}
           {workingState?.conflicts.length ? (
@@ -504,17 +563,23 @@ function ReviewDraftCard({
               {i18n.t("reviewChanges.migrationBadge", { count: i18n.number(workingState.breakingChanges.length) })}
             </Tag>
           ) : null}
-          <Tag minimal intent={changeStatus === "deleted" ? Intent.DANGER : changeStatus === "edited" ? Intent.PRIMARY : Intent.SUCCESS}>
-            {i18n.t(
-              changeStatus === "deleted"
-                ? "reviewChanges.deleted"
-                : changeStatus === "edited"
-                  ? "reviewChanges.edited"
-                  : "reviewChanges.created"
-            )}
-          </Tag>
-          {capabilities.edit && !draft.validation ? (
-            <Button aria-label={i18n.t("common.validate")} disabled={saving} icon="tick-circle" minimal onClick={onValidate} />
+          {hasMultipleResources ? (
+            <Tag minimal>{i18n.t("reviewChanges.workspace.affectedResources")} {i18n.number(resources.length)}</Tag>
+          ) : (
+            <Tag minimal intent={changeStatus === "deleted" ? Intent.DANGER : changeStatus === "edited" ? Intent.PRIMARY : Intent.SUCCESS}>
+              {i18n.t(changeStatusLabel)}
+            </Tag>
+          )}
+          {canValidate ? (
+            <Button
+              aria-label={i18n.t("common.validate")}
+              title={i18n.t("common.validate")}
+              disabled={saving}
+              icon={draft.validation ? "refresh" : "tick-circle"}
+              minimal
+              onClick={onValidate}
+              text={i18n.t("common.validate")}
+            />
           ) : null}
           {capabilities.edit && workingState?.rebaseRequired ? (
             <Button disabled={saving} icon="exchange" minimal onClick={onRebase} text={i18n.t("reviewChanges.rebase")} />
@@ -541,7 +606,7 @@ function ReviewDraftCard({
           />
         </span>
       </div>
-      {draft.validation?.errors.length ? <IssueList intent={Intent.DANGER} issues={draft.validation.errors} /> : null}
+      {errors.length ? <IssueList intent={Intent.DANGER} issues={errors} /> : null}
       {validationWarnings.length ? <IssueList intent={Intent.WARNING} issues={validationWarnings} /> : null}
       {workingState?.conflicts.length ? (
         <>
@@ -586,12 +651,33 @@ function ReviewDraftCard({
       {workingState ? (
         <OntologyProtectionPolicySection
           canReview={capabilities.review}
+          authorId={draft.createdBy}
           canUseAdministrativeSelfApproval={capabilities.review && canUseAdministrativeSelfApproval}
           onAdministrativeApproveAll={onAdministrativeApproveAll}
           saving={saving}
           workingState={workingState}
           onResourceReview={onResourceReview}
         />
+      ) : null}
+      {hasMultipleResources ? (
+        <div className="review-resource-picker">
+          <HTMLSelect
+            aria-label={i18n.t("reviewChanges.workspace.affectedResources")}
+            value={selectedKey}
+            onChange={(event) => setSelectedResource(event.currentTarget.value)}
+            options={resources.map(({ entry: item, key, snapshot }) => {
+              const label = stringValue(item.payload.label) ?? stringValue(item.payload.name)
+                ?? snapshot?.resource.label ?? stringValue(item.payload.id) ?? draft.title;
+              const binding = reviewResourceScope(draft, item);
+              return {
+                value: key,
+                label: [item.kind && i18n.t(ontologyResourceKindLabelKey(item.kind)), label, binding.projectId, binding.resourceId, binding.resourceType]
+                  .filter(Boolean).join(" · ")
+              };
+            })}
+          />
+          <Tag minimal>{i18n.t(changeStatusLabel)}</Tag>
+        </div>
       ) : null}
       <section className="review-change-section">
         <button aria-expanded="true" className="review-change-section__header" onClick={toggleReviewSection} type="button">
@@ -639,11 +725,11 @@ function ReviewDraftCard({
             <Icon icon="caret-down" />
           </button>
           <div className="review-change-list">
-            {properties.map((property) => (
+            {properties.map(({ property, deleted }) => (
               <span key={stringValue(property.id) ?? JSON.stringify(property)}>
-                <Icon icon="citation" />
+                <Icon icon={deleted ? "trash" : "citation"} />
                 <b>{stringValue(property.label) ?? stringValue(property.id) ?? i18n.t("reviewChanges.property")}</b>
-                <small>{stringValue(property.type) ?? "string"}</small>
+                <small>{deleted ? i18n.t("reviewChanges.deleted") : (stringValue(property.type) ?? "string")}</small>
               </span>
             ))}
           </div>
@@ -673,6 +759,7 @@ function ReviewDraftCard({
 
 function OntologyProtectionPolicySection({
   canReview,
+  authorId,
   canUseAdministrativeSelfApproval,
   onAdministrativeApproveAll,
   onResourceReview,
@@ -680,6 +767,7 @@ function OntologyProtectionPolicySection({
   workingState
 }: {
   canReview: boolean;
+  authorId: string;
   canUseAdministrativeSelfApproval: boolean;
   onAdministrativeApproveAll: () => void;
   onResourceReview: (resource: OntologyWorkingStateResourceRef, decision: OntologyWorkingStateReviewDecision) => void;
@@ -687,12 +775,24 @@ function OntologyProtectionPolicySection({
   workingState: OntologyWorkingState;
 }) {
   const i18n = useI18n();
+  const { mergeChecks, policyIssues } = workingState;
+  const onlyApprovalPending = mergeChecks.projectPermissioning === "passed"
+    && mergeChecks.validation === "passed"
+    && mergeChecks.conflicts === "passed"
+    && mergeChecks.schemaMigrations === "passed"
+    && policyIssues.length > 0
+    && policyIssues.every((issue) => issue.code === "resource_approval_required");
+  const mergeStatus = mergeChecks.ready
+    ? "reviewChanges.mergeReady"
+    : onlyApprovalPending
+      ? workingState.phase === "in_review" ? "reviewChanges.awaitingApproval" : "ontology.configuration.approvalRequired"
+      : "reviewChanges.mergeBlocked";
   return (
     <section className="review-change-section">
       <button aria-expanded="true" className="review-change-section__header" onClick={toggleReviewSection} type="button">
         <span>{i18n.t("reviewChanges.approvalPolicies")}</span>
-        <span>{i18n.t(workingState.mergeChecks.ready ? "reviewChanges.mergeReady" : "reviewChanges.mergeBlocked")}</span>
-        <Icon icon={workingState.mergeChecks.ready ? "endorsed" : "shield"} />
+        <span>{i18n.t(mergeStatus)}</span>
+        <Icon icon={mergeChecks.ready ? "endorsed" : onlyApprovalPending ? "time" : "shield"} />
       </button>
       <div className="review-change-list">
         {canUseAdministrativeSelfApproval
@@ -715,16 +815,30 @@ function OntologyProtectionPolicySection({
           ) : null}
         {workingState.protectionPolicies.map((policy) => {
           const decisions = workingState.resourceReviews.filter((review) => sameOntologyResource(review.resource, policy.resource));
-          const approvals = new Set(decisions.filter((review) => review.decision === "approved").map((review) => review.reviewer)).size;
+          const approvals = new Set(decisions.filter((review) => review.decision === "approved" && (
+            !policy.requireDistinctApprover || review.reviewer !== authorId || review.administrativeOverride
+          )).map((review) => review.reviewer)).size;
           const rejected = decisions.some((review) => review.decision === "rejected");
+          const { resource } = policy;
+          const identity = [
+            i18n.t(ontologyResourceKindLabelKey(resource.kind)),
+            resource.label && resource.label !== resource.id ? resource.id : undefined,
+            resource.projectId,
+            resource.resourceId,
+            resource.resourceType
+          ].filter(Boolean).join(" · ");
           return (
             <span className={`review-change-policy-row ${rejected ? "is-danger" : approvals >= policy.requiredApprovals ? "is-success" : "is-warning"}`} key={policy.policyId}>
               <Icon icon={policy.protected ? "lock" : "shield"} />
-              <b>{policy.resource.label ?? policy.resource.id}</b>
+              <span className="review-change-policy-row__identity">
+                <b>{resource.label ?? resource.id}</b>
+                <small>{identity}</small>
+              </span>
               <small>
                 {i18n.t(policy.protected ? "reviewChanges.protectedResource" : "reviewChanges.standardResource")}
                 {" · "}
                 {i18n.t("reviewChanges.approvalProgress", { approved: approvals, required: policy.requiredApprovals })}
+                {rejected ? ` · ${i18n.t("status.rejected")}` : null}
               </small>
               {canReview && workingState.phase === "in_review" ? (
                 <span className="review-change-card__tools">

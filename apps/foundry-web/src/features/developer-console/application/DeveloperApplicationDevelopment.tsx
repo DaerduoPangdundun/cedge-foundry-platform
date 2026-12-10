@@ -126,7 +126,6 @@ export function DeveloperApplicationStartDevelopingGuide({ application, generati
         projectContext: {
           projectId: application.projectId,
           name: projectName,
-          portfolio: "Runtime Workspace",
           location: `/Runtime Workspace/${projectName}`,
           pathSegments: ["Runtime Workspace", projectName]
         }

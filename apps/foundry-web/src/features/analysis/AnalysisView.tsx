@@ -9,6 +9,7 @@ import {
   useProductContextMenu
 } from "../../components/layout/ProductContextActions";
 import { useI18n } from "../../i18n/context";
+import { ContourObjectNavigationProvider } from "./components/ContourObjectNavigation";
 import {
   contourAnalysisSelectionId,
   contourAnalysisRequestFromSelection
@@ -178,8 +179,7 @@ export function AnalysisView({
       project: projectContext ? {
         id: projectContext.id,
         name: projectContext.name,
-        kind: projectContext.kind,
-        portfolio: projectContext.portfolio
+        kind: projectContext.kind
       } : null,
       query: effectiveQuery,
       tab,
@@ -218,6 +218,7 @@ export function AnalysisView({
     }
     return (
       <Suspense fallback={<div className="loading-state" />}>
+        <ContourObjectNavigationProvider resource={contourRequest.resource} types={ontology?.objectTypes ?? []}>
         <ContourAnalysisWorkspace
           projectContext={projectContext}
           request={contourRequest}
@@ -225,6 +226,7 @@ export function AnalysisView({
           onNavigate={onNavigate}
           onSelect={onSelect}
         />
+        </ContourObjectNavigationProvider>
       </Suspense>
     );
   }

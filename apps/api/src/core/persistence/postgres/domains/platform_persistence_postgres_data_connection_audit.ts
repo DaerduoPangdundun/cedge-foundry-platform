@@ -82,8 +82,8 @@ import type {
 } from '../../platform_persistence_extensions.js';
 import type { DataConnectionProjectScope } from '../../platform_persistence_extensions.js';
 import { platformTenantScope, type PlatformTenantScope } from '../../../../platform/tenancy/platform_tenant_scope.js';
-import { projectAccessIsElevated } from '../../../../platform/projects/platform_project_access_elevation.js';
-import { boundedLimit, iso } from '../platform_persistence_postgres_model.js';
+import { projectAccessIsElevated } from '../../../../platform/projects/access/platform_project_access_elevation.js';
+import { boundedLimit, iso, preciseCursorTimestampSql } from '../platform_persistence_postgres_model.js';
 import { serializedPostgresJsonbValue } from '../platform_persistence_postgres_jsonb_batches.js';
 import {
   queryPostgresTenant,
@@ -103,12 +103,18 @@ import {
   listPostgresDataConnectionWriteBackProposalCandidates,
   summarizePostgresDataConnectionWriteBackProposals
 } from './platform_persistence_postgres_data_connection_writeback_reads.js';
+import { listPostgresDataConnectionBackgroundScopesPage } from './platform_persistence_postgres_data_connection_background_scopes.js';
 
 export class PostgresDataConnectionAuditPersistence implements DataConnectionAuditPersistence {
   constructor(
     private readonly pool: pg.Pool,
     private readonly ready: () => Promise<void>
   ) {}
+
+  readonly listBackgroundScopesPage: NonNullable<DataConnectionAuditPersistence['listBackgroundScopesPage']> = async (namespace, kind, options) => {
+    await this.ready();
+    return listPostgresDataConnectionBackgroundScopesPage(this.pool, namespace, kind, options);
+  };
 
   async listSourceAccesses(
     namespace: string,
@@ -231,7 +237,7 @@ export class PostgresDataConnectionAuditPersistence implements DataConnectionAud
     const result = await queryPostgresTenant(
       this.pool,
       tenant,
-      `select payload, created_at, proposal_id
+      `select payload, created_at, proposal_id, ${preciseCursorTimestampSql("created_at")}
        from platform_data_connection_writeback_proposals
        where ${where.join(" and ")}
        order by created_at desc, proposal_id desc
@@ -242,7 +248,7 @@ export class PostgresDataConnectionAuditPersistence implements DataConnectionAud
     const last = result.rows.length > limit ? rows.at(-1) : undefined;
     return {
       proposals: rows.map((row) => row.payload as DataConnectionWriteBackProposalRecord),
-      ...(last ? { nextCursor: { createdAt: iso(last.created_at), proposalId: String(last.proposal_id) } } : {})
+      ...(last ? { nextCursor: { createdAt: last.cursor_timestamp ?? iso(last.created_at), proposalId: String(last.proposal_id) } } : {})
     };
   }
 
@@ -298,7 +304,7 @@ export class PostgresDataConnectionAuditPersistence implements DataConnectionAud
     const result = await queryPostgresTenant(
       this.pool,
       tenant,
-      `select body, finished_at, execution_id
+      `select body, finished_at, execution_id, ${preciseCursorTimestampSql("finished_at")}
        from platform_execution_records
        where ${where.join(" and ")}
        order by finished_at desc, execution_id desc
@@ -311,7 +317,7 @@ export class PostgresDataConnectionAuditPersistence implements DataConnectionAud
     return {
       operations: rows.map((row) => row.body as DataConnectionOperationRecord),
       ...(last && lastRecord
-        ? { nextCursor: { finishedAt: iso(last.finished_at), operationId: lastRecord.operationId } }
+        ? { nextCursor: { finishedAt: last.cursor_timestamp ?? iso(last.finished_at), operationId: lastRecord.operationId } }
         : {})
     };
   }
@@ -356,7 +362,7 @@ export class PostgresDataConnectionAuditPersistence implements DataConnectionAud
     const result = await queryPostgresTenant(
       this.pool,
       tenant,
-      `select body, started_at, execution_id
+      `select body, started_at, execution_id, ${preciseCursorTimestampSql("started_at")}
        from platform_execution_records
        where ${where.join(" and ")}
        order by started_at desc, execution_id desc
@@ -369,7 +375,7 @@ export class PostgresDataConnectionAuditPersistence implements DataConnectionAud
     return {
       runs: rows.map((row) => row.body as DataConnectionSyncRunRecord),
       ...(last && lastRecord
-        ? { nextCursor: { startedAt: iso(last.started_at), runId: lastRecord.runId } }
+        ? { nextCursor: { startedAt: last.cursor_timestamp ?? iso(last.started_at), runId: lastRecord.runId } }
         : {})
     };
   }
@@ -419,7 +425,7 @@ export class PostgresDataConnectionAuditPersistence implements DataConnectionAud
     const result = await queryPostgresTenant(
       this.pool,
       tenant,
-      `select body, finished_at, execution_id
+      `select body, finished_at, execution_id, ${preciseCursorTimestampSql("finished_at")}
        from platform_execution_records
        where ${where.join(" and ")}
        order by finished_at desc, execution_id desc
@@ -436,7 +442,7 @@ export class PostgresDataConnectionAuditPersistence implements DataConnectionAud
       totalMode: options.cursor || hasMore ? "lower_bound" : "exact",
       snapshots: rows.map((row) => row.body as DataConnectionSyncSnapshot),
       ...(last && lastRecord
-        ? { nextCursor: { finishedAt: iso(last.finished_at), snapshotId: lastRecord.snapshotId } }
+        ? { nextCursor: { finishedAt: last.cursor_timestamp ?? iso(last.finished_at), snapshotId: lastRecord.snapshotId } }
         : {})
     };
   }
@@ -491,7 +497,7 @@ export class PostgresDataConnectionAuditPersistence implements DataConnectionAud
     const result = await queryPostgresTenant(
       this.pool,
       tenant,
-      `select payload, next_run_at, schedule_id
+      `select payload, next_run_at, schedule_id, ${preciseCursorTimestampSql("next_run_at")}
        from platform_data_connection_sync_schedules
        where ${where.join(" and ")}
        order by next_run_at asc, schedule_id asc
@@ -502,7 +508,7 @@ export class PostgresDataConnectionAuditPersistence implements DataConnectionAud
     const last = result.rows.length > limit ? rows.at(-1) : undefined;
     return {
       schedules: rows.map((row) => row.payload as DataConnectionSyncScheduleRecord),
-      ...(last ? { nextCursor: { nextRunAt: iso(last.next_run_at), scheduleId: String(last.schedule_id) } } : {})
+      ...(last ? { nextCursor: { nextRunAt: last.cursor_timestamp ?? iso(last.next_run_at), scheduleId: String(last.schedule_id) } } : {})
     };
   }
 
@@ -679,7 +685,7 @@ export class PostgresDataConnectionAuditPersistence implements DataConnectionAud
     const result = await queryPostgresTenant(
       this.pool,
       tenant,
-      `select payload, updated_at, mirror_id
+      `select payload, updated_at, mirror_id, ${preciseCursorTimestampSql("updated_at")}
        from platform_data_connection_source_mirrors
        where ${where.join(" and ")}
        order by updated_at desc, mirror_id asc
@@ -690,7 +696,7 @@ export class PostgresDataConnectionAuditPersistence implements DataConnectionAud
     const last = result.rows.length > limit ? rows.at(-1) : undefined;
     return {
       mirrors: rows.map((row) => row.payload as DataConnectionSourceMirrorRecord),
-      ...(last ? { nextCursor: { updatedAt: iso(last.updated_at), mirrorId: String(last.mirror_id) } } : {})
+      ...(last ? { nextCursor: { updatedAt: last.cursor_timestamp ?? iso(last.updated_at), mirrorId: String(last.mirror_id) } } : {})
     };
   }
 
@@ -1001,7 +1007,7 @@ export class PostgresDataConnectionAuditPersistence implements DataConnectionAud
     const result = await queryPostgresTenant(
       this.pool,
       tenant,
-      `select body, started_at, execution_id
+      `select body, started_at, execution_id, ${preciseCursorTimestampSql("started_at")}
        from platform_execution_records
        where ${where.join(" and ")}
        order by started_at desc, execution_id desc
@@ -1014,7 +1020,7 @@ export class PostgresDataConnectionAuditPersistence implements DataConnectionAud
     return {
       runs: rows.map((row) => row.body as DataConnectionSourceMirrorRunRecord),
       ...(last && lastRecord
-        ? { nextCursor: { startedAt: iso(last.started_at), runId: lastRecord.runId } }
+        ? { nextCursor: { startedAt: last.cursor_timestamp ?? iso(last.started_at), runId: lastRecord.runId } }
         : {})
     };
   }
@@ -1121,7 +1127,7 @@ export class PostgresDataConnectionAuditPersistence implements DataConnectionAud
     const result = await queryPostgresTenant(
       this.pool,
       tenant,
-      `select payload, ${dueAtExpression} as due_at, checkpoint_id
+      `select payload, ${dueAtExpression} as due_at, checkpoint_id, ${preciseCursorTimestampSql(dueAtExpression)}
        from platform_data_connection_source_mirror_checkpoints
        where ${where.join(" and ")}
        order by ${dueAtExpression} asc, checkpoint_id asc
@@ -1132,7 +1138,7 @@ export class PostgresDataConnectionAuditPersistence implements DataConnectionAud
     const last = result.rows.length > limit ? rows.at(-1) : undefined;
     return {
       checkpoints: rows.map((row) => row.payload as DataConnectionSourceMirrorCheckpointRecord),
-      ...(last ? { nextCursor: { dueAt: iso(last.due_at), checkpointId: String(last.checkpoint_id) } } : {})
+      ...(last ? { nextCursor: { dueAt: last.cursor_timestamp ?? iso(last.due_at), checkpointId: String(last.checkpoint_id) } } : {})
     };
   }
 
@@ -1339,7 +1345,7 @@ export class PostgresDataConnectionAuditPersistence implements DataConnectionAud
     const result = await queryPostgresTenant(
       this.pool,
       tenant,
-      `select payload, recorded_at, snapshot_id
+      `select payload, recorded_at, snapshot_id, ${preciseCursorTimestampSql("recorded_at")}
        from platform_data_connection_mirror_schema_snapshots
        where ${where.join(" and ")}
        order by recorded_at desc, snapshot_id desc
@@ -1350,7 +1356,7 @@ export class PostgresDataConnectionAuditPersistence implements DataConnectionAud
     const last = result.rows.length > limit ? rows.at(-1) : undefined;
     return {
       snapshots: rows.map((row) => row.payload as DataConnectionMirrorSchemaSnapshotRecord),
-      ...(last ? { nextCursor: { recordedAt: iso(last.recorded_at), snapshotId: String(last.snapshot_id) } } : {})
+      ...(last ? { nextCursor: { recordedAt: last.cursor_timestamp ?? iso(last.recorded_at), snapshotId: String(last.snapshot_id) } } : {})
     };
   }
 
@@ -1398,7 +1404,7 @@ export class PostgresDataConnectionAuditPersistence implements DataConnectionAud
     const result = await queryPostgresTenant(
       this.pool,
       tenant,
-      `select payload, requested_at, review_id
+      `select payload, requested_at, review_id, ${preciseCursorTimestampSql("requested_at")}
        from platform_data_connection_mirror_schema_reviews
        where ${where.join(" and ")}
        order by requested_at desc, review_id desc
@@ -1409,7 +1415,7 @@ export class PostgresDataConnectionAuditPersistence implements DataConnectionAud
     const last = result.rows.length > limit ? rows.at(-1) : undefined;
     return {
       reviews: rows.map((row) => row.payload as DataConnectionMirrorSchemaReviewRecord),
-      ...(last ? { nextCursor: { requestedAt: iso(last.requested_at), reviewId: String(last.review_id) } } : {})
+      ...(last ? { nextCursor: { requestedAt: last.cursor_timestamp ?? iso(last.requested_at), reviewId: String(last.review_id) } } : {})
     };
   }
 

@@ -1,6 +1,6 @@
 import { MODEL_RESOURCE_TYPE, MODEL_TRAINING_JOB_RESOURCE_TYPE } from "#shared";
 import { HttpRouteError } from "../../http/route_helpers.js";
-import { projectContextFiltersFromUrl, type PlatformProjectContextFilters } from "../projects/project_context_filtering.js";
+import { projectContextFiltersFromUrl, type PlatformProjectContextFilters } from "../projects/access/project_context_filtering.js";
 
 export function modelStudioProjectScopeFromUrl(url: URL): PlatformProjectContextFilters {
   const filters = projectContextFiltersFromUrl(url);

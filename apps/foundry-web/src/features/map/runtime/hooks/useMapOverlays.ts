@@ -20,19 +20,24 @@ import type { MapSelection } from "../../model/shared/mapTypes";
 import { loadMapOverlayResources } from "../services/mapResourceService";
 import { mapMapRuntimeQueries } from "../services/mapRuntimeQueryScheduler";
 import { resolveMapObjectOverlay } from "../overlays/mapObjectOverlayResolver";
+import { isLoadedMapOverlay, restoreMapOverlayEntries, type MapOverlayEntry, type UnavailableMapOverlay } from "../overlays/mapOverlayRestoration";
 import { useMapOverlayRuntime } from "./useMapOverlayRuntime";
 
 const mapOverlayDefinitionFlights = new AbortableSingleFlight<
   MapOverlayDefinition[]
 >();
+const EMPTY_OVERLAY_ENTRIES: MapOverlayEntry[] = [];
+const EMPTY_OVERLAY_DEFINITIONS: MapOverlayDefinition[] = [];
 
 export type MapOverlayController = {
   available: MapOverlayDefinition[];
   error: string | null;
   loading: boolean;
   overlays: MapOverlayState[];
+  savedOverlays: SavedMapOverlay[];
+  unavailableOverlays: UnavailableMapOverlay[];
   add: (resourceIds: string[]) => void;
-  remove: (resourceId: string) => void;
+  remove: (resourceId: string, overlayProjectId?: string) => void;
   restore: (saved: SavedMapOverlay[], signal?: AbortSignal) => Promise<void>;
   setOpacity: (resourceId: string, opacity: number) => void;
   toggle: (resourceId: string) => void;
@@ -53,18 +58,28 @@ export function useMapOverlays({
   selectionEnabled: boolean;
   projectId?: string;
 }): MapOverlayController {
-  const [available, setAvailable] = useState<MapOverlayDefinition[]>([]);
+  const [catalog, setCatalog] = useState<{ projectId: string; definitions: MapOverlayDefinition[] } | null>(null);
   const availableRef = useRef<{
     projectId: string;
     definitions: MapOverlayDefinition[];
   } | null>(null);
-  const [overlays, setOverlays] = useState<MapOverlayState[]>([]);
+  const [overlayScope, setOverlayScope] = useState<{ projectId?: string; entries: MapOverlayEntry[] }>({ entries: [] });
+  const scope = useMemo(() => ({ projectId }), [projectId]);
+  const currentScopeRef = useRef(scope);
+  currentScopeRef.current = scope;
+  const available = catalog && catalog.projectId === projectId ? catalog.definitions : EMPTY_OVERLAY_DEFINITIONS;
+  const entries = overlayScope.projectId === projectId ? overlayScope.entries : EMPTY_OVERLAY_ENTRIES;
+  const overlays = useMemo(() => entries.filter(isLoadedMapOverlay), [entries]);
+  const unavailableOverlays = useMemo(() => entries.filter((entry): entry is UnavailableMapOverlay => !isLoadedMapOverlay(entry)), [entries]);
+  const savedOverlays = useMemo(() => entries.map(({ projectId, resourceId, visible, opacity }) => ({
+    projectId, resourceId, visible, opacity
+  })), [entries]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async (signal?: AbortSignal) => {
     if (!projectId) {
-      setAvailable([]);
+      setCatalog(null);
       availableRef.current = null;
       return [];
     }
@@ -79,10 +94,13 @@ export function useMapOverlays({
       }),
       signal
     );
-    setAvailable(definitions);
-    availableRef.current = { projectId, definitions };
+    if (!signal?.aborted && currentScopeRef.current === scope) {
+      const loaded = { projectId, definitions };
+      availableRef.current = loaded;
+      setCatalog(loaded);
+    }
     return definitions;
-  }, [projectId]);
+  }, [projectId, scope]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -101,8 +119,10 @@ export function useMapOverlays({
   }, [load, projectId]);
 
   const add = useCallback((resourceIds: string[]) => {
+    const catalog = availableRef.current;
+    if (!catalog || catalog.projectId !== projectId) return;
     const existing = new Set(overlays.map((overlay) => overlay.resourceId));
-    const additions = available.filter(
+    const additions = catalog.definitions.filter(
       (overlay) => resourceIds.includes(overlay.resourceId) && !existing.has(overlay.resourceId)
     );
     if (!additions.length) return;
@@ -110,68 +130,70 @@ export function useMapOverlays({
     setError(null);
     void mapMapRuntimeQueries(additions, (overlay) => resolveMapObjectOverlay(overlay))
       .then((resolved) => {
-        setOverlays((current) => {
-          const currentIds = new Set(current.map((overlay) => overlay.resourceId));
-          return [
-            ...current,
-            ...resolved
-              .filter((overlay) => !currentIds.has(overlay.resourceId))
-              .map((overlay) => mapOverlayState(overlay))
-          ];
+        if (currentScopeRef.current !== scope) return;
+        setOverlayScope((current) => {
+          const currentEntries = current.projectId === projectId ? current.entries : EMPTY_OVERLAY_ENTRIES;
+          const byId = new Map(resolved.map((overlay) => [overlay.resourceId, overlay]));
+          const nextEntries = currentEntries.map((entry) => {
+            const overlay = entry.projectId === projectId ? byId.get(entry.resourceId) : undefined;
+            if (!overlay) return entry;
+            byId.delete(entry.resourceId);
+            return isLoadedMapOverlay(entry) ? entry : mapOverlayState(overlay, entry);
+          });
+          const newEntries = Array.from(byId.values(), (overlay) => mapOverlayState(overlay));
+          return { projectId, entries: [...nextEntries, ...newEntries] };
         });
         onDirty();
       })
       .catch((reason: unknown) => {
-        setError(reason instanceof Error ? reason.message : String(reason));
+        if (currentScopeRef.current === scope) setError(reason instanceof Error ? reason.message : String(reason));
       })
-      .finally(() => setLoading(false));
-  }, [available, onDirty, overlays]);
+      .finally(() => {
+        if (currentScopeRef.current === scope) setLoading(false);
+      });
+  }, [onDirty, overlays, projectId, scope]);
 
-  const remove = useCallback((resourceId: string) => {
-    setOverlays((current) => current.filter((overlay) => overlay.resourceId !== resourceId));
+  const remove = useCallback((resourceId: string, overlayProjectId = projectId) => {
+    setOverlayScope((current) => current.projectId === projectId ? {
+      ...current,
+      entries: current.entries.filter((entry) => entry.resourceId !== resourceId || entry.projectId !== overlayProjectId)
+    } : current);
     onDirty();
-  }, [onDirty]);
+  }, [onDirty, projectId]);
 
   const toggle = useCallback((resourceId: string) => {
-    setOverlays((current) => current.map((overlay) => (
-      overlay.resourceId === resourceId
+    setOverlayScope((current) => current.projectId === projectId ? { ...current, entries: current.entries.map((overlay) => (
+      overlay.projectId === projectId && overlay.resourceId === resourceId
         ? { ...overlay, visible: !overlay.visible }
         : overlay
-    )));
+    )) } : current);
     onDirty();
-  }, [onDirty]);
+  }, [onDirty, projectId]);
 
   const setOpacity = useCallback((resourceId: string, opacity: number) => {
-    setOverlays((current) => current.map((overlay) => (
-      overlay.resourceId === resourceId
+    setOverlayScope((current) => current.projectId === projectId ? { ...current, entries: current.entries.map((overlay) => (
+      overlay.projectId === projectId && overlay.resourceId === resourceId
         ? { ...overlay, opacity: Math.min(1, Math.max(0, opacity)) }
         : overlay
-    )));
+    )) } : current);
     onDirty();
-  }, [onDirty]);
+  }, [onDirty, projectId]);
 
   const restore = useCallback(async (
     saved: SavedMapOverlay[],
     signal?: AbortSignal
   ) => {
+    if (signal?.aborted) return;
     const cached = availableRef.current;
-    const definitions = cached && cached.projectId === projectId
-      ? cached.definitions
-      : await load(signal);
-    const byId = new Map(definitions.map((overlay) => [overlay.resourceId, overlay]));
-    const selected = saved.flatMap((item) => {
-      if (item.projectId !== projectId) return [];
-      const definition = byId.get(item.resourceId);
-      return definition ? [{ definition, item }] : [];
+    const restored = await restoreMapOverlayEntries({
+      saved,
+      projectId,
+      loadDefinitions: () => cached && cached.projectId === projectId ? Promise.resolve(cached.definitions) : load(signal),
+      signal
     });
-    const resolved = await mapMapRuntimeQueries(
-      selected,
-      ({ definition }) => resolveMapObjectOverlay(definition, signal)
-    );
-    setOverlays(resolved.map((definition, index) => (
-      mapOverlayState(definition, selected[index]!.item)
-    )));
-  }, [load, projectId]);
+    if (signal?.aborted || currentScopeRef.current !== scope) return;
+    setOverlayScope({ projectId, entries: restored });
+  }, [load, projectId, scope]);
 
   useMapOverlayRuntime({
     loadState,
@@ -186,10 +208,12 @@ export function useMapOverlays({
     error,
     loading,
     overlays,
+    savedOverlays,
+    unavailableOverlays,
     add,
     remove,
     restore,
     setOpacity,
     toggle
-  }), [add, available, error, loading, overlays, remove, restore, setOpacity, toggle]);
+  }), [add, available, error, loading, overlays, remove, restore, savedOverlays, setOpacity, toggle, unavailableOverlays]);
 }

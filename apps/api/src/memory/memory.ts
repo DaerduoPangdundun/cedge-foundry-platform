@@ -1,4 +1,4 @@
-﻿
+
 import { randomUUID, timingSafeEqual } from "node:crypto";
 import { request as httpRequest } from "node:http";
 import { request as httpsRequest } from "node:https";
@@ -101,6 +101,7 @@ import {
 export { ensureMemorySeeds } from "./memory_core.js";
 export type { LongTurnMemoryAccessScope, PlatformMemorySeedEntry } from "./memory_core.js";
 export {
+  authorizeLongTurnMemoryChunks,
   createLongTurnMemoryIngestProjectionWorker,
   deleteLongTurnMemoryDataset,
   getLongTurnMemoryIngestJob,

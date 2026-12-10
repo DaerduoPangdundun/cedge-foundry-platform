@@ -5,6 +5,14 @@ import type {
   DataConnectionStatus
 } from "#shared/data-connection";
 
+// Structural compatibility while a private candidate stages the optional
+// shared declaration; the installed workspace package is never rebuilt here.
+const configurationMatches=(source:DataConnectionRegistryResponse["sources"][number]|undefined,evidence:DataConnectionConnectorHealthEvidence|undefined)=>{
+  const health:NonNullable<typeof source>["health"]&{configurationWitness?:string}=source?.health??{configured:false,diagnostics:[]};
+  const current:DataConnectionConnectorHealthEvidence&{configurationWitness?:string}|undefined=evidence;
+  return !health.configurationWitness||Boolean(/^[a-f0-9]{64}$/u.test(health.configurationWitness)&&current?.configurationWitness===health.configurationWitness);
+};
+
 export function latestConnectorHealthEvidence(
   operations: Iterable<DataConnectionOperationRecord>
 ): DataConnectionConnectorHealthEvidence[] {
@@ -54,11 +62,12 @@ export function projectConnectorHealthEvidence(
     }
     return Array.from(connectorSourceIds)
       .map((connectorSourceId) => evidenceByConnector.get(`${sourceTypeId}\u0000${connectorSourceId}`))
-      .find(Boolean);
+      .find(evidence=>Boolean(evidence)&&configurationMatches(source,evidence));
   };
   const sources = registry.sources.map((source) => {
     const evidence = evidenceForSource(source.id, source.kind);
     if (!evidence) return source;
+    const currentHealth:typeof source.health&{configurationWitness?:string}=source.health;
     return {
       ...source,
       status: evidence.source.status,
@@ -67,6 +76,7 @@ export function projectConnectorHealthEvidence(
         lastCheckedAt: evidence.checkedAt,
         summary: evidence.source.summary,
         diagnostics: [...evidence.source.diagnostics]
+        ,...(currentHealth.configurationWitness?{configurationWitness:currentHealth.configurationWitness}:{})
       }
     };
   });
@@ -79,7 +89,7 @@ export function projectConnectorHealthEvidence(
           : undefined)
         ?? evidenceForSource(source.id, source.kind)
       : undefined;
-    const syncEvidence = evidence?.syncs.find((candidate) =>
+    const syncEvidence = (configurationMatches(source,evidence)?evidence:undefined)?.syncs.find((candidate) =>
       connectorSyncIdsMatch(candidate.syncId, sync.connectorSyncId ?? sync.id)
     );
     if (!syncEvidence) return sync;

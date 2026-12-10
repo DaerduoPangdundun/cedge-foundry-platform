@@ -1,27 +1,19 @@
 import { Button, HTMLSelect, HTMLTable, Icon, Tag } from "@blueprintjs/core";
 import { useMemo, useState } from "react";
+import type { ObjectType } from "../../../shared/types";
 import type { ObjectExplorerCopy } from "../presentation/objectExplorerCopy";
-import type { ObjectTypeCardModel, ObjectTypeGroupModel } from "../domain/objectExplorerModel";
+import type { ObjectTypeGroupModel } from "../domain/objectExplorerModel";
+import { uniqueObjectTypeCards } from "../domain/objectExplorerSearchModel";
 
 type DirectorySort = "name" | "objects" | "properties";
-
-function uniqueCards(groups: ObjectTypeGroupModel[]): ObjectTypeCardModel[] {
-  const cards = new Map<string, ObjectTypeCardModel>();
-  for (const group of groups) {
-    for (const card of group.objectTypes) {
-      if (!cards.has(card.id)) cards.set(card.id, card);
-    }
-  }
-  return [...cards.values()];
-}
 
 function groupLabels(groups: ObjectTypeGroupModel[]): Map<string, string[]> {
   const labels = new Map<string, string[]>();
   for (const group of groups) {
     for (const card of group.objectTypes) {
-      const current = labels.get(card.id) ?? [];
+      const current = labels.get(card.key) ?? [];
       if (!current.includes(group.label)) current.push(group.label);
-      labels.set(card.id, current);
+      labels.set(card.key, current);
     }
   }
   return labels;
@@ -36,12 +28,12 @@ export function ObjectTypeDirectory({
   copy: ObjectExplorerCopy;
   groups: ObjectTypeGroupModel[];
   mode: "objects" | "objectTypes";
-  onOpen: (objectTypeId: string) => void;
+  onOpen: (objectType: ObjectType) => void;
 }) {
   const [sort, setSort] = useState<DirectorySort>("name");
   const labelsByType = useMemo(() => groupLabels(groups), [groups]);
   const cards = useMemo(() => {
-    const next = uniqueCards(groups);
+    const next = uniqueObjectTypeCards(groups);
     return next.sort((left, right) => {
       if (sort === "objects") return (right.count ?? -1) - (left.count ?? -1) || left.label.localeCompare(right.label);
       if (sort === "properties") return right.propertyCount - left.propertyCount || left.label.localeCompare(right.label);
@@ -82,7 +74,7 @@ export function ObjectTypeDirectory({
           </thead>
           <tbody>
             {cards.map((card) => (
-              <tr key={card.id} onDoubleClick={() => onOpen(card.id)}>
+              <tr key={card.key} onDoubleClick={() => onOpen(card.source)}>
                 <td>
                   <span className="object-explorer-directory-name">
                     <span className="object-explorer-type-icon" style={{ background: card.color }}>
@@ -91,10 +83,10 @@ export function ObjectTypeDirectory({
                     <span><strong>{card.label}</strong><small>{card.description}</small></span>
                   </span>
                 </td>
-                <td>{(labelsByType.get(card.id) ?? []).map((label) => <Tag key={label} minimal>{label}</Tag>)}</td>
-                <td>{card.propertyCount.toLocaleString()}</td>
-                <td>{card.count === undefined ? "—" : card.count.toLocaleString()}</td>
-                <td><Button icon="arrow-right" minimal small onClick={() => onOpen(card.id)}>{copy.explore}</Button></td>
+                <td>{(labelsByType.get(card.key) ?? []).map((label) => <Tag key={label} minimal>{label}</Tag>)}</td>
+                <td>{copy.number(card.propertyCount)}</td>
+                <td>{card.count === undefined ? "—" : copy.number(card.count)}</td>
+                <td><Button icon="arrow-right" minimal small onClick={() => onOpen(card.source)}>{copy.explore}</Button></td>
               </tr>
             ))}
           </tbody>

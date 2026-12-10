@@ -70,6 +70,7 @@ export interface SqlStudioTable {
   createdAt: string;
   updatedAt: string;
   rowCount: number;
+  rowCountMode?: "lower_bound";
   sizeLabel: string;
   tableFormat?: SqlStudioTableFormat;
   partitionExpressions?: string[];
@@ -297,6 +298,7 @@ export interface SqlStudioWorksheetDraftStageResponse {
 
 export interface SqlStudioOntologyFunctionPublishRequest {
   worksheetId?: unknown;
+  worksheetVersion?: unknown;
   name?: unknown;
   apiName?: unknown;
 }

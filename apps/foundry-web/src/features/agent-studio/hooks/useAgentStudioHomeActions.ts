@@ -20,7 +20,6 @@ import type {
 import type { PersistedAgentEditorState } from "../model/agentStudioModel";
 
 export function useAgentStudioHomeActions({
-  agentName,
   currentProject,
   currentProjectId,
   persistedEditorState,
@@ -29,7 +28,6 @@ export function useAgentStudioHomeActions({
   draftCreatedMessage,
   loadDraftFailedMessage,
   selectedAgentType,
-  reserveRuntimeAgentResource,
   applyAgentDraft,
   loadAgents,
   loadPublishedApps,
@@ -43,7 +41,6 @@ export function useAgentStudioHomeActions({
   setRuntimeAgentBinding,
   setStudioMode
 }: {
-  agentName: string;
   currentProject: FileExplorerRecord | null;
   currentProjectId: string | null;
   persistedEditorState: PersistedAgentEditorState;
@@ -52,7 +49,6 @@ export function useAgentStudioHomeActions({
   draftCreatedMessage: string;
   loadDraftFailedMessage: string;
   selectedAgentType: AgentTypeId;
-  reserveRuntimeAgentResource: (name: string) => Promise<RuntimeAgentResourceBinding>;
   applyAgentDraft: (agent: Parameters<typeof normalizeRuntimeAgentDraft>[0], bindingOverride?: RuntimeAgentResourceBinding | null) => boolean;
   loadAgents: () => Promise<unknown>;
   loadPublishedApps: (binding?: RuntimeAgentResourceBinding | null) => Promise<{ apps: PlatformApplicationSummary[] } | null>;
@@ -131,13 +127,14 @@ export function useAgentStudioHomeActions({
       return;
     }
     try {
-      const binding = await reserveRuntimeAgentResource(agentName);
       const response = await createAgentDraft({
         agentType: selectedAgentType,
-        binding,
+        projectId: currentProjectId,
         currentProject,
         state: persistedEditorState
       });
+      const binding = runtimeAgentBindingFromDraft(response.draft);
+      if (!binding) throw new Error(projectRequiredMessage);
       const draft = normalizeRuntimeAgentDraft(response.draft, binding);
       applyAgentDraft(draft, binding);
       await loadAgents();

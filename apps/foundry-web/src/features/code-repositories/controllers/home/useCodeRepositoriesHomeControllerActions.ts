@@ -52,16 +52,18 @@ export function useCodeRepositoriesHomeControllerActions({
     onSelect
   });
   const navigation = useCodeRepositoryNavigation({
-    activeFile: editor.activeFile,
+    catalogProjectId: repository.catalogProjectId,
     clearFileSearchResults: fileSearch.clearResults,
     codeHomeCardIdFromSelection,
     codeRepositoryOpenIntentFromSelection,
     handledCreateIntentId: shell.handledCreateIntentId,
     handledRepositoryIntentId: shell.handledRepositoryIntentId,
+    i18n: state.controllerState.i18n,
     loadRepo: repository.loadRepo,
-    openFile: editor.openFile,
+    projectContext: state.projectContext,
     repo: repository.repo,
     repoId: repository.repoId,
+    repos: repository.repos,
     repositoryTemplates: repository.repositoryTemplates,
     selection,
     setActiveFile: editor.setActiveFile,
@@ -94,7 +96,7 @@ export function useCodeRepositoriesHomeControllerActions({
       handleCreateRepository: homeActions.handleCreateRepository,
       handleOpenRepositoryFromHome: homeActions.handleOpenRepositoryFromHome,
       handleUpdateRepository: homeActions.handleUpdateRepository,
-      handleOpenVSCode: navigation.handleOpenVSCode
+      handleDownloadSource: navigation.handleDownloadSource
     }
   };
 }

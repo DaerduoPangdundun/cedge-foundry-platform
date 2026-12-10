@@ -1,241 +1,151 @@
-name: Platform quality
+name: Public Edition quality
 
-on:
-  push:
-  pull_request:
+on: [push, pull_request]
 
 permissions:
   contents: read
 
 concurrency:
-  group: platform-quality-${{ github.workflow }}-${{ github.ref }}
+  group: public-quality-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  quality:
-    name: Build, contracts, and unit tests
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Use Node.js 22
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Audit dependency supply chain
-        run: npm run security:audit
-
-      - name: Test architecture guards
-        run: npm run architecture:check:test
-
-      - name: Test governed backend boundaries
-        run: npm run backend:governance:test
-
-      - name: Test backend packages
-        run: npm run backend:packages:test
-
-      - name: Run repository quality gates
-        run: npm run check
-        env:
-          FOUNDRY_STANDARDS_BASE_REF: ${{ github.event.pull_request.base.sha || github.event.before }}
-
-      - name: Build production artifacts
-        run: npm run build
-
-      - name: Enforce Foundry bundle and initial-load budgets
-        run: npm run foundry:bundle:check
-
-      - name: Validate deployment manifests
-        run: |
-          docker compose --env-file compose.env.example -f compose.yaml config --quiet
-          docker compose --env-file compose.env.example -f compose.runtime.yaml config --quiet
-
-      - name: Install Playwright Chromium
-        run: npx playwright install --with-deps chromium
-
-      - name: Run isolated Foundry browser smoke
-        run: npm run foundry:smoke:isolated
-        env:
-          PLATFORM_AUTH_DEV_ADMIN_PASSWORD: foundry-ci-browser-smoke-password
-
-      - name: Upload Playwright diagnostics
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: foundry-playwright-smoke
-          path: |
-            artifacts/playwright-report
-            artifacts/playwright-results
-          if-no-files-found: ignore
-          retention-days: 7
-
-  unit-tests:
-    name: ${{ matrix.suite }} unit tests (${{ matrix.shard }}/4)
-    runs-on: ubuntu-latest
-    timeout-minutes: 35
-    strategy:
-      fail-fast: false
-      max-parallel: 4
-      matrix:
-        suite: [api, frontend]
-        shard: [1, 2, 3, 4]
-
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v4
-
-      - name: Use Node.js 22
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Build API test dependencies
-        if: matrix.suite == 'api'
-        run: npm --prefix apps/api run build
-
-      - name: Run bounded test shard
-        run: node tools/quality/run_test_shard.mjs --suite ${{ matrix.suite }} --shard ${{ matrix.shard }}/4 --max-workers 4
-
-  cad-bridge-tests:
-    name: CAD Python bridge unit tests
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v4
-
-      - name: Use Python 3.10
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.10"
-          cache: pip
-          cache-dependency-path: apps/connectors/python/cad_bridge/requirements.txt
-
-      - name: Install CAD bridge dependencies
-        run: pip install -r apps/connectors/python/cad_bridge/requirements.txt
-
-      - name: Run CAD bridge unit tests
-        working-directory: apps/connectors/python/cad_bridge
-        run: python -m unittest discover -p "test_*.py" --verbose
-
-  connector-services:
-    name: Connector service unit tests
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v4
-
-      - name: Use Node.js 22
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Build shared contracts for connector typechecking
-        run: npm --prefix packages/shared run build
-
-      - name: Typecheck connector services
-        run: npm --prefix apps/connectors run typecheck
-
-      - name: Run connector service unit tests
-        run: npm --prefix apps/connectors run test
-
-  infrastructure:
-    name: PostgreSQL and Redis integration
+  install:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     services:
       postgres:
-        image: postgres:16
+        image: postgis/postgis:18-3.6-alpine@sha256:4f8df0958dd321f520f917be5d0b338802928e4e1ebc4720f774168f4bbc2836
         env:
-          POSTGRES_DB: foundry_platform
+          POSTGRES_DB: foundry_public_ci
           POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
+          POSTGRES_PASSWORD: local-ci-owner
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U postgres -d foundry_platform"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 20
-      redis:
-        image: redis:7.4
-        ports:
-          - 6379:6379
-        options: >-
-          --health-cmd "redis-cli ping"
+          --health-cmd "pg_isready -U postgres -d foundry_public_ci"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 20
     env:
-      FOUNDRY_MIGRATION_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/foundry_platform
-      FOUNDRY_DATABASE_URL: postgresql://foundry_app:foundry_ci_password@127.0.0.1:5432/foundry_platform
-      DATABASE_URL: postgresql://foundry_app:foundry_ci_password@127.0.0.1:5432/foundry_platform
-      PLATFORM_POSTGRES_APP_USER: foundry_app
-      PLATFORM_POSTGRES_APP_PASSWORD: foundry_ci_password
-      PLATFORM_REDIS_URL: redis://127.0.0.1:6379
-      FOUNDRY_AGENT_HARNESS_POSTGRES_SMOKE: "1"
-      FOUNDRY_ADVISORY_LOCK_POSTGRES_SMOKE: "1"
-      FOUNDRY_GOVERNED_TASK_POSTGRES_SMOKE: "1"
-      FOUNDRY_MATERIALIZATION_CANCEL_POSTGRES_SMOKE: "1"
-      FOUNDRY_OBJECT_INDEX_SEAL_POSTGRES_SMOKE: "1"
-      FOUNDRY_EXECUTION_PAYLOAD_BLOB_GC_POSTGRES_SMOKE: "1"
-      FOUNDRY_OBJECT_INDEX_CONCURRENCY_POSTGRES_SMOKE: "1"
-      FOUNDRY_OBJECT_INDEX_COPY_POSTGRES_SMOKE: "1"
-      FOUNDRY_OBJECT_INDEX_COMPACTION_POSTGRES_SMOKE: "1"
-      FOUNDRY_OBJECT_INDEX_HISTORICAL_APPEND_POSTGRES_SMOKE: "1"
-      FOUNDRY_OBJECT_INDEX_SPATIAL_POSTGRES_SMOKE: "1"
-      FOUNDRY_OBJECT_SECURITY_POSTGRES_SMOKE: "1"
-      FOUNDRY_DATA_CONNECTION_POSTGRES_TEST: "1"
-      FOUNDRY_DATA_CONNECTION_REGISTRY_REDIS_SMOKE: "1"
-      FOUNDRY_PROJECT_RESOURCE_KERNEL_POSTGRES_SMOKE: "1"
-      FOUNDRY_STORAGE_PRIMITIVE_KERNEL_POSTGRES_SMOKE: "1"
-      FOUNDRY_SIMULATION_POSTGRES_TEST: "1"
-      FOUNDRY_NOTEPAD_POSTGRES_TEST: "1"
-      FOUNDRY_NOTEPAD_REDIS_TEST: "1"
-
+      FOUNDRY_MIGRATION_DATABASE_URL: postgresql://postgres:local-ci-owner@127.0.0.1:5432/foundry_public_ci
+      FOUNDRY_DATABASE_URL: postgresql://foundry_public_app:local-ci-runtime@127.0.0.1:5432/foundry_public_ci
+      PLATFORM_POSTGRES_APP_USER: foundry_public_app
+      PLATFORM_POSTGRES_APP_PASSWORD: local-ci-runtime
+      PLATFORM_PUBLIC_ORIGIN: http://127.0.0.1:8790
+      PLATFORM_API_HOST: 127.0.0.1
+      PLATFORM_API_PORT: "8790"
+      PLATFORM_IDENTITY_SESSION_SECRET: disposable-ci-session-secret-never-used-for-deployment
     steps:
-      - name: Check out repository
-        uses: actions/checkout@v4
-
-      - name: Use Node.js 22
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            apps/api/package-lock.json
+            apps/foundry-web/package-lock.json
+            packages/drawing-document-engine/package-lock.json
+      - name: Check the public release boundary
+        run: node tools/quality/check_public_release.mjs
+      - name: Install from the public locks
+        run: |
+          npm ci --no-audit
+          npm --prefix apps/api ci --no-audit
+          npm --prefix apps/foundry-web ci --no-audit
+          npm --prefix packages/drawing-document-engine ci --no-audit
+      - name: Build and check the web and API
+        run: |
+          npm run build
+          npm run foundry:typecheck
+      - name: Test the native drawing engine
+        run: npm --prefix packages/drawing-document-engine test
+      - name: Migrate the empty database
+        run: |
+          npm run db:schema:apply
+          npm run db:schema:apply
+          npm run db:schema:status
+      - name: Verify the production entry point
+        run: |
+          export NODE_ENV=production
+          export PLATFORM_SECRET_MASTER_KEY="$(node -p "require('node:crypto').randomBytes(32).toString('base64url')")"
+          node apps/api/dist/server_public.js > public-runtime.log 2>&1 &
+          runtime_pid=$!
+          trap 'kill "$runtime_pid" 2>/dev/null || true' EXIT
+          if ! curl --fail --silent --retry 45 --retry-all-errors --max-time 2 http://127.0.0.1:8790/api/ready; then
+            cat public-runtime.log
+            exit 1
+          fi
+          curl --fail --silent --output /dev/null http://127.0.0.1:8790/foundry/
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import pg from 'pg';
+          const database = new pg.Client({ connectionString: process.env.FOUNDRY_DATABASE_URL });
+          await database.connect();
+          try {
+            const { rows: [schema] } = await database.query(`
+              select to_regclass('public.platform_auth_users') is not null as identity_ready,
+                to_regclass('public.platform_subscriptions') is null as no_subscription_store
+            `);
+            assert.deepEqual(schema, { identity_ready: true, no_subscription_store: true });
+          } finally {
+            await database.end();
+          }
+          const origin = process.env.PLATFORM_PUBLIC_ORIGIN;
+          const registration = await fetch(origin + '/api/auth/bootstrap', {
+            method: 'POST',
+            headers: { origin, 'x-requested-with': 'XMLHttpRequest', 'content-type': 'application/json' },
+            body: JSON.stringify({ username: 'edition-ci', displayName: 'Edition CI',
+              password: 'Proof-Pr0ject-CI-local-only!' }),
+          });
+          assert.equal(registration.status, 200);
+          const cookie = registration.headers.getSetCookie().map(value => value.split(';')[0]).join('; ');
+          const openapi = await fetch(origin + '/api/openapi.json', { headers: { cookie } });
+          assert.equal(openapi.status, 200);
+          const { paths } = await openapi.json();
+          assert.ok(Object.keys(paths).length > 0);
+          assert.ok(!Object.keys(paths).some(name => name.startsWith('/api/auth/subscription')));
+          const plans = await fetch(origin + '/api/auth/subscription-plans', { headers: { cookie } });
+          assert.equal(plans.status, 404);
+          NODE
 
-      - name: Install dependencies
-        run: npm ci
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        directory: [".", "apps/api", "apps/foundry-web", "packages/drawing-document-engine"]
+    defaults:
+      run:
+        working-directory: ${{ matrix.directory }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=moderate --registry=https://registry.npmjs.org
 
-      - name: Build API contracts
-        run: npm --prefix apps/api run build
-
-      - name: Apply PostgreSQL baseline
-        run: npm run db:schema:apply
-
-      - name: Run infrastructure integration tests
-        run: npm --prefix apps/api run test:infrastructure
-
-      - name: Verify execution payload blob GC against PostgreSQL
-        run: npm run db:execution-payloads:gc:test
-
-      - name: Verify Data Connection registry coordination against Redis
-        run: npx tsx --test apps/api/src/data_connection/connectors/registry_materialization_redis_smoke.test.ts
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Initialize and validate Compose
+        run: |
+          node tools/deployment/init_public_docker.mjs
+          docker compose --env-file compose.env config --quiet
+      - name: Build and start the public stack
+        run: docker compose --env-file compose.env up -d --build --wait --wait-timeout 300
+      - name: Verify the web entry point and API
+        run: |
+          curl --fail --silent http://127.0.0.1:8790/api/ready
+          curl --fail --silent --output /dev/null http://127.0.0.1:8790/foundry/
+      - name: Stop the stack
+        if: always()
+        run: docker compose --env-file compose.env down

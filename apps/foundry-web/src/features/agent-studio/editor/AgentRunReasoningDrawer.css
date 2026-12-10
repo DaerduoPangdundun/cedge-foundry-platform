@@ -1,69 +1,42 @@
-/* The click-away layer turns the fixed reasoning content into a dismissible drawer. */
+/* Keep reasoning in the transcript so opening it never obscures the conversation. */
 .agent-studio-editor__run-details-backdrop {
   display: none;
 }
 
 .agent-studio-editor__run-details-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin: -4px 0 16px;
+  display: none;
 }
 
-.agent-studio-editor__run-details-header > span {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
+.agent-studio-editor__run-details[open] > summary {
+  background: #f3f3f3;
+  color: #222222;
 }
 
-@media (min-width: 1100px) {
-  .agent-studio-editor__conversation .agent-studio-editor__run-details[open]
-    > summary {
-    position: relative;
-    z-index: 35;
-    color: #1f5f99;
+.agent-studio-editor__run-details > summary .agent-studio-editor__step-caret {
+  flex: 0 0 auto;
+  transition: transform 120ms ease;
+}
+
+.agent-studio-editor__run-details[open]
+  > summary
+  .agent-studio-editor__step-caret {
+  transform: rotate(180deg);
+}
+
+@media (max-width: 720px) {
+  .agent-studio-editor__run-details {
+    margin-left: 0;
+    width: 100%;
+    max-width: 100%;
   }
 
-  .agent-studio-editor__conversation .agent-studio-editor__run-details[open]
-    > .agent-studio-editor__run-details-backdrop {
-    position: fixed;
-    z-index: 33;
-    inset: 0;
-    display: block;
-    width: 100vw;
-    height: 100vh;
-    margin: 0;
-    padding: 0;
-    cursor: default;
-    border: 0;
-    background: transparent;
+  .agent-studio-editor__run-details > summary {
+    align-items: flex-start;
   }
 
-  .agent-studio-editor__conversation .agent-studio-editor__run-details[open]
-    > .agent-studio-editor__run-details-body {
-    position: fixed;
-    z-index: 34;
-    top: 46px;
-    right: 0;
-    bottom: 0;
-    box-sizing: border-box;
-    width: min(460px, 38vw);
-    margin: 0;
-    overflow: auto;
-    border-left: 1px solid #c8d1dc;
-    background: var(--surface-3, #f7f9fb);
-    box-shadow: -12px 0 28px rgb(16 22 26 / 16%);
-    padding: 18px 20px 28px;
-  }
-
-  .agent-studio-editor__run-details-header {
-    position: sticky;
-    z-index: 1;
-    top: -18px;
-    margin: -18px -20px 16px;
-    padding: 14px 14px 12px 20px;
-    border-bottom: 1px solid #d8e0e8;
-    background: var(--surface-3, #f7f9fb);
+  .agent-studio-editor__run-details > summary > span {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 2px;
   }
 }

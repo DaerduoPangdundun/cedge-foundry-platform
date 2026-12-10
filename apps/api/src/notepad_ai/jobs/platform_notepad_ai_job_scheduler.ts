@@ -1,8 +1,10 @@
+import type {PlatformAuthService} from "../../platform/identity/platform_auth.js";
 import type { PlatformNotepadAiJobPersistenceScope } from "./platform_notepad_ai_job_persistence.js";
 import type { PlatformNotepadAiJobWorker, PlatformNotepadAiJobWorkerResult } from "./platform_notepad_ai_job_worker.js";
 import type { PlatformNotepadAiPrincipalResolver } from "./platform_notepad_ai_job_access.js";
 
 export interface PlatformNotepadAiJobScheduler {
+  attachModelAuthorityCredentialResolver?(resolver:NonNullable<PlatformAuthService["resolveModelAuthorityCredential"]>):void;
   attachObjectSecurityPrincipalResolver?(resolver: PlatformNotepadAiPrincipalResolver): void;
   start(): void;
   stop(): void;
@@ -87,6 +89,7 @@ export function createPlatformNotepadAiJobScheduler(options: {
   }
 
   return {
+    attachModelAuthorityCredentialResolver:(resolver:NonNullable<PlatformAuthService["resolveModelAuthorityCredential"]>)=>{if(!options.worker.attachModelAuthorityCredentialResolver)throw new Error("Notepad canonical resolver port is unavailable");options.worker.attachModelAuthorityCredentialResolver(resolver);},
     attachObjectSecurityPrincipalResolver: (resolver) => {
       if (!options.worker.attachObjectSecurityPrincipalResolver) {
         throw new Error("Notepad AI job principal refresh is unavailable");

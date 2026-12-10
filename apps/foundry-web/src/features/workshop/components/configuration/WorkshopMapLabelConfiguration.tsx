@@ -13,6 +13,7 @@ import {
   NumericInput,
   Switch
 } from "@blueprintjs/core";
+import { useI18n } from "../../../../i18n/context";
 import type { ObjectType } from "../../../../shared/types";
 import type { MapFunctionStyleCandidate } from "../../../map/model/functions/mapFunctionStyle";
 import type { MapRelatedLink } from "../../../map/model/data/mapData";
@@ -39,9 +40,10 @@ export function WorkshopMapLabelConfiguration({
   functionCandidates: readonly MapFunctionStyleCandidate[];
   onChange: (label: WorkshopMapPointLabelStyle) => void;
 }) {
+  const i18n = useI18n();
   const isTooltip = mode === "tooltip";
   return <Card compact>
-    {!isTooltip ? <FormGroup label="Label visibility">
+    {!isTooltip ? <FormGroup label={i18n.t("workshop.map.labelConfig.visibility")}>
       <HTMLSelect
         fill
         value={label.visibility}
@@ -50,13 +52,13 @@ export function WorkshopMapLabelConfiguration({
           visibility: event.currentTarget.value as WorkshopMapPointLabelStyle["visibility"]
         })}
       >
-        <option value="always">Always</option>
-        <option value="hover">On hover</option>
-        <option value="hidden">Hidden</option>
+        <option value="always">{i18n.t("workshop.map.labelConfig.always")}</option>
+        <option value="hover">{i18n.t("workshop.map.labelConfig.onHover")}</option>
+        <option value="hidden">{i18n.t("workshop.map.labelConfig.hidden")}</option>
       </HTMLSelect>
     </FormGroup> : null}
     {label.visibility !== "hidden" ? <>
-      {!isTooltip && label.visibility === "always" ? <FormGroup label="Label style">
+      {!isTooltip && label.visibility === "always" ? <FormGroup label={i18n.t("workshop.map.labelConfig.style")}>
         <HTMLSelect
           fill
           value={label.presentation}
@@ -65,8 +67,8 @@ export function WorkshopMapLabelConfiguration({
             presentation: event.currentTarget.value as WorkshopMapPointLabelStyle["presentation"]
           })}
         >
-          <option value="card">Card</option>
-          <option value="minimal">Minimal</option>
+          <option value="card">{i18n.t("workshop.map.labelConfig.card")}</option>
+          <option value="minimal">{i18n.t("workshop.map.labelConfig.minimal")}</option>
         </HTMLSelect>
       </FormGroup> : null}
       {label.rows.map((row, index) => <LabelRowEditor
@@ -100,26 +102,26 @@ export function WorkshopMapLabelConfiguration({
           ...label,
           rows: [...label.rows, nextWorkshopMapLabelRow(label.rows, objectType)]
         })}
-        text={isTooltip ? "Add tooltip row" : "Add label row"}
+        text={isTooltip ? i18n.t("workshop.map.labelConfig.addTooltipRow") : i18n.t("workshop.map.labelConfig.addLabelRow")}
       />
       {!isTooltip && label.visibility === "always" ? <Switch
         checked={label.enableHeader}
-        label="Use first row as header"
+        label={i18n.t("workshop.map.labelConfig.useFirstAsHeader")}
         onChange={(event) => onChange({ ...label, enableHeader: event.currentTarget.checked })}
       /> : null}
       <Switch
         checked={label.showMissingData}
-        label="Show missing data"
+        label={i18n.t("workshop.map.labelConfig.showMissingData")}
         onChange={(event) => onChange({ ...label, showMissingData: event.currentTarget.checked })}
       />
       <div className="workshop-canonical__map-zoom-range">
         <ZoomInput
-          label={isTooltip ? "Tooltip minimum zoom" : "Label minimum zoom"}
+          label={isTooltip ? i18n.t("workshop.map.labelConfig.tooltipMinimumZoom") : i18n.t("workshop.map.labelConfig.labelMinimumZoom")}
           value={label.zoom?.min ?? 0}
           onChange={(min) => onChange({ ...label, zoom: { min, max: label.zoom?.max ?? 24 } })}
         />
         <ZoomInput
-          label="Label maximum zoom"
+          label={i18n.t("workshop.map.labelConfig.labelMaximumZoom")}
           value={label.zoom?.max ?? 24}
           onChange={(max) => onChange({ ...label, zoom: { min: label.zoom?.min ?? 0, max } })}
         />
@@ -149,17 +151,18 @@ function LabelRowEditor({
   onMove: (direction: -1 | 1) => void;
   onRemove: () => void;
 }) {
+  const i18n = useI18n();
   const source = labelRowSource(row, objectType);
   return <Card className="workshop-canonical__map-display" compact>
     <div className="workshop-canonical__map-display-header">
-      <strong>Label row</strong>
+      <strong>{i18n.t("workshop.map.labelConfig.labelRow")}</strong>
       <div>
-        <Button aria-label="Move label row up" icon="arrow-up" minimal onClick={() => onMove(-1)} />
-        <Button aria-label="Move label row down" icon="arrow-down" minimal onClick={() => onMove(1)} />
-        <Button aria-label="Remove label row" disabled={!removable} icon="trash" intent="danger" minimal onClick={onRemove} />
+        <Button aria-label={i18n.t("workshop.map.labelConfig.moveUpAria")} icon="arrow-up" minimal onClick={() => onMove(-1)} />
+        <Button aria-label={i18n.t("workshop.map.labelConfig.moveDownAria")} icon="arrow-down" minimal onClick={() => onMove(1)} />
+        <Button aria-label={i18n.t("workshop.map.labelConfig.removeAria")} disabled={!removable} icon="trash" intent="danger" minimal onClick={onRemove} />
       </div>
     </div>
-    <FormGroup label="Content type">
+    <FormGroup label={i18n.t("workshop.map.labelConfig.contentType")}>
       <HTMLSelect fill value={row.type === "display-name" ? "display-name" : row.type === "linked-object-count" ? "linked-object-count" : "value"} onChange={(event) => {
         const type = event.currentTarget.value;
         onChange(type === "display-name"
@@ -168,17 +171,17 @@ function LabelRowEditor({
             ? { ...workshopLinkedObjectCountRow(relatedLinks[0]), ...rowPresentation(row) }
             : { type: "property", propertyId: objectType?.properties?.[0]?.id ?? "", ...rowPresentation(row) });
       }}>
-        <option value="display-name">Object display name</option>
+        <option value="display-name">{i18n.t("workshop.map.labelConfig.objectDisplayName")}</option>
         <option disabled={!objectType?.properties?.length && !functionCandidates.length} value="value">
-          Property, Series, Measure, or Function
+          {i18n.t("workshop.map.labelConfig.valueSourceTypes")}
         </option>
-        <option disabled={!relatedLinks.length} value="linked-object-count">Linked object count</option>
+        <option disabled={!relatedLinks.length} value="linked-object-count">{i18n.t("workshop.map.labelConfig.linkedObjectCount")}</option>
       </HTMLSelect>
     </FormGroup>
     {row.type !== "display-name" && row.type !== "linked-object-count" && source ? <WorkshopMapValueSourceEditor
       allowTimeSeries
       functionCandidates={functionCandidates}
-      label="Value source"
+      label={i18n.t("workshop.map.labelConfig.valueSource")}
       objectType={objectType}
       onChange={(value) => onChange(labelRowFromSource(value, row))}
       value={source}
@@ -189,17 +192,17 @@ function LabelRowEditor({
       row={row}
       onChange={(next) => onChange({ ...next, ...rowPresentation(row) })}
     /> : null}
-    <FormGroup label="Row display name">
+    <FormGroup label={i18n.t("workshop.map.labelConfig.rowDisplayName")}>
       <InputGroup
         maxLength={120}
-        placeholder="Use source name"
+        placeholder={i18n.t("workshop.map.labelConfig.useSourceName")}
         value={row.displayName ?? ""}
         onChange={(event) => onChange({ ...row, displayName: event.currentTarget.value || undefined })}
       />
     </FormGroup>
     <Switch
       checked={row.showTitle === true}
-      label="Show row title"
+      label={i18n.t("workshop.map.labelConfig.showRowTitle")}
       onChange={(event) => onChange({ ...row, showTitle: event.currentTarget.checked })}
     />
   </Card>;

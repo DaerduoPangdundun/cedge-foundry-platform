@@ -16,15 +16,18 @@ export type {
   PlatformObjectProviderRegistryResponse
 } from "#shared/objects";
 
+type RelationshipKeyMatching = "exact" | "case_insensitive";
+
 export interface PlatformObjectProviderLinkContext {
   recordsByObjectType: ReadonlyMap<string, PlatformObjectRecord[]>;
   rowsByProvider<TRow extends object = object>(providerId: string): TRow[];
   recordIdByField(objectTypeId: string, field: string, value: unknown, relationshipScope?: string): string | undefined;
-  recordIdsByField(objectTypeId: string, field: string, value: unknown, relationshipScope?: string): string[];
+  recordIdsByField(objectTypeId: string, field: string, value: unknown, relationshipScope?: string, matching?: RelationshipKeyMatching): string[];
 }
 
 export interface PlatformObjectProviderLinkResolver<TRow extends object = object> {
   linkTypeId: string;
+  targetObjectTypeId?: string;
   resolve(row: TRow, context: PlatformObjectProviderLinkContext): string[];
 }
 
@@ -104,7 +107,12 @@ export function platformObjectProviderMetadata(
     ...(hasSpatialProjection(provider.spatial) ? { spatial: provider.spatial } : {}),
     links: uniqueStrings((provider.links ?? []).map((link) => link.linkTypeId))
       .sort((left, right) => left.localeCompare(right))
-      .map((linkTypeId) => ({ linkTypeId }))
+      .map((linkTypeId) => {
+        const targets = uniqueStrings((provider.links ?? []).filter(link => link.linkTypeId === linkTypeId)
+          .flatMap(link => link.targetObjectTypeId ? [link.targetObjectTypeId] : []));
+        if (targets.length > 1) throw new Error(`Provider ${provider.id} has conflicting target types for ${linkTypeId}`);
+        return { linkTypeId, ...(targets[0] ? { targetObjectTypeId: targets[0] } : {}) };
+      })
   };
 }
 
@@ -200,7 +208,8 @@ function normalizedProviderLineage(lineage: PlatformObjectProviderLineage): Plat
 function buildLinkContext(entries: MaterializedProviderRecord[]): PlatformObjectProviderLinkContext {
   const recordsByObjectType = new Map<string, PlatformObjectRecord[]>();
   const rowsByProviderId = new Map<string, object[]>();
-  const fieldIndex = new Map<string, string[]>();
+  const entriesByObjectType = new Map<string, MaterializedProviderRecord[]>();
+  const fieldIndexes = new Map<string, Map<string, string[]>>();
 
   for (const entry of entries) {
     const records = recordsByObjectType.get(entry.record.objectTypeId) ?? [];
@@ -211,44 +220,48 @@ function buildLinkContext(entries: MaterializedProviderRecord[]): PlatformObject
     rows.push(entry.row);
     rowsByProviderId.set(entry.provider.id, rows);
 
-    for (const [field, value] of Object.entries(objectProperties(entry.row))) {
-      addFieldIndexEntry(fieldIndex, entry.record.objectTypeId, field, value, entry.record.objectId);
-      if (entry.provider.relationshipScope) {
-        addFieldIndexEntry(
-          fieldIndex,
-          entry.record.objectTypeId,
-          field,
-          value,
-          entry.record.objectId,
-          entry.provider.relationshipScope
-        );
-      }
-    }
+    const typeEntries = entriesByObjectType.get(entry.record.objectTypeId) ?? [];
+    typeEntries.push(entry);
+    entriesByObjectType.set(entry.record.objectTypeId, typeEntries);
   }
+
+  // Only build fields actually requested by relationship resolvers. Eagerly
+  // indexing every property doubles scoped/unscoped indexes and degenerates to
+  // quadratic deduplication for constant fields on million-row datasets.
+  const lookup = (
+    objectTypeId: string,
+    field: string,
+    value: unknown,
+    relationshipScope?: string,
+    matching: RelationshipKeyMatching = "case_insensitive"
+  ): string[] => {
+    const normalize = matching === "exact" ? objectRelationshipKey : caseInsensitiveRelationshipKey;
+    const indexKey = `${relationshipScope ?? "*"}\u0000${objectTypeId}\u0000${field}\u0000${matching}`;
+    let index = fieldIndexes.get(indexKey);
+    if (!index) {
+      const sets = new Map<string, Set<string>>();
+      for (const entry of entriesByObjectType.get(objectTypeId) ?? []) {
+        if (relationshipScope !== undefined && (!entry.provider.relationshipScope || entry.provider.relationshipScope !== relationshipScope)) continue;
+        if (!Object.prototype.hasOwnProperty.call(entry.row, field)) continue;
+        const key = normalize((entry.row as Record<string, unknown>)[field]);
+        const ids = sets.get(key) ?? new Set<string>();
+        ids.add(entry.record.objectId);
+        sets.set(key, ids);
+      }
+      index = new Map([...sets].map(([key, ids]) => [key, [...ids]]));
+      fieldIndexes.set(indexKey, index);
+    }
+    return index.get(normalize(value)) ?? [];
+  };
 
   return {
     recordsByObjectType,
     rowsByProvider: <TRow extends object = object>(providerId: string) =>
       (rowsByProviderId.get(providerId) ?? []) as TRow[],
     recordIdByField: (objectTypeId, field, value, relationshipScope) =>
-      fieldIndex.get(fieldIndexKey(objectTypeId, field, value, relationshipScope))?.[0],
-    recordIdsByField: (objectTypeId, field, value, relationshipScope) =>
-      fieldIndex.get(fieldIndexKey(objectTypeId, field, value, relationshipScope)) ?? []
+      lookup(objectTypeId, field, value, relationshipScope)[0],
+    recordIdsByField: lookup
   };
-}
-
-function addFieldIndexEntry(
-  index: Map<string, string[]>,
-  objectTypeId: string,
-  field: string,
-  value: unknown,
-  objectId: string,
-  relationshipScope?: string
-): void {
-  const key = fieldIndexKey(objectTypeId, field, value, relationshipScope);
-  const objectIds = index.get(key) ?? [];
-  if (!objectIds.includes(objectId)) objectIds.push(objectId);
-  index.set(key, objectIds);
 }
 
 function objectProperties(row: object): Record<string, unknown> {
@@ -305,6 +318,10 @@ function stringValue(value: unknown): string | undefined {
   return text || undefined;
 }
 
-function fieldIndexKey(objectTypeId: string, field: string, value: unknown, relationshipScope?: string): string {
-  return `${relationshipScope ?? "*"}\u0000${objectTypeId}\u0000${field}\u0000${String(value ?? "").trim().toLowerCase()}`;
+export function objectRelationshipKey(value: unknown): string {
+  return String(value ?? "").trim();
+}
+
+function caseInsensitiveRelationshipKey(value: unknown): string {
+  return objectRelationshipKey(value).toLowerCase();
 }

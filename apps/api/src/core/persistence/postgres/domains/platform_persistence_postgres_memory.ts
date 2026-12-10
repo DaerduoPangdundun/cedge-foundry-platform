@@ -10,7 +10,6 @@ import type {
   PlatformMemoryLongTurnIngestJobPageOptions,
   PlatformMemoryLongTurnIngestJobQueuePointerPage,
   PlatformMemoryLongTurnIngestJobQueuePointerPageOptions,
-  PlatformMemoryLongTurnIngestJobQueuePointer,
   PlatformMemoryLongTurnIngestJobRecord,
   PlatformMemoryPersistence,
   PlatformMemoryProposalPage,
@@ -28,10 +27,11 @@ import type {
 } from "../../platform_persistence_primitives.js";
 import type { PlatformTenantScope } from "../../../../platform/tenancy/platform_tenant_scope.js";
 import {
+  platformSystemTenantScope,
   platformTenantScope
 } from "../../../../platform/tenancy/platform_tenant_scope.js";
 import { PlatformPersistenceConflictError } from "../../platform_persistence_helpers.js";
-import { boundedLimit, writeBatchTransactionGuardStatements } from "../platform_persistence_postgres_model.js";
+import { boundedLimit, writeBatchTransactionGuardStatements, preciseCursorTimestampSql } from "../platform_persistence_postgres_model.js";
 import {
   serializedPostgresJsonbBatches,
   serializedPostgresJsonbValue
@@ -426,7 +426,7 @@ export class PostgresPlatformMemoryPersistence implements PlatformMemoryPersiste
     const result = await queryPostgresTenant(
       this.pool,
       tenant,
-      `select payload, created_at, proposal_id
+      `select payload, created_at, proposal_id, ${preciseCursorTimestampSql("created_at")}
        from platform_memory_proposals
        where ${where.join(" and ")}
        order by created_at desc, proposal_id desc
@@ -437,7 +437,7 @@ export class PostgresPlatformMemoryPersistence implements PlatformMemoryPersiste
     const last = result.rows.length > limit ? rows.at(-1) : undefined;
     return {
       proposals: rows.map((row) => row.payload as PlatformMemoryProposalRecord),
-      ...(last ? { nextCursor: { createdAt: iso(last.created_at), proposalId: String(last.proposal_id) } } : {})
+      ...(last ? { nextCursor: { createdAt: last.cursor_timestamp ?? iso(last.created_at), proposalId: String(last.proposal_id) } } : {})
     };
   }
 
@@ -497,9 +497,8 @@ export class PostgresPlatformMemoryPersistence implements PlatformMemoryPersiste
     };
   }
 
-  async upsertLongTurnIngestJob<TJob, TPointer>(
+  async upsertLongTurnIngestJob<TJob>(
     job: PlatformMemoryLongTurnIngestJobRecord<TJob>,
-    queuePointer: PlatformMemoryLongTurnIngestJobQueuePointer<TPointer>,
     event: PlatformPersistenceEvent,
     expected?: PlatformPersistenceRecordWriteExpectation
   ): Promise<void> {
@@ -572,34 +571,6 @@ export class PostgresPlatformMemoryPersistence implements PlatformMemoryPersiste
           ]
         );
       }
-      const pointerTenant = platformTenantScope(queuePointer);
-      const pointerScope = memoryPayloadProjectScope(queuePointer.pointer);
-      await client.query(
-        `insert into platform_memory_ingest_job_queue
-          (organization_id, space_id, namespace, job_id, status, project_id, resource_id, resource_type,
-           payload, created_at, updated_at)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10::timestamptz, $11::timestamptz)
-         on conflict (organization_id, space_id, namespace, job_id)
-         do update set status = excluded.status,
-                       project_id = excluded.project_id,
-                       resource_id = excluded.resource_id,
-                       resource_type = excluded.resource_type,
-                       payload = excluded.payload,
-                       updated_at = excluded.updated_at`,
-        [
-          pointerTenant.organizationId,
-          pointerTenant.spaceId,
-          queuePointer.namespace,
-          queuePointer.jobId,
-          queuePointer.status,
-          pointerScope.projectId ?? null,
-          pointerScope.resourceId ?? null,
-          pointerScope.resourceType ?? null,
-          serializedPostgresJsonbValue(queuePointer.pointer, { valueLabel: "Memory ingest queue pointer" }).json,
-          queuePointer.createdAt,
-          queuePointer.updatedAt
-        ]
-      );
       await appendPostgresEvent(client, event);
       await client.query("commit");
     } catch (error) {
@@ -666,7 +637,7 @@ export class PostgresPlatformMemoryPersistence implements PlatformMemoryPersiste
     const result = await queryPostgresTenant(
       this.pool,
       tenant,
-      `select payload, updated_at, job_id
+      `select payload, updated_at, job_id, ${preciseCursorTimestampSql("updated_at")}
        from platform_memory_ingest_jobs
        where ${where.join(" and ")}
        order by updated_at desc, job_id desc
@@ -677,33 +648,8 @@ export class PostgresPlatformMemoryPersistence implements PlatformMemoryPersiste
     const last = result.rows.length > limit ? rows.at(-1) : undefined;
     return {
       jobs: rows.map((row) => row.payload as TJob),
-      ...(last ? { nextCursor: { updatedAt: iso(last.updated_at), jobId: String(last.job_id) } } : {})
+      ...(last ? { nextCursor: { updatedAt: last.cursor_timestamp ?? iso(last.updated_at), jobId: String(last.job_id) } } : {})
     };
-  }
-
-  async listLongTurnIngestJobQueuePointers<TPointer>(
-    namespace: string,
-    limit: number,
-    tenantScope: PlatformTenantScope = {}
-  ): Promise<TPointer[]> {
-    await this.ready();
-    const tenant = platformTenantScope(tenantScope);
-    const result = await queryPostgresTenant<{ payload: TPointer }>(
-      this.pool,
-      tenant,
-      `select payload
-       from platform_memory_ingest_job_queue
-       where organization_id = $1 and space_id = $2 and namespace = $3
-       order by updated_at desc, job_id desc
-       limit $4`,
-      [
-        tenant.organizationId,
-        tenant.spaceId,
-        namespace,
-        boundedLimit(limit, 20, 500)
-      ]
-    );
-    return result.rows.map((row) => row.payload as TPointer);
   }
 
   async listLongTurnIngestJobQueuePointersPage<TPointer>(
@@ -711,35 +657,25 @@ export class PostgresPlatformMemoryPersistence implements PlatformMemoryPersiste
     options: PlatformMemoryLongTurnIngestJobQueuePointerPageOptions = {}
   ): Promise<PlatformMemoryLongTurnIngestJobQueuePointerPage<TPointer>> {
     await this.ready();
-    const tenant = platformTenantScope(options);
-    const params: unknown[] = [tenant.organizationId, tenant.spaceId, namespace];
-    const where = ["organization_id = $1", "space_id = $2", "namespace = $3"];
-    if (options.cursor) {
-      params.push(options.cursor.updatedAt, options.cursor.jobId);
-      const updatedAtParam = params.length - 1;
-      const jobIdParam = params.length;
-      where.push(`(
-        updated_at < $${updatedAtParam}::timestamptz
-        or (updated_at = $${updatedAtParam}::timestamptz and job_id < $${jobIdParam})
-      )`);
-    }
     const limit = boundedLimit(options.limit ?? 500, 20, 500);
-    params.push(limit + 1);
+    const cursor = options.cursor;
     const result = await queryPostgresTenant(
       this.pool,
-      tenant,
-      `select payload, updated_at, job_id
-       from platform_memory_ingest_job_queue
-       where ${where.join(" and ")}
-       order by updated_at desc, job_id desc
-       limit $${params.length}`,
-      params
+      platformSystemTenantScope(),
+      `select job_id, organization_id, space_id, updated_at::text as cursor_updated_at, pointer
+       from public.platform_memory_ingest_worker_page($1, $2, $3, $4, $5, $6)
+       order by updated_at desc, job_id desc, organization_id desc, space_id desc`,
+      [namespace, cursor?.updatedAt ?? null, cursor?.jobId ?? null,
+        cursor?.organizationId ?? null, cursor?.spaceId ?? null, limit + 1]
     );
     const rows = result.rows.slice(0, limit);
     const last = result.rows.length > limit ? rows.at(-1) : undefined;
     return {
-      pointers: rows.map((row) => row.payload as TPointer),
-      ...(last ? { nextCursor: { updatedAt: iso(last.updated_at), jobId: String(last.job_id) } } : {})
+      pointers: rows.map((row) => row.pointer as TPointer),
+      ...(last ? { nextCursor: {
+        updatedAt: String(last.cursor_updated_at), jobId: String(last.job_id),
+        organizationId: String(last.organization_id), spaceId: String(last.space_id)
+      } } : {})
     };
   }
 

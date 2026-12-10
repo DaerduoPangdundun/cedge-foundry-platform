@@ -1,7 +1,7 @@
 import { Icon, Tag } from "@blueprintjs/core";
 import { useI18n } from "../../../i18n/context";
 import type { MarketplaceInstallation } from "../../../shared/types";
-import { marketplaceResourceKindLabel } from "../MarketplaceDisplayModel";
+import { marketplaceResourceKindLabel } from "../model/MarketplaceDisplayModel";
 import {
   marketplaceInstallationEvidenceSummary,
   marketplaceInstallationResourceIntent,

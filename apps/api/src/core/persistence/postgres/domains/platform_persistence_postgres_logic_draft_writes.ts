@@ -1,3 +1,4 @@
+import {PlatformPersistenceConflictError} from "../../platform_persistence_helpers.js";
 import pg from "pg";
 import type {
   LogicEvalRunRecord,
@@ -12,7 +13,7 @@ import type {
   PlatformLogicEvalComparisonUpsertOperation,
   PlatformLogicEvalRunUpsertOperation,
   PlatformLogicRunUpsertOperation
-} from "../../../../platform/logic/platform_logic_draft_persistence.js";
+} from "../../../../platform/logic/drafts/platform_logic_draft_persistence.js";
 import type { PlatformTenantScope } from "../../../../platform/tenancy/platform_tenant_scope.js";
 import { platformTenantScope } from "../../../../platform/tenancy/platform_tenant_scope.js";
 import type { PlatformExecutionUpsert } from "../../../../platform/executions/platform_execution_kernel.js";
@@ -166,12 +167,20 @@ export async function upsertPostgresLogicDraft(
     namespace: operation.namespace,
     draft_id: draft.draftId
   }]);
-  await client.query(
-    `insert into platform_logic_drafts
+  const conditional = operation.expectedDraft !== undefined;
+  const written = await client.query(
+    conditional && operation.expectedDraft !== null
+      ? `update platform_logic_drafts set project_id=$5, resource_id=$6, status=$7, title=$8,
+          definition_id=$9, published_function_id=$10, published_at=$11::timestamptz, archived_at=$12::timestamptz,
+          payload=$13::jsonb, created_at=$14::timestamptz, created_by=$15, updated_at=$16::timestamptz, updated_by=$17
+         where organization_id=$1 and space_id=$2 and namespace=$3 and draft_id=$4 and payload=$18::jsonb
+         returning draft_id`
+      : `insert into platform_logic_drafts
       (organization_id, space_id, namespace, draft_id, project_id, resource_id, status, title,
        definition_id, published_function_id, published_at, archived_at, payload, created_at, created_by, updated_at, updated_by)
-     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::timestamptz, $12::timestamptz, $13::jsonb,
-             $14::timestamptz, $15, $16::timestamptz, $17)
+     select $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::timestamptz, $12::timestamptz, $13::jsonb,
+             $14::timestamptz, $15, $16::timestamptz, $17
+     ${conditional ? "where $18::jsonb is null" : ""}
      on conflict (organization_id, space_id, namespace, draft_id)
      do update set project_id = excluded.project_id,
                    resource_id = excluded.resource_id,
@@ -185,7 +194,9 @@ export async function upsertPostgresLogicDraft(
                    created_at = excluded.created_at,
                    created_by = excluded.created_by,
                    updated_at = excluded.updated_at,
-                   updated_by = excluded.updated_by`,
+                   updated_by = excluded.updated_by
+     ${conditional ? "where false" : ""}
+     returning draft_id`,
     [
       tenant.organizationId,
       tenant.spaceId,
@@ -203,9 +214,11 @@ export async function upsertPostgresLogicDraft(
       draft.createdAt,
       draft.createdBy ?? null,
       draft.updatedAt,
-      draft.publishedBy ?? draft.createdBy ?? null
+      draft.publishedBy ?? draft.createdBy ?? null,
+      ...(conditional ? [operation.expectedDraft === null ? null : serializedPostgresJsonbValue(operation.expectedDraft, {valueLabel: "Expected Logic Draft"}).json] : [])
     ]
   );
+  if (conditional && written.rowCount !== 1) throw new PlatformPersistenceConflictError("Logic draft changed before atomic write");
   await refreshPostgresLogicDraftSummaries(client, [
     ...previousScopes,
     {
@@ -222,6 +235,10 @@ export async function upsertPostgresLogicDrafts(
   operations: PlatformLogicDraftUpsertOperation[]
 ): Promise<void> {
   if (!operations.length) return;
+  if (operations.some(operation => operation.expectedDraft !== undefined)) {
+    for (const operation of operations) await upsertPostgresLogicDraft(client, operation);
+    return;
+  }
   for (const group of logicOperationTenantGroups(operations)) {
     await setPostgresTenantContext(client, group[0]);
     const previousScopes = await readPostgresLogicDraftSummaryScopes(client, mappedPostgresValues(group, (operation) => {

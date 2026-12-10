@@ -51,6 +51,8 @@ export type PlatformPersistenceWriteOperation =
   | PlatformPersistenceExtensionWriteOperation;
 
 export interface PlatformPersistenceService extends PlatformPersistenceExtensions {
+  /** Only adapters implementing the guarded project/execution/event atomic combination opt in. */
+  readonly supportsExecutionProjectBatch?: true;
   status(): PlatformPersistenceStatus;
   ready(): Promise<void>;
   ping(): Promise<PlatformPersistenceHealthResponse>;
@@ -76,7 +78,7 @@ export interface PlatformPersistenceService extends PlatformPersistenceExtension
     completion: PlatformPersistenceProjectionBatchComplete<TCheckpointState>
   ): Promise<boolean>;
   releaseProjectionLease?(release: PlatformPersistenceProjectionLeaseRelease): Promise<boolean>;
-  writeBatch(operations: PlatformPersistenceWriteOperation[]): Promise<void>;
+  writeBatch(operations: PlatformPersistenceWriteOperation[], options?: import("./platform_execution_batch_commit.js").PlatformPersistenceWriteBatchOptions): Promise<void>;
   close?(): Promise<void>;
   withAdvisoryLock?<T>(
     key: string,

@@ -57,6 +57,7 @@ interface PackageManifest {
 interface PackageLock {
   lockfileVersion?: unknown;
   packages?: Record<string, {
+    version?: unknown;
     resolved?: unknown;
     integrity?: unknown;
     link?: unknown;
@@ -68,6 +69,70 @@ const FOUNDRY_BUILTIN_NPM_PACKAGES = new Set([
   "@foundry/functions-utils",
   "@foundry/ontology-api"
 ]);
+
+export interface NpmDependencyLockResolution {
+  lockContent: string;
+  resolvedVersions: Record<string, string>;
+  logs: string[];
+}
+
+export function npmDependencyRegistryStatus(): { enabled: boolean; reason?: string } {
+  try {
+    npmConfiguration();
+    return { enabled: true };
+  } catch (error) {
+    return { enabled: false, reason: error instanceof Error ? error.message : String(error) };
+  }
+}
+
+export function isFoundryBuiltinNpmPackage(name: string): boolean {
+  return FOUNDRY_BUILTIN_NPM_PACKAGES.has(name);
+}
+
+export function assertNpmDependencyRequest(name: string, spec: string): void {
+  if (!/^(?:@[a-z0-9][a-z0-9._-]*\/[a-z0-9][a-z0-9._-]*|[a-z0-9][a-z0-9._-]*)$/.test(name)) {
+    throw new Error("NPM dependency name is invalid.");
+  }
+  if (!validDependencySpec(spec)) {
+    throw new Error("NPM dependency must use a registry version or range; URL, git, file, and workspace dependencies are not permitted.");
+  }
+}
+
+export async function resolveNpmDependencyLock(
+  manifestContent: string,
+  dependencyNames: string[]
+): Promise<NpmDependencyLockResolution> {
+  const configuration = npmConfiguration();
+  const workspace = await mkdtemp(join(tmpdir(), "foundry-function-npm-"));
+  try {
+    await writeFile(join(workspace, "package.json"), manifestContent, { encoding: "utf8", flag: "wx" });
+    const resolution = await runNpmCommand(workspace, configuration, [
+      "install",
+      "--package-lock-only",
+      "--ignore-scripts",
+      "--omit=dev",
+      "--no-audit",
+      "--no-fund"
+    ]);
+    if (!resolution.ok) throw new Error(resolution.error);
+    const lockContent = await readFile(join(workspace, "package-lock.json"), "utf8");
+    const lock = JSON.parse(lockContent) as PackageLock;
+    if ((lock.lockfileVersion !== 2 && lock.lockfileVersion !== 3) || !lock.packages) {
+      throw new Error("NPM resolver produced an unsupported package-lock.json.");
+    }
+    validateLock(lock, dependencyNames, configuration.allowedOrigins);
+    return {
+      lockContent,
+      resolvedVersions: Object.fromEntries(dependencyNames.flatMap((name) => {
+        const version = lock.packages?.[`node_modules/${name}`]?.version;
+        return typeof version === "string" ? [[name, version]] : [];
+      })),
+      logs: resolution.logs
+    };
+  } finally {
+    await removeDependencyWorkspace(workspace);
+  }
+}
 
 export async function bundleNpmDependencies(
   sourceFiles: CodeFile[]
@@ -213,6 +278,20 @@ async function installDependencies(
   workspace: string,
   configuration: NpmConfiguration
 ): Promise<{ ok: true; logs: string[] } | { ok: false; error: string; logs: string[] }> {
+  return runNpmCommand(workspace, configuration, [
+    "ci",
+    "--ignore-scripts",
+    "--omit=dev",
+    "--no-audit",
+    "--no-fund"
+  ]);
+}
+
+async function runNpmCommand(
+  workspace: string,
+  configuration: NpmConfiguration,
+  npmArgs: string[]
+): Promise<{ ok: true; logs: string[] } | { ok: false; error: string; logs: string[] }> {
   const containerName = `foundry-function-npm-${randomUUID()}`;
   const args = [
     "run",
@@ -245,11 +324,7 @@ async function installDependencies(
     "--entrypoint",
     "npm",
     configuration.image,
-    "ci",
-    "--ignore-scripts",
-    "--omit=dev",
-    "--no-audit",
-    "--no-fund",
+    ...npmArgs,
     "--registry",
     configuration.registryUrl,
     ...(configuration.npmConfigFile ? ["--userconfig", "/run/secrets/npmrc"] : []),

@@ -35,6 +35,10 @@ export interface PlatformRedisServiceOptions {
 }
 
 const DEFAULT_LOCK_TTL_MS = 30_000;
+const REDIS_REQUEST_TIMEOUT_MS = 1_000;
+const REDIS_RETRY_DELAY_MS = 1_000;
+const REDIS_SUBSCRIBER_PING_INTERVAL_MS = 5_000;
+const REDIS_SUBSCRIBER_SOCKET_TIMEOUT_MS = 15_000;
 const PLATFORM_REDIS_INCREMENT_WITH_TTL_SCRIPT = `
 local count = redis.call("INCR", KEYS[1])
 local ttl = redis.call("TTL", KEYS[1])
@@ -65,8 +69,9 @@ function publicRedisUrl(url: string): string {
   }
 }
 
-function normalizeKeyPart(value: string): string {
-  return value.trim().replace(/[^A-Za-z0-9_.:-]+/g, "_").replace(/^_+|_+$/g, "") || "default";
+function redisKeyPart(value: string, safeCharacters: RegExp): string {
+  // The reserved marker keeps encoded values distinct from legacy plain keys.
+  return safeCharacters.test(value) ? value : `~${Buffer.from(value, "utf16le").toString("base64url")}`;
 }
 
 export function platformRedisUrl(): string | undefined {
@@ -80,53 +85,55 @@ export function createPlatformRedisService(options: PlatformRedisServiceOptions 
 class PlatformRedisServiceImpl implements PlatformRedisService {
   private client: RedisClient | null = null;
   private connectionInFlight: Promise<RedisClient> | null = null;
+  private retryAfter = 0;
+  private closed = false;
   private readonly subscriberClients = new Set<RedisClient>();
   private readonly keyPrefix: string;
+  private readonly channelPrefix: string;
 
   constructor(
     private readonly url: string | undefined,
     namespace = "platform"
   ) {
-    this.keyPrefix = `foundry:${normalizeKeyPart(namespace)}`;
+    const tenantNamespace = redisKeyPart(namespace, /^[A-Za-z0-9_.-]+$/u);
+    this.keyPrefix = `foundry:${tenantNamespace}`;
+    const database = Number.parseInt(url ? parseRedisDatabase(url) ?? "0" : "0", 10);
+    // Redis classic Pub/Sub channels are shared by every logical database.
+    this.channelPrefix = database > 0 ? `foundry:db${database}~:${tenantNamespace}:channel` : `${this.keyPrefix}:channel`;
   }
 
   async close(): Promise<void> {
+    this.closed = true;
     const subscriberClients = [...this.subscriberClients];
     this.subscriberClients.clear();
-    await Promise.all(subscriberClients.map((client) =>
-      client.isOpen ? client.quit().catch(() => undefined) : Promise.resolve()
-    ));
+    for (const client of subscriberClients) {
+      if (client.isOpen) client.destroy();
+    }
     if (this.connectionInFlight) {
       await this.connectionInFlight.catch(() => undefined);
     }
-    if (!this.client) return;
     const client = this.client;
     this.client = null;
-    if (client.isOpen) {
-      await client.quit().catch(() => undefined);
-    }
+    if (client?.isOpen) client.destroy();
   }
 
   async delete(key: string): Promise<number> {
-    const client = await this.connectedClient();
-    return client.del(this.key(key));
+    return this.runCommand((client) => client.del(this.key(key)));
   }
 
   async getJson<T>(key: string): Promise<T | null> {
-    const client = await this.connectedClient();
-    const value = await client.get(this.key(key));
+    const value = await this.runCommand((client) => client.get(this.key(key)));
     if (!value) return null;
     return JSON.parse(value) as T;
   }
 
   async increment(key: string, ttlSeconds: number): Promise<{ count: number; ttlSeconds: number }> {
-    const client = await this.connectedClient();
     const scopedKey = this.key(key);
     const boundedTtlSeconds = Math.max(1, Math.floor(ttlSeconds));
-    const result = await client.eval(PLATFORM_REDIS_INCREMENT_WITH_TTL_SCRIPT, {
+    const result = await this.runCommand((client) => client.eval(PLATFORM_REDIS_INCREMENT_WITH_TTL_SCRIPT, {
       keys: [scopedKey],
       arguments: [String(boundedTtlSeconds)]
-    });
+    }));
     if (!Array.isArray(result) || result.length !== 2) {
       throw new Error("Redis increment script returned an invalid result");
     }
@@ -143,26 +150,23 @@ class PlatformRedisServiceImpl implements PlatformRedisService {
 
   async ping(): Promise<boolean> {
     try {
-      const client = await this.connectedClient();
-      return await client.ping() === "PONG";
+      return await this.runCommand((client) => client.ping()) === "PONG";
     } catch {
       return false;
     }
   }
 
   async publishJson(channel: string, value: unknown): Promise<number> {
-    const client = await this.connectedClient();
-    return client.publish(this.channel(channel), JSON.stringify(value));
+    return this.runCommand((client) => client.publish(this.channel(channel), JSON.stringify(value)));
   }
 
   async setJson(key: string, value: unknown, options: { ttlSeconds?: number } = {}): Promise<void> {
-    const client = await this.connectedClient();
     const encoded = JSON.stringify(value);
     if (options.ttlSeconds && options.ttlSeconds > 0) {
-      await client.set(this.key(key), encoded, { EX: options.ttlSeconds });
+      await this.runCommand((client) => client.set(this.key(key), encoded, { EX: options.ttlSeconds }));
       return;
     }
-    await client.set(this.key(key), encoded);
+    await this.runCommand((client) => client.set(this.key(key), encoded));
   }
 
   async status(): Promise<PlatformRedisStatus> {
@@ -173,7 +177,7 @@ class PlatformRedisServiceImpl implements PlatformRedisService {
       };
     }
     try {
-      const ok = await this.ping();
+      const ok = await this.runCommand((client) => client.ping()) === "PONG";
       return {
         configured: true,
         database: parseRedisDatabase(this.url),
@@ -192,6 +196,7 @@ class PlatformRedisServiceImpl implements PlatformRedisService {
   }
 
   async subscribeJson<T>(channel: string, handler: (message: T) => Promise<void> | void): Promise<PlatformRedisSubscription> {
+    if (this.closed) throw new Error("Redis service is closed.");
     if (!this.url) {
       throw new Error("PLATFORM_REDIS_URL is not configured.");
     }
@@ -201,7 +206,10 @@ class PlatformRedisServiceImpl implements PlatformRedisService {
     // node-redis re-establishes existing subscriptions automatically on reconnect.
     const client = createClient({
       url: this.url,
+      pingInterval: REDIS_SUBSCRIBER_PING_INTERVAL_MS,
       socket: {
+        connectTimeout: REDIS_REQUEST_TIMEOUT_MS,
+        socketTimeout: REDIS_SUBSCRIBER_SOCKET_TIMEOUT_MS,
         reconnectStrategy: (retries) => Math.min(2 ** Math.min(retries, 16) * 100, 15_000)
       }
     });
@@ -211,73 +219,85 @@ class PlatformRedisServiceImpl implements PlatformRedisService {
     client.on("reconnecting", () => {
       console.warn(`Redis subscriber reconnecting on channel ${scopedChannel}`);
     });
-    await client.connect();
-    await client.subscribe(scopedChannel, (message) => {
-      try {
-        const parsed = JSON.parse(message) as T;
-        Promise.resolve(handler(parsed)).catch((error) => {
-          console.error(`Redis subscription handler failed for channel ${channel}: ${error instanceof Error ? error.message : String(error)}`);
-        });
-      } catch {
-        // Ignore malformed pub/sub messages; callers still rely on persisted state.
-      }
-    });
     this.subscriberClients.add(client);
+    try {
+      await client.connect();
+      await client.subscribe(scopedChannel, (message) => {
+        try {
+          const parsed = JSON.parse(message) as T;
+          Promise.resolve(handler(parsed)).catch((error) => {
+            console.error(`Redis subscription handler failed for channel ${channel}: ${error instanceof Error ? error.message : String(error)}`);
+          });
+        } catch {
+          // Ignore malformed pub/sub messages; callers still rely on persisted state.
+        }
+      });
+    } catch (error) {
+      this.subscriberClients.delete(client);
+      if (client.isOpen) client.destroy();
+      throw error;
+    }
     return {
       unsubscribe: async () => {
         this.subscriberClients.delete(client);
-        await client.unsubscribe(scopedChannel).catch(() => undefined);
-        if (client.isOpen) {
-          await client.quit().catch(() => undefined);
-        }
+        if (client.isOpen) client.destroy();
       }
     };
   }
 
   async withLock<T>(key: string, ttlMs: number, task: () => Promise<T>): Promise<T> {
-    const client = await this.connectedClient();
     const lockKey = this.key(`lock:${key}`);
     const token = randomUUID();
     const effectiveTtl = Number.isFinite(ttlMs) && ttlMs > 0 ? ttlMs : DEFAULT_LOCK_TTL_MS;
-    const acquired = await client.sendCommand(["SET", lockKey, token, "NX", "PX", String(effectiveTtl)]);
+    const acquired = await this.runCommand((client) => client.sendCommand(["SET", lockKey, token, "NX", "PX", String(effectiveTtl)]));
     if (String(acquired) !== "OK") {
       throw new Error(`Redis lock is already held: ${key}`);
     }
     try {
       return await task();
     } finally {
-      await client.sendCommand([
+      await this.runCommand((client) => client.sendCommand([
         "EVAL",
         "if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) else return 0 end",
         "1",
         lockKey,
         token
-      ]).catch(() => undefined);
+      ])).catch(() => undefined);
     }
   }
 
   private async connectedClient(): Promise<RedisClient> {
+    if (this.closed) throw new Error("Redis service is closed.");
     if (!this.url) {
       throw new Error("PLATFORM_REDIS_URL is not configured.");
     }
-    if (this.client?.isOpen) return this.client;
+    if (this.client?.isReady) return this.client;
+    if (performance.now() < this.retryAfter || (this.retryAfter > 0 && this.connectionInFlight)) {
+      throw new Error("Redis is temporarily unavailable.");
+    }
     if (this.connectionInFlight) return this.connectionInFlight;
+    const client = createClient({
+      url: this.url,
+      disableOfflineQueue: true,
+      socket: {
+        connectTimeout: REDIS_REQUEST_TIMEOUT_MS,
+        reconnectStrategy: false
+      }
+    });
+    this.client = client;
+    client.on("error", (error) => {
+      if (this.client !== client) return;
+      this.retryAfter = performance.now() + REDIS_RETRY_DELAY_MS;
+      console.error(`Redis client error: ${error instanceof Error ? error.message : String(error)}`);
+    });
     const connection = (async () => {
-      const client = createClient({
-        url: this.url,
-        socket: {
-          reconnectStrategy: false
-        }
-      });
-      client.on("error", (error) => {
-        console.error(`Redis client error: ${error instanceof Error ? error.message : String(error)}`);
-      });
       try {
-        await client.connect();
-        this.client = client;
+        await this.withDeadline(client, client.connect(), "connection");
+        if (this.closed || !client.isReady) throw new Error("Redis service is unavailable.");
+        this.retryAfter = 0;
         return client;
       } catch (error) {
-        if (client.isOpen) await client.quit().catch(() => undefined);
+        this.retireCommandClient(client);
         throw error;
       }
     })();
@@ -289,11 +309,43 @@ class PlatformRedisServiceImpl implements PlatformRedisService {
     }
   }
 
+  private async runCommand<T>(operation: (client: RedisClient) => Promise<T>): Promise<T> {
+    const client = await this.connectedClient();
+    return this.withDeadline(client, operation(client), "command");
+  }
+
+  private async withDeadline<T>(client: RedisClient, work: Promise<T>, phase: "connection" | "command"): Promise<T> {
+    let timer: NodeJS.Timeout | undefined;
+    try {
+      return await Promise.race([
+        work,
+        new Promise<never>((_resolve, reject) => {
+          timer = setTimeout(() => {
+            reject(new Error(`Redis ${phase} timed out.`));
+            // Close the stalled socket so outstanding commands settle without replay.
+            this.retireCommandClient(client);
+          }, REDIS_REQUEST_TIMEOUT_MS);
+          timer.unref();
+        })
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  private retireCommandClient(client: RedisClient): void {
+    if (this.client === client) {
+      this.client = null;
+      this.retryAfter = performance.now() + REDIS_RETRY_DELAY_MS;
+    }
+    if (client.isOpen) client.destroy();
+  }
+
   private key(key: string): string {
-    return `${this.keyPrefix}:${normalizeKeyPart(key)}`;
+    return `${this.keyPrefix}:${redisKeyPart(key, /^[A-Za-z0-9_.:-]+$/u)}`;
   }
 
   private channel(channel: string): string {
-    return `${this.keyPrefix}:channel:${normalizeKeyPart(channel)}`;
+    return `${this.channelPrefix}:${redisKeyPart(channel, /^[A-Za-z0-9_.:-]+$/u)}`;
   }
 }

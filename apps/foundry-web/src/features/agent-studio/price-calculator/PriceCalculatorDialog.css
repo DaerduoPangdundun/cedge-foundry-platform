@@ -1,0 +1,32 @@
+.agent-price-calculator.bp6-dialog { width: min(1200px, calc(100vw - 32px)); max-height: calc(100dvh - 24px); margin: 12px 0; color: #1c2127; background: #f6f7f9; }
+.agent-price-calculator .bp6-dialog-header, .agent-price-calculator .bp6-dialog-footer { flex-shrink: 0; }
+.agent-price-calculator .bp6-dialog-body { min-height: 0; overflow: auto; }
+.bp6-dark .agent-price-calculator.bp6-dialog, .agent-price-calculator.bp6-dark { color: #f6f7f9; background: #293742; }
+.agent-price-calculator__description { margin: 0 0 16px; color: #5f6b7c; line-height: 1.5; }
+.agent-price-calculator__settings, .agent-price-calculator__row-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+.agent-price-calculator__settings { margin-bottom: 16px; }
+.agent-price-calculator__settings label { display: flex; align-items: center; gap: 8px; }
+.agent-price-calculator__settings .bp6-switch { margin: 0; }
+.agent-price-calculator__settings > span, .agent-price-calculator__row-actions > span { color: #5f6b7c; font-size: 12px; }
+.agent-price-calculator__table-scroll { overflow: auto; max-height: 48vh; border: 1px solid #d3d8de; border-radius: 4px; }
+.agent-price-calculator__table { width: 100%; min-width: 920px; border-collapse: collapse; font-size: 13px; }
+.agent-price-calculator__table th { position: sticky; top: 0; z-index: 1; padding: 10px 8px; text-align: left; background: #f2f4f7; border-bottom: 1px solid #d3d8de; }
+.agent-price-calculator__table td { padding: 6px; border-bottom: 1px solid #e5e8eb; vertical-align: top; }
+.agent-price-calculator__table tbody tr:last-child td { border-bottom: 0; }
+.agent-price-calculator__table th:nth-child(1), .agent-price-calculator__table th:nth-child(2) { width: 17%; }
+.agent-price-calculator__table th:nth-child(3), .agent-price-calculator__table th:nth-child(5) { width: 12%; }
+.agent-price-calculator__table th:nth-child(4) { width: 8%; }
+.agent-price-calculator__table th:nth-child(7) { width: 17%; }
+.agent-price-calculator__amount { text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; min-width: 110px; line-height: 30px; }
+.agent-price-calculator__row-actions { justify-content: space-between; margin-top: 12px; }
+.agent-price-calculator__summary { margin-top: 18px; display: grid; grid-template-columns: 1fr auto; gap: 6px 16px; align-items: baseline; }
+.agent-price-calculator__summary strong { font-size: 22px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.agent-price-calculator__summary small { grid-column: 1 / -1; color: #5f6b7c; overflow-wrap: anywhere; }
+.agent-price-calculator__error { color: #ac2f33; white-space: pre-wrap; }
+.agent-price-calculator__sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.bp6-dark .agent-price-calculator__description, .bp6-dark .agent-price-calculator__summary small, .bp6-dark .agent-price-calculator__settings > span, .bp6-dark .agent-price-calculator__row-actions > span { color: #a7b6c2; }
+.bp6-dark .agent-price-calculator__table th { background: #293742; }
+.bp6-dark .agent-price-calculator__table-scroll, .bp6-dark .agent-price-calculator__table th, .bp6-dark .agent-price-calculator__table td { border-color: #4a5968; }
+.bp6-dark .agent-price-calculator__error { color: #ff7373; }
+@media (max-width: 640px) { .agent-price-calculator.bp6-dialog { width: calc(100vw - 16px); } .agent-price-calculator__summary { grid-template-columns: 1fr; } }
+.agent-price-calculator-portal .bp6-overlay { z-index: 100; }

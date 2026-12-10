@@ -1,5 +1,5 @@
 import { useCallback, type Dispatch, type SetStateAction } from "react";
-import type { WorkflowLineageNode } from "#shared/workflow-lineage";
+import type { WorkflowLineageEdge, WorkflowLineageNode } from "#shared/workflow-lineage";
 import type { I18nApi, MessageKey } from "../../../../i18n";
 import {
   layoutPositionsForNodes,
@@ -12,6 +12,7 @@ type LayoutActionsOptions = {
   centerNode: (node: WorkflowLineageNode) => void;
   fitGraphToView: (nodes?: WorkflowLineageNode[]) => void;
   graphMemberNodes: WorkflowLineageNode[];
+  edges?: readonly WorkflowLineageEdge[];
   i18n: I18nApi;
   nodes: readonly WorkflowLineageNode[];
   recordGraphChange: (snapshot?: WorkflowLineageGraphEditSnapshot) => void;
@@ -25,6 +26,7 @@ export function useWorkflowLineageLayoutActions({
   centerNode,
   fitGraphToView,
   graphMemberNodes,
+  edges = [],
   i18n,
   nodes,
   recordGraphChange,
@@ -35,20 +37,21 @@ export function useWorkflowLineageLayoutActions({
 }: LayoutActionsOptions) {
   const applyGraphLayout = useCallback((mode: WorkflowLineageLayoutMode) => {
     recordGraphChange();
-    const positions = layoutPositionsForNodes(graphMemberNodes, mode);
+    const positions = layoutPositionsForNodes(graphMemberNodes, mode, true, edges);
     setGraphLayoutMode(mode);
-    setNodePositions(positions);
+    setNodePositions(current => ({ ...current, ...positions }));
     const nextNodes = graphMemberNodes.map((node) => {
       const position = positions[node.id];
       return position ? { ...node, ...position } : node;
     });
-    requestAnimationFrame(() => fitGraphToView(nextNodes));
+    fitGraphToView(nextNodes);
     setNotice(i18n.t("workflowLineage.notice.layoutModeApplied", {
       mode: i18n.t(`workflowLineage.layoutMode.${mode}` as MessageKey)
     }));
   }, [
     fitGraphToView,
     graphMemberNodes,
+    edges,
     i18n,
     recordGraphChange,
     setGraphLayoutMode,
@@ -63,9 +66,11 @@ export function useWorkflowLineageLayoutActions({
   const resetLayout = useCallback(() => {
     recordGraphChange();
     setNodePositions({});
-    requestAnimationFrame(() => fitGraphToView(graphMemberNodes));
+    const memberIds = new Set(graphMemberNodes.map(node => node.id));
+    const resetNodes = nodes.filter(node => memberIds.has(node.id));
+    fitGraphToView([...resetNodes]);
     setNotice(i18n.t("workflowLineage.notice.resetLayout"));
-  }, [fitGraphToView, graphMemberNodes, i18n, recordGraphChange, setNodePositions, setNotice]);
+  }, [fitGraphToView, graphMemberNodes, nodes, i18n, recordGraphChange, setNodePositions, setNotice]);
 
   const resetSelectedNodePosition = useCallback(() => {
     if (!selectedNode) return;

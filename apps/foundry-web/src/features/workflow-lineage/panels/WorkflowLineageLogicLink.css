@@ -1,0 +1,14 @@
+.workflow-lineage-native-resource-link {
+  display: block;
+  margin: 12px;
+  padding: 8px 12px;
+  border: 1px solid #c5d4e8;
+  border-radius: 3px;
+  color: #215db0;
+  text-align: center;
+}
+
+.workflow-lineage-native-resource-link:focus-visible {
+  outline: 2px solid #215db0;
+  outline-offset: 2px;
+}

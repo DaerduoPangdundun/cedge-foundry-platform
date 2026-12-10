@@ -1,3 +1,4 @@
+export type { OntologyCleanupPriority, OntologyCleanupFlagId, OntologyCleanupAction, OntologyCleanupFlagSetting, OntologyCleanupSettings, OntologyCleanupUsage, OntologyCleanupCandidate, OntologyCleanupUsageCoverage, OntologyCleanupResponse, OntologyCleanupSettingsUpdateRequest, OntologyCleanupSnoozeRequest, OntologyCleanupObjectTypes } from './domains/ontology/ontology_cleanup.js';
 import type {
   PlatformDatasetKernelActiveView,
   PlatformDatasetKernelMetadata,
@@ -7,11 +8,13 @@ import type {
   PlatformStorageKernelReadSurfaceContract
 } from "./platform_storage_kernel.js";
 import type { PlatformObjectSpatialProjection } from "./objects.js";
+export { parseOntologyObjectSourceEvidence } from "./domains/ontology/ontology_object_source_evidence.js";
 import type {
   OntologyArrayItemType,
   OntologyPropertyType
 } from "./ontology_property_types.js";
-import type { LocalizedText, OntologyDataSourceKind, OntologyObjectBackingMode, OntologyObjectCategory, OntologyObjectStorageVersion, OntologyObjectTypeDevelopmentStatus, OntologyObjectTypeId, OntologyStructFieldDefinition, OntologyTypeDevelopmentStatus } from "./ontology_storage_contracts.js";
+import type { LocalizedText, OntologyDataSourceKind, OntologyObjectBackingMode, OntologyObjectCategory, OntologyObjectStorageVersion, OntologyObjectTypeDevelopmentStatus, OntologyObjectTypeId, OntologyStructFieldDefinition, OntologyTypeDevelopmentStatus } from "./domains/ontology/ontology_storage_contracts.js";
+import { ontologyResourceBinding, ontologyScopedResourceKey, type OntologyDefinitionScope, type OntologyProjectBinding, type OntologyProjectScope, type OntologyResourceBinding } from "./domains/ontology/ontology_project_binding.js";
 
 export {
   ontologyCanonicalPropertyTypes,
@@ -25,45 +28,26 @@ export type {
   OntologyLegacyPropertyType,
   OntologyPropertyType
 } from "./ontology_property_types.js";
-export { ontologyStructFieldTypes, type LocalizedText, type OntologyDataSourceKind, type OntologyObjectBackingMode, type OntologyObjectCategory, type OntologyObjectStorageVersion, type OntologyObjectTypeDevelopmentStatus, type OntologyObjectTypeId, type OntologyStructFieldDefinition, type OntologyStructFieldType, type OntologyTypeDevelopmentStatus } from "./ontology_storage_contracts.js";
-export type { OntologyWorkingStatePreviewObjectTypeStatus, OntologyWorkingStatePreviewStatus, OntologyWorkingStatePreviewStatusResponse } from "./ontology_working_state_contracts.js";
+export { ontologyStructFieldTypes, type LocalizedText, type OntologyDataSourceKind, type OntologyObjectBackingMode, type OntologyObjectCategory, type OntologyObjectStorageVersion, type OntologyObjectTypeDevelopmentStatus, type OntologyObjectTypeId, type OntologyStructFieldDefinition, type OntologyStructFieldType, type OntologyTypeDevelopmentStatus } from "./domains/ontology/ontology_storage_contracts.js";
+export {
+  ONTOLOGY_PROJECT_DATASET_SOURCE_PREFIX,
+  ontologyProjectDatasetDataSourceId,
+  parseOntologyProjectDatasetDataSourceId,
+  type PlatformOntologyDatasetDataSourceBinding
+} from "./domains/ontology/ontology_storage_contracts.js";
+export type { OntologyBranchObjectIndexEntry, OntologyBranchObjectIndexStatus, OntologyWorkingStatePreviewObjectTypeStatus, OntologyWorkingStatePreviewStatus, OntologyWorkingStatePreviewStatusResponse } from "./domains/ontology/ontology_working_state_contracts.js";
+export { canonicalOntologySharedPropertyId, ontologySharedPropertyIdsEqual } from "./domains/ontology/ontology_shared_property_ids.js";
+export {
+  ontologyInterfaceContract,
+  ontologyInterfaceLinkDirection,
+  ontologyInterfaceLinkMatches,
+  ontologyInterfaceLinkTargetIds,
+  ontologyInterfacePropertyAllowsPrimaryKey,
+  type OntologyInterfaceContract
+} from "./domains/ontology/ontology_interface_contract.js";
 
-const ontologySharedPropertyIdPrefix = "shared-property:";
-
-export function canonicalOntologySharedPropertyId(value: unknown): string {
-  if (typeof value !== "string") return "";
-  const trimmed = value.trim();
-  if (!trimmed) return "";
-  if (!trimmed.startsWith(ontologySharedPropertyIdPrefix)) {
-    return `${ontologySharedPropertyIdPrefix}${trimmed}`;
-  }
-  const localId = trimmed.slice(ontologySharedPropertyIdPrefix.length).trim();
-  return localId ? `${ontologySharedPropertyIdPrefix}${localId}` : "";
-}
-
-export function ontologySharedPropertyIdsEqual(left: unknown, right: unknown): boolean {
-  const normalizedLeft = canonicalOntologySharedPropertyId(left);
-  return Boolean(
-    normalizedLeft
-    && normalizedLeft === canonicalOntologySharedPropertyId(right)
-  );
-}
-
-export interface OntologyProjectBinding {
-  projectId: string;
-  resourceId?: string;
-  resourceType?: string;
-  resourceName?: string;
-  source?: string;
-}
-
-export interface OntologyProjectScope {
-  projectId?: string;
-  resourceId?: string;
-  resourceType?: string;
-  resourceName?: string;
-  projectBinding?: OntologyProjectBinding;
-}
+export { ontologyResourceBinding, ontologyScopedResourceKey, type OntologyProjectBinding, type OntologyProjectScope, type OntologyResourceBinding };
+export { ontologyDefinitionScope, ontologyLinkTypeCandidates, ontologyObjectTypeMatchesResourceBinding, ontologyObjectTypeReference, resolveOntologyLinkObjectType, type OntologyDefinitionScope, type OntologyObjectTypeReference } from "./domains/ontology/ontology_project_binding.js";
 
 export function ontologyPropertyTypeIsTemporal(type: string): boolean {
   return type === "date" || type === "timestamp" || type === "datetime";
@@ -683,6 +667,7 @@ export type OntologySecurityConditionExpression =
     };
 
 export interface OntologyObjectSecurityMetadata {
+  sourceEvidence?: import("./domains/ontology/ontology_object_source_evidence.js").OntologyObjectSourceEvidence;
   inheritance: "datasource" | "override" | "unknown";
   objectPolicies: OntologyObjectSecurityPolicySummary[];
   propertyPolicies: OntologyObjectSecurityPolicySummary[];
@@ -895,6 +880,7 @@ export interface OntologyMirrorGovernanceMetadata {
 
 export type OntologyMirrorGovernanceReviewState =
   | "published_without_manual_approval"
+  | "schema_changed_review_approved"
   | "schema_changed_review_recommended";
 
 export type OntologyMirrorSchemaChangeStatus = "first_seen" | "unchanged" | "changed";
@@ -930,6 +916,7 @@ export type OntologySourcePromotionState =
 export interface OntologySourcePromotionMetadata {
   state: OntologySourcePromotionState;
   targetObjectTypeId: string;
+  targetObjectTypeBinding?: OntologyResourceBinding;
   workingStateId?: string;
   requestedAt?: string;
   requestedBy?: string;
@@ -979,6 +966,31 @@ export interface OntologySourceMappingDefinition extends OntologyProjectScope {
   promotion?: OntologySourcePromotionMetadata;
 }
 
+export function ontologySourceMappingMatchesTargetBinding(
+  mapping: Pick<OntologySourceMappingDefinition, "projectId" | "projectBinding" | "promotion">,
+  objectType: OntologyProjectScope
+): boolean {
+  const binding = mapping.promotion?.targetObjectTypeBinding;
+  if (binding === undefined) return true;
+  const scope = ontologyResourceBinding(objectType);
+  return (mapping.projectId ?? mapping.projectBinding?.projectId) === (objectType.projectId ?? objectType.projectBinding?.projectId)
+    && scope.resourceId === binding.resourceId
+    && scope.resourceType === binding.resourceType;
+}
+
+export function ontologySourceMappingAppliesToObjectType(
+  mapping: Pick<OntologySourceMappingDefinition, "status" | "targetObjectTypeId" | "dataSourceId">,
+  objectTypeId: string,
+  backingDataSourceIds: ReadonlySet<string>
+): boolean {
+  return mapping.status !== "rejected"
+    && mapping.status !== "stale"
+    && (!mapping.targetObjectTypeId || mapping.targetObjectTypeId === objectTypeId)
+    && (backingDataSourceIds.size > 0
+      ? backingDataSourceIds.has(mapping.dataSourceId)
+      : mapping.targetObjectTypeId === objectTypeId);
+}
+
 export type OntologyCatalogHealthIssueCode =
   | "duplicate_semantic_id"
   | "duplicate_api_name"
@@ -1000,6 +1012,7 @@ export type OntologyCatalogHealthIssueCode =
   | "unreviewed_protected_change"
   | "unsafe_breaking_usage"
   | "indexing_failed"
+  | "branch_registry_invalid"
   | "runtime_registry_diverged";
 
 export interface OntologyCatalogHealthIssue {
@@ -1007,6 +1020,8 @@ export interface OntologyCatalogHealthIssue {
   detail: string;
   resourceId: string;
   resourceKind: "object_type" | "link_type" | "source_mapping" | "interface" | "action_type" | "function" | "working_state" | "runtime";
+  /** Empty scope explicitly selects a global definition. Older findings may omit it. */
+  resourceScope?: OntologyDefinitionScope;
   severity: "error" | "warning";
   blocksPublication: boolean;
   evidence: string[];
@@ -1119,6 +1134,12 @@ export type OntologyValueTypeConstraintKind =
   | "array_nested"
   | "struct_fields";
 
+export {
+  ontologyValueTypeConstraintFingerprint,
+  ontologyValueTypeConstraintSummary,
+  ontologyValueTypeVersionGreaterThan
+} from "./domains/ontology/ontology_value_type_policy.js";
+
 export interface OntologyValueTypeConstraintDefinition {
   id: string;
   kind: OntologyValueTypeConstraintKind;
@@ -1191,6 +1212,7 @@ export interface OntologyValueTypeDefinition extends OntologyProjectScope, Ontol
   description: LocalizedText;
   version?: string;
   spaceId?: string;
+  editableInProject?: boolean;
   baseType: OntologyPropertyType | string;
   constraints: string[];
   constraintDefinitions?: OntologyValueTypeConstraintDefinition[];
@@ -1377,6 +1399,18 @@ export interface OntologyMetadataBackfillPreviewResponse {
   };
 }
 
+export interface OntologySourceMappingCatalogContext {
+  projectId: string;
+  branchId: string;
+  branchReference?: string;
+  objectTypes: OntologyObjectTypeDefinition[];
+  dataSources: OntologyDataSourceDefinition[];
+}
+
+export interface OntologyWorkingCatalogContext extends OntologyHealthScope {
+  registry: OntologyRegistryResponse;
+}
+
 export interface OntologyCatalogResponse {
   ok: boolean;
   kind: "ontology_catalog";
@@ -1387,6 +1421,8 @@ export interface OntologyCatalogResponse {
   draftObjectTypes: OntologyObjectTypeDefinition[];
   draftLinks?: OntologyLinkDefinition[];
   sourceMappings: OntologySourceMappingDefinition[];
+  sourceMappingContext?: OntologySourceMappingCatalogContext;
+  workingContext?: OntologyWorkingCatalogContext;
   links: OntologyLinkDefinition[];
   healthIssues: OntologyCatalogHealthIssue[];
   summary: {
@@ -1416,7 +1452,7 @@ export interface OntologyVersion {
   workingStateRevision: number;
   publishedAt: string;
   publishedBy: string;
-  affectedResources: OntologyWorkingStateResourceRef[];
+  affectedResources: OntologyVersionResource[];
   definitionCount: number;
   sourceMappingIds: string[];
   changeSet: Record<string, unknown>;
@@ -1436,12 +1472,21 @@ export interface OntologyVersionsResponse {
   generatedAt: string;
   activeVersion?: OntologyActiveVersion;
   versions: OntologyVersion[];
+  supportsExactResourceBindingRestore?: true;
+  nextCursor: string | null;
+}
+
+export interface OntologyHealthScope {
+  projectId: string;
+  branchId: string;
+  branchReference?: string;
 }
 
 export interface OntologyHealthResponse {
   ok: true;
   kind: "ontology_health";
   generatedAt: string;
+  scope?: OntologyHealthScope;
   activeVersion?: OntologyActiveVersion;
   summary: {
     total: number;
@@ -1454,10 +1499,14 @@ export interface OntologyHealthResponse {
     warnings: number;
   };
   observations: OntologyHealthObservation[];
+  nextCursor: string | null;
+  updatedObservation?: OntologyHealthObservation;
 }
 
 export interface OntologySourcePromotionRequest {
   targetObjectTypeId: string;
+  /** An empty binding selects the project-level definition. Omit only for a uniquely resolvable legacy target. */
+  targetObjectTypeBinding?: OntologyResourceBinding;
   targetObjectType?: OntologyObjectTypeDefinition;
   title?: string;
   notes?: string[];
@@ -1465,6 +1514,7 @@ export interface OntologySourcePromotionRequest {
   displayField?: string;
   fieldMappings?: OntologySourceFieldMapping[];
   expectedSchemaDigest?: string;
+  replaceDataSourceId?: string;
 }
 
 export interface OntologySourcePromotionResponse {
@@ -1497,6 +1547,10 @@ export interface OntologyWorkingStateResourceRef {
   projectId?: string;
   resourceId?: string;
   resourceType?: string;
+}
+
+export interface OntologyVersionResource extends OntologyWorkingStateResourceRef {
+  deleted?: true;
 }
 
 export interface OntologyWorkingStateResourceSnapshot {
@@ -1591,6 +1645,7 @@ export interface OntologyWorkingStateConflictResolutionRecord extends OntologyWo
 
 export type OntologySchemaBreakingChangeCode =
   | "object_type_deleted"
+  | "definition_source_retired"
   | "input_data_sources_changed"
   | "primary_key_changed"
   | "active_property_api_name_changed"
@@ -1603,6 +1658,8 @@ export type OntologySchemaBreakingChangeCode =
 
 export type OntologySchemaMigrationStrategy =
   | "drop_all_edits"
+  | "retain_all_edits"
+  | "retain_property_edits"
   | "move_all_edits"
   | "drop_property_edits"
   | "move_property_edits"
@@ -1689,6 +1746,7 @@ export interface OntologyWorkingState {
   resourceReviews: OntologyWorkingStateResourceReview[];
   policyIssues: OntologyWorkingStatePolicyIssue[];
   mergeChecks: OntologyWorkingStateMergeChecks;
+  publicationErrors?: string[];
   validation?: {
     ok: boolean;
     checkedAt: string;
@@ -1753,6 +1811,12 @@ export interface OntologyWorkingStateResourceReviewRequest {
   comment?: string;
   administrativeOverrideReason?: string;
   expectedRevision?: number;
+}
+
+export interface OntologyWorkingStateResourceReviewBatchRequest
+  extends Omit<OntologyWorkingStateResourceReviewRequest, "resource" | "expectedRevision"> {
+  resources: OntologyWorkingStateResourceRef[];
+  expectedRevision: number;
 }
 
 export interface OntologyWorkingStateConflictResolutionRequest {
@@ -1995,79 +2059,6 @@ export interface OntologyObjectTypeCreationPreviewResponse {
   };
 }
 
-export type OntologyCleanupPriority = "high" | "medium" | "low";
-export type OntologyCleanupFlagId =
-  | "unused"
-  | "past_deprecation"
-  | "trashed_datasource"
-  | "stale_datasource"
-  | "missing_description"
-  | "name_regex"
-  | "deindexed";
-export type OntologyCleanupAction = "snoozed" | "deprecated" | "deleted";
-
-export interface OntologyCleanupFlagSetting {
-  id: OntologyCleanupFlagId;
-  enabled: boolean;
-  priority: OntologyCleanupPriority;
-  days?: number;
-  pattern?: string;
-}
-
-export interface OntologyCleanupSettings {
-  mode: "optimized" | "custom";
-  flags: OntologyCleanupFlagSetting[];
-}
-
-export interface OntologyCleanupUsage {
-  windowDays: 30;
-  reads: number;
-  writes: number;
-  interactions: number;
-  activeUsers: number;
-  lastUsedAt?: string;
-}
-
-export interface OntologyCleanupCandidate {
-  objectTypeId: string;
-  flags: Array<{ id: OntologyCleanupFlagId; priority: OntologyCleanupPriority }>;
-  priority: OntologyCleanupPriority;
-  usage: OntologyCleanupUsage;
-  snoozedUntil?: string;
-  lastAction?: OntologyCleanupAction;
-}
-
-export interface OntologyCleanupUsageCoverage {
-  windowDays: 30;
-  windowStart: string;
-  windowEnd: string;
-  startedAt?: string;
-  complete: boolean;
-  truncated: boolean;
-  eventCount: number;
-}
-
-export interface OntologyCleanupResponse {
-  ok: true;
-  kind: "ontology_cleanup";
-  generatedAt: string;
-  projectId: string;
-  settings: OntologyCleanupSettings;
-  usageCoverage: OntologyCleanupUsageCoverage;
-  candidates: OntologyCleanupCandidate[];
-}
-
-export interface OntologyCleanupSettingsUpdateRequest {
-  projectId: string;
-  settings: OntologyCleanupSettings;
-}
-
-export interface OntologyCleanupSnoozeRequest {
-  projectId: string;
-  objectTypeIds: string[];
-  until: string;
-}
-
 export type {
   OntologyDiscoverPreferences,
   OntologyDiscoverPreferencesResponse,
@@ -2077,4 +2068,4 @@ export type {
   OntologyUsageBreakdown, OntologyUsageDailyPoint,
   OntologyUsageOperation,
   OntologyUsageRecordRequest,
-} from "./ontology_usage.js";
+} from "./domains/ontology/ontology_usage.js";

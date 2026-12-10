@@ -1,4 +1,5 @@
 import type { ObjectType, OntologyCatalogResponse } from "../../../../shared/types";
+import type { PlatformProjectResourceRecord } from "#shared/projects";
 import type { Map as MapLibreMap } from "maplibre-gl";
 import { mapObjectPoints } from "../../model/data/mapData";
 import { mapOntologyGeopointBindings } from "../../model/data/mapOntologyGeopoints";
@@ -7,17 +8,28 @@ import {
   mapLayerRequiresObjectRecords,
   mapLayerWaitsForObjectTileDecision
 } from "../../model/layers/mapLoadingMethod";
-import type { SavedMapState } from "../../model/resource/mapResource";
+import { isMapResource, savedMapState, savedMapStateNeedsMigration, type SavedMapState, type UnavailableSavedMapLayer } from "../../model/resource/mapResource";
 import type { MapLayerState } from "../../model/shared/mapTypes";
+import { isMapTemplateResource, savedMapTemplateState } from "../../model/templates/mapTemplate";
 import { mapWithConcurrency } from "../../../../shared/mapWithConcurrency";
 import {
   loadMapObjectRecord,
   loadAllMapObjectRecords,
   type MapProjectScope
 } from "./mapObjectRecordService";
-import { mapMapRuntimeQueries } from "./mapRuntimeQueryScheduler";
+import { settleMapRuntimeQueries } from "./mapRuntimeQueryScheduler";
 
 export const MAP_RESOURCE_RESTORATION_CONCURRENCY = 4;
+
+export function readRestorableMapResource(resource: PlatformProjectResourceRecord) {
+  if (isMapTemplateResource(resource)) {
+    const template = savedMapTemplateState(resource.metadata);
+    return template ? { template, state: template.mapState, migratedLegacyMap: false } : null;
+  }
+  if (!isMapResource(resource)) return null;
+  const state = savedMapState(resource.metadata);
+  return state ? { template: null, state, migratedLegacyMap: savedMapStateNeedsMigration(resource.metadata) } : null;
+}
 
 export async function restoreMapResourceLayers({
   catalog,
@@ -33,7 +45,7 @@ export async function restoreMapResourceLayers({
   persisted: SavedMapState;
   projectScope: MapProjectScope;
   signal: AbortSignal;
-}): Promise<MapLayerState[]> {
+}): Promise<{ layers: MapLayerState[]; unavailableLayers: UnavailableSavedMapLayer[] }> {
   const layers = await mapWithConcurrency(
     persisted.layers,
     MAP_RESOURCE_RESTORATION_CONCURRENCY,
@@ -81,19 +93,39 @@ export async function restoreMapResourceLayers({
           status: "loading"
         };
       }
+      const excluded = new Set(excludedObjectIds);
+      if (includedObjectIds !== null) {
+        const visibleObjectIds = includedObjectIds.filter((id) => !excluded.has(id));
+        const results = await settleMapRuntimeQueries(visibleObjectIds, async (objectId) => {
+          signal.throwIfAborted();
+          return (await loadMapObjectRecord(objectType.id, objectId, projectScope, signal)).record;
+        });
+        if (signal.aborted) return null;
+        const records: MapLayerState["records"] = [];
+        const unloadedObjectIds: string[] = [];
+        let message: string | undefined;
+        results.forEach((result, index) => {
+          if (result.status === "fulfilled") {
+            if (!excluded.has(result.value.objectId)) records.push(result.value);
+          } else {
+            unloadedObjectIds.push(visibleObjectIds[index]!);
+            message ??= result.reason instanceof Error ? result.reason.message : fallbackError;
+          }
+        });
+        return {
+          ...emptyLayer,
+          records,
+          points: mapObjectPoints(records, objectType),
+          ...(unloadedObjectIds.length ? {
+            unloadedObjectIds,
+            status: records.length ? "ready" : "error",
+            objectRecordsStatus: "error",
+            message
+          } : { objectRecordsStatus: "ready" })
+        };
+      }
       try {
-        const records = includedObjectIds
-          ? await mapMapRuntimeQueries(
-              includedObjectIds,
-              async (objectId) => (await loadMapObjectRecord(
-                objectType.id,
-                objectId,
-                projectScope,
-                signal
-              )).record
-            )
-          : await loadAllMapObjectRecords(objectType.id, projectScope, signal);
-        const excluded = new Set(excludedObjectIds);
+        const records = await loadAllMapObjectRecords(objectType.id, projectScope, signal);
         const visibleRecords = records.filter((record) => !excluded.has(record.objectId));
         return {
           ...restoredLayer(
@@ -102,7 +134,7 @@ export async function restoreMapResourceLayers({
             visibleRecords,
             excludedObjectIds,
             layerName(objectType),
-            includedObjectIds === null ? "all" : "explicit",
+            "all",
             draftPreview
           ),
           objectRecordsStatus: "ready"
@@ -116,7 +148,7 @@ export async function restoreMapResourceLayers({
             [],
             excludedObjectIds,
             layerName(objectType),
-            includedObjectIds === null ? "all" : "explicit",
+            "all",
             draftPreview
           ),
           status: "error",
@@ -126,7 +158,11 @@ export async function restoreMapResourceLayers({
       }
     }
   );
-  return layers.filter((layer): layer is MapLayerState => Boolean(layer));
+  signal.throwIfAborted();
+  return {
+    layers: layers.filter((layer): layer is MapLayerState => layer !== null),
+    unavailableLayers: persisted.layers.flatMap((layer, index) => layers[index] === null ? [{ index, layer }] : [])
+  };
 }
 
 export function moveMapToRestoredState(

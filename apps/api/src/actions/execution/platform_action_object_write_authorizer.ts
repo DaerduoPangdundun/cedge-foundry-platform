@@ -17,7 +17,7 @@ import type {
   PlatformOntologyService,
   PlatformProjectService
 } from "../../core/runtime/platform_runtime_services.js";
-import { authorizePlatformObjectRecord } from "../../platform/objects/platform_object_security.js";
+import { authorizePlatformObjectRecord } from "../../platform/objects/access/platform_object_security.js";
 import type { PlatformActionObjectWriteAuthorizationResult } from "../proposals/write_proposal_service.js";
 import { platformActionResourceAccessBlockers } from "./platform_action_resource_authorizer.js";
 import {
@@ -28,21 +28,30 @@ import {
 } from "./action_security_authorization.js";
 
 export function createPlatformActionObjectWriteAuthorizer(options: {
-  actionTypes: () => ActionTypeDefinition[];
+  actionTypes: (scope: WriteProposalRecord) => ActionTypeDefinition[] | Promise<ActionTypeDefinition[]>;
   ontology: Pick<PlatformOntologyService, "registry">;
   objects: Pick<PlatformObjectService, "get">;
   projects?: PlatformProjectService;
+  nativeSourceAuthority?: import("../authority/action_native_source_authority.js").ActionNativeSourceAuthority;
 }) {
   return async (
     proposal: WriteProposalRecord,
     _outbox: WriteExecutionOutboxRecord,
     principal: PlatformObjectSetPrincipal
   ): Promise<PlatformActionObjectWriteAuthorizationResult> => {
-    const actionType = options.actionTypes().find((candidate) =>
+    const actionType = (await options.actionTypes(proposal)).find((candidate) =>
       candidate.id === proposal.actionTypeId && candidate.version === proposal.actionTypeVersion
     );
     if (!actionType) {
       return { blockers: ["Current published Action definition does not match the queued object write."] };
+    }
+    let originalAccess: PlatformObjectSetAccessRequest | undefined;
+    if (options.nativeSourceAuthority?.requires(proposal,actionType)) {
+      const proof=(proposal as import("../registry/action_runtime_authority.js").InternalWriteProposalRecord).nativeSourceAdmission;
+      if(!proof)return {blockers:["Original native Action source admission is required."]};
+      originalAccess=await options.nativeSourceAuthority.resolve(proposal,proof,actionType);
+      if(!originalAccess.principal)return {blockers:["Original native Action requester is unavailable."]};
+      principal=originalAccess.principal;
     }
     if (!options.projects) {
       return { blockers: ["Current Action project-resource authorization service is unavailable."] };
@@ -62,6 +71,7 @@ export function createPlatformActionObjectWriteAuthorizer(options: {
       resourceType: proposal.resourceType
     });
     const access: PlatformObjectSetAccessRequest = {
+      ...originalAccess,
       mode: "write",
       principal,
       projectId: proposal.projectId,

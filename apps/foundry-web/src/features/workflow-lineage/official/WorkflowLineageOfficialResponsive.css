@@ -1,10 +1,7 @@
 @media (max-width: 1040px) {
   .workflow-lineage-official .workflow-lineage-shell,
-  .workflow-lineage-official .workflow-lineage-shell.right-collapsed,
-  .workflow-lineage-official .workflow-lineage-shell.left-collapsed,
-  .workflow-lineage-official .workflow-lineage-shell.left-collapsed.right-collapsed {
+  .workflow-lineage-official .workflow-lineage-shell.right-collapsed {
     --workflow-lineage-right-inset: 0px;
-    grid-template-columns: 48px minmax(0, 1fr);
   }
 
   /* The legacy graph rule reserves a 64px toolbar row even when the
@@ -49,16 +46,6 @@
     grid-template-columns: 1fr;
   }
 
-  .workflow-lineage-side-panel {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    left: 48px;
-    z-index: 9;
-    width: min(340px, calc(100% - 48px));
-    box-shadow: 8px 0 18px rgb(16 24 40 / 14%);
-  }
-
   .workflow-lineage-color-legend-panel {
     top: 58px;
     left: auto;
@@ -82,13 +69,35 @@
   }
 }
 
+@media (max-width: 1140px) {
+  .workflow-lineage-shell > :is(
+    .workflow-lineage-side-panel,
+    .workflow-lineage-dataset-details,
+    .workflow-lineage-code-vertex-panel,
+    .workflow-lineage-code-details-panel
+  ) {
+    position: absolute;
+    inset: auto calc(var(--workflow-lineage-rail-width) + 8px) 8px auto;
+    z-index: 8;
+    width: min(336px, calc(100% - var(--workflow-lineage-rail-width) - 16px));
+    max-height: 55%;
+    border: 1px solid var(--code-lineage-border, #d7e0e8);
+    border-radius: 5px;
+    box-shadow: 0 4px 16px rgb(16 24 40 / 16%);
+  }
+
+  .workflow-lineage-shell > .workflow-lineage-code-vertex-panel {
+    height: min(440px, 55%);
+  }
+}
+
 @media (max-width: 900px) {
   /* The preview rail becomes a second panel below the canvas on small
-     screens. Keep the explicit three-row contract here because the official
+     screens. Keep the explicit two-row contract here because the official
      graph-pane base rule has higher specificity than the legacy graph CSS. */
   .workflow-lineage-official .workflow-lineage-graph-pane.workshop-open {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: 48px minmax(260px, 1fr) minmax(240px, 42vh);
+    grid-template-rows: minmax(260px, 1fr) minmax(240px, 42vh);
   }
 
   .workflow-lineage-official .workflow-lineage-graph-pane.workshop-open > .workflow-lineage-graph-toolbar {
@@ -98,12 +107,12 @@
 
   .workflow-lineage-official .workflow-lineage-graph-pane.workshop-open > .workflow-lineage-canvas-shell {
     grid-column: 1;
-    grid-row: 2;
+    grid-row: 1;
   }
 
   .workflow-lineage-official .workflow-lineage-graph-pane.workshop-open > .workflow-lineage-preview-dock {
     grid-column: 1;
-    grid-row: 3;
+    grid-row: 2;
     border-top: 1px solid #c7d1dc;
     border-left: 0;
   }
@@ -117,6 +126,10 @@
 
   .workflow-lineage-color-legend-panel {
     width: min(248px, calc(100% - 84px));
+  }
+
+  .workflow-lineage-graph-pane:has(.workflow-lineage-toolbar-search-popover) .workflow-lineage-color-legend-panel {
+    visibility: hidden;
   }
 
   .workflow-lineage-color-legend-items.workflow-lineage-color-legend {

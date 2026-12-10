@@ -12,6 +12,22 @@ import { platformTenantScope } from "../../../../platform/tenancy/platform_tenan
 import { boundedLimit, iso } from "../platform_persistence_postgres_model.js";
 import { queryPostgresTenant } from "../platform_persistence_postgres_tenant.js";
 
+const noUnresolvedDispatchSql = `nullif(payload -> 'executionDispatch', 'null'::jsonb) is null
+  and not exists (
+    select 1
+    from jsonb_array_elements(case when jsonb_typeof(payload -> 'executionAttempts') = 'array'
+      then payload -> 'executionAttempts' else '[]'::jsonb end) as history(attempt)
+    where (attempt -> 'status' = '"blocked"'::jsonb
+           and jsonb_typeof(attempt -> 'completedCount') = 'number'
+           and attempt -> 'completedCount' > '0'::jsonb)
+       or (status in ('approved', 'execution_failed', 'dry_run_ready', 'blocked')
+           and attempt -> 'status' = '"completed"'::jsonb)
+  )`;
+const runnableStatusSql = `(
+  status = 'approved'
+  or (status = 'execution_failed' and (next_retry_at is null or next_retry_at <= $4::timestamptz))
+)`;
+
 export async function summarizePostgresDataConnectionWriteBackProposals(
   pool: pg.Pool,
   namespace: string,
@@ -25,7 +41,8 @@ export async function summarizePostgresDataConnectionWriteBackProposals(
     pool,
     tenant,
     `with filtered as (
-       select status, created_at, decided_at, executed_at, reconciled_at, next_retry_at, payload
+       select status, created_at, decided_at, executed_at, reconciled_at, next_retry_at, payload,
+              (${noUnresolvedDispatchSql}) as no_unresolved_dispatch
        from platform_data_connection_writeback_proposals
        where ${where.join(" and ")}
      ), summary as (
@@ -33,11 +50,10 @@ export async function summarizePostgresDataConnectionWriteBackProposals(
               count(*) filter (where status = 'dry_run_ready')::bigint as review,
               count(*) filter (where status = 'approved')::bigint as approved,
               count(*) filter (
-                where status = 'approved'
-                   or (status = 'execution_failed' and (next_retry_at is null or next_retry_at <= $4::timestamptz))
+                where no_unresolved_dispatch and ${runnableStatusSql}
               )::bigint as runnable,
               count(*) filter (
-                where status = 'execution_failed' and next_retry_at > $4::timestamptz
+                where no_unresolved_dispatch and status = 'execution_failed' and next_retry_at > $4::timestamptz
               )::bigint as waiting_retry,
               count(*) filter (where status in ('execution_failed', 'blocked'))::bigint as failed,
               count(*) filter (where status = 'execution_recorded')::bigint as executed,
@@ -52,7 +68,7 @@ export async function summarizePostgresDataConnectionWriteBackProposals(
               ))), 0)::bigint as edited_resolutions,
               min(created_at) filter (where status = 'dry_run_ready') as oldest_review_at,
               min(next_retry_at) filter (
-                where status = 'execution_failed' and next_retry_at > $4::timestamptz
+                where no_unresolved_dispatch and status = 'execution_failed' and next_retry_at > $4::timestamptz
               ) as next_retry_at,
               max(coalesce(
                 nullif(payload #>> '{executionAttempts,-1,attemptedAt}', '')::timestamptz,
@@ -115,10 +131,7 @@ export async function listPostgresDataConnectionWriteBackProposalCandidates(
   const params: unknown[] = [tenant.organizationId, tenant.spaceId, namespace, options.dueAt];
   const where = ["organization_id = $1", "space_id = $2", "namespace = $3"];
   appendProjectFilters(where, params, options);
-  const runnable = `(
-    status = 'approved'
-    or (status = 'execution_failed' and (next_retry_at is null or next_retry_at <= $4::timestamptz))
-  )`;
+  const runnable = `(${noUnresolvedDispatchSql} and ${runnableStatusSql})`;
   where.push(options.selection === "runnable" ? runnable : `not ${runnable}`);
   params.push(boundedLimit(options.limit ?? 10, 10, 50));
   const result = await queryPostgresTenant<{ payload: DataConnectionWriteBackProposalRecord }>(

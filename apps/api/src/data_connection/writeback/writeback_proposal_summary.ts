@@ -3,6 +3,7 @@ import type {
   DataConnectionWriteBackProposalQueueSummary,
   DataConnectionWriteBackProposalRecord
 } from "#shared/data-connection";
+import { hasUnresolvedDataConnectionWriteBackDispatch } from "#shared/data-connection";
 
 export function createWriteBackProposalSummaryAccumulator(now = new Date()): {
   add(proposal: DataConnectionWriteBackProposalRecord): void;
@@ -29,15 +30,16 @@ export function createWriteBackProposalSummaryAccumulator(now = new Date()): {
   return {
     add(proposal) {
       counts.total += 1;
-      const retryDue = proposal.status === "execution_failed" && writeBackProposalRetryDue(proposal, now);
-      const retryWaiting = proposal.status === "execution_failed" && !retryDue;
+      const noUnresolvedDispatch = !hasUnresolvedDataConnectionWriteBackDispatch(proposal);
+      const canRetry = noUnresolvedDispatch && proposal.status === "execution_failed";
+      const retryDue = canRetry && writeBackProposalRetryDue(proposal, now);
       if (proposal.status === "dry_run_ready") {
         counts.review += 1;
         oldestReviewAt = earlierTimestamp(oldestReviewAt, proposal.createdAt);
       }
       if (proposal.status === "approved") counts.approved += 1;
-      if (proposal.status === "approved" || retryDue) counts.runnable += 1;
-      if (retryWaiting) {
+      if ((noUnresolvedDispatch && proposal.status === "approved") || retryDue) counts.runnable += 1;
+      if (canRetry && !retryDue) {
         counts.waitingRetry += 1;
         nextRetryAt = earlierTimestamp(nextRetryAt, proposal.nextRetryAt);
       }

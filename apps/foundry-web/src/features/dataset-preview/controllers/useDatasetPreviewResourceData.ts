@@ -37,6 +37,7 @@ export function useDatasetPreviewResourceData({
   resource: PlatformProjectResourceRecord;
 }) {
   const [files, setFiles] = useState(() => resource.files ?? []);
+  const [filesLoading, setFilesLoading] = useState(() => !inlinePreviewTable && !resource.files?.length && resource.resourceType !== "virtual-table");
   const [table, setTable] = useState(() => inlinePreviewTable ?? emptyDatasetPreview());
   const [loading, setLoading] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -50,6 +51,7 @@ export function useDatasetPreviewResourceData({
 
   useEffect(() => {
     setFiles(resource.files ?? []);
+    setFilesLoading(!inlinePreviewTable && !resource.files?.length && resource.resourceType !== "virtual-table");
     setTable(inlinePreviewTable ?? emptyDatasetPreview());
     setLoading(false);
     setNotice(null);
@@ -62,9 +64,11 @@ export function useDatasetPreviewResourceData({
   useEffect(() => {
     if (inlinePreviewTable || resource.files?.length || resource.resourceType === "virtual-table") return undefined;
     let active = true;
+    setFilesLoading(true);
     void loadDatasetResourceFiles(resource)
       .then((nextFiles) => { if (active) setFiles(nextFiles); })
-      .catch(() => { if (active) setNotice(messages.fileListFailed); });
+      .catch(() => { if (active) setNotice(messages.fileListFailed); })
+      .finally(() => { if (active) setFilesLoading(false); });
     return () => { active = false; };
   }, [inlinePreviewTable, messages.fileListFailed, resource]);
 
@@ -140,6 +144,7 @@ export function useDatasetPreviewResourceData({
     comparisonLoading,
     comparisonTables,
     files,
+    filesLoading,
     historyError,
     historyLoading,
     historyRuns,

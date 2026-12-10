@@ -1,4 +1,5 @@
-import { Button, Icon } from "@blueprintjs/core";
+import { Button } from "@blueprintjs/core";
+import { ProjectFolderIcon } from "./ProjectFolderIcon";
 import type { FormEvent } from "react";
 import { useI18n } from "../../../i18n/context";
 
@@ -9,11 +10,7 @@ type ProjectNewProjectDialogProps = {
   onClose: () => void;
   onDescriptionChange: (description: string) => void;
   onNameChange: (name: string) => void;
-  onPortfolioChange: (portfolio: string) => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
-  portfolio: string;
-  portfolioDescription: string;
-  portfolioOptions: string[];
 };
 
 export function ProjectNewProjectDialog({
@@ -23,12 +20,7 @@ export function ProjectNewProjectDialog({
   onClose,
   onDescriptionChange,
   onNameChange,
-  onPortfolioChange,
-  onSubmit,
-  portfolio,
-  portfolioDescription,
-  portfolioOptions
-}: ProjectNewProjectDialogProps) {
+  onSubmit,}: ProjectNewProjectDialogProps) {
   const i18n = useI18n();
 
   return (
@@ -50,7 +42,7 @@ export function ProjectNewProjectDialog({
       >
         <div className="project-modal__header">
           <div>
-            <Icon icon="folder-close" />
+            <ProjectFolderIcon size={16} />
             <strong>{i18n.t("files.createProjectTitle")}</strong>
           </div>
           <Button aria-label={i18n.t("files.closeProjectDialog")} disabled={busy} icon="cross" minimal onClick={onClose} type="button" />
@@ -77,24 +69,6 @@ export function ProjectNewProjectDialog({
               value={description}
             />
           </label>
-          <label className="project-form-field project-form-field--select">
-            <span>{i18n.t("files.projectPortfolioOptional")}</span>
-            <select disabled={busy} value={portfolio} onChange={(event) => onPortfolioChange(event.currentTarget.value)}>
-              <option value="">{i18n.t("common.none")}</option>
-              {portfolioOptions.map((option) => (
-                <option key={option} value={option}>
-                  {option}
-                </option>
-              ))}
-            </select>
-          </label>
-          <details className="project-advanced" open>
-            <summary>
-              <span>{i18n.t("files.projectAdvanced")}</span>
-              <Icon icon="chevron-down" />
-            </summary>
-            <p>{portfolioDescription}</p>
-          </details>
         </div>
         <div className="project-modal__footer">
           <Button disabled={busy || !name.trim()} icon="tick" intent="success" loading={busy} type="submit">

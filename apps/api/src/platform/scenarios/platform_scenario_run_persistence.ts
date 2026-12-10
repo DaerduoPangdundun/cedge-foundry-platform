@@ -1,5 +1,5 @@
 import type { AiScenarioRunRecord } from "#shared/ai";
-import type { PlatformProjectContextFilters } from "../projects/project_context_filtering.js";
+import type { PlatformProjectContextFilters } from "../projects/access/project_context_filtering.js";
 import type { PlatformTenantScope } from "../tenancy/platform_tenant_scope.js";
 
 export type PlatformScenarioRunListFilters = PlatformProjectContextFilters & PlatformTenantScope;

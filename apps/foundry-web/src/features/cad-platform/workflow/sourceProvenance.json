@@ -1,0 +1,550 @@
+{
+  "source": "verified_current_platform_publication",
+  "projectId": "project-item-b671ef9a",
+  "resourceId": "project-item-b671ef9a-runtime-free-application-21735c2f",
+  "applicationVersion": 178,
+  "sourceTransactionId": "project-file-snapshot-1714c895-22d1-4e9d-b43d-57d4b16b4c4f",
+  "files": [
+    {
+      "path": "components/BuildingQuantityDetail.tsx",
+      "publishedSha256": "c7b7ab18e1ca93fd1783f6168476597e62050963c3d339f25f7f185b57d53721"
+    },
+    {
+      "path": "components/BuildingQuantityPanel.tsx",
+      "publishedSha256": "8a20a7a47c64ec924b24eb2d60e36af1c62605642cd5de9a754885e692d3b2bf"
+    },
+    {
+      "path": "components/CadTaskDialog.tsx",
+      "publishedSha256": "2b5a482c5829c9c826e5164699f601596bea624e5e0577307a02e751cf5ff3ae"
+    },
+    {
+      "path": "components/CadVisualAnalysis.tsx",
+      "publishedSha256": "4dcefea9766b4020e3d9a85c69e92263c84d1c93777b2b5a196d07517bf7c0b0"
+    },
+    {
+      "path": "components/DocumentPageDialog.tsx",
+      "publishedSha256": "e3a97c70b8e3f8ed9754a2285a298e4f708231b44110b1677c1700e4d6a21a87"
+    },
+    {
+      "path": "components/DrawingDirectory.css",
+      "publishedSha256": "6d4b8385c1738a75dd40941a15ab96aa73a12f01cdab8bd61338865ca3527186"
+    },
+    {
+      "path": "components/DrawingDirectory.tsx",
+      "publishedSha256": "51c2e36e0b5bab2d15f3c2fb46704c5cf3db70ce9047b9fd33bccb8a05555e5e"
+    },
+    {
+      "path": "components/GeoreferencePanel.tsx",
+      "publishedSha256": "9da1e8a3b38576da646aad3769d86f27531f75647021441a1c75300cd35a9d2d"
+    },
+    {
+      "path": "components/Glyph.tsx",
+      "publishedSha256": "bdd4e05a2d6833026435fadc643d25b71c23ae1f0a249579272f755f94581812"
+    },
+    {
+      "path": "components/OcrPanel.tsx",
+      "publishedSha256": "386c8feda033b65062e421e8b1740fd95323022c3f3258ae75fe0d2bd19605d9"
+    },
+    {
+      "path": "components/PdfAlignmentAnchorPreview.css",
+      "publishedSha256": "7c5165b997095821ab0156747510223bc9c080d7fc0af6bbac65f97c9f159bd0",
+      "localPath": "pdf/components/PdfAlignmentAnchorPreview.css"
+    },
+    {
+      "path": "components/PdfAlignmentAnchorPreview.tsx",
+      "publishedSha256": "fe16b39f2766b6471df62c9acefcd7a61decf7a5a189d1d2dd5ab916f35a1ee8",
+      "localPath": "pdf/components/PdfAlignmentAnchorPreview.tsx"
+    },
+    {
+      "path": "components/PdfComparisonCoverage.css",
+      "publishedSha256": "18af68c5b089e75570fd1ab60396a8c834db230444e840c278db0e6adc10d241",
+      "localPath": "pdf/components/PdfComparisonCoverage.css"
+    },
+    {
+      "path": "components/PdfComparisonCoverage.tsx",
+      "publishedSha256": "c499b6a3b9c3ccac8f9452447f9b8ce1844fe3585e91b6ed3035baf559b3546c",
+      "localPath": "pdf/components/PdfComparisonCoverage.tsx"
+    },
+    {
+      "path": "components/PdfComparisonPanel.css",
+      "publishedSha256": "42b0e5b739f8ae4a8bd5dcfec1b69747605e20a0bebd14621829478d8f4dc672",
+      "localPath": "pdf/components/PdfComparisonPanel.css"
+    },
+    {
+      "path": "components/PdfComparisonPanel.tsx",
+      "publishedSha256": "1e4f9af2a034c0a788807637f8a48edc24ad9f1b95c415e23ef7d187a0850afe",
+      "localPath": "pdf/components/PdfComparisonPanel.tsx"
+    },
+    {
+      "path": "components/PdfComparisonRange.css",
+      "publishedSha256": "d426398c7ffa811fa97db3e7318cce75b50300d872b41988904a2ba5f7b0bcac",
+      "localPath": "pdf/components/PdfComparisonRange.css"
+    },
+    {
+      "path": "components/PdfComparisonRange.tsx",
+      "publishedSha256": "d57b2f5953b8e7875368007009a5cd600b44036ed0608cf3d6153590f5448770",
+      "localPath": "pdf/components/PdfComparisonRange.tsx"
+    },
+    {
+      "path": "components/PdfComparisonTextMatches.css",
+      "publishedSha256": "2370db961267cbe0aca2c9dab555fa103fd0787ab7d081d1cdf82a810ce2e1fa",
+      "localPath": "pdf/components/PdfComparisonTextMatches.css"
+    },
+    {
+      "path": "components/PdfComparisonTextMatches.tsx",
+      "publishedSha256": "c2e46ebc5beebac002ab606026e9f68ab80ece27c30f131604bfdde1cf46b13b",
+      "localPath": "pdf/components/PdfComparisonTextMatches.tsx"
+    },
+    {
+      "path": "components/PdfHybridRegionReview.css",
+      "publishedSha256": "eda1d47bb5f0f15f9e509e81929045535d0cacc2da8d5a36f67e6ca27556584e",
+      "localPath": "pdf/components/PdfHybridRegionReview.css"
+    },
+    {
+      "path": "components/PdfHybridRegionReview.tsx",
+      "publishedSha256": "c0b17896ed35d67d60f80f671f0bd95c45dd5771e4457adec89f1015465b9c05",
+      "localPath": "pdf/components/PdfHybridRegionReview.tsx"
+    },
+    {
+      "path": "components/PdfNativeComparison.css",
+      "publishedSha256": "3776086b440e3280166a5af0272a6dbaecf20d79ed9c0076394f0788070200da",
+      "localPath": "pdf/components/PdfNativeComparison.css"
+    },
+    {
+      "path": "components/PdfNativeComparison.tsx",
+      "publishedSha256": "a2bb75f98a20d1fa65e6acd60d804f4521c55caaa4e95d6ba30717dfcc548cb4",
+      "localPath": "pdf/components/PdfNativeComparison.tsx"
+    },
+    {
+      "path": "components/PdfNativePanel.tsx",
+      "publishedSha256": "980ba24c798bc7dc242e6194ebf8e5996d3660663e24b87b0388bc94bae8f910",
+      "localPath": "pdf/components/PdfNativePanel.tsx"
+    },
+    {
+      "path": "components/PdfNativeRecordPairReview.tsx",
+      "publishedSha256": "7634e167fde0998705c9bdd5cd7613a78411dcbacd4bfb883f78706883e0edce",
+      "localPath": "pdf/components/PdfNativeRecordPairReview.tsx"
+    },
+    {
+      "path": "components/PdfNativeTextSearch.css",
+      "publishedSha256": "3a8c2b911e4b38d0f947a35da480a473b18ebdf3c4ef98dfa10569caca5bef47",
+      "localPath": "pdf/components/PdfNativeTextSearch.css"
+    },
+    {
+      "path": "components/PdfNativeTextSearch.tsx",
+      "publishedSha256": "1e031e6fe6d931de22f643d6d0114ff3bd4f1a0e8e7b9f23caae2f84c5278e92",
+      "localPath": "pdf/components/PdfNativeTextSearch.tsx"
+    },
+    {
+      "path": "components/PdfOperatorSheetReview.css",
+      "publishedSha256": "f8c42506b2a5e497e7fd63f0d960d7021851df83e509e3e45c1ffda9bcdd292d",
+      "localPath": "pdf/components/PdfOperatorSheetReview.css"
+    },
+    {
+      "path": "components/PdfOperatorSheetReview.tsx",
+      "publishedSha256": "d9f67f420e9431e3a5c12ad6c43d7b74f4489e728eb9ac0727195dcaa5c89dc1",
+      "localPath": "pdf/components/PdfOperatorSheetReview.tsx"
+    },
+    {
+      "path": "components/PdfPointAlignment.tsx",
+      "publishedSha256": "6423934eb79576c495a5955766c87aaa64404f001b3efb14aff4ccddb23b31b1",
+      "localPath": "pdf/components/PdfPointAlignment.tsx"
+    },
+    {
+      "path": "components/PdfSheetPairingReview.tsx",
+      "publishedSha256": "ce2a703fa15210cb51e3af49d1ea8922327bafc4583ebd0560649908d4a78322",
+      "localPath": "pdf/components/PdfSheetPairingReview.tsx"
+    },
+    {
+      "path": "components/PricePanel.tsx",
+      "publishedSha256": "ed9ffb81799dcec736d69578bd551901b65344d737594b6a3a6ce07e71654366"
+    },
+    {
+      "path": "components/ResultsDialog.tsx",
+      "publishedSha256": "9133dac4563027c23cf10d8d6a1623bec808f3082e581a5295bf8cc6ebb56342"
+    },
+    {
+      "path": "components/ResultShareDialog.tsx",
+      "publishedSha256": "f72046013e1d5c41b578eaa8dc8b0d2961c7c91eafa2ecaa3db1791ad1f28f96"
+    },
+    {
+      "path": "components/ResultsPanel.tsx",
+      "publishedSha256": "692db1506ece797601d6a6cf619b52f49ceb96465eb58fd2193c5b90f3e89acb"
+    },
+    {
+      "path": "components/SourcePanel.tsx",
+      "publishedSha256": "4381026529752c4339cfd40fc4118157a6d01479cdee03d6c731514afd15f823"
+    },
+    {
+      "path": "components/TaskPlannerPanel.css",
+      "publishedSha256": "406af3e8f8df007cafdf4a1aa49eaf8079cc1b41ca61053b85bc8bc72bf539f7"
+    },
+    {
+      "path": "components/TaskPlannerPanel.tsx",
+      "publishedSha256": "b8d9cf28fa9598fb0fca2f3ffbbf8ecde76e5543b11f3255c231350ebb1f1956"
+    },
+    {
+      "path": "components/ToolCatalogDialog.tsx",
+      "publishedSha256": "693008152110eab2731e923f23498ee33fcf655fb78e3de7603450792f71e1f0"
+    },
+    {
+      "path": "copy.ts",
+      "publishedSha256": "b2dfda1a70438c0bbe07e6c062a08e6f40a2bbb008f6a30c9751edd6cf1d2bd1"
+    },
+    {
+      "path": "domain/buildingQuantities.ts",
+      "publishedSha256": "18369caf8c50d2d3c919791caa9a0983e8c7954f2728b90119e6dc21bc72e4ac"
+    },
+    {
+      "path": "domain/candidates.ts",
+      "publishedSha256": "7652f4347889e336c490a7cd1194d46085d32209317f1179c29c63c9be0aef93"
+    },
+    {
+      "path": "domain/componentReview.ts",
+      "publishedSha256": "ce3d089bb06f8040eb5879efb43f15a28921d4ff79f6b756afbe130c67b4e9c8"
+    },
+    {
+      "path": "domain/drawingDirectory.ts",
+      "publishedSha256": "6cff73b0d4da8198dba8e5b384556ed00802087e56848e268459abe91d8c9f98"
+    },
+    {
+      "path": "domain/drawingFormats.ts",
+      "publishedSha256": "6dde10578d1a149acda9fdad0ad21c08725d927e8c61b1eda3e993e167f62811"
+    },
+    {
+      "path": "domain/drawings.ts",
+      "publishedSha256": "dbdaacd8d5ecdbe0bcfa2ac08c5e931a9a762ed01942f9802a90791a65bacd15"
+    },
+    {
+      "path": "domain/errors.ts",
+      "publishedSha256": "58718178ae0c701770aeef2639fd2a01eeec85ed5339784d9a0006dfac50a4df"
+    },
+    {
+      "path": "domain/exports.ts",
+      "publishedSha256": "391daed81b085464d7b8e883b2c495620da43cf419205e9765bbd7147376e99c"
+    },
+    {
+      "path": "domain/georeference.ts",
+      "publishedSha256": "55f1095e99b4083c58f6a830ebfd9a2421a9fe38fa855e659d7c94fec643e52e"
+    },
+    {
+      "path": "domain/history.ts",
+      "publishedSha256": "12431931c1d5c458d62f1c0dd189f01989cae358193f07df9436eb824817cf11"
+    },
+    {
+      "path": "domain/jobs.ts",
+      "publishedSha256": "48a7686deff9e9b16ae974dc881203de45451cd27c6eb54aeb5395432b8b47fa"
+    },
+    {
+      "path": "domain/ocr.ts",
+      "publishedSha256": "8e96adc3af6fadfd8cc81a501707a025fbc50d1a09d26d8fb8a846f0db7f6c96"
+    },
+    {
+      "path": "domain/pdfComparison.ts",
+      "publishedSha256": "d0089476e422bd240dbc081aa13ac9a99cf266ea663dc724e869c8ccc6545e57",
+      "localPath": "pdf/domain/pdfComparison.ts"
+    },
+    {
+      "path": "domain/pdfComparisonCoverage.ts",
+      "publishedSha256": "151ceae7d51c7416d538163b5003f764dd4644ad0761ec376f24046657493304",
+      "localPath": "pdf/domain/pdfComparisonCoverage.ts"
+    },
+    {
+      "path": "domain/pdfComparisonHistory.ts",
+      "publishedSha256": "169b2251101cdea0dfc0637ae9941e96f2f24c782aca067c799f56cc9d0b9443",
+      "localPath": "pdf/domain/pdfComparisonHistory.ts"
+    },
+    {
+      "path": "domain/pdfComparisonRange.ts",
+      "publishedSha256": "a68246c9ee1b35b4955a50c7748ce848adc6d58de18955587fa3ab19b90c947d",
+      "localPath": "pdf/domain/pdfComparisonRange.ts"
+    },
+    {
+      "path": "domain/pdfHybridRegions.ts",
+      "publishedSha256": "b9eaebb935d0ebd6611853044607b6019254e53354345544951c3fa6d0bfb923",
+      "localPath": "pdf/domain/pdfHybridRegions.ts"
+    },
+    {
+      "path": "domain/pdfIndex.ts",
+      "publishedSha256": "69cedbb12823ddc55102c7f2ddd07070d25f08d706e6be7f31ebcb91ef6bcdff",
+      "localPath": "pdf/domain/pdfIndex.ts"
+    },
+    {
+      "path": "domain/pdfNativeComparison.ts",
+      "publishedSha256": "e841c402c9fb5ee0cef24843c821eede7633cdd7c17584156347de550b74e9eb",
+      "localPath": "pdf/domain/pdfNativeComparison.ts"
+    },
+    {
+      "path": "domain/pdfNativeRecordPairs.ts",
+      "publishedSha256": "7ee84de8c6fa602c5ec760f230ad78fcd634df6e860a735a62578ff0b5bcea28",
+      "localPath": "pdf/domain/pdfNativeRecordPairs.ts"
+    },
+    {
+      "path": "domain/pdfNativeRevisionContract.ts",
+      "publishedSha256": "2b7078a04471ebb4df7d6954dbabfe77ba1e612efd5f7abfb6b282a52c98bc08",
+      "localPath": "pdf/domain/pdfNativeRevisionContract.ts"
+    },
+    {
+      "path": "domain/pdfNativeRevisionTypes.ts",
+      "publishedSha256": "d015d7ea9c0d3d2e3a223e1150884012720e9a73851d521e46126be5dd275933",
+      "localPath": "pdf/domain/pdfNativeRevisionTypes.ts"
+    },
+    {
+      "path": "domain/pdfNativeTextSearch.ts",
+      "publishedSha256": "e93c1b0a727ac537829075a5b8044374c66eabb2451cf73e38a5fac02d9a8d67",
+      "localPath": "pdf/domain/pdfNativeTextSearch.ts"
+    },
+    {
+      "path": "domain/pdfOperatorSheetReview.ts",
+      "publishedSha256": "15942af6c6dcacff083af6a5e4c6f9d914cced7f40c2dc230dbe5eac29cb1e3d",
+      "localPath": "pdf/domain/pdfOperatorSheetReview.ts"
+    },
+    {
+      "path": "domain/pdfPointAlignment.ts",
+      "publishedSha256": "0bc1544c798667a5292753033503295db1ca98e6f30e46c8a4736671ca17e2b4",
+      "localPath": "pdf/domain/pdfPointAlignment.ts"
+    },
+    {
+      "path": "domain/pdfRegionPreview.ts",
+      "publishedSha256": "2e681fc1e9d827f46bf635dba6fa310da7e26012f58b0c2a2705fabc9e7c544d",
+      "localPath": "pdf/domain/pdfRegionPreview.ts"
+    },
+    {
+      "path": "domain/pdfSheetClues.ts",
+      "publishedSha256": "4da073c707ed0471b67e1c2b3afd183f746e3bce0c38251f36800c5cdcd01065",
+      "localPath": "pdf/domain/pdfSheetClues.ts"
+    },
+    {
+      "path": "domain/pdfTextDirectory.ts",
+      "publishedSha256": "89ae8043a9194969ed2e2232bd69d44b96771cd193ca2702c1a5770b6f066c5e",
+      "localPath": "pdf/domain/pdfTextDirectory.ts"
+    },
+    {
+      "path": "domain/pdfTextMatchContract.ts",
+      "publishedSha256": "a824d89b2e34d7645fbeea71703d1e0ea8bf7529278dfdd0d7ff9a5a5784814d",
+      "localPath": "pdf/domain/pdfTextMatchContract.ts"
+    },
+    {
+      "path": "domain/pdfTextMatches.ts",
+      "publishedSha256": "dd1f61ab63196c6edc43c3090097de70f6189a91280193b99e039981d1242b1f",
+      "localPath": "pdf/domain/pdfTextMatches.ts"
+    },
+    {
+      "path": "domain/pdfTextMatchTypes.ts",
+      "publishedSha256": "b2d67166e05f8e13d375449fd99c50270a697b0cde1672e4308beda7aaa6915e",
+      "localPath": "pdf/domain/pdfTextMatchTypes.ts"
+    },
+    {
+      "path": "domain/planning.ts",
+      "publishedSha256": "6c4fb1950a2bd5531ecb2e210b66d262e797fa3472b378d8fb118518f00ce5fe"
+    },
+    {
+      "path": "domain/planningIntent.ts",
+      "publishedSha256": "863bec4da9a94b563002e51c7bf600250efa98dda6ba63b5e4ba26dcf2269967"
+    },
+    {
+      "path": "domain/pricing.ts",
+      "publishedSha256": "7356adcdc9aa8f85f500b2d60612e58aa1ec7bce429fff7609f6efdbe7ff913a"
+    },
+    {
+      "path": "domain/scenes.ts",
+      "publishedSha256": "0d67351b78c5e7a27b82d224f14dbd6efee8218f58af1a459b832001bd21ea7d"
+    },
+    {
+      "path": "domain/tasks.ts",
+      "publishedSha256": "3c5ed95b8cebd6075e50d80279a985c58fe107a13dd9f7e2cc3cd8231d564cd3"
+    },
+    {
+      "path": "domain/types.ts",
+      "publishedSha256": "2f0e062ded9a22ae729e1320e16896904b440e4c5fc2f1741b4c8b5aacf6d3c3"
+    },
+    {
+      "path": "domain/value.ts",
+      "publishedSha256": "6a7f12a74fd2cbbf0f3b093e4e8f6dcd742b30496a429deaea4fbe15bd3315ac"
+    },
+    {
+      "path": "domain/workspace.ts",
+      "publishedSha256": "ad4b18e065df6ad6f516454882b4aef370d909b991c5c9f237da6cc053edaba2"
+    },
+    {
+      "path": "hooks/useCadDrawings.ts",
+      "publishedSha256": "8584d264e97932aa258852764b27f214a17e7112e88f14e6e56f52e2dfe88748"
+    },
+    {
+      "path": "hooks/useCadGeoreference.ts",
+      "publishedSha256": "dc31e6317461c2c816ced01a2bc979f9f7207d23b2f653aa69e380d81481dba6"
+    },
+    {
+      "path": "hooks/useCadHistory.ts",
+      "publishedSha256": "524373008782c003240cc9831852af427fba32f2b0b08f0d751991fa09242465"
+    },
+    {
+      "path": "hooks/useCadHistoryPage.ts",
+      "publishedSha256": "d2f5895b9c4ea2673ea70d938ff668afaa29d83def00e3c89007a5c49ba20ad3"
+    },
+    {
+      "path": "hooks/useCadLifecycle.ts",
+      "publishedSha256": "e555e8bffc6c31d5dd1ba28dec89fc38579f4f2cd9f55fa2ea37a8d8ca05422e"
+    },
+    {
+      "path": "hooks/useCadOcr.ts",
+      "publishedSha256": "0ba4edd96aa0e146ae25d45537d8ea17f228fe6f5df272378e8987e9c5309879"
+    },
+    {
+      "path": "hooks/useCadPdfIndex.ts",
+      "publishedSha256": "f2da1f9f5b4bee46793c2704eac48f2681ce82eed1ec689eeb1737294ff24ec9",
+      "localPath": "pdf/hooks/useCadPdfIndex.ts"
+    },
+    {
+      "path": "hooks/useCadPlanning.ts",
+      "publishedSha256": "30a6b00dccd763ef9e4e801c9ad24ce0f1e9f35753f7cdeb8f1db39c93d15b1c"
+    },
+    {
+      "path": "hooks/useCadPresentation.ts",
+      "publishedSha256": "1f344d2c1bef68d91a0d4acbbd4b7e9c2aedf907e0501cd7d5d5cd53ead2d127"
+    },
+    {
+      "path": "hooks/useCadPreview.ts",
+      "publishedSha256": "5399fc4403966a485447ab36f11ef348eab68fc5210241b5c03208eac3875a51"
+    },
+    {
+      "path": "hooks/useCadPricing.ts",
+      "publishedSha256": "49a4bba9428f553716bcf825b6628979f6838366426255e37c20b76808b981dc"
+    },
+    {
+      "path": "hooks/useCadReview.ts",
+      "publishedSha256": "7cc4378bdc35521aadf1320d114bbb4ef60d12bae8bf2418681849e36dc72c2a"
+    },
+    {
+      "path": "hooks/useCadSelection.ts",
+      "publishedSha256": "affb38cf59bf2b7d753322dfc10d67c10a375df64bc56259eb873b12f0f5d05a"
+    },
+    {
+      "path": "hooks/useCadSettings.ts",
+      "publishedSha256": "c7f774e6270e9920af361f023e5726b8f72a4ce76bf7f6458f50de1670fb9a12"
+    },
+    {
+      "path": "hooks/useCadSharing.ts",
+      "publishedSha256": "2203964da15b9e758e66e6019abb23babbfd43dba8318bd96d9daee4095bd76f"
+    },
+    {
+      "path": "hooks/useCadTasks.ts",
+      "publishedSha256": "3a426c65896b2dbcc36e55fc0a5e98d4e7080fed5d3267d5a81cfdd4336e1031"
+    },
+    {
+      "path": "hooks/useCadWorkspace.ts",
+      "publishedSha256": "dd95ce46f54a246272c8668969a233b529f69005dbecb04011e2f8f880aa6ebc"
+    },
+    {
+      "path": "hooks/useCadWorkspaceState.ts",
+      "publishedSha256": "d5e859545cadfea8e88c5480aadb1db3a8247b08cfe417ca7965e61ac2da73cc"
+    },
+    {
+      "path": "hooks/usePdfComparisonHistory.ts",
+      "publishedSha256": "70de23390ccb4ebf1f0da7e66c4c45c22ad54de2288c56b8a202ae1c64e58e11",
+      "localPath": "pdf/hooks/usePdfComparisonHistory.ts"
+    },
+    {
+      "path": "hooks/usePdfComparisonTextMatches.ts",
+      "publishedSha256": "22f10c7bf6f86c212518d631f617d9b5c74fd419fdc56d78a9899028e9756943",
+      "localPath": "pdf/hooks/usePdfComparisonTextMatches.ts"
+    },
+    {
+      "path": "hooks/usePdfNativeComparison.ts",
+      "publishedSha256": "596475ec494f2291db56f4218730fec2b318dcfb609558d462cb80cc40d61b63",
+      "localPath": "pdf/hooks/usePdfNativeComparison.ts"
+    },
+    {
+      "path": "i18n/buildingQuantities.ts",
+      "publishedSha256": "3d258c27b435e3871d902a78aa6fa62cbf7da6a5839c45bba28ee9b1ecbdb70f"
+    },
+    {
+      "path": "i18n/drawingDirectory.ts",
+      "publishedSha256": "bf30ac9e968edc2ea5b17d37eed00322f92abfcb4de80dad8153f96e4b19afbc"
+    },
+    {
+      "path": "i18n/errors.ts",
+      "publishedSha256": "b2893b588194911a148606d33db8308807b5788b58f4efe9d7dcc7a6883955a4"
+    },
+    {
+      "path": "i18n/formatters.ts",
+      "publishedSha256": "46ac43878550dbb21fbd385b992ab822c317fe9be04d30907afd9a12fb0348cc"
+    },
+    {
+      "path": "i18n/georeference.ts",
+      "publishedSha256": "38de066805e73dafc0c11a53835b48dc2beda1425f06c4566f9508cb3814d6af"
+    },
+    {
+      "path": "i18n/history.ts",
+      "publishedSha256": "6c084ab8f9c461dd77a2df0d76468bbad91733a9c560a024fa613279ed160fa7"
+    },
+    {
+      "path": "i18n/jobs.ts",
+      "publishedSha256": "38e0f92c8296efe6d8f2154931da7088dc6a120b248411982fa311d44f44111f"
+    },
+    {
+      "path": "i18n/locales/de-DE.ts",
+      "publishedSha256": "1d7f046fc047296bff3af86ddb41b2e9189d0ee4ac0dae946de99e102cb9d0f1"
+    },
+    {
+      "path": "i18n/locales/en-US.ts",
+      "publishedSha256": "e431f127e6e42af6141f8b8a7557c7d1a090cb291a2555080ecf4e7f582d768e"
+    },
+    {
+      "path": "i18n/locales/es-ES.ts",
+      "publishedSha256": "fa1b598a304f84ebbf036280f29dc812b931b05e6318e44fc51c5f2bff0224e4"
+    },
+    {
+      "path": "i18n/locales/fr-FR.ts",
+      "publishedSha256": "8e657477fd64b9a09eb7f061601fea3739bc35289f9cf0c7b2f8385c16bf90a3"
+    },
+    {
+      "path": "i18n/locales/zh-CN.ts",
+      "publishedSha256": "f1e3c81f2333c376385ec9234e044d9cc4ab66005b186cea1d4539c8a715f96b"
+    },
+    {
+      "path": "i18n/locales/zh-HK.ts",
+      "publishedSha256": "da730179fe24a9bb748e9d598a87aa0e0cedec5a687d0c0528cd01b435441db8"
+    },
+    {
+      "path": "i18n/messages.ts",
+      "publishedSha256": "4f92ca784ecf427bd59269b9555b6a07d63aaf95ac070e34b5e7bd8d7023d51c"
+    },
+    {
+      "path": "i18n/ocr.ts",
+      "publishedSha256": "48c86c2d595cdcc0eb5ae99ddf42a954c2f299b15f2273bc1325aa900d630266"
+    },
+    {
+      "path": "i18n/pdfIndex.ts",
+      "publishedSha256": "f3f14e69b683f14eccaf3df4ae92da336fb07809021b3c8d45482553622804f3"
+    },
+    {
+      "path": "i18n/planningIntent.ts",
+      "publishedSha256": "fcb3b1fa3997c0ece8f883e6ae1b26a180213231c3dcd90d4bbcc54004d2fdc6"
+    },
+    {
+      "path": "i18n/runtimeSession.ts",
+      "publishedSha256": "fbdf357546e744fbdfb08c38b524063559e9091aa50e846aa235ab22d7465bc5"
+    },
+    {
+      "path": "i18n/types.ts",
+      "publishedSha256": "ca389e76d9e5c5955ad1f505e58f0da2a8745a1b0f9031fa06e410adc020a7c8"
+    },
+    {
+      "path": "i18n/workbench.ts",
+      "publishedSha256": "eda56de2c6b66d4f79f76d9e9542c9c38cd1e99988aa381a2c4b85bbc354d1ad"
+    },
+    {
+      "path": "model.ts",
+      "publishedSha256": "1b3e625e5b0966b9338e4dbf398b73c84c684accf05cc628a276499ebf18cd19"
+    },
+    {
+      "path": "pages/CadDrawingWorkspace.tsx",
+      "publishedSha256": "df8c8ebd78e2194b68fc672d31cf886aa2f47d52de8f716ad886c6aea07d9330"
+    },
+    {
+      "path": "pages/CadHomePage.tsx",
+      "publishedSha256": "f75fa9bf9928809c3a8cb1ee199b027a055760ef3aa87d43d2763982179f7195"
+    }
+  ]
+}

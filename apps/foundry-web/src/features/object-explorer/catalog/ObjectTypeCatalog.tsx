@@ -1,4 +1,5 @@
 import { Button, Icon, Tag } from "@blueprintjs/core";
+import type { ObjectType } from "../../../shared/types";
 import type { ObjectTypeGroupModel } from "../domain/objectExplorerModel";
 import type { ObjectExplorerCopy } from "../presentation/objectExplorerCopy";
 
@@ -9,7 +10,7 @@ export function ObjectTypeCatalog({
 }: {
   groups: ObjectTypeGroupModel[];
   copy: ObjectExplorerCopy;
-  onOpen: (objectTypeId: string) => void;
+  onOpen: (objectType: ObjectType) => void;
 }) {
   if (!groups.length) {
     return <div className="object-explorer-empty">{copy.noTypes}</div>;
@@ -31,11 +32,11 @@ export function ObjectTypeCatalog({
           </header>
           {group.description ? <p>{group.description}</p> : null}
           <div className="object-explorer-card-grid">
-            {group.objectTypes.map((objectType, index) => (
+            {group.objectTypes.map((objectType) => (
               <button
                 className="object-explorer-type-card"
-                key={`${group.id}:${objectType.id}:${index}`}
-                onClick={() => onOpen(objectType.id)}
+                key={objectType.key}
+                onClick={() => onOpen(objectType.source)}
                 type="button"
               >
                 <span className="object-explorer-type-icon" style={{ background: objectType.color }}>
@@ -46,7 +47,7 @@ export function ObjectTypeCatalog({
                   <small>{objectType.description}</small>
                 </span>
                 <span className="object-explorer-type-meta">
-                  {objectType.count !== undefined ? <Tag minimal>{objectType.count.toLocaleString()}</Tag> : null}
+                  {objectType.count !== undefined ? <Tag minimal>{copy.number(objectType.count)}</Tag> : null}
                   <Icon icon="chevron-right" />
                 </span>
               </button>

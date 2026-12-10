@@ -3,18 +3,15 @@ import { useState } from "react";
 import { useI18n } from "../../../i18n/context";
 import type { PlatformAuthUser } from "../../../shared/types";
 import { accountDateTimeLabel } from "./accountSettingsModel";
-import type { AccountAdministrationTarget } from "./accountSettingsTypes";
 import { AccountSettingsSectionHeader } from "./AccountSettingsShared";
 import type { AccountSecurityController } from "./useAccountSecurityController";
 
 export function AccountSettingsSecurityView({
   controller,
-  user,
-  onOpenAdministration
+  user
 }: {
   controller: AccountSecurityController;
   user: PlatformAuthUser | undefined;
-  onOpenAdministration: (target: AccountAdministrationTarget) => void;
 }) {
   const i18n = useI18n();
   const [passkeyToDelete, setPasskeyToDelete] = useState<{ credentialId: string; label: string } | null>(null);
@@ -26,6 +23,11 @@ export function AccountSettingsSecurityView({
     totpCode,
     passwordForm,
     registerPasskey,
+    recoveryPassword,
+    recoveryCode,
+    rotateRecoveryCode,
+    savingRecoveryCode,
+    setRecoveryPassword,
     deletePasskey,
     deletingPasskeyId,
     setupTotp,
@@ -39,6 +41,7 @@ export function AccountSettingsSecurityView({
   return (
     <div className="account-center-stack">
       <Alert
+        className="account-center-confirmation"
         cancelButtonText={i18n.t("account.common.cancel")}
         confirmButtonText={i18n.t("account.passkeys.deleteConfirm")}
         icon="trash"
@@ -52,12 +55,6 @@ export function AccountSettingsSecurityView({
       >
         <p>{i18n.t("account.passkeys.deleteDescription", { name: passkeyToDelete?.label ?? "" })}</p>
       </Alert>
-      <Callout className="account-center-scope-callout" icon="info-sign" title={i18n.t("account.security.scopeTitle")}>
-        {i18n.t("account.security.scopeDescription")}
-        <Button minimal rightIcon="arrow-right" onClick={() => onOpenAdministration("aipSettings")}>
-          {i18n.t("account.admin.openAipCredentials")}
-        </Button>
-      </Callout>
 
       {user?.passwordRisk?.changeRequired ? (
         <Callout intent="warning" icon="warning-sign" title={i18n.t("account.auth.passwordChangeRequired")}>
@@ -181,6 +178,31 @@ export function AccountSettingsSecurityView({
             onClick={() => void changePassword()}
           >
             {i18n.t("account.auth.updatePassword")}
+          </Button>
+        </div>
+      </Card>
+      <Card className="account-center-card">
+        <AccountSettingsSectionHeader
+          title={i18n.t("foundryAuth.label.passwordRecoveryCode")}
+          description={i18n.t("account.auth.recoveryCodeDescription")}
+          icon="key"
+          action={<Tag intent={user?.passwordRecovery?.configured ? "success" : "none"}>
+            {user?.passwordRecovery?.configured ? i18n.t("account.status.active") : i18n.t("account.profile.notConfigured")}
+          </Tag>}
+        />
+        {recoveryCode ? (
+          <Callout className="account-center-secret" intent="primary" icon="key" title={i18n.t("foundryAuth.passwordRecovery.saveCode")}>
+            <code>{recoveryCode}</code>
+            <small>{i18n.t("foundryAuth.passwordRecovery.saveCodeHelp")}</small>
+          </Callout>
+        ) : null}
+        <div className="account-center-inline-form">
+          <FormGroup label={i18n.t("account.auth.currentPassword")} labelFor="account-recovery-current-password">
+            <InputGroup autoComplete="current-password" id="account-recovery-current-password" leftIcon="lock" type="password"
+              value={recoveryPassword} onChange={(event) => setRecoveryPassword(event.currentTarget.value)} />
+          </FormGroup>
+          <Button disabled={!recoveryPassword} intent="primary" loading={savingRecoveryCode} onClick={() => void rotateRecoveryCode()}>
+            {i18n.t("account.auth.generateRecoveryCode")}
           </Button>
         </div>
       </Card>

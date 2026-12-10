@@ -1,0 +1,15 @@
+/* Asset identity colors are shared by lists, details, pinned items and attachments.
+   Selection styles may override color while the shape and label retain identity. */
+[data-project-icon-tone] {
+  color: var(--project-icon-color, #6f6f6f);
+}
+
+[data-project-icon-tone="neutral"] { --project-icon-color: #6f6f6f; }
+[data-project-icon-tone="blue"] { --project-icon-color: #0f62fe; }
+[data-project-icon-tone="green"] { --project-icon-color: #198038; }
+[data-project-icon-tone="teal"] { --project-icon-color: #007d79; }
+[data-project-icon-tone="purple"] { --project-icon-color: #6929c4; }
+[data-project-icon-tone="magenta"] { --project-icon-color: #9f1853; }
+[data-project-icon-tone="orange"] { --project-icon-color: #8a3800; }
+[data-project-icon-tone="red"] { --project-icon-color: #da1e28; }
+[data-project-icon-tone="violet"] { --project-icon-color: #8a3ffc; }

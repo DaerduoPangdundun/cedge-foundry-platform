@@ -1,63 +1,75 @@
 import { Button, Callout, Dialog, DialogBody, DialogFooter, FormGroup, InputGroup, Tag } from "@blueprintjs/core";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { PlatformObjectSecurityExplainResponse } from "#shared/objects";
 import type { I18nApi } from "../../../i18n";
 import { apiPost } from "../../../shared/api";
+import { withProjectResourceQuery } from "../../../shared/project-query";
+
+type Evaluation =
+  | { status: "pending" }
+  | { status: "ready"; result: PlatformObjectSecurityExplainResponse }
+  | { status: "failed"; message: string };
 
 export function ObjectSecurityPolicyTesterDialog({
   i18n,
-  isOpen,
   objectTypeId,
   projectId,
+  resourceId,
+  resourceType,
   onClose
 }: {
   i18n: I18nApi;
-  isOpen: boolean;
   objectTypeId: string;
-  projectId?: string;
+  projectId: string;
+  resourceId?: string;
+  resourceType?: string;
   onClose: () => void;
 }) {
   const [objectId, setObjectId] = useState("");
   const [principalId, setPrincipalId] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<PlatformObjectSecurityExplainResponse | null>(null);
+  const [evaluation, setEvaluation] = useState<Evaluation | null>(null);
+  const request = useRef<AbortController | null>(null);
+  const busy = evaluation?.status === "pending";
+  const result = evaluation?.status === "ready" ? evaluation.result : null;
 
-  useEffect(() => {
-    if (!isOpen) return;
-    setObjectId("");
-    setPrincipalId("");
-    setError(null);
-    setResult(null);
-  }, [isOpen, objectTypeId]);
+  useEffect(() => () => request.current?.abort(), []);
+
+  function clearEvaluation() {
+    request.current?.abort();
+    request.current = null;
+    setEvaluation(null);
+  }
 
   async function evaluate() {
-    if (!objectId.trim()) return;
-    setBusy(true);
-    setError(null);
-    setResult(null);
+    if (!objectId.trim() || request.current) return;
+    const controller = new AbortController();
+    request.current = controller;
+    setEvaluation({ status: "pending" });
     try {
-      const query = projectId ? `?projectId=${encodeURIComponent(projectId)}` : "";
-      setResult(await apiPost<PlatformObjectSecurityExplainResponse>(
-        `/api/objects/security/explain${query}`,
+      const result = await apiPost<PlatformObjectSecurityExplainResponse>(
+        withProjectResourceQuery("/api/objects/security/explain", projectId, resourceId, resourceType),
         {
           objectTypeId,
           objectId: objectId.trim(),
           ...(principalId.trim() ? { principalId: principalId.trim() } : {})
-        }
-      ));
-    } catch (evaluationError) {
-      setError(evaluationError instanceof Error ? evaluationError.message : String(evaluationError));
+        },
+        { signal: controller.signal }
+      );
+      if (!controller.signal.aborted) setEvaluation({ status: "ready", result });
+    } catch (cause) {
+      if (!controller.signal.aborted) {
+        setEvaluation({ status: "failed", message: cause instanceof Error ? cause.message : String(cause) });
+      }
     } finally {
-      setBusy(false);
+      if (request.current === controller) request.current = null;
     }
   }
 
   return (
     <Dialog
-      isOpen={isOpen}
+      isOpen
       title={i18n.t("detail.securityTesterTitle")}
-      onClose={busy ? undefined : onClose}
+      onClose={onClose}
     >
       <DialogBody>
         <Callout icon="shield" intent="primary">
@@ -66,10 +78,12 @@ export function ObjectSecurityPolicyTesterDialog({
         <FormGroup label={i18n.t("detail.securityTesterObjectId")} labelFor="security-test-object-id">
           <InputGroup
             autoFocus
-            disabled={busy}
             id="security-test-object-id"
             value={objectId}
-            onChange={(event) => setObjectId(event.currentTarget.value)}
+            onChange={(event) => {
+              setObjectId(event.currentTarget.value);
+              clearEvaluation();
+            }}
           />
         </FormGroup>
         <FormGroup
@@ -78,17 +92,22 @@ export function ObjectSecurityPolicyTesterDialog({
           labelFor="security-test-principal-id"
         >
           <InputGroup
-            disabled={busy}
             id="security-test-principal-id"
             value={principalId}
-            onChange={(event) => setPrincipalId(event.currentTarget.value)}
+            onChange={(event) => {
+              setPrincipalId(event.currentTarget.value);
+              clearEvaluation();
+            }}
           />
         </FormGroup>
-        {error ? <Callout intent="danger" title={i18n.t("detail.securityTesterFailed")}>{error}</Callout> : null}
+        {evaluation?.status === "failed" ? (
+          <Callout intent="danger" role="alert" title={i18n.t("detail.securityTesterFailed")}>{evaluation.message}</Callout>
+        ) : null}
         {result ? (
           <Callout
             icon={result.decision.ok ? "tick-circle" : "blocked-person"}
             intent={result.decision.ok ? "success" : "danger"}
+            role="status"
             title={i18n.t(result.decision.ok ? "detail.securityTesterAllowed" : "detail.securityTesterDenied")}
           >
             <p>{result.decision.reason}</p>
@@ -113,8 +132,9 @@ export function ObjectSecurityPolicyTesterDialog({
       </DialogBody>
       <DialogFooter actions={(
         <>
-          <Button disabled={busy} text={i18n.t("common.cancel")} onClick={onClose} />
+          <Button text={i18n.t("common.close")} onClick={onClose} />
           <Button
+            aria-label={i18n.t("detail.testSecurityPolicies")}
             disabled={busy || !objectId.trim()}
             icon="lab-test"
             intent="primary"

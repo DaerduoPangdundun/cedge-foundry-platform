@@ -7,10 +7,16 @@ import type {
   ControlPanelApprovalsResponse
 } from "#shared/control-panel";
 import type { PlatformObjectSetAccessRequest } from "#shared/objects";
+import type { PlatformControlPanelService } from "../../control_panel/platform_control_panel_contract.js";
 import type { PlatformPersistenceService } from "../../core/persistence/platform_persistence_service.js";
 import type { PlatformObjectService, PlatformOntologyService } from "../../core/runtime/platform_runtime_services.js";
 import type { PlatformProjectAccessOptions, PlatformProjectService } from "../../platform/projects/platform_project_contract.js";
-import { objectIndexProjectionRefreshJobId, objectIndexProjectionRefreshOperation } from "../../platform/objects/platform_object_index_lifecycle.js";
+import { objectIndexProjectionRefreshJobId, objectIndexProjectionRefreshOperation } from "../../platform/objects/index/platform_object_index_lifecycle.js";
+import type {
+  PlatformGeneratedJoinEdgeActivationInput,
+  PlatformGeneratedJoinEdgeCandidate,
+  PlatformGeneratedJoinEdgeScope
+} from "../storage/platform_ontology_generated_join_edge_persistence.js";
 import { PlatformGeneratedJoinTableError } from "./platform_ontology_generated_join_table_errors.js";
 import {
   generatedJoinEdgeScope,
@@ -30,22 +36,13 @@ export interface GeneratedJoinTableApprovalGateway {
   approvals(query?: ControlPanelApprovalListQuery): Promise<ControlPanelApprovalsResponse>;
   getApproval?(approvalId: string): Promise<ControlPanelApprovalRecord>;
   createApproval(request: ControlPanelApprovalCreateRequest): Promise<ControlPanelApprovalResponse>;
-  consumeApproval?(
-    approvalId: string,
-    request: {
-      consumer: string;
-      idempotencyKey: string;
-      actor?: string;
-      evidence?: Record<string, unknown>;
-      expectedUpdatedAt?: string;
-    }
-  ): Promise<ControlPanelApprovalResponse>;
+  planApprovalConsumption?: PlatformControlPanelService["planApprovalConsumption"];
 }
 
 interface GovernanceContext {
   projects: PlatformProjectService;
   approvals: GeneratedJoinTableApprovalGateway;
-  ontology?: Pick<PlatformOntologyService, "registry">;
+  ontology?: Pick<PlatformOntologyService, "registry" | "readRegistry">;
   objects?: Pick<PlatformObjectService, "query">;
   objectAccess?: PlatformObjectSetAccessRequest;
   persistence?: PlatformPersistenceService;
@@ -228,7 +225,7 @@ export async function requestGeneratedJoinTableCandidateApproval(
       requestedBy: access.actor,
       payload: payload as unknown as Record<string, unknown>
     });
-    return candidateRecord(approval.approval, payload, candidate.status, candidate.activatedRevision);
+    return candidateRecord(approval.approval, payload, candidate);
   } catch (error) {
     await store.discardCandidate(
       generatedJoinEdgeScope({ objectIndexNamespace: context.objectIndexNamespace, projectId, resourceId, access }),
@@ -252,7 +249,7 @@ export async function listGeneratedJoinTableCandidates(
     const payload = generatedJoinTableCandidatePayload(approval);
     if (!payload || payload.projectId !== projectId || payload.resourceId !== resourceId) return null;
     const stored = await store.getCandidate(scope, payload.candidateId);
-    return stored ? candidateRecord(approval, payload, stored.status, stored.activatedRevision) : null;
+    return stored ? candidateRecord(approval, payload, stored) : null;
   }));
   return {
     ok: true,
@@ -273,95 +270,132 @@ export async function activateGeneratedJoinTableCandidate(
   access: PlatformProjectAccessOptions
 ): Promise<PlatformGeneratedJoinTableActivationResponse> {
   const store = requiredStore(context);
+  const resource = await requiredResource(context.projects, projectId, resourceId, access);
+  const contract = platformGeneratedJoinTableContract(resource);
   const approval = await readGeneratedJoinTableApproval(context.approvals, approvalId);
   const payload = approval ? generatedJoinTableCandidatePayload(approval) : null;
   if (!approval || !payload || payload.projectId !== projectId || payload.resourceId !== resourceId) {
     throw new PlatformGeneratedJoinTableError("generated join edge candidate approval not found", 404);
   }
   if (approval.status !== "approved") throw new PlatformGeneratedJoinTableError(`generated join edge candidate approval is ${approval.status}`, 409);
-  if (approval.consumption && approval.consumption.consumer !== GENERATED_JOIN_TABLE_APPROVAL_CONSUMER) {
+  const scope = generatedJoinEdgeScope({ objectIndexNamespace: context.objectIndexNamespace, projectId, resourceId, access });
+  const stored = await store.getCandidate(scope, payload.candidateId);
+  if (!stored) throw new PlatformGeneratedJoinTableError("generated join edge candidate not found", 404);
+  if (contract.linkId !== payload.linkId || stored.baseRevision !== payload.baseRevision ||
+      stored.mutationCount !== payload.mutationCount || stored.contentDigest !== payload.contentDigest ||
+      (stored.status !== "pending" && stored.status !== "activated")) {
+    throw new PlatformGeneratedJoinTableError("approval no longer matches the sealed generated join edge candidate", 409);
+  }
+  const activatedRevision = stored.activatedRevision ?? stored.baseRevision + 1;
+  const activationId = `${payload.candidateId}:${activatedRevision}`;
+  if (approval.consumption && (approval.consumption.consumer !== GENERATED_JOIN_TABLE_APPROVAL_CONSUMER ||
+      approval.consumption.idempotencyKey !== activationId)) {
     throw new PlatformGeneratedJoinTableError("candidate approval was consumed by another operation", 409);
   }
-  const scope = generatedJoinEdgeScope({ objectIndexNamespace: context.objectIndexNamespace, projectId, resourceId, access });
   const activatedAt = new Date().toISOString();
+  const actor = access.actor ?? "platform";
+  const approvalOperations = approval.consumption ? undefined : await planActivationApproval(
+    context.approvals, approval, payload, activationId, activatedRevision, actor
+  );
+  const refreshOperation = await planObjectIndexRefresh(context, scope, approvalId, activationId, activatedAt, actor);
   const activation = await store.activateCandidate(scope, payload.candidateId, {
     activatedAt,
-    activatedBy: access.actor ?? "platform"
+    activatedBy: actor,
+    commitOperations: (receipt) => [
+      ...(approvalOperations?.(receipt) ?? []),
+      ...(refreshOperation ? [refreshOperation] : [])
+    ]
   });
-  const activatedRevision = activation.candidate.activatedRevision ?? activation.head.revision;
-  const activationId = `${payload.candidateId}:${activatedRevision}`;
-  const evidence = {
-    candidateId: payload.candidateId,
-    baseRevision: payload.baseRevision,
-    mutationCount: payload.mutationCount,
-    contentDigest: payload.contentDigest,
-    activatedRevision,
-    inserted: activation.inserted,
-    deleted: activation.deleted
-  };
-  if (!approval.consumption && context.approvals.consumeApproval) {
-    await context.approvals.consumeApproval(approvalId, {
-      consumer: GENERATED_JOIN_TABLE_APPROVAL_CONSUMER,
-      idempotencyKey: activationId,
-      actor: access.actor,
-      expectedUpdatedAt: approval.updatedAt,
-      evidence
-    });
-  }
-  const warnings: string[] = [];
-  try {
-    await enqueueObjectIndexRefresh(context, projectId, resourceId, approvalId, activationId, access);
-  } catch (error) {
-    warnings.push(`Object Index refresh remains pending: ${error instanceof Error ? error.message : String(error)}`);
-  }
   const maintenance = await loadPlatformGeneratedJoinTableMaintenance({
     ...context,
     projectId,
     resourceId,
     access
   });
+  const refreshJob = await context.persistence?.materializations
+    ?.getMaterializationJob(scope.namespace, objectIndexProjectionRefreshJobId(activationId), scope)
+    .catch(() => null);
   return {
     ok: true,
     kind: "platform_generated_join_table_activation",
     generatedAt: activatedAt,
-    candidate: candidateRecord(approval, payload, "activated", activatedRevision),
+    candidate: candidateRecord(approval, payload, activation.candidate),
     maintenance,
-    materializationStatus: warnings.length ? "refresh_pending" : "ready",
-    ...(warnings.length ? { warnings } : {})
+    materializationStatus: refreshJob?.status === "succeeded" ? "ready" : "refresh_pending"
   };
 }
 
-async function enqueueObjectIndexRefresh(
+async function planActivationApproval(
+  approvals: GeneratedJoinTableApprovalGateway,
+  approval: ControlPanelApprovalRecord,
+  payload: GeneratedJoinTableCandidatePayload,
+  activationId: string,
+  activatedRevision: number,
+  actor: string
+): Promise<NonNullable<PlatformGeneratedJoinEdgeActivationInput["commitOperations"]>> {
+  if (!approvals.planApprovalConsumption) {
+    throw new PlatformGeneratedJoinTableError("generated join edge approval transaction composition is unavailable", 503);
+  }
+  const plan = await approvals.planApprovalConsumption(approval.approvalId, {
+    consumer: GENERATED_JOIN_TABLE_APPROVAL_CONSUMER,
+    idempotencyKey: activationId,
+    actor,
+    expectedUpdatedAt: approval.updatedAt,
+    evidence: {
+      candidateId: payload.candidateId,
+      baseRevision: payload.baseRevision,
+      mutationCount: payload.mutationCount,
+      contentDigest: payload.contentDigest,
+      activatedRevision
+    }
+  });
+  return ({ inserted, deleted }) => plan.operations.map((operation) => {
+    if (operation.kind === "event.append") return operation;
+    if (operation.kind !== "control-panel-approval.upsert" || !operation.approval.consumption) {
+      throw new PlatformGeneratedJoinTableError("invalid generated join edge approval transaction operation", 500);
+    }
+    return {
+      ...operation,
+      approval: {
+        ...operation.approval,
+        consumption: {
+          ...operation.approval.consumption,
+          evidence: { ...operation.approval.consumption.evidence, inserted, deleted }
+        }
+      }
+    };
+  });
+}
+
+async function planObjectIndexRefresh(
   context: GovernanceContext,
-  projectId: string,
-  resourceId: string,
+  scope: PlatformGeneratedJoinEdgeScope,
   approvalId: string,
   activationId: string,
-  access: PlatformProjectAccessOptions
-): Promise<void> {
-  if (!context.persistence || !context.objectIndexNamespace) throw new Error("Object Index persistence is unavailable");
-  const tenant = {
-    ...(access.organizationId ? { organizationId: access.organizationId } : {}),
-    ...(access.spaceId ? { spaceId: access.spaceId } : {})
-  };
+  requestedAt: string,
+  actor: string
+) {
+  const { namespace, projectId, resourceId, organizationId, spaceId } = scope;
+  const tenant = { organizationId, spaceId };
   const jobId = objectIndexProjectionRefreshJobId(activationId);
-  const existing = await context.persistence.materializations?.getMaterializationJob(context.objectIndexNamespace, jobId, tenant);
+  const existing = await context.persistence?.materializations?.getMaterializationJob(namespace, jobId, tenant);
   if (existing && ["queued", "running", "succeeded"].includes(existing.status)) return;
-  const latestSnapshot = await context.persistence.objectIndex?.getLatestSnapshot(context.objectIndexNamespace, tenant);
-  if (!latestSnapshot) throw new Error("a current Object Index snapshot is required");
-  const requestedAt = new Date().toISOString();
-  await context.persistence.writeBatch([objectIndexProjectionRefreshOperation({
-    refreshId: activationId,
-    namespace: context.objectIndexNamespace,
-    tenant,
-    projectId,
-    expectedSnapshotId: latestSnapshot.snapshotId,
-    approvalId,
-    requestedAt,
-    createdBy: access.actor ?? "platform",
-    reason: "generated-join-edge-activation",
-    diagnostics: [`projectId=${projectId}`, `resourceId=${resourceId}`, `activationId=${activationId}`]
-  })]);
+  const latestSnapshot = await context.persistence?.objectIndex?.getLatestSnapshot(namespace, tenant);
+  return {
+    ...objectIndexProjectionRefreshOperation({
+      refreshId: activationId,
+      namespace,
+      tenant,
+      projectId,
+      expectedSnapshotId: latestSnapshot?.snapshotId ?? null,
+      approvalId,
+      requestedAt,
+      createdBy: actor,
+      reason: "generated-join-edge-activation",
+      diagnostics: [`projectId=${projectId}`, `resourceId=${resourceId}`, `activationId=${activationId}`]
+    }),
+    enqueueIfNeeded: true as const
+  };
 }
 
 async function listCandidateApprovals(approvals: GeneratedJoinTableApprovalGateway): Promise<ControlPanelApprovalRecord[]> {
@@ -389,15 +423,14 @@ export async function readGeneratedJoinTableApproval(
 function candidateRecord(
   approval: ControlPanelApprovalRecord,
   payload: GeneratedJoinTableCandidatePayload,
-  storedStatus: "draft" | "pending" | "activated" | "discarded",
-  activatedRevision?: number
+  stored: PlatformGeneratedJoinEdgeCandidate
 ): PlatformGeneratedJoinTableCandidate {
   const consumed = approval.consumption?.consumer === GENERATED_JOIN_TABLE_APPROVAL_CONSUMER;
-  const activationStatus = storedStatus === "activated"
+  const activationStatus = stored.status === "activated"
     ? "activated"
     : consumed
       ? "superseded"
-      : storedStatus === "discarded"
+      : stored.status === "discarded"
         ? "conflict"
         : approval.status === "rejected"
           ? "rejected"
@@ -414,9 +447,9 @@ function candidateRecord(
     baseRevision: payload.baseRevision,
     mutationCount: payload.mutationCount,
     contentDigest: payload.contentDigest,
-    ...(activatedRevision === undefined ? {} : { activatedRevision }),
-    ...(storedStatus === "activated" && approval.consumption?.consumedAt ? { activatedAt: approval.consumption.consumedAt } : {}),
-    ...(storedStatus === "activated" && approval.consumption?.consumedBy ? { activatedBy: approval.consumption.consumedBy } : {})
+    ...(stored.activatedRevision === undefined ? {} : { activatedRevision: stored.activatedRevision }),
+    ...(stored.activatedAt ? { activatedAt: stored.activatedAt } : {}),
+    ...(stored.activatedBy ? { activatedBy: stored.activatedBy } : {})
   };
 }
 

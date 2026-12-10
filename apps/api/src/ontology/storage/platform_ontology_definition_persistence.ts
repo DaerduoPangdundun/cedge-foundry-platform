@@ -1,10 +1,12 @@
 import type {
   OntologyActiveVersion,
+  OntologyCatalogHealthIssueCode,
   OntologyHealthObservation,
   OntologyHealthObservationStatus,
   OntologyVersion
 } from "#shared/ontology";
 import type { PlatformTenantScope } from "../../platform/tenancy/platform_tenant_scope.js";
+import type { OntologyHealthReadOptions, OntologyHealthReadPage } from "./platform_ontology_health_read.js";
 import type {
   PlatformObjectSecurityReferenceUsageResponse,
   PlatformObjectSecurityReferenceValidationRequest
@@ -39,6 +41,14 @@ export interface PlatformOntologyDefinitionProjectScope {
   projectBinding?: PlatformOntologyDefinitionProjectBinding;
 }
 
+export function ontologyDefinitionScopeIdentity(scope: PlatformOntologyDefinitionProjectScope): [string, string, string] {
+  return [
+    scope.projectId || scope.projectBinding?.projectId || "",
+    scope.resourceId || scope.projectBinding?.resourceId || "",
+    scope.resourceType || scope.projectBinding?.resourceType || ""
+  ];
+}
+
 export interface PlatformOntologyDefinitionProjection extends PlatformTenantScope {
   namespace: string;
   status: PlatformOntologyDefinitionStatus;
@@ -56,6 +66,17 @@ export interface PlatformOntologyDefinitionProjection extends PlatformTenantScop
   resourceName?: string;
   projectBinding?: PlatformOntologyDefinitionProjectBinding;
   payload: Record<string, unknown>;
+}
+
+export type PlatformOntologyDefinitionPublishedCursor = Pick<PlatformOntologyDefinitionProjection,
+  "publishedAt" | "draftId" | "publishedVersion" | "definitionType" | "definitionId" | "projectId" | "resourceId" | "resourceType">;
+
+export interface PlatformOntologyPublishedSourceMappingBinding {
+  projectId: string;
+  sourceId: string;
+  sourceInstanceId?: string;
+  entityId: string;
+  dataSourceId: string;
 }
 
 export interface PlatformOntologyDefinitionReplaceOperation extends PlatformTenantScope {
@@ -90,6 +111,13 @@ export interface PlatformOntologyDefinitionClearOperation extends PlatformTenant
 
 export type PlatformOntologyVersionRecord = Omit<OntologyVersion, "state">;
 
+export interface PlatformOntologyVersionReadScope {
+  projectId: string;
+  resource?: Pick<OntologyVersion["affectedResources"][number], "kind" | "id">;
+  versionId?: string;
+  beforeVersionId?: string;
+}
+
 export interface PlatformOntologyVersionActivateOperation extends PlatformTenantScope {
   kind: "ontology-version.activate";
   namespace: string;
@@ -103,13 +131,27 @@ export interface PlatformOntologyHealthObservationsReplaceOperation extends Plat
   activeVersionId?: string;
   evaluatedAt: string;
   observations: OntologyHealthObservation[];
+  resolution?: {
+    codes: readonly OntologyCatalogHealthIssueCode[];
+    resourceKinds: readonly OntologyHealthObservation["resourceKind"][];
+    resources?: readonly PlatformOntologyHealthResolutionTarget[];
+  };
+}
+
+export interface PlatformOntologyHealthResolutionTarget extends Pick<OntologyHealthObservation, "resourceKind" | "resourceId" | "resourceScope"> {
+  exceptCodes?: readonly OntologyCatalogHealthIssueCode[];
 }
 
 export interface PlatformOntologyDefinitionPersistence {
+  listPublishedRevision?(
+    namespace: string, draftId: string, publishedVersion: string, tenant?: PlatformTenantScope
+  ): Promise<PlatformOntologyDefinitionProjection[]>;
   listPublished(
     namespace: string,
     limit?: number,
-    tenant?: PlatformTenantScope
+    tenant?: PlatformTenantScope,
+    after?: PlatformOntologyDefinitionPublishedCursor,
+    sourceMappingBindings?: readonly PlatformOntologyPublishedSourceMappingBinding[]
   ): Promise<PlatformOntologyDefinitionProjection[]>;
   objectSecurityReferenceUsage?(
     namespace: string,
@@ -117,8 +159,15 @@ export interface PlatformOntologyDefinitionPersistence {
     tenant?: PlatformTenantScope
   ): Promise<PlatformObjectSecurityReferenceUsageResponse>;
   getActiveVersion?(namespace: string, tenant?: PlatformTenantScope): Promise<OntologyActiveVersion | null>;
-  listVersions?(namespace: string, limit?: number, tenant?: PlatformTenantScope): Promise<PlatformOntologyVersionRecord[]>;
+  listVersions?(
+    namespace: string,
+    limit?: number,
+    tenant?: PlatformTenantScope,
+    scope?: PlatformOntologyVersionReadScope
+  ): Promise<PlatformOntologyVersionRecord[]>;
   listHealthObservations?(namespace: string, limit?: number, tenant?: PlatformTenantScope): Promise<OntologyHealthObservation[]>;
+  pageHealthObservations?(namespace: string, options: OntologyHealthReadOptions, tenant?: PlatformTenantScope): Promise<OntologyHealthReadPage>;
+  getHealthObservation?(namespace: string, issueId: string, tenant?: PlatformTenantScope): Promise<OntologyHealthObservation | null>;
   updateHealthObservation?(
     namespace: string,
     issueId: string,

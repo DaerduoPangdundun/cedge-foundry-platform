@@ -1,7 +1,14 @@
 import type { CodeRepositoriesController } from "../controllers/core/useCodeRepositoriesController";
 import { CodeRepositoryChrome } from "./CodeRepositoryChrome";
+import { CodeResourceWorkspaceChrome } from "./CodeResourceWorkspaceChrome";
+import type { CodeResourceWorkspaceChrome as ResourceChrome } from "./CodeResourceWorkspaceAdapter";
 
-export function CodeRepositoryWorkspaceChromeView({
+export function CodeRepositoryWorkspaceChromeView(props:
+  { controller: CodeRepositoriesController["workspace"]["chrome"] } | { adapter: ResourceChrome }) {
+  return "adapter" in props ? <CodeResourceWorkspaceChrome adapter={props.adapter} /> : <RepositoryChromeView controller={props.controller} />;
+}
+
+function RepositoryChromeView({
   controller
 }: {
   controller: CodeRepositoriesController["workspace"]["chrome"];
@@ -15,7 +22,7 @@ export function CodeRepositoryWorkspaceChromeView({
     handleBranchChange,
     handleBuild,
     handleDataLineage,
-    handleOpenVSCode,
+    handleDownloadSource,
     handlePreview,
     handleProposeChanges,
     handleRunChecks,
@@ -51,7 +58,7 @@ export function CodeRepositoryWorkspaceChromeView({
       onCommitOpen={() => setCodeActivityView("sourceControl")}
       onDataLineage={() => void handleDataLineage()}
       onModeChange={setMode}
-      onOpenVSCode={handleOpenVSCode}
+      onDownloadSource={handleDownloadSource}
       onOpenWorkflowLineage={repo && repoId && onOpenWorkflowLineage ? () => onOpenWorkflowLineage(repoId) : undefined}
       onPreview={() => void handlePreview()}
       onProposeChanges={() => void handleProposeChanges()}

@@ -1,7 +1,7 @@
 import type {
   PlatformAssetGraphVisibilityRequest
 } from "#shared/asset-graph";
-import { normalizePlatformPrincipal } from "../identity/platform_principal.js";
+import { normalizePlatformPrincipal } from "../identity/access/platform_principal.js";
 import { VISIBILITY_MODES } from "./platform_asset_ontology_schema.js";
 
 export function boundedAssetGraphLimit(value: number | undefined): number {

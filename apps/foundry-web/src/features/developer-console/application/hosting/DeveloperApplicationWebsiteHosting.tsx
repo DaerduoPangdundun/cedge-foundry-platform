@@ -512,7 +512,7 @@ function DeveloperApplicationHostingAssetsPanel({
                       </span>
                     </td>
                     <td>{formatBytes(asset.bytes)}</td>
-                    <td>{new Date(asset.uploadedAt).toLocaleString()}</td>
+                    <td>{i18n.dateTime(asset.uploadedAt)}</td>
                     <td>
                       <Tag intent={production ? "success" : "none"}>
                         {i18n.t(

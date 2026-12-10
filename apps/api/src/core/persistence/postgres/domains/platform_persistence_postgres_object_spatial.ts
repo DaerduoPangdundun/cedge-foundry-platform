@@ -4,7 +4,7 @@ import {
   platformObjectSpatialPointProjectionRows,
   platformObjectSpatialShapeProjectionRows,
   platformObjectSpatialTrackProjectionRows
-} from "../../../../platform/objects/platform_object_spatial_projection.js";
+} from "../../../../platform/objects/spatial/platform_object_spatial_projection.js";
 import { serializedPostgresJsonbBatches } from "../platform_persistence_postgres_jsonb_batches.js";
 
 type Tenant = { organizationId: string; spaceId: string };

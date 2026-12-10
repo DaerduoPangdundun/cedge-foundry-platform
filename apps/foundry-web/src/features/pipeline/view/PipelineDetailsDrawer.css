@@ -1,10 +1,20 @@
+.pipeline-details-drawer-portal {
+  z-index: 100;
+}
+
+.pipeline-details-drawer.bp6-drawer {
+  color: #1c2430;
+}
+
 .pipeline-details-drawer .bp6-drawer-body {
   background: var(--pipeline-surface-subtle, #f6f7f9);
 }
 
 .pipeline-details-drawer__body {
+  align-content: start;
   display: grid;
   gap: 12px;
+  min-height: 0;
   padding: 16px;
 }
 
@@ -27,6 +37,7 @@
 .pipeline-details-drawer__header h2,
 .pipeline-details-drawer__body h3,
 .pipeline-details-drawer__body p {
+  color: inherit;
   margin: 0;
 }
 

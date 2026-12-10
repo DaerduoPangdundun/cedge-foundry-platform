@@ -10,6 +10,7 @@ import {
 import { OpenAICompatibleChat, type ChatMessage } from "#agent";
 import {
   createAipLlmProviderConfig,
+  type AipModelAccessContext,
   type AipCredentialActor
 } from "../aip_control/aip_control.js";
 import type { PlatformPersistenceService } from "../core/persistence/platform_persistence_service.js";
@@ -79,8 +80,11 @@ export interface PlatformAiInfrastructurePort {
 }
 
 export interface AipPlatformNotepadAiInfrastructureOptions {
+  /** Trusted domain reauthorization immediately before model dispatch. */
+  authorize?: () => Promise<void>;
   appRoot: string;
   actor?: AipCredentialActor;
+  modelAccess?: AipModelAccessContext;
   tenant: PlatformTenantScope;
   persistence?: PlatformPersistenceService;
   storage?: PlatformStorageOptions;
@@ -162,10 +166,12 @@ export function createAipPlatformNotepadAiInfrastructure(
         // Resolve the initiating account first, with the existing platform
         // credential fallback retained by the AIP credential selector.
         actor: options.actor,
+        modelAccess: options.modelAccess,
         tenant: options.tenant,
         persistence: options.persistence,
         storage: options.storage
       });
+      await options.authorize?.();
       const client = new OpenAICompatibleChat(resolved.config);
       const completion = await client.completeWithTools(notepadProposalMessages(effectiveRequest), {
         signal: hooks?.signal,

@@ -35,13 +35,14 @@ import type {
   PlatformObjectSavedSetMembershipRetention,
   PlatformObjectSavedSetMembershipScope,
   PlatformObjectSavedSetMembershipTraversal,
-} from "../core/runtime/platform_runtime_object_services.js";
+} from "../core/runtime/services/platform_runtime_object_services.js";
 import type {
   PlatformProjectAccessOptions,
   PlatformProjectService,
 } from "../platform/projects/platform_project_contract.js";
 import { machineryRuntimeObjectService } from "./machinery_runtime_object_concurrency.js";
 import { cachedMachineryRuntimeRequest } from "./machinery_runtime_request_cache.js";
+import { completeMachineryHistoryFilter, incompleteMachineryHistoryMembership, machineryDurationProperty } from "./machinery_history_metrics.js";
 import {
   finiteMetricValue,
   mergeActionMetricBuckets,
@@ -513,11 +514,11 @@ async function analyzeMachineryRuntimeUncached(
         groupBy: { kind: "values", propertyId: binding.fields.newState, selection: "exact" },
         metric: { operation: "cardinality", propertyId: binding.fields.processId },
       }, { kind: "property", propertyId: binding.fields.processId }),
-      binding.fields.durationMillis
+      (binding.fields.stateDurationMillis || binding.fields.durationMillis)
         ? aggregateScoped(objects, context, membership, {
             ...base,
-            groupBy: { kind: "values", propertyId: binding.fields.oldState, selection: "exact" },
-            metric: { operation: "average", propertyId: binding.fields.durationMillis },
+            groupBy: { kind: "values", propertyId: binding.fields.stateDurationMillis ? binding.fields.newState : binding.fields.oldState, selection: "exact" },
+            metric: { operation: "average", propertyId: binding.fields.stateDurationMillis ?? binding.fields.durationMillis! },
           }, { kind: "property", propertyId: binding.fields.processId })
         : Promise.resolve(null),
       binding.fields.latest
@@ -685,20 +686,23 @@ async function medianRootCycleDuration(
     .map(async (binding) => {
       const terminalStates = [...(stateByProcess.get(binding.processObjectId) ?? [])];
       if (!binding.fields.latest || !terminalStates.length) return;
-      const membership = analysisMembershipExpression(
+      const baseMembership = analysisMembershipExpression(
         definition,
         binding.processObjectId,
         rootInputs,
         conformanceAvailable,
         conformanceFiltering,
       );
+      const membership = completeHistoryMembership(definition, rootInputs, binding.processObjectId, binding.processObjectId, baseMembership);
       const processCardinalityPromise = aggregateScoped(dependencies.objects, context, membership, {
         objectTypeId: binding.logObjectTypeId,
+        filterExpression: completeMachineryHistoryFilter(binding),
         metric: { operation: "cardinality", propertyId: binding.fields.processId },
         limit: 1,
       }, { kind: "property", propertyId: binding.fields.processId });
       const firstEventPromise = aggregateScoped(dependencies.objects, context, membership, {
         objectTypeId: binding.logObjectTypeId,
+        filterExpression: completeMachineryHistoryFilter(binding),
         groupBy: {
           kind: "values",
           propertyId: binding.fields.processId,
@@ -713,6 +717,7 @@ async function medianRootCycleDuration(
       }, { kind: "property", propertyId: binding.fields.processId });
       const lastEventPromise = aggregateScoped(dependencies.objects, context, membership, {
         objectTypeId: binding.logObjectTypeId,
+        filterExpression: completeMachineryHistoryFilter(binding),
         groupBy: {
           kind: "values",
           propertyId: binding.fields.processId,
@@ -733,7 +738,7 @@ async function medianRootCycleDuration(
           selection: "exact",
         },
         metric: { operation: "count" },
-        filterExpression: {
+        filterExpression: completeMachineryHistoryFilter(binding, {
           kind: "group",
           operator: "and",
           clauses: [
@@ -750,7 +755,7 @@ async function medianRootCycleDuration(
               value: terminalStates,
             },
           ],
-        },
+        }),
         limit: MACHINERY_RUNTIME_GROUP_BUCKET_LIMIT,
       }, { kind: "property", propertyId: binding.fields.processId });
       const [processCardinality, firstEvents, lastEvents, completedProcessIds] = await Promise.all([
@@ -830,7 +835,7 @@ async function exploreMachineryRuntimeUncached(
     );
   }
   const binding = singleLogBinding(definition, focusedProcessObjectId);
-  const capabilities = machineryRuntimeExploreCapabilities(binding);
+  const capabilities = machineryRuntimeExploreCapabilities(binding, request.graphSelection);
   const membership = analysisMembershipExpression(
     definition,
     focusedProcessObjectId,
@@ -856,7 +861,8 @@ async function exploreMachineryRuntimeUncached(
     definition,
     focusedProcessObjectId,
   );
-  const [baseCount, conformingCountResponse] = await Promise.all([
+  const hasHistoryCoverage = definition.logBindings.some(item => item.fields.historyComplete);
+  const [baseCount, conformingCountResponse, deviationCountResponse] = await Promise.all([
     aggregateScoped(objects, context, baseMembership, {
       objectTypeId: focusedObjectTypeId,
       metric: { operation: "count" },
@@ -866,6 +872,11 @@ async function exploreMachineryRuntimeUncached(
           objectTypeId: focusedObjectTypeId,
           metric: { operation: "count" },
         }, { kind: "object_id" })
+      : Promise.resolve(null),
+    preflight.conformance.enabled && hasHistoryCoverage
+      ? aggregateScoped(objects, context, conformanceDeviationOutputMembership(
+          definition, preflight.rootInputs, focusedProcessObjectId, false,
+        ), { objectTypeId: focusedObjectTypeId, metric: { operation: "count" } }, { kind: "object_id" })
       : Promise.resolve(null),
   ]);
   const graphSelectionCountResponse = request.graphSelection
@@ -908,17 +919,17 @@ async function exploreMachineryRuntimeUncached(
     const pathAggregation = await aggregateScoped(
       objects,
       context,
-      membership,
+      completeHistoryMembership(definition, preflight.rootInputs, focusedProcessObjectId, focusedProcessObjectId, membership),
       {
         objectTypeId: binding.logObjectTypeId,
         groupBy: { kind: "values", propertyId: binding.fields.path, selection: "exact" },
         metric: { operation: "cardinality", propertyId: binding.fields.processId },
-        filterExpression: {
+        filterExpression: completeMachineryHistoryFilter(binding, {
           kind: "property",
           propertyId: binding.fields.latest,
           operator: "equals",
           value: true,
-        },
+        }),
         limit: 10_000,
       },
       { kind: "property", propertyId: binding.fields.processId },
@@ -938,7 +949,8 @@ async function exploreMachineryRuntimeUncached(
   }
 
   let duration: MachineryRuntimeExploreResponse["duration"] = [];
-  if (capabilities.duration.available && binding?.fields.durationMillis) {
+  const durationProperty = binding ? machineryDurationProperty(binding, request.graphSelection) : undefined;
+  if (capabilities.duration.available && binding && durationProperty) {
     const durationFilter = durationLogFilterExpression(
       definition,
       focusedProcessObjectId,
@@ -951,7 +963,7 @@ async function exploreMachineryRuntimeUncached(
       membership,
       {
         objectTypeId: binding.logObjectTypeId,
-        metric: { operation: "max", propertyId: binding.fields.durationMillis },
+        metric: { operation: "max", propertyId: durationProperty },
         ...(durationFilter ? { filterExpression: durationFilter } : {}),
       },
       { kind: "property", propertyId: binding.fields.processId },
@@ -972,7 +984,7 @@ async function exploreMachineryRuntimeUncached(
           objectTypeId: binding.logObjectTypeId,
           groupBy: {
             kind: "ranges",
-            propertyId: binding.fields.durationMillis,
+            propertyId: durationProperty,
             ranges,
           },
           metric: { operation: "cardinality", propertyId: binding.fields.processId },
@@ -1013,7 +1025,9 @@ async function exploreMachineryRuntimeUncached(
     } : {}),
     ...(conformingCountResponse ? {
       conformingCount: conformingCountResponse.totalObjects,
-      deviatingCount: Math.max(0, baseCount.totalObjects - conformingCountResponse.totalObjects),
+      deviatingCount: deviationCountResponse?.totalObjects ?? Math.max(0, baseCount.totalObjects - conformingCountResponse.totalObjects),
+      ...(deviationCountResponse ? { unknownCount: Math.max(0,
+        baseCount.totalObjects - conformingCountResponse.totalObjects - deviationCountResponse.totalObjects) } : {}),
     } : {}),
     paths,
     duration,
@@ -1441,10 +1455,24 @@ function processMembershipScope(
   };
 }
 
+function completeHistoryMembership(
+  definition: MachineryProcessDefinition,
+  rootInputs: MachineryRuntimeRootInputSummary[],
+  outputProcessObjectId: string,
+  focusedProcessObjectId: string,
+  base: PlatformObjectSavedSetMembershipExpression,
+): PlatformObjectSavedSetMembershipExpression {
+  const incomplete = incompleteMachineryHistoryMembership({ ...definition,
+    logBindings: definition.logBindings.filter(binding => binding.processObjectId === focusedProcessObjectId),
+  }, (processId, retention) => selectionScopeToOutput(definition, rootInputs, processId, outputProcessObjectId, retention));
+  return incomplete.kind === "empty" ? base : { kind: "difference", base, subtract: incomplete };
+}
+
 function conformanceDeviationOutputMembership(
   definition: MachineryProcessDefinition,
   rootInputs: MachineryRuntimeRootInputSummary[],
   outputProcessObjectId: string,
+  includeIncomplete = true,
 ): PlatformObjectSavedSetMembershipExpression {
   const stateById = new Map(definition.states.map((state) => [state.id, state]));
   const processByContainerId = new Map(definition.containers.map(
@@ -1531,6 +1559,11 @@ function conformanceDeviationOutputMembership(
           : {}),
       },
     ));
+  }
+  if (includeIncomplete) {
+    const incomplete = incompleteMachineryHistoryMembership(definition, (processId, retention) =>
+      selectionScopeToOutput(definition, rootInputs, processId, outputProcessObjectId, retention));
+    if (incomplete.kind !== "empty") operands.push(incomplete);
   }
   return operands.length === 1
     ? operands[0]!
@@ -1698,7 +1731,7 @@ function pathSelectionOutputMembership(
     }
     return path.map((state) => state.trim());
   });
-  return selectionScopeToOutput(definition, rootInputs, focusedProcessObjectId, outputProcessObjectId, {
+  const selected = selectionScopeToOutput(definition, rootInputs, focusedProcessObjectId, outputProcessObjectId, {
     kind: "process_path",
     afterTraversal: 0,
     processObjectTypeId: processObjectTypeId(definition, focusedProcessObjectId),
@@ -1707,9 +1740,11 @@ function pathSelectionOutputMembership(
       processId: binding.fields.processId,
       timestamp: binding.fields.timestamp,
       path: binding.fields.path,
+      ...(binding.fields.historyComplete ? { historyComplete: binding.fields.historyComplete } : {}),
     },
     paths: normalized,
   });
+  return completeHistoryMembership(definition, rootInputs, outputProcessObjectId, focusedProcessObjectId, selected);
 }
 
 function durationSelectionOutputMembership(
@@ -1721,7 +1756,8 @@ function durationSelectionOutputMembership(
   graphSelection?: NonNullable<MachineryRuntimeProcessOutputRequest["graphSelection"]>,
 ): PlatformObjectSavedSetMembershipExpression {
   const binding = singleLogBinding(definition, focusedProcessObjectId);
-  if (!binding?.fields.durationMillis) {
+  const durationProperty = binding ? machineryDurationProperty(binding, graphSelection) : undefined;
+  if (!binding || !durationProperty) {
     throw new MachineryRuntimePreflightError(
       `Machinery focused process '${focusedProcessObjectId}' requires a duration field binding.`,
       409,
@@ -1745,11 +1781,12 @@ function durationSelectionOutputMembership(
       oldState: binding.fields.oldState,
       newState: binding.fields.newState,
       timestamp: binding.fields.timestamp,
-      durationMillis: binding.fields.durationMillis,
+      durationMillis: durationProperty,
       ...(binding.fields.actionTypeRid ? { actionTypeRid: binding.fields.actionTypeRid } : {}),
     },
     ranges,
-    ...(eventScope?.oldStates?.length ? { oldStates: eventScope.oldStates } : {}),
+    ...(eventScope?.oldStates?.length ? binding.fields.stateDurationMillis && graphSelection?.kind === "state"
+      ? { newStates: eventScope.oldStates } : { oldStates: eventScope.oldStates } : {}),
     ...(eventScope?.transitions?.length ? { transitions: eventScope.transitions } : {}),
     ...(eventScope?.actionTypeRids?.length ? { actionTypeRids: eventScope.actionTypeRids } : {}),
   });
@@ -1811,7 +1848,7 @@ function durationLogFilterExpression(
   const clauses: PlatformObjectFilterExpression[] = [
     ...(scope.oldStates ?? []).map((value) => ({
       kind: "property" as const,
-      propertyId: binding.fields.oldState,
+      propertyId: binding.fields.stateDurationMillis && selection?.kind === "state" ? binding.fields.newState : binding.fields.oldState,
       operator: "equals" as const,
       value,
     })),
@@ -1956,6 +1993,7 @@ function singleLogBinding(
 
 function machineryRuntimeExploreCapabilities(
   binding: MachineryProcessLogBinding | null,
+  selection?: MachineryRuntimeExploreRequest["graphSelection"],
 ): MachineryRuntimeExploreResponse["capabilities"] {
   if (!binding) {
     return {
@@ -1969,7 +2007,7 @@ function machineryRuntimeExploreCapabilities(
       : !binding.fields.latest
         ? { available: false, reason: "missing_is_latest" }
         : { available: true },
-    duration: binding.fields.durationMillis
+    duration: machineryDurationProperty(binding, selection)
       ? { available: true }
       : { available: false, reason: "missing_duration" },
   };

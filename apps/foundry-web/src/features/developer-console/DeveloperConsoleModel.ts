@@ -106,5 +106,5 @@ export function formatDate(value: string | undefined, locale: string) {
 }
 
 export function projectDisplayName(project: PlatformProjectRecord) {
-  return [project.portfolio, project.name].map((part) => part.trim()).filter(Boolean).join(" / ");
+  return [project.name].map((part) => part.trim()).filter(Boolean).join(" / ");
 }

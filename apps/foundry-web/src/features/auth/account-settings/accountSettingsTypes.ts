@@ -1,4 +1,4 @@
-export type AccountSettingsView = "profile" | "security" | "sessions";
+export type AccountSettingsView = "profile" | "security" | "sessions" | "usage";
 
 export type AccountAdministrationTarget =
   | "organizationPermissions"

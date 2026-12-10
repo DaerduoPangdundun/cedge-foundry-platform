@@ -2,6 +2,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import type {
   PlatformAgentCreateRequest,
   PlatformAgentDraftResponse,
+  PlatformAgentDeleteResponse,
   PlatformAgentDraftUpdateRequest,
   PlatformAgentLiteAccessResponse,
   PlatformAgentListCursor,
@@ -31,21 +32,22 @@ import {
   sendRouteError
 } from "../http/route_helpers.js";
 import {
+  projectContextFiltersFromUrl,
   projectContextMatches,
   type PlatformProjectContextFilters
-} from "../platform/projects/project_context_filtering.js";
+} from "../platform/projects/access/project_context_filtering.js";
 import {
   summarizePlatformAgentRuntimeDynamicNodeTerminalEvidence
-} from "../platform/agents/platform_agent_runtime_dynamic_subplan.js";
+} from "../platform/agents/runtime/platform_agent_runtime_dynamic_subplan.js";
 import {
   platformAgentProviderUsageAlertSummary,
   platformAgentProviderUsagePressure
-} from "../platform/agents/platform_agent_provider_usage_diagnostics.js";
+} from "../platform/agents/models/platform_agent_provider_usage_diagnostics.js";
 import type { PlatformProjectAccessOptions } from "../platform/projects/platform_project_contract.js";
 import { PLATFORM_PERMISSION_AGENT_RUN } from "../platform/identity/platform_auth.js";
 import { requireRoutePermission, requireRouteUser } from "./route_auth.js";
-import { platformAgentLiteAccessResponse } from "../platform/agents/platform_agent_lite_public_access.js";
-import { requireAgentTenantScope } from "../platform/agents/platform_agent_tenant_scope.js";
+import { platformAgentLiteAccessResponse } from "../platform/agents/access/platform_agent_lite_public_access.js";
+import { requireAgentTenantScope } from "../platform/agents/access/platform_agent_tenant_scope.js";
 import {
   applyAgentResourceScope,
   assertAgentProjectContext,
@@ -57,22 +59,24 @@ import {
   streamAgentRuntimeRun,
   withVerifiedAgentProjectAccess,
   withCurrentAgentActor
-} from "./agent_route_common.js";
-import { handleAgentSessionRoutes } from "./agent_session_routes.js";
-import { handleAgentSessionLogRoutes } from "./agent_session_log_routes.js";
-import { handleAgentHarnessRoutes } from "./agent_harness_routes.js";
-import { handleAgentJobRoutes } from "./agent_job_routes.js";
-import { handleAgentRunRoutes } from "./agent_run_routes.js";
+} from "./agents/agent_route_common.js";
+import { handleAgentSessionRoutes } from "./agents/agent_session_routes.js";
+import { handleAgentSessionLogRoutes } from "./agents/agent_session_log_routes.js";
+import { handleAgentHarnessRoutes } from "./agents/agent_harness_routes.js";
+import { handleAgentJobRoutes } from "./agents/agent_job_routes.js";
+import { handleAgentRunRoutes } from "./agents/agent_run_routes.js";
+import { handleAgentGoalRoutes } from "./agents/agent_goal_routes.js";
 import {
   agentCreateRequestBodySchema,
+  agentDeleteRequestBodySchema,
   agentDraftUpdateRequestBodySchema,
   agentPublishRequestBodySchema,
   agentRunRequestBodySchema,
   agentRuntimeBudgetPolicyUpsertRequestBodySchema,
   agentVoiceModeReadinessRequestBodySchema
-} from "./agent_request_schemas.js";
+} from "./agents/agent_request_schemas.js";
 
-export { standardAgentRunRequestBody, streamAgentRuntimeRun } from "./agent_route_common.js";
+export { standardAgentRunRequestBody, streamAgentRuntimeRun } from "./agents/agent_route_common.js";
 
 function readStringQueryParam(url: URL, name: string): string | undefined {
   const value = url.searchParams.get(name)?.trim();
@@ -247,7 +251,14 @@ export async function handleAgentRoutes(
         const body = requireAgentStudioCreateInstructions(
           await readJsonBodyWithSchema(request, agentCreateRequestBodySchema) as PlatformAgentCreateRequest
         );
-        const scopedBody = applyAgentResourceScope(url, body);
+        const requestedScope = projectContextFiltersFromUrl(url);
+        if (requestedScope.resourceId) {
+          throw new HttpRouteError("Agent creation no longer accepts a pre-created runtime-agent resource", 409);
+        }
+        const scopedBody = {
+          ...body,
+          ...(requestedScope.projectId ? { projectId: requestedScope.projectId } : {})
+        };
         const access = await requireAgentProjectAccess(request, context, scopedBody, "write");
         const responseBody: PlatformAgentDraftResponse = await context.agents.create(
           await withCurrentAgentActor(request, context.auth, scopedBody),
@@ -415,6 +426,20 @@ export async function handleAgentRoutes(
         sendJson(response, responseBody);
         return true;
       }
+
+      if (request.method === "DELETE") {
+        if (!context.agents.deleteAgent) throw new HttpRouteError("Agent lifecycle deletion is unavailable", 501);
+        const body = await readJsonBodyWithSchema(request, agentDeleteRequestBodySchema);
+        const routedBody = await withCurrentAgentActor(request, context.auth, body);
+        const scopedBody = applyAgentResourceScope(url, routedBody);
+        const access = await requireAgentProjectAccess(request, context, scopedBody, "write");
+        const responseBody: PlatformAgentDeleteResponse = await context.agents.deleteAgent(
+          agentId,
+          withVerifiedAgentProjectAccess(scopedBody, access.accessOptions)
+        );
+        sendJson(response, responseBody);
+        return true;
+      }
     }
 
     const voiceModeReadinessRoute = matchRoutePath(url, "/api/agents/:agentId/voice-mode/readiness");
@@ -431,7 +456,8 @@ export async function handleAgentRoutes(
       }
       const responseBody: PlatformAgentVoiceModeReadinessResponse = await context.agents.getVoiceModeReadiness(
         voiceModeReadinessRoute.agentId,
-        withVerifiedAgentProjectAccess(scopedBody, access.accessOptions)
+        withVerifiedAgentProjectAccess(scopedBody, access.accessOptions),
+        await currentAgentObjectSecurityContext(request, url, context)
       );
       sendJson(response, responseBody);
       return true;
@@ -596,6 +622,7 @@ export async function handleAgentRoutes(
       }
     }
 
+    if (await handleAgentGoalRoutes(request, response, url, context)) return true;
     if (await handleAgentJobRoutes(request, response, url, context)) return true;
 
     if (await handleAgentHarnessRoutes(request, response, url, context)) return true;

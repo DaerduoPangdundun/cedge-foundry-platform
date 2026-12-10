@@ -1,3 +1,5 @@
+import {bodylessMutationRequestSchema} from "../http/bodyless_mutation_request_schema.js";
+import {readJsonBodyWithLimitAndSchema} from "../http/route_helpers.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type {
   DeveloperApplicationArchiveRequest,
@@ -29,6 +31,7 @@ import type {
   OsdkVersionsResponse
 } from "#shared/developer-applications";
 import { sendJson } from "../http/http.js";
+import { resolveDeveloperApplicationRuntimeBinding } from "./developer-applications/developer_application_runtime_binding.js";
 import { requireMultipartFile } from "../http/multipart.js";
 import {
   HttpRouteError,
@@ -41,11 +44,15 @@ import type {
   DeveloperApplicationAccessContext,
   DeveloperApplicationService
 } from "../platform/developer-applications/developer_application_service.js";
-import { requireRouteProjectAccess } from "./route_project_access.js";
+import { requireRouteProjectAccess } from "./access/route_project_access.js";
+import {requireRouteSessionUser} from "./route_auth.js";
+import {bindVerifiedPlatformObjectAccess} from "../platform/identity/access/platform_verified_object_access.js";
+import {bindToolRouteModelAccess} from "./capabilities/tool_model_access.js";
+import type {PlatformObjectSetAccessRequest} from "#shared/objects";
 import {
   handleDeveloperApplicationAuthorizationClientRoutes,
   type DeveloperApplicationRouteAccessContext
-} from "./developer_application_authorization_client_routes.js";
+} from "./developer-applications/developer_application_authorization_client_routes.js";
 import {
   developerApplicationArchiveRequestBodySchema,
   developerApplicationBindingCreateRequestBodySchema,
@@ -56,7 +63,7 @@ import {
   developerApplicationTokenIssueRequestBodySchema,
   developerApplicationUpdateRequestBodySchema,
   osdkGenerationRequestBodySchema
-} from "./developer_application_request_schemas.js";
+} from "./developer-applications/developer_application_request_schemas.js";
 
 const DEVELOPER_APPLICATION_HOSTING_ASSET_MAX_BYTES = 64 * 1024 * 1024;
 
@@ -73,6 +80,19 @@ export async function handleDeveloperApplicationRoutes(
   if (!url.pathname.startsWith("/api/developer-applications")) return false;
 
   try {
+    const runtimeBinding = matchRoutePath(url, "/api/developer-applications/:applicationId/runtime-binding");
+    if (runtimeBinding && request.method === "GET") {
+      for (const key of url.searchParams.keys()) {
+        if (key !== "semver") throw new HttpRouteError("unsupported runtime binding query", 400);
+      }
+      if (url.searchParams.has("semver") && !url.searchParams.get("semver")?.trim())
+        throw new HttpRouteError("semver must not be empty", 400);
+      const binding = await resolveDeveloperApplicationRuntimeBinding(request, runtimeBinding.applicationId,
+        url.searchParams.get("semver"), context, projectId => routeAccess(request, projectId, "read", context));
+      response.setHeader("Cache-Control", "private, no-store");
+      sendJson(response, binding);
+      return true;
+    }
     if (url.pathname === "/api/developer-applications" && request.method === "GET") {
       const projectId = requiredProjectId(url.searchParams.get("projectId"));
       const access = await routeAccess(request, projectId, "read", context);
@@ -129,6 +149,7 @@ export async function handleDeveloperApplicationRoutes(
     const validationRoute = matchRoutePath(url, "/api/developer-applications/:applicationId/validate");
     if (validationRoute && request.method === "POST") {
       const access = await routeAccess(request, projectId, "write", context);
+      await readJsonBodyWithLimitAndSchema(request, 1024, bodylessMutationRequestSchema);
       const validation = await context.developerApplications.validate(validationRoute.applicationId, access);
       const body: DeveloperApplicationValidationResponse = {
         ok: true,
@@ -219,6 +240,7 @@ export async function handleDeveloperApplicationRoutes(
     );
     if (longLivedTokenRoute && request.method === "DELETE") {
       const access = await routeAccess(request, projectId, "write", context);
+      await readJsonBodyWithLimitAndSchema(request, 1024, bodylessMutationRequestSchema);
       const token = await context.developerApplications.revokeLongLivedToken(
         longLivedTokenRoute.applicationId,
         longLivedTokenRoute.tokenId,
@@ -292,6 +314,7 @@ export async function handleDeveloperApplicationRoutes(
     );
     if (hostingDeployRoute && request.method === "POST") {
       const access = await routeAccess(request, projectId, "write", context);
+      await readJsonBodyWithLimitAndSchema(request, 1024, bodylessMutationRequestSchema);
       const asset = await context.developerApplications.deployHostingAsset(
         hostingDeployRoute.applicationId,
         hostingDeployRoute.assetId,
@@ -313,6 +336,7 @@ export async function handleDeveloperApplicationRoutes(
     );
     if (hostingDomainApprovalRoute && request.method === "POST") {
       const access = await routeAccess(request, projectId, "write", context);
+      await readJsonBodyWithLimitAndSchema(request, 1024, bodylessMutationRequestSchema);
       sendJson(response, applicationResponse(await context.developerApplications.approveHostingDomain(
         hostingDomainApprovalRoute.applicationId,
         access
@@ -392,6 +416,7 @@ export async function handleDeveloperApplicationRoutes(
     const bindingRoute = matchRoutePath(url, "/api/developer-applications/:applicationId/bindings/:bindingId");
     if (bindingRoute && request.method === "DELETE") {
       const access = await routeAccess(request, projectId, "write", context);
+      await readJsonBodyWithLimitAndSchema(request, 1024, bodylessMutationRequestSchema);
       const binding = await context.developerApplications.removeBinding(
         bindingRoute.applicationId,
         bindingRoute.bindingId,
@@ -431,6 +456,7 @@ export async function handleDeveloperApplicationRoutes(
     );
     if (compatibilityAuditRoute && request.method === "POST") {
       const access = await routeAccess(request, projectId, "write", context);
+      await readJsonBodyWithLimitAndSchema(request, 1024, bodylessMutationRequestSchema);
       const audit = await context.developerApplications.auditCompatibility(
         compatibilityAuditRoute.applicationId,
         compatibilityAuditRoute.semver,
@@ -491,6 +517,7 @@ export async function handleDeveloperApplicationRoutes(
     const deprecateRoute = matchRoutePath(url, "/api/developer-applications/:applicationId/sdk-versions/:semver/deprecate");
     if (deprecateRoute && request.method === "POST") {
       const access = await routeAccess(request, projectId, "write", context);
+      await readJsonBodyWithLimitAndSchema(request, 1024, bodylessMutationRequestSchema);
       sendJson(response, versionResponse(await context.developerApplications.updateVersionStatus(
         deprecateRoute.applicationId,
         deprecateRoute.semver,
@@ -503,6 +530,7 @@ export async function handleDeveloperApplicationRoutes(
     const revokeRoute = matchRoutePath(url, "/api/developer-applications/:applicationId/sdk-versions/:semver/revoke");
     if (revokeRoute && request.method === "POST") {
       const access = await routeAccess(request, projectId, "write", context);
+      await readJsonBodyWithLimitAndSchema(request, 1024, bodylessMutationRequestSchema);
       sendJson(response, versionResponse(await context.developerApplications.updateVersionStatus(
         revokeRoute.applicationId,
         revokeRoute.semver,
@@ -608,7 +636,10 @@ async function routeAccess(
     area: "developer application"
   });
   if (!access.actor) throw new HttpRouteError("authentication required", 401);
-  return {
+  const operationAccess: PlatformObjectSetAccessRequest = {organizationId: access.organizationId, spaceId: access.spaceId, projectId,
+    mode: mode === "write" ? "use" : "read", principal: access.principal};
+  bindToolRouteModelAccess(request, context.auth, await requireRouteSessionUser(request, context.auth), operationAccess, async () => undefined);
+  return bindVerifiedPlatformObjectAccess({
     actor: access.actor,
     actorGroups: access.actorGroups,
     actorPermissions: access.actorPermissions,
@@ -619,7 +650,7 @@ async function routeAccess(
     projectId,
     principalSource: access.principalSource,
     spaceId: access.spaceId
-  };
+  }, operationAccess);
 }
 
 function requiredProjectId(value: unknown): string {

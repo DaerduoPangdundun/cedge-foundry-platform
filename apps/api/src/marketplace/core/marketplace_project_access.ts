@@ -3,8 +3,8 @@ import type { MarketplaceResolvedInstallationTarget } from "#shared/marketplace"
 import {
   assertProjectAccessElevation,
   projectAccessIsElevated
-} from "../../platform/projects/platform_project_access_elevation.js";
-import { PlatformProjectError } from "../../platform/projects/platform_project_errors.js";
+} from "../../platform/projects/access/platform_project_access_elevation.js";
+import { PlatformProjectError } from "../../platform/projects/model/platform_project_errors.js";
 
 export interface MarketplaceProjectAccessRuntimeContext {
   /**

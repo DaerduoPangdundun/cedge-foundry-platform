@@ -144,13 +144,13 @@ export function useAgentKnowledgeSessions({
   const closeConversationSession = useCallback(async (conversationId: string): Promise<void> => {
     const current = sessionsRef.current[conversationId];
     if (!current) return;
-    setSessions((all) => {
-      const next = { ...all };
-      delete next[conversationId];
-      return next;
-    });
     try {
       await closeAgentKnowledgeSession(current.scope, current.session.sessionId);
+      setSessions((all) => {
+        const next = { ...all };
+        delete next[conversationId];
+        return next;
+      });
     } catch (closeError) {
       setError(closeError instanceof Error ? closeError.message : String(closeError));
       throw closeError;

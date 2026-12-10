@@ -6,7 +6,7 @@ import type { PlatformBlobStore } from "../../core/persistence/platform_blob_sto
 
 const CONNECTOR_ARTIFACT_COLLECTION = "data-connection-artifacts";
 const CONNECTOR_ARTIFACT_MEDIA_TYPE = "application/x-ndjson" as const;
-export const CONNECTOR_ARTIFACT_MAX_ROW_BYTES = 8 * 1024 * 1024;
+export const CONNECTOR_ARTIFACT_MAX_ROW_BYTES = 12 * 1024 * 1024;
 const DEFAULT_OUTPUT_CHUNK_BYTES = 256 * 1024;
 
 export interface DataConnectionConnectorArtifactRow {

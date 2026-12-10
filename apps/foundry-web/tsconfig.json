@@ -7,8 +7,23 @@
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "baseUrl": "../..",
     "paths": {
+      "#shared/cad-spline": ["packages/shared/src/cad_spline.ts"],
+      "#shared/cad-camera-path": ["packages/shared/src/cad_camera_path.ts"],
+      "#shared/cad-drawing-repair-limits": ["packages/shared/src/cad_drawing_repair_limits.ts"],
+      "#shared/cad-imported-step-frame": ["packages/shared/src/cad_imported_step_frame.ts"],
+      "#shared/cad-model-preview": ["packages/shared/src/cad_model_preview.ts"],
+      "#shared/cad-profile": ["packages/shared/src/cad_profile.ts"],
+      "#shared/cad-region": ["packages/shared/src/cad_region.ts"],
+      "#shared/cad-revolution": ["packages/shared/src/cad_revolution.ts"],
+      "#shared/cad-dxf-affine": ["packages/shared/src/cad_dxf_affine.ts"],
+      "#shared/cad-text-dxf": ["packages/shared/src/cad_text_dxf.ts"],
+      "#shared/cad-text-dxf-writer": ["packages/shared/src/cad_text_dxf_writer.ts"],
+      "#shared/http-response": ["packages/shared/src/http_response.ts"],
+      "#shared/textile": ["packages/shared/src/textile.ts"],
       "monaco-editor/monaco": ["node_modules/monaco-editor/monaco.d.ts"],
       "#shared": ["packages/shared/src/index.ts"],
+      "#shared/commerce": ["packages/shared/src/editions/commercial/subscriptions.ts"],
+      "#shared/price-calculation": ["packages/shared/src/price_calculation.ts"],
       "#shared/ai": ["packages/shared/src/ai.ts"],
       "#shared/actions": ["packages/shared/src/actions.ts"],
       "#shared/action-test-runs": ["packages/shared/src/action_test_runs.ts"],
@@ -31,6 +46,7 @@
       "#shared/memory": ["packages/shared/src/memory.ts"],
       "#shared/mcp": ["packages/shared/src/mcp.ts"],
       "#shared/mcp-protocol": ["packages/shared/src/mcp_protocol.ts"],
+      "#shared/platform-operations": ["packages/shared/src/platform_operations.ts"],
       "#shared/models": ["packages/shared/src/models.ts"],
       "#shared/model-resources": ["packages/shared/src/model_resources.ts"],
       "#shared/notepad": ["packages/shared/src/notepad.ts"],
@@ -69,6 +85,7 @@
       "#shared/secrets": ["packages/shared/src/secrets.ts"],
       "#shared/simulation": ["packages/shared/src/simulation.ts"],
       "#shared/sql-studio": ["packages/shared/src/sql_studio.ts"],
+      "#shared/workflow-orchestration": ["packages/shared/src/workflow_orchestration.ts"],
       "#shared/workflow-lineage": ["packages/shared/src/workflow_lineage.ts"],
       "#shared/machinery": ["packages/shared/src/machinery.ts"],
       "#shared/machinery-maritime": ["packages/shared/src/machinery_maritime.ts"],
@@ -80,5 +97,6 @@
     "declaration": false,
     "noEmit": true
   },
-  "include": ["src/**/*.ts", "src/**/*.tsx"]
+  "include": ["src/**/*.ts", "src/**/*.tsx"],
+  "exclude": ["src/**/*.test.*", "src/**/*.spec.*", "src/**/__tests__/**"]
 }

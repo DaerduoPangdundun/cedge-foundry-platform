@@ -19,6 +19,8 @@ import type {
 } from "../runtime/platform_runtime_services.js";
 import type { PlatformRouteContribution } from "../../http/platform_route_registry.js";
 import type { PlatformGovernedWriteExecutorBinding } from "../../actions/proposals/write_proposal_service.js";
+import type { PlatformOperationContribution } from "../../platform/operations/platform_operation_registry.js";
+import type { OntologyNativeObjectSourceProviderFactory } from "../../ontology/sources/ontology_native_object_source_provider.js";
 
 export interface PlatformSourceSystemDescriptor {
   id: string;
@@ -37,17 +39,20 @@ export interface PlatformPluginAssetContributions {
 
 export interface PlatformPluginDescriptor {
   id: string;
+  version?: string;
   title: PlatformRuntimeLocalizedText;
   description?: PlatformRuntimeLocalizedText;
   sourceSystem?: PlatformSourceSystemDescriptor;
   capabilities?: PlatformRuntimeCapabilityDescriptor[];
   services?: Partial<PlatformRuntimeServices> | ((services: PlatformRuntimeServices) => Partial<PlatformRuntimeServices>);
+  operationContributions?: (services: Readonly<PlatformRuntimeServices>) => PlatformOperationContribution[];
   actionContributions?: (runtime: PlatformRuntime) => ActionTypeDefinition[];
   governedWriteExecutorContributions?: (runtime: PlatformRuntime) => PlatformGovernedWriteExecutorBinding[];
   dataConnectionConnectorAdapters?: (runtime: PlatformRuntime) => DataConnectionConnectorAdapter[];
   ontologyContributions?: (runtime: PlatformRuntime) => Array<Pick<OntologyRegistryResponse, "dataSources" | "objectTypes" | "links" | "queryPatterns">>;
   dataConnectionObjectRecordExtensions?: (runtime: PlatformRuntime) => PlatformDataConnectionObjectRecordExtension[];
   objectProviderRegistryExtensions?: (runtime: PlatformRuntime) => PlatformObjectProviderRegistryExtension[];
+  ontologyObjectSourceContributions?: (runtime: PlatformRuntime) => OntologyNativeObjectSourceProviderFactory[];
   routes?: PlatformRouteContribution[];
   routeContext?: (runtime: PlatformRuntime) => unknown;
   assets?: PlatformPluginAssetContributions;
@@ -56,6 +61,8 @@ export interface PlatformPluginDescriptor {
 
 export interface PlatformPluginSummary {
   id: string;
+  version?: string;
+  hasOperationContributions?: boolean;
   title: PlatformRuntimeLocalizedText;
   description?: PlatformRuntimeLocalizedText;
   sourceSystem?: PlatformSourceSystemDescriptor;
@@ -67,6 +74,8 @@ export interface PlatformPluginSummary {
 export function platformPluginSummary(plugin: PlatformPluginDescriptor): PlatformPluginSummary {
   return {
     id: plugin.id,
+    ...(plugin.version ? { version: plugin.version } : {}),
+    ...(plugin.operationContributions ? { hasOperationContributions: true } : {}),
     title: plugin.title,
     description: plugin.description,
     sourceSystem: plugin.sourceSystem,

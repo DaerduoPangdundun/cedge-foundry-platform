@@ -52,6 +52,7 @@ export function buildShadowExecutionRecord(
     approvedAt,
     approvedBy,
     simulationEvidence: proposal.simulationEvidence ?? null,
+    ...(proposal.logicEvidence ? { logicEvidence: proposal.logicEvidence } : {}),
     expectedChanges,
     rationale: rationale ?? ""
   };
@@ -285,7 +286,7 @@ function requiredText(value: string | undefined, field: string): string {
   return normalized;
 }
 
-function samePrincipal(left: string | undefined, right: string | undefined): boolean {
+export function samePrincipal(left: string | undefined, right: string | undefined): boolean {
   return Boolean(left?.trim() && right?.trim() && left.trim().toLocaleLowerCase() === right.trim().toLocaleLowerCase());
 }
 

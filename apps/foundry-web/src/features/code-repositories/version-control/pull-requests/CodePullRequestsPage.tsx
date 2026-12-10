@@ -24,7 +24,7 @@ export type CodePullRequestsPageProps = {
   changes: FoundryCodeChangeSummary | null;
   checks: FoundryCodeCheck[];
   currentBranch: FoundryCodeBranch | undefined;
-  defaultPortfolio: string;
+  
   proposals: FoundryCodeProposal[];
   repoName: string;
   repoId: string;
@@ -46,7 +46,6 @@ export function CodePullRequestsPage({
   changes,
   checks,
   currentBranch,
-  defaultPortfolio,
   proposals,
   repoName,
   repoId,
@@ -127,10 +126,10 @@ export function CodePullRequestsPage({
       </div>
 
       {selectedProposal ? (
-        <Suspense fallback={<div className="code-pull-request-detail-loading" role="status">Loading pull request…</div>}>
+        <Suspense fallback={<div className="code-pull-request-detail-loading" role="status">{i18n.t("code.pullRequests.loadingDetail")}</div>}>
           <LazyCodePullRequestDetail
             proposal={selectedProposal}
-            defaultPortfolio={defaultPortfolio}
+            
             projectContext={projectContext}
             repoId={repoId}
             repoSettings={repoSettings}

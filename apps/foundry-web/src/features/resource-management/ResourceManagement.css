@@ -1,4 +1,4 @@
-@import "./ResourceManagementShell.css";
-@import "./ResourceManagementViews.css";
-@import "./ResourceManagementTable.css";
-@import "./ResourceManagementResponsive.css";
+@import "./styles/ResourceManagementShell.css";
+@import "./styles/ResourceManagementViews.css";
+@import "./styles/ResourceManagementTable.css";
+@import "./styles/ResourceManagementResponsive.css";

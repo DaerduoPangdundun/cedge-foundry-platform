@@ -3,7 +3,7 @@ import type {
   PlatformMapObjectTileCoverage
 } from "#shared/map-object-tiles";
 import type { PlatformTenantScope } from "../../../../platform/tenancy/platform_tenant_scope.js";
-import type { PlatformObjectIndexSecurityPlan } from "../../../../platform/objects/platform_object_index_persistence.js";
+import type { PlatformObjectIndexSecurityPlan } from "../../../../platform/objects/index/platform_object_index_persistence.js";
 import { platformTenantScope } from "../../../../platform/tenancy/platform_tenant_scope.js";
 import { queryPostgresTenant } from "../platform_persistence_postgres_tenant.js";
 

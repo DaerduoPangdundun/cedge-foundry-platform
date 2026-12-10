@@ -42,7 +42,7 @@ import type {
   PlatformAgentRuntimeSessionFilesUpsertOperation,
   PlatformAgentRuntimeSessionFileRecord,
   PlatformAgentRunUpsertOperation
-} from "../../../../platform/agents/platform_agent_persistence.js";
+} from "../../../../platform/agents/support/platform_agent_persistence.js";
 import {
   claimPlatformAgentRuntimeDynamicSubplanLease,
   platformAgentJobRuntimeDynamicNodeQueueItems,
@@ -52,7 +52,7 @@ import {
   platformAgentJobsRuntimeDynamicNodeQueueItems,
   platformAgentRuntimeDynamicNodeQueueItemWithActiveRowLifecycle,
   sortPlatformAgentRuntimeDynamicNodeQueueItems
-} from "../../../../platform/agents/platform_agent_runtime_dynamic_subplan.js";
+} from "../../../../platform/agents/runtime/platform_agent_runtime_dynamic_subplan.js";
 import type { PlatformTenantScope } from "../../../../platform/tenancy/platform_tenant_scope.js";
 import { platformTenantScope } from "../../../../platform/tenancy/platform_tenant_scope.js";
 import { boundedLimit } from "../platform_persistence_postgres_model.js";
@@ -227,6 +227,58 @@ export async function deletePostgresAgentDraft(
   operation: PlatformAgentDraftDeleteOperation
 ): Promise<void> {
   const tenant = await setPostgresTenantContext(client, operation);
+  if (operation.cascadeLifecycle) {
+    const scope = [
+      tenant.organizationId,
+      tenant.spaceId,
+      operation.namespace,
+      operation.agentId,
+      operation.projectId,
+      operation.resourceId,
+      operation.resourceType
+    ];
+    const agentScope = `organization_id = $1 and space_id = $2 and namespace = $3 and agent_id = $4
+      and project_id = $5 and resource_id = $6 and resource_type = $7`;
+    await client.query(`delete from platform_agent_context_compactions where organization_id = $1 and space_id = $2 and namespace = $3
+      and job_id in (select job_id from platform_agent_jobs where ${agentScope})`, scope);
+    for (const table of [
+      "platform_agent_runtime_dynamic_nodes",
+      "platform_agent_runtime_dynamic_node_terminal_history",
+      "platform_agent_job_terminal_history",
+      "platform_agent_jobs",
+      "platform_agent_provider_usage_alerts",
+      "platform_agent_runtime_budget_policies",
+      "platform_agent_harness_suites",
+      "platform_agent_runtime_session_files",
+      "platform_agent_runtime_sessions"
+    ]) {
+      await client.query(`delete from ${table} where ${agentScope}`, scope);
+    }
+    const resourceScopeValues = [
+      tenant.organizationId,
+      tenant.spaceId,
+      operation.namespace,
+      operation.projectId,
+      operation.resourceId,
+      operation.resourceType
+    ];
+    const resourceScope = `organization_id = $1 and space_id = $2 and namespace = $3
+      and project_id = $4 and resource_id = $5 and resource_type = $6`;
+    // Release this resource's run references before removing its unreferenced results.
+    await client.query(`delete from platform_executions where organization_id = $1 and space_id = $2 and namespace = $3
+      and project_id = $4 and resource_id = $5 and kind_id in ('platform.agent.run', 'platform.agent.harness-run')`,
+      resourceScopeValues.slice(0, 5));
+    // Saved reviews and queued jobs can outlive the Agent that produced their sealed results.
+    await client.query(`delete from platform_tool_results result where ${resourceScope}
+      and not exists (select 1 from platform_tool_result_references ref
+        where (ref.organization_id, ref.space_id, ref.namespace, ref.result_id) =
+              (result.organization_id, result.space_id, result.namespace, result.result_id))`, resourceScopeValues);
+    await client.query(`delete from platform_global_search_documents where organization_id = $1 and space_id = $2 and namespace = $3
+      and project_id = $4 and resource_id = $5`, resourceScopeValues.slice(0, 5));
+    // Payload blobs are content-addressed and may be shared by unrelated execution domains.
+    // Their normal garbage collector removes unreferenced digests; Agent deletion must not
+    // turn into tenant-wide blob collection inside this resource-scoped transaction.
+  }
   const params: unknown[] = [
     tenant.organizationId,
     tenant.spaceId,

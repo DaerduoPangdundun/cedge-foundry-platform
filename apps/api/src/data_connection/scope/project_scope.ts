@@ -6,9 +6,11 @@ import type {
   DataConnectionSyncSnapshotCursor
 } from "#shared/data-connection";
 import type { PlatformProjectAccessOptions } from "../../platform/projects/platform_project_contract.js";
-import { assertProjectAccessElevation } from "../../platform/projects/platform_project_access_elevation.js";
+import { assertProjectAccessElevation } from "../../platform/projects/access/platform_project_access_elevation.js";
 
 export interface DataConnectionProjectScope {
+  /** Internal multi-table CAD read pin, supplied by the verified runtime rather than tool arguments. */
+  cadUnitPolicyIdentity?: string;
   projectId?: string;
   resourceId?: string;
   resourceType?: string;

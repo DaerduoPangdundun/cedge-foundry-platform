@@ -33,6 +33,7 @@ const PERMISSION_KEYS: Record<string, MessageKey> = {
   "agent.manage": "account.authorization.permission.agentManage",
   "project.create": "account.authorization.permission.projectCreate",
   "project.manage": "account.authorization.permission.projectManage",
+  "workflow-lineage.write": "account.authorization.permission.workflowLineageWrite",
   "ontology.edit": "account.authorization.permission.ontologyEdit",
   "ontology.review": "account.authorization.permission.ontologyReview",
   "ontology.publish": "account.authorization.permission.ontologyPublish",

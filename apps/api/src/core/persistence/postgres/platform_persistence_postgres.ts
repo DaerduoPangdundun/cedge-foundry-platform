@@ -1,5 +1,9 @@
+import {PlatformPostgresPoolOwner} from "./platform_postgres_pool_owner.js";
+import {PostgresAgentGoalRepository} from "./domains/platform_persistence_postgres_agent_supervision.js";
+import {PostgresAgentSituationRepository} from "./domains/platform_persistence_postgres_agent_situations.js";
 import { join } from "node:path";
 import pg from "pg";
+import {assertPlatformExecutionBatchShape, assertPlatformPersistenceCommitGuard, type PlatformPersistenceWriteBatchOptions} from "../platform_execution_batch_commit.js";
 import { envValue } from "../../runtime/runtime_env.js";
 import type {
   PlatformPersistenceEvent,
@@ -81,11 +85,12 @@ import {
 } from "./platform_persistence_postgres_projection.js";
 import { readPostgresPlatformPersistenceSummary } from "./platform_persistence_postgres_summary.js";
 import {
-  releasePostgresTenantClient,
+  resetPostgresTenantContext, releasePostgresTenantClient,
   withPostgresTenantClient
 } from "./platform_persistence_postgres_tenant.js";
 import { applyPostgresBulkWriteBatch } from "./platform_persistence_postgres_write_batch_dispatch.js";
 import { applyPostgresWriteOperation } from "./platform_persistence_postgres_write_operation_dispatch.js";
+import type { PostgresProjectFileQuotaPolicy } from "./platform_persistence_postgres_project_file_quota_policy.js";
 import {
   createPostgresPlatformPersistenceDomains,
   type PostgresPlatformPersistenceDomains
@@ -98,9 +103,9 @@ import type { PlatformGovernedExternalTaskPersistence } from "../platform_govern
 import { PostgresPlatformGovernedExternalTaskPersistence } from "./domains/platform_persistence_postgres_governed_external_tasks.js";
 import { attachPostgresPoolErrorBoundary } from "./platform_postgres_pool_error_boundary.js";
 import {
-  createPlatformActionMediaPersistence,
   type PlatformActionMediaPersistence
 } from "../platform_action_media_persistence.js";
+import { PostgresPlatformActionMediaPersistence } from "./domains/platform_persistence_postgres_action_media.js";
 import {
   type PlatformActionAttachmentPersistence
 } from "../platform_action_attachment_persistence.js";
@@ -116,6 +121,14 @@ import type {
 } from "../../../marketplace/hubs/marketplace_connected_hub_persistence.js";
 import { PostgresMarketplaceInstallationDraftPersistence } from "./domains/platform_persistence_postgres_marketplace_installation_drafts.js";
 import type { PlatformMobilePersistence } from "../platform_mobile_persistence.js";
+import type { PlatformFreeApplicationHistoryPersistence } from "../platform_free_application_history_persistence.js";
+import { PostgresFreeApplicationHistoryPersistence } from "./domains/platform_persistence_postgres_free_application_history.js";
+import type { PlatformFreeApplicationAnalysisPersistence } from "../platform_free_application_analysis_persistence.js";
+import { PostgresFreeApplicationAnalysisPersistence } from "./domains/platform_persistence_postgres_free_application_analysis.js";
+import type {PlatformFreeApplicationStatePersistence} from "../platform_free_application_state_persistence.js";
+import {PostgresFreeApplicationStatePersistence} from "./domains/platform_persistence_postgres_free_application_state.js";
+import type {PlatformApplicationResultSharePersistence} from "../platform_application_result_share_persistence.js";
+import {PostgresApplicationResultSharePersistence} from "./domains/platform_persistence_postgres_application_result_shares.js";
 import { PostgresPlatformMobilePersistence } from "./domains/platform_persistence_postgres_mobile.js";
 
 const { Pool } = pg;
@@ -133,6 +146,7 @@ export function requireConfiguredPlatformPersistence(appRoot: string): PlatformP
 }
 
 export class PostgresPlatformPersistenceService implements PlatformPersistenceService, PostgresPlatformPersistenceDomains {
+  readonly supportsExecutionProjectBatch = true as const;
   declare readonly executions: PostgresPlatformPersistenceDomains["executions"];
   declare readonly ontologyManager: PostgresPlatformPersistenceDomains["ontologyManager"];
   readonly actionAttachments: PlatformActionAttachmentPersistence;
@@ -140,6 +154,10 @@ export class PostgresPlatformPersistenceService implements PlatformPersistenceSe
   readonly actionMedia: PlatformActionMediaPersistence;
   readonly governedExternalTasks: PlatformGovernedExternalTaskPersistence;
   readonly mobile: PlatformMobilePersistence;
+  readonly freeApplicationHistory: PlatformFreeApplicationHistoryPersistence;
+  readonly freeApplicationAnalysis: PlatformFreeApplicationAnalysisPersistence;
+  readonly freeApplicationState: PlatformFreeApplicationStatePersistence;
+  readonly applicationResultShares: PlatformApplicationResultSharePersistence;
   declare readonly datasetKernelProjectionHeads: PostgresPlatformPersistenceDomains["datasetKernelProjectionHeads"];
   declare readonly pipelineEventReplayGovernance: PostgresPlatformPersistenceDomains["pipelineEventReplayGovernance"];
   declare readonly pipelineVersionControl: PostgresPlatformPersistenceDomains["pipelineVersionControl"];
@@ -176,13 +194,17 @@ export class PostgresPlatformPersistenceService implements PlatformPersistenceSe
   declare readonly projectResources: PostgresPlatformPersistenceDomains["projectResources"];
   declare readonly projectResourceFiles: PostgresPlatformPersistenceDomains["projectResourceFiles"];
   declare readonly writeProposals: PostgresPlatformPersistenceDomains["writeProposals"];
-  declare readonly subscriptions: PostgresPlatformPersistenceDomains["subscriptions"];
+  declare readonly accountUsage: PostgresPlatformPersistenceDomains["accountUsage"];
   declare readonly resourceManagement: PostgresPlatformPersistenceDomains["resourceManagement"];
   declare readonly globalSearch: PostgresPlatformPersistenceDomains["globalSearch"];
   declare readonly notepadAiAudit: PostgresPlatformPersistenceDomains["notepadAiAudit"];
   declare readonly notepadAiJobs: PostgresPlatformPersistenceDomains["notepadAiJobs"];
   declare readonly notepadAiSessions: PostgresPlatformPersistenceDomains["notepadAiSessions"];
   private readonly pool: pg.Pool;
+  readonly agentGoals: PostgresAgentGoalRepository;
+  readonly agentSituations: PostgresAgentSituationRepository;
+  private readonly physicalOwner = new PlatformPostgresPoolOwner();
+  private closePromise: Promise<void> | undefined;
   private readonly details: Pick<PlatformPersistenceStatus, "database" | "host" | "user">;
   private state: PlatformPersistenceStatus["state"] = "initializing";
   private error: string | undefined;
@@ -192,6 +214,7 @@ export class PostgresPlatformPersistenceService implements PlatformPersistenceSe
   private readonly advisoryLockConnectionAdmission: PlatformPersistenceAdvisoryLockConnectionAdmission;
   private readonly poolConfig: PlatformPersistencePostgresPoolConfig;
   private schemaBaselineState: PostgresSchemaBaselineState | undefined;
+  private projectFileQuotaPolicy?: PostgresProjectFileQuotaPolicy;
 
   constructor(
     private readonly appRoot: string,
@@ -221,12 +244,14 @@ export class PostgresPlatformPersistenceService implements PlatformPersistenceSe
       poolConfig.lockReservedConnections
     );
     Object.assign(this, createPostgresPlatformPersistenceDomains(this.pool, () => this.ready()));
+    this.agentGoals = new PostgresAgentGoalRepository(this.pool, () => this.ready());
+    this.agentSituations = new PostgresAgentSituationRepository(this.pool, () => this.ready());
     this.actionAttachments = new PostgresPlatformActionAttachmentPersistence(this.pool, () => this.ready());
     this.logicFunctionDeployments = createPlatformLogicFunctionDeploymentPersistence(
       this,
       platformLogicFunctionDeploymentRecordId
     );
-    this.actionMedia = createPlatformActionMediaPersistence(this);
+    this.actionMedia = new PostgresPlatformActionMediaPersistence(this.pool, () => this.ready());
     this.marketplaceConnectedHubs = new PostgresMarketplaceConnectedHubPersistence(this.pool, () => this.ready());
     this.marketplaceInstallationDrafts = new PostgresMarketplaceInstallationDraftPersistence(this.pool, () => this.ready());
     this.governedExternalTasks = new PostgresPlatformGovernedExternalTaskPersistence(
@@ -239,6 +264,10 @@ export class PostgresPlatformPersistenceService implements PlatformPersistenceSe
       () => this.ready(),
       (key, task) => this.withAdvisoryLock(key, task)
     );
+    this.freeApplicationHistory = new PostgresFreeApplicationHistoryPersistence(this.pool, () => this.ready());
+    this.freeApplicationAnalysis = new PostgresFreeApplicationAnalysisPersistence(this.pool, () => this.ready());
+    this.freeApplicationState = new PostgresFreeApplicationStatePersistence(this.pool, () => this.ready());
+    this.applicationResultShares = new PostgresApplicationResultSharePersistence(this.pool, () => this.ready());
     this.readyPromise = this.initialize();
     void this.readyPromise.catch(() => undefined);
   }
@@ -257,8 +286,24 @@ export class PostgresPlatformPersistenceService implements PlatformPersistenceSe
     await this.readyPromise;
   }
 
+  attachProjectFileQuotaPolicy(policy: PostgresProjectFileQuotaPolicy): void {
+    if (this.projectFileQuotaPolicy && this.projectFileQuotaPolicy !== policy) {
+      throw new Error("A PostgreSQL project-file quota policy is already attached.");
+    }
+    this.projectFileQuotaPolicy = policy;
+  }
+
   async close(): Promise<void> {
-    await this.pool.end();
+    this.physicalOwner.assertOutsideBatch();
+    if (this.physicalOwner.current()) throw new Error("Cannot close PostgreSQL persistence inside its advisory callback");
+    if (!this.closePromise) {
+      this.advisoryLockConnectionAdmission.close();
+      this.closePromise = (async () => {
+        await this.advisoryLockConnectionAdmission.drained();
+        await this.pool.end();
+      })();
+    }
+    await this.closePromise;
   }
 
   postgresPoolForInternalAdapters(): pg.Pool {
@@ -427,41 +472,72 @@ export class PostgresPlatformPersistenceService implements PlatformPersistenceSe
     completion: PlatformPersistenceProjectionBatchComplete<TCheckpointState>
   ): Promise<boolean> {
     await this.ready();
-    return await completePostgresProjectionBatch(this.pool, completion);
+    return await completePostgresProjectionBatch(this.pool, completion, (client, operations) => {
+      assertPlatformExecutionBatchShape(operations);
+      return this.applyWriteBatchOperations(client, operations);
+    });
   }
 
-  async writeBatch(operations: PlatformPersistenceWriteOperation[]): Promise<void> {
+  async writeBatch(operations: PlatformPersistenceWriteOperation[], options?: PlatformPersistenceWriteBatchOptions): Promise<void> {
     await this.ready();
     if (!operations.length) return;
-    const client = await this.pool.connect();
+    if (operations.some(op => op.kind === "execution.compare-and-set")) operations = structuredClone(operations);
+    assertPlatformExecutionBatchShape(operations);
+    this.physicalOwner.assertOutsideBatch();
+    const borrowed = this.physicalOwner.current();
+    if (borrowed) {
+      await this.physicalOwner.serialize(client => this.writeBatchOnClient(client, operations, options, true), true);
+      return;
+    }
+    // Share the same physical-holder budget as advisory callbacks. Keep fresh authority reads a slot.
+    const permit = options?.guard ? await this.advisoryLockConnectionAdmission.enter(this.poolConfig.connectionTimeoutMs) : undefined;
+    try {
+      const client = await this.pool.connect();
+      await this.physicalOwner.transaction(client, () => this.writeBatchOnClient(client, operations, options, false));
+    } finally { permit?.release(); }
+  }
+
+  private async applyWriteBatchOperations(client: pg.PoolClient, operations: PlatformPersistenceWriteOperation[]): Promise<void> {
+    for (let index = 0; index < operations.length;) {
+      const nextIndex = await applyPostgresBulkWriteBatch(client, operations, index);
+      if (nextIndex !== index) {
+        index = nextIndex;
+        continue;
+      }
+      const operation = operations[index];
+      if (!operation) break;
+      await applyPostgresWriteOperation(client, operation, this.projectFileQuotaPolicy);
+      index += 1;
+    }
+  }
+
+  private async writeBatchOnClient(client: pg.PoolClient, operations: PlatformPersistenceWriteOperation[], options: PlatformPersistenceWriteBatchOptions | undefined, borrowed: boolean): Promise<void> {
     let operationFailed = false;
+    let discard: Error | undefined;
     try {
       await client.query("begin");
       for (const statement of writeBatchTransactionGuardStatements()) {
         await client.query(statement);
       }
-      for (let index = 0; index < operations.length;) {
-        const nextIndex = await applyPostgresBulkWriteBatch(client, operations, index);
-        if (nextIndex !== index) {
-          index = nextIndex;
-          continue;
-        }
-        const operation = operations[index];
-        if (!operation) break;
-        await applyPostgresWriteOperation(client, operation);
-        index += 1;
-      }
+      await assertPlatformPersistenceCommitGuard(options, "beforeWrite");
+      await this.applyWriteBatchOperations(client, operations);
+      await assertPlatformPersistenceCommitGuard(options);
       await client.query("commit");
     } catch (error) {
       operationFailed = true;
-      try {
-        await client.query("rollback");
-      } catch {
-        // Preserve the original write-batch error for callers.
-      }
+      try { await client.query("rollback"); }
+      catch (cleanup) { discard = cleanup instanceof Error ? cleanup : new Error(String(cleanup)); }
       throw error;
     } finally {
-      await releasePostgresTenantClient(client, operationFailed);
+      if (borrowed) {
+        if (discard) this.physicalOwner.markDamaged(client, discard);
+        else try { await resetPostgresTenantContext(client); }
+        catch (cleanup) {
+          this.physicalOwner.markDamaged(client, cleanup);
+          if (!operationFailed) throw cleanup;
+        }
+      } else if (discard) client.release(discard);
+      else await releasePostgresTenantClient(client, operationFailed);
     }
   }
 
@@ -478,7 +554,23 @@ export class PostgresPlatformPersistenceService implements PlatformPersistenceSe
     task: () => Promise<T>,
     options: PlatformPersistenceAdvisoryLockOptions = {}
   ): Promise<T> {
-    const orderedKeys = [...new Set(keys)].sort();
+    this.physicalOwner.assertOutsideBatch();
+    const inherited = this.physicalOwner.current();
+    // Register the complete nested acquire/callback/unlock lifetime before its first asynchronous IO.
+    return inherited
+      ? this.physicalOwner.run(inherited, [], () => this.withOwnedAdvisoryLocks(keys, task, options))
+      : this.withOwnedAdvisoryLocks(keys, task, options);
+  }
+
+  private async withOwnedAdvisoryLocks<T>(
+    keys: readonly string[],
+    task: () => Promise<T>,
+    options: PlatformPersistenceAdvisoryLockOptions
+  ): Promise<T> {
+    this.physicalOwner.assertOutsideBatch();
+    const inheritedClient = this.physicalOwner.current();
+    const heldKeys = this.physicalOwner.heldKeys();
+    const orderedKeys = [...new Set(keys)].filter(key => !heldKeys.has(key)).sort();
     if (orderedKeys.length === 0) return task();
     await this.ready();
     const timeoutMs = platformAdvisoryLockTimeoutMs(options);
@@ -497,7 +589,7 @@ export class PostgresPlatformPersistenceService implements PlatformPersistenceSe
           Math.max(0, timeoutMs - (Date.now() - startedAt))
         ));
       }
-      try {
+      if (!inheritedClient) try {
         connectionPermit = await this.advisoryLockConnectionAdmission.enter(
           Math.max(0, timeoutMs - (Date.now() - startedAt))
         );
@@ -507,14 +599,12 @@ export class PostgresPlatformPersistenceService implements PlatformPersistenceSe
         }
         throw error;
       }
-      client = await this.connectForAdvisoryLock(timeoutMs, startedAt);
+      client = inheritedClient ?? await this.connectForAdvisoryLock(timeoutMs, startedAt);
       for (const key of orderedKeys) {
         const lockKey = advisoryLockKey(key);
         for (;;) {
-          const result = await client.query<{ locked: boolean }>(
-            "select pg_try_advisory_lock($1, $2) as locked",
-            lockKey
-          );
+          const read = (candidate: pg.PoolClient) => candidate.query<{locked: boolean}>("select pg_try_advisory_lock($1, $2) as locked", lockKey);
+          const result = inheritedClient ? await this.physicalOwner.serialize(read) : await read(client);
           if (result.rows[0]?.locked === true) {
             lockedKeys.push(lockKey);
             break;
@@ -530,7 +620,7 @@ export class PostgresPlatformPersistenceService implements PlatformPersistenceSe
       }
       waiting = false;
       this.advisoryLockMetrics.lockAcquired(Date.now() - startedAt);
-      return await task();
+      return await this.physicalOwner.run(client, orderedKeys, task);
     } catch (error) {
       if (waiting) {
         waiting = false;
@@ -548,7 +638,9 @@ export class PostgresPlatformPersistenceService implements PlatformPersistenceSe
       if (lockedKeys.length > 0) {
         try {
           for (const lockKey of lockedKeys.reverse()) {
-            await client!.query("select pg_advisory_unlock($1, $2)", lockKey);
+            const unlock = (candidate: pg.PoolClient) => candidate.query("select pg_advisory_unlock($1, $2)", lockKey);
+            if (inheritedClient) await this.physicalOwner.serialize(unlock);
+            else await unlock(client!);
           }
         } catch (error) {
           releaseError = error instanceof Error ? error : new Error(String(error));
@@ -556,9 +648,14 @@ export class PostgresPlatformPersistenceService implements PlatformPersistenceSe
           if (!waiting) this.advisoryLockMetrics.lockReleased();
         }
       }
-      client?.release(releaseError);
-      connectionPermit?.release();
-      for (const permit of permits.reverse()) permit.release();
+      try {
+        if (client && inheritedClient) {
+          if (releaseError) this.physicalOwner.markDamaged(client, releaseError);
+        } else client?.release(releaseError ?? (client ? this.physicalOwner.damage(client) : undefined));
+      } finally {
+        connectionPermit?.release();
+        for (const permit of permits.reverse()) permit.release();
+      }
     }
   }
 

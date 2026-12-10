@@ -1,3 +1,6 @@
+import {loadSourceDatasetResource,contourJoinResultPathName,titleCaseContourPathName} from './ContourWorkspacePathHelpers';
+export {contourJoinResultPathName} from './ContourWorkspacePathHelpers';
+import { useContourDatasetSource } from "../hooks/useContourDatasetSource";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type Ref } from "react";
 import { useI18n } from "../../../i18n/context";
 import type {
@@ -205,24 +208,6 @@ const DeferredContourWorkspaceTransformBoards = lazy(async () => {
   return { default: module.ContourWorkspaceTransformBoards };
 });
 
-async function loadSourceDatasetResource({
-  projectId,
-  resourceId
-}: {
-  projectId?: string | null;
-  resourceId?: string | null;
-}): Promise<PlatformProjectResourceRecord | null> {
-  if (!projectId || !resourceId) return null;
-  try {
-    const response = await loadAnalysisProjectResource(projectId, resourceId);
-    return response.resource.resourceType === "upload-files" && response.resource.status !== "archived"
-      ? response.resource
-      : null;
-  } catch {
-    return null;
-  }
-}
-
 export function ContourAnalysisWorkspace({
   projectContext,
   request,
@@ -246,6 +231,7 @@ export function ContourAnalysisWorkspace({
     [inlinePreviewTable, notionalPreviewTable, resource]
   );
   const requestedBoardState = contourBoardStateFromMetadata(request.analysisResource?.metadata);
+  const [chartConfig, setChartConfig] = useState(requestedBoardState.chartConfig);
   const requestedAppliedMultiColumnState = metadataAppliedMultiColumnState(request.analysisResource?.metadata);
   const requestedFilterConfig = metadataFilterConfig(request.analysisResource?.metadata);
   const requestedFilterSaved = metadataFilterSaved(request.analysisResource?.metadata, requestedFilterConfig);
@@ -334,6 +320,7 @@ export function ContourAnalysisWorkspace({
     files,
     loading,
     notice,
+    refresh: refreshSource,
     setNotice,
     setTable,
     table
@@ -693,6 +680,7 @@ export function ContourAnalysisWorkspace({
     joinMode,
     joinModeMenuOpen,
     joinSelectedDatasetName,
+    joinSelectedSource,
     openJoinBoard,
     openJoinDatasetPicker,
     openJoinDatasetPickerFolder,
@@ -705,6 +693,7 @@ export function ContourAnalysisWorkspace({
     setJoinDatasetPickerSearch,
     setJoinDatasetPickerSelection,
     setJoinSelectedDatasetName,
+    setJoinSelectedSource,
     toggleJoinDatasetMenu,
     toggleJoinModeMenu
   } = useContourJoinDatasetController({
@@ -723,6 +712,7 @@ export function ContourAnalysisWorkspace({
     enabled: Boolean(isSavedResultDataset && savedResultSourceAnalysisResourceId),
     projectId: resource.projectId
   });
+  const joinSelectedData = useContourDatasetSource(joinSelectedSource);
   const [joinAppliedDatasetName, setJoinAppliedDatasetName] = useState<string | null>(() =>
     requestedJoinState?.selectedDatasetName ?? null
   );
@@ -732,6 +722,7 @@ export function ContourAnalysisWorkspace({
   const [joinAppliedConfig, setJoinAppliedConfig] = useState<ContourJoinSaveConfig | null>(() =>
     requestedJoinState
       ? {
+        source: requestedJoinState.source,
         incomingColumns: requestedJoinState.incomingColumns,
         matchMode: requestedJoinState.matchMode,
         matchConditions: requestedJoinState.matchConditions,
@@ -909,7 +900,7 @@ export function ContourAnalysisWorkspace({
   const saveLocationLabel = isNotionalContourDemo
     ? parentFolderName ?? "Deep Dive: Data Analysis in Contour"
     : projectContext?.name ?? resource.projectId;
-  const tableSizeLabel = contourWorkspaceTableSizeLabel(resource, files, table);
+  const tableSizeLabel = contourWorkspaceTableSizeLabel(resource, files, table, i18n);
   const {
     activeDataTitle,
     activePathName,
@@ -935,11 +926,16 @@ export function ContourAnalysisWorkspace({
     expressionDataTitle,
     expressionInputTable,
     filterDataTable,
+    filterInputTable,
     filterDataTitle,
     finalExpressionDataTable,
     findReplaceDataTable,
     findReplaceDataTitle,
     joinDataTable,
+    joinSourceError,
+    joinSourceLoading,
+    filterRuntimeError,
+    refreshJoinSource,
     joinDataTableSizeLabel,
     joinDataTitle,
     joinState,
@@ -1055,6 +1051,9 @@ export function ContourAnalysisWorkspace({
     unpivotBoardOpen,
     unpivotState
   });
+  useEffect(() => { if(joinSourceError) setNotice(joinSourceError); },[joinSourceError]);
+  useEffect(() => { if(filterRuntimeError) setNotice(filterRuntimeError); },[filterRuntimeError]);
+
   function convertResultToPipelineBuilder() {
     onSelect(contourPipelineHandoffSelection({
       source: "contour-analysis",
@@ -1567,6 +1566,7 @@ export function ContourAnalysisWorkspace({
     setJoinBoardOpen,
     setJoinMode,
     setJoinSelectedDatasetName,
+    setJoinSelectedSource,
     setExpressionBoardOpen,
     setExpressionState,
     setInspectionExpressionBoardOpen,
@@ -1698,6 +1698,7 @@ export function ContourAnalysisWorkspace({
 
   function currentBoardState(overrides: Partial<ContourAnalysisBoardState> = {}): ContourAnalysisBoardState {
     return {
+      chartConfig,
       activeBoardInstance,
       calculationBoardOpen,
       filterBoardOpen,
@@ -2008,6 +2009,8 @@ export function ContourAnalysisWorkspace({
         onToggleEditModeMenu={() => setEditModeMenuOpen((open) => !open)}
       />
       <ContourWorkspacePathbar
+        onRefresh={() => { refreshSource(); refreshJoinSource(); joinSelectedData.refresh(); }}
+        refreshing={loading}
         activeAnalysisPath={activeAnalysisPath}
         activePathTagDraft={pathTagDraft}
         canEdit={canEdit}
@@ -2099,6 +2102,11 @@ export function ContourAnalysisWorkspace({
           distributionSelectedBin={distributionSelectedBin}
           hasCalculationBoard={hasCalculationBoard}
           hasChartBoard={hasChartBoard}
+          chartConfig={chartConfig}
+          onSaveChartConfig={(config) => {
+            setChartConfig(config);
+            enqueueAnalysisAutosave(currentBoardState({ chartConfig: config }), "contour-autosave-chart");
+          }}
           hasDistributionBoard={hasDistributionBoard}
           hasGridBoard={hasGridBoard}
           hasGroupByBoard={hasGroupByBoard}
@@ -2304,6 +2312,7 @@ export function ContourAnalysisWorkspace({
               pathsInAnalysisLabel={i18n.t("contourAnalysis.pathsInAnalysis")}
               rootRef={joinBoardRef}
               saveLabel={i18n.t("common.save")}
+              availableIncomingColumns={joinSelectedData.data?.table.columns.map(c=>c.id) ?? []}
               savedConfig={joinAppliedConfig}
               selectDatasetLabel={i18n.t("contourAnalysis.selectDatasetTitle")}
               selectedDatasetName={joinSelectedDatasetName}
@@ -2316,9 +2325,12 @@ export function ContourAnalysisWorkspace({
               onModeMenuToggle={toggleJoinModeMenu}
               onModeSelect={selectJoinMode}
               onSave={(config) => {
-                if (!joinSelectedDatasetName) return;
+                if (!joinSelectedDatasetName || !joinSelectedSource || !joinSelectedData.data) {
+                  setNotice(joinSelectedData.error ?? i18n.t("contourHome.datasetLoadFailed")); return;
+                }
                 const resultName = contourJoinResultPathName(activePathName, joinSelectedDatasetName);
                 const nextJoinState: ContourJoinState = {
+                  source: joinSelectedSource,
                   selectedDatasetName: joinSelectedDatasetName,
                   mode: joinMode,
                   incomingColumns: config.incomingColumns,
@@ -2331,7 +2343,7 @@ export function ContourAnalysisWorkspace({
                 };
                 setJoinAppliedDatasetName(joinSelectedDatasetName);
                 setJoinAppliedIncomingColumns(config.incomingColumns);
-                setJoinAppliedConfig(config);
+                setJoinAppliedConfig({...config,source:joinSelectedSource});
                 setJoinAppliedResultName(resultName);
                 enqueueAnalysisAutosaveRef.current(
                   currentBoardState({ joinBoardOpen: true }),
@@ -2521,6 +2533,8 @@ export function ContourAnalysisWorkspace({
               filterBoardRef={filterBoardRef}
               filterColumnMenuOpen={filterColumnMenuOpen}
               filterConfig={filterConfig}
+              filterInputTable={filterInputTable}
+              joinAvailable={hasJoinBoard}
               filterDataOpen={filterDataOpen}
               filterDataTable={filterDataTable}
               filterDataTitle={filterDataTitle}
@@ -2697,7 +2711,7 @@ export function ContourAnalysisWorkspace({
           multiColumnDataTable={multiColumnDataTable}
           multiColumnDataTitle={multiColumnDataTitle}
           table={table}
-          tableDataLoading={tableDataLoading}
+          tableDataLoading={tableDataLoading || (hasJoinBoard && joinSourceLoading)}
           tableDataOpen={tableDataOpen}
           tableDataTarget={tableDataTarget}
           tableSizeLabel={tableSizeLabel}
@@ -2780,20 +2794,4 @@ export function ContourAnalysisWorkspace({
       />
     </section>
   );
-}
-
-export function contourJoinResultPathName(sourceName: string, targetName: string): string {
-  const source = titleCaseContourPathName(sourceName);
-  const target = titleCaseContourPathName(targetName);
-  return `${source} and ${target} Join`;
-}
-
-function titleCaseContourPathName(value: string): string {
-  return value
-    .trim()
-    .split(/[\s_-]+/)
-    .filter(Boolean)
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join(" ")
-    || "Result";
 }

@@ -2,6 +2,7 @@
   PipelinePreviewColumn,
   PipelinePreviewResponse
 } from "#shared/pipeline";
+import { pipelineRelationalJoinKeyIndexes, pipelineRelationalJoinRows } from "#shared/pipeline";
 import { selectedRightColumnKeys } from "../domain/pipelineJoinModel";
 import { pipelineTransformFileName } from "./pipelineLocalFileNames";
 import type {
@@ -144,32 +145,12 @@ export function buildLocalJoinPreviewFile(
       datasetName: label
     };
   }
-  const leftKeyIndex = leftPreview.columns.findIndex((column) => column.key === config.leftKey);
-  const rightKeyIndex = rightPreview.columns.findIndex((column) => column.key === config.rightKey);
-  const rightRowsByKey = new Map<string, string[][]>();
-  if (leftKeyIndex >= 0 && rightKeyIndex >= 0) {
-    for (const rightRow of rightPreview.rows) {
-      const key = rightRow[rightKeyIndex] ?? "";
-      rightRowsByKey.set(key, [...rightRowsByKey.get(key) ?? [], rightRow]);
-    }
-  }
-  const joinedRows = leftPreview.rows.flatMap((leftRow) => {
-    const matchedRightRows = leftKeyIndex >= 0 && rightKeyIndex >= 0
-      ? rightRowsByKey.get(leftRow[leftKeyIndex] ?? "") ?? []
-      : [];
-    if (!matchedRightRows.length) {
-      if (config.joinType === "inner") return [];
-      return [[
-        ...leftPreview.columns.map((_, index) => leftRow[index] ?? ""),
-        ...rightColumnIndexes.map(() => "")
-      ]];
-    }
-    return matchedRightRows.map((rightRow) => [
-      ...leftPreview.columns.map((_, index) => leftRow[index] ?? ""),
-      ...rightColumnIndexes.map((index) => rightRow[index] ?? "")
-    ]);
-  });
-  const rowCount = Math.max(joinedRows.length, leftPreview.rowCount);
+  const keyIndexes = pipelineRelationalJoinKeyIndexes(leftPreview.columns, rightPreview.columns, config);
+  if (!keyIndexes) return null;
+  const joinedRows = pipelineRelationalJoinRows(
+    leftPreview.rows, rightPreview.rows, keyIndexes, config.joinType,
+    leftPreview.columns.length, rightPreview.columns.length, rightColumnIndexes
+  );
   const rows = joinedRows.slice(0, 50);
   return {
     kind: "tabular",
@@ -177,7 +158,7 @@ export function buildLocalJoinPreviewFile(
     sizeBytes: rows.reduce((total, row) => total + row.join(",").length + 1, 0),
     columns,
     rows,
-    rowCount,
+    rowCount: joinedRows.length,
     datasetName: label
   };
 }
@@ -217,7 +198,9 @@ export function buildLocalJoinPreviewResponse(
       diagnostics: [
         config.joinType === "knn"
           ? `Local KNN join keys: ${config.leftKey} ~= ${config.rightKey}`
-          : `Local join keys: ${config.leftKey} = ${config.rightKey}`
+          : `Local join keys: ${config.leftKey} = ${config.rightKey}`,
+        ...(leftPreview.rowCount > leftPreview.rows.length || rightPreview.rowCount > rightPreview.rows.length
+          ? ["Join preview uses sampled inputs. The build computes the complete result."] : [])
       ]
     }
   };

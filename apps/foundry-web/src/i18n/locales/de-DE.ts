@@ -13,7 +13,6 @@ import governanceMessages from "../catalogs/de-DE/governance.json";
 import logicMessages from "../catalogs/de-DE/logic.json";
 import machineryMessages from "../catalogs/de-DE/machinery.json";
 import mapMessages from "../catalogs/de-DE/map.json";
-import marketingMessages from "../catalogs/de-DE/marketing.json";
 import marketplaceMessages from "../catalogs/de-DE/marketplace.json";
 import modelStudioMessages from "../catalogs/de-DE/model-studio.json";
 import notepadMessages from "../catalogs/de-DE/notepad.json";
@@ -29,7 +28,7 @@ import workflowLineageMessages from "../catalogs/de-DE/workflow-lineage.json";
 import workshopMessages from "../catalogs/de-DE/workshop.json";
 
 export const deDE = {
-  ...shellMessages, ...authMessages, ...marketingMessages, ...controlPanelMessages,
+  ...shellMessages, ...authMessages, ...controlPanelMessages,
   ...aipControlMessages, ...governanceMessages, ...resourceManagementMessages,
   ...dataConnectionMessages, ...datasetPreviewMessages, ...pipelineMessages,
   ...analysisMessages, ...logicMessages, ...agentStudioMessages, ...filesMessages,

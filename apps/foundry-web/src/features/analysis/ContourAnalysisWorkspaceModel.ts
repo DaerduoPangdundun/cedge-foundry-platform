@@ -1,6 +1,7 @@
 import type { DatasetPreviewTable } from "../dataset-preview/domain/datasetPreviewModel";
 import type { PlatformProjectResourceFileRecord, PlatformProjectResourceRecord } from "../../shared/types";
 import type { ContourJoinMode } from "./ContourAnalysisCatalogModel";
+import { contourDatasetSource, type ContourDatasetSource } from "./services/contourDatasetSource";
 import {
   contourAnalysisBoardsFromState,
   RUNTIME_ANALYSIS_RESOURCE_TYPE,
@@ -56,9 +57,13 @@ export type ContourFilterRule = {
   columnId: string;
   operator: ContourFilterOperator;
   value: string;
+  valueSource?: "currentUser" | "now" | "dayStart" | "nextDayStart";
 };
 
+export type ContourFilterRuntime = Partial<Record<NonNullable<ContourFilterRule["valueSource"]>, string>>;
+
 export type ContourFilterConfig = {
+  inputStage?: "source" | "join";
   keepMode: "keep" | "remove";
   matchMode: "all" | "any";
   rules: ContourFilterRule[];
@@ -83,6 +88,7 @@ export type ContourConvertTypesConfig = {
 };
 
 export type ContourJoinState = {
+  source?: ContourDatasetSource | null;
   selectedDatasetName: string | null;
   mode: ContourJoinMode;
   incomingColumns: string[];
@@ -465,10 +471,13 @@ export function metadataFilterConfig(metadata: Record<string, unknown> | undefin
     const operator = metadataString(candidate ?? undefined, "operator") ?? undefined;
     const value = metadataString(candidate ?? undefined, "value") ?? "";
     if (!isContourFilterOperator(operator)) return [];
-    return [{ columnId, operator, value }];
+    const source = candidate?.valueSource;
+    return [{ columnId, operator, value,
+      ...((source === "currentUser" || source === "now" || source === "dayStart" || source === "nextDayStart") ? {valueSource:source} : {}) }];
   });
   return {
     keepMode: keepMode === "remove" ? "remove" : "keep",
+    ...(record?.inputStage === "join" ? {inputStage:"join" as const} : {}),
     matchMode: matchMode === "any" ? "any" : "all",
     rules: normalizedRules.length ? normalizedRules : DEFAULT_CONTOUR_FILTER_CONFIG.rules.map((rule) => ({ ...rule })),
     caseSensitive: metadataBooleanValue(record?.caseSensitive) ?? DEFAULT_CONTOUR_FILTER_CONFIG.caseSensitive,
@@ -798,6 +807,7 @@ export function metadataJoinState(
     return id && currentColumn && incomingColumn ? [{ id, currentColumn, incomingColumn }] : [];
   });
   return {
+    source: contourDatasetSource(record.source),
     selectedDatasetName: metadataString(record, "selectedDatasetName") ?? null,
     mode: mode === "switchToDataset" || mode === "intersection" || mode === "fullJoin" ? mode : "addColumns",
     incomingColumns: rawIncomingColumns.filter((value): value is string => typeof value === "string"),
@@ -873,12 +883,16 @@ export function contourConvertTypesTable(
 export function contourFilterTable(
   table: DatasetPreviewTable,
   config: ContourFilterConfig,
-  parameters: ReadonlyArray<ContourFilterParameter> = []
+  parameters: ReadonlyArray<ContourFilterParameter> = [],
+  runtime: ContourFilterRuntime = {}
 ): DatasetPreviewTable {
+  if(config.rules.some(rule => rule.valueSource && !runtime[rule.valueSource])) return {...table,rows:[],totalRows:0};
   const activeRules = config.rules.filter((rule) => contourFilterRuleCanApply(rule));
+  if(activeRules.some(rule=>!table.columns.some(column=>column.id===rule.columnId))) return {...table,rows:[],totalRows:0};
   const filteredRows = activeRules.length
     ? table.rows.filter((row) => {
-      const matches = activeRules.map((rule) => contourFilterRuleMatches(String(row[rule.columnId] ?? ""), rule, config.caseSensitive, parameters));
+      const matches = activeRules.map((rule) => contourFilterRuleMatches(String(row[rule.columnId] ?? ""),
+        rule.valueSource ? {...rule,value:runtime[rule.valueSource]!} : rule, config.caseSensitive, parameters));
       const matched = config.matchMode === "any" ? matches.some(Boolean) : matches.every(Boolean);
       return config.keepMode === "keep" ? matched : !matched;
     })
@@ -922,7 +936,7 @@ function contourDeduplicateRows(rows: DatasetPreviewTable["rows"], columnIds: st
 }
 
 function contourFilterRuleCanApply(rule: ContourFilterRule): boolean {
-  return Boolean(rule.columnId && (rule.operator === "isEmpty" || rule.operator === "isNotEmpty" || rule.value));
+  return Boolean(rule.columnId && (rule.operator === "isEmpty" || rule.operator === "isNotEmpty" || rule.value || rule.valueSource));
 }
 
 export function contourFilterConfigCanSave(config: ContourFilterConfig): boolean {
@@ -958,13 +972,20 @@ export function contourFilterRuleForColumn(
 function contourFilterDateTimestamp(value: string): number | null {
   const trimmed = value.trim();
   if (!trimmed) return null;
-  const isoDateMatch = /^(\d{4})-(\d{2})-(\d{2})/.exec(trimmed);
+  const isoDateMatch = /^(\d{4})-(\d{2})-(\d{2})(?:$|T)/.exec(trimmed);
   if (isoDateMatch) {
     const year = Number(isoDateMatch[1]);
     const month = Number(isoDateMatch[2]);
     const day = Number(isoDateMatch[3]);
     const timestamp = Date.UTC(year, month - 1, day);
-    return Number.isNaN(timestamp) ? null : timestamp;
+    const date = new Date(timestamp);
+    if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month-1 || date.getUTCDate() !== day) return null;
+    if (trimmed.length === 10) return timestamp;
+    // Timestamp comparisons must preserve the instant, including time and offset.
+    // A zone-less datetime would depend on the machine running this analysis.
+    if (!/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d{1,3})?)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/.test(trimmed)) return null;
+    const instant = Date.parse(trimmed);
+    return Number.isFinite(instant) ? instant : null;
   }
   const displayDateMatch = /^([A-Za-z]+)\s+(\d{1,2}),\s*(\d{4})$/.exec(trimmed);
   if (displayDateMatch) {
@@ -975,11 +996,11 @@ function contourFilterDateTimestamp(value: string): number | null {
       const day = Number(displayDateMatch[2]);
       const year = Number(displayDateMatch[3]);
       const timestamp = Date.UTC(year, month, day);
-      return Number.isNaN(timestamp) ? null : timestamp;
+      const date = new Date(timestamp);
+      return date.getUTCFullYear() === year && date.getUTCMonth() === month && date.getUTCDate() === day ? timestamp : null;
     }
   }
-  const timestamp = Date.parse(trimmed);
-  return Number.isNaN(timestamp) ? null : timestamp;
+  return null;
 }
 
 export function contourFilterDateParts(value: string): { year: number; month: number; day: number } {
@@ -1029,9 +1050,15 @@ function contourFilterRuleMatches(
 ): boolean {
   const expectedRuleValue = contourFilterResolveParameterValue(rule.value, parameters);
   if (contourFilterDateOperators.has(rule.operator)) {
-    const candidateDate = contourFilterDateTimestamp(value);
+    let candidateDate = contourFilterDateTimestamp(value);
     const expectedDate = contourFilterDateTimestamp(expectedRuleValue);
     if (candidateDate === null || expectedDate === null) return false;
+    // Date-only conditions retain calendar-day semantics in UTC. Dynamic local
+    // day ranges must provide explicit UTC start/end instants instead.
+    if (/^\d{4}-\d{2}-\d{2}$/.test(expectedRuleValue.trim()) || /^[A-Za-z]+\s+\d{1,2},\s*\d{4}$/.test(expectedRuleValue.trim())) {
+      const candidate = new Date(candidateDate);
+      candidateDate = Date.UTC(candidate.getUTCFullYear(),candidate.getUTCMonth(),candidate.getUTCDate());
+    }
     if (rule.operator === "before") return candidateDate < expectedDate;
     if (rule.operator === "onOrAfter") return candidateDate >= expectedDate;
     if (rule.operator === "onOrBefore") return candidateDate <= expectedDate;

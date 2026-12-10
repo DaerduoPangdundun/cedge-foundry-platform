@@ -194,7 +194,7 @@ export function LogicBuilder({
   const [deleteDraftTarget, setDeleteDraftTarget] = useState<LogicBuilderDeleteTarget | null>(null);
   const [draftDeleteLoading, setDraftDeleteLoading] = useState(false);
   const [backendDraftId, setBackendDraftId] = useState<string | null>(() => loadedDraft?.draftId ?? null);
-  const [savedAt, setSavedAt] = useState<string | null>(null);
+  const [savedAt, setSavedAt] = useState<string | null>(() => loadedDraft?.updatedAt ?? null);
   const [titleEditing, setTitleEditing] = useState(false);
   const [titleDraft, setTitleDraft] = useState("");
   const titleInputRef = useRef<HTMLInputElement | null>(null);
@@ -572,6 +572,8 @@ export function LogicBuilder({
     try {
       const payload = {
         draftId: backendDraftId ?? undefined,
+        ...(backendDraftId && savedAt ? { expectedUpdatedAt: savedAt } : {}),
+        ...(status === "publish_ready" ? { advanceAipLogicVersion: true } : {}),
         projectId: draftProjectId ?? undefined,
         resourceId: draftResourceId,
         status,
@@ -627,10 +629,8 @@ export function LogicBuilder({
         setPublishSuccess(publishSuccessStateFromDraft(draft, definitionOverride ?? definition));
         setActiveRailItem("usage");
         await onDraftPublished?.(draft);
+        setPublishMessage({ text: i18n.t("logic.publishSuccessToast"), intent: Intent.SUCCESS });
       }
-      setPublishMessage(draft
-        ? { text: i18n.t("logic.publishSuccessToast"), intent: Intent.SUCCESS }
-        : { text: i18n.t("logic.publishSaveFailed"), intent: Intent.DANGER });
     } finally {
       setDraftPublishLoading(false);
     }

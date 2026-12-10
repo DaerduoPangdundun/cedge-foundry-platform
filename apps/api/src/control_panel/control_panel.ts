@@ -27,12 +27,11 @@ import type {
 import type {
   PlatformControlPanelIdentityAccessProvider,
   PlatformControlPanelReadContext,
-  PlatformAipControlService,
   PlatformControlPanelRetentionApprovalRequest,
   PlatformControlPanelApprovalConsumptionPlan,
-  PlatformControlPanelService,
-  PlatformSystemService
-} from "../core/runtime/platform_runtime_services.js";
+  PlatformControlPanelService
+} from "./platform_control_panel_contract.js";
+import type { PlatformAipControlService, PlatformSystemService } from "../core/runtime/platform_runtime_services.js";
 import type { DataConnectionRetentionRequestProvider } from "./data_connection_retention_requests.js";
 import type { PlatformPersistenceService } from "../core/persistence/platform_persistence_service.js";
 import { persistenceNamespace } from "../core/persistence/platform_persistence_helpers.js";
@@ -706,11 +705,13 @@ async function listControlPanelApprovalDirectory(
     experience.listControlPanelApprovalPage(controlPanelPersistenceNamespace(), {
       limit,
       status: query.status,
+      projectId: query.projectId,
       moduleId: query.moduleId,
       cursor: query.cursor,
       ...tenant
     }),
     experience.countControlPanelApprovals(controlPanelPersistenceNamespace(), {
+      projectId: query.projectId,
       moduleId: query.moduleId,
       ...tenant
     })

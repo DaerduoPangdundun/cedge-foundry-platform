@@ -87,8 +87,7 @@ import {
   PlatformMemoryLongTurnIngestJobPageOptions, PlatformMemoryLongTurnIngestJobQueuePointerPageOptions,
   PlatformMemorySettingsRecord, PersistedToolResultRecord,
   AiScenarioRunRecord, SqlStudioWorkspaceStateRecord,
-  SqlStudioHistoryItem, PersistedCheckoutIntentRecord,
-  PersistedSubscriptionRecord, PlatformSubscriptionPersistence,
+  SqlStudioHistoryItem,
   PlatformAssetGraphPersistedSnapshot, platformAssetGraphPersistedSnapshot,
   PlatformResourceManagementPersistence, platformAgentJobHasRuntimeContinuationClaimAffinity,
   PlatformAgentProviderUsageState, PlatformAgentRuntimeSessionFileRecord,
@@ -125,7 +124,6 @@ import {
   compareProjectResourceFileMetadata, compareProjectResourceFileCursor,
   compareProjectResourceFileTransaction, compareProjectResourceFileTransactionCursor,
   compareProjectResourceFileBranch, projectResourceFileTransactionViewKey,
-  subscriptionKey, subscriptionCheckoutIntentKey,
   resourceManagementKey, resourceManagementKeyPrefix,
   listMemoryResourceManagementRecords, boundedResourceManagementLimit,
   recordKey, valueKey,
@@ -192,6 +190,7 @@ import {
   tenantOrganizationId, tenantSpaceId,
 } from "./platform_persistence_memory_helpers_objects.test_support.js";
 import type { MemoryPlatformPersistenceContext } from "./platform_persistence_memory_state.test_support.js";
+import { workflowLineageCompactionEvent } from "../../workflow_lineage/relationships/relationship_operations.js";
 
 export function createMemoryLogicPersistence(context: MemoryPlatformPersistenceContext): Partial<PlatformPersistenceService> {
   const {
@@ -214,14 +213,14 @@ export function createMemoryLogicPersistence(context: MemoryPlatformPersistenceC
     dataConnectionOperations, dataConnectionSourceAccesses, dataConnectionSyncRuns, dataConnectionSyncSnapshots,
     dataConnectionSyncSchedules, dataConnectionSourceMirrors, dataConnectionSourceMirrorRuns, dataConnectionSourceMirrorCheckpoints,
     dataConnectionMirrorSchemaSnapshots, dataConnectionMirrorSchemaReviews, dataConnectionMirroredDatasetRows, dataConnectionMirroredDatasetRowEvents,
-    dataConnectionWriteBackProposals, agentSessions, toolResults, memorySettings,
+    dataConnectionWriteBackProposals, toolResults, memorySettings,
     memoryEntries, memoryProposals, memorySkills, memoryLongTurnIngestJobs,
-    memoryLongTurnIngestJobQueuePointers, scenarioRuns, aipControlSettings, sqlStudioStates,
+    scenarioRuns, aipControlSettings, sqlStudioStates,
     sqlStudioHistory, applicationWorkbenchApps, applicationWorkbenchVersions, modelStudioModels,
     modelStudioTrainingJobs, modelResourceRegistries, platformSecrets, marketplaceInstallations,
     workshopDrafts, workshopPublishedApps, controlPanelApprovals, projectResourceFiles,
     projectResourceFileTransactions, projectResourceFileTransactionViews, projectResourceFileBranches, writeProposals,
-    writeExecutionOutbox, subscriptions, subscriptionCheckoutIntents, resourceManagementAipUsage,
+    writeExecutionOutbox, resourceManagementAipUsage,
     resourceManagementUsage, resourceManagementBudgets, resourceManagementAnomalyDetectors, resourceManagementResourceQueues,
     governedWriteEvents, materializationJobs, pipelineEventReplayGovernanceAlerts, pipelineEventReplayGovernanceRuns,
     status, rememberProjectResourceFileTransaction, appendFoundryConfigTransaction, ontologyDefinitionKey,
@@ -230,6 +229,11 @@ export function createMemoryLogicPersistence(context: MemoryPlatformPersistenceC
   } = context;
   return {
     logicDrafts: {
+      getFunctionVersionByRid:async(namespace,rid,version,tenant={})=>{
+        const matches=[...logicFunctionVersions.entries()].filter(([key,record])=>key.startsWith(logicKeyPrefix({namespace,...tenant}))&&record.definition.rid===rid&&record.version===version);
+        if(matches.length>1)throw Object.assign(new Error("Immutable Function RID/version is ambiguous"),{status:409});
+        return matches[0]?.[1]??null;
+      },
       getFunctionVersion: async (namespace, functionId, version, tenant = {}) =>
         logicFunctionVersions.get(logicFunctionVersionKey({ namespace, functionId, version, ...tenant })) ?? null,
       listFunctionVersions: async (namespace, functionId, limit = 100, tenant = {}) =>
@@ -296,7 +300,7 @@ export function createMemoryLogicPersistence(context: MemoryPlatformPersistenceC
           .sort((left, right) => right.deliveredAt.localeCompare(left.deliveredAt) || right.notificationId.localeCompare(left.notificationId))
           .slice(0, limit),
       getDraft: async (namespace, draftId, tenant = {}) =>
-        logicDrafts.get(logicDraftKey({ namespace, draftId, ...tenant })) ?? null,
+        structuredClone(logicDrafts.get(logicDraftKey({ namespace, draftId, ...tenant })) ?? null),
       listDrafts: async (namespace, limit = 100, filters = {}) => Array.from(logicDrafts.entries())
         .filter(([key, draft]) =>
           key.startsWith(logicDraftKeyPrefix({ namespace, ...filters })) &&
@@ -304,7 +308,7 @@ export function createMemoryLogicPersistence(context: MemoryPlatformPersistenceC
           (!filters.resourceId || draft.resourceId === filters.resourceId) &&
           (filters.includeArchived || !draft.archivedAt)
         )
-        .map(([, draft]) => draft)
+        .map(([, draft]) => structuredClone(draft))
         .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt) || right.draftId.localeCompare(left.draftId))
         .slice(0, limit),
       listDraftsPage: async (namespace, options = {}) => {
@@ -314,9 +318,10 @@ export function createMemoryLogicPersistence(context: MemoryPlatformPersistenceC
             key.startsWith(logicDraftKeyPrefix({ namespace, ...options })) &&
             (!options.projectId || draft.projectId === options.projectId) &&
             (!options.resourceId || draft.resourceId === options.resourceId) &&
+            (!options.functionId || (draft.publishedFunctionId === options.functionId && draft.branch?.branchName === options.branchName)) &&
             (options.includeArchived || !draft.archivedAt)
           )
-          .map(([, draft]) => draft)
+          .map(([, draft]) => structuredClone(draft))
           .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt) || right.draftId.localeCompare(left.draftId))
           .filter((draft) => !options.cursor ||
             draft.updatedAt < options.cursor.updatedAt ||
@@ -493,6 +498,7 @@ export function createMemoryLogicPersistence(context: MemoryPlatformPersistenceC
           .filter(([key, state]) =>
             key.startsWith(workflowLineageKeyPrefix({ namespace, runtimeId, ...tenant })) &&
             state.runtimeId === runtimeId &&
+            state.state === "deleted" &&
             state.updatedAt <= options.updatedAtThrough
           )
           .sort((left, right) => left[1].updatedAt.localeCompare(right[1].updatedAt) || left[1].relationshipId.localeCompare(right[1].relationshipId))
@@ -502,18 +508,27 @@ export function createMemoryLogicPersistence(context: MemoryPlatformPersistenceC
           .filter(([key, state]) =>
             key.startsWith(workflowLineageKeyPrefix({ namespace, runtimeId, ...tenant })) &&
             state.runtimeId === runtimeId &&
+            state.state === "inactive" &&
             state.updatedAt <= options.updatedAtThrough
           )
           .sort((left, right) => left[1].updatedAt.localeCompare(right[1].updatedAt) || left[1].edgeId.localeCompare(right[1].edgeId))
           .slice(0, limit)
           .map(([key]) => key);
-        for (const key of relationshipKeys) workflowLineageRelationships.delete(key);
-        for (const key of removedEdgeKeys) workflowLineageRemovedEdges.delete(key);
-        return {
+        const result = {
           relationshipRowsDeleted: relationshipKeys.length,
           removedEdgeRowsDeleted: removedEdgeKeys.length,
           updatedAtThrough: options.updatedAtThrough
         };
+        const event = workflowLineageCompactionEvent(namespace, runtimeId, tenant, options.audit, result);
+        const completion = options.prepareCompletion?.(result);
+        if (completion && !completeMemoryMaterializationJob(completion.namespace, completion.job, completion)) {
+          throw new PlatformMaterializationJobLeaseLostError(completion.namespace, completion.job.jobId);
+        }
+        for (const key of relationshipKeys) workflowLineageRelationships.delete(key);
+        for (const key of removedEdgeKeys) workflowLineageRemovedEdges.delete(key);
+        context.eventSequence += 1;
+        events.push({ ...event, eventId: String(context.eventSequence), createdAt: new Date().toISOString() });
+        return result;
       },
       listRelationshipHistory: async () => []
     },

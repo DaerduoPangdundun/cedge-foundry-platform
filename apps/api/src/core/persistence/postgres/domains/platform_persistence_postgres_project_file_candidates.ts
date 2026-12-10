@@ -1,8 +1,9 @@
 import type pg from "pg";
 import type {
   PlatformProjectResourceFilesStageOperation
-} from "../../../../platform/projects/platform_project_resource_file_persistence.js";
+} from "../../../../platform/projects/files/platform_project_resource_file_persistence.js";
 import { setPostgresTenantContext } from "../platform_persistence_postgres_tenant.js";
+import { prunePostgresProjectResourceFileContents } from "./platform_persistence_postgres_project_file_contents.js";
 import {
   deletePostgresProjectResourceFileTransactionManifests,
   insertPostgresProjectResourceFileTransactionManifests,
@@ -39,7 +40,7 @@ export async function stagePostgresProjectResourceFiles(
     createdAt: transactionCommittedAt,
     createdBy
   });
-  await deletePostgresProjectResourceFileTransactionManifests(
+  const replacedManifests = await deletePostgresProjectResourceFileTransactionManifests(
     client,
     tenant,
     operation,
@@ -54,4 +55,5 @@ export async function stagePostgresProjectResourceFiles(
     transactionCommittedAt,
     projectResourceFileWriteRows(operation.files)
   );
+  if (replacedManifests) await prunePostgresProjectResourceFileContents(client, tenant, operation);
 }

@@ -1,2 +1,0 @@
-batchId,batchCode,unitId,species,stockingDate,initialCount,estimatedBiomassKg,averageBodyWeightG,survivalRate,feedConversionRatio,status,updatedAt
-DEMO-BATCH-20260701-01,DEMO-SG-LV-20260701-01,DEMO-RAS-GROW-01,Litopenaeus vannamei,2026-07-01T09:00:00+08:00,180000,612,3.6,94.4,1.18,demo_grow_out,2026-07-21T08:00:00+08:00

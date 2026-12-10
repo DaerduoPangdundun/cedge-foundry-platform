@@ -42,9 +42,15 @@
   min-width: 0;
 }
 
-.project-details-title .bp6-icon {
+.project-details-title .bp6-icon,
+.project-details-title__carbon-icon {
   flex: 0 0 auto;
-  color: #6b7683;
+  color: var(--project-icon-color, #6b7683);
+}
+
+.project-details-title__carbon-icon {
+  width: 20px;
+  height: 20px;
 }
 
 .project-details-header strong {
@@ -397,6 +403,7 @@
   display: flex;
   min-width: 0;
   align-items: center;
+  flex-wrap: wrap;
   gap: 6px;
 }
 
@@ -898,6 +905,12 @@
   min-width: 0;
 }
 
+.project-resource-file-card__icon {
+  width: 18px;
+  height: 18px;
+  color: var(--project-icon-color, #6f6f6f);
+}
+
 .project-resource-file-card strong,
 .project-resource-file-card small {
   overflow: hidden;
@@ -919,4 +932,21 @@
 .project-resource-file-card:hover strong {
   color: #1f5f99;
   text-decoration: underline;
+}
+
+.project-cad-units-section fieldset {
+  min-width: 0;
+  margin: 12px 0;
+  padding: 12px;
+  border: 1px solid #d8dde3;
+}
+
+.project-cad-units-section .project-management-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.project-cad-units-confirmed {
+  overflow-wrap: anywhere;
 }

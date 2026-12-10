@@ -5,26 +5,61 @@ import type {
   PlatformObjectIndexBindOntologyOperation,
   PlatformObjectIndexReplaceProjectOperation,
   PlatformObjectIndexReplaceOperation
-} from "../../../../platform/objects/platform_object_index_persistence.js";
+} from "../../../../platform/objects/index/platform_object_index_persistence.js";
 import { envValue } from "../../../runtime/runtime_env.js";
-import { TRUSTED_OBJECT_INDEX_MAINTENANCE_SECURITY } from "../../../../platform/objects/platform_object_index_security_plan.js";
+import { PlatformPersistenceConflictError } from "../../platform_persistence_helpers.js";
+import { TRUSTED_OBJECT_INDEX_MAINTENANCE_SECURITY } from "../../../../platform/objects/index/platform_object_index_security_plan.js";
 import { setPostgresTenantContext } from "../platform_persistence_postgres_tenant.js";
 import {
   serializedPostgresJsonbBatches,
   serializedPostgresJsonbValue
 } from "../platform_persistence_postgres_jsonb_batches.js";
 import { copyPostgresObjectIndexObjects } from "./platform_persistence_postgres_object_index_copy.js";
+import { copyPostgresHistoricalObjectIndexFrame } from "./platform_persistence_postgres_object_index_replay_frame.js";
+import {
+  compactPostgresObjectIndexLink,
+  compactPostgresObjectIndexRecord
+} from "./platform_persistence_postgres_object_index_record.js";
 import {
   upsertPostgresObjectSpatialPoints,
   upsertPostgresObjectSpatialShapes,
   upsertPostgresObjectSpatialTracks
 } from "./platform_persistence_postgres_object_spatial.js";
-import {
-  platformObjectIndexPropertyText,
-  platformObjectIndexSearchText
-} from "./platform_persistence_postgres_object_index_text.js";
+import { platformObjectIndexSearchText } from "./platform_persistence_postgres_object_index_text.js";
 
 type Tenant = { organizationId: string; spaceId: string };
+
+async function readPostgresPublicationTotals(client: pg.PoolClient, tenant: Tenant, namespace: string) {
+  const { rows: [totals] } = await client.query<{
+    total_objects: number;
+    total_links: number;
+    object_types: Record<string, number>;
+  }>(
+    `select total_objects, total_links, object_types
+     from public.platform_object_index_publication_totals($1, $2, $3)`,
+    [tenant.organizationId, tenant.spaceId, namespace]
+  );
+  if (!totals) throw new Error("Object Index publication totals are missing");
+  return { totalObjects: totals.total_objects, totalLinks: totals.total_links, objectTypes: totals.object_types };
+}
+
+async function requireActiveObjectIndexOntologyVersion(
+  client: pg.PoolClient,
+  tenant: Tenant,
+  namespace: string,
+  expectedVersionId: string | undefined
+): Promise<void> {
+  if (!expectedVersionId) return;
+  const active = await client.query<{ version_id: string }>(
+    `select version_id from platform_ontology_active_versions
+     where organization_id = $1 and space_id = $2 and namespace = $3
+     for share`,
+    [tenant.organizationId, tenant.spaceId, namespace]
+  );
+  if (active.rows[0]?.version_id !== expectedVersionId) {
+    throw new PlatformPersistenceConflictError("Active ontology version changed before Object Index publication");
+  }
+}
 
 async function activatePostgresObjectIndexOntologyBinding(
   client: pg.PoolClient,
@@ -68,7 +103,8 @@ async function replacePostgresActiveObjectIndex(
   client: pg.PoolClient,
   tenant: Tenant,
   namespace: string,
-  snapshotId: string
+  snapshotId: string,
+  operation: PlatformObjectIndexReplaceOperation,
 ): Promise<void> {
   await client.query(
     `delete from platform_active_object_links
@@ -105,21 +141,31 @@ async function replacePostgresActiveObjectIndex(
      where organization_id = $1 and space_id = $2 and namespace = $3 and snapshot_id = $4`,
     [tenant.organizationId, tenant.spaceId, namespace, snapshotId]
   );
-  await client.query(
-    `insert into platform_active_object_links
-      (organization_id, space_id, namespace, link_key, snapshot_id, source_object_key, source_data_source_id, replacement_scope)
-     select links.organization_id, links.space_id, links.namespace, links.link_key, links.snapshot_id,
-            links.source_object_type_id || ':' || links.source_object_id, source.data_source_id,
-            case when starts_with(coalesce(source.data_source_id, ''), 'dataset:') and split_part(source.data_source_id, ':', 2) <> ''
-                 then 'dataset:' || split_part(source.data_source_id, ':', 2) || ':' end
-     from platform_object_links links
-     left join platform_indexed_objects source
-       on source.organization_id = links.organization_id and source.space_id = links.space_id
-      and source.namespace = links.namespace and source.snapshot_id = links.snapshot_id
-      and source.object_type_id = links.source_object_type_id and source.object_id = links.source_object_id
-     where links.organization_id = $1 and links.space_id = $2 and links.namespace = $3 and links.snapshot_id = $4`,
-    [tenant.organizationId, tenant.spaceId, namespace, snapshotId]
-  );
+  // These canonical rows were inserted above in this same transaction. Build
+  // narrow locators from the same inputs instead of rereading payloads through
+  // per-row Object/Link RLS during a whole-index replacement.
+  for (const batch of serializedPostgresJsonbBatches(activeObjectLinkLocators(operation), row => row)) {
+    await client.query(
+      `insert into platform_active_object_links
+        (organization_id, space_id, namespace, link_key, snapshot_id, source_object_key, source_data_source_id, replacement_scope)
+       select $1, $2, $3, rows.link_key, $4, rows.source_object_key, rows.source_data_source_id,
+         case when starts_with(coalesce(rows.source_data_source_id, ''), 'dataset:') and split_part(rows.source_data_source_id, ':', 2) <> ''
+           then 'dataset:' || split_part(rows.source_data_source_id, ':', 2) || ':' end
+       from jsonb_to_recordset($5::jsonb) as rows(link_key text, source_object_key text, source_data_source_id text)`,
+      [tenant.organizationId, tenant.spaceId, namespace, snapshotId, batch.json],
+    );
+  }
+}
+
+export function activeObjectLinkLocators(operation: Pick<PlatformObjectIndexReplaceOperation, "objects" | "links">) {
+  const sources = new Map(operation.objects.map(record => [
+    `${record.objectTypeId}:${record.objectId}`, record.source?.dataSourceId ?? null,
+  ]));
+  return lastByConflictKey(operation.links, objectLinkConflictKey).map(link => {
+    const sourceKey = `${link.sourceObjectTypeId}:${link.sourceObjectId}`;
+    return { link_key: objectLinkConflictKey(link), source_object_key: sourceKey,
+      source_data_source_id: sources.get(sourceKey) ?? null };
+  });
 }
 
 async function replacePostgresActiveProjectObjectIndex(
@@ -205,6 +251,7 @@ export async function bindPostgresObjectIndexOntology(
     `select pg_advisory_xact_lock(hashtext($1), hashtext($2 || ':' || $3 || ':object-index'))`,
     [tenant.organizationId, tenant.spaceId, operation.namespace]
   );
+  await requireActiveObjectIndexOntologyVersion(client, tenant, operation.namespace, operation.expectedActiveOntologyVersionId);
   const latest = await client.query(
     `select snapshot_id, payload
      from platform_object_index_snapshots
@@ -249,7 +296,7 @@ export async function replacePostgresObjectIndex(
   await client.query(
     `insert into platform_object_index_snapshots
       (organization_id, space_id, namespace, snapshot_id, is_latest, indexed_at, total_objects, total_links, payload, sealed_at)
-     values ($1, $2, $3, $4, false, $5::timestamptz, $6, $7, $8::jsonb, null)
+     values ($1, $2, $3, $4, false, $5::timestamptz, 0, 0, $6::jsonb, null)
      on conflict (organization_id, space_id, namespace, snapshot_id)
      do update set indexed_at = excluded.indexed_at,
                    total_objects = excluded.total_objects,
@@ -262,8 +309,6 @@ export async function replacePostgresObjectIndex(
       operation.namespace,
       snapshotId,
       operation.snapshot.indexedAt,
-      operation.snapshot.totalObjects,
-      operation.snapshot.totalLinks,
       serializedPostgresJsonbValue(operation.snapshot, { valueLabel: "Object Index snapshot" }).json
     ]
   );
@@ -306,6 +351,7 @@ export async function replacePostgresObjectIndex(
     `select pg_advisory_xact_lock(hashtext($1), hashtext($2 || ':' || $3 || ':object-index'))`,
     [tenant.organizationId, tenant.spaceId, operation.namespace]
   );
+  await requireActiveObjectIndexOntologyVersion(client, tenant, operation.namespace, operation.expectedActiveOntologyVersionId);
   const latest = await client.query(
     `select snapshot_id, indexed_at
        from platform_object_index_snapshots
@@ -326,7 +372,8 @@ export async function replacePostgresObjectIndex(
       `object index full replacement is older than the active snapshot: ${operation.indexedAt} < ${new Date(latestIndexedAt).toISOString()}`
     );
   }
-  await replacePostgresActiveObjectIndex(client, tenant, operation.namespace, snapshotId);
+  await replacePostgresActiveObjectIndex(client, tenant, operation.namespace, snapshotId, operation);
+  const snapshot = { ...operation.snapshot, ...await readPostgresPublicationTotals(client, tenant, operation.namespace) };
 
   await client.query(
     `update platform_object_index_snapshots
@@ -352,9 +399,9 @@ export async function replacePostgresObjectIndex(
       operation.namespace,
       snapshotId,
       operation.snapshot.indexedAt,
-      operation.snapshot.totalObjects,
-      operation.snapshot.totalLinks,
-      serializedPostgresJsonbValue(operation.snapshot, { valueLabel: "Object Index snapshot" }).json
+      snapshot.totalObjects,
+      snapshot.totalLinks,
+      serializedPostgresJsonbValue(snapshot, { valueLabel: "Object Index snapshot" }).json
     ]
   );
   await activatePostgresObjectIndexOntologyBinding(
@@ -382,6 +429,7 @@ export async function replacePostgresProjectObjectIndex(
     `select pg_advisory_xact_lock(hashtext($1), hashtext($2 || ':' || $3 || ':object-index'))`,
     [tenant.organizationId, tenant.spaceId, operation.namespace]
   );
+  await requireActiveObjectIndexOntologyVersion(client, tenant, operation.namespace, operation.expectedActiveOntologyVersionId);
   const latestResult = await client.query(
     `select snapshot_id, delta_depth
      from platform_object_index_snapshots
@@ -395,7 +443,7 @@ export async function replacePostgresProjectObjectIndex(
   const deltaDepth = Number(latestResult.rows[0]?.delta_depth ?? -1) + 1;
   if (latestSnapshotId === operation.snapshot.snapshotId) return;
   if (latestSnapshotId !== operation.expectedLatestSnapshotId) {
-    throw new Error(
+    throw new PlatformPersistenceConflictError(
       `object index project replacement base changed: expected ${operation.expectedLatestSnapshotId ?? "none"}, got ${latestSnapshotId ?? "none"}`
     );
   }
@@ -442,25 +490,12 @@ export async function replacePostgresProjectObjectIndex(
     client, tenant, operation.namespace, snapshotId, projectDataSourcePrefix
   );
 
-  const counts = await client.query(
-    `select
-       (select count(*)::integer from platform_active_indexed_objects where organization_id = $1 and space_id = $2 and namespace = $3) as total_objects,
-       (select count(*)::integer from platform_active_object_links where organization_id = $1 and space_id = $2 and namespace = $3) as total_links,
-       coalesce((select jsonb_object_agg(object_type_id, count_value) from (
-         select object_type_id, count(*)::integer as count_value
-         from platform_active_indexed_objects where organization_id = $1 and space_id = $2 and namespace = $3
-         group by object_type_id
-       ) grouped), '{}'::jsonb) as object_types`,
-    [tenant.organizationId, tenant.spaceId, operation.namespace]
-  );
   const snapshot = {
     ...operation.snapshot,
     ...(latestSnapshotId ? { parentSnapshotId: latestSnapshotId } : {}),
     replacementDataSourcePrefix: projectDataSourcePrefix,
     deltaDepth,
-    totalObjects: Number(counts.rows[0]?.total_objects ?? 0),
-    totalLinks: Number(counts.rows[0]?.total_links ?? 0),
-    objectTypes: counts.rows[0]?.object_types ?? {}
+    ...await readPostgresPublicationTotals(client, tenant, operation.namespace)
   };
   await client.query(
     `update platform_object_index_snapshots
@@ -576,8 +611,7 @@ async function upsertPostgresObjectIndexObjects(
     objects,
     indexedAt,
     {
-      searchText: platformObjectIndexSearchText,
-      propertyText: platformObjectIndexPropertyText
+      searchText: platformObjectIndexSearchText
     },
     { enabled: copyEnabled }
   )) return;
@@ -591,20 +625,19 @@ async function upsertPostgresObjectIndexObjects(
       data_source_id: record.source?.dataSourceId ?? null,
       provider_id: record.source?.providerId ?? null,
       search_text: platformObjectIndexSearchText(record),
-      property_text: platformObjectIndexPropertyText(record),
       updated_at: record.updatedAt ?? indexedAt,
-      payload: record
+      ...compactPostgresObjectIndexRecord(record)
     }),
     { maxRows: 5000 }
   )) {
     await client.query(
       `insert into platform_indexed_objects
-        (organization_id, space_id, namespace, snapshot_id, object_key, object_type_id, object_id, display_name, data_source_id, provider_id, search_text, property_text, updated_at, payload)
+        (organization_id, space_id, namespace, snapshot_id, object_key, object_type_id, object_id, display_name, data_source_id, provider_id, search_text, updated_at, record_data, source_context, record_flags)
        select $1, $2, $3, $4, rows.object_key, rows.object_type_id, rows.object_id, rows.display_name, rows.data_source_id,
-              rows.provider_id, rows.search_text, rows.property_text, rows.updated_at::timestamptz, rows.payload
+              rows.provider_id, rows.search_text, rows.updated_at::timestamptz, rows.record_data, rows.source_context, rows.record_flags
        from jsonb_to_recordset($5::jsonb) as rows(
          object_key text, object_type_id text, object_id text, display_name text, data_source_id text,
-         provider_id text, search_text text, property_text jsonb, updated_at text, payload jsonb
+         provider_id text, search_text text, updated_at text, record_data jsonb, source_context jsonb, record_flags smallint
        )
        on conflict (organization_id, space_id, namespace, snapshot_id, object_key)
        do update set object_type_id = excluded.object_type_id,
@@ -613,9 +646,10 @@ async function upsertPostgresObjectIndexObjects(
                      data_source_id = excluded.data_source_id,
                      provider_id = excluded.provider_id,
                      search_text = excluded.search_text,
-                     property_text = excluded.property_text,
                      updated_at = excluded.updated_at,
-                     payload = excluded.payload`,
+                     record_data = excluded.record_data,
+                     source_context = excluded.source_context,
+                     record_flags = excluded.record_flags`,
       [tenant.organizationId, tenant.spaceId, namespace, snapshotId, batch.json]
     );
   }
@@ -636,17 +670,19 @@ async function upsertPostgresObjectIndexLinks(
     target_object_id: link.targetObjectId,
     target_object_type_id: link.targetObjectTypeId ?? null,
     updated_at: link.updatedAt,
-    payload: link
+    ...compactPostgresObjectIndexLink(link)
   }), { maxRows: 5000 })) {
     await client.query(
       `insert into platform_object_links
         (organization_id, space_id, namespace, snapshot_id, link_key, source_object_type_id, source_object_id, link_type_id,
-         target_object_id, target_object_type_id, updated_at, payload)
+         target_object_id, target_object_type_id, updated_at, record_extra, record_updated_at, updated_at_present, target_type_present)
        select $1, $2, $3, $4, rows.link_key, rows.source_object_type_id, rows.source_object_id, rows.link_type_id,
-              rows.target_object_id, rows.target_object_type_id, rows.updated_at::timestamptz, rows.payload
+              rows.target_object_id, rows.target_object_type_id, rows.updated_at::timestamptz, rows.record_extra,
+              rows.record_updated_at, rows.updated_at_present, rows.target_type_present
        from jsonb_to_recordset($5::jsonb) as rows(
          link_key text, source_object_type_id text, source_object_id text, link_type_id text,
-         target_object_id text, target_object_type_id text, updated_at text, payload jsonb
+         target_object_id text, target_object_type_id text, updated_at text, record_extra jsonb,
+         record_updated_at text, updated_at_present boolean, target_type_present boolean
        )
        on conflict (organization_id, space_id, namespace, snapshot_id, link_key)
        do update set source_object_type_id = excluded.source_object_type_id,
@@ -655,7 +691,10 @@ async function upsertPostgresObjectIndexLinks(
                      target_object_id = excluded.target_object_id,
                      target_object_type_id = excluded.target_object_type_id,
                      updated_at = excluded.updated_at,
-                     payload = excluded.payload`,
+                     record_extra = excluded.record_extra,
+                     record_updated_at = excluded.record_updated_at,
+                     updated_at_present = excluded.updated_at_present,
+                     target_type_present = excluded.target_type_present`,
       [tenant.organizationId, tenant.spaceId, namespace, snapshotId, batch.json]
     );
   }
@@ -667,18 +706,24 @@ async function assertPostgresProjectObjectLinksInScope(
   namespace: string,
   snapshotId: string
 ): Promise<void> {
+  // A new, uncommitted generation has no representative planner statistics.
+  // LEFT JOIN ... IS NULL ... LIMIT 1 can choose a materialized nested loop
+  // comparing every link with every object. EXCEPT checks the same membership
+  // invariant using a hash/sort set operation, without disabling tenant RLS or
+  // removing validation of any source identity.
   const escaped = await client.query(
-    `select links.source_object_type_id, links.source_object_id
-     from platform_object_links links
-     left join platform_indexed_objects objects
-       on objects.organization_id = links.organization_id
-      and objects.space_id = links.space_id
-      and objects.namespace = links.namespace
-      and objects.snapshot_id = links.snapshot_id
-      and objects.object_key = links.source_object_type_id || ':' || links.source_object_id
-     where links.organization_id = $1 and links.space_id = $2
-       and links.namespace = $3 and links.snapshot_id = $4
-       and objects.object_key is null
+    `/* project link scope set difference */
+     select source_object_key from (
+       select links.source_object_type_id || ':' || links.source_object_id as source_object_key
+       from platform_object_links links
+       where links.organization_id = $1 and links.space_id = $2
+         and links.namespace = $3 and links.snapshot_id = $4
+       except
+       select objects.object_key
+       from platform_indexed_objects objects
+       where objects.organization_id = $1 and objects.space_id = $2
+         and objects.namespace = $3 and objects.snapshot_id = $4
+     ) escaped_sources
      limit 1`,
     [tenant.organizationId, tenant.spaceId, namespace, snapshotId]
   );
@@ -700,7 +745,7 @@ export async function appendPostgresHistoricalProjectObjectIndex(
     [tenant.organizationId, tenant.spaceId, operation.namespace]
   );
   const anchors = await client.query(
-    `select snapshot_id, indexed_at, is_latest
+    `select snapshot_id, indexed_at, is_latest, is_storage_segment
      from platform_object_index_snapshots
      where organization_id = $1 and space_id = $2 and namespace = $3
        and (snapshot_id = $4 or snapshot_id = $5 or is_latest = true)`,
@@ -713,7 +758,9 @@ export async function appendPostgresHistoricalProjectObjectIndex(
   if (!latest || String(latest.snapshot_id) !== operation.expectedLatestSnapshotId) {
     throw new Error(`object index historical append latest anchor changed: expected ${operation.expectedLatestSnapshotId}, got ${latest?.snapshot_id ?? "none"}`);
   }
-  if (!base) throw new Error(`object index historical append base ${operation.baseSnapshotId} is not retained`);
+  if (!base || base.is_storage_segment === true) {
+    throw new PlatformPersistenceConflictError(`object index historical append base ${operation.baseSnapshotId} is not retained`);
+  }
   const baseAt = new Date(base.indexed_at).getTime();
   const replayAt = new Date(operation.indexedAt).getTime();
   const latestAt = new Date(latest.indexed_at).getTime();
@@ -732,62 +779,7 @@ export async function appendPostgresHistoricalProjectObjectIndex(
     [tenant.organizationId, tenant.spaceId, operation.namespace, snapshotId, operation.indexedAt,
       serializedPostgresJsonbValue(operation.snapshot, { valueLabel: "historical Object Index snapshot" }).json]
   );
-  await client.query(
-    `insert into platform_object_providers
-      (organization_id, space_id, namespace, snapshot_id, provider_id, object_type_id, data_source_id, mode, payload, updated_at)
-     select organization_id, space_id, namespace, $5, provider_id, object_type_id, data_source_id, mode, payload, updated_at
-     from platform_object_providers
-     where organization_id = $1 and space_id = $2 and namespace = $3 and snapshot_id = $4`,
-    [tenant.organizationId, tenant.spaceId, operation.namespace, operation.baseSnapshotId, snapshotId]
-  );
-  await client.query(
-    `insert into platform_indexed_objects
-      (organization_id, space_id, namespace, snapshot_id, object_key, object_type_id, object_id, display_name, data_source_id, provider_id, search_text, property_text, updated_at, payload)
-     select organization_id, space_id, namespace, $5, object_key, object_type_id, object_id, display_name, data_source_id, provider_id, search_text, property_text, updated_at, payload
-     from platform_indexed_objects
-     where organization_id = $1 and space_id = $2 and namespace = $3 and snapshot_id = $4`,
-    [tenant.organizationId, tenant.spaceId, operation.namespace, operation.baseSnapshotId, snapshotId]
-  );
-  await client.query(
-    `insert into platform_indexed_object_spatial_points
-      (organization_id, space_id, namespace, snapshot_id, object_key, object_type_id, object_id, binding_id,
-       longitude_property_id, latitude_property_id, position)
-     select organization_id, space_id, namespace, $5, object_key, object_type_id, object_id, binding_id,
-            longitude_property_id, latitude_property_id, position
-     from platform_indexed_object_spatial_points
-     where organization_id = $1 and space_id = $2 and namespace = $3 and snapshot_id = $4`,
-    [tenant.organizationId, tenant.spaceId, operation.namespace, operation.baseSnapshotId, snapshotId]
-  );
-  await client.query(
-    `insert into platform_indexed_object_spatial_shapes
-      (organization_id, space_id, namespace, snapshot_id, object_key, object_type_id, object_id, binding_id,
-       property_id, geometry)
-     select organization_id, space_id, namespace, $5, object_key, object_type_id, object_id, binding_id,
-            property_id, geometry
-     from platform_indexed_object_spatial_shapes
-     where organization_id = $1 and space_id = $2 and namespace = $3 and snapshot_id = $4`,
-    [tenant.organizationId, tenant.spaceId, operation.namespace, operation.baseSnapshotId, snapshotId]
-  );
-  await client.query(
-    `insert into platform_indexed_object_spatial_tracks
-      (organization_id, space_id, namespace, snapshot_id, object_key, object_type_id, object_id, binding_id,
-       latitude_time_series_property_id, longitude_time_series_property_id, geometry, sample_count,
-       start_timestamp, end_timestamp)
-     select organization_id, space_id, namespace, $5, object_key, object_type_id, object_id, binding_id,
-            latitude_time_series_property_id, longitude_time_series_property_id, geometry, sample_count,
-            start_timestamp, end_timestamp
-     from platform_indexed_object_spatial_tracks
-     where organization_id = $1 and space_id = $2 and namespace = $3 and snapshot_id = $4`,
-    [tenant.organizationId, tenant.spaceId, operation.namespace, operation.baseSnapshotId, snapshotId]
-  );
-  await client.query(
-    `insert into platform_object_links
-      (organization_id, space_id, namespace, snapshot_id, link_key, source_object_type_id, source_object_id, link_type_id, target_object_id, target_object_type_id, updated_at, payload)
-     select organization_id, space_id, namespace, $5, link_key, source_object_type_id, source_object_id, link_type_id, target_object_id, target_object_type_id, updated_at, payload
-     from platform_object_links
-     where organization_id = $1 and space_id = $2 and namespace = $3 and snapshot_id = $4`,
-    [tenant.organizationId, tenant.spaceId, operation.namespace, operation.baseSnapshotId, snapshotId]
-  );
+  await copyPostgresHistoricalObjectIndexFrame(client, tenant, operation.namespace, operation.baseSnapshotId, snapshotId);
   const refs = lastByConflictKey(operation.replaceRefs, (ref) => `${ref.objectTypeId}:${ref.objectId}`);
   for (const batch of serializedPostgresJsonbBatches(refs, (ref) => ({
     object_type_id: ref.objectTypeId,
@@ -874,19 +866,20 @@ async function upsertHistoricalObjects(
     object_key: `${record.objectTypeId}:${record.objectId}`, object_type_id: record.objectTypeId, object_id: record.objectId,
     display_name: record.displayName ?? null, data_source_id: record.source?.dataSourceId ?? null,
     provider_id: record.source?.providerId ?? null, search_text: platformObjectIndexSearchText(record),
-    property_text: platformObjectIndexPropertyText(record), updated_at: record.updatedAt ?? operation.indexedAt, payload: record
+    updated_at: record.updatedAt ?? operation.indexedAt, ...compactPostgresObjectIndexRecord(record)
   }), { maxRows: 5000 })) {
     await client.query(
       `insert into platform_indexed_objects
-        (organization_id, space_id, namespace, snapshot_id, object_key, object_type_id, object_id, display_name, data_source_id, provider_id, search_text, property_text, updated_at, payload)
+        (organization_id, space_id, namespace, snapshot_id, object_key, object_type_id, object_id, display_name, data_source_id, provider_id, search_text, updated_at, record_data, source_context, record_flags)
        select $1, $2, $3, $4, rows.object_key, rows.object_type_id, rows.object_id, rows.display_name, rows.data_source_id,
-              rows.provider_id, rows.search_text, rows.property_text, rows.updated_at::timestamptz, rows.payload
+              rows.provider_id, rows.search_text, rows.updated_at::timestamptz, rows.record_data, rows.source_context, rows.record_flags
        from jsonb_to_recordset($5::jsonb) as rows(object_key text, object_type_id text, object_id text, display_name text,
-         data_source_id text, provider_id text, search_text text, property_text jsonb, updated_at text, payload jsonb)
+         data_source_id text, provider_id text, search_text text, updated_at text, record_data jsonb, source_context jsonb, record_flags smallint)
        on conflict (organization_id, space_id, namespace, snapshot_id, object_key)
        do update set object_type_id = excluded.object_type_id, object_id = excluded.object_id, display_name = excluded.display_name,
                      data_source_id = excluded.data_source_id, provider_id = excluded.provider_id, search_text = excluded.search_text,
-                     property_text = excluded.property_text, updated_at = excluded.updated_at, payload = excluded.payload`,
+                     updated_at = excluded.updated_at, record_data = excluded.record_data,
+                     source_context = excluded.source_context, record_flags = excluded.record_flags`,
       [tenant.organizationId, tenant.spaceId, operation.namespace, snapshotId, batch.json]
     );
   }
@@ -901,20 +894,24 @@ async function upsertHistoricalLinks(
   for (const batch of serializedPostgresJsonbBatches(lastByConflictKey(operation.links, objectLinkConflictKey), (link) => ({
     link_key: objectLinkConflictKey(link), source_object_type_id: link.sourceObjectTypeId,
     source_object_id: link.sourceObjectId, link_type_id: link.linkTypeId, target_object_id: link.targetObjectId,
-    target_object_type_id: link.targetObjectTypeId ?? null, updated_at: link.updatedAt, payload: link
+    target_object_type_id: link.targetObjectTypeId ?? null, updated_at: link.updatedAt, ...compactPostgresObjectIndexLink(link)
   }), { maxRows: 5000 })) {
     await client.query(
       `insert into platform_object_links
         (organization_id, space_id, namespace, snapshot_id, link_key, source_object_type_id, source_object_id, link_type_id,
-         target_object_id, target_object_type_id, updated_at, payload)
+         target_object_id, target_object_type_id, updated_at, record_extra, record_updated_at, updated_at_present, target_type_present)
        select $1, $2, $3, $4, rows.link_key, rows.source_object_type_id, rows.source_object_id, rows.link_type_id,
-              rows.target_object_id, rows.target_object_type_id, rows.updated_at::timestamptz, rows.payload
+              rows.target_object_id, rows.target_object_type_id, rows.updated_at::timestamptz, rows.record_extra,
+              rows.record_updated_at, rows.updated_at_present, rows.target_type_present
        from jsonb_to_recordset($5::jsonb) as rows(link_key text, source_object_type_id text, source_object_id text,
-         link_type_id text, target_object_id text, target_object_type_id text, updated_at text, payload jsonb)
+         link_type_id text, target_object_id text, target_object_type_id text, updated_at text, record_extra jsonb,
+         record_updated_at text, updated_at_present boolean, target_type_present boolean)
        on conflict (organization_id, space_id, namespace, snapshot_id, link_key)
        do update set source_object_type_id = excluded.source_object_type_id, source_object_id = excluded.source_object_id,
                      link_type_id = excluded.link_type_id, target_object_id = excluded.target_object_id,
-                     target_object_type_id = excluded.target_object_type_id, updated_at = excluded.updated_at, payload = excluded.payload`,
+                     target_object_type_id = excluded.target_object_type_id, updated_at = excluded.updated_at,
+                     record_extra = excluded.record_extra, record_updated_at = excluded.record_updated_at,
+                     updated_at_present = excluded.updated_at_present, target_type_present = excluded.target_type_present`,
       [tenant.organizationId, tenant.spaceId, operation.namespace, snapshotId, batch.json]
     );
   }

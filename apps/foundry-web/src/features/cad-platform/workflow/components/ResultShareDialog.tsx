@@ -1,0 +1,25 @@
+import {CadButton,CadInput,CadSelect} from "../../native/NativeCadControls";
+import {cadPdfBackgroundAvailable} from "../domain/georeference";
+import { Glyph } from "./Glyph";
+import { text } from "../domain/value";
+
+import type { CadWorkspaceModel } from '../hooks/useCadWorkspace';
+
+type Props = { workspace: Pick<CadWorkspaceModel, "backgroundCopy" | "shareBackground" | "setShareBackground" | "shareDialogRef" | "closeSharing" | "workCopy" | "run" | "busy" | "copy" | "shareFailed" | "shareTitle" | "setShareTitle" | "shareHours" | "setShareHours" | "sharePassword" | "setSharePassword" | "shareSelected" | "visibleMarks" | "setShareSelected" | "shareAccepted" | "setShareAccepted" | "shareLink" | "shares" | "revokeSharing" | "createSharing"> };
+
+export function ResultShareDialog({ workspace }: Props) {
+  const { backgroundCopy,shareBackground,setShareBackground,shareDialogRef, closeSharing, workCopy, run, busy, copy, shareFailed, shareTitle, setShareTitle, shareHours, setShareHours, sharePassword, setSharePassword, shareSelected, visibleMarks, setShareSelected, shareAccepted, setShareAccepted, shareLink, shares, revokeSharing, createSharing } = workspace;
+  return (<dialog ref={shareDialogRef} className="cad-task-dialog cad-share-dialog" onCancel={event=>{event.preventDefault();closeSharing();}}><div className="cad-dialog-body">
+      <header className="cad-dialog-heading"><div><h2>{workCopy.share}</h2><p>{run?.name}</p></div><CadButton type="button" className="cad-icon-button" disabled={busy} aria-label={copy.close} onClick={closeSharing}><Glyph name="close"/></CadButton></header>
+      <div className="cad-dialog-content"><p className="cad-help">{shareBackground?backgroundCopy.backgroundScope:workCopy.shareScope}</p><p className="cad-help">{workCopy.shareInvalidation}</p>{shareFailed?<p className="cad-error" role="alert">{workCopy.shareFailed}</p>:null}
+        <label className="cad-field">{workCopy.shareTitle}<CadInput maxLength={120} value={shareTitle} disabled={busy} onChange={event=>setShareTitle(event.target.value)}/></label>
+        <label className="cad-field">{workCopy.shareExpiry}<CadSelect value={shareHours} disabled={busy} onChange={event=>setShareHours(Number(event.target.value))}><option value={1}>{workCopy.shareHour}</option><option value={24}>{workCopy.shareDay}</option><option value={168}>{workCopy.shareWeek}</option></CadSelect></label>
+        <label className="cad-field">{workCopy.sharePassword}<CadInput type="password" autoComplete="new-password" minLength={12} maxLength={256} value={sharePassword} disabled={busy} onChange={event=>setSharePassword(event.target.value)}/></label>
+        {cadPdfBackgroundAvailable(run)?<label className="cad-check"><CadInput type="checkbox" checked={shareBackground} disabled={busy} onChange={event=>{setShareBackground(event.target.checked);setShareAccepted(false);}}/>{backgroundCopy.includeBackground}</label>:<p className="cad-help">{backgroundCopy.backgroundUnavailable}</p>}
+        <fieldset className="cad-share-marks"><legend>{workCopy.shareSelection} · {shareSelected.length} / 200</legend><div className="cad-share-selection">{visibleMarks.map(mark=><label key={mark.id}><CadInput type="checkbox" disabled={busy||!shareSelected.includes(mark.id)&&shareSelected.length>=200} checked={shareSelected.includes(mark.id)} onChange={event=>setShareSelected(previous=>event.target.checked?[...previous,mark.id]:previous.filter(id=>id!==mark.id))}/><span><strong>{mark.label}</strong><small>{mark.category}{mark.tags.length?` · ${mark.tags.join(" · ")}`:""}</small></span></label>)}</div></fieldset>
+        <label className="cad-share-acknowledgement"><CadInput type="checkbox" checked={shareAccepted} disabled={busy} onChange={event=>setShareAccepted(event.target.checked)}/><span>{workCopy.shareAcknowledgement}</span></label>
+        {shareLink?<section className="cad-share-link" role="status"><strong>{workCopy.shareCreated}</strong><label className="cad-field">{workCopy.shareLink}<CadInput readOnly value={shareLink} onFocus={event=>event.currentTarget.select()}/></label></section>:null}
+        {shares.length?<section className="cad-share-existing"><h3>{workCopy.shareList}</h3>{shares.map(share=><article key={text(share.shareId)}><div><strong>{text(share.title)}</strong><small>{text(share.expiresAt)}</small></div>{share.revokedAt?<span>{workCopy.shareRevoked}</span>:<CadButton type="button" className="cad-button secondary small" disabled={busy} onClick={()=>void revokeSharing(text(share.shareId))}>{workCopy.shareRevoke}</CadButton>}</article>)}</section>:null}
+      </div><footer className="cad-dialog-footer"><CadButton type="button" className="cad-button secondary" disabled={busy} onClick={closeSharing}>{copy.close}</CadButton><CadButton type="button" className="cad-button primary" disabled={busy||!shareAccepted||!shareSelected.length||shareSelected.length>200||!shareTitle.trim()||!!sharePassword&&sharePassword.length<12} onClick={()=>void createSharing()}>{busy?copy.working:workCopy.shareCreate}</CadButton></footer>
+    </div></dialog>);
+}

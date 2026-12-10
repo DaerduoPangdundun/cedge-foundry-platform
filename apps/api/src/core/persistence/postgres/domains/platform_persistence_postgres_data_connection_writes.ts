@@ -38,6 +38,8 @@ import type {
   DataConnectionWriteBackProposalUpsertOperation
 } from '../../platform_persistence_extensions.js';
 import type { DataConnectionProjectScope } from '../../platform_persistence_extensions.js';
+import { PlatformPersistenceConflictError } from '../../platform_persistence_helpers.js';
+import { mergeSourceMirrorCheckpointFromRun } from '../../platform_source_mirror_checkpoint_state.js';
 import {
   mappedPostgresValues,
   serializedPostgresJsonbValue
@@ -148,70 +150,60 @@ export async function upsertPostgresDataConnectionWriteBackProposal(
 ): Promise<void> {
   const tenant = await setPostgresTenantContext(client, operation);
   const proposal = operation.proposal;
-  await client.query(
-    `insert into platform_data_connection_writeback_proposals
-      (organization_id, space_id, namespace, proposal_id, status, project_id, resource_id, resource_type,
-       source_type_id, source_id, object_ref, operation_id, execution_operation_id, action, execution_mode,
-       target, dry_run, approval_required, record_count, blocked_count, completed_count, created_at,
-       updated_at, decided_at, executed_at, reconciled_at, next_retry_at, payload)
-     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16,
-             $17, $18, $19, $20, $21, $22::timestamptz, $23::timestamptz, $24::timestamptz,
-             $25::timestamptz, $26::timestamptz, $27::timestamptz, $28::jsonb)
-     on conflict (organization_id, space_id, namespace, proposal_id)
-     do update set status = excluded.status,
-                   project_id = excluded.project_id,
-                   resource_id = excluded.resource_id,
-                   resource_type = excluded.resource_type,
-                   source_type_id = excluded.source_type_id,
-                   source_id = excluded.source_id,
-                   object_ref = excluded.object_ref,
-                   operation_id = excluded.operation_id,
-                   execution_operation_id = excluded.execution_operation_id,
-                   action = excluded.action,
-                   execution_mode = excluded.execution_mode,
-                   target = excluded.target,
-                   dry_run = excluded.dry_run,
-                   approval_required = excluded.approval_required,
-                   record_count = excluded.record_count,
-                   blocked_count = excluded.blocked_count,
-                   completed_count = excluded.completed_count,
-                   updated_at = excluded.updated_at,
-                   decided_at = excluded.decided_at,
-                   executed_at = excluded.executed_at,
-                   reconciled_at = excluded.reconciled_at,
-                   next_retry_at = excluded.next_retry_at,
-                   payload = excluded.payload`,
-    [
-      tenant.organizationId,
-      tenant.spaceId,
-      operation.namespace,
-      proposal.proposalId,
-      proposal.status,
-      proposal.projectId ?? null,
-      proposal.resourceId ?? null,
-      proposal.resourceType ?? null,
-      proposal.sourceTypeId,
-      proposal.sourceId ?? null,
-      proposal.objectRef,
-      proposal.operationId,
-      proposal.executionOperationId ?? null,
-      proposal.action,
-      proposal.executionMode,
-      proposal.target,
-      proposal.dryRun,
-      proposal.approvalRequired,
-      proposal.recordCount,
-      proposal.blockedCount,
-      proposal.completedCount,
-      proposal.createdAt,
-      writeBackProposalUpdatedAt(proposal),
-      proposal.decidedAt ?? null,
-      proposal.executedAt ?? null,
-      proposal.reconciledAt ?? null,
-      proposal.nextRetryAt ?? null,
-      serializedPostgresJsonbValue(proposal, { valueLabel: 'Data Connection writeback proposal' }).json
-    ]
-  );
+  const identity = [tenant.organizationId, tenant.spaceId, operation.namespace, proposal.proposalId];
+  const fields = Object.entries({
+    status: proposal.status,
+    project_id: proposal.projectId ?? null,
+    resource_id: proposal.resourceId ?? null,
+    resource_type: proposal.resourceType ?? null,
+    source_type_id: proposal.sourceTypeId,
+    source_id: proposal.sourceId ?? null,
+    object_ref: proposal.objectRef,
+    operation_id: proposal.operationId,
+    execution_operation_id: proposal.executionOperationId ?? null,
+    action: proposal.action,
+    execution_mode: proposal.executionMode,
+    target: proposal.target,
+    dry_run: proposal.dryRun,
+    approval_required: proposal.approvalRequired,
+    record_count: proposal.recordCount,
+    blocked_count: proposal.blockedCount,
+    completed_count: proposal.completedCount,
+    created_at: proposal.createdAt,
+    updated_at: writeBackProposalUpdatedAt(proposal),
+    decided_at: proposal.decidedAt ?? null,
+    executed_at: proposal.executedAt ?? null,
+    reconciled_at: proposal.reconciledAt ?? null,
+    next_retry_at: proposal.nextRetryAt ?? null,
+    payload: serializedPostgresJsonbValue(proposal, { valueLabel: 'Data Connection writeback proposal' }).json
+  });
+  const mutableFields = fields.filter(([column]) => column !== 'created_at');
+  let result: pg.QueryResult;
+  if (operation.expectedExecutionDispatchId === undefined) {
+    const params = [...identity, ...fields.map(([, value]) => value)];
+    result = await client.query(
+      `insert into platform_data_connection_writeback_proposals as persisted
+         (organization_id, space_id, namespace, proposal_id, ${fields.map(([column]) => column).join(', ')})
+       values (${params.map((_, index) => `$${index + 1}`).join(', ')})
+       on conflict (organization_id, space_id, namespace, proposal_id)
+       do update set ${mutableFields.map(([column]) => `${column} = excluded.${column}`).join(', ')}
+       where nullif(persisted.payload -> 'executionDispatch', 'null'::jsonb) is null`,
+      params
+    );
+  } else {
+    const params = [...identity, ...mutableFields.map(([, value]) => value), operation.expectedExecutionDispatchId];
+    result = await client.query(
+      `update platform_data_connection_writeback_proposals
+       set ${mutableFields.map(([column], index) => `${column} = $${identity.length + index + 1}`).join(', ')}
+       where organization_id = $1 and space_id = $2 and namespace = $3 and proposal_id = $4
+         and payload #> '{executionDispatch,state}' = '"dispatching"'::jsonb
+         and payload #> '{executionDispatch,dispatchId}' = to_jsonb($${params.length}::text)`,
+      params
+    );
+  }
+  if (result.rowCount !== 1) {
+    throw new PlatformPersistenceConflictError('Data Connection writeback proposal execution dispatch changed before write');
+  }
 }
 
 export async function upsertPostgresDataConnectionSyncSchedule(
@@ -358,88 +350,22 @@ export async function upsertPostgresDataConnectionSourceMirrorCheckpoint(
   operation: DataConnectionSourceMirrorCheckpointUpsertOperation
 ): Promise<void> {
   const tenant = await setPostgresTenantContext(client, operation);
+  const identity = [tenant.organizationId, tenant.spaceId, operation.namespace, operation.checkpoint.checkpointId];
+  let record = operation.checkpoint;
+  let saved = false;
+  if (operation.fromRun) {
+    let current = await lockPostgresSourceMirrorCheckpoint(client, identity);
+    if (!current) {
+      saved = await writePostgresSourceMirrorCheckpointRecord(client, identity, record, undefined, true);
+      if (!saved) current = await lockPostgresSourceMirrorCheckpoint(client, identity);
+    }
+    if (current) record = mergeSourceMirrorCheckpointFromRun(current, record);
+    else if (!saved) throw new PlatformPersistenceConflictError('Data Connection source mirror checkpoint changed during publication');
+  }
+  if (!saved && !await writePostgresSourceMirrorCheckpointRecord(client, identity, record, operation.expectedCheckpoint)) {
+    throw new PlatformPersistenceConflictError('Data Connection source mirror checkpoint changed before write');
+  }
   const checkpoint = operation.checkpoint;
-  await client.query(
-    `insert into platform_data_connection_source_mirror_checkpoints
-      (organization_id, space_id, namespace, checkpoint_id, mirror_id, source_id, source_instance_id,
-       status, mode, project_id, resource_id, resource_type, target_dataset_id, target_object_type_id,
-       checkpoint, watermark, replay_from_checkpoint, replay_reason, schema_version, schema_digest,
-       last_run_id, last_successful_run_id, last_successful_run_at, last_failed_run_id, last_failed_run_at,
-       lease_owner, lease_expires_at, next_run_at, lag_seconds, rows_mirrored, bytes_mirrored,
-       consecutive_failures, created_at, updated_at, payload)
-     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14,
-             $15, $16, $17, $18, $19, $20, $21, $22, $23::timestamptz, $24,
-             $25::timestamptz, $26, $27::timestamptz, $28::timestamptz, $29,
-             $30, $31, $32, $33::timestamptz, $34::timestamptz, $35::jsonb)
-     on conflict (organization_id, space_id, namespace, checkpoint_id)
-     do update set mirror_id = excluded.mirror_id,
-                   source_id = excluded.source_id,
-                   source_instance_id = excluded.source_instance_id,
-                   status = excluded.status,
-                   mode = excluded.mode,
-                   project_id = excluded.project_id,
-                   resource_id = excluded.resource_id,
-                   resource_type = excluded.resource_type,
-                   target_dataset_id = excluded.target_dataset_id,
-                   target_object_type_id = excluded.target_object_type_id,
-                   checkpoint = excluded.checkpoint,
-                   watermark = excluded.watermark,
-                   replay_from_checkpoint = excluded.replay_from_checkpoint,
-                   replay_reason = excluded.replay_reason,
-                   schema_version = excluded.schema_version,
-                   schema_digest = excluded.schema_digest,
-                   last_run_id = excluded.last_run_id,
-                   last_successful_run_id = excluded.last_successful_run_id,
-                   last_successful_run_at = excluded.last_successful_run_at,
-                   last_failed_run_id = excluded.last_failed_run_id,
-                   last_failed_run_at = excluded.last_failed_run_at,
-                   lease_owner = excluded.lease_owner,
-                   lease_expires_at = excluded.lease_expires_at,
-                   next_run_at = excluded.next_run_at,
-                   lag_seconds = excluded.lag_seconds,
-                   rows_mirrored = excluded.rows_mirrored,
-                   bytes_mirrored = excluded.bytes_mirrored,
-                   consecutive_failures = excluded.consecutive_failures,
-                   updated_at = excluded.updated_at,
-                   payload = excluded.payload`,
-    [
-      tenant.organizationId,
-      tenant.spaceId,
-      operation.namespace,
-      checkpoint.checkpointId,
-      checkpoint.mirrorId,
-      checkpoint.sourceId,
-      checkpoint.sourceInstanceId ?? null,
-      checkpoint.status,
-      checkpoint.mode,
-      checkpoint.projectId ?? null,
-      checkpoint.resourceId ?? null,
-      checkpoint.resourceType ?? null,
-      checkpoint.targetDatasetId ?? null,
-      checkpoint.targetObjectTypeId ?? null,
-      checkpoint.checkpoint ?? null,
-      checkpoint.watermark ?? null,
-      checkpoint.replayFromCheckpoint ?? null,
-      checkpoint.replayReason ?? null,
-      checkpoint.schemaVersion ?? null,
-      checkpoint.schemaDigest ?? null,
-      checkpoint.lastRunId ?? null,
-      checkpoint.lastSuccessfulRunId ?? null,
-      checkpoint.lastSuccessfulRunAt ?? null,
-      checkpoint.lastFailedRunId ?? null,
-      checkpoint.lastFailedRunAt ?? null,
-      checkpoint.leaseOwner ?? null,
-      checkpoint.leaseExpiresAt ?? null,
-      checkpoint.nextRunAt ?? null,
-      checkpoint.lagSeconds ?? null,
-      checkpoint.rowsMirrored ?? null,
-      checkpoint.bytesMirrored ?? null,
-      checkpoint.consecutiveFailures ?? null,
-      checkpoint.createdAt,
-      checkpoint.updatedAt,
-      serializedPostgresJsonbValue(checkpoint, { valueLabel: 'Data Connection mirror checkpoint' }).json
-    ]
-  );
   if (checkpoint.status === "ready" && checkpoint.lastSuccessfulRunId) {
     await client.query(
       `update platform_data_connection_mirror_schema_reviews
@@ -479,6 +405,78 @@ export async function upsertPostgresDataConnectionSourceMirrorCheckpoint(
       ]
     );
   }
+}
+
+async function lockPostgresSourceMirrorCheckpoint(client: pg.PoolClient, identity: string[]): Promise<DataConnectionSourceMirrorCheckpointRecord | undefined> {
+  const result = await client.query<{ payload: DataConnectionSourceMirrorCheckpointRecord }>(
+    `select payload from platform_data_connection_source_mirror_checkpoints
+     where organization_id = $1 and space_id = $2 and namespace = $3 and checkpoint_id = $4
+     for update`, identity
+  );
+  return result.rows[0]?.payload;
+}
+
+async function writePostgresSourceMirrorCheckpointRecord(
+  client: pg.PoolClient,
+  identity: string[],
+  checkpoint: DataConnectionSourceMirrorCheckpointRecord,
+  expected?: DataConnectionSourceMirrorCheckpointRecord,
+  insertOnly = false
+): Promise<boolean> {
+  const fields = Object.entries({
+    mirror_id: checkpoint.mirrorId,
+    source_id: checkpoint.sourceId,
+    source_instance_id: checkpoint.sourceInstanceId ?? null,
+    status: checkpoint.status,
+    mode: checkpoint.mode,
+    project_id: checkpoint.projectId ?? null,
+    resource_id: checkpoint.resourceId ?? null,
+    resource_type: checkpoint.resourceType ?? null,
+    target_dataset_id: checkpoint.targetDatasetId ?? null,
+    target_object_type_id: checkpoint.targetObjectTypeId ?? null,
+    checkpoint: checkpoint.checkpoint ?? null,
+    watermark: checkpoint.watermark ?? null,
+    replay_from_checkpoint: checkpoint.replayFromCheckpoint ?? null,
+    replay_reason: checkpoint.replayReason ?? null,
+    schema_version: checkpoint.schemaVersion ?? null,
+    schema_digest: checkpoint.schemaDigest ?? null,
+    last_run_id: checkpoint.lastRunId ?? null,
+    last_successful_run_id: checkpoint.lastSuccessfulRunId ?? null,
+    last_successful_run_at: checkpoint.lastSuccessfulRunAt ?? null,
+    last_failed_run_id: checkpoint.lastFailedRunId ?? null,
+    last_failed_run_at: checkpoint.lastFailedRunAt ?? null,
+    lease_owner: checkpoint.leaseOwner ?? null,
+    lease_expires_at: checkpoint.leaseExpiresAt ?? null,
+    next_run_at: checkpoint.nextRunAt ?? null,
+    lag_seconds: checkpoint.lagSeconds ?? null,
+    rows_mirrored: checkpoint.rowsMirrored ?? null,
+    bytes_mirrored: checkpoint.bytesMirrored ?? null,
+    consecutive_failures: checkpoint.consecutiveFailures ?? null,
+    created_at: checkpoint.createdAt,
+    updated_at: checkpoint.updatedAt,
+    payload: serializedPostgresJsonbValue(checkpoint, { valueLabel: 'Data Connection mirror checkpoint' }).json
+  });
+  const mutableFields = fields.filter(([column]) => column !== 'created_at');
+  if (expected) {
+    const expectedPayload = serializedPostgresJsonbValue(expected, { valueLabel: 'Current Data Connection mirror checkpoint' }).json;
+    const params = [...identity, ...mutableFields.map(([, value]) => value), expectedPayload];
+    const result = await client.query(
+      `update platform_data_connection_source_mirror_checkpoints
+       set ${mutableFields.map(([column], index) => `${column} = $${identity.length + index + 1}`).join(', ')}
+       where organization_id = $1 and space_id = $2 and namespace = $3 and checkpoint_id = $4
+         and payload = $${params.length}::jsonb`, params
+    );
+    return result.rowCount === 1;
+  }
+  const params = [...identity, ...fields.map(([, value]) => value)];
+  const conflictAction = insertOnly ? 'nothing' : `update set ${mutableFields.map(([column]) => `${column} = excluded.${column}`).join(', ')}`;
+  const result = await client.query(
+    `insert into platform_data_connection_source_mirror_checkpoints
+       (organization_id, space_id, namespace, checkpoint_id, ${fields.map(([column]) => column).join(', ')})
+     values (${params.map((_, index) => `$${index + 1}`).join(', ')})
+     on conflict (organization_id, space_id, namespace, checkpoint_id) do ${conflictAction}`, params
+  );
+  return result.rowCount === 1;
 }
 
 export async function upsertPostgresDataConnectionSourceMirrorAlert(

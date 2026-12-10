@@ -1,4 +1,4 @@
-import type { PlatformAgentPersistenceFilters } from "../../../../platform/agents/platform_agent_persistence.js";
+import type { PlatformAgentPersistenceFilters } from "../../../../platform/agents/support/platform_agent_persistence.js";
 
 export function addProjectFilters(where: string[], params: unknown[], filters: PlatformAgentPersistenceFilters): void {
   if (filters.projectId) {

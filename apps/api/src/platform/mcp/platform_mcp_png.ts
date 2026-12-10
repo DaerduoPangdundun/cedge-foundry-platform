@@ -3,6 +3,7 @@ import { MCP_INLINE_IMAGE_MAX_BYTES } from "#shared/mcp-protocol";
 
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const PRESERVED_PNG_CHUNKS = new Set(["IHDR", "PLTE", "tRNS", "IDAT", "IEND"]);
+export const PLATFORM_MCP_PNG_MAX_DECODED_BYTES = 16 * 1024 * 1024;
 
 export interface PlatformMcpInlinePngResult {
   data: string;
@@ -34,9 +35,14 @@ function recompressPngLossless(input: Buffer): Buffer | null {
   if (!chunks.length || chunks[0]?.type !== "IHDR" || chunks.at(-1)?.type !== "IEND") return null;
   const idat = Buffer.concat(chunks.filter((chunk) => chunk.type === "IDAT").map((chunk) => chunk.data));
   if (!idat.length) return null;
-  let recompressedIdat: Buffer;
+  let outputIdat: Buffer;
   try {
-    recompressedIdat = deflateSync(inflateSync(idat), { level: 9 });
+    const decoded = inflateSync(idat, { maxOutputLength: PLATFORM_MCP_PNG_MAX_DECODED_BYTES, info: true }) as unknown as {
+      buffer: Buffer;
+      engine: { bytesWritten: number };
+    };
+    const recompressed = deflateSync(decoded.buffer, { level: 9 });
+    outputIdat = decoded.engine.bytesWritten === idat.length && idat.length < recompressed.length ? idat : recompressed;
   } catch {
     return null;
   }
@@ -47,7 +53,7 @@ function recompressPngLossless(input: Buffer): Buffer | null {
     if (!PRESERVED_PNG_CHUNKS.has(chunk.type)) continue;
     if (chunk.type === "IDAT") {
       if (!wroteIdat) {
-        outputChunks.push({ type: "IDAT", data: recompressedIdat });
+        outputChunks.push({ type: "IDAT", data: outputIdat });
         wroteIdat = true;
       }
       continue;

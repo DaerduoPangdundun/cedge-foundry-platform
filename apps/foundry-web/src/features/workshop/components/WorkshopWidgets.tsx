@@ -373,7 +373,7 @@ export function WorkshopWidgetCard({
                 {vertexResourceId ?? i18n.t("common.notAvailable")}
               </Tag>
               <Tag minimal icon="shield">
-                Governed resource
+                {i18n.t("workshop.governedResource")}
               </Tag>
             </div>
           ) : (
@@ -580,7 +580,7 @@ function WidgetPreview({
       <Suspense
         fallback={
           <div className="workshop-machinery-status" role="status">
-            Loading Machinery Overview\u2026
+            {i18n.t("workshop.loadingMachineryOverview")}
           </div>
         }
       >
@@ -619,7 +619,7 @@ function WidgetPreview({
       <Suspense
         fallback={
           <div className="workshop-vertex-status" role="status">
-            Loading Vertex Graph...
+            {i18n.t("workshop.loadingVertexGraph")}
           </div>
         }
       >

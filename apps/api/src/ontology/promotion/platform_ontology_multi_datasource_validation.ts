@@ -1,12 +1,12 @@
-import { normalizedOntologyPhysicalType } from "#shared/ontology";
+import { normalizedOntologyPhysicalType, ontologySourceMappingMatchesTargetBinding, type OntologySourceMappingStatus } from "#shared/ontology";
 import { ontologyObjectTypeMatchesEndpoint } from "../registry/platform_ontology_endpoints.js";
 import { definitionSpaceId, isRecord, issue, stringValue } from "./platform_ontology_promotion_validation_payload.js";
 import type {
   PlatformOntologyDefinitions,
   PlatformOntologyPromotionValidationIssue
-} from "./platform_ontology_promotion_validation.js";
+} from "./platform_ontology_promotion_contract.js";
 
-const effectiveMappingStatuses = new Set([
+export const effectiveOntologySourceMappingStatuses: ReadonlySet<OntologySourceMappingStatus> = new Set([
   "mapped",
   "review_required",
   "ready",
@@ -43,7 +43,8 @@ export function validateMultiDatasourceObjectTypes(
     const mappings = (definitions.sourceMappings ?? []).filter((mapping) =>
       ontologyObjectTypeMatchesEndpoint(objectType, mapping.targetObjectTypeId)
       && definitionTenantProjectScopesSame(mapping, objectType)
-      && effectiveMappingStatuses.has(mapping.status)
+      && ontologySourceMappingMatchesTargetBinding(mapping, objectType)
+      && effectiveOntologySourceMappingStatuses.has(mapping.status)
     );
     const nonPrimaryPropertyOwners = new Map<string, Set<string>>();
     const primaryKeySourceTypes = new Map<string, string>();
@@ -120,7 +121,8 @@ export function validateMultiDatasourceObjectTypes(
     }
 
     for (const mapping of mappings) {
-      if (!datasourceIdSet.has(mapping.dataSourceId)) {
+      // A reviewed mapping can be kept ready for a future datasource binding.
+      if (!datasourceIdSet.has(mapping.dataSourceId) && mapping.status !== "mapped") {
         issues.push(issue(
           "error",
           "sourceMappings",

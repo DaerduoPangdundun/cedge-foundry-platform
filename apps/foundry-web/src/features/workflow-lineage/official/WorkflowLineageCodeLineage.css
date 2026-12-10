@@ -66,8 +66,67 @@
   max-height: calc(100% - 124px);
 }
 
-.workflow-lineage-shell.code-lineage-mode .workflow-lineage-graph-pane {
-  grid-template-rows: minmax(0, 1fr);
+.workflow-lineage-shell:is(.code-lineage-mode, .dataset-lineage-mode) {
+  --code-lineage-source: #7956a8;
+  --code-lineage-policy: #4e7299;
+  --code-lineage-dataset: #408060;
+  --code-lineage-edge: #788996;
+  --code-lineage-highlight: #ad5b27;
+  --code-lineage-focus: #2d72d2;
+  --code-lineage-surface: #ffffff;
+  --code-lineage-canvas: #edf3f7;
+  --code-lineage-grid: #cfdbe4;
+  --code-lineage-text: #253544;
+  --code-lineage-muted: #53677a;
+  --code-lineage-border: #cbd8e2;
+  --dataset-lineage-pipeline: #a45a76;
+  --dataset-lineage-object: #465b72;
+  --dataset-lineage-workshop: #916924;
+}
+
+.app-shell[data-theme="dark"] .workflow-lineage-shell:is(.code-lineage-mode, .dataset-lineage-mode) {
+  --code-lineage-source: #b198da;
+  --code-lineage-policy: #8fb3d8;
+  --code-lineage-dataset: #7bb797;
+  --code-lineage-edge: #8094a6;
+  --code-lineage-highlight: #eea36f;
+  --code-lineage-focus: #8abbfc;
+  --code-lineage-surface: #202933;
+  --code-lineage-canvas: #18232d;
+  --code-lineage-grid: #314151;
+  --code-lineage-text: #eff5fa;
+  --code-lineage-muted: #bacbd9;
+  --code-lineage-border: #3b4c5d;
+  --dataset-lineage-pipeline: #d695ae;
+  --dataset-lineage-object: #7796b5;
+  --dataset-lineage-workshop: #c7a96b;
+}
+
+.workflow-lineage-shell.code-lineage-mode.code-lineage-uncolored {
+  --code-lineage-source: var(--code-lineage-muted);
+  --code-lineage-policy: var(--code-lineage-muted);
+  --code-lineage-dataset: var(--code-lineage-muted);
+}
+
+.workflow-lineage-official .workflow-lineage-shell.code-lineage-mode .workflow-lineage-graph-pane {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.workflow-lineage-official :is(.code-lineage-mode, .dataset-lineage-mode) .workflow-lineage-canvas-shell {
+  background-color: var(--code-lineage-canvas);
+  background-image: radial-gradient(circle, var(--code-lineage-grid) 1px, transparent 1px);
+}
+
+.workflow-lineage-app:has(> .workflow-lineage-notice):has(> :is(.code-lineage-mode, .dataset-lineage-mode)) {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.workflow-lineage-app:has(> :is(.code-lineage-mode, .dataset-lineage-mode)) > .workflow-lineage-notice {
+  position: static;
+  width: auto;
+  margin: 6px 12px;
+  transform: none;
+  box-shadow: none;
 }
 
 .workflow-lineage-code-empty {
@@ -109,15 +168,241 @@
 }
 
 .workflow-lineage-code-toolbar {
-  position: absolute;
-  top: 14px;
-  left: 14px;
+  position: relative;
   z-index: 8;
-  padding: 5px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  padding: 7px 12px;
+  border-bottom: 1px solid var(--code-lineage-border);
+  background: var(--code-lineage-surface);
+}
+
+.workflow-lineage-code-tools,
+.workflow-lineage-code-view-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  min-width: 0;
+  gap: 6px;
+}
+
+.workflow-lineage-code-view-controls {
+  margin-inline-start: auto;
+}
+
+.workflow-lineage-code-toolbar .bp6-button {
+  min-height: 28px;
+  color: var(--code-lineage-text);
+}
+
+.workflow-lineage-code-toolbar .bp6-button:disabled {
+  color: var(--code-lineage-muted);
+  opacity: 0.72;
+}
+
+.workflow-lineage-code-toolbar .bp6-button:focus-visible,
+.workflow-lineage-code-source-node:focus-visible,
+.workflow-lineage-code-dataset-node:focus-visible {
+  outline: 2px solid var(--code-lineage-focus);
+  outline-offset: 2px;
+}
+
+.workflow-lineage-code-top-actions {
+  display: flex;
+  align-items: center;
+}
+
+.workflow-lineage-code-branch {
+  max-width: 144px;
+  gap: 6px;
+}
+
+.workflow-lineage-code-branch .bp6-tag-content {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workflow-lineage-dataset-details {
+  position: absolute;
+  bottom: 12px;
+  right: 54px;
+  z-index: 8;
+  width: min(320px, calc(100% - 66px));
+  max-height: 55%;
+  overflow: auto;
+  border: 1px solid var(--code-lineage-border);
+  border-radius: 5px;
+  background: var(--code-lineage-surface);
+  color: var(--code-lineage-text);
+  box-shadow: 0 3px 10px rgb(16 24 40 / 10%);
   pointer-events: auto;
 }
 
+.workflow-lineage-dataset-details > header {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 10px;
+  border-bottom: 1px solid var(--code-lineage-border);
+}
+
+.workflow-lineage-dataset-details > header > .bp6-icon {
+  color: var(--code-lineage-dataset);
+}
+
+.workflow-lineage-dataset-details > header > strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workflow-lineage-dataset-details__body {
+  display: grid;
+  gap: 4px;
+  padding: 10px;
+}
+
+.workflow-lineage-dataset-details__operations,
+.workflow-lineage-dataset-details__build,
+.workflow-lineage-dataset-details__schedules,
+.workflow-lineage-dataset-details__schedules > li {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+}
+
+.workflow-lineage-dataset-details__build,
+.workflow-lineage-dataset-details__schedules > li {
+  padding: 9px;
+  border: 1px solid var(--code-lineage-border);
+  border-radius: 4px;
+}
+
+.workflow-lineage-dataset-details__build code {
+  overflow-wrap: anywhere;
+}
+
+.workflow-lineage-dataset-details__schedules {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.workflow-lineage-dataset-details__operations > a {
+  justify-self: start;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.workflow-lineage-dataset-details__operations .bp6-button-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workflow-lineage-dataset-details__tabs > .bp6-tab-list {
+  gap: 16px;
+  padding-inline: 10px;
+  border-bottom: 1px solid var(--code-lineage-border);
+}
+
+.workflow-lineage-dataset-details__tabs > .bp6-tab-panel {
+  margin-top: 0;
+}
+
+.workflow-lineage-dataset-details__columns {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 8px 10px;
+  list-style: none;
+}
+
+.workflow-lineage-dataset-details__columns > li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  min-width: 0;
+  gap: 8px;
+  padding: 4px 2px;
+}
+
+.workflow-lineage-dataset-details__columns strong,
+.workflow-lineage-dataset-details__artifact a {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workflow-lineage-dataset-details__filters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.workflow-lineage-dataset-details__filters .bp6-html-select,
+.workflow-lineage-dataset-details__filters select {
+  width: 100%;
+  min-width: 0;
+}
+
+.workflow-lineage-dataset-details__artifact {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 6px;
+  align-items: center;
+  padding-block: 4px;
+}
+
+.workflow-lineage-dataset-details__artifact small {
+  display: block;
+  color: var(--code-lineage-muted);
+  margin-top: 2px;
+}
+
+.workflow-lineage-dataset-details__empty {
+  margin: 0;
+  padding: 8px 2px;
+}
+
+.workflow-lineage-dataset-details__subheading,
+.workflow-lineage-dataset-details__object {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.workflow-lineage-dataset-details__subheading {
+  justify-content: space-between;
+}
+
+.workflow-lineage-dataset-details__object > button {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.workflow-lineage-dataset-details__object .bp6-button-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workflow-lineage-dataset-details__object > a {
+  flex: 0 0 auto;
+}
+
 .workflow-lineage-code-canvas-vertices {
+  --code-lineage-policy-width: 326px;
+  --code-lineage-source-width: 392px;
+  --code-lineage-dataset-width: 176px;
+  --code-lineage-node-gap: 70px;
   position: absolute;
   top: 314px;
   left: 420px;
@@ -132,7 +417,7 @@
 .workflow-lineage-code-lineage-row {
   position: absolute;
   display: grid;
-  grid-template-columns: 326px 70px 392px;
+  grid-template-columns: var(--code-lineage-policy-width) var(--code-lineage-node-gap) var(--code-lineage-source-width);
   align-items: center;
   min-height: 52px;
 }
@@ -141,20 +426,41 @@
   display: block;
 }
 
+.workflow-lineage-code-source-node,
+.workflow-lineage-code-legend .data-source {
+  --code-lineage-role: var(--code-lineage-source);
+}
+
+.workflow-lineage-code-policy-node,
+.workflow-lineage-code-legend .network-policy {
+  --code-lineage-role: var(--code-lineage-policy);
+}
+
+.workflow-lineage-code-dataset-node,
+.workflow-lineage-code-legend .dataset {
+  --code-lineage-role: var(--code-lineage-dataset);
+}
+
+.workflow-lineage-code-source-node,
+.workflow-lineage-code-policy-node,
+.workflow-lineage-code-dataset-node {
+  display: grid;
+  min-width: 0;
+  border: 1px solid var(--code-lineage-role);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--code-lineage-role) 12%, var(--code-lineage-surface));
+  color: var(--code-lineage-text);
+  box-shadow: 0 1px 2px rgb(16 24 40 / 8%);
+}
+
 .workflow-lineage-code-source-node {
   position: absolute;
-  display: grid;
-  grid-template-rows: 16px 28px;
-  width: 392px;
+  grid-template-rows: 17px 28px;
+  width: var(--code-lineage-source-width);
   min-height: 46px;
-  border: 2px solid #c9822a;
-  border-radius: 3px;
-  background: #fff8ee;
-  color: #29313b;
   padding: 0;
   font: inherit;
   text-align: left;
-  box-shadow: 0 2px 5px rgb(16 24 40 / 16%);
   cursor: pointer;
 }
 
@@ -163,28 +469,29 @@
   grid-column: 3;
 }
 
-.workflow-lineage-code-source-node.selected,
-.workflow-lineage-code-source-node:hover {
-  border-color: #b76813;
-  background: #fff4e2;
-  box-shadow: 0 0 0 2px rgb(201 130 42 / 18%), 0 4px 12px rgb(16 24 40 / 18%);
+.workflow-lineage-code-source-node:hover,
+.workflow-lineage-code-dataset-node:hover {
+  background: color-mix(in srgb, var(--code-lineage-role) 27%, var(--code-lineage-surface));
+}
+
+.workflow-lineage-code-source-node.selected {
+  border-color: var(--code-lineage-highlight);
+  box-shadow: 0 0 0 1px var(--code-lineage-highlight);
 }
 
 .workflow-lineage-code-source-node:focus-visible {
-  border-color: #2d72d2;
-  box-shadow: 0 0 0 3px rgb(45 114 210 / 28%), 0 4px 12px rgb(16 24 40 / 18%);
-  outline: none;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--code-lineage-focus) 28%, transparent);
 }
 
-.workflow-lineage-code-source-node small {
+.workflow-lineage-code-source-node small,
+.workflow-lineage-code-policy-node small {
   display: grid;
   place-items: center;
-  border-bottom: 1px solid #e3b777;
-  background: #d2d6dc;
-  color: #5d6672;
-  font-size: 9px;
+  border-bottom: 1px solid color-mix(in srgb, var(--code-lineage-role) 39%, var(--code-lineage-surface));
+  background: color-mix(in srgb, var(--code-lineage-role) 28%, var(--code-lineage-surface));
+  color: var(--code-lineage-text);
+  font-size: 10px;
   font-weight: 700;
-  letter-spacing: 0;
   text-transform: uppercase;
 }
 
@@ -197,91 +504,56 @@
   padding: 0 8px;
 }
 
-.workflow-lineage-code-source-node strong {
+.workflow-lineage-code-source-node .bp6-icon {
+  color: var(--code-lineage-role);
+}
+
+.workflow-lineage-code-source-node strong,
+.workflow-lineage-code-policy-node strong,
+.workflow-lineage-code-dataset-node strong {
   overflow: hidden;
-  color: #2d3540;
+  color: inherit;
   font-size: 12px;
   font-weight: 700;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.workflow-lineage-code-policy-node,
-.workflow-lineage-code-dataset-node {
-  display: grid;
-  min-width: 0;
-  border-radius: 3px;
-  box-shadow: 0 1px 3px rgb(16 24 40 / 12%);
 }
 
 .workflow-lineage-code-policy-node {
   grid-column: 1;
-  grid-template-rows: 16px 30px;
-  width: 326px;
+  grid-template-rows: 17px 28px;
+  width: var(--code-lineage-policy-width);
   min-height: 46px;
-  border: 1px solid #7f9ed0;
-  background: #e4edf9;
-}
-
-.workflow-lineage-code-policy-node small {
-  display: grid;
-  place-items: center;
-  background: #5f7fb2;
-  color: #ffffff;
-  font-size: 9px;
-  font-weight: 700;
-  letter-spacing: 0;
-  text-transform: uppercase;
 }
 
 .workflow-lineage-code-policy-node strong {
-  overflow: hidden;
   align-self: center;
-  color: #213b67;
-  font-size: 12px;
-  font-weight: 700;
   padding: 0 9px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .workflow-lineage-code-dataset-node {
   position: absolute;
-  left: 858px;
+  left: calc(var(--code-lineage-policy-width) + var(--code-lineage-source-width) + 2 * var(--code-lineage-node-gap));
   place-items: center;
-  width: 176px;
+  width: var(--code-lineage-dataset-width);
   min-height: 34px;
-  border: 1px solid #d5c47c;
-  background: #f3e8a9;
-  color: inherit;
+  background: color-mix(in srgb, var(--code-lineage-role) 21%, var(--code-lineage-surface));
   padding: 0;
   font: inherit;
   cursor: pointer;
 }
 
-.workflow-lineage-code-dataset-node:hover,
-.workflow-lineage-code-dataset-node:focus-visible {
-  border-color: #c9822a;
-  background: #f0d38a;
-  box-shadow: 0 0 0 2px rgb(201 130 42 / 20%);
-  outline: none;
-}
-
 .workflow-lineage-code-dataset-node strong {
-  overflow: hidden;
   max-width: 100%;
-  color: #5b4f25;
-  font-size: 12px;
   padding: 0 8px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .workflow-lineage-code-edge {
+  --code-lineage-line: var(--code-lineage-edge);
   position: relative;
   display: block;
   height: 2px;
-  background: #a5aeb9;
+  background: var(--code-lineage-line);
 }
 
 .workflow-lineage-code-edge.left {
@@ -296,45 +568,73 @@
   height: 0;
   border-top: 5px solid transparent;
   border-bottom: 5px solid transparent;
-  border-left: 7px solid #a5aeb9;
+  border-left: 7px solid var(--code-lineage-line);
   content: "";
   transform: translateY(-50%);
+}
+
+.workflow-lineage-code-lineage-row.selected .workflow-lineage-code-edge {
+  --code-lineage-line: var(--code-lineage-highlight);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .workflow-lineage-code-edge.flow::before {
+    position: absolute;
+    inset: -1px 4px;
+    background: radial-gradient(circle at 3px center, var(--workflow-lineage-flow-color, #12829e) 1.5px, transparent 2px) repeat-x;
+    background-size: 21px 4px;
+    animation: workflow-lineage-code-flow 940ms linear infinite;
+    content: "";
+  }
+}
+
+@keyframes workflow-lineage-code-flow {
+  to { background-position: 21px 0; }
 }
 
 .workflow-lineage-code-merge-edges {
   position: absolute;
   top: 0;
-  left: 788px;
-  width: 70px;
+  left: calc(var(--code-lineage-policy-width) + var(--code-lineage-source-width) + var(--code-lineage-node-gap));
+  width: var(--code-lineage-node-gap);
   overflow: visible;
   pointer-events: none;
 }
 
 .workflow-lineage-code-merge-edges path {
   fill: none;
-  stroke: #a5aeb9;
+  stroke: var(--code-lineage-edge);
   stroke-width: 2;
 }
 
+.workflow-lineage-code-merge-edges path.selected {
+  stroke: var(--code-lineage-highlight);
+}
+
 .workflow-lineage-code-merge-edges marker path {
-  fill: #a5aeb9;
+  fill: var(--code-lineage-edge);
   stroke: none;
+}
+
+.workflow-lineage-code-merge-edges marker.selected path {
+  fill: var(--code-lineage-highlight);
 }
 
 .workflow-lineage-code-legend {
   position: absolute;
-  top: 72px;
-  right: 368px;
+  top: 12px;
+  right: 16px;
   z-index: 7;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(132px, auto));
-  gap: 6px 12px;
-  border: 1px solid #d8dde5;
-  border-radius: 3px;
-  background: #fffdf7;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 13px;
+  max-width: calc(100% - 32px);
+  border: 1px solid var(--code-lineage-border);
+  border-radius: 4px;
+  background: var(--code-lineage-surface);
   padding: 8px 10px;
-  color: #4d5967;
-  box-shadow: 0 2px 8px rgb(16 24 40 / 12%);
+  color: var(--code-lineage-text);
+  box-shadow: 0 1px 3px rgb(16 24 40 / 8%);
   pointer-events: auto;
 }
 
@@ -352,55 +652,24 @@
   width: 14px;
   height: 10px;
   border-radius: 2px;
+  background: var(--code-lineage-role);
 }
 
-.workflow-lineage-code-legend .pipeline-transform {
-  background: #b57a38;
-}
-
-.workflow-lineage-code-legend .data-source {
-  background: #cbd2dc;
-}
-
-.workflow-lineage-code-legend .dataset {
-  background: #eadc8a;
-}
-
-.workflow-lineage-code-legend .network-policy {
-  background: #5f7fb2;
+.workflow-lineage-code-vertex-panel,
+.workflow-lineage-code-details-panel {
+  display: grid;
+  min-width: 0;
+  border-left: 1px solid var(--code-lineage-border);
+  background: var(--code-lineage-surface);
 }
 
 .workflow-lineage-code-vertex-panel {
-  position: absolute;
-  top: 52px;
-  right: 0;
-  z-index: 9;
-  display: grid;
   grid-template-rows: auto auto minmax(0, 1fr);
-  width: 346px;
-  max-width: min(346px, calc(100% - 64px));
-  height: calc(100% - 52px);
-  border-left: 1px solid #d8dde5;
-  background: #ffffff;
-  box-shadow: -10px 0 24px rgb(16 24 40 / 14%);
-  pointer-events: auto;
 }
 
 .workflow-lineage-code-details-panel {
-  position: absolute;
-  top: 52px;
-  right: 0;
-  z-index: 9;
-  display: grid;
   align-content: start;
-  width: 346px;
-  max-width: min(346px, calc(100% - 64px));
-  max-height: calc(100% - 52px);
   overflow: auto;
-  border-left: 1px solid #d8dde5;
-  background: #ffffff;
-  box-shadow: -10px 0 24px rgb(16 24 40 / 14%);
-  pointer-events: auto;
 }
 
 .workflow-lineage-code-details-panel > header {
@@ -408,7 +677,7 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 10px;
-  border-bottom: 1px solid #e1e6ed;
+  border-bottom: 1px solid var(--code-lineage-border);
   padding: 12px 14px;
 }
 
@@ -419,7 +688,7 @@
 }
 
 .workflow-lineage-code-details-panel > header small {
-  color: #73808e;
+  color: var(--code-lineage-muted);
   font-size: 10px;
   font-weight: 700;
   text-transform: uppercase;
@@ -433,8 +702,8 @@
 
 .workflow-lineage-code-details-panel > p {
   margin: 0;
-  border-bottom: 1px solid #edf0f5;
-  color: #596878;
+  border-bottom: 1px solid var(--code-lineage-border);
+  color: var(--code-lineage-muted);
   padding: 12px 14px;
   line-height: 1.45;
 }
@@ -450,17 +719,17 @@
   display: grid;
   grid-template-columns: 92px minmax(0, 1fr);
   gap: 10px;
-  border-bottom: 1px solid #edf0f5;
+  border-bottom: 1px solid var(--code-lineage-border);
   padding: 9px 0;
 }
 
 .workflow-lineage-code-details-panel dt {
-  color: #778493;
+  color: var(--code-lineage-muted);
 }
 
 .workflow-lineage-code-details-panel dd {
   margin: 0;
-  color: #26313d;
+  color: var(--code-lineage-text);
   font-weight: 600;
 }
 
@@ -476,7 +745,7 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 10px;
-  border-bottom: 1px solid #e1e6ed;
+  border-bottom: 1px solid var(--code-lineage-border);
   padding: 12px 14px;
 }
 
@@ -494,12 +763,12 @@
 }
 
 .workflow-lineage-code-vertex-panel header strong {
-  color: #26313d;
+  color: var(--code-lineage-text);
   font-size: 13px;
 }
 
 .workflow-lineage-code-vertex-panel header span {
-  color: #6f7b88;
+  color: var(--code-lineage-muted);
   font-size: 11px;
 }
 
@@ -509,11 +778,11 @@
   align-items: center;
   gap: 8px;
   margin: 12px 14px;
-  border: 1px solid #cfd7e2;
+  border: 1px solid var(--code-lineage-border);
   border-radius: 3px;
-  background: #ffffff;
+  background: var(--code-lineage-surface);
   padding: 0 9px;
-  color: #697684;
+  color: var(--code-lineage-muted);
 }
 
 .workflow-lineage-code-vertex-search input {
@@ -522,13 +791,13 @@
   min-width: 0;
   border: 0;
   background: transparent;
-  color: #2f3742;
+  color: var(--code-lineage-text);
   font: inherit;
   outline: none;
 }
 
 .workflow-lineage-code-vertex-search:focus-within {
-  border-color: #2d72d2;
+  border-color: var(--code-lineage-focus);
   box-shadow: 0 0 0 2px rgb(45 114 210 / 18%);
 }
 
@@ -549,7 +818,7 @@
   border: 0;
   border-radius: 3px;
   background: transparent;
-  color: #303a46;
+  color: var(--code-lineage-text);
   padding: 0 8px;
   font: inherit;
   text-align: left;
@@ -557,13 +826,13 @@
 }
 
 .workflow-lineage-code-vertex-list button:hover {
-  background: #eef4fb;
+  background: color-mix(in srgb, var(--code-lineage-source) 9%, var(--code-lineage-surface));
 }
 
 .workflow-lineage-code-vertex-list button:focus-visible,
 .workflow-lineage-code-data-source-view > header button:focus-visible,
 .workflow-lineage-code-data-source-list button:focus-visible {
-  outline: 2px solid #2d72d2;
+  outline: 2px solid var(--code-lineage-focus);
   outline-offset: -2px;
 }
 
@@ -576,7 +845,7 @@
 
 .workflow-lineage-code-vertex-list button strong {
   overflow: hidden;
-  color: #2d3744;
+  color: var(--code-lineage-text);
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -592,8 +861,8 @@
   display: grid;
   gap: 6px;
   border: 0;
-  border-top: 1px solid #edf0f5;
-  border-bottom: 1px solid #edf0f5;
+  border-top: 1px solid var(--code-lineage-border);
+  border-bottom: 1px solid var(--code-lineage-border);
   padding: 8px 14px;
 }
 
@@ -605,14 +874,14 @@
   min-height: 22px;
   border: 0;
   background: transparent;
-  color: #4f5f73;
+  color: var(--code-lineage-muted);
   padding: 0;
   font: inherit;
   cursor: pointer;
 }
 
 .workflow-lineage-code-data-source-view > header strong {
-  color: #26313d;
+  color: var(--code-lineage-text);
   font-size: 12px;
 }
 
@@ -634,7 +903,7 @@
   border: 1px solid transparent;
   border-radius: 3px;
   background: transparent;
-  color: #303a46;
+  color: var(--code-lineage-text);
   padding: 5px 7px;
   font: inherit;
   text-align: left;
@@ -643,14 +912,14 @@
 
 .workflow-lineage-code-data-source-list button:hover,
 .workflow-lineage-code-data-source-list button.primary {
-  border-color: #b7d4ef;
-  background: #edf6ff;
+  border-color: var(--code-lineage-border);
+  background: color-mix(in srgb, var(--code-lineage-source) 11%, var(--code-lineage-surface));
 }
 
 .workflow-lineage-code-data-source-list button[aria-pressed="true"] {
-  border-color: #2d72d2;
-  background: #e4f0ff;
-  box-shadow: inset 3px 0 0 #2d72d2;
+  border-color: var(--code-lineage-focus);
+  background: color-mix(in srgb, var(--code-lineage-source) 17%, var(--code-lineage-surface));
+  box-shadow: inset 3px 0 0 var(--code-lineage-focus);
 }
 
 .workflow-lineage-code-data-source-list button span {
@@ -667,11 +936,42 @@
 }
 
 .workflow-lineage-code-data-source-list button strong {
-  color: #26313d;
+  color: var(--code-lineage-text);
   font-weight: 600;
 }
 
 .workflow-lineage-code-data-source-list button small {
-  color: #73808e;
+  color: var(--code-lineage-muted);
   font-size: 11px;
+}
+
+@container (max-width: 720px) {
+  .workflow-lineage-code-canvas-vertices {
+    --code-lineage-policy-width: 116px;
+    --code-lineage-source-width: 152px;
+    --code-lineage-dataset-width: 112px;
+    --code-lineage-node-gap: 30px;
+  }
+
+  .workflow-lineage-code-source-node small,
+  .workflow-lineage-code-policy-node small {
+    display: block;
+    overflow: hidden;
+    padding-inline: 4px;
+    line-height: 16px;
+    text-align: center;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+@container (max-width: 520px) {
+  .workflow-lineage-code-toolbar {
+    padding: 6px 8px;
+  }
+
+  .workflow-lineage-code-toolbar .workflow-lineage-code-add-button .bp6-button-text,
+  .workflow-lineage-code-toolbar .workflow-lineage-code-color-button .bp6-button-text {
+    display: none;
+  }
 }

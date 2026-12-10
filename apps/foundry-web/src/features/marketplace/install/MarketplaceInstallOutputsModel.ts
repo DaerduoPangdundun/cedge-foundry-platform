@@ -11,7 +11,7 @@ import {
   marketplaceContentLabels,
   marketplaceProductContentResources,
   type MarketplaceContentKey
-} from "../MarketplaceModel";
+} from "../model/MarketplaceModel";
 
 export type MarketplaceOutputKind = MarketplaceContentKey | MarketplaceResourceKind;
 

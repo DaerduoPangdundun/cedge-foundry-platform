@@ -17,7 +17,7 @@ import type {
   PlatformPersistenceService,
   PlatformPersistenceWriteOperation
 } from "../../core/persistence/platform_persistence_service.js";
-import type { PlatformObjectService } from "../../core/runtime/platform_runtime_object_services.js";
+import type { PlatformObjectService } from "../../core/runtime/services/platform_runtime_object_services.js";
 import type { PlatformStorageOptions } from "../../core/persistence/platform_storage.js";
 import type { PlatformTenantScope } from "../../platform/tenancy/platform_tenant_scope.js";
 import type {

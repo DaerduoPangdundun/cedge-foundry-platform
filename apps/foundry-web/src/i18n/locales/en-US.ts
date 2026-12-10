@@ -12,7 +12,6 @@ import governanceMessages from "../catalogs/en-US/governance.json";
 import logicMessages from "../catalogs/en-US/logic.json";
 import machineryMessages from "../catalogs/en-US/machinery.json";
 import mapMessages from "../catalogs/en-US/map.json";
-import marketingMessages from "../catalogs/en-US/marketing.json";
 import marketplaceMessages from "../catalogs/en-US/marketplace.json";
 import modelStudioMessages from "../catalogs/en-US/model-studio.json";
 import notepadMessages from "../catalogs/en-US/notepad.json";
@@ -30,7 +29,6 @@ import workshopMessages from "../catalogs/en-US/workshop.json";
 export const enUS = {
   ...shellMessages,
   ...authMessages,
-  ...marketingMessages,
   ...controlPanelMessages,
   ...aipControlMessages,
   ...governanceMessages,
@@ -58,5 +56,5 @@ export const enUS = {
   ...vertexMessages
 } as const;
 
-export type MessageKey = keyof typeof enUS;
-export type Messages = Record<MessageKey, string>;
+export type MessageKey = keyof typeof enUS | `marketing.${string}`;
+export type Messages = Record<keyof typeof enUS, string>;

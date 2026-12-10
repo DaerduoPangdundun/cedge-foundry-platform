@@ -1,0 +1,23 @@
+.free-application-runtime { position: relative; overflow: hidden; display: flex; flex-direction: column; }
+.free-application-runtime > .free-application-frame { flex: 1; min-height: 0; height: auto; }
+.free-cad-inline { position: absolute; z-index: 1; overflow: hidden; background: #f8fafc; contain: layout paint; }
+.free-cad-inline__surface { position: absolute; }
+.free-cad-inline .agent-studio-editor__cad-preview.is-embedded { width: 100%; height: 100%; min-width: 0; min-height: 0; padding: 0; border: 0; border-radius: 0; gap: 0; }
+.free-cad-inline .agent-studio-editor__cad-engine.is-large { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); width: 100%; height: 100%; border: 0; border-radius: 0; }
+.free-cad-inline .agent-studio-editor__cad-engine-sidebar { display: none; }
+.free-cad-inline .agent-studio-editor__cad-engine-stage,
+.free-cad-inline .agent-studio-editor__cad-engine canvas { min-height: 0; }
+.free-cad-inline .free-loading { min-height: 0; height: 100%; margin: 0; }
+.free-cad-inline .agent-studio-editor__cad-engine.is-large.has-review { grid-template-rows: auto minmax(0, 1fr); }
+.free-cad-inline [data-native-point-selection]{background:#f8fafc;color:#667085;padding:5px 10px;font-size:11px}.free-cad-inline [data-native-point-selection] summary{cursor:pointer}.free-cad-inline [data-native-point-selection] details[open]>summary{margin-bottom:8px}
+.free-cad-inline .agent-studio-editor__cad-engine.is-pdf.has-external-source-details{grid-template-rows:minmax(0,1fr);grid-template-areas:"stage"}
+.free-cad-inline .agent-studio-editor__cad-engine.is-pdf.has-external-source-details.has-review{grid-template-rows:auto minmax(0,1fr);grid-template-areas:"review" "stage"}
+.free-application-source-details{position:relative;z-index:2;flex:0 0 auto;min-height:28px;padding:0 12px;display:flex;align-items:center;justify-content:flex-end;border-top:1px solid #e5e7eb;background:#fff;color:#667085;font-size:11px}
+.free-cad-inline .cad-review-toolbar-slot .cad-review-controls{flex-wrap:nowrap;overflow-x:auto;min-height:30px}.free-cad-inline .cad-review-controls>*{flex-shrink:0}.free-cad-inline .cad-review-controls .cad-review-application-tools{margin-left:auto;position:sticky;right:0;z-index:1;background:#fff}
+.free-application-source-details:empty,.free-application-source-details[hidden]{display:none}
+.free-application-source-details>[data-native-point-selection]{position:static;min-width:0;margin:0;padding:0;border:0;border-radius:0;background:transparent;color:inherit;font-size:inherit}
+.free-application-source-details>[data-native-point-selection]>details{position:relative}
+.free-application-source-details summary{cursor:pointer;padding:5px 0;line-height:18px}
+.free-application-source-details .cad-source-image-details-body{position:absolute;right:0;bottom:calc(100% + 6px);width:min(440px,calc(100vw - 40px));max-height:45dvh;overflow:auto;padding:14px 16px;border:1px solid #d8e0e8;border-radius:6px;background:#fff;color:#475467;box-shadow:0 5px 20px #172b3b22;font-size:12px;line-height:1.6;overflow-wrap:anywhere}
+.free-application-source-details .cad-source-image-details-body:empty{display:none}
+.cad-source-image-details-file{display:block;margin-bottom:8px;font-weight:500;color:#344054}

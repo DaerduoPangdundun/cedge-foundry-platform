@@ -37,7 +37,7 @@ import type { ContourTextState } from "../models/ContourTextModel";
 import type { ContourUngroupRowsState } from "../models/ContourUngroupRowsModel";
 import type { ContourUnpivotColumnsState } from "../models/ContourUnpivotColumnsModel";
 import type { ContourUnionRowsState } from "../models/ContourUnionRowsModel";
-import { createAnalysisResource } from "../services/analysisService";
+import { createAnalysisResource, updateAnalysisResource } from "../services/analysisService";
 import { waitAtLeast } from "../ContourAnalysisWorkspaceFixtures";
 
 export function useContourWorkspacePersistenceController({
@@ -217,7 +217,10 @@ export function useContourWorkspacePersistenceController({
     setNotice(null);
     try {
       const body = buildAnalysisResourceBody(name, savedAtIso);
-      const response = await createAnalysisResource(scope.projectId, body);
+      const existing = analysisResourceRef.current;
+      const response = existing
+        ? await updateAnalysisResource(existing.projectId, existing.resourceId, body)
+        : await createAnalysisResource(scope.projectId, body);
       if (!workspaceScopeMatches(scope)) return;
       if (isNotionalContourDemo) await waitAtLeast(saveStartedAt, 720);
       if (!workspaceScopeMatches(scope)) return;

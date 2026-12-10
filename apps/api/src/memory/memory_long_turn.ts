@@ -1,4 +1,10 @@
-﻿
+import {createHash} from "node:crypto";
+import {prepareMemoryIngestSourceContext, restoreMemoryIngestSourceContext} from "./retrieval/memory_source_authority.js";
+import {memorySourceDigest} from "./retrieval/memory_source_seal.js";
+import {filterReadableMemoryChunks} from "./retrieval/memory_read_filter.js";
+import type {MemoryIngestOptions, MemoryIngestSourceContext, MemoryRetrievalOptions, MemoryInvocationOptions, MemoryRuntimeAuthorityOptions, GovernedMemoryChunk} from "./retrieval/memory_runtime_authority.js";
+import type {AipModelAccessContext} from "../aip_control/aip_control.js";
+
 import { randomUUID, timingSafeEqual } from "node:crypto";
 import { request as httpRequest } from "node:http";
 import { request as httpsRequest } from "node:https";
@@ -133,6 +139,7 @@ import type {
 } from "./memory_core.js";
 
 type LongTurnSearchEmbeddingDiagnostics = NonNullable<PlatformLongTurnMemorySearchResponse["embedding"]>;
+type RunningLongTurnMemoryIngestJob = LongTurnMemoryIngestJobState & { status: "running" };
 
 function longTurnSearchEmbeddingDiagnostics(
   value: LongTurnEmbeddingEndpointConfig | LongTurnEmbeddingResult | undefined
@@ -165,9 +172,10 @@ export async function ingestLongTurnMemory(
   storage: PlatformStorageOptions = {},
   persistence?: PlatformPersistenceService,
   vectorStore?: PlatformVectorStoreService,
-  modelResources?: PlatformModelResourceRegistryService
+  modelResources?: PlatformModelResourceRegistryService,
+  options: MemoryIngestOptions = {}
 ): Promise<PlatformLongTurnMemoryIngestResponse> {
-  return ingestLongTurnMemoryBatch(appRoot, request, storage, persistence, vectorStore, modelResources);
+  return ingestLongTurnMemoryBatch(appRoot, request, storage, persistence, vectorStore, modelResources, options);
 }
 
 async function ingestLongTurnMemoryBatch(
@@ -177,26 +185,25 @@ async function ingestLongTurnMemoryBatch(
   persistence?: PlatformPersistenceService,
   vectorStore?: PlatformVectorStoreService,
   modelResources?: PlatformModelResourceRegistryService,
-  options: { cursor?: LongTurnMemoryIngestCursor; maxChunks?: number } = {}
+  options: MemoryIngestOptions & { cursor?: LongTurnMemoryIngestCursor; maxChunks?: number } = {}
 ): Promise<LongTurnMemoryIngestBatchResponse> {
   if (!Array.isArray(request.documents) || request.documents.length === 0) {
     throw new MemoryError("long-turn memory ingest requires at least one document", 400);
   }
   const accessScope = requireLongTurnAccessScope(request, "ingest");
+  const sourceContext = options.sourceContext ?? (options.runtimeAuthority ? await prepareMemoryIngestSourceContext(appRoot, memoryPersistenceNamespace(storage), options.runtimeAuthority, request, options) : undefined);
+  await sourceContext?.authorize();
   const store = await ensureStore(appRoot, storage, persistence, accessScope);
   const datasetId = safeId(request.datasetId, `longturn-${Date.now()}`);
   const collectionName = longTurnVectorCollectionName(request);
   const scope = request.scope ? validateScope(request.scope) : "project";
   const chunkChars = request.chunkChars ?? 1400;
   const overlapChars = request.overlapChars ?? 180;
-  const embeddingConfig = await resolveLongTurnEmbeddingEndpointConfig(
-    appRoot,
-    storage,
-    persistence,
-    modelResources,
-    request,
-    accessScope
-  );
+  const embeddingConfig = request.embed ? await resolveLongTurnEmbeddingEndpointConfig(
+    appRoot, storage, persistence, modelResources, request, accessScope, sourceContext?.modelAccess ?? options.modelAccess
+  ) : undefined;
+  if (sourceContext && request.embed && !embeddingConfig) throw new MemoryError("A configured authorized embedding provider is required.", 409);
+  if (sourceContext?.embeddingRevision && sourceContext.embeddingRevision !== memorySourceDigest(embeddingConfig)) throw new MemoryError("The admitted Memory embedding configuration changed.", 409);
   const shouldEmbed = Boolean(request.embed && embeddingConfig);
   const timestamp = now();
   const entries: PlatformMemoryEntry[] = [];
@@ -210,7 +217,8 @@ async function ingestLongTurnMemoryBatch(
   for (let documentIndex = 0; documentIndex < request.documents.length; documentIndex += 1) {
     const document = request.documents[documentIndex];
     const documentTitle = cleanText(document.title, 140) || `Document ${documentIndex + 1}`;
-    const documentId = safeId(document.documentId, `doc-${documentIndex + 1}`);
+    const rawDocumentId = document.documentId;
+    const documentId = rawDocumentId && rawDocumentId.length > 64 ? `${safeId(rawDocumentId, "doc").slice(0, 43)}-${createHash("sha256").update(rawDocumentId).digest("hex").slice(0, 20)}` : safeId(rawDocumentId, `doc-${documentIndex + 1}`);
     const text = cleanLongText(document.text);
     validateSafeMemory(`${documentTitle} ${text.slice(0, 1000)}`);
     const documentChunks = chunkText(text, chunkChars, overlapChars);
@@ -227,6 +235,7 @@ async function ingestLongTurnMemoryBatch(
         nextCursor = { documentIndex, chunkIndex };
         break;
       }
+      await sourceContext?.authorize();
       const chunkTextValue = documentChunks[chunkIndex];
       const chunkId = `${datasetId}:${documentId}:${chunkIndex + 1}`;
       const sourceUri = normalizeLongTurnDocumentSourceUri(document, text);
@@ -241,7 +250,9 @@ async function ingestLongTurnMemoryBatch(
         documentTitle,
         chunkIndex,
         ...(sourceUri ? { sourceUri } : {}),
-        embedding: embeddingResult.embedding
+        embedding: embeddingResult.embedding,
+        ...(sourceContext ? {originSeal: sourceContext.sealChunk({...accessScope, datasetId, documentId, chunkId, chunkIndex, entryScope: scope, textSha256: memorySourceDigest(chunkTextValue.slice(0, LONG_TURN_ENTRY_CHARS))}, documentIndex),
+          documentMetadata: {sourceDocumentId: document.documentId, origin: sourceContext.origins[documentIndex]}} : {})
       };
       const entry: PlatformMemoryEntry = {
         memoryId: randomUUID(),
@@ -290,10 +301,18 @@ async function ingestLongTurnMemoryBatch(
   if (!entries.length) {
     throw new MemoryError("long-turn memory ingest produced no chunks", 400);
   }
+  const replacementIds = new Set(entries.map(entry => entry.source.ref).filter((id): id is string => Boolean(id)));
+  if (sourceContext?.authorizeReplacement) for (const entry of store.entries) {
+    if (!shouldReplaceLongTurnEntry(entry, replacementIds, datasetId, accessScope)) continue;
+    const old = longTurnChunkFromEntry(entry);
+    if (!old || !await sourceContext.authorizeReplacement(old)) throw new MemoryError("An existing private or unverified Memory chunk cannot be overwritten.", 403);
+  }
   let vectorStoreStatus: PlatformLongTurnMemoryIngestResponse["vectorStore"] = vectorStore
     ? { status: "not_configured" }
     : undefined;
   if (vectorStore && vectorRecords.length) {
+    await sourceContext?.authorize();
+    await embeddingConfig?.aipConfig?.authorizeRequest?.();
     try {
       const upsert = await vectorStore.upsert({
         ...(collectionName ? { collectionName } : {}),
@@ -332,7 +351,10 @@ async function ingestLongTurnMemoryBatch(
       ...store.entries.filter((entry) => !shouldReplaceLongTurnEntry(entry, ingestedChunkIds, datasetId, accessScope))
     ].slice(0, Math.max(store.maxEntries ?? MAX_ENTRIES, LONG_TURN_MAX_ENTRIES))
   };
+  await sourceContext?.authorize();
+  await embeddingConfig?.aipConfig?.authorizeRequest?.();
   await writeStore(appRoot, updatedStore, storage, persistence, "memory.long_turn.ingested", accessScope);
+  await sourceContext?.authorize();
   return {
     ok: true,
     datasetId,
@@ -347,29 +369,72 @@ async function ingestLongTurnMemoryBatch(
   };
 }
 
+function memoryJobRequestWithoutExtraction(
+  request: PlatformLongTurnMemoryIngestRequest,
+  origins: MemoryIngestSourceContext["origins"] | undefined
+): PlatformLongTurnMemoryIngestRequest {
+  if (!origins) return request;
+  return {...request, documents: request.documents.map((document, index) => {
+    const kind = origins[index]?.kind;
+    if ((kind !== "project_file" && kind !== "agent_session_file") || !document.metadata || !Object.hasOwn(document.metadata, "extraction")) {
+      return document;
+    }
+    // The worker uses the document text and source seal. The parser response is redundant.
+    const {extraction: _extraction, ...metadata} = document.metadata;
+    return {...document, metadata};
+  })};
+}
+
 export async function startLongTurnMemoryIngestJob(
   appRoot: string,
   request: PlatformLongTurnMemoryIngestRequest,
   storage: PlatformStorageOptions = {},
-  persistence?: PlatformPersistenceService
+  persistence?: PlatformPersistenceService,
+  options: MemoryIngestOptions = {},
+  modelResources?: PlatformModelResourceRegistryService
 ): Promise<PlatformLongTurnMemoryIngestJobResponse> {
   if (!Array.isArray(request.documents) || request.documents.length === 0) {
     throw new MemoryError("long-turn memory ingest job requires at least one document", 400);
   }
   const persistenceService = requireMemoryPersistence(persistence);
   const accessScope = requireLongTurnAccessScope(request, "ingest job");
+  const sourceContext = options.sourceContext ?? (options.runtimeAuthority ? await prepareMemoryIngestSourceContext(appRoot, memoryPersistenceNamespace(storage), options.runtimeAuthority, request, options) : undefined);
+  const admission = sourceContext?.admission;
+  if (sourceContext && !admission) throw new MemoryError("Canonical original credential proof is required for queued Memory ingestion.", 403);
+  const embeddingConfig = sourceContext && request.embed ? await resolveLongTurnEmbeddingEndpointConfig(appRoot, storage, persistence, modelResources, request, accessScope, sourceContext.modelAccess) : undefined;
+  if (sourceContext && request.embed && !embeddingConfig) throw new MemoryError("A configured authorized embedding provider is required.", 409);
   const idempotencyKey = normalizeIdempotencyKey(request.idempotencyKey);
+  const collectionName = longTurnVectorCollectionName(request);
+  const retainedRequest = memoryJobRequestWithoutExtraction(request, admission?.origins);
+  const jobRequest = (datasetId: string): PlatformLongTurnMemoryIngestRequest => ({
+    ...retainedRequest,
+    ...(idempotencyKey ? {idempotencyKey} : {}),
+    datasetId,
+    ...(collectionName ? {collectionName, vectorNamespace: request.vectorNamespace ?? collectionName} : {}),
+    ...accessScope
+  });
   const createOrReuse = async (): Promise<PlatformLongTurnMemoryIngestJobResponse> => {
     if (idempotencyKey) {
       const existing = await findLongTurnIngestJobByIdempotencyKey(storage, persistenceService, accessScope, idempotencyKey);
       if (existing) {
+        if (admission) {
+          const previous = existing.request;
+          const previousAdmission = existing.authority;
+          if (!previous || !previousAdmission || previousAdmission.actor !== admission.actor
+            || previousAdmission.requestSha256 !== memorySourceDigest(previous)
+            || memorySourceDigest(previousAdmission.origins) !== memorySourceDigest(admission.origins)
+            || memorySourceDigest(memoryJobRequestWithoutExtraction(previous, previousAdmission.origins))
+              !== memorySourceDigest(jobRequest(safeId(request.datasetId, existing.datasetId)))) {
+            throw new MemoryError("Memory ingestion key already binds another requester or source input.", 409);
+          }
+        }
+        await sourceContext?.authorize();
         void appRoot;
         return { ok: true, job: publicLongTurnIngestJob(existing) };
       }
     }
     const createdAt = now();
     const datasetId = safeId(request.datasetId, `longturn-${Date.now()}`);
-    const collectionName = longTurnVectorCollectionName(request);
     const job: LongTurnMemoryIngestJobState = {
       jobId: randomUUID(),
       ...(idempotencyKey ? { idempotencyKey } : {}),
@@ -391,18 +456,11 @@ export async function startLongTurnMemoryIngestJob(
       nextChunkIndex: 0,
       attempts: 0,
       failedAttempts: 0,
-      maxAttempts: 3,
-      request: {
-        ...request,
-        ...(idempotencyKey ? { idempotencyKey } : {}),
-        datasetId,
-        ...(collectionName ? {
-          collectionName,
-          vectorNamespace: request.vectorNamespace ?? collectionName
-        } : {}),
-        ...accessScope
-      }
+      maxAttempts: sourceContext ? 1 : 3,
+      request: jobRequest(datasetId)
     };
+    if (admission) job.authority = {...admission, requestSha256: memorySourceDigest(job.request), ...(embeddingConfig ? {embeddingRevision: memorySourceDigest(embeddingConfig)} : {})};
+    await sourceContext?.authorize();
     await persistLongTurnIngestJob(job, storage, persistence, "memory.long_turn.ingest_job.queued");
     void appRoot;
     return { ok: true, job: publicLongTurnIngestJob(job) };
@@ -429,11 +487,12 @@ export async function listLongTurnMemoryIngestJobs(
   storage: PlatformStorageOptions = {},
   persistence: PlatformPersistenceService | undefined,
   accessScope: LongTurnMemoryAccessScope,
-  limit = 20
+  limit = 20,
+  options: MemoryInvocationOptions = {}
 ): Promise<PlatformLongTurnMemoryIngestJobsResponse> {
   const persistenceService = requireMemoryPersistence(persistence);
   const boundedLimit = Math.max(1, Math.min(Number.isFinite(limit) ? Math.floor(limit) : 20, 100));
-  const jobs = await listAllLongTurnIngestJobs(storage, persistenceService, accessScope);
+  const jobs = await filterMemoryJobs(await listAllLongTurnIngestJobs(storage, persistenceService, accessScope), options);
   return {
     ok: true,
     generatedAt: now(),
@@ -448,10 +507,11 @@ export async function listLongTurnMemoryIngestJobs(
 export async function getLongTurnMemoryIngestJobMetrics(
   storage: PlatformStorageOptions = {},
   persistence: PlatformPersistenceService | undefined,
-  accessScope: LongTurnMemoryAccessScope
+  accessScope: LongTurnMemoryAccessScope,
+  options: MemoryInvocationOptions = {}
 ): Promise<PlatformLongTurnMemoryIngestJobMetricsResponse> {
   const persistenceService = requireMemoryPersistence(persistence);
-  const jobs = await listAllLongTurnIngestJobs(storage, persistenceService, accessScope);
+  const jobs = await filterMemoryJobs(await listAllLongTurnIngestJobs(storage, persistenceService, accessScope), options);
   const byStatus: Record<PlatformLongTurnMemoryIngestJobStatus, number> = {
     queued: 0,
     running: 0,
@@ -507,7 +567,7 @@ export async function deleteLongTurnMemoryDataset(
   persistence?: PlatformPersistenceService,
   vectorStore?: PlatformVectorStoreService,
   accessScope?: LongTurnMemoryAccessScope,
-  options: { collectionName?: string; vectorNamespace?: string } = {}
+  options: MemoryRetrievalOptions = {}
 ): Promise<PlatformLongTurnMemoryDeleteResponse> {
   const normalizedDatasetId = safeId(datasetId, "");
   if (!normalizedDatasetId) {
@@ -520,6 +580,8 @@ export async function deleteLongTurnMemoryDataset(
     const chunk = longTurnChunkFromEntry(entry);
     return Boolean(chunk && chunk.datasetId === normalizedDatasetId && longTurnChunkMatchesScope(chunk, scope));
   });
+  const checked = await filterReadableMemoryChunks(entriesToDelete.map(entry => longTurnChunkFromEntry(entry)!).filter(Boolean), options);
+  if (checked.length !== entriesToDelete.length) throw new MemoryError("Memory dataset contains a source not authorized for this caller.", 403);
   const chunkIds = entriesToDelete
     .map((entry) => longTurnChunkFromEntry(entry)?.chunkId)
     .filter((chunkId): chunkId is string => Boolean(chunkId));
@@ -527,7 +589,7 @@ export async function deleteLongTurnMemoryDataset(
     ? undefined
     : { status: "not_configured" };
 
-  if (vectorStore) {
+  if (vectorStore && (chunkIds.length || !options.authorizeChunk || scope.resourceType === "runtime-agent-session")) {
     if (!vectorStore.delete) {
       throw new MemoryError("long-turn memory vector cleanup failed: vector store delete is unavailable", 502);
     }
@@ -556,6 +618,7 @@ export async function deleteLongTurnMemoryDataset(
     }
   }
 
+  await options.authorize?.();
   if (entriesToDelete.length) {
     const persistenceService = requireMemoryPersistence(persistence);
     const namespace = memoryPersistenceNamespace(storage);
@@ -605,12 +668,12 @@ export async function getLongTurnMemoryIngestJob(
   jobId: string,
   storage: PlatformStorageOptions = {},
   persistence: PlatformPersistenceService | undefined,
-  accessScope: LongTurnMemoryAccessScope
+  accessScope: LongTurnMemoryAccessScope,
+  options: MemoryInvocationOptions = {}
 ): Promise<PlatformLongTurnMemoryIngestJobResponse> {
-  return {
-    ok: true,
-    job: publicLongTurnIngestJob(await readLongTurnIngestJob(jobId, storage, persistence, accessScope))
-  };
+  const job = await readLongTurnIngestJob(jobId, storage, persistence, accessScope);
+  if (!(await filterMemoryJobs([job], options)).length) throw new MemoryError("Memory ingestion job is unavailable.", 404);
+  return {ok: true, job: publicLongTurnIngestJob(job)};
 }
 
 export async function replayLongTurnMemoryIngestJob(
@@ -618,9 +681,12 @@ export async function replayLongTurnMemoryIngestJob(
   request: PlatformLongTurnMemoryIngestJobReplayRequest = {},
   storage: PlatformStorageOptions = {},
   persistence: PlatformPersistenceService | undefined,
-  accessScope: LongTurnMemoryAccessScope
+  accessScope: LongTurnMemoryAccessScope,
+  options: MemoryInvocationOptions = {}
 ): Promise<PlatformLongTurnMemoryIngestJobResponse> {
   const job = await readLongTurnIngestJob(jobId, storage, persistence, accessScope);
+  if (!(await filterMemoryJobs([job], options)).length) throw new MemoryError("Memory ingestion job is unavailable.", 404);
+  if (job.authority) throw new MemoryError("Managed Memory ingestion with an uncertain dispatch cannot be replayed; submit a new verified source intent.", 409);
   if (job.status !== "failed") {
     throw new MemoryError("only failed long-turn memory ingest jobs can be replayed", 409);
   }
@@ -664,7 +730,7 @@ export async function runQueuedLongTurnMemoryIngestJobs(
   modelResources: PlatformModelResourceRegistryService | undefined,
   accessScope?: LongTurnMemoryAccessScope,
   limit = 1,
-  options: { maxJobsPerTenant?: number; workerId?: string; leaseMs?: number } = {}
+  options: MemoryInvocationOptions & { maxJobsPerTenant?: number; workerId?: string; leaseMs?: number } = {}
 ): Promise<PlatformLongTurnMemoryIngestJobDrainResponse> {
   const persistenceService = requireMemoryPersistence(persistence);
   const boundedLimit = Math.max(1, Math.min(Number.isFinite(limit) ? Math.floor(limit) : 1, 10));
@@ -673,7 +739,7 @@ export async function runQueuedLongTurnMemoryIngestJobs(
     ? await listQueuedLongTurnIngestJobsForScope(storage, persistenceService, accessScope, boundedLimit)
     : await listQueuedLongTurnIngestJobsForWorker(storage, persistenceService, boundedLimit, options.maxJobsPerTenant);
   const jobs: PlatformLongTurnMemoryIngestJobRecord[] = [];
-  for (const job of queued) {
+  for (const job of (await filterMemoryJobs(queued, options)).slice(0, boundedLimit)) {
     const claimed = await claimLongTurnIngestJob(job, storage, persistenceService, {
       workerId: options.workerId ?? "memory.long-turn.manual-drain",
       leaseMs: options.leaseMs
@@ -686,7 +752,8 @@ export async function runQueuedLongTurnMemoryIngestJobs(
         persistenceService,
         vectorStore,
         modelResources,
-        options.leaseMs
+        options.leaseMs,
+        options.runtimeAuthority
       ));
     }
   }
@@ -705,9 +772,10 @@ async function claimLongTurnIngestJob(
   storage: PlatformStorageOptions,
   persistence: PlatformPersistenceService,
   options: { workerId: string; leaseMs?: number }
-): Promise<LongTurnMemoryIngestJobState | undefined> {
+): Promise<RunningLongTurnMemoryIngestJob | undefined> {
+  if (job.status !== "queued") return undefined;
   const claimedAt = now();
-  const claimed: LongTurnMemoryIngestJobState = {
+  const claimed: RunningLongTurnMemoryIngestJob = {
     ...job,
     status: "running",
     attempts: job.attempts + 1,
@@ -734,8 +802,7 @@ function boundedLongTurnIngestLeaseMs(value: number | undefined): number {
 }
 
 function isPersistenceConflict(error: unknown): boolean {
-  return error instanceof PlatformPersistenceConflictError ||
-    (error instanceof Error && "status" in error && (error as { status?: unknown }).status === 409);
+  return error instanceof PlatformPersistenceConflictError;
 }
 
 async function recoverExpiredLongTurnIngestJobLeases(
@@ -758,8 +825,9 @@ async function recoverExpiredLongTurnIngestJobLeases(
     if (job.status !== "running" || !longTurnJobLeaseExpired(job) || job.failedAttempts >= job.maxAttempts) continue;
     const reset: LongTurnMemoryIngestJobState = {
       ...job,
-      status: "queued",
-      updatedAt: now()
+      status: job.authority ? "failed" : "queued",
+      updatedAt: now(),
+      ...(job.authority ? {finishedAt: now(), error: "Original worker lease expired with uncertain effects; verified ingestion must be submitted as a new intent."} : {})
     };
     delete reset.claimedBy;
     delete reset.leaseToken;
@@ -789,8 +857,7 @@ async function listQueuedLongTurnIngestJobsForScope(
 ): Promise<LongTurnMemoryIngestJobState[]> {
   return (await listAllLongTurnIngestJobs(storage, persistence, accessScope))
     .filter((job) => job.status === "queued" && longTurnJobMatchesOptionalScope(job, accessScope))
-    .sort((left, right) => left.createdAt.localeCompare(right.createdAt) || left.jobId.localeCompare(right.jobId))
-    .slice(0, limit);
+    .sort((left, right) => left.createdAt.localeCompare(right.createdAt) || left.jobId.localeCompare(right.jobId));
 }
 
 async function listQueuedLongTurnIngestJobsForWorker(
@@ -824,6 +891,7 @@ function perTenantQueueLimit(maxJobsPerTenant: number | undefined) {
 }
 
 export interface LongTurnMemoryIngestProjectionWorkerOptions {
+  runtimeAuthority?: MemoryRuntimeAuthorityOptions;
   appRoot: string;
   storage?: PlatformStorageOptions;
   persistence: PlatformPersistenceService;
@@ -859,7 +927,8 @@ export function createLongTurnMemoryIngestProjectionWorker(
         {
           maxJobsPerTenant: options.maxJobsPerTenant ?? 1,
           workerId: options.workerId,
-          leaseMs: options.leaseMs
+          leaseMs: options.leaseMs,
+          runtimeAuthority: options.runtimeAuthority
         }
       );
       const finishedAt = now();
@@ -877,21 +946,36 @@ export function createLongTurnMemoryIngestProjectionWorker(
 
 async function runLongTurnIngestJobState(
   appRoot: string,
-  job: LongTurnMemoryIngestJobState,
+  job: RunningLongTurnMemoryIngestJob,
   storage: PlatformStorageOptions,
   persistence: PlatformPersistenceService,
   vectorStore: PlatformVectorStoreService | undefined,
   modelResources: PlatformModelResourceRegistryService | undefined,
-  requestedLeaseMs: number | undefined
+  requestedLeaseMs: number | undefined,
+  runtimeAuthority?: MemoryRuntimeAuthorityOptions
 ): Promise<PlatformLongTurnMemoryIngestJobRecord> {
   const heartbeat = startLongTurnIngestJobLeaseHeartbeat(job, storage, persistence, requestedLeaseMs);
   try {
+    if (job.authority && !runtimeAuthority) throw new MemoryError("Managed Memory ingestion requires current original-credential authority.", 503);
+    const sourceContext = runtimeAuthority ? await restoreMemoryIngestSourceContext(appRoot, memoryPersistenceNamespace(storage), runtimeAuthority, job.request, job.authority) : undefined;
+    if (sourceContext) {
+      const authorizeSources = sourceContext.authorize;
+      sourceContext.authorize = async () => {
+        await authorizeSources();
+        const live = await readLongTurnIngestJob(job.jobId, storage, persistence, job), claim = heartbeat.current();
+        if (heartbeat.lostLease() || live.status !== "running" || live.leaseToken !== claim.leaseToken || live.claimedBy !== claim.claimedBy || longTurnJobLeaseExpired(live))
+          throw new MemoryError("Memory ingestion worker no longer holds its native claim.", 409);
+      };
+    }
+    if (sourceContext && job.request.embed && !job.authority?.embeddingRevision) throw new MemoryError("The queued Memory model admission proof is unavailable.", 403);
+    if (sourceContext) sourceContext.embeddingRevision = job.authority?.embeddingRevision;
     const response = await ingestLongTurnMemoryBatch(appRoot, job.request, storage, persistence, vectorStore, modelResources, {
       cursor: {
         documentIndex: job.nextDocumentIndex ?? 0,
         chunkIndex: job.nextChunkIndex ?? 0
       },
-      maxChunks: job.request.maxChunksPerRun
+      maxChunks: job.request.maxChunksPerRun,
+      ...(sourceContext ? {sourceContext, modelAccess: sourceContext.modelAccess} : {})
     });
     await heartbeat.stop();
     if (heartbeat.lostLease()) {
@@ -1018,13 +1102,13 @@ async function runLongTurnIngestJobState(
 }
 
 interface LongTurnIngestJobLeaseHeartbeat {
-  current(): LongTurnMemoryIngestJobState;
+  current(): RunningLongTurnMemoryIngestJob;
   lostLease(): boolean;
   stop(): Promise<void>;
 }
 
 function startLongTurnIngestJobLeaseHeartbeat(
-  claimed: LongTurnMemoryIngestJobState,
+  claimed: RunningLongTurnMemoryIngestJob,
   storage: PlatformStorageOptions,
   persistence: PlatformPersistenceService,
   requestedLeaseMs: number | undefined
@@ -1043,7 +1127,7 @@ function startLongTurnIngestJobLeaseHeartbeat(
       timer = undefined;
       inFlight = (async () => {
         const renewedAt = now();
-        const renewed: LongTurnMemoryIngestJobState = {
+        const renewed: RunningLongTurnMemoryIngestJob = {
           ...active,
           updatedAt: renewedAt,
           leaseUntil: new Date(Date.parse(renewedAt) + leaseMs).toISOString()
@@ -1106,7 +1190,8 @@ export async function listLongTurnMemory(
   appRoot: string,
   storage: PlatformStorageOptions = {},
   persistence?: PlatformPersistenceService,
-  accessScope?: LongTurnMemoryAccessScope
+  accessScope?: LongTurnMemoryAccessScope,
+  options: MemoryRetrievalOptions = {}
 ): Promise<PlatformLongTurnMemoryIndexResponse> {
   const requiredScope = requireLongTurnAccessScope(accessScope ?? {}, "list");
   const store = await ensureStore(appRoot, storage, persistence, requiredScope);
@@ -1124,10 +1209,8 @@ export async function listLongTurnMemory(
     embedded: number;
     updatedAt: string;
   }>();
-  for (const entry of store.entries) {
-    const chunk = longTurnChunkFromEntry(entry);
-    if (!chunk) continue;
-    if (!longTurnChunkMatchesScope(chunk, requiredScope)) continue;
+  const readable = await filterReadableMemoryChunks(store.entries.map(longTurnChunkFromEntry).filter((chunk): chunk is GovernedMemoryChunk => !!chunk && longTurnChunkMatchesScope(chunk, requiredScope)), options);
+  for (const chunk of readable) {
     const existing = datasets.get(chunk.datasetId) ?? {
       datasetId: chunk.datasetId,
       title: chunk.datasetId,
@@ -1174,7 +1257,7 @@ export async function readLongTurnMemoryDataset(
   storage: PlatformStorageOptions = {},
   persistence?: PlatformPersistenceService,
   accessScope?: LongTurnMemoryAccessScope,
-  options: { signal?: AbortSignal; maxChunks?: number } = {}
+  options: MemoryRetrievalOptions & {maxChunks?: number} = {}
 ): Promise<PlatformLongTurnMemoryDatasetResponse> {
   throwIfAborted(options.signal);
   const requiredScope = requireLongTurnAccessScope(accessScope ?? {}, "read dataset");
@@ -1185,9 +1268,9 @@ export async function readLongTurnMemoryDataset(
   const store = await ensureStore(appRoot, storage, persistence, requiredScope);
   throwIfAborted(options.signal);
   const maxChunks = Math.max(1, Math.min(500, options.maxChunks ?? 500));
-  const chunks = store.entries
+  const chunks = await filterReadableMemoryChunks(store.entries
     .map(longTurnChunkFromEntry)
-    .filter((chunk): chunk is PlatformLongTurnMemoryChunk => Boolean(chunk))
+    .filter((chunk): chunk is GovernedMemoryChunk => Boolean(chunk))
     .filter((chunk) => longTurnChunkMatchesScope(chunk, requiredScope))
     .filter((chunk) => chunk.datasetId === normalizedDatasetId)
     .sort((left, right) =>
@@ -1196,7 +1279,7 @@ export async function readLongTurnMemoryDataset(
       || left.chunkIndex - right.chunkIndex
       || left.chunkId.localeCompare(right.chunkId)
     )
-    .slice(0, maxChunks);
+    .slice(0, maxChunks), options);
   return {
     ok: true,
     datasetId: normalizedDatasetId,
@@ -1236,7 +1319,7 @@ export async function searchLongTurnMemory(
   vectorStore?: PlatformVectorStoreService,
   modelResources?: PlatformModelResourceRegistryService,
   accessScope?: LongTurnMemoryAccessScope,
-  options: { signal?: AbortSignal; collectionName?: string; vectorNamespace?: string } = {}
+  options: MemoryRetrievalOptions = {}
 ): Promise<PlatformLongTurnMemorySearchResponse> {
   throwIfAborted(options.signal);
   const requiredScope = accessScope ?? requireLongTurnAccessScope({}, "search");
@@ -1244,25 +1327,27 @@ export async function searchLongTurnMemory(
   throwIfAborted(options.signal);
   const normalizedQuery = cleanText(query, 300);
   const collectionName = longTurnVectorCollectionName(options);
-  const chunks = store.entries
+  const chunks = await filterReadableMemoryChunks(store.entries
     .map(longTurnChunkFromEntry)
-    .filter((chunk): chunk is PlatformLongTurnMemoryChunk => Boolean(chunk))
+    .filter((chunk): chunk is GovernedMemoryChunk => Boolean(chunk))
     .filter((chunk) => longTurnChunkMatchesScope(chunk, requiredScope))
-    .filter((chunk) => !datasetId || chunk.datasetId === datasetId);
-  const embeddingConfig = await resolveLongTurnEmbeddingEndpointConfig(
+    .filter((chunk) => !datasetId || chunk.datasetId === datasetId), options);
+  const embeddingConfig = options.retrievalMode !== "keyword" && (chunks.length || !options.authorizeChunk) ? await resolveLongTurnEmbeddingEndpointConfig(
     appRoot,
     storage,
     persistence,
     modelResources,
     {},
-    requiredScope
-  );
+    requiredScope,
+    options.modelAccess
+  ) : undefined;
   let embeddingDiagnostics = longTurnSearchEmbeddingDiagnostics(embeddingConfig);
   throwIfAborted(options.signal);
   if (vectorStore && normalizedQuery && embeddingConfig) {
     for (let attempt = 0; attempt < 2; attempt += 1) {
       throwIfAborted(options.signal);
       const embeddingResult = await embedLongTurnChunk(normalizedQuery, embeddingConfig);
+      await embeddingConfig.aipConfig?.authorizeRequest?.();
       embeddingDiagnostics = longTurnSearchEmbeddingDiagnostics(embeddingResult);
       if (!embeddingResult.vector?.length) continue;
       try {
@@ -1285,6 +1370,8 @@ export async function searchLongTurnMemory(
         for (const result of vectorResults.results) {
           const chunk = chunksById.get(result.chunkId ?? result.id);
           if (!chunk) continue;
+          if (options.authorizeChunk && (result.organizationId !== chunk.organizationId || result.spaceId !== chunk.spaceId || result.projectId !== chunk.projectId
+            || result.datasetId !== chunk.datasetId || result.documentId !== chunk.documentId || result.resourceId !== chunk.resourceId || result.resourceType !== chunk.resourceType || result.indexId !== chunk.indexId)) continue;
           const keywordScore = scoreLongTurnChunk(normalizedQuery, chunk);
           scoredByChunkId.set(chunk.chunkId, {
             ...chunk,
@@ -1310,9 +1397,10 @@ export async function searchLongTurnMemory(
           ...requiredScope,
           retrieval: "vector",
           embedding: embeddingDiagnostics,
-          results
+          results: await filterReadableMemoryChunks(results, options)
         };
-      } catch {
+      } catch (error) {
+        if (error instanceof MemoryError || [401,403,409].includes((error as {status?: number})?.status ?? 0)) throw error;
         // Retry once, then fall back to keyword search when vector retrieval is unavailable.
       }
     }
@@ -1333,7 +1421,7 @@ export async function searchLongTurnMemory(
     ...requiredScope,
     retrieval: "keyword",
     embedding: embeddingDiagnostics,
-    results
+    results: await filterReadableMemoryChunks(results, options)
   };
 }
 
@@ -1373,4 +1461,31 @@ function shouldReplaceLongTurnEntry(
     chunk.datasetId === datasetId &&
     longTurnChunkMatchesScope(chunk, accessScope)
   );
+}
+
+async function filterMemoryJobs(jobs: LongTurnMemoryIngestJobState[], options: MemoryInvocationOptions): Promise<LongTurnMemoryIngestJobState[]> {
+  if (!options.authorizeJob) return jobs;
+  const visible: LongTurnMemoryIngestJobState[] = [];
+  for (const job of jobs) if (await options.authorizeJob(job)) visible.push(job);
+  for (const job of visible) if (!await options.authorizeJob(job)) throw new MemoryError("Memory ingestion job authority changed during delivery.", 403);
+  return visible;
+}
+
+/** Reauthorize persisted tool results against real current chunks; never infer authority from an old result URI. */
+export async function authorizeLongTurnMemoryChunks(appRoot: string, receipts: readonly {datasetId: string; chunkId: string; documentId: string; text: string; sourceUri?: string}[],
+  storage: PlatformStorageOptions, persistence: PlatformPersistenceService | undefined, scope: LongTurnMemoryAccessScope, options: MemoryRetrievalOptions): Promise<void> {
+  if (!options.authorizeChunk || !options.authorize || receipts.length > 500) throw new MemoryError("Verified Memory source authority is required.", 403);
+  const actualScope = requireLongTurnAccessScope(scope, "authorize retained results");
+  await options.authorize();
+  const store = await ensureStore(appRoot, storage, persistence, actualScope);
+  const current = store.entries.map(longTurnChunkFromEntry).filter((chunk): chunk is GovernedMemoryChunk => Boolean(chunk) && longTurnChunkMatchesScope(chunk!, actualScope));
+  const authorized: GovernedMemoryChunk[] = [];
+  for (const receipt of receipts) {
+    const actual = current.find(chunk => chunk.datasetId === receipt.datasetId && chunk.chunkId === receipt.chunkId && chunk.documentId === receipt.documentId);
+    if (!actual || actual.text !== receipt.text || receipt.sourceUri !== undefined && actual.sourceUri !== receipt.sourceUri || !await options.authorizeChunk(actual))
+      throw new MemoryError("The Memory result source is no longer authorized or current.", 403);
+    authorized.push(actual);
+  }
+  await options.authorize();
+  for (const chunk of authorized) if (!await options.authorizeChunk(chunk)) throw new MemoryError("The Memory result source changed during delivery.", 403);
 }

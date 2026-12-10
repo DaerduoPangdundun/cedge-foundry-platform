@@ -2,7 +2,7 @@ import type { CalculationProblem } from "./calculation.js";
 import {
   parseCalculationDate,
   parseCalculationTimestamp
-} from "./calculation_temporal.js";
+} from "./domains/calculation/calculation_temporal.js";
 
 export type CalculationAggregationReducer =
   | "average"

@@ -1,0 +1,1 @@
+export function CadDrawingRegularPolygonIcon(){return <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true" focusable="false"><path d="M10 2 17 6v8l-7 4-7-4V6Z"/><path d="M10 10 17 6" strokeWidth="1" strokeDasharray="2 2"/><circle cx="10" cy="10" r="1.2" fill="currentColor" stroke="none"/></svg>;}

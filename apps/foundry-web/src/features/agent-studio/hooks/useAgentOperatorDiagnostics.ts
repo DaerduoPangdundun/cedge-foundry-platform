@@ -52,17 +52,19 @@ export function useAgentOperatorDiagnostics({
     setLoadingOperatorDiagnostics(true);
     setOperatorDiagnosticsError(null);
     try {
-      const [jobs, providerUsage, providerAlerts, runtimeDynamicNodeQueue] = await Promise.all([
+      const [jobs, providerUsage, providerAlerts, runtimeDynamicNodeQueue, attentionJobs] = await Promise.all([
         listAgentJobs({ agentId: agent.agentId, binding }),
         getAgentProviderUsageSnapshot({ agentId: agent.agentId, binding }),
         listAgentProviderUsageAlerts({ agentId: agent.agentId, binding }),
-        listAgentRuntimeDynamicNodeQueue({ binding })
+        listAgentRuntimeDynamicNodeQueue({ binding }),
+        listAgentJobs({ agentId: agent.agentId, binding, status: "failed", limit: 100 })
       ]);
       if (
         requestId !== requestRef.current
         || !requestScopeStillCurrent(binding.projectId, binding.resourceId)
       ) return;
       setOperatorDiagnostics(agentStudioOperatorDiagnostics({
+        attentionJobs,
         jobs,
         providerUsage,
         providerAlerts,
@@ -98,7 +100,18 @@ export function useAgentOperatorDiagnostics({
       requestRef.current += 1;
       return;
     }
-    void loadOperatorDiagnostics();
+    let disposed = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const refresh = async () => {
+      if (!document.hidden) await loadOperatorDiagnostics();
+      if (!disposed) timer = setTimeout(() => { void refresh(); }, 30_000);
+    };
+    void refresh();
+    return () => {
+      disposed = true;
+      if (timer) clearTimeout(timer);
+      requestRef.current += 1;
+    };
   }, [studioMode, activeAgent?.agentId, liveRuntimeResourceId, lastTestRunId, loadOperatorDiagnostics]);
 
   return {

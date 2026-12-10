@@ -31,7 +31,7 @@ import {
 } from "./usePipelineDeploymentController";
 import { usePipelineWorkspaceLifecycleController } from "./usePipelineWorkspaceLifecycleController";
 import { usePipelineWorkspaceLocalCache } from "./usePipelineWorkspaceLocalCache";
-import { usePipelineWorkspaceRemote } from "./usePipelineWorkspaceRemote";
+import { usePipelineWorkspaceRemote, type PipelineWorkspaceResourceVersion } from "./usePipelineWorkspaceRemote";
 
 export function pipelineCreatedResourceBindingAfterPersist({
   resource,
@@ -138,6 +138,7 @@ export function usePipelineBuilderWorkspaceRuntime({
   setTransformEditorNodeId: Dispatch<SetStateAction<string | null>>;
   setTransformPathName: Dispatch<SetStateAction<string>>;
 }): PipelineDeploymentController & {
+  acknowledgeResourceMetadataUpdate: (version: PipelineWorkspaceResourceVersion, previousUpdatedAt: string) => void;
   currentPipelineWorkspace: (
     deploymentStatus?: PipelineLocalDeploymentStatus
   ) => PipelineWorkspaceState | null;
@@ -191,6 +192,7 @@ export function usePipelineBuilderWorkspaceRuntime({
   }, []);
 
   const {
+    acknowledgeResourceMetadataUpdate,
     deployRemoteWorkspace,
     loading: workspaceHydrationLoading,
     outputCapabilities,
@@ -283,6 +285,7 @@ export function usePipelineBuilderWorkspaceRuntime({
 
   return {
     ...deploymentController,
+    acknowledgeResourceMetadataUpdate,
     currentPipelineWorkspace,
     outputCapabilities,
     workspaceHydrationLoading,

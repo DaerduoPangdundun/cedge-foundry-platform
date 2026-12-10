@@ -37,7 +37,6 @@ export function useFilesCatalogController({
   const [activeTab, setActiveTab] = useState<FilesTab>("projects");
   const [catalogMode, setCatalogMode] = useState<FilesCatalogMode>("explore");
   const [projectFilter, setProjectFilter] = useState<"recents" | "favorites">("recents");
-  const [spaceFilter, setSpaceFilter] = useState("all");
   const [tagFilter, setTagFilter] = useState("all");
   const [sortMode, setSortMode] = useState<FilesCatalogSort>("updated-desc");
   const [localQuery, setLocalQuery] = useState("");
@@ -45,21 +44,9 @@ export function useFilesCatalogController({
   const [newProjectOpen, setNewProjectOpen] = useState(false);
   const [newProjectName, setNewProjectName] = useState("");
   const [newProjectDescription, setNewProjectDescription] = useState("");
-  const [newProjectPortfolio, setNewProjectPortfolio] = useState("");
   const [creatingProject, setCreatingProject] = useState(false);
 
   function handleOpen(record: FileExplorerRecord) {
-    if (record.kind === "portfolio") {
-      onSelect({ type: "foundryFileportfolio", id: record.id, payload: record.payload ?? record });
-      setCatalogMode("browse");
-      setActiveTab("projects");
-      setProjectFilter("recents");
-      setSpaceFilter(record.portfolio?.trim() || record.name);
-      setTagFilter("all");
-      setSortMode("updated-desc");
-      setLocalQuery("");
-      return;
-    }
     if (record.kind === "repository") {
       const repo = record.payload as FoundryCodeRepo | undefined;
       onSelect({ type: "foundryCodeRepository", id: repo?.repoId ?? record.id, payload: record.payload ?? record });
@@ -77,7 +64,6 @@ export function useFilesCatalogController({
     setCatalogMode("explore");
     setActiveTab("projects");
     setProjectFilter("recents");
-    setSpaceFilter("all");
     setTagFilter("all");
     setSortMode("updated-desc");
     setLocalQuery("");
@@ -88,7 +74,6 @@ export function useFilesCatalogController({
     setActiveTab(tabId);
     if (tabId === "projects") {
       setProjectFilter("recents");
-      setSpaceFilter("all");
       setTagFilter("all");
       setSortMode("updated-desc");
       setLocalQuery("");
@@ -107,7 +92,6 @@ export function useFilesCatalogController({
   function openNewProjectDialog() {
     setNewProjectName("");
     setNewProjectDescription("");
-    setNewProjectPortfolio("");
     setNewProjectOpen(true);
   }
 
@@ -121,14 +105,12 @@ export function useFilesCatalogController({
     const trimmedName = newProjectName.trim();
     if (!trimmedName) return;
     const description = newProjectDescription.trim();
-    const portfolio = newProjectPortfolio.trim();
     setCreatingProject(true);
     onNoticeChange(null);
     try {
       const result = await apiPost<PlatformProjectResponse>("/api/projects", {
         name: trimmedName,
         description: description || undefined,
-        portfolio: portfolio || undefined,
       });
       const createdProject = result.project;
       if (!createdProject) return;
@@ -160,7 +142,6 @@ export function useFilesCatalogController({
     newProjectDescription,
     newProjectName,
     newProjectOpen,
-    newProjectPortfolio,
     openCatalogTab,
     openExploreCatalog,
     openNewProjectDialog,
@@ -168,13 +149,10 @@ export function useFilesCatalogController({
     setLocalQuery,
     setNewProjectDescription,
     setNewProjectName,
-    setNewProjectPortfolio,
     setProjectFilter,
     setSortMode,
-    setSpaceFilter,
     setTagFilter,
     sortMode,
-    spaceFilter,
     tagFilter
   };
 }

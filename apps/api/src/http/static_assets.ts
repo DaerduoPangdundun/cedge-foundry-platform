@@ -4,10 +4,10 @@ import type { ServerResponse } from "node:http";
 import { extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { sendText } from "./http.js";
 
-interface StaticAssetOptions {
-  webDist: string;
-  microportDist: string;
-  weichaiDist: string;
+export interface PlatformStaticAssetMount {
+  pathname: string;
+  distRoot: string;
+  appName: string;
 }
 
 export const MAX_STATIC_HTML_BYTES = 4 * 1024 * 1024;
@@ -15,7 +15,9 @@ export const MAX_STATIC_HTML_BYTES = 4 * 1024 * 1024;
 function contentType(path: string): string {
   const ext = extname(path).toLowerCase();
   if (ext === ".html") return "text/html; charset=utf-8";
+  if (ext === ".txt") return "text/plain; charset=utf-8";
   if (ext === ".js") return "text/javascript; charset=utf-8";
+  if (ext === ".wasm") return "application/wasm";
   if (ext === ".css") return "text/css; charset=utf-8";
   if (ext === ".svg") return "image/svg+xml";
   if (ext === ".json") return "application/json; charset=utf-8";
@@ -25,8 +27,21 @@ function contentType(path: string): string {
   if (ext === ".eot") return "application/vnd.ms-fontobject";
   if (ext === ".png") return "image/png";
   if (ext === ".jpg" || ext === ".jpeg") return "image/jpeg";
+  if (ext === ".mp4") return "video/mp4";
   if (ext === ".ico") return "image/x-icon";
   return "application/octet-stream";
+}
+
+function staticVideoRange(
+  header: string | undefined,
+  size: number
+): { start: number; end: number } | "unsatisfiable" | undefined {
+  const match = /^bytes=(\d*)-(\d*)$/i.exec(header?.trim() ?? "");
+  if (!match || (!match[1] && !match[2])) return undefined;
+  const [, first, last] = match;
+  const start = first ? Number(first) : Math.max(0, size - Number(last));
+  const end = first && last ? Math.min(Number(last), size - 1) : size - 1;
+  return start <= end ? { start, end } : "unsatisfiable";
 }
 
 async function serveStaticFrom(
@@ -36,7 +51,8 @@ async function serveStaticFrom(
   appName: string,
   assetMountPath = ""
 ): Promise<void> {
-  const normalized = urlPath === "/" ? "/index.html" : urlPath;
+  const legalDocument = /^\/(privacy|terms)\/?$/.exec(urlPath);
+  const normalized = legalDocument ? `/${legalDocument[1]}.html` : urlPath === "/" ? "/index.html" : urlPath;
   const target = resolveStaticAssetPath(distRoot, normalized);
   if (!target) {
     sendText(response, "Forbidden", 403);
@@ -64,11 +80,27 @@ async function serveStaticFrom(
         "X-Content-Type-Options": "nosniff"
       };
       if (!type.startsWith("text/html")) {
-        response.writeHead(200, {
-          ...headers,
-          "Content-Length": info.size
+        const isVideo = type === "video/mp4";
+        const assetHeaders = isVideo ? { ...headers, "Accept-Ranges": "bytes" } : headers;
+        const { method, headers: requestHeaders } = response.req;
+        const range = isVideo && method === "GET" && !requestHeaders["if-range"]
+          ? staticVideoRange(requestHeaders.range, info.size)
+          : undefined;
+        if (range === "unsatisfiable") {
+          response.writeHead(416, { ...assetHeaders, "Content-Range": `bytes */${info.size}`, "Content-Length": 0 });
+          response.end();
+          return;
+        }
+        response.writeHead(range ? 206 : 200, {
+          ...assetHeaders,
+          ...(range && { "Content-Range": `bytes ${range.start}-${range.end}/${info.size}` }),
+          "Content-Length": range ? range.end - range.start + 1 : info.size
         });
-        await pipeline(handle.createReadStream({ autoClose: false }), response);
+        if (method === "HEAD") {
+          response.end();
+          return;
+        }
+        await pipeline(handle.createReadStream({ autoClose: false, ...range }), response);
         return;
       }
       if (info.size > MAX_STATIC_HTML_BYTES) {
@@ -157,32 +189,13 @@ function relativeMountedPath(urlPath: string, mountPath: string): string {
   return urlPath === mountPath ? "/" : urlPath.slice(mountPath.length) || "/";
 }
 
-export function createStaticAssetHandlers({ webDist, microportDist, weichaiDist }: StaticAssetOptions): {
-  serveStatic: (urlPath: string, response: ServerResponse) => Promise<void>;
-  serveMicroportStatic: (urlPath: string, response: ServerResponse) => Promise<void>;
-  serveWeichaiStatic: (urlPath: string, response: ServerResponse) => Promise<void>;
-} {
-  return {
-    serveStatic(urlPath, response) {
-      return serveStaticFrom(urlPath, response, webDist, "Web app");
-    },
-    serveMicroportStatic(urlPath, response) {
-      return serveStaticFrom(
-        relativeMountedPath(urlPath, "/microport"),
-        response,
-        microportDist,
-        "MicroPort web app",
-        "/microport"
-      );
-    },
-    serveWeichaiStatic(urlPath, response) {
-      return serveStaticFrom(
-        relativeMountedPath(urlPath, "/weichai"),
-        response,
-        weichaiDist,
-        "Weichai web app",
-        "/weichai"
-      );
-    }
+export function createStaticAssetHandler({ webDist, mounts = [] }: {
+  webDist: string;
+  mounts?: readonly PlatformStaticAssetMount[];
+}): (urlPath: string, response: ServerResponse) => Promise<void> {
+  return (urlPath, response) => {
+    const mount = mounts.find(({ pathname }) => urlPath === pathname || urlPath.startsWith(`${pathname}/`));
+    if (!mount) return serveStaticFrom(urlPath, response, webDist, "Web app");
+    return serveStaticFrom(relativeMountedPath(urlPath, mount.pathname), response, mount.distRoot, mount.appName, mount.pathname);
   };
 }

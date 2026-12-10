@@ -81,32 +81,23 @@ export function AgentEditorTopbar({
 
   const crumb = useMemo(() => (
     <div className="agent-studio-editor__titlebar">
-          <button className="agent-studio-editor__crumb" type="button" onClick={() => handlersRef.current.onBackHome()}>
-            <Icon icon="box" />
-            <span>{activeAgent?.locationPath ?? "/Foundry Platform/Agents"}</span>
-          </button>
-          <Icon icon="chevron-right" size={12} />
+          <Icon icon="box" />
           <input
             aria-label={i18n.t("agentStudio.nameLabel")}
             className="agent-studio-editor__title-input"
-        onChange={(event) => handlersRef.current.onAgentNameChange(event.currentTarget.value)}
+            onChange={(event) => handlersRef.current.onAgentNameChange(event.currentTarget.value)}
             title={i18n.t("agentStudio.nameLabel")}
             value={agentName}
           />
-          <Button minimal small icon="star-empty" aria-label={i18n.t("agentStudio.favorite")} />
         </div>
-  ), [activeAgent?.locationPath, agentName, i18n]);
+  ), [agentName, i18n]);
 
   const menu = useMemo(() => (
     <div className="agent-studio-editor__menubar">
-          <button type="button">{i18n.t("agentStudio.menuFile")} <Icon icon="caret-down" size={10} /></button>
-          <button type="button">{copy.helpLabel} <Icon icon="caret-down" size={10} /></button>
-          <span><Icon icon="group-objects" size={13} /> 1</span>
-          <span>v{activeAgent?.version ?? 0}</span>
           {activeAgent ? <Tag minimal>{activeAgent.status}</Tag> : null}
       <Tag minimal>{i18n.t("agentStudio.notionalStrip")}</Tag>
         </div>
-  ), [activeAgent?.status, activeAgent?.version, copy.helpLabel, i18n]);
+  ), [activeAgent, i18n]);
 
   const actions = useMemo(() => (
     <div className="agent-studio-editor__actions">

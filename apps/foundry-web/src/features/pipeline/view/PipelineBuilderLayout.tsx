@@ -38,9 +38,10 @@ export function PipelineBuilderLayout({
     || outputsPanelMode === "parameters"
     || outputsPanelMode === "customFunctions";
   const deployOpen = outputsPanelMode === "deploy";
+  const outputDetailsOpen = pipelineStarted && outputsPanelMode !== "outputs" && !outputsCollapsed;
 
   return (
-    <main className={`pipeline-builder-grid${hasNotice ? " has-notice" : ""}${outputsCollapsed ? " outputs-collapsed" : ""}${outputConfigOpen ? " output-config-open" : ""}${deployOpen ? " deploy-open" : ""}${!pipelineStarted ? " pre-create" : ""}`}>
+    <main className={`pipeline-builder-grid${hasNotice ? " has-notice" : ""}${outputsCollapsed ? " outputs-collapsed" : ""}${outputConfigOpen ? " output-config-open" : ""}${outputDetailsOpen ? " output-details-open" : ""}${deployOpen ? " deploy-open" : ""}${!pipelineStarted ? " pre-create" : ""}`}>
       <section className={`pipeline-graph-region${previewCollapsed ? " preview-collapsed" : ""}${!pipelineStarted ? " welcome-mode" : ""}`}>
         {activeContent}
         {workspaceLoading ? (

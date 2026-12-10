@@ -1,4 +1,5 @@
 import type {
+  PlatformMaterializationJobCompleteOperation,
   PlatformMaterializationJobKind,
   PlatformMaterializationJobRecord,
   PlatformMaterializationOutput,
@@ -42,6 +43,8 @@ export interface PlatformMaterializationWorkerHandlerContext {
   namespace: string;
   workerId: string;
   tenant?: PlatformTenantScope;
+  /** Stages a successful terminal write with a handler-owned publication or mutation transaction. */
+  prepareCompletion?: (result: PlatformMaterializationWorkerHandlerResult) => PlatformMaterializationJobCompleteOperation;
 }
 
 export interface PlatformMaterializationWorkerHandlerResult {
@@ -194,7 +197,7 @@ async function runPlatformMaterializationWorkerOnce(
     leaseMs: options.leaseMs,
     kinds: options.kinds,
     projectId: options.projectId,
-    now: generatedAt
+    now: options.now
   });
   if (!claimed) {
     return {
@@ -235,8 +238,29 @@ async function runPlatformMaterializationWorkerOnce(
     tenant,
     options.leaseMs
   );
+  let completionInPublication: PlatformMaterializationJobRecord | undefined;
   try {
-    const result = await handler(claimed, { namespace, workerId, tenant });
+    const result = await handler(claimed, { namespace, workerId, tenant, prepareCompletion: outcome => {
+      completionInPublication = terminalMaterializationJob(claimed, options.now ?? new Date().toISOString(), "succeeded", outcome);
+      return platformMaterializationJobCompleteOperation(namespace, completionInPublication, tenant);
+    } });
+    if (completionInPublication && (result.publishedProjection || !materializationWorkerResultRequiresDatasetKernelProjection(claimed, result))) {
+      const storedJob = await materializations.getMaterializationJob(namespace, claimed.jobId, tenant);
+      if (storedJob?.status !== "succeeded" || storedJob.leaseToken !== claimed.leaseToken
+        || storedJob.output?.snapshotId !== completionInPublication.output?.snapshotId) {
+        throw new MaterializationJobLeaseLostError(namespace, claimed.jobId);
+      }
+      const completed = {
+        ok: true,
+        kind: "platform_materialization_worker_run",
+        generatedAt,
+        namespace,
+        workerId,
+        status: "completed",
+        job: storedJob,
+      } as const;
+      return result.publishedProjection ? { ...completed, ...result.publishedProjection } : completed;
+    }
     if (leaseHeartbeat.lostLease()) {
       return lostMaterializationLeaseResult(new Date().toISOString(), namespace, workerId, claimed);
     }
@@ -382,6 +406,9 @@ async function runPlatformMaterializationWorkerOnce(
       activeView: confirmedProjectionPublish.activeView
     };
   } catch (error) {
+    if (error instanceof MaterializationJobLeaseLostError) {
+      return lostMaterializationLeaseResult(generatedAt, namespace, workerId, claimed);
+    }
     const handlerError = materializationWorkerErrorMessage(error);
     const failedAt = options.now ?? new Date().toISOString();
     const failed = terminalMaterializationJob(claimed, failedAt, "failed", {
@@ -456,8 +483,7 @@ function startMaterializationLeaseHeartbeat(
             jobId: claimed.jobId,
             workerId: claimed.workerId ?? "",
             leaseToken: claimed.leaseToken!,
-            leaseMs,
-            now: new Date().toISOString()
+            leaseMs
           }, tenant);
           if (!renewed) {
             lost = true;

@@ -30,6 +30,7 @@ export interface ConnectorManifestOptions {
   vendor: string;
   family: string;
   protocol: string;
+  version?: string;
   status: DataConnectionSourceType["status"];
   authMode: DataConnectionConnectorAuthMode;
   tags: string[];
@@ -54,7 +55,7 @@ export function connectorManifest(options: ConnectorManifestOptions): DataConnec
     vendor: options.vendor,
     family: options.family,
     protocol: options.protocol,
-    version: "0.1.0",
+    version: options.version ?? "0.1.0",
     status: options.status,
     capabilities: options.capabilities ?? ["test_connection"],
     operations,

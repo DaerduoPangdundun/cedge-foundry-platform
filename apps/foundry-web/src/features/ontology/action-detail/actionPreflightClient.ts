@@ -1,5 +1,6 @@
 import type { ActionTypePreflightResponse } from "#shared/actions";
 import { apiGet } from "../../../shared/api";
+import { ontologyActionObjectFocusFromSearch } from "../../../shared/ontology-route";
 import { withProjectResourceQuery } from "../../../shared/project-query";
 import type { ActionType, Selection } from "../../../shared/types";
 
@@ -17,19 +18,17 @@ export function actionPreflightTargetFromSelection(
     const target = focus ? actionPreflightTarget(focus.objectTypeId, focus.objectId) : null;
     if (target) return target;
   }
-  const params = new URLSearchParams(search);
-  return actionPreflightTarget(
-    params.get("gothamFocusObjectTypeId"),
-    params.get("gothamFocusObjectId")
-  );
+  return ontologyActionObjectFocusFromSearch(new URLSearchParams(search));
 }
 
 export function actionTypePreflightPath(
   actionType: ActionType,
-  target: ActionPreflightTarget | null
+  target: ActionPreflightTarget | null,
+  scope: { branchId?: string; projectId?: string | null } = {}
 ): string | null {
-  if (!target || actionType.ontology.primaryObjectType !== target.objectTypeId) return null;
-  const projectId = actionType.projectId ?? actionType.projectBinding?.projectId;
+  if (!actionType.preflight || !target || actionType.ontology.primaryObjectType !== target.objectTypeId) return null;
+  if (actionType.localDraft && !actionType.draftId) return null;
+  const projectId = actionType.projectId?.trim() || actionType.projectBinding?.projectId?.trim() || scope.projectId?.trim();
   if (!projectId) return null;
   const resourceId = actionType.resourceId ?? actionType.projectBinding?.resourceId;
   const resourceType = actionType.resourceType ?? actionType.projectBinding?.resourceType;
@@ -37,21 +36,21 @@ export function actionTypePreflightPath(
     `/api/action-types/${encodeURIComponent(actionType.id)}/preflight`,
     projectId,
     resourceId,
-    resourceType
+    resourceType,
+    scope.branchId
   );
   const url = new URL(scopedPath, "http://localhost");
   url.searchParams.set("objectTypeId", target.objectTypeId);
   url.searchParams.set("objectId", target.objectId);
+  url.searchParams.set("expectedDefinitionVersion", actionType.version);
+  if (actionType.draftId && actionType.draftStatus !== "published") url.searchParams.set("draftId", actionType.draftId);
   return `${url.pathname}${url.search}`;
 }
 
 export async function loadActionTypePreflight(
-  actionType: ActionType,
-  target: ActionPreflightTarget,
+  path: string,
   signal?: AbortSignal
 ): Promise<ActionTypePreflightResponse> {
-  const path = actionTypePreflightPath(actionType, target);
-  if (!path) throw new Error("Action preflight requires a project-scoped target matching the primary object type.");
   return apiGet<ActionTypePreflightResponse>(path, { signal });
 }
 

@@ -4,7 +4,7 @@ import type {
   SqlStudioHistoryAppendOperation,
   SqlStudioWorkspaceStateRecord,
   SqlStudioWorkspaceStateUpsertOperation
-} from "../../../../platform/sql-studio/platform_sql_studio_persistence.js";
+} from "../../../../platform/sql-studio/persistence/platform_sql_studio_persistence.js";
 import type { SqlStudioHistoryItem } from "#shared/sql-studio";
 import type { PlatformTenantScope } from "../../../../platform/tenancy/platform_tenant_scope.js";
 import { platformTenantScope } from "../../../../platform/tenancy/platform_tenant_scope.js";

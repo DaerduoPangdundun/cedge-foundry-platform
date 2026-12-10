@@ -31,6 +31,7 @@ export function PreviewTableContent({
   isTrainedModelPreview,
   previewLoading,
   previewProfile,
+  previewCanShowTotalCount,
   previewRowLabel,
   previewTotalRowCount,
   profileColumnKey,
@@ -56,6 +57,7 @@ export function PreviewTableContent({
   isTrainedModelPreview: boolean;
   previewLoading: boolean;
   previewProfile: PipelinePreviewProfileModel;
+  previewCanShowTotalCount: boolean;
   previewRowLabel: string;
   previewTotalRowCount: number;
   profileColumnKey: string | null;
@@ -281,6 +283,7 @@ export function PreviewTableContent({
       </div>
       <PreviewRowCountControl
         calculated={calculateRowCount}
+        canShowTotal={previewCanShowTotalCount}
         i18n={i18n}
         rowCount={previewTotalRowCount}
         onCalculatedChange={onCalculateRowCountChange}

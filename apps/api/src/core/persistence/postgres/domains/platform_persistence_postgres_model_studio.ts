@@ -14,7 +14,7 @@ import type {
 } from "../../../../platform/models/platform_model_studio_persistence.js";
 import type { PlatformTenantScope } from "../../../../platform/tenancy/platform_tenant_scope.js";
 import { platformTenantScope } from "../../../../platform/tenancy/platform_tenant_scope.js";
-import { boundedLimit, iso } from "../platform_persistence_postgres_model.js";
+import { boundedLimit, iso, preciseCursorTimestampSql } from "../platform_persistence_postgres_model.js";
 import {
   serializedPostgresJsonbBatches,
   serializedPostgresJsonbValue
@@ -265,19 +265,29 @@ export class PostgresPlatformModelStudioPersistence implements PlatformModelStud
     if (options.cursor) {
       const updatedAtParam = values.push(options.cursor.updatedAt);
       const idParam = values.push(modelTrainingExecutionId(options.cursor.id));
-      clauses.push(`(updated_at < $${updatedAtParam}::timestamptz
-        or (updated_at = $${updatedAtParam}::timestamptz and execution_id < $${idParam}))`);
+      clauses.push(`(updated_at, execution_id) < ($${updatedAtParam}::timestamptz, $${idParam})`);
     }
     const limit = boundedLimit(options.limit ?? 500, 100, 500);
     values.push(limit + 1);
-    const result = await queryPostgresTenant(this.pool, tenant,
-      `select body, updated_at, execution_id from platform_execution_records
+    const result = await queryPostgresTenant<{
+      body: ModelStudioTrainingJobRecord;
+      updated_at: Date;
+      cursor_timestamp: string | null;
+      execution_id: string;
+    }>(this.pool, tenant,
+      `select body, updated_at, execution_id, ${preciseCursorTimestampSql("updated_at")}
+       from platform_execution_records
        where ${clauses.join(" and ")} order by updated_at desc, execution_id desc limit $${values.length}`, values);
     const rows = result.rows.slice(0, limit);
     const last = result.rows.length > limit ? rows.at(-1) : undefined;
     const page = {
-      records: rows.map((row) => row.body as ModelStudioTrainingJobRecord),
-      ...(last ? { nextCursor: { updatedAt: iso(last.updated_at), id: String(last.execution_id).slice(MODEL_TRAINING_EXECUTION_PREFIX.length) } } : {})
+      records: rows.map((row) => row.body),
+      ...(last ? {
+        nextCursor: {
+          updatedAt: last.cursor_timestamp ?? iso(last.updated_at),
+          id: last.execution_id.slice(MODEL_TRAINING_EXECUTION_PREFIX.length)
+        }
+      } : {})
     };
     return {
       trainingJobs: page.records,
@@ -374,17 +384,14 @@ export class PostgresPlatformModelStudioPersistence implements PlatformModelStud
     if (options.cursor) {
       const updatedAtParam = values.push(options.cursor.updatedAt);
       const idParam = values.push(options.cursor.id);
-      clauses.push(`(
-        updated_at < $${updatedAtParam}::timestamptz
-        or (updated_at = $${updatedAtParam}::timestamptz and ${idColumn} < $${idParam})
-      )`);
+      clauses.push(`(updated_at, ${idColumn}) < ($${updatedAtParam}::timestamptz, $${idParam})`);
     }
     const limit = boundedLimit(options.limit ?? 500, 100, 500);
     values.push(limit + 1);
-    const result = await queryPostgresTenant(
+    const result = await queryPostgresTenant<{ payload: T; updated_at: Date; cursor_timestamp: string | null; id: string }>(
       this.pool,
       tenant,
-      `select payload, updated_at, ${idColumn} as id
+      `select payload, updated_at, ${idColumn} as id, ${preciseCursorTimestampSql("updated_at")}
        from ${table}
        where ${clauses.join(" and ")}
        order by updated_at desc, ${idColumn} desc
@@ -394,8 +401,8 @@ export class PostgresPlatformModelStudioPersistence implements PlatformModelStud
     const rows = result.rows.slice(0, limit);
     const last = result.rows.length > limit ? rows.at(-1) : undefined;
     return {
-      records: rows.map((row) => row.payload as T),
-      ...(last ? { nextCursor: { updatedAt: iso(last.updated_at), id: String(last.id) } } : {})
+      records: rows.map((row) => row.payload),
+      ...(last ? { nextCursor: { updatedAt: last.cursor_timestamp ?? iso(last.updated_at), id: last.id } } : {})
     };
   }
 }

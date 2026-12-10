@@ -150,6 +150,7 @@ export function interfacePropertyConflict(
 }
 
 export function InterfacePropertiesPanel({
+  canEdit,
   contract,
   copy,
   ontologyInterface,
@@ -157,6 +158,7 @@ export function InterfacePropertiesPanel({
   saving,
   onSave
 }: {
+  canEdit: boolean;
   contract: InterfaceContract;
   copy: InterfaceCopy;
   ontologyInterface: OntologyInterface;
@@ -272,31 +274,35 @@ export function InterfacePropertiesPanel({
   };
 
   return (
-    <div className={`ontology-interface-properties-workspace${draft ? " has-editor" : ""}`}>
+    <div className={`ontology-interface-properties-workspace${canEdit && draft ? " has-editor" : ""}`}>
       <section className="ontology-interface-properties-table">
         <header className="ontology-interface-properties-toolbar">
           <strong>{copy.properties} <Tag minimal>{contract.propertyRequirements.length}</Tag></strong>
-          <Button disabled={saving} icon="plus" minimal text={copy.newProperty} onClick={startNewProperty} />
-          <Tag minimal intent="primary">{copy.recommended}</Tag>
-          <HTMLSelect
-            aria-label={copy.addSharedProperty}
-            disabled={saving}
-            value=""
-            onChange={(event) => void addSharedProperty(event.currentTarget.value).catch(() => undefined)}
-          >
-            <option value="">{copy.addSharedProperty}</option>
-            {(registry.sharedProperties ?? [])
-              .filter((shared) => !interfacePropertyIdentifiersConflict(
-                shared.id,
-                shared.apiName || shared.id,
-                contract.propertyRequirements
-              ))
-              .map((shared) => (
-                <option key={shared.id} value={shared.id}>
-                  {sharedPropertyOptionLabel(shared, i18n.locale)}
-                </option>
-              ))}
-          </HTMLSelect>
+          {canEdit ? (
+            <>
+              <Button disabled={saving} icon="plus" minimal text={copy.newProperty} onClick={startNewProperty} />
+              <Tag minimal intent="primary">{copy.recommended}</Tag>
+              <HTMLSelect
+                aria-label={copy.addSharedProperty}
+                disabled={saving}
+                value=""
+                onChange={(event) => void addSharedProperty(event.currentTarget.value).catch(() => undefined)}
+              >
+                <option value="">{copy.addSharedProperty}</option>
+                {(registry.sharedProperties ?? [])
+                  .filter((shared) => !interfacePropertyIdentifiersConflict(
+                    shared.id,
+                    shared.apiName || shared.id,
+                    contract.propertyRequirements
+                  ))
+                  .map((shared) => (
+                    <option key={shared.id} value={shared.id}>
+                      {sharedPropertyOptionLabel(shared, i18n.locale)}
+                    </option>
+                  ))}
+              </HTMLSelect>
+            </>
+          ) : null}
           <InputGroup
             aria-label={zh ? "筛选" : "Filter"}
             leftIcon="search"
@@ -310,25 +316,27 @@ export function InterfacePropertiesPanel({
           <span>{zh ? "名称" : "Name"}</span>
           <span>{zh ? "可选性" : "Optionality"}</span>
           <span>{copy.visibility}</span>
-          <Icon icon="cog" />
+          {canEdit ? <Icon icon="cog" /> : null}
         </div>
         <div className="ontology-interface-properties-rows">
           {visibleProperties.map((property) => {
             const inherited = !ownIds.has(property.propertyId);
-            const active = selectedId === property.propertyId;
+            const editable = canEdit && !inherited;
+            const active = editable && selectedId === property.propertyId;
             return (
               <div
-                aria-disabled={inherited}
+                aria-disabled={editable ? saving : undefined}
                 className={active ? "ontology-interface-property-table-row is-active" : "ontology-interface-property-table-row"}
                 key={property.propertyId}
-                role="button"
-                tabIndex={inherited ? -1 : 0}
-                onClick={() => {
-                  if (!inherited) selectProperty(property);
-                }}
-                onKeyDown={(event) => {
-                  if (!inherited && (event.key === "Enter" || event.key === " ")) selectProperty(property);
-                }}
+                role={editable ? "button" : undefined}
+                tabIndex={editable && !saving ? 0 : undefined}
+                onClick={editable && !saving ? () => selectProperty(property) : undefined}
+                onKeyDown={editable && !saving ? (event) => {
+                  if (event.currentTarget === event.target && (event.key === "Enter" || event.key === " ")) {
+                    event.preventDefault();
+                    selectProperty(property);
+                  }
+                } : undefined}
               >
                 <span>
                   <Icon icon="citation" />
@@ -341,23 +349,23 @@ export function InterfacePropertiesPanel({
                 <Tag icon="eye-open" minimal intent="primary">
                   {visibilityLabel(property.visibility ?? "normal", zh)}
                 </Tag>
-                <Button
+                {editable ? <Button
                   aria-label={zh ? "属性操作" : "Property actions"}
-                  disabled={inherited}
+                  disabled={saving}
                   icon="more"
                   minimal
                   onClick={(event) => {
                     event.stopPropagation();
                     selectProperty(property);
                   }}
-                />
+                /> : null}
               </div>
             );
           })}
         </div>
       </section>
 
-      {draft ? (
+      {canEdit && draft ? (
         <aside className="ontology-interface-property-side-panel">
           <header>
             <Icon icon="properties" />

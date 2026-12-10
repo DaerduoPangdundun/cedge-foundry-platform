@@ -98,6 +98,17 @@ export async function listDataConnectionSyncSchedules(
 };
 }
 
+export async function listAllDataConnectionSyncScheduleRecords(
+  store: DataConnectionSyncScheduleStore,
+  filters: DataConnectionProjectScope = {}
+): Promise<DataConnectionSyncScheduleRecord[]> {
+  const schedules: DataConnectionSyncScheduleRecord[] = [];
+  for await (const schedule of scanDataConnectionSyncSchedules(store, filters)) {
+    schedules.push(schedule);
+  }
+  return schedules;
+}
+
 export async function reconcileDataConnectionSyncScheduleHealth(
   store: DataConnectionSyncScheduleStore,
   registry: DataConnectionRegistryResponse,
@@ -137,7 +148,8 @@ export async function upsertDataConnectionSyncSchedule(
   registry: DataConnectionRegistryResponse,
   request: DataConnectionSyncScheduleUpsertRequest,
   filters: DataConnectionProjectScope = {},
-  recheck?: DataConnectionSyncScheduleRecheck
+  recheck?: DataConnectionSyncScheduleRecheck,
+  authorize?: () => Promise<void>
 ): Promise<DataConnectionSyncScheduleResponse> {
   const scope = dataConnectionProjectScope({ ...request, ...filters });
   const syncId = cleanRequiredString(request.syncId, "syncId");
@@ -228,6 +240,7 @@ export async function upsertDataConnectionSyncSchedule(
       ? "operational_policy"
       : diagnosticsBlockerKind ?? "source_health";
   }
+  await authorize?.();
   await store.write(schedule, scope);
   return {
     ok: true,

@@ -269,7 +269,8 @@ export async function releasePostgresProjectionLease(
 
 export async function completePostgresProjectionBatch<TCheckpointState = unknown>(
   pool: pg.Pool,
-  completion: PlatformPersistenceProjectionBatchComplete<TCheckpointState>
+  completion: PlatformPersistenceProjectionBatchComplete<TCheckpointState>,
+  applyWrites?: (client: pg.PoolClient, operations: NonNullable<PlatformPersistenceProjectionBatchComplete["operations"]>) => Promise<void>
 ): Promise<boolean> {
   const client = await pool.connect();
   let operationFailed = false;
@@ -295,6 +296,10 @@ export async function completePostgresProjectionBatch<TCheckpointState = unknown
     if ((releaseResult.rowCount ?? 0) === 0) {
       await client.query("rollback");
       return false;
+    }
+    if (completion.operations?.length) {
+      if (!applyWrites) throw new Error("Projection completion requires an atomic batch writer");
+      await applyWrites(client, completion.operations);
     }
     await setPostgresProjectionCheckpoint(client, completion.checkpoint);
     await client.query("commit");

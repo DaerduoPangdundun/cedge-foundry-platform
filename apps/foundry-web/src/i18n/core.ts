@@ -2,16 +2,19 @@ import type { MessageKey, Messages } from "./locales/en-US";
 
 export type { MessageKey, Messages } from "./locales/en-US";
 
-export type Locale = "zh-CN" | "en-US" | "ja-JP" | "de-DE";
+export type Locale = "zh-CN" | "zh-HK" | "en-US" | "ja-JP" | "de-DE" | "fr-FR" | "es-ES";
 
 type Params = Record<string, string | number>;
-type MessageDictionary = Partial<Record<MessageKey, string>>;
+export type MessageDictionary = Partial<Record<MessageKey, string>>;
 
 export const localeOptions: Array<{ locale: Locale; labelKey: MessageKey }> = [
   { locale: "zh-CN", labelKey: "locale.zh-CN" },
+  { locale: "zh-HK", labelKey: "locale.zh-HK" },
   { locale: "en-US", labelKey: "locale.en-US" },
   { locale: "ja-JP", labelKey: "locale.ja-JP" },
-  { locale: "de-DE", labelKey: "locale.de-DE" }
+  { locale: "de-DE", labelKey: "locale.de-DE" },
+  { locale: "fr-FR", labelKey: "locale.region.frFR" },
+  { locale: "es-ES", labelKey: "locale.region.esES" }
 ];
 
 export type I18nApi = {
@@ -19,11 +22,12 @@ export type I18nApi = {
   t: (key: MessageKey, params?: Params) => string;
   status: (value?: string | boolean) => string;
   bool: (value?: boolean) => string;
-  number: (value: number) => string;
+  number: (value: number, options?: Intl.NumberFormatOptions) => string;
+  dateTime: (value: Date | number | string, options?: Intl.DateTimeFormatOptions) => string;
 };
 
 export function isLocale(value: string | null | undefined): value is Locale {
-  return value === "zh-CN" || value === "en-US" || value === "ja-JP" || value === "de-DE";
+  return value === "zh-CN" || value === "zh-HK" || value === "en-US" || value === "ja-JP" || value === "de-DE" || value === "fr-FR" || value === "es-ES";
 }
 
 function localeFromLanguage(language: string | null | undefined): Locale | null {
@@ -31,9 +35,21 @@ function localeFromLanguage(language: string | null | undefined): Locale | null 
   if (isLocale(language)) return language;
 
   const normalized = language.toLowerCase();
+  if (
+    normalized === "zh-hk" ||
+    normalized.startsWith("zh-hk-") ||
+    normalized === "zh-mo" ||
+    normalized.startsWith("zh-mo-") ||
+    normalized === "zh-tw" ||
+    normalized.startsWith("zh-tw-") ||
+    normalized === "zh-hant" ||
+    normalized.startsWith("zh-hant-")
+  ) return "zh-HK";
   if (normalized.startsWith("zh")) return "zh-CN";
   if (normalized.startsWith("ja")) return "ja-JP";
   if (normalized.startsWith("de")) return "de-DE";
+  if (normalized.startsWith("fr")) return "fr-FR";
+  if (normalized.startsWith("es")) return "es-ES";
   if (normalized.startsWith("en")) return "en-US";
   return null;
 }
@@ -57,8 +73,6 @@ export function createI18nFromMessages(
   messages: MessageDictionary,
   fallbackMessages: MessageDictionary = {}
 ): I18nApi {
-  const numberFormatter = new Intl.NumberFormat(locale);
-
   function t(key: MessageKey, params: Params = {}): string {
     const template = messages[key] ?? fallbackMessages[key] ?? key;
     return Object.entries(params).reduce(
@@ -137,8 +151,11 @@ export function createI18nFromMessages(
       if (value === false) return t("bool.no");
       return t("bool.unknown");
     },
-    number(value: number) {
-      return numberFormatter.format(value);
+    number(value: number, options?: Intl.NumberFormatOptions) {
+      return new Intl.NumberFormat(locale, options).format(value);
+    },
+    dateTime(value: Date | number | string, options?: Intl.DateTimeFormatOptions) {
+      return new Intl.DateTimeFormat(locale, options).format(value instanceof Date ? value : new Date(value));
     }
   };
 }

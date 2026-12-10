@@ -232,10 +232,10 @@ export function WorkshopLocalMapWidgetSetup({
                   outputType: event.currentTarget.value as WorkshopMapDrawingConfiguration["outputType"]
                 })}
               >
-                <option value="geojson_feature">GeoJSON Feature</option>
-                <option value="geojson_geometry_collection">GeoJSON GeometryCollection</option>
-                <option value="geojson">GeoJSON FeatureCollection (legacy)</option>
-                <option value="wkt">WKT (legacy)</option>
+                <option value="geojson_feature">{i18n.t("workshop.map.drawing.geoJsonFeature")}</option>
+                <option value="geojson_geometry_collection">{i18n.t("workshop.map.drawing.geoJsonGeometryCollection")}</option>
+                <option value="geojson">{i18n.t("workshop.map.drawing.geoJsonFeatureCollectionLegacy")}</option>
+                <option value="wkt">{i18n.t("workshop.map.drawing.wktLegacy")}</option>
               </select>
             </label>
             <TextWidgetBindingSelect

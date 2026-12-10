@@ -8,6 +8,7 @@ import type { Locale } from "../../../i18n";
 import type { LinkType, ObjectType, OntologyProperty } from "../../../shared/types";
 import type { ObjectExplorerCopy } from "../presentation/objectExplorerCopy";
 import { useObjectExplorerQuery } from "../controllers/useObjectExplorerQuery";
+import { objectExplorerReadBinding } from "../domain/objectExplorerSelection";
 import {
   objectExplorerAddFilterNode,
   objectExplorerFilterTermCount,
@@ -69,8 +70,8 @@ export function ObjectExplorerFilterBuilder({
   const filterCount = objectExplorerFilterTermCount(filterRoot);
   const properties = useMemo(() => sortedProperties(objectType.properties ?? [], locale), [locale, objectType.properties]);
   const relations = useMemo(
-    () => objectExplorerRelations(objectType.id, links, objectTypes, locale),
-    [links, locale, objectType.id, objectTypes]
+    () => objectExplorerRelations(objectType, links, objectTypes, locale, projectId),
+    [links, locale, objectType, objectTypes, projectId]
   );
   const query = itemQuery.trim().toLowerCase();
   const visibleProperties = properties.filter((property) =>
@@ -89,9 +90,11 @@ export function ObjectExplorerFilterBuilder({
   const activeValueProperty = selectedProperty ?? selectedLinkedProperty;
   const parsedValue = activeValueProperty ? objectExplorerFilterValue(activeValueProperty.type, value) : null;
   const linkedObjectIds = linkedObjectSelections.map((record) => record.objectId);
+  const linkedType = selectedRelation?.linkedObjectType;
   const linkedObjectSearch = useObjectExplorerQuery({
-    objectTypeId: selectedRelation && relationshipMode === "linked_object"
-      ? selectedRelation.linkedObjectTypeId
+    ...(linkedType && objectExplorerReadBinding(linkedType, projectId)),
+    objectTypeId: linkedType && relationshipMode === "linked_object"
+      ? linkedType.id
       : null,
     projectId,
     query: linkedObjectQuery

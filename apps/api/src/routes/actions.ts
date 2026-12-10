@@ -1,3 +1,6 @@
+import {sendJson} from "../http/http.js";
+import {ActionPrincipalIneligibleError} from "../actions/validation/action_principal_assignment_service.js";
+import {parseActionPrincipalAssignment} from "#shared/actions";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type {
   PlatformActionService,
@@ -18,22 +21,24 @@ import {
   type PlatformAuthService
 } from "../platform/identity/platform_auth.js";
 import { requireRoutePermission, requireRouteUser } from "./route_auth.js";
-import { requireRouteProjectAccess } from "./route_project_access.js";
+import { requireRouteProjectAccess } from "./access/route_project_access.js";
 import {
   rejectApplicationTokenForUnsupportedRoute,
   requestHasApplicationToken
-} from "./application_restrictions.js";
+} from "./applications/application_restrictions.js";
 import type { PlatformActionScheduleService } from "../actions/execution/action_side_effect_dispatcher.js";
 import type { ActionAttachmentService } from "../actions/attachments/action_attachment_service.js";
 import type { ActionMediaService } from "../actions/attachments/action_media_service.js";
 import type { PlatformActionTestRunService } from "../actions/test-run/action_test_run_service.js";
-import { handleActionMediaRoutes } from "./action_media_routes.js";
-import { handleActionScheduleRoutes } from "./action_schedule_routes.js";
-import { handleActionTrainingLabelRoutes } from "./action_training_label_routes.js";
-import { handleActionRegistryRoutes } from "./action_registry_routes.js";
-import { actionScopeFromUrl } from "./action_route_common.js";
+import { handleActionMediaRoutes } from "./actions/action_media_routes.js";
+import { handleActionScheduleRoutes } from "./actions/action_schedule_routes.js";
+import { handleActionTrainingLabelRoutes } from "./actions/action_training_label_routes.js";
+import { handleActionRegistryRoutes } from "./actions/action_registry_routes.js";
+import { actionScopeFromUrl } from "./actions/action_route_common.js";
 
 interface ActionRouteContext {
+  logic?: Pick<import("../core/runtime/platform_runtime_services.js").PlatformLogicService, "getRun">;
+  actionPrincipals?: import("../actions/validation/action_principal_assignment_service.js").ActionPrincipalAssignmentService;
   actions: PlatformActionService;
   controlPanel?: PlatformControlPanelService;
   foundryConfig?: PlatformFoundryConfigService;
@@ -49,6 +54,7 @@ interface ActionRouteContext {
   schedules?: PlatformActionScheduleService;
   ontology?: PlatformOntologyService;
   actionTestRuns?: PlatformActionTestRunService;
+  namespace?: string;
 }
 
 export async function handleActionRoutes(
@@ -71,6 +77,31 @@ export async function handleActionRoutes(
     rejectApplicationTokenForUnsupportedRoute(request, "application token can only validate selected Action types");
   }
 
+  const principalRoute = matchRoutePath(url, "/api/action-types/:actionTypeId/parameters/:parameterId/principals");
+  if (request.method === "GET" && principalRoute) {
+    const projectId = url.searchParams.get("projectId");
+    const objectId = url.searchParams.get("objectId");
+    if (!projectId || !objectId || !actionTenant.organizationId || !actionTenant.spaceId || !context.actionPrincipals || !context.auth) {
+      sendJson(response, {error: "Assignment candidates require project, object and identity services"}, 400); return true;
+    }
+    const scope = {projectId, organizationId: actionTenant.organizationId, spaceId: actionTenant.spaceId};
+    const action = await context.actionPrincipals.definition(principalRoute.actionTypeId, scope);
+    const config = parseActionPrincipalAssignment(action.principalAssignment, action.parameters.map(parameter => parameter.id));
+    if (config.principalParameterId !== principalRoute.parameterId) {sendJson(response, {error: "Principal parameter not found"}, 404); return true;}
+    const user = await requireRoutePermission(request, context.auth, config.assignerPermission);
+    const cursorUsername = url.searchParams.get("cursorUsername") ?? undefined;
+    const cursorUserId = url.searchParams.get("cursorUserId") ?? undefined;
+    if (Boolean(cursorUsername) !== Boolean(cursorUserId)) {sendJson(response, {error: "Complete directory cursor required"}, 400); return true;}
+    const directory = await context.auth.listUsers(user, {limit: 25, cursorUsername, cursorUserId});
+    const items: {userId: string; displayName: string}[] = [];
+    for (const candidate of directory.items) {
+      try {
+        await context.actionPrincipals.validateRecipient(action, scope, user.userId, candidate.userId, objectId);
+        items.push({userId: candidate.userId, displayName: candidate.displayName || candidate.username});
+      } catch (error) {if (!(error instanceof ActionPrincipalIneligibleError)) throw error;}
+    }
+    sendJson(response, {items, page: directory.page}); return true;
+  }
   if (await handleActionMediaRoutes(request, response, url, context, actionTenant)) return true;
   if (await handleActionScheduleRoutes(request, response, url, context, actionTenant)) return true;
   if (await handleActionTrainingLabelRoutes(request, response, url, context, actionTenant)) return true;

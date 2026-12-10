@@ -6,6 +6,7 @@ import type {
   DataConnectionRegistryResponse,
   DataConnectionSource,
   DataConnectionWriteBackProposal,
+  DataConnectionWriteBackProposalDispatchReason,
   DataConnectionWriteBackProposalExecutionRequest,
   DataConnectionWriteBackProposalExecutionResponse,
   DataConnectionWriteBackProposalRecord,
@@ -16,9 +17,12 @@ import { dataConnectionScopeFromRecord } from "../scope/scope.js";
 import type { DataConnectionConnectorAdapter } from "../connectors/adapter.js";
 import { createDataConnectionConnectorRegistry } from "../connectors/registry.js";
 import type { DataConnectionOperationStore } from "../storage/operation_store.js";
+import { DataConnectionWriteBackDispatchConflict } from "./writeback_proposal_dispatch.js";
 import type { DataConnectionWriteBackProposalStore } from "./writeback_proposal_store.js";
 
 export interface DataConnectionWriteBackOptions {
+  /** Trusted current source runtime reauthorization, including the admitted installation epoch. */
+  authorize?: () => Promise<void>;
   adapters: DataConnectionConnectorAdapter[];
   proposalStore?: DataConnectionWriteBackProposalStore;
   now?: () => string;
@@ -31,44 +35,26 @@ export async function executeDataConnectionWriteBackForRegistry(
   request: DataConnectionWriteBackRequest,
   options: DataConnectionWriteBackOptions
 ): Promise<DataConnectionWriteBackResponse> {
+  if (request.dryRun === false) {
+    throw new DataConnectionWriteBackDispatchConflict("Create and approve a writeback proposal before executing a live mutation.");
+  }
+  request = { ...request, dryRun: true };
+  await options.authorize?.();
   const now = options.now ?? (() => new Date().toISOString());
   const randomId = options.randomId ?? randomUUID;
-  const adapter = createDataConnectionConnectorRegistry({ adapters: options.adapters })
-    .findBySourceTypeId(request.sourceTypeId);
   const source = sourceForWriteBack(registry, request);
-  const branchWritebackBlocked = branchWritebackBlocker(registry, request);
-  const connector = branchWritebackBlocked
-    ? blockedBranchWriteBackResponse(
-        request,
-        adapter?.manifest.id ?? "unknown.connector",
-        now(),
-        branchWritebackBlocked
-      )
-    : adapter?.writeback
-    ? await adapter.writeback.execute({
-      operation: "writeBackRecords",
-      connectorId: adapter.manifest.id,
-      sourceTypeId: adapter.manifest.sourceTypeId,
-      ...(request.idempotencyKey ? { idempotencyKey: request.idempotencyKey } : {}),
-      objectRef: request.objectRef,
-      action: request.action,
-      records: request.records,
-      dryRun: request.dryRun,
-      justification: request.justification,
-      ...(request.projectId ? { projectId: request.projectId } : {}),
-      ...(request.resourceId ? { resourceId: request.resourceId } : {}),
-      ...(request.resourceType ? { resourceType: request.resourceType } : {}),
-      ...(request.organizationId ? { organizationId: request.organizationId } : {}),
-      ...(request.spaceId ? { spaceId: request.spaceId } : {}),
-      ...(request.branchName ? { branchName: request.branchName } : {}),
-      ...(request.requestedBy ? { requestedBy: request.requestedBy } : {})
-    })
-    : unsupportedWriteBackResponse(request, adapter?.manifest.id ?? "unknown.connector", now());
+  const result = await connectorWriteBack(registry, request, options.adapters, now);
+  const connector = writeBackResponseMatchesRequest(result, request) ? result : blockedWriteBackResponse(
+    request, result?.connectorId ?? "unknown.connector", now(), "connector.writeback.invalid_response",
+    "The dry-run response did not provide a valid result for each proposed record."
+  );
 
   const createdAt = now();
+  await options.authorize?.();
   const proposal = writeBackProposal(request, connector, source, createdAt, randomId);
   const operation = writeBackOperationRecord(registry, request, connector, source, proposal, createdAt, randomId);
   await operationStore.write(operation, request);
+  await options.authorize?.();
   await options.proposalStore?.write(writeBackProposalRecord(request, connector, source, proposal, operation));
   return {
     ok: connector.ok,
@@ -109,18 +95,16 @@ function writeBackProposalRecord(
   };
 }
 
-export async function executeApprovedDataConnectionWriteBackProposal(
-  operationStore: DataConnectionOperationStore,
+export async function prepareApprovedDataConnectionWriteBackProposal(
   proposalStore: DataConnectionWriteBackProposalStore,
   registry: DataConnectionRegistryResponse,
   proposal: DataConnectionWriteBackProposalRecord,
   request: DataConnectionWriteBackProposalExecutionRequest,
   options: DataConnectionWriteBackOptions
-): Promise<DataConnectionWriteBackProposalExecutionResponse> {
+): Promise<() => Promise<DataConnectionWriteBackProposalExecutionResponse>> {
+  await options.authorize?.();
   const now = options.now ?? (() => new Date().toISOString());
   const randomId = options.randomId ?? randomUUID;
-  const adapter = createDataConnectionConnectorRegistry({ adapters: options.adapters })
-    .findBySourceTypeId(proposal.sourceTypeId);
   const writeBackRequest: DataConnectionWriteBackRequest = {
     sourceTypeId: proposal.sourceTypeId,
     idempotencyKey: `writeback-proposal:${proposal.proposalId}`,
@@ -138,59 +122,119 @@ export async function executeApprovedDataConnectionWriteBackProposal(
     ...(proposal.branchName ? { branchName: proposal.branchName } : {})
   };
   const source = sourceForWriteBack(registry, writeBackRequest);
-  const branchWritebackBlocked = branchWritebackBlocker(registry, writeBackRequest);
-  const connector = branchWritebackBlocked
-    ? blockedBranchWriteBackResponse(
-        writeBackRequest,
-        adapter?.manifest.id ?? "unknown.connector",
-        now(),
-        branchWritebackBlocked
-      )
-    : adapter?.writeback
-    ? await adapter.writeback.execute({
-      operation: "writeBackRecords",
-      connectorId: adapter.manifest.id,
-      sourceTypeId: adapter.manifest.sourceTypeId,
-      idempotencyKey: writeBackRequest.idempotencyKey,
-      objectRef: writeBackRequest.objectRef,
-      action: writeBackRequest.action,
-      records: writeBackRequest.records,
-      dryRun: false,
-      justification: writeBackRequest.justification,
-      ...(writeBackRequest.projectId ? { projectId: writeBackRequest.projectId } : {}),
-      ...(writeBackRequest.resourceId ? { resourceId: writeBackRequest.resourceId } : {}),
-      ...(writeBackRequest.resourceType ? { resourceType: writeBackRequest.resourceType } : {}),
-      ...(writeBackRequest.organizationId ? { organizationId: writeBackRequest.organizationId } : {}),
-      ...(writeBackRequest.spaceId ? { spaceId: writeBackRequest.spaceId } : {}),
-      ...(writeBackRequest.branchName ? { branchName: writeBackRequest.branchName } : {}),
-      ...(writeBackRequest.requestedBy ? { requestedBy: writeBackRequest.requestedBy } : {})
-    })
-    : unsupportedWriteBackResponse(writeBackRequest, adapter?.manifest.id ?? "unknown.connector", now());
+  const dispatchId = randomId();
+  await proposalStore.beginExecution(proposal, { dispatchId, startedAt: now(), state: "dispatching" });
 
-  const createdAt = now();
-  const operation = writeBackOperationRecord(registry, writeBackRequest, connector, source, proposal, createdAt, randomId);
-  await operationStore.write(operation, writeBackRequest);
-  const updatedProposal = await proposalStore.recordExecution(proposal.proposalId, {
-    connector,
-    operation,
-    executedAt: createdAt,
-    executedBy: request.actor,
-    executionReason: request.reason
-  }, proposal);
-  return {
-    ok: connector.ok,
-    kind: "data_connection_writeback_proposal_execution",
-    generatedAt: connector.generatedAt,
-    proposal: updatedProposal,
-    connector,
-    operation,
-    summary: {
-      requested: connector.writes.length,
-      completed: connector.writes.filter((write) => write.status === "completed").length,
-      blocked: connector.writes.filter((write) => write.status === "blocked").length,
-      dryRun: connector.dryRun
-    }
+  return async () => {
+    const { connector, uncertainReason } = await approvedConnectorWriteBack(registry, writeBackRequest, options.adapters, now);
+    const createdAt = now();
+    await options.authorize?.();
+    const operation = writeBackOperationRecord(registry, writeBackRequest, connector, source, proposal, createdAt, () => dispatchId);
+    const updatedProposal = await proposalStore.recordExecution(proposal.proposalId, {
+      connector,
+      operation,
+      dispatchId,
+      uncertainReason,
+      executedAt: createdAt,
+      executedBy: request.actor,
+      executionReason: request.reason
+    }, proposal);
+    return {
+      ok: connector.ok && !uncertainReason,
+      kind: "data_connection_writeback_proposal_execution",
+      generatedAt: connector.generatedAt,
+      proposal: updatedProposal,
+      connector,
+      operation,
+      summary: {
+        requested: connector.writes.length,
+        completed: connector.writes.filter((write) => write.status === "completed").length,
+        blocked: connector.writes.filter((write) => write.status === "blocked").length,
+        dryRun: connector.dryRun
+      }
+    };
   };
+}
+
+async function approvedConnectorWriteBack(
+  registry: DataConnectionRegistryResponse,
+  request: DataConnectionWriteBackRequest,
+  adapters: DataConnectionConnectorAdapter[],
+  now: () => string
+): Promise<{ connector: DataConnectionConnectorWriteBackResponse; uncertainReason?: DataConnectionWriteBackProposalDispatchReason }> {
+  let connector: DataConnectionConnectorWriteBackResponse;
+  try {
+    connector = await connectorWriteBack(registry, request, adapters, now);
+  } catch {
+    return {
+      connector: blockedWriteBackResponse(request, "unknown.connector", now(), "connector.writeback.outcome_unknown",
+        "The connector returned no confirmed outcome. Review the remote record before proceeding."),
+      uncertainReason: "connector_outcome_unknown"
+    };
+  }
+  if (!writeBackResponseMatchesRequest(connector, request)) {
+    return {
+      connector: blockedWriteBackResponse(request, connector?.connectorId ?? "unknown.connector", now(), "connector.writeback.invalid_response",
+        "The connector response did not confirm a valid outcome for each record."),
+      uncertainReason: "invalid_connector_response"
+    };
+  }
+  if (connector.writes.some((write) => write.outcomeUncertain)) {
+    return { connector, uncertainReason: "connector_outcome_unknown" };
+  }
+  if (connector.writes.some((write) => write.status === "completed") && connector.writes.some((write) => write.status === "blocked")) {
+    return { connector, uncertainReason: "partial_completion" };
+  }
+  return { connector };
+}
+
+function writeBackResponseMatchesRequest(
+  connector: DataConnectionConnectorWriteBackResponse,
+  request: DataConnectionWriteBackRequest
+): boolean {
+  const dryRun = request.dryRun ?? true;
+  return connector?.operation === "writeBackRecords" && connector.action === request.action && connector.dryRun === dryRun &&
+    typeof connector.generatedAt === "string" && Array.isArray(connector.diagnostics) && Array.isArray(connector.writes) &&
+    connector.writes.length === request.records.length && connector.writes.every((write) =>
+      write && write.dryRun === dryRun && Array.isArray(write.blockers) &&
+      (write.status === "blocked" || (write.status === "completed" && !write.outcomeUncertain))
+    ) && connector.ok === (connector.writes.length > 0 && connector.writes.every((write) => write.status === "completed"));
+}
+
+async function connectorWriteBack(
+  registry: DataConnectionRegistryResponse,
+  request: DataConnectionWriteBackRequest,
+  adapters: DataConnectionConnectorAdapter[],
+  now: () => string
+): Promise<DataConnectionConnectorWriteBackResponse> {
+  const adapter = createDataConnectionConnectorRegistry({ adapters }).findBySourceTypeId(request.sourceTypeId);
+  const connectorId = adapter?.manifest.id ?? "unknown.connector";
+  const branchBlocker = branchWritebackBlocker(registry, request);
+  if (branchBlocker) {
+    return blockedWriteBackResponse(request, connectorId, now(), "connector.writeback.branch_isolation_unavailable", branchBlocker);
+  }
+  if (!adapter?.writeback) {
+    return blockedWriteBackResponse(request, connectorId, now(), "connector.writeback.unsupported",
+      `Connector ${request.sourceTypeId} does not implement governed writeback.`);
+  }
+  return adapter.writeback.execute({
+    operation: "writeBackRecords",
+    connectorId: adapter.manifest.id,
+    sourceTypeId: adapter.manifest.sourceTypeId,
+    ...(request.idempotencyKey ? { idempotencyKey: request.idempotencyKey } : {}),
+    objectRef: request.objectRef,
+    action: request.action,
+    records: request.records,
+    dryRun: request.dryRun,
+    justification: request.justification,
+    ...(request.projectId ? { projectId: request.projectId } : {}),
+    ...(request.resourceId ? { resourceId: request.resourceId } : {}),
+    ...(request.resourceType ? { resourceType: request.resourceType } : {}),
+    ...(request.organizationId ? { organizationId: request.organizationId } : {}),
+    ...(request.spaceId ? { spaceId: request.spaceId } : {}),
+    ...(request.branchName ? { branchName: request.branchName } : {}),
+    ...(request.requestedBy ? { requestedBy: request.requestedBy } : {})
+  });
 }
 
 function sourceForWriteBack(
@@ -215,10 +259,11 @@ function branchWritebackBlocker(
   return `Connector ${request.sourceTypeId} does not advertise governed_branch_writeback for branch '${request.branchName}'.`;
 }
 
-function blockedBranchWriteBackResponse(
+function blockedWriteBackResponse(
   request: DataConnectionWriteBackRequest,
   connectorId: string,
   generatedAt: string,
+  code: string,
   blocker: string
 ): DataConnectionConnectorWriteBackResponse {
   return {
@@ -230,7 +275,7 @@ function blockedBranchWriteBackResponse(
     operation: "writeBackRecords",
     diagnostics: [{
       severity: "error",
-      code: "connector.writeback.branch_isolation_unavailable",
+      code,
       message: blocker
     }],
     action: request.action,
@@ -242,36 +287,6 @@ function blockedBranchWriteBackResponse(
       dryRun: request.dryRun ?? true,
       detail: blocker,
       blockers: [blocker]
-    }))
-  };
-}
-
-function unsupportedWriteBackResponse(
-  request: DataConnectionWriteBackRequest,
-  connectorId: string,
-  generatedAt: string
-): DataConnectionConnectorWriteBackResponse {
-  return {
-    ok: false,
-    kind: "data_connection_connector_response",
-    generatedAt,
-    connectorId,
-    sourceTypeId: request.sourceTypeId,
-    operation: "writeBackRecords",
-    diagnostics: [{
-      severity: "error",
-      code: "connector.writeback.unsupported",
-      message: `Connector ${request.sourceTypeId} does not implement governed writeback.`
-    }],
-    action: request.action,
-    dryRun: request.dryRun ?? true,
-    writes: request.records.map((record) => ({
-      ...(record.recordId ? { recordId: record.recordId } : {}),
-      objectRef: request.objectRef,
-      status: "blocked",
-      dryRun: request.dryRun ?? true,
-      detail: `Connector ${request.sourceTypeId} does not implement governed writeback.`,
-      blockers: [`Connector ${request.sourceTypeId} does not implement governed writeback.`]
     }))
   };
 }

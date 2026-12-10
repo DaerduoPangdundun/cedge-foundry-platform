@@ -44,6 +44,7 @@ import {
 } from "./materialization_version.js";
 
 export interface DataConnectionSyncRunExecutionOptions {
+  authorize?: () => Promise<void>;
   adapters?: DataConnectionConnectorAdapter[];
   signal?: AbortSignal;
   budget?: DataConnectionConnectorExecutionBudget;
@@ -132,8 +133,7 @@ export async function runDataConnectionSyncsForRegistry(
   }
   const execute = (): Promise<DataConnectionSyncRunResponse> =>
     runSerializedDataConnectionSyncsForRegistry(store, registry, request, options);
-  const withLock = persistence?.withAdvisoryLock;
-  if (!withLock) return execute();
+  if (!persistence?.withAdvisoryLock) return execute();
   const lockKey = [
     persistenceNamespace(options.mirrorProjection?.storage?.namespace),
     "data-connection-sync-run",
@@ -142,7 +142,7 @@ export async function runDataConnectionSyncsForRegistry(
     request.projectId ?? "",
     ...[...(request.syncIds ?? [])].sort()
   ].join(":");
-  return withLock(lockKey, execute, { timeoutMs: options.lockTimeoutMs });
+  return persistence.withAdvisoryLock(lockKey, execute, { timeoutMs: options.lockTimeoutMs });
 }
 
 async function runSerializedDataConnectionSyncsForRegistry(
@@ -152,12 +152,14 @@ async function runSerializedDataConnectionSyncsForRegistry(
   options: DataConnectionSyncRunExecutionOptions = {}
 ): Promise<DataConnectionSyncRunResponse> {
   const persistence = options.mirrorProjection?.persistence;
+  await options.authorize?.();
   const plan = await runConnectorBackedDataConnectionSyncs(registry, options.adapters ?? [], request, {
     signal: options.signal,
     budget: options.budget,
     artifactStore: options.connectorArtifacts
   });
   throwIfDataConnectionExecutionAborted(options.signal);
+  await options.authorize?.();
 
   const policyValidatedRuns = options.operationalPolicy
     ? plan.runs.map((run) => {
@@ -183,6 +185,7 @@ async function runSerializedDataConnectionSyncsForRegistry(
   const snapshots: NonNullable<DataConnectionSyncRunResponse["snapshots"]> = preparedWrites.map((prepared) => prepared.snapshot);
   await executeDataConnectionMaterializationCommit({
     stage: async () => {
+      await options.authorize?.();
       throwIfDataConnectionExecutionAborted(options.signal);
       if (persistence) {
         const runsRequiringStage = await dataConnectionMaterializationRunsRequiringStage({
@@ -204,10 +207,12 @@ async function runSerializedDataConnectionSyncsForRegistry(
         );
       }
     },
-    commit: () => {
+    commit: async () => {
+      await options.authorize?.();
       throwIfDataConnectionExecutionAborted(options.signal);
       return writeDataConnectionSyncMirrorProjections(registry, runs, snapshots, {
         ...options.mirrorProjection,
+        executionActor: request.requestedBy,
         artifactStore: options.connectorArtifacts,
         atomicOperations: preparedWrites.flatMap((prepared) => prepared.operations)
       });

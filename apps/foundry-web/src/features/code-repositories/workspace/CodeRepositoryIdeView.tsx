@@ -1,5 +1,5 @@
 ﻿import type { ComponentProps } from "react";
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, type ReactNode } from "react";
 import type { CodeEditorWorkspaceProps } from "../ide/editor/CodeEditorWorkspace";
 import type { CodeExplorer } from "../ide/explorer";
 import type { CodeActivityView } from "../domain/codeTypes";
@@ -38,15 +38,16 @@ type CodeWorkspaceSearchPanelProps = ComponentProps<typeof CodeWorkspaceSearchPa
 export type CodeRepositoryIdeViewProps = {
   activeView: CodeActivityView;
   activityRailProps: CodeActivityRailProps;
-  checksRunnerDockProps: CodeChecksRunnerDockProps | null;
+  checksRunnerDockProps?: CodeChecksRunnerDockProps | null;
   editorWorkspaceProps: CodeEditorWorkspaceProps;
   explorerProps: CodeExplorerProps;
-  externalSystemsPanelProps: CodeExternalSystemsPanelProps;
-  librariesPanelProps: CodeLibrariesPanelProps;
-  resourceImportsPanelProps: CodeResourceImportsPanelProps;
-  libraryDetailProps: CodeLibraryDetailProps | null;
-  searchPanelProps: CodeWorkspaceSearchPanelProps;
-  sourceControlPanelProps: CodeSourceControlPanelProps;
+  externalSystemsPanelProps?: CodeExternalSystemsPanelProps;
+  librariesPanelProps?: CodeLibrariesPanelProps;
+  resourceImportsPanelProps?: CodeResourceImportsPanelProps;
+  libraryDetailProps?: CodeLibraryDetailProps | null;
+  searchPanelProps?: CodeWorkspaceSearchPanelProps;
+  sourceControlPanelProps?: CodeSourceControlPanelProps;
+  settingsPanel?: ReactNode;
 };
 
 export function CodeRepositoryIdeView({
@@ -60,19 +61,20 @@ export function CodeRepositoryIdeView({
   resourceImportsPanelProps,
   libraryDetailProps,
   searchPanelProps,
-  sourceControlPanelProps
+  sourceControlPanelProps,
+  settingsPanel
 }: CodeRepositoryIdeViewProps) {
   return (
-    <div className="code-ide">
+    <div className={settingsPanel ? "code-ide code-ide--with-settings" : "code-ide"}>
       <CodeActivityRail {...activityRailProps} />
 
       <Suspense fallback={<CodeWorkspaceLoadingFallback compact />}>
         {activeView === "files" ? <LazyCodeExplorer {...explorerProps} /> : null}
-        {activeView === "libraries" ? <LazyCodeLibrariesPanel {...librariesPanelProps} /> : null}
-        {activeView === "search" ? <LazyCodeWorkspaceSearchPanel {...searchPanelProps} /> : null}
-        {activeView === "sourceControl" ? <LazyCodeSourceControlPanel {...sourceControlPanelProps} /> : null}
-        {activeView === "resourceImports" ? <LazyCodeResourceImportsPanel {...resourceImportsPanelProps} /> : null}
-        {activeView === "externalSystems" ? <LazyCodeExternalSystemsPanel {...externalSystemsPanelProps} /> : null}
+        {activeView === "libraries" && librariesPanelProps ? <LazyCodeLibrariesPanel {...librariesPanelProps} /> : null}
+        {activeView === "search" && searchPanelProps ? <LazyCodeWorkspaceSearchPanel {...searchPanelProps} /> : null}
+        {activeView === "sourceControl" && sourceControlPanelProps ? <LazyCodeSourceControlPanel {...sourceControlPanelProps} /> : null}
+        {activeView === "resourceImports" && resourceImportsPanelProps ? <LazyCodeResourceImportsPanel {...resourceImportsPanelProps} /> : null}
+        {activeView === "externalSystems" && externalSystemsPanelProps ? <LazyCodeExternalSystemsPanel {...externalSystemsPanelProps} /> : null}
       </Suspense>
 
       <section className="code-editor-main">
@@ -91,6 +93,7 @@ export function CodeRepositoryIdeView({
           </Suspense>
         ) : null}
       </section>
+      {settingsPanel ? <div className="code-workspace-settings-panel">{settingsPanel}</div> : null}
     </div>
   );
 }

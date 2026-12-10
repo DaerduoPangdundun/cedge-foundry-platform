@@ -15,10 +15,17 @@
 }
 
 .code-repository-context-crumb {
-  gap: 7px;
-  color: #5f6d7a;
-  font-size: 12px;
+  overflow: hidden;
+  color: #202b33;
+  font-size: 13px;
   line-height: 1.2;
+}
+
+.code-repository-context-crumb strong {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .code-breadcrumb-segment {
@@ -346,6 +353,13 @@
 
 .code-library-row__installed-icon {
   color: #238551;
+}
+
+.code-library-row__action {
+  color: #106ba3;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 .code-external-systems-panel {

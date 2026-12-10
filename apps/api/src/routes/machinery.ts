@@ -26,9 +26,9 @@ import {
 import type { PlatformAuthService } from "../platform/identity/platform_auth.js";
 import {
   projectContextFiltersFromUrl,
-} from "../platform/projects/project_context_filtering.js";
+} from "../platform/projects/access/project_context_filtering.js";
 import type { PlatformProjectService } from "../platform/projects/platform_project_contract.js";
-import { requireRouteProjectAccess } from "./route_project_access.js";
+import { requireRouteProjectAccess } from "./access/route_project_access.js";
 import { resolveRouteOntologyProjectAccess } from "./ontology/ontology_project_access.js";
 import {
   listMachineryProcessLogSetupOptions,
@@ -37,14 +37,17 @@ import {
 } from "../machinery/machinery_process_log_setup.js";
 import { installManagedMachineryProcessLog } from "../machinery/machinery_process_log_marketplace.js";
 import { initializeManagedMachineryProcessLog } from "../machinery/machinery_process_log_marketplace.js";
+import { readMachineryRetainedHistory } from "../machinery/machinery_retained_history.js";
+import { readMachineryObjectEditHistory } from "../machinery/machinery_object_edit_history.js";
 import {
   machineryProcessLogSetupRequestBodySchema,
+  machineryRetainedHistoryRequestBodySchema,
   machineryRuntimeAnalysisRequestBodySchema,
   machineryRuntimeExploreRequestBodySchema,
   machineryRuntimeMiningRequestBodySchema,
   machineryRuntimePreflightRequestBodySchema,
   machineryRuntimeProcessOutputRequestBodySchema
-} from "./machinery_request_schemas.js";
+} from "./machinery/machinery_request_schemas.js";
 
 interface MachineryRouteContext {
   objects: PlatformObjectService;
@@ -65,6 +68,24 @@ export async function handleMachineryRoutes(
   if (!url.pathname.startsWith("/api/machinery")) return false;
 
   try {
+    if (request.method === "POST" && ["/api/machinery/process-log/retained-history", "/api/machinery/process-log/object-edit-history"].includes(url.pathname)) {
+      const scope = projectContextFiltersFromUrl(url);
+      if (!scope.projectId) {
+        sendJson(response, {error:"Retained process history requires projectId."}, 400);
+        return true;
+      }
+      const access = await requireRouteProjectAccess(request, {
+        auth:context.auth, projects:context.projects, scope, mode:"read", area:"machinery"
+      });
+      const body = await readJsonBodyWithSchema(request, machineryRetainedHistoryRequestBodySchema);
+      const reader = url.pathname.endsWith("/object-edit-history") ? readMachineryObjectEditHistory : readMachineryRetainedHistory;
+      sendJson(response, await reader(context, {
+        projectId:scope.projectId, projectAccess:access.accessOptions,
+        objectAccess:{mode:"read", scope:"project", projectId:scope.projectId, principal:access.principal,
+          organizationId:access.organizationId, spaceId:access.spaceId}
+      }, body));
+      return true;
+    }
     if (request.method === "GET" && url.pathname === "/api/machinery/process-log/setup/options") {
       const scope = projectContextFiltersFromUrl(url);
       if (!scope.projectId) {

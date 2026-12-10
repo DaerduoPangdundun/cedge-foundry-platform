@@ -2,6 +2,8 @@ import pg from "pg";
 import type { PlatformProjectResourceFileMetadata } from "../../../../platform/projects/platform_project_contract.js";
 import type {
   PlatformProjectResourceFileBlob,
+  PlatformProjectResourceBlobReferenceListOptions,
+  PlatformProjectResourceBlobReferenceListPage,
   PlatformProjectResourceFileBranchCreateOptions,
   PlatformProjectResourceFileBranchListOptions,
   PlatformProjectResourceFileBranchListPage,
@@ -9,10 +11,11 @@ import type {
   PlatformProjectResourceFileListPage,
   PlatformProjectResourceFilePersistence,
   PlatformProjectResourceFileStorageManifest,
+  PlatformProjectResourceFileStorageRead,
   PlatformProjectResourceFileTransactionType,
   PlatformProjectResourceFileTransactionListOptions,
   PlatformProjectResourceFileTransactionListPage
-} from "../../../../platform/projects/platform_project_resource_file_persistence.js";
+} from "../../../../platform/projects/files/platform_project_resource_file_persistence.js";
 import {
   DEFAULT_PROJECT_RESOURCE_FILE_BRANCH_NAME,
   boundedProjectResourceFileListLimit,
@@ -24,7 +27,9 @@ import {
   encodeProjectResourceFileTransactionCursor,
   normalizeProjectResourceFileBranchName,
   projectResourceFileBranchResolutionChain
-} from "../../../../platform/projects/platform_project_resource_file_persistence.js";
+} from "../../../../platform/projects/files/platform_project_resource_file_persistence.js";
+import { assertProjectResourceFileContentIntegrity } from "../../../../platform/projects/files/platform_project_resource_file_model.js";
+import { PlatformProjectError } from "../../../../platform/projects/model/platform_project_errors.js";
 import type { PlatformTenantScope } from "../../../../platform/tenancy/platform_tenant_scope.js";
 import { platformTenantScope } from "../../../../platform/tenancy/platform_tenant_scope.js";
 import { iso, writeBatchTransactionGuardStatements } from "../platform_persistence_postgres_model.js";
@@ -33,11 +38,30 @@ import {
   releasePostgresTenantClient,
   setPostgresTenantContext
 } from "../platform_persistence_postgres_tenant.js";
-import { readPostgresProjectResourceFileStorageAtTransaction } from "./platform_persistence_postgres_project_file_history.js";
+import {
+  POSTGRES_PROJECT_FILE_HISTORY_MATCH,
+  POSTGRES_PROJECT_FILE_HISTORY_TARGET_COLUMNS,
+  POSTGRES_PROJECT_RESOURCE_FILE_CONTENTS_JOIN,
+  postgresProjectResourceFileSharedContentFromRow,
+  readPostgresProjectResourceFileStorageAtTransaction
+} from "./platform_persistence_postgres_project_file_history.js";
 import {
   lockPostgresProjectResourceFileScope,
   upsertPostgresProjectResourceFileBranchPointer
 } from "./platform_persistence_postgres_project_files.js";
+
+function activeProjectResourceFileReadSql(legacyColumn: "content" | "chunk"): string {
+  const legacyBytea = legacyColumn === "content" ? "stored_file.content" : "substring(stored_file.content from $7 for $8)";
+  return `select stored_file.project_id, stored_file.resource_id, stored_file.file_id, stored_file.file_name,
+                 stored_file.mime_type, stored_file.size_bytes, stored_file.sha256, stored_file.storage_kind,
+                 stored_file.created_at, stored_file.created_by, stored_file.shared_content_sha256,
+                 case when stored_file.shared_content_sha256 is null then ${legacyBytea} end as ${legacyColumn},
+                 contents.content as shared_content
+          from platform_project_resource_files stored_file
+          ${POSTGRES_PROJECT_RESOURCE_FILE_CONTENTS_JOIN}
+          where stored_file.organization_id = $1 and stored_file.space_id = $2 and stored_file.namespace = $3
+            and stored_file.project_id = $4 and stored_file.resource_id = $5 and stored_file.file_id = $6`;
+}
 
 function projectResourceFileMetadataFromRow(row: pg.QueryResultRow): PlatformProjectResourceFileMetadata {
   return {
@@ -96,6 +120,32 @@ export class PostgresPlatformProjectResourceFilePersistence implements PlatformP
     private readonly pool: pg.Pool,
     private readonly ready: () => Promise<void>
   ) {}
+
+  async listRetainedBlobReferences(
+    namespace: string,
+    projectId: string,
+    resourceId: string,
+    options: PlatformProjectResourceBlobReferenceListOptions = {}
+  ): Promise<PlatformProjectResourceBlobReferenceListPage> {
+    await this.ready();
+    const tenant = platformTenantScope(options);
+    const limit = boundedProjectResourceFileListLimit(options.limit);
+    const result = await queryPostgresTenant(this.pool, tenant, `
+      select blob_ref from (
+        select blob_ref from platform_project_resource_files
+        where organization_id = $1 and space_id = $2 and namespace = $3
+          and project_id = $4 and resource_id = $5 and storage_kind = 'blob-ref'
+        union
+        select blob_ref from platform_project_resource_file_manifests
+        where organization_id = $1 and space_id = $2 and namespace = $3
+          and project_id = $4 and resource_id = $5 and storage_kind = 'blob-ref'
+      ) retained
+      where blob_ref is not null and ($6::text is null or blob_ref collate "C" > $6 collate "C")
+      order by blob_ref collate "C" limit $7`,
+      [tenant.organizationId, tenant.spaceId, namespace, projectId, resourceId, options.cursor ?? null, limit + 1]);
+    const blobRefs = result.rows.slice(0, limit).map((row) => String(row.blob_ref));
+    return { blobRefs, ...(result.rows.length > limit ? { nextCursor: blobRefs.at(-1) } : {}) };
+  }
 
   async listFiles(
     namespace: string,
@@ -357,16 +407,16 @@ export class PostgresPlatformProjectResourceFilePersistence implements PlatformP
       this.pool,
       tenant,
       `with target_transaction as (
-         select committed_at, transaction_id
-         from platform_project_resource_file_transactions
-         where organization_id = $1
-           and space_id = $2
-           and namespace = $3
-           and project_id = $4
-           and resource_id = $5
-           and transaction_id = $6
-           and status = 'committed'
-         order by committed_at desc, transaction_id desc
+         select tx.committed_at, tx.transaction_id, ${POSTGRES_PROJECT_FILE_HISTORY_TARGET_COLUMNS}
+         from platform_project_resource_file_transactions tx
+         where tx.organization_id = $1
+           and tx.space_id = $2
+           and tx.namespace = $3
+           and tx.project_id = $4
+           and tx.resource_id = $5
+           and tx.transaction_id = $6
+           and tx.status = 'committed'
+         order by tx.committed_at desc, tx.transaction_id desc
          limit 1
        ),
        reset_transaction as (
@@ -380,6 +430,7 @@ export class PostgresPlatformProjectResourceFilePersistence implements PlatformP
            and tx.resource_id = $5
            and tx.status = 'committed'
            and tx.transaction_type in ('SNAPSHOT', 'DELETE')
+           and ${POSTGRES_PROJECT_FILE_HISTORY_MATCH}
            and (tx.committed_at, tx.transaction_id) <= (target.committed_at, target.transaction_id)
          order by tx.committed_at desc, tx.transaction_id desc
          limit 1
@@ -405,6 +456,7 @@ export class PostgresPlatformProjectResourceFilePersistence implements PlatformP
            and manifest.project_id = $4
            and manifest.resource_id = $5
            and tx.status = 'committed'
+           and ${POSTGRES_PROJECT_FILE_HISTORY_MATCH}
            and (tx.committed_at, tx.transaction_id) <= (target.committed_at, target.transaction_id)
            and (
              reset.transaction_id is null
@@ -478,7 +530,8 @@ export class PostgresPlatformProjectResourceFilePersistence implements PlatformP
          limit 1
        ),
        target_transaction as (
-         select tx.committed_at, tx.transaction_id, branch.branch_name as resolved_branch_name
+         select tx.committed_at, tx.transaction_id, branch.branch_name as resolved_branch_name,
+                ${POSTGRES_PROJECT_FILE_HISTORY_TARGET_COLUMNS}
          from platform_project_resource_file_transactions tx
          join branch_pointer branch
            on branch.transaction_id = tx.transaction_id
@@ -503,6 +556,7 @@ export class PostgresPlatformProjectResourceFilePersistence implements PlatformP
            and tx.resource_id = $5
            and tx.status = 'committed'
            and tx.transaction_type in ('SNAPSHOT', 'DELETE')
+           and ${POSTGRES_PROJECT_FILE_HISTORY_MATCH}
            and (tx.committed_at, tx.transaction_id) <= (target.committed_at, target.transaction_id)
          order by tx.committed_at desc, tx.transaction_id desc
          limit 1
@@ -528,6 +582,7 @@ export class PostgresPlatformProjectResourceFilePersistence implements PlatformP
            and manifest.project_id = $4
            and manifest.resource_id = $5
            and tx.status = 'committed'
+           and ${POSTGRES_PROJECT_FILE_HISTORY_MATCH}
            and (tx.committed_at, tx.transaction_id) <= (target.committed_at, target.transaction_id)
            and (
              reset.transaction_id is null
@@ -579,6 +634,27 @@ export class PostgresPlatformProjectResourceFilePersistence implements PlatformP
     return row ? projectResourceFileMetadataFromRow(row) : null;
   }
 
+  async findFilesBySha256(
+    namespace: string,
+    projectId: string,
+    sha256: string,
+    tenantScope: PlatformTenantScope = {}
+  ): Promise<PlatformProjectResourceFileMetadata[]> {
+    await this.ready();
+    const tenant = platformTenantScope(tenantScope);
+    const result = await queryPostgresTenant(
+      this.pool,
+      tenant,
+      `select project_id, resource_id, file_id, file_name, mime_type, size_bytes, sha256, created_at, created_by
+       from platform_project_resource_files
+       where organization_id = $1 and space_id = $2 and namespace = $3 and project_id = $4 and sha256 = $5
+       order by created_at asc, resource_id asc, file_id asc
+       limit 100`,
+      [tenant.organizationId, tenant.spaceId, namespace, projectId, sha256]
+    );
+    return result.rows.map(projectResourceFileMetadataFromRow);
+  }
+
   async getFileStorageReference(
     namespace: string,
     projectId: string,
@@ -610,7 +686,7 @@ export class PostgresPlatformProjectResourceFilePersistence implements PlatformP
     tenantScope: PlatformTenantScope = {}
   ): Promise<PlatformProjectResourceFileStorageManifest | null> {
     await this.ready();
-    return readPostgresProjectResourceFileStorageAtTransaction({
+    const result = await readPostgresProjectResourceFileStorageAtTransaction({
       pool: this.pool,
       namespace,
       projectId,
@@ -618,6 +694,28 @@ export class PostgresPlatformProjectResourceFilePersistence implements PlatformP
       transactionId,
       fileId,
       tenantScope
+    });
+    return result?.manifest ?? null;
+  }
+
+  async readFileStorageAtTransaction(
+    namespace: string,
+    projectId: string,
+    resourceId: string,
+    transactionId: string,
+    fileId: string,
+    tenantScope: PlatformTenantScope = {}
+  ): Promise<PlatformProjectResourceFileStorageRead | null> {
+    await this.ready();
+    return readPostgresProjectResourceFileStorageAtTransaction({
+      pool: this.pool,
+      namespace,
+      projectId,
+      resourceId,
+      transactionId,
+      fileId,
+      tenantScope,
+      includeSharedContent: true
     });
   }
 
@@ -633,22 +731,21 @@ export class PostgresPlatformProjectResourceFilePersistence implements PlatformP
     const result = await queryPostgresTenant(
       this.pool,
       tenant,
-      `select project_id, resource_id, file_id, file_name, mime_type, size_bytes, sha256,
-              storage_kind, blob_ref, blob_metadata, content, created_at, created_by
-       from platform_project_resource_files
-       where organization_id = $1 and space_id = $2 and namespace = $3 and project_id = $4 and resource_id = $5 and file_id = $6`,
+      activeProjectResourceFileReadSql("content"),
       [tenant.organizationId, tenant.spaceId, namespace, projectId, resourceId, fileId]
     );
     const row = result.rows[0];
-    if (row && !row.content) {
+    if (!row) return null;
+    const metadata = projectResourceFileMetadataFromRow(row);
+    const sharedContent = postgresProjectResourceFileSharedContentFromRow(row);
+    if (sharedContent) {
+      assertProjectResourceFileContentIntegrity(metadata, sharedContent);
+      return { ...metadata, content: sharedContent };
+    }
+    if (!row.content) {
       throw new Error(`project resource file ${fileId} is stored as ${String(row.storage_kind)} but blob storage is not attached`);
     }
-    return row
-      ? {
-          ...projectResourceFileMetadataFromRow(row),
-          content: Buffer.isBuffer(row.content) ? row.content : Buffer.from(row.content),
-        }
-      : null;
+    return { ...metadata, content: Buffer.isBuffer(row.content) ? row.content : Buffer.from(row.content) };
   }
 
   async *streamFile(
@@ -660,22 +757,36 @@ export class PostgresPlatformProjectResourceFilePersistence implements PlatformP
   ): AsyncIterable<Buffer> {
     await this.ready();
     const tenant = platformTenantScope(tenantScope);
-    const chunkSize = 1024 * 1024; // 1MB chunks
+    const chunkSize = 1024 * 1024;
     let offset = 1; // PostgreSQL substring is 1-based
+    let streamSha256: string | undefined;
 
     while (true) {
       const result = await queryPostgresTenant(
         this.pool,
         tenant,
-        `select storage_kind, blob_ref, substring(content from $7 for $8) as chunk
-         from platform_project_resource_files
-         where organization_id = $1 and space_id = $2 and namespace = $3 and project_id = $4 and resource_id = $5 and file_id = $6`,
+        activeProjectResourceFileReadSql("chunk"),
         [tenant.organizationId, tenant.spaceId, namespace, projectId, resourceId, fileId, offset, chunkSize]
       );
-      if (result.rows[0] && !result.rows[0].chunk && result.rows[0].storage_kind !== "postgres-bytea") {
-        throw new Error(`project resource file ${fileId} is stored as ${String(result.rows[0].storage_kind)} but blob storage is not attached`);
+      const row = result.rows[0];
+      if (!row) break;
+      if (streamSha256 !== undefined && streamSha256 !== row.sha256) {
+        throw new PlatformProjectError("resource file integrity check failed", 500);
       }
-      const chunk = result.rows[0]?.chunk;
+      streamSha256 = row.sha256;
+      const sharedContent = postgresProjectResourceFileSharedContentFromRow(row);
+      if (sharedContent) {
+        // Verify the bounded value before yielding its first slice.
+        assertProjectResourceFileContentIntegrity(projectResourceFileMetadataFromRow(row), sharedContent);
+        for (let start = offset - 1; start < sharedContent.length; start += chunkSize) {
+          yield sharedContent.subarray(start, start + chunkSize);
+        }
+        break;
+      }
+      const chunk = row.chunk;
+      if (!chunk && row.storage_kind !== "postgres-bytea") {
+        throw new Error(`project resource file ${fileId} is stored as ${String(row.storage_kind)} but blob storage is not attached`);
+      }
       if (!chunk || chunk.length === 0) {
         break;
       }

@@ -16,13 +16,13 @@ export function CodeRepositoryCodeWorkspace({
   const { codeActivityView, i18n, setCodeActivityView, setMode } = navigation;
   const {
     activeFile, creatingFile, fileSearchQuery, fileSearchResults, fileSearchTruncated,
-    handleCreateFile, handleCreateFolder, loadDirectoryChildren, loadingTreePaths,
+    handleCreateFile, handleCreateFolder, handleUploadFile, loadDirectoryChildren, loadingTreePaths,
     newFilePath, openDeleteDialog, openFile, openRenameDialog, searchingFiles,
     setFileSearchQuery, setNewFilePath, setShowCreateFile, showCreateFile, tree
   } = explorer;
   const {
     handleInstallLibrary, installingLibraryId, libraryPackages, libraryQuery,
-    libraryTaskRunnerId, selectedImportedSource, selectedLibrary, selectedLibraryId,
+    libraryTaskLogs, libraryTaskRunnerId, selectedImportedSource, selectedLibrary, selectedLibraryId,
     setLibraryQuery, setSelectedLibraryId
   } = libraries;
   const {
@@ -34,7 +34,7 @@ export function CodeRepositoryCodeWorkspace({
   const {
     dataConnectionLoading, importedSources, selectedImportedSourceId, setSelectedImportedSourceId
   } = externalSystems;
-  const { defaultPortfolio, navigateToSection, projectContext, repoId } = resourceImports;
+  const { navigateToSection, projectContext, repoId } = resourceImports;
   const {
     activeFileChanged, closeFileTab, deletingFile, discardingFile, editorContent,
     editorDirty, fileBuffers, handleDiscardActiveFile, handleEditorChange, handleRunChecks,
@@ -42,7 +42,7 @@ export function CodeRepositoryCodeWorkspace({
   } = editor;
   const {
     checks, checksRunnerBuild, checksRunnerPreview, checksRunnerStatus, checksRunnerSummary,
-    checksRunnerTab, currentBranch, handleOpenChecksRunnerDatasetPreview, repo, setChecksRunnerTab
+    checksRunnerTab, currentBranch, repo, setChecksRunnerTab
   } = checksModel;
 
   return (
@@ -69,12 +69,15 @@ export function CodeRepositoryCodeWorkspace({
           onCreateFile: () => void handleCreateFile(),
           onCreateFolder: () => void handleCreateFolder(),
           onDeleteFile: openDeleteDialog,
+          onDeleteDirectory: (path) => openDeleteDialog(path + "/"),
           onLoadDirectory: (item) => loadDirectoryChildren(item),
           onNewFilePathChange: setNewFilePath,
           onOpenFile: (path) => void openFile(path),
           onRenameFile: openRenameDialog,
+          onRenameDirectory: (path) => openRenameDialog(path + "/"),
           onSearchQueryChange: setFileSearchQuery,
-          onToggleCreateFile: () => setShowCreateFile((value) => !value)
+          onToggleCreateFile: () => setShowCreateFile((value) => !value),
+          onUploadFile: (file) => void handleUploadFile(file)
         }}
         librariesPanelProps={{
           i18n,
@@ -126,7 +129,6 @@ export function CodeRepositoryCodeWorkspace({
           sources: importedSources
         }}
         resourceImportsPanelProps={{
-          defaultPortfolio,
           projectContext,
           repoId,
           onNavigate: navigateToSection,
@@ -136,10 +138,11 @@ export function CodeRepositoryCodeWorkspace({
           i18n,
           installing: installingLibraryId === selectedLibrary.id,
           library: selectedLibrary,
+          taskLogs: libraryTaskLogs,
           taskStatus: installingLibraryId === selectedLibrary.id
             ? "installing"
             : libraryTaskRunnerId === selectedLibrary.id
-              ? "complete"
+              ? selectedLibrary.installed ? "complete" : "failed"
               : null,
           onInstall: () => void handleInstallLibrary(selectedLibrary)
         } : null}
@@ -147,7 +150,6 @@ export function CodeRepositoryCodeWorkspace({
           activeFile,
           activeFileChanged,
           deleting: deletingFile,
-          defaultPortfolio,
           discarding: discardingFile,
           editorContent,
           editorDirty,
@@ -177,7 +179,6 @@ export function CodeRepositoryCodeWorkspace({
           status: checksRunnerStatus,
           summary: checksRunnerSummary,
           tab: checksRunnerTab,
-          onOpenDatasetPreview: handleOpenChecksRunnerDatasetPreview,
           onTabChange: setChecksRunnerTab,
           onViewDetails: () => setMode("checks")
         } : null}

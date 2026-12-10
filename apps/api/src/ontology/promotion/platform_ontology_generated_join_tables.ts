@@ -4,7 +4,7 @@ import type {
   PlatformProjectAccessOptions,
   PlatformProjectService
 } from "../../platform/projects/platform_project_contract.js";
-import { propagatedProjectAccessElevation } from "../../platform/projects/platform_project_access_elevation.js";
+import { propagatedProjectAccessElevation } from "../../platform/projects/access/platform_project_access_elevation.js";
 import type { PlatformTenantScope } from "../../platform/tenancy/platform_tenant_scope.js";
 import type { PlatformOntologyPromotionDraft } from "./platform_ontology_promotion_validation.js";
 import {

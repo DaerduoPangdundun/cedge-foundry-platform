@@ -1,1 +1,1 @@
-export { WorkshopCanonicalApp as Workshop } from "./WorkshopCanonicalApp";
+export { FreeApplicationWorkspace as Workshop } from "../free-application/bridge/FreeApplicationWorkspace";

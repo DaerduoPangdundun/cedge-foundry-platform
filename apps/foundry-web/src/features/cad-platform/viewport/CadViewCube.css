@@ -1,0 +1,128 @@
+.cad-navigation-cube {
+  position: absolute;
+  top: 13px;
+  right: 14px;
+  width: 100px;
+  height: 100px;
+  z-index: 6;
+  pointer-events: none;
+  user-select: none;
+  font-family: "Segoe UI", sans-serif;
+}
+
+.cad-navigation-cube > svg {
+  position: absolute;
+  inset: 0;
+  width: 100px;
+  height: 100px;
+  pointer-events: none;
+}
+
+.cad-navigation-cube line { stroke-width: 2; }
+
+.cad-navigation-cube.cad-blender-gizmo button.cad-navigation-cube__face.bp6-button {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 23px;
+  min-width: 23px;
+  height: 23px;
+  min-height: 23px;
+  padding: 0;
+  margin: 0;
+  border: 1px solid #7776;
+  border-radius: 50%;
+  box-shadow: none;
+  color: #252525;
+  text-shadow: none;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.cad-navigation-cube .cad-navigation-cube__face > .bp6-button-text {
+  display: block;
+  font-size: 10px;
+  line-height: 15px;
+  font-weight: 600;
+}
+
+.cad-navigation-cube.cad-blender-gizmo .cad-blender-axis-0 { stroke: #ba5e5e; }
+.cad-navigation-cube.cad-blender-gizmo .cad-blender-axis-1 { stroke: #779e52; }
+.cad-navigation-cube.cad-blender-gizmo .cad-blender-axis-2 { stroke: #6087bb; }
+.cad-navigation-cube.cad-blender-gizmo button.cad-navigation-cube__face.cad-blender-axis-0 { background: #d98282; }
+.cad-navigation-cube.cad-blender-gizmo button.cad-navigation-cube__face.cad-blender-axis-1 { background: #9bbf78; }
+.cad-navigation-cube.cad-blender-gizmo button.cad-navigation-cube__face.cad-blender-axis-2 { background: #86a9d7; }
+
+.cad-navigation-cube.cad-blender-gizmo button.cad-navigation-cube__face.is-negative {
+  width: 17px;
+  min-width: 17px;
+  height: 17px;
+  min-height: 17px;
+  filter: saturate(.6);
+}
+.cad-navigation-cube button.is-negative > .bp6-button-text { font-size: 8px; }
+
+.cad-navigation-cube.cad-blender-gizmo button.cad-navigation-cube__face:hover { border-color: #3c85b6; }
+.cad-navigation-cube button.bp6-active { outline: 2px solid #f1a348; outline-offset: 1px; }
+.cad-navigation-cube button:focus-visible { outline: 2px solid #2186c8; outline-offset: 2px; }
+
+.cad-navigation-cube .cad-navigation-cube__home.bp6-button {
+  position: absolute;
+  top: 83px;
+  left: 0;
+  width: 20px;
+  min-width: 20px;
+  height: 20px;
+  min-height: 20px;
+  padding: 3px;
+  border-radius: 3px;
+  color: var(--cad-muted, inherit);
+  background: transparent;
+  pointer-events: auto;
+}
+.cad-navigation-cube__home.bp6-button:hover { background: #537d9b55; }
+.cad-navigation-cube__home.bp6-button > .bp6-icon { margin: 0; color: inherit; }
+.cad-navigation-cube.is-disabled { opacity: .45; }
+
+.cad-navigation-cube__orbit {
+  position: absolute;
+  inset: 7px;
+  border: 1px solid transparent;
+  border-radius: 50%;
+  pointer-events: auto;
+  touch-action: none;
+  cursor: grab;
+}
+.cad-navigation-cube--interactive:not(.is-disabled):hover .cad-navigation-cube__orbit {
+  background: color-mix(in srgb, var(--cad-panel, #fff) 58%, transparent);
+  border-color: var(--cad-border, #d0d6db);
+}
+.cad-navigation-cube--interactive.is-disabled .cad-navigation-cube__orbit { pointer-events: none; }
+.cad-navigation-cube--interactive .cad-navigation-cube__face { touch-action: none; }
+.cad-navigation-cube--interactive .cad-navigation-cube__face[data-behind="true"]:not(:hover):not(:focus-visible) { opacity: .55; }
+.cad-navigation-cube--interactive button.cad-navigation-cube__face.bp6-active {
+  outline-color: var(--cad-muted, #4c6580);
+}
+.cad-navigation-cube__tools {
+  position: absolute;
+  top: 99px;
+  right: 9px;
+  display: grid;
+  gap: 5px;
+}
+.cad-navigation-cube .cad-navigation-cube__tools .bp6-button {
+  width: 28px;
+  min-width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--cad-border, #d0d6db);
+  border-radius: 50%;
+  color: var(--cad-text, inherit);
+  background: var(--cad-panel, #f4f6f8);
+  pointer-events: auto;
+  touch-action: none;
+}
+.cad-navigation-cube .cad-navigation-cube__tools .bp6-button:hover,
+.cad-navigation-cube .cad-navigation-cube__tools .bp6-button.bp6-active { background: var(--cad-hover, #dce7f0); }

@@ -1,16 +1,17 @@
-import { apiGet, apiPost } from "../../../../shared/api";
+import { apiPost } from "../../../../shared/api";
 import type {
   CodeBuildExecutionResponse,
   CodeBuildResponse,
   CodeChecksRunRequest,
   CodeRunChecksResponse,
+  CodePreviewRequest,
   FoundryCodePreview
 } from "../../../../shared/types";
 import { withProjectQuery, type CodeProjectQueryContext } from "../../domain/codeUtils";
 
 export function runCodeBuild(repoId: string, context: CodeProjectQueryContext) {
   return apiPost<CodeBuildResponse>(
-    withProjectQuery(`/api/code/repos/${encodeURIComponent(repoId)}/builds`, context.projectContext, context.defaultPortfolio)
+    withProjectQuery(`/api/code/repos/${encodeURIComponent(repoId)}/builds`, context.projectContext)
   );
 }
 
@@ -27,13 +28,18 @@ export function runCodeChecks(
   selection: Partial<Pick<CodeChecksRunRequest, "testPath" | "testName">> = {}
 ) {
   return apiPost<CodeRunChecksResponse>(
-    withProjectQuery(`/api/code/repos/${encodeURIComponent(repoId)}/checks`, context.projectContext, context.defaultPortfolio),
+    withProjectQuery(`/api/code/repos/${encodeURIComponent(repoId)}/checks`, context.projectContext),
     selection
   );
 }
 
-export function loadCodePreview(repoId: string, context: CodeProjectQueryContext, dataset?: string) {
-  const suffix = dataset ? `?dataset=${encodeURIComponent(dataset)}` : "";
-  const path = `/api/code/repos/${encodeURIComponent(repoId)}/preview${suffix}`;
-  return apiGet<FoundryCodePreview>(withProjectQuery(path, context.projectContext, context.defaultPortfolio));
+export function runCodePreview(
+  repoId: string,
+  context: CodeProjectQueryContext,
+  request: CodePreviewRequest = {}
+) {
+  return apiPost<FoundryCodePreview>(withProjectQuery(
+    `/api/code/repos/${encodeURIComponent(repoId)}/preview`,
+    context.projectContext
+  ), request);
 }

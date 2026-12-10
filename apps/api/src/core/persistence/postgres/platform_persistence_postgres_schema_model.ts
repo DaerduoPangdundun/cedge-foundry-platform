@@ -53,6 +53,21 @@ export function schemaVersion(filename: string): string {
   return filename.replace(/\.sql$/, "");
 }
 
+export function compareSchemaBaselineVersions(left: string, right: string): number {
+  const leftPrefix = /^\d+/u.exec(left)?.[0];
+  const rightPrefix = /^\d+/u.exec(right)?.[0];
+  if (leftPrefix && rightPrefix) {
+    const leftNumber = BigInt(leftPrefix);
+    const rightNumber = BigInt(rightPrefix);
+    if (leftNumber !== rightNumber) return leftNumber < rightNumber ? -1 : 1;
+    const leftSuffix = left.slice(leftPrefix.length);
+    const rightSuffix = right.slice(rightPrefix.length);
+    if (leftSuffix !== rightSuffix) return leftSuffix < rightSuffix ? -1 : 1;
+  }
+  if (left === right) return 0;
+  return left < right ? -1 : 1;
+}
+
 export function schemaChecksum(sql: string): string {
   return createHash("sha256").update(sql).digest("hex");
 }
@@ -84,7 +99,7 @@ function validatePostgresSchemaBaselineModules(
   ) {
     throw new Error(`PostgreSQL schema baseline manifest in ${schemaDir} must list ordered SQL modules.`);
   }
-  const sortedFilenames = [...filenames].sort();
+  const sortedFilenames = [...filenames].sort(compareSchemaBaselineVersions);
   if (sortedFilenames.join("|") !== modules.join("|")) {
     throw new Error(
       `PostgreSQL schema baseline module mismatch in ${schemaDir}; manifest has ${modules.join(", ")}, directory has ${sortedFilenames.join(", ")}.`
@@ -132,9 +147,7 @@ export async function loadPostgresSchemaBaselineState(schemaDir: string): Promis
       `PostgreSQL schema baseline directory ${schemaDir} exceeds ${POSTGRES_SCHEMA_DIRECTORY_MAX_ENTRIES} entries.`
     );
   }
-  const filenames = directoryEntries
-    .filter((file) => SCHEMA_FILE_PATTERN.test(file))
-    .sort();
+  const filenames = directoryEntries.filter((file) => SCHEMA_FILE_PATTERN.test(file));
   const modules = validatePostgresSchemaBaselineModules(manifest, filenames, schemaDir);
   const schemas: PostgresSchemaFile[] = [];
   let totalBytes = 0;
@@ -242,6 +255,29 @@ export class PostgresSchemaBaselineRunner {
 
   async run(client: pg.PoolClient): Promise<PostgresSchemaBaselineState> {
     const state = await loadPostgresSchemaBaselineState(this.schemaDir);
+    const existing = await client.query<{ baseline_exists: boolean; has_platform_relations: boolean }>(
+      `select to_regclass('public.platform_schema_baseline') is not null as baseline_exists,
+        exists(select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace
+          where n.nspname = 'public' and c.relname like 'platform_%'
+            and c.relname <> 'platform_schema_baseline' and c.relkind in ('r', 'p', 'v', 'm', 'S')) as has_platform_relations`
+    );
+    const posture = existing.rows[0];
+    if (!posture || typeof posture.baseline_exists !== "boolean" || typeof posture.has_platform_relations !== "boolean") {
+      throw new Error("Cannot verify database bootstrap posture; refusing automatic schema SQL.");
+    }
+    let hasHistory = false;
+    if (posture.baseline_exists && !posture.has_platform_relations) {
+      const history = await client.query<{ has_history: boolean }>("select exists(select 1 from public.platform_schema_baseline) as has_history");
+      const recorded = history.rows[0];
+      if (!recorded || typeof recorded.has_history !== "boolean") throw new Error("Cannot verify schema history; refusing automatic schema SQL.");
+      hasHistory = recorded.has_history;
+    }
+    if (posture.has_platform_relations || hasHistory) {
+      try { return await this.verify(client); }
+      catch (error) {
+        throw new Error(`Existing database requires a managed schema upgrade or explicit baseline adoption; automatic SQL replay is forbidden. ${schemaErrorMessage(error)}`);
+      }
+    }
     await this.ensureSchemaBaselineTable(client);
     for (const schema of state.schemas) {
       await this.applySchemaFile(client, schema);

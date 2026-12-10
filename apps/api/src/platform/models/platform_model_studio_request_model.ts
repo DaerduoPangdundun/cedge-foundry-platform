@@ -6,7 +6,7 @@ import type {
   ModelStudioTrainingJobRecord
 } from "#shared";
 import { MODEL_TRAINING_JOB_RESOURCE_TYPE } from "#shared";
-import type { PlatformProjectContextFilters } from "../projects/project_context_filtering.js";
+import type { PlatformProjectContextFilters } from "../projects/access/project_context_filtering.js";
 import { PlatformModelStudioError } from "./platform_model_studio_errors.js";
 
 export interface ModelStudioTrainingJobRecordOptions {

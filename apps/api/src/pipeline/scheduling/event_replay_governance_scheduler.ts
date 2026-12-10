@@ -5,7 +5,7 @@ import type {
 } from "#shared/pipeline";
 import type { PlatformPipelineService } from "../../core/runtime/platform_runtime_services.js";
 import type { PlatformProjectService } from "../../platform/projects/platform_project_contract.js";
-import { projectServiceAccessElevation } from "../../platform/projects/platform_project_access_elevation.js";
+import { projectServiceAccessElevation } from "../../platform/projects/access/platform_project_access_elevation.js";
 import type {
   PipelineEventReplayGovernancePersistence,
   PipelineEventReplayGovernanceStatusRecord

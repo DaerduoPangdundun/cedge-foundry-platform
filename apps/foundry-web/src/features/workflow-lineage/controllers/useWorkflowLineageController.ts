@@ -1,8 +1,10 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
-  useRef
+  useRef,
+  useState
 } from "react";
 import type {
   WorkflowLineageGraphState,
@@ -24,6 +26,7 @@ import {
   edgeLabelPosition,
   emptyStats,
   formatTime,
+  layoutPositionsForNodes,
   workflowAuditLabel,
   workflowLineageHiddenNodeIdsForGraph,
   workflowLineageUniqueEdges,
@@ -68,18 +71,20 @@ import { useWorkflowLineagePinnedDetails } from "../graph/useWorkflowLineagePinn
 import { useWorkflowLineageGraphHistory } from "../graph/history/useWorkflowLineageGraphHistory";
 import { useWorkflowLineageNavigationActions } from "./useWorkflowLineageNavigationActions";
 import { useWorkflowLineageLayoutActions } from "../graph/canvas/useWorkflowLineageLayoutActions";
-import { useWorkflowLineageNodeDependencies } from "../graph/canvas/useWorkflowLineageNodeDependencies";
+import { useWorkflowLineageNodeDependencies, workflowLineageOfficialHiddenEdge } from "../graph/canvas/useWorkflowLineageNodeDependencies";
 import { useWorkflowLineageGraphLegend } from "../graph/color/useWorkflowLineageGraphLegend";
 import { useWorkflowLineageGraphSharing } from "../persistence/useWorkflowLineageGraphSharing";
 import { useWorkflowLineageControllerLifecycle } from "./useWorkflowLineageControllerLifecycle";
 import { createWorkflowLineageGraphSelectionActions } from "../graph/canvas/WorkflowLineageGraphSelectionActions";
 import {
   readWorkflowLineageDraftSession,
+  workflowLineageArtifactIdFromHref,
   workflowLineageGraphEntryModeFromHref,
   workflowLineageWorkshopLandingDraftIdFromHref,
   writeWorkflowLineageDraftSession
 } from "../persistence/WorkflowLineageDraftSession";
 import { useWorkflowLineageWorkspaceState } from "./useWorkflowLineageWorkspaceState";
+import { workflowLineageResourceContext } from "../domain/WorkflowLineageImpact";
 
 export function useWorkflowLineageController({
   data,
@@ -87,6 +92,7 @@ export function useWorkflowLineageController({
   query,
   selection,
   onNavigate,
+  onOpenOntologyProposal,
   onSelect
 }: {
   data: FoundryData;
@@ -94,6 +100,7 @@ export function useWorkflowLineageController({
   query: string;
   selection: Selection;
   onNavigate: (section: SectionId) => void;
+  onOpenOntologyProposal: (draftId: string) => void;
   onSelect: (selection: Selection) => void;
 }) {
   const i18n = useI18n();
@@ -135,6 +142,7 @@ export function useWorkflowLineageController({
   const workflowLineageFocusResourceId = typeof window === "undefined"
     ? ""
     : new URL(window.location.href).searchParams.get("workflowLineageFocusResourceId")?.trim() ?? "";
+  const artifactResourceId = typeof window === "undefined" ? "" : workflowLineageArtifactIdFromHref(window.location.href);
   const {
     activeTab, setActiveTab, filter, setFilter, localQuery, setLocalQuery,
     branchResourceQuery, setBranchResourceQuery, toolbarSearchOpen, setToolbarSearchOpen,
@@ -174,7 +182,6 @@ export function useWorkflowLineageController({
   });
   const {
     addDataSource: addCodeLineageDataSource,
-    addVertexButtonRef: codeLineageAddVertexButtonRef,
     closeVertexPanel: closeCodeLineageVertexPanel,
     expanded: codeLineageExpanded,
     openDataset: openCodeLineageDataset,
@@ -183,7 +190,6 @@ export function useWorkflowLineageController({
     selectVertex: selectCodeLineageVertex,
     selectedVertex: selectedCodeLineageVertex,
     selectedVertexId: selectedCodeLineageVertexId,
-    setSelectedVertexId: setSelectedCodeLineageVertexId,
     vertexPanelOpen: codeLineageVertexPanelOpen,
     vertices: codeLineageVertices
   } = codeLineage;
@@ -197,10 +203,12 @@ export function useWorkflowLineageController({
     ? workflowLineageWorkshopLandingDraftIdFromHref(window.location.href)
     : "";
   const workflowRuntime = useWorkflowLineageRuntime({
+    artifactResourceId,
     currentProjectId,
     i18n,
     loadFullGraph: Boolean(
-      dataConnectionLineageGraph
+      currentProjectId
+      || dataConnectionLineageGraph
       || codeLineageSeed
       || workflowLineageFocusResourceId
       || openSavedGraphRequested
@@ -209,15 +217,25 @@ export function useWorkflowLineageController({
     runtimeId: data.runtime?.id
   });
   const {
+    acceptLineage,
+    acceptSettings,
+    initialGraphRevision,
     lineage,
     loading,
     notice,
-    setLineage,
     setLoading,
     setNotice,
-    setWorkflowSettings,
+    settingsScopeReady,
     workflowSettings
   } = workflowRuntime;
+  const [graphRevisionOverride, setGraphRevisionOverride] = useState<string>();
+  useLayoutEffect(() => {
+    setGraphRevisionOverride(undefined);
+  }, [currentProjectId, data.runtime?.id]);
+  const graphRevision = graphRevisionOverride ?? initialGraphRevision;
+  const acceptGraphSave = useCallback((revision: string | undefined, previousRevision: string | undefined) => {
+    setGraphRevisionOverride((current) => (current ?? initialGraphRevision) === previousRevision ? revision : current);
+  }, [initialGraphRevision]);
   const effectiveQuery = [query, localQuery].filter(Boolean).join(" ");
   const rawNodes = dataConnectionLineageGraph?.nodes ?? lineage?.nodes ?? [];
   const rawEdges = dataConnectionLineageGraph?.edges ?? lineage?.edges ?? [];
@@ -389,6 +407,7 @@ export function useWorkflowLineageController({
   });
 
   const workflowTitle = useWorkflowLineageTitle({
+    acceptSettings,
     currentProjectId,
     fixedName: dataConnectionLineageGraph
       ? dataConnectionLineageGraph.seed.tableName
@@ -397,9 +416,7 @@ export function useWorkflowLineageController({
         : null,
     i18n,
     usePersistedName: graphEntryMode !== "blank" || initialRouteView === "home",
-    setLineage,
     setNotice,
-    setWorkflowSettings,
     workflowSettings
   });
   const workflowName = workflowTitle.workflowName;
@@ -410,22 +427,34 @@ export function useWorkflowLineageController({
       : graphEntryMode === "blank" && initialRouteView === "graph"
         ? undefined
         : workflowAuditLabel(workflowSettings ?? undefined, i18n);
-  const workspaceLabel = lineage?.workspaceLabel ?? data.runtime?.id ?? "Runtime workspace";
+  const contextResource = workflowLineageFocusResourceId
+    ? nodes.find(node => workflowLineageNodeMatchesFocusResource(node, workflowLineageFocusResourceId))
+    : workshopLandingDraftId ? nodes.find(node => node.id === `workshop-${workshopLandingDraftId.replace(/[^a-zA-Z0-9:_-]+/g, "-")}`) : undefined;
+  const workflowDisplayName = activeTab === "history" ? i18n.t("workflowLineage.runHistory.title") : contextResource?.label ?? workflowName;
+  const canSaveGraph = settingsScopeReady && lineage?.writeAllowed === true && !artifactResourceId;
+  const workflowTitleEditable = canSaveGraph && activeTab !== "history" && !contextResource;
+  const workspaceLabel = projectContext?.name || lineage?.workspaceLabel || data.runtime?.id || "Runtime workspace";
   const rawBranchLabel = lineage?.branchName?.trim() ?? "";
   const branchLabel = !rawBranchLabel
     || rawBranchLabel.toLocaleLowerCase() === "global branch"
     || rawBranchLabel.toLocaleLowerCase() === "new resources on branch"
     ? i18n.t("workflowLineage.globalBranching")
     : rawBranchLabel;
-  const relationshipEditingEnabled = !dataConnectionLineageGraph;
-  useEffect(() => {
-    if (!workflowLineageFocusResourceId || !nodes.length) return;
+  const relationshipEditingEnabled = !dataConnectionLineageGraph && canSaveGraph;
+  useLayoutEffect(() => {
+    if (!workflowLineageFocusResourceId) {
+      appliedFocusResourceRef.current = "";
+      return;
+    }
+    if (!nodes.length) return;
     const focusKey = `${currentProjectId ?? ""}:${workflowLineageFocusResourceId}`;
     if (appliedFocusResourceRef.current === focusKey) return;
     const focusedNode = nodes.find((node) => workflowLineageNodeMatchesFocusResource(node, workflowLineageFocusResourceId));
     if (!focusedNode) return;
-    const contextualNodeIds = new Set([focusedNode.id]);
-    for (const edge of edges) {
+    const exploreContext = Boolean(artifactResourceId)
+      || (typeof window !== "undefined" && new URL(window.location.href).searchParams.get("workflowLineageEntrySource") === "workflowLineage");
+    const contextualNodeIds = exploreContext ? workflowLineageResourceContext(nodes, edges, focusedNode.id) : new Set([focusedNode.id]);
+    if (!exploreContext) for (const edge of edges) {
       if (edge.from === focusedNode.id) contextualNodeIds.add(edge.to);
       if (edge.to === focusedNode.id) contextualNodeIds.add(edge.from);
     }
@@ -433,13 +462,13 @@ export function useWorkflowLineageController({
     setHomeVisible(false);
     setActiveTab("graph");
     setHiddenNodeIds(nodes.filter((node) => !contextualNodeIds.has(node.id)).map((node) => node.id));
+    setNodePositions(layoutPositionsForNodes(nodes.filter(node => contextualNodeIds.has(node.id)), "hierarchy", true, edges.filter(edge => !workflowLineageOfficialHiddenEdge(edge))));
     setSelectedNodeId(focusedNode.id);
     setSelectedNodeIds([focusedNode.id]);
     setLeftCollapsed(false);
     setPreviewCollapsed(false);
-    const frame = requestAnimationFrame(() => centerNode(focusedNode));
-    return () => cancelAnimationFrame(frame);
-  }, [currentProjectId, edges, nodes, workflowLineageFocusResourceId]);
+    requestHomeGraphFit();
+  }, [artifactResourceId, currentProjectId, edges, nodes, workflowLineageFocusResourceId]);
   const {
     dependencyGroupsByNodeId,
     toggleDependencyGroup,
@@ -495,6 +524,7 @@ export function useWorkflowLineageController({
     selectedNodesSupportBulkPublish,
     selectedNodesSupportBulkWorkshopFunctionUpgrade,
     selectedOntologyActionTypeIds,
+    selectedOntologyObjectTypeBindings,
     selectedOntologyObjectTypeIds,
     selectedWorkshopFunctionUpgradeCandidates,
     selectedWorkshopPublishCandidates
@@ -514,12 +544,15 @@ export function useWorkflowLineageController({
   });
 
   const reloadWorkflowLineage = useCallback(async () => {
-    const response = await loadWorkflowLineage(currentProjectId, i18n.locale);
-    setLineage(response);
-    setWorkflowSettings(response.settings);
-    setSelectedNodeId((current) => response.nodes.some((node) => node.id === current) ? current : "");
-    return response;
-  }, [currentProjectId, i18n.locale]);
+    const response = artifactResourceId
+      ? await loadWorkflowLineage(currentProjectId, i18n.locale, artifactResourceId)
+      : await loadWorkflowLineage(currentProjectId, i18n.locale);
+    const accepted = acceptLineage(response);
+    if (accepted) {
+      setSelectedNodeId((current) => accepted.nodes.some((node) => node.id === current) ? current : "");
+    }
+    return accepted;
+  }, [acceptLineage, artifactResourceId, currentProjectId, i18n.locale]);
   const relationships = useWorkflowLineageRelationships({
     currentProjectId,
     editingEnabled: relationshipEditingEnabled,
@@ -552,10 +585,9 @@ export function useWorkflowLineageController({
   const bulkDelete = useWorkflowLineageBulkDelete({
     currentProjectId,
     i18n,
-    onNavigate,
     onNotice: setNotice,
-    onReload: reloadWorkflowLineage,
-    onSelect
+    onOpenProposal: onOpenOntologyProposal,
+    onReload: reloadWorkflowLineage
   });
   const bulkActionCriteria = useWorkflowLineageBulkActionCriteria({
     currentProjectId,
@@ -571,14 +603,6 @@ export function useWorkflowLineageController({
     onReload: reloadWorkflowLineage,
     onSelect
   });
-
-  useEffect(() => {
-    const graph = workflowSettings?.graph;
-    if (!graph) return;
-    setTextNodes(graph.textNodes ?? []);
-    setPresentationFrames(graph.presentationFrames ?? []);
-    setActivePresentationFrameId(graph.activePresentationFrameId ?? null);
-  }, [workflowSettings?.updatedAt]);
 
   const {
     activeAipUsageMetric,
@@ -608,8 +632,10 @@ export function useWorkflowLineageController({
     saveLayoutSnapshot,
     saving: graphSaving
   } = useWorkflowLineageGraphPersistence({
+    acceptSettings,
     currentGraphState,
     currentProjectId,
+    graphRevision,
     i18n,
     layout: {
       version: 2,
@@ -620,10 +646,9 @@ export function useWorkflowLineageController({
       viewport
     },
     layoutStorageKey,
-    setLineage,
-    setNotice,
-    setWorkflowSettings,
-    workflowName
+    onGraphSaved: acceptGraphSave,
+    readOnly: !canSaveGraph,
+    setNotice
   });
   const {
     activePresentationFrame,
@@ -668,15 +693,25 @@ export function useWorkflowLineageController({
     viewport
   });
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    setTextNodes([]);
+    setPresentationFrames([]);
+    setActivePresentationFrameId(null);
+  }, [acceptSettings, setActivePresentationFrameId, setPresentationFrames, setTextNodes]);
+
+  useLayoutEffect(() => {
+    if (initialRouteView === "home") {
+      appliedDraftSessionRef.current = "";
+      return;
+    }
     if (
-      initialRouteView === "home"
-      || codeLineageSeed
+      codeLineageSeed
       || dataConnectionLineageGraph
       || workflowLineageFocusResourceId
-      || !nodes.length
+      || !settingsScopeReady
+      || !lineage
     ) return;
-    const restoreKey = `${currentProjectId ?? "global"}:${initialRouteView}:${nodes.length}`;
+    const restoreKey = JSON.stringify([data.runtime?.id, currentProjectId, initialRouteView, graphEntryMode, workshopLandingDraftId]);
     if (appliedDraftSessionRef.current === restoreKey) return;
     appliedDraftSessionRef.current = restoreKey;
     skipNextDraftSessionWriteRef.current = true;
@@ -697,15 +732,18 @@ export function useWorkflowLineageController({
       setFilter("all");
       setGraphDependencyScope("all");
       setHiddenNodeIds(selection.hiddenNodeIds);
+      // A focused application must not inherit spacing from the full resource catalog.
+      const hidden = new Set(selection.hiddenNodeIds);
+      setNodePositions(layoutPositionsForNodes(nodes.filter(node => !hidden.has(node.id)), "hierarchy", true, edges.filter(edge => !workflowLineageOfficialHiddenEdge(edge))));
       setSelectedNodeId(selection.workshopNodeId);
       setSelectedNodeIds([selection.workshopNodeId]);
       clearGraphHistory();
       requestHomeGraphFit();
-      setNotice(i18n.t("workflowLineage.notice.workshopGraphOpened"));
+      setNotice(null);
       return;
     }
     if (openSavedGraphRequested && workflowSettings?.graph) {
-      applyGraphState(workflowSettings.graph, nodes);
+      applyGraphState(workflowSettings.graph, nodes, workflowSettings.graphRevision);
       setNotice(i18n.t("workflowLineage.notice.graphOpened"));
       return;
     }
@@ -713,7 +751,13 @@ export function useWorkflowLineageController({
       ? readWorkflowLineageDraftSession(currentProjectId)
       : null;
     if (draftSession) {
-      applyGraphState(draftSession.graph, nodes);
+      applyGraphState(
+        draftSession.graph,
+        nodes,
+        workflowSettings?.graphRevision === undefined
+          ? undefined
+          : draftSession.graphRevision ?? (workflowSettings.graph ? "unversioned-draft" : "0")
+      );
       return;
     }
     setActiveTab("graph");
@@ -723,20 +767,23 @@ export function useWorkflowLineageController({
   }, [
     codeLineageSeed,
     currentProjectId,
+    data.runtime?.id,
     dataConnectionLineageGraph,
     initialRouteView,
-    nodes.length,
+    graphEntryMode,
+    lineage,
     openSavedGraphRequested,
     resumeDraftRequested,
+    settingsScopeReady,
     workshopLandingDraftId,
-    workflowLineageFocusResourceId,
-    workflowSettings?.updatedAt
+    workflowLineageFocusResourceId
   ]);
 
   useEffect(() => {
     if (
       homeVisible
       || activeTab !== "graph"
+      || artifactResourceId
       || codeLineageSeed
       || dataConnectionLineageGraph
       || !nodes.length
@@ -745,15 +792,17 @@ export function useWorkflowLineageController({
       skipNextDraftSessionWriteRef.current = false;
       return;
     }
-    writeWorkflowLineageDraftSession(currentProjectId, currentGraphState());
+    writeWorkflowLineageDraftSession(currentProjectId, currentGraphState(), graphRevision);
   }, [
     activePresentationFrameId,
     activeTab,
+    artifactResourceId,
     currentProjectId,
     customColorGroups,
     filter,
     graphColorMode,
     graphDependencyScope,
+    graphRevision,
     hiddenNodeIds,
     homeVisible,
     leftCollapsed,
@@ -806,6 +855,7 @@ export function useWorkflowLineageController({
     resetSelectedNodePosition
   } = useWorkflowLineageLayoutActions({
     centerNode,
+    edges: edges.filter(edge => visibleDependencyEdgeIds.has(edge.id)),
     fitGraphToView,
     graphMemberNodes,
     i18n,
@@ -840,8 +890,10 @@ export function useWorkflowLineageController({
 
   function applyGraphState(
     graph: WorkflowLineageGraphState,
-    availableNodes: readonly WorkflowLineageNode[] = nodes
+    availableNodes: readonly WorkflowLineageNode[] = nodes,
+    revision?: string
   ) {
+    setGraphRevisionOverride(revision);
     const validNodeIds = new Set(availableNodes.map((node) => node.id));
     const validColorableIds = new Set([
       ...validNodeIds,
@@ -954,7 +1006,7 @@ export function useWorkflowLineageController({
   function openSavedGraph() {
     const graph = workflowSettings?.graph;
     if (!graph) return;
-    applyGraphState(graph);
+    applyGraphState(graph, nodes, workflowSettings.graphRevision);
     setNotice(i18n.t("workflowLineage.notice.graphOpened"));
   }
 
@@ -978,8 +1030,10 @@ export function useWorkflowLineageController({
   const {
     openGraphFromHome,
     openWorkshopFromHome,
-    openHistoryFromHome
+    openHistoryFromHome,
+    openResourceFromHome
   } = useWorkflowLineageHomeNavigation({
+    acceptLineage,
     applyGraphState,
     clearGraphHistory,
     currentProjectId,
@@ -991,14 +1045,13 @@ export function useWorkflowLineageController({
     setFilter,
     setHiddenNodeIds,
     setHomeVisible,
-    setLineage,
     setLoading,
     setNotice,
     setPresentationFrames,
     setSelectedNodeId,
     setSelectedNodeIds,
     setTextNodes,
-    setWorkflowSettings,
+    setGraphRevisionOverride,
     workflowSettings
   });
 
@@ -1014,11 +1067,13 @@ export function useWorkflowLineageController({
     setSingleNodeSelection
   } = useWorkflowLineageNavigationActions({
     centerNode,
+    hiddenNodeIds: hiddenNodeIdSet,
     i18n,
     nodeById,
     onNavigate,
     onSelect,
     requestHomeGraphFit,
+    restoreNodesToGraph,
     setActiveTab,
     setFilter,
     setHomeVisible,
@@ -1096,6 +1151,7 @@ export function useWorkflowLineageController({
     setGraphShareFallbackUrl,
     textNodes,
     hiddenNodeIds,
+    setHiddenNodeIds,
     selectedTextNodeId,
     editingTextNodeId,
     setEditingTextNodeId,
@@ -1137,20 +1193,23 @@ export function useWorkflowLineageController({
     codeLineageVertexPanelOpen,
     codeLineageVertices,
     selectedCodeLineageVertexId,
-    setSelectedCodeLineageVertexId,
     codeLineageExpanded,
     selectedCodeLineageVertex,
     draggingNodeId,
     panning,
     canvasSelectionRect,
     canvasRef,
-    codeLineageAddVertexButtonRef
+    codeLineage
     },
     graph: {
     nodes,
     branchResources,
     workflowName,
     workflowAudit,
+    workflowDisplayName,
+    workflowTitleEditable,
+    canSaveGraph,
+    artifactViewActive: Boolean(artifactResourceId),
     workspaceLabel,
     branchLabel,
     relationshipEditingEnabled,
@@ -1166,6 +1225,7 @@ export function useWorkflowLineageController({
     },
     bulk: {
     selectedOntologyObjectTypeIds,
+    selectedOntologyObjectTypeBindings,
     selectedOntologyActionTypeIds,
     selectedNodesSupportBulkDelete,
     selectedWorkshopPublishCandidates,
@@ -1269,6 +1329,8 @@ export function useWorkflowLineageController({
     focusBranchResources,
     openGraphFromHome,
     openWorkshopFromHome,
+    openHistoryFromHome,
+    openResourceFromHome,
     addCodeLineageDataSource,
     removeCodeLineageDataSource,
     openCodeLineageDataset,

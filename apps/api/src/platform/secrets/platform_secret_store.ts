@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes } from "node:crypto";
 import type { PlatformSecretMetadata } from "#shared/secrets";
 import type {
   PlatformSecretPurpose,
@@ -21,10 +21,10 @@ import type {
   StoredPlatformSecretEnvelope
 } from "./platform_secret_persistence.js";
 import {
-  platformTenantScope,
   type PlatformTenantScope,
   type ResolvedPlatformTenantScope
 } from "../tenancy/platform_tenant_scope.js";
+import { platformSecretTenantScope } from "./platform_secret_tenant.js";
 import {
   envValue,
   PLATFORM_IDENTITY_SESSION_SECRET_ENV_FLAG,
@@ -65,9 +65,15 @@ export interface PlatformSecretListOptions {
   owner?: PlatformSecretOwner;
 }
 
+export interface PlatformSecretReadMetadata extends PlatformSecretMetadata {
+  /** Opaque identity of the stored encrypted envelope, independent of wall-clock precision. */
+  revisionSha256?: string;
+}
 export interface PlatformSecretStore {
   putSecret(request: PlatformSecretPutRequest, tenant?: PlatformTenantScope): Promise<PlatformSecretRef>;
   getSecret(ref: PlatformSecretRef | string, tenant?: PlatformTenantScope): Promise<string | null>;
+  /** Exact tenant/namespace-scoped metadata read without decryption or enumeration. Older adapters may omit it. */
+  getSecretMetadata?(ref: PlatformSecretRef | string, tenant?: PlatformTenantScope): Promise<PlatformSecretReadMetadata | null>;
   deleteSecret(ref: PlatformSecretRef | string, tenant?: PlatformTenantScope): Promise<PlatformSecretMetadata | null>;
   listSecrets(options?: PlatformSecretListOptions, tenant?: PlatformTenantScope): Promise<PlatformSecretMetadata[]>;
 }
@@ -100,12 +106,19 @@ export async function withCompensatedPlatformSecretPut<T>(
   persistReference: (credentialRef: PlatformSecretRef) => Promise<T>,
   options: PlatformSecretCompensationOptions = {}
 ): Promise<T> {
-  const tenant = platformTenantScope(options.tenant);
+  const tenant = platformSecretTenantScope(options.tenant);
   const ref = safeSecretRefSegment(requiredString(request.ref, "secret ref"));
   const previousValue = await store.getSecret(ref, tenant);
   const previousMetadata = previousValue === null
     ? undefined
-    : (await store.listSecrets({ purpose: request.purpose }, tenant)).find((item) => item.ref === ref);
+    : store.getSecretMetadata
+      ? await store.getSecretMetadata(ref, tenant)
+      : (await store.listSecrets({}, tenant)).find((item) => item.ref === ref);
+  // The old credential may belong to a different purpose/scope than its proposed replacement.
+  // Do not mutate it unless its actual rollback metadata is available.
+  if (previousValue !== null && (!previousMetadata || previousMetadata.kind !== "platform_secret_ref" || previousMetadata.ref !== ref)) {
+    throw new PlatformSecretStoreError(`secret metadata is unavailable for ${ref}`, 500);
+  }
   const credentialRef = await store.putSecret(request, tenant);
   try {
     return await persistReference(credentialRef);
@@ -116,8 +129,8 @@ export async function withCompensatedPlatformSecretPut<T>(
       } else {
         await store.putSecret({
           ref,
-          scope: previousMetadata?.scope ?? request.scope,
-          purpose: previousMetadata?.purpose ?? request.purpose,
+          scope: previousMetadata!.scope,
+          purpose: previousMetadata!.purpose,
           value: previousValue,
           ...(previousMetadata?.label ? { label: previousMetadata.label } : {}),
           owner: {
@@ -140,7 +153,7 @@ export async function withCompensatedPlatformSecretDelete<T>(
   deleteReference: () => Promise<T>,
   options: PlatformSecretCompensationOptions = {}
 ): Promise<T> {
-  const tenant = platformTenantScope(options.tenant);
+  const tenant = platformSecretTenantScope(options.tenant);
   const ref = safeSecretRefSegment(typeof refInput === "string" ? refInput : refInput.ref);
   const previousValue = await store.getSecret(ref, tenant);
   if (previousValue === null) return deleteReference();
@@ -183,7 +196,7 @@ export async function withCompensatedPlatformSecretDeletes<T>(
   deleteReferences: () => Promise<T>,
   options: PlatformSecretCompensationOptions = {}
 ): Promise<T> {
-  const tenant = platformTenantScope(options.tenant);
+  const tenant = platformSecretTenantScope(options.tenant);
   const uniqueInputs = new Map<string, PlatformSecretRef | string>();
   for (const refInput of refInputs) {
     const ref = safeSecretRefSegment(typeof refInput === "string" ? refInput : refInput.ref);
@@ -276,6 +289,7 @@ export function createPlatformSecretStore(
   return {
     putSecret: (request, tenant) => putPlatformSecret(request, storage, persistence, tenant),
     getSecret: (ref, tenant) => getPlatformSecret(ref, storage, persistence, tenant),
+    getSecretMetadata: (ref, tenant) => getPlatformSecretMetadata(ref, storage, persistence, tenant),
     deleteSecret: (ref, tenant) => deletePlatformSecret(ref, storage, persistence, tenant),
     listSecrets: (options, tenant) => listPlatformSecrets(options ?? {}, storage, persistence, tenant)
   };
@@ -290,11 +304,12 @@ export async function migratePlatformSecretRootKeyWrapping(
   persistence: PlatformPersistenceService,
   tenantScope: PlatformTenantScope = {}
 ): Promise<{ keyId: string; wrapped: boolean }> {
+  const tenant = platformSecretTenantScope(tenantScope);
   requirePlatformSecretPersistence(persistence);
   const envelope = await ensurePlatformSecretRootKey(
     storage,
     persistence,
-    platformTenantScope(tenantScope)
+    tenant
   );
   const audit = await auditPlatformSecretRootKeyContinuity(storage, persistence, tenantScope);
   if (audit.status === "blocked") {
@@ -314,8 +329,8 @@ export async function auditPlatformSecretRootKeyContinuity(
   persistence: Pick<PlatformPersistenceService, "secrets">,
   tenantScope: PlatformTenantScope = {}
 ): Promise<PlatformSecretRootKeyContinuityAudit> {
+  const tenant = platformSecretTenantScope(tenantScope);
   const secretPersistence = requirePlatformSecretPersistence(persistence);
-  const tenant = platformTenantScope(tenantScope);
   const namespace = platformSecretNamespace(storage);
   const [rootEnvelope, keyIdCounts] = await Promise.all([
     secretPersistence.getSecret(namespace, PLATFORM_SECRET_ROOT_KEY_REF, tenant),
@@ -420,8 +435,8 @@ export async function preparePlatformSecretPut(
   persistence: PlatformPersistenceService,
   tenantScope: PlatformTenantScope = {}
 ): Promise<PreparedPlatformSecretPut> {
+  const tenant = platformSecretTenantScope(tenantScope);
   requirePlatformSecretPersistence(persistence);
-  const tenant = platformTenantScope(tenantScope);
   const value = cleanOptionalString(request.value);
   if (!value) throw new PlatformSecretStoreError("secret value is required");
   const ref = safeSecretRefSegment(requiredString(request.ref, "secret ref"));
@@ -485,7 +500,7 @@ export function preparePlatformSecretDelete(
   storage: PlatformStorageOptions = {},
   tenantScope: PlatformTenantScope = {}
 ): PlatformPersistenceWriteOperation[] {
-  const tenant = platformTenantScope(tenantScope);
+  const tenant = platformSecretTenantScope(tenantScope);
   const ref = safeSecretRefSegment(secret.ref);
   assertUserPlatformSecretRef(ref);
   return [
@@ -522,12 +537,32 @@ async function getPlatformSecret(
   persistence: PlatformPersistenceService,
   tenantScope: PlatformTenantScope = {}
 ): Promise<string | null> {
-  const tenant = platformTenantScope(tenantScope);
+  const tenant = platformSecretTenantScope(tenantScope);
   const ref = typeof refInput === "string" ? refInput : refInput.ref;
   assertUserPlatformSecretRef(safeSecretRefSegment(ref));
   const envelope = await readStoredPlatformSecret(ref, storage, persistence, tenant);
   if (!envelope) return null;
   return decryptSecret(envelope, storage, persistence, tenant);
+}
+
+async function getPlatformSecretMetadata(
+  refInput: PlatformSecretRef | string,
+  storage: PlatformStorageOptions,
+  persistence: PlatformPersistenceService,
+  tenantScope: PlatformTenantScope = {}
+): Promise<PlatformSecretReadMetadata | null> {
+  const tenant = platformSecretTenantScope(tenantScope);
+  const ref = safeSecretRefSegment(typeof refInput === "string" ? refInput : refInput.ref);
+  assertUserPlatformSecretRef(ref);
+  const envelope = await readStoredPlatformSecret(ref, storage, persistence, tenant);
+  if (!envelope) return null;
+  const revisionSha256 = createHash("sha256").update(JSON.stringify([
+    "platform-secret-envelope-v1", platformSecretNamespace(storage), tenant.organizationId, tenant.spaceId,
+    envelope.version, envelope.ref, envelope.scope, envelope.purpose, envelope.label ?? null,
+    envelope.ownerUserId ?? null, envelope.ownerUsername ?? null, envelope.algorithm, envelope.keyId,
+    envelope.iv, envelope.ciphertext, envelope.authTag, envelope.createdAt, envelope.updatedAt, envelope.updatedBy ?? null
+  ])).digest("hex");
+  return {...refFromEnvelope(envelope, "configured"), revisionSha256};
 }
 
 async function deletePlatformSecret(
@@ -536,7 +571,7 @@ async function deletePlatformSecret(
   persistence: PlatformPersistenceService,
   tenantScope: PlatformTenantScope = {}
 ): Promise<PlatformSecretMetadata | null> {
-  const tenant = platformTenantScope(tenantScope);
+  const tenant = platformSecretTenantScope(tenantScope);
   const ref = safeSecretRefSegment(typeof refInput === "string" ? refInput : refInput.ref);
   assertUserPlatformSecretRef(ref);
   try {
@@ -557,7 +592,7 @@ async function listPlatformSecrets(
   persistence: PlatformPersistenceService,
   tenantScope: PlatformTenantScope = {}
 ): Promise<PlatformSecretMetadata[]> {
-  return listPersistedPlatformSecretMetadata(options, storage, persistence, platformTenantScope(tenantScope));
+  return listPersistedPlatformSecretMetadata(options, storage, persistence, platformSecretTenantScope(tenantScope));
 }
 
 async function readStoredPlatformSecret(
@@ -883,7 +918,7 @@ interface PlatformSecretWrappingKey {
   keyId: string;
 }
 
-function platformSecretWrappingKey(): PlatformSecretWrappingKey | undefined {
+function platformSecretWrappingKey(developmentSessionSecret?: string): PlatformSecretWrappingKey | undefined {
   const configured = envValue(PLATFORM_SECRET_MASTER_KEY_ENV_FLAG);
   if (configured) {
     const key = Buffer.from(configured, "base64url");
@@ -898,7 +933,7 @@ function platformSecretWrappingKey(): PlatformSecretWrappingKey | undefined {
       503
     );
   }
-  const sessionSecret = envValue(PLATFORM_IDENTITY_SESSION_SECRET_ENV_FLAG);
+  const sessionSecret = envValue(PLATFORM_IDENTITY_SESSION_SECRET_ENV_FLAG) ?? developmentSessionSecret;
   if (sessionSecret) {
     const key = createHash("sha256").update("foundry-platform-secret-wrapping\0").update(sessionSecret).digest();
     return { key, keyId: `${PLATFORM_SECRET_SESSION_KEY_PREFIX}${secretKeyFingerprint(key)}` };
@@ -906,17 +941,36 @@ function platformSecretWrappingKey(): PlatformSecretWrappingKey | undefined {
   return undefined;
 }
 
-function platformSecretWrappingKeyById(keyId: string): PlatformSecretWrappingKey | undefined {
-  const current = platformSecretWrappingKey();
+function platformSecretWrappingKeyById(keyId: string, developmentSessionSecret?: string): PlatformSecretWrappingKey | undefined {
+  const current = platformSecretWrappingKey(developmentSessionSecret);
   if (current?.keyId === keyId) return current;
+  return platformPreviousSecretWrappingKeys().find((candidate) => candidate.keyId === keyId);
+}
+
+function platformPreviousSecretWrappingKeys(): PlatformSecretWrappingKey[] {
   const previous = envValue(PLATFORM_SECRET_PREVIOUS_MASTER_KEYS_ENV_FLAG);
-  if (!previous) return undefined;
-  for (const encoded of previous.split(",").map((value) => value.trim()).filter(Boolean)) {
-    const key = decodePlatformSecretWrappingKey(encoded, PLATFORM_SECRET_PREVIOUS_MASTER_KEYS_ENV_FLAG);
-    const candidate = { key, keyId: `${PLATFORM_SECRET_EXTERNAL_KEY_PREFIX}${secretKeyFingerprint(key)}` };
-    if (candidate.keyId === keyId) return candidate;
-  }
-  return undefined;
+  return previous?.split(",").map((value) => value.trim()).filter(Boolean).map((value) => {
+    const key = decodePlatformSecretWrappingKey(value, PLATFORM_SECRET_PREVIOUS_MASTER_KEYS_ENV_FLAG);
+    return { key, keyId: `${PLATFORM_SECRET_EXTERNAL_KEY_PREFIX}${secretKeyFingerprint(key)}` };
+  }) ?? [];
+}
+
+export function validatePlatformSecretWrappingConfiguration(): void {
+  platformSecretWrappingKey();
+  platformPreviousSecretWrappingKeys();
+}
+
+export function platformSecretCredentialKey(purpose: "auth-totp-v1", options: {
+  keyId?: string;
+  developmentSessionSecret: string;
+}): PlatformSecretWrappingKey | undefined {
+  const source = options.keyId === undefined ? platformSecretWrappingKey(options.developmentSessionSecret)
+    : platformSecretWrappingKeyById(options.keyId, options.developmentSessionSecret);
+  if (!source) return undefined;
+  return {
+    keyId: source.keyId,
+    key: createHmac("sha256", source.key).update("foundry-platform-credential-key\0").update(purpose).digest()
+  };
 }
 
 function decodePlatformSecretWrappingKey(encoded: string, envFlag: string): Buffer {

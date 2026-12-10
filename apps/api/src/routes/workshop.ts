@@ -1,3 +1,5 @@
+import {requireRouteSessionUser} from "./route_auth.js";
+import {createRouteAipModelAccess} from "../http/route_aip_model_access.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
 
 import { sendJson } from "../http/http.js";
@@ -10,22 +12,22 @@ import {
   buildWorkshopPublishedAppsResponse
 } from "../workshop/workshop_apps.js";
 import { buildWorkshopBindings } from "../workshop/workshop_bindings.js";
-import { routeObjectSetAccessRequest } from "./route_object_set_principal.js";
+import { routeObjectSetAccessRequest } from "./access/route_object_set_principal.js";
 import type { PlatformAuthService } from "../platform/identity/platform_auth.js";
 import type { PlatformTenantScope } from "../platform/tenancy/platform_tenant_scope.js";
 import {
   type PlatformProjectContextFilters,
   projectContextFiltersFromUrl,
   projectContextMatches
-} from "../platform/projects/project_context_filtering.js";
+} from "../platform/projects/access/project_context_filtering.js";
 import type { PlatformProjectAccessOptions, PlatformProjectService } from "../platform/projects/platform_project_contract.js";
-import { propagatedProjectAccessElevation } from "../platform/projects/platform_project_access_elevation.js";
+import { propagatedProjectAccessElevation } from "../platform/projects/access/platform_project_access_elevation.js";
 import { runWorkshopWidget } from "../workshop/workshop_run_service.js";
 import { projectScopedWorkshopActions } from "../workshop/workshop_project_actions.js";
 import { HttpRouteError, matchRoutePath, readJsonBodyWithSchema, sendRouteError } from "../http/route_helpers.js";
 import { requireRouteUser } from "./route_auth.js";
-import { requireRouteProjectAccess, type RouteProjectAccessMode } from "./route_project_access.js";
-import { handleWorkshopPublishRoutes, workshopDraftInScope } from "./workshop_publish_routes.js";
+import { requireRouteProjectAccess, type RouteProjectAccessMode } from "./access/route_project_access.js";
+import { handleWorkshopPublishRoutes, workshopDraftInScope } from "./workshop/workshop_publish_routes.js";
 import type {
   PlatformActionService,
   PlatformControlPanelService,
@@ -62,7 +64,7 @@ import {
   workshopPublishedAppRollbackRequestBodySchema,
   workshopSharePolicyUpdateRequestBodySchema,
   workshopWidgetRunRequestBodySchema
-} from "./workshop_request_schemas.js";
+} from "./workshop/workshop_request_schemas.js";
 
 interface WorkshopRouteContext {
   workshop: PlatformWorkshopService;
@@ -239,7 +241,7 @@ export async function handleWorkshopRoutes(
         }
         const filters = requireWorkshopResourceScope(url);
         const access = await requireWorkshopProjectAccess(request, context, filters, "read");
-        const scopedFilters = { ...filters, ...access.accessOptions };
+        const scopedFilters = { ...filters, ...access.accessOptions, objectAccess:await routeObjectSetAccessRequest(request,url,"read",context), modelAccess:createRouteAipModelAccess(request,context.auth!,await requireRouteSessionUser(request,context.auth)) };
         const body = await readJsonBodyWithSchema(request, workshopDocumentSearchRequestBodySchema) as WorkshopDocumentSearchRequest;
         if (body.ensureIndex !== true) {
           throw new HttpRouteError("workshop document search requires ensureIndex true", 400);

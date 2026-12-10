@@ -18,11 +18,27 @@ import type { PlatformStorageOptions } from "../../core/persistence/platform_sto
 import { readVerifiedCodeBuildBundle, type CodeBuildBundleV1 } from "../build/code_build_artifact.js";
 import { NODE_TEST_PROGRAM } from "./code_build_test_runner.js";
 import { NODE_WORKER_PROGRAM } from "../build/code_build_worker.js";
+import {
+  containerClientEnvironment,
+  forceRemoveContainer,
+  requirePinnedNodeContainerRuntime
+} from "./code_build_container_runtime.js";
 
 const SESSION_TTL_MS = 30 * 60_000;
 const START_TIMEOUT_MS = 15_000;
 const MAX_DEBUG_OUTPUT_BYTES = 1024 * 1024;
 const sessions = new Map<string, LiveDebugSession>();
+
+const INSPECTOR_PROXY_PROGRAM = String.raw`
+"use strict";
+const readline = require("node:readline");
+const socket = new WebSocket(process.argv[1]);
+socket.addEventListener("open", () => process.stdout.write('{"type":"ready"}\n'));
+socket.addEventListener("message", event => process.stdout.write(String(event.data) + "\n"));
+socket.addEventListener("close", () => process.exit(0));
+socket.addEventListener("error", () => process.exit(1));
+readline.createInterface({ input: process.stdin }).on("line", line => socket.send(line));
+`;
 
 interface InspectorMessage {
   id?: number;
@@ -47,6 +63,8 @@ interface LiveDebugSession {
   owner: string;
   snapshot: CodeDebugSession;
   child: ChildProcessWithoutNullStreams;
+  inspectorProxy?: ChildProcessWithoutNullStreams;
+  container?: { command: string; name: string };
   inspector: InspectorClient;
   bundle: CodeBuildBundleV1;
   output: string;
@@ -95,20 +113,17 @@ export async function startCodeBuildDebugSession(
   const moduleSources = Object.fromEntries(bundle.files
     .filter((file) => file.language === "javascript")
     .map((file) => [file.path, file.content]));
-  const child = spawn(process.execPath, [
-    "--inspect-brk=127.0.0.1:0",
-    "--max-old-space-size=128",
-    "--disable-proto=delete",
-    "-e",
-    mode === "test" ? NODE_TEST_PROGRAM : NODE_WORKER_PROGRAM
-  ], {
-    env: restrictedEnvironment(),
-    shell: false,
-    windowsHide: true,
-    stdio: ["pipe", "pipe", "pipe"]
-  });
-  const inspectorUrl = await waitForInspectorUrl(child);
-  const inspector = await InspectorClient.connect(inspectorUrl);
+  const worker = await launchDebugWorker(mode === "test" ? NODE_TEST_PROGRAM : NODE_WORKER_PROGRAM);
+  const child = worker.child;
+  let inspector: InspectorClient;
+  try {
+    inspector = worker.inspectorProxy
+      ? await InspectorClient.connectProcess(worker.inspectorProxy)
+      : await InspectorClient.connect(worker.inspectorUrl);
+  } catch (error) {
+    cleanupDebugWorker(worker);
+    throw error;
+  }
   const timestamp = new Date().toISOString();
   const snapshot: CodeDebugSession = {
     sessionId: randomUUID(),
@@ -133,6 +148,8 @@ export async function startCodeBuildDebugSession(
     owner,
     snapshot,
     child,
+    ...(worker.inspectorProxy ? { inspectorProxy: worker.inspectorProxy } : {}),
+    ...(worker.container ? { container: worker.container } : {}),
     inspector,
     bundle,
     output: "",
@@ -144,46 +161,52 @@ export async function startCodeBuildDebugSession(
   };
   live.timer.unref?.();
   sessions.set(snapshot.sessionId, live);
-  wireDebugSession(live);
-  await inspector.send("Runtime.enable");
-  await inspector.send("Debugger.enable");
-  for (const breakpoint of snapshot.breakpoints) {
-    const targetPath = emittedTestPath(breakpoint.path);
-    const target = bundle.files.find((file) => file.path === targetPath && file.language === "javascript");
-    if (!target) continue;
-    const generated = generatedLocation(target.content, breakpoint.path, breakpoint.line);
-    await inspector.send("Debugger.setBreakpointByUrl", {
-      url: targetPath,
-      lineNumber: Math.max(0, generated.line - 1),
-      columnNumber: Math.max(0, generated.column)
-    });
+  try {
+    wireDebugSession(live);
+    await inspector.send("Runtime.enable");
+    await inspector.send("Debugger.enable");
+    for (const breakpoint of snapshot.breakpoints) {
+      const targetPath = emittedTestPath(breakpoint.path);
+      const target = bundle.files.find((file) => file.path === targetPath && file.language === "javascript");
+      if (!target) continue;
+      const generated = generatedLocation(target.content, breakpoint.path, breakpoint.line);
+      await inspector.send("Debugger.setBreakpointByUrl", {
+        url: targetPath,
+        lineNumber: Math.max(0, generated.line - 1),
+        columnNumber: Math.max(0, generated.column)
+      });
+    }
+    child.stdin.end(mode === "test"
+      ? JSON.stringify({
+          moduleSources,
+          testPaths: [emittedPath],
+          ...(testRequest?.testName ? { testName: testRequest.testName } : {})
+        })
+      : `${JSON.stringify({
+          source: executableFile.content,
+          moduleSources,
+          entrypoint: emittedPath,
+          functionName: functionRequest?.functionName,
+          input: functionRequest?.input ?? {},
+          timeoutMs: 15_000,
+          streaming: false,
+          webhookBroker: false,
+          sourceHttpBroker: false,
+          modelBroker: false,
+          objectAggregateBroker: false,
+          binaryResources: [],
+          ontologyEdit: false,
+          stagedWrite: false
+        })}\n`);
+    snapshot.status = "running";
+    touch(snapshot);
+    await inspector.send("Runtime.runIfWaitingForDebugger");
+    return cloneSnapshot(snapshot);
+  } catch (error) {
+    sessions.delete(snapshot.sessionId);
+    stopLiveSession(live, error instanceof Error ? error.message : String(error));
+    throw error;
   }
-  child.stdin.end(mode === "test"
-    ? JSON.stringify({
-        moduleSources,
-        testPaths: [emittedPath],
-        ...(testRequest?.testName ? { testName: testRequest.testName } : {})
-      })
-    : `${JSON.stringify({
-        source: executableFile.content,
-        moduleSources,
-        entrypoint: emittedPath,
-        functionName: functionRequest?.functionName,
-        input: functionRequest?.input ?? {},
-        timeoutMs: 15_000,
-        streaming: false,
-        webhookBroker: false,
-        sourceHttpBroker: false,
-        modelBroker: false,
-        objectAggregateBroker: false,
-        binaryResources: [],
-        ontologyEdit: false,
-        stagedWrite: false
-      })}\n`);
-  snapshot.status = "running";
-  touch(snapshot);
-  await inspector.send("Runtime.runIfWaitingForDebugger");
-  return cloneSnapshot(snapshot);
 }
 
 export function getCodeBuildDebugSession(
@@ -332,6 +355,7 @@ function finishLiveSession(live: LiveDebugSession): void {
   live.finished = true;
   clearTimeout(live.timer);
   live.inspector.close();
+  cleanupDebugContainer(live);
   if (live.snapshot.status !== "stopped") {
     live.snapshot.status = "failed";
     live.snapshot.error = "Function debugger returned an invalid result.";
@@ -361,6 +385,7 @@ function tryCompleteLiveSession(live: LiveDebugSession): boolean {
   live.finished = true;
   clearTimeout(live.timer);
   live.inspector.close();
+  cleanupDebugContainer(live);
   live.snapshot.result = {
     passed: Number(result.passed) || 0,
     failed: Number(result.failed) || (result.ok === false ? 1 : 0),
@@ -386,6 +411,7 @@ function failLiveSession(live: LiveDebugSession, error: unknown): void {
   live.snapshot.error = error instanceof Error ? error.message : String(error);
   touch(live.snapshot);
   live.child.kill();
+  cleanupDebugContainer(live);
 }
 
 function stopLiveSession(live: LiveDebugSession, error?: string): void {
@@ -394,6 +420,7 @@ function stopLiveSession(live: LiveDebugSession, error?: string): void {
   if (error) live.snapshot.error = error;
   touch(live.snapshot);
   live.child.kill();
+  cleanupDebugContainer(live);
 }
 
 function requireSession(
@@ -515,6 +542,111 @@ function restrictedEnvironment(): NodeJS.ProcessEnv {
   return Object.fromEntries(keys.flatMap((key) => process.env[key] ? [[key, process.env[key]]] : []));
 }
 
+async function launchDebugWorker(program: string): Promise<{
+  child: ChildProcessWithoutNullStreams;
+  inspectorUrl: string;
+  inspectorProxy?: ChildProcessWithoutNullStreams;
+  container?: { command: string; name: string };
+}> {
+  // Node's test runner owns this exact sentinel. Production never falls back to
+  // executing repository code in the API process namespace.
+  if (process.env.NODE_TEST_CONTEXT === "child-v8") {
+    const child = spawn(process.execPath, [
+      "--inspect-brk=127.0.0.1:0",
+      "--max-old-space-size=128",
+      "--disable-proto=delete",
+      "-e",
+      program
+    ], {
+      env: restrictedEnvironment(),
+      shell: false,
+      windowsHide: true,
+      stdio: ["pipe", "pipe", "pipe"]
+    });
+    return { child, inspectorUrl: await waitForInspectorUrl(child) };
+  }
+
+  const { command, nodeImage } = requirePinnedNodeContainerRuntime();
+  const containerName = `foundry-function-debug-${randomUUID()}`;
+  const child = spawn(command, [
+    "run",
+    "--rm",
+    "--interactive",
+    "--name",
+    containerName,
+    "--network",
+    "none",
+    "--read-only",
+    "--memory",
+    "256m",
+    "--memory-swap",
+    "256m",
+    "--pids-limit",
+    "128",
+    "--cap-drop",
+    "ALL",
+    "--security-opt",
+    "no-new-privileges:true",
+    "--tmpfs",
+    "/tmp:rw,noexec,nosuid,nodev,size=64m",
+    "--entrypoint",
+    "node",
+    nodeImage,
+    "--inspect-brk=127.0.0.1:9229",
+    "--max-old-space-size=128",
+    "--disable-proto=delete",
+    "-e",
+    program
+  ], {
+    env: containerClientEnvironment(),
+    shell: false,
+    windowsHide: true,
+    stdio: ["pipe", "pipe", "pipe"]
+  });
+  try {
+    const inspectorUrl = await waitForInspectorUrl(child);
+    const internalInspectorUrl = inspectorUrl.replace(/ws:\/\/[^/]+/, "ws://127.0.0.1:9229");
+    const inspectorProxy = spawn(command, [
+      "exec",
+      "--interactive",
+      containerName,
+      "node",
+      "-e",
+      INSPECTOR_PROXY_PROGRAM,
+      internalInspectorUrl
+    ], {
+      env: containerClientEnvironment(),
+      shell: false,
+      windowsHide: true,
+      stdio: ["pipe", "pipe", "pipe"]
+    });
+    return {
+      child,
+      inspectorUrl: internalInspectorUrl,
+      inspectorProxy,
+      container: { command, name: containerName }
+    };
+  } catch (error) {
+    child.kill();
+    await forceRemoveContainer(command, containerName);
+    throw error;
+  }
+}
+
+function cleanupDebugContainer(live: LiveDebugSession): void {
+  cleanupDebugWorker(live);
+}
+
+function cleanupDebugWorker(worker: {
+  child: ChildProcessWithoutNullStreams;
+  inspectorProxy?: ChildProcessWithoutNullStreams;
+  container?: { command: string; name: string };
+}): void {
+  worker.inspectorProxy?.kill();
+  worker.child.kill();
+  if (worker.container) void forceRemoveContainer(worker.container.command, worker.container.name);
+}
+
 function waitForInspectorUrl(child: ChildProcessWithoutNullStreams): Promise<string> {
   return new Promise((resolve, reject) => {
     let stderr = "";
@@ -570,42 +702,100 @@ class InspectorClient {
   }>();
   private readonly listeners = new Map<string, Set<(params: Record<string, unknown>) => void>>();
 
-  private constructor(private readonly socket: WebSocket) {
-    socket.addEventListener("message", (event) => {
-      const message = JSON.parse(String(event.data)) as InspectorMessage;
-      if (message.id) {
-        const pending = this.pending.get(message.id);
-        if (!pending) return;
-        this.pending.delete(message.id);
-        if (message.error) pending.reject(new Error(message.error.message || "Inspector command failed."));
-        else pending.resolve(message.result ?? {});
-        return;
-      }
-      if (!message.method) return;
-      for (const listener of this.listeners.get(message.method) ?? []) {
-        listener(message.params ?? {});
-      }
-    });
-    socket.addEventListener("close", () => {
-      for (const pending of this.pending.values()) pending.reject(new Error("Function debugger inspector disconnected."));
-      this.pending.clear();
-    });
+  private constructor(
+    private readonly sendMessage: (value: string) => void,
+    private readonly closeTransport: () => void
+  ) {}
+
+  private receive(message: InspectorMessage): void {
+    if (message.id) {
+      const pending = this.pending.get(message.id);
+      if (!pending) return;
+      this.pending.delete(message.id);
+      if (message.error) pending.reject(new Error(message.error.message || "Inspector command failed."));
+      else pending.resolve(message.result ?? {});
+      return;
+    }
+    if (!message.method) return;
+    for (const listener of this.listeners.get(message.method) ?? []) {
+      listener(message.params ?? {});
+    }
+  }
+
+  private disconnected(): void {
+    for (const pending of this.pending.values()) pending.reject(new Error("Function debugger inspector disconnected."));
+    this.pending.clear();
   }
 
   static async connect(url: string): Promise<InspectorClient> {
     const socket = new WebSocket(url);
+    const client = new InspectorClient(
+      (value) => socket.send(value),
+      () => socket.close()
+    );
+    socket.addEventListener("message", (event) => {
+      client.receive(JSON.parse(String(event.data)) as InspectorMessage);
+    });
+    socket.addEventListener("close", () => client.disconnected());
     await new Promise<void>((resolve, reject) => {
       socket.addEventListener("open", () => resolve(), { once: true });
       socket.addEventListener("error", () => reject(new Error("Unable to connect to Function debugger inspector.")), { once: true });
     });
-    return new InspectorClient(socket);
+    return client;
+  }
+
+  static async connectProcess(proxy: ChildProcessWithoutNullStreams): Promise<InspectorClient> {
+    const client = new InspectorClient(
+      (value) => proxy.stdin.write(`${value}\n`),
+      () => proxy.kill()
+    );
+    let buffer = "";
+    let ready = false;
+    await new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        proxy.kill();
+        reject(new Error("Function debugger inspector proxy did not start."));
+      }, START_TIMEOUT_MS);
+      const fail = (error: Error) => {
+        clearTimeout(timer);
+        reject(error);
+      };
+      proxy.once("error", fail);
+      proxy.once("close", (code) => {
+        if (!ready) fail(new Error(`Function debugger inspector proxy exited with code ${code ?? "unknown"}.`));
+        client.disconnected();
+      });
+      proxy.stderr.on("data", () => {
+        // Docker exec and WebSocket lifecycle messages are not user Function logs.
+      });
+      proxy.stdout.on("data", (chunk) => {
+        buffer += String(chunk);
+        let newline = buffer.indexOf("\n");
+        while (newline >= 0) {
+          const line = buffer.slice(0, newline);
+          buffer = buffer.slice(newline + 1);
+          if (line.trim()) {
+            const message = JSON.parse(line) as InspectorMessage & { type?: string };
+            if (message.type === "ready") {
+              ready = true;
+              clearTimeout(timer);
+              resolve();
+            } else {
+              client.receive(message);
+            }
+          }
+          newline = buffer.indexOf("\n");
+        }
+      });
+    });
+    return client;
   }
 
   send(method: string, params: Record<string, unknown> = {}): Promise<Record<string, unknown>> {
     const id = this.nextId++;
     return new Promise((resolve, reject) => {
       this.pending.set(id, { resolve, reject });
-      this.socket.send(JSON.stringify({ id, method, params }));
+      this.sendMessage(JSON.stringify({ id, method, params }));
     });
   }
 
@@ -616,6 +806,6 @@ class InspectorClient {
   }
 
   close(): void {
-    this.socket.close();
+    this.closeTransport();
   }
 }

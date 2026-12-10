@@ -1,0 +1,61 @@
+.cad-source-display-notices {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+  height: 28px;
+  flex-shrink: 1;
+  gap: 4px;
+}
+
+.cad-source-display-notices-scroll {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  white-space: nowrap;
+  height: 28px;
+  scrollbar-width: none;
+}
+
+.cad-source-display-notices-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.cad-source-display-notices-restore {
+  flex-shrink: 0;
+}
+
+.cad-source-display-notice {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  border: 1px solid var(--cad-border, rgba(128, 128, 128, .35));
+  border-radius: 4px;
+}
+
+.cad-source-display-notice .bp6-button {
+  min-height: 22px;
+}
+
+.cad-source-display-notice-details {
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(360px, calc(100vw - 32px));
+  max-height: min(480px, calc(100vh - 64px));
+  overflow: auto;
+  padding: 12px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.cad-source-display-notice-details > :first-child {
+  margin-top: 0;
+}
+
+.cad-source-display-notice-details > :last-child {
+  margin-bottom: 0;
+}

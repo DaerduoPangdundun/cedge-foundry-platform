@@ -112,7 +112,7 @@ export function ModelsTable({
   const trainingJob = activeVersion?.trainingJobId
     ? trainingJobs.find((job) => job.jobId === activeVersion.trainingJobId)
     : undefined;
-  if (activeVersion) {
+  if (activeVersion && selectedModelForSelection(models, trainingJobs, selection, projectContext)) {
     return (
       <ModelDetail
         model={activeModel}

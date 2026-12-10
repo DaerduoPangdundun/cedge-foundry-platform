@@ -371,7 +371,7 @@ export function ContourWorkspaceTopbar({
           </div>
         ) : null}
       </div>
-      {hasAnalysisResource ? null : (
+      {(
         <Button
           className="contour-analysis-save"
           disabled={!canEdit}
@@ -379,7 +379,7 @@ export function ContourWorkspaceTopbar({
           onClick={() => contextHandlersRef.current.onOpenSaveDialog()}
           small
         >
-          {i18n.t("contourAnalysis.saveAs")}
+          {i18n.t(hasAnalysisResource ? "resourceManagement.rename" : "contourAnalysis.saveAs")}
         </Button>
       )}
       <Button
@@ -422,6 +422,8 @@ function slugifyBoardTitle(value: string) {
 }
 
 export function ContourWorkspacePathbar({
+  onRefresh,
+  refreshing,
   activeAnalysisPath,
   activePathTagDraft,
   canEdit,
@@ -505,6 +507,8 @@ export function ContourWorkspacePathbar({
   onStartResultingSetPathRename: () => void;
   onTagResultingSetPath: () => void;
   onToggleNewPathMenu: () => void;
+  onRefresh?: () => void;
+  refreshing?: boolean;
   onToggleResultingSetPathActionsMenu: () => void;
   onToggleResultingSetPathPreview: () => void;
 }) {
@@ -751,7 +755,7 @@ export function ContourWorkspacePathbar({
       <span className="contour-analysis-pathbar-spacer" />
       <Button aria-label={i18n.t("contourAnalysis.undo")} icon="undo" minimal small />
       <Button aria-label={i18n.t("contourAnalysis.redo")} icon="redo" minimal small />
-      <Button aria-label={i18n.t("common.refresh")} icon="refresh" minimal small />
+      <Button aria-label={i18n.t("common.refresh")} icon="refresh" disabled={!onRefresh || refreshing} onClick={onRefresh} minimal small />
       <Button aria-label={i18n.t("contourAnalysis.layout")} icon="panel-stats" minimal small />
     </nav>
   );

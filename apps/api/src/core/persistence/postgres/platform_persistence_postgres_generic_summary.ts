@@ -103,6 +103,7 @@ export async function incrementPostgresEventSummary(
        latest_created_at timestamptz
      )
      group by rows.organization_id, rows.space_id, rows.namespace, rows.area, rows.event_type
+     order by rows.organization_id, rows.space_id, rows.namespace, rows.area, rows.event_type
      on conflict (organization_id, space_id, namespace, area, event_type)
      do update set events = platform_event_summary.events + excluded.events,
                    latest_created_at = greatest(platform_event_summary.latest_created_at, excluded.latest_created_at),

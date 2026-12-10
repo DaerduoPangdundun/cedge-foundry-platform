@@ -791,7 +791,7 @@ export function commonQueryObjectsDataBinding(
 
 export function agentLocationPath(project: FileExplorerRecord | null, binding: RuntimeAgentResourceBinding): string {
   if (!project) return "";
-  return `/${project.portfolio || "Projects"}/${project.name}/Agents/${binding.resourceId}`;
+  return `/${project.name}/Agents/${binding.resourceId}`;
 }
 
 export function logicFunctionToolOptions(registry: LogicRegistryResponse, locale: string): LogicFunctionToolOption[] {

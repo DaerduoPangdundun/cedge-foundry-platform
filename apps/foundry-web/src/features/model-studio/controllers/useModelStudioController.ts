@@ -18,6 +18,7 @@ import {
 import {
   hasModelStudioProjectScope,
   modelStudioPath,
+  selectedModelForSelection,
   modelStudioTrainingBindingForCreate
 } from "../shared/modelStudioScope";
 import type { ModelStudioTab } from "../shared/modelStudioTypes";
@@ -44,13 +45,14 @@ export function useModelStudioController({
   const [saving, setSaving] = useState(false);
   const [promotingVersionId, setPromotingVersionId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [tab, setTab] = useState<ModelStudioTab>("models");
+  const [tab, setTab] = useState<ModelStudioTab>("experiments");
+  const [refreshVersion, setRefreshVersion] = useState(0);
   const hasProjectScope = useMemo(
     () => hasModelStudioProjectScope(projectContext, selection),
     [projectContext, selection]
   );
   const apiPath = useMemo(
-    () => hasProjectScope ? modelStudioPath(projectContext, selection) : null,
+    () => hasProjectScope ? modelStudioPath(projectContext, projectContext?.kind === "project" ? null : selection) : null,
     [hasProjectScope, projectContext, selection]
   );
 
@@ -88,41 +90,33 @@ export function useModelStudioController({
     return () => {
       active = false;
     };
-  }, [apiPath, i18n, projectContextInitialized]);
+  }, [apiPath, i18n, projectContextInitialized, refreshVersion]);
 
   const filteredModels = filterModels(workspace?.models ?? [], query);
   const filteredJobs = filterJobs(workspace?.trainingJobs ?? [], query);
-  const trainingTemplate = useMemo(() => firstTrainingTemplate(workspace?.trainingJobs ?? []), [workspace?.trainingJobs]);
-  const trainingDataset = trainingTemplate?.inputDataset ?? null;
-  const hasModelDetail = tab === "models" && filteredModels.some((model) => Boolean(latestModelVersion(model)));
+  const hasModelDetail = tab === "models" && Boolean(selectedModelForSelection(filteredModels, workspace?.trainingJobs ?? [], selection, projectContext));
   const selectedTrainingJobId = selection?.type === "modelTrainingJob" ? selection.id : null;
   const workspaceTitle = workspaceLabel(projectContext, runtime, i18n);
 
-  async function createTrainingJob() {
-    if (!trainingDataset) {
-      setError(i18n.t("modelStudio.error.createTrainingFailed"));
-      return;
-    }
+  async function createTrainingJob(configuration: Omit<Parameters<typeof createModelStudioTrainingJob>[0], "projectBinding" | "projectContext">) {
     setSaving(true);
     setError(null);
     try {
-      const name = i18n.t("modelStudio.newTrainingName");
+      const name = configuration.name;
       const projectBinding = modelStudioTrainingBindingForCreate(projectContext, selection, name);
       const response = await createModelStudioTrainingJob({
-        name,
-        taskType: "regression",
-        framework: "sklearn",
-        inputDataset: trainingDataset,
-        targetColumn: trainingTemplate?.targetColumn,
-        featureColumns: trainingTemplate?.featureColumns,
+        ...configuration,
         projectBinding,
         projectContext
       });
       setWorkspace(response.workspace);
       setTab("experiments");
       onSelect({ type: "modelTrainingJob", id: response.job.jobId, payload: response.job });
+      setRefreshVersion(value => value + 1);
+      return true;
     } catch {
       setError(i18n.t("modelStudio.error.createTrainingFailed"));
+      return false;
     } finally {
       setSaving(false);
     }
@@ -181,6 +175,7 @@ export function useModelStudioController({
   }
 
   return {
+    refresh: () => setRefreshVersion((value) => value + 1),
     createTrainingJob,
     error,
     filteredJobs,
@@ -196,17 +191,7 @@ export function useModelStudioController({
     startDirectDeployment,
     setTab,
     tab,
-    trainingDataset,
     workspace,
     workspaceTitle
   };
-}
-
-function firstTrainingTemplate(trainingJobs: ModelStudioTrainingJobRecord[]): Pick<ModelStudioTrainingJobRecord, "inputDataset" | "targetColumn" | "featureColumns"> | null {
-  const job = trainingJobs.find((candidate) => Boolean(candidate.inputDataset) && Boolean(candidate.targetColumn));
-  return job ? {
-    inputDataset: job.inputDataset,
-    targetColumn: job.targetColumn,
-    featureColumns: job.featureColumns
-  } : null;
 }

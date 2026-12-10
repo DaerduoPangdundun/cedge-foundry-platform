@@ -11,7 +11,6 @@ export const workflowLineageMetadataColorModes = [
   "lastModified",
   "folder",
   "project",
-  "portfolio",
   "functionsRepository"
 ] as const satisfies ReadonlyArray<WorkflowLineageGraphColorMode>;
 
@@ -101,14 +100,6 @@ export function workflowLineageMetadataColorValue(
     ]);
   }
 
-  if (mode === "portfolio") {
-    return stringAt(payload, [
-      ["portfolioName"],
-      ["portfolioId"],
-      ["portfolio", "name"],
-      ["portfolio", "id"]
-    ]);
-  }
 
   return stringAt(payload, [
     ["repositoryName"],

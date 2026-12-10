@@ -1,18 +1,10 @@
 # Cedge Foundry Platform public release notes
 
-This repository is maintained as a standalone, source-available distribution.
-See the [license](../LICENSE) and [Docker quick start](../README.md#fastest-start-complete-docker-stack).
+See the [installation guide](deployment/en-US/source-deployment.md) and [license](../LICENSE).
 
-## 2026-12-10
+## Standalone Public Edition
 
-- PostgreSQL data sources can be tested from **Connection settings** without a
-  manual approval request. Connection diagnostics report when the runtime has no
-  active network route to the source.
-- The shared package now exports reusable CAD modules for region and spline
-  geometry, affine DXF transforms, DXF text, camera paths, model previews,
-  profile and revolution schemas, and imported STEP frame decoding.
-  Import these through the `@foundry-platform/shared/cad-*` package subpaths.
-
-Build the shared package from the repository root with
-`npm --prefix packages/shared run build`. The CAD test cases use synthetic
-geometry and do not require external drawing files.
+- The API, web app and PostgreSQL schema have independent public entry points and migrations.
+- The drawing engine supports native PDF rendering, text extraction and indexing. Reusable CAD geometry and DXF functions are available through shared package exports.
+- Use **Connection settings** to test a PostgreSQL data source without a manual approval request. Diagnostics report when the connector runtime cannot reach the source.
+- For an upgrade from an earlier publish, initialize a separate database and follow the [database migration guide](../apps/api/schema/baseline/README.md).

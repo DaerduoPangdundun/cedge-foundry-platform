@@ -1,11 +1,10 @@
-import { Alert, Button, Callout, Checkbox, Classes, HTMLTable, Icon, InputGroup, Intent, Tag } from "@blueprintjs/core";
-import { useEffect, useMemo, useState } from "react";
+import { Button, Callout, Checkbox, Classes, HTMLTable, Icon, InputGroup, Spinner, Tag } from "@blueprintjs/core";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type {
   OntologyDiscoverPreferences,
-  OntologyDiscoverSectionId,
-  OntologyVersionsResponse
+  OntologyDiscoverSectionId
 } from "#shared/ontology";
-import type { FoundryConfigDraftResponse } from "#shared/foundry-config";
+import { ontologyObjectTypeReference, ontologyResourceBinding, ontologyScopedResourceKey } from "#shared/ontology";
 import { EmptyState, Panel } from "../../../components/common";
 import { LocalizedDialog } from "../../../components/LocalizedDialog";
 import { useI18n } from "../../../i18n/context";
@@ -15,10 +14,13 @@ import { statusIntent } from "../../../shared/utils";
 import { actionName } from "../../../shared/action-type-model";
 import { buildFunctionCatalogRowModel } from "../../../shared/ontology-function-model";
 import { localizedText } from "../../../shared/localized-text";
-import { apiGet, apiPost } from "../../../shared/api";
+import { sortObjectTypesForDiscover } from "../../../shared/ontology-model";
+import { OntologyVersionRestoreConfirmation } from "../history/OntologyVersionRestoreConfirmation";
+import { useOntologyVersionHistory } from "../history/useOntologyVersionHistory";
+import { useOntologyVersionRestore } from "../history/useOntologyVersionRestore";
+import { objectTypeVersionNeedsBinding } from "../object-detail/ObjectHistoryModel";
 import {
   loadOntologyDiscoverPreferences,
-  rememberOntologyDiscoverObject,
   saveOntologyDiscoverPreferences
 } from "./OntologyDiscoverClient";
 import {
@@ -27,9 +29,9 @@ import {
   buildOntologyDiscoverGroups,
   buildOntologyHistoryRows,
   favoriteOntologyGroups,
-  filterOntologyHistoryVersions,
   formatHistoryTimestamp,
   formatOntologySyncTimestamp,
+  ontologyDiscoverObjectTypes,
   restorableObjectTypeResources,
   ONTOLOGY_DISCOVER_PREVIEW_LIMIT
 } from "./OntologyOverviewModel";
@@ -44,6 +46,8 @@ export function OntologyDiscover({
   actionTypes,
   logicFunctions,
   objectTypes,
+  registryObjectTypes,
+  publishedObjectTypes,
   projectId,
   refreshing,
   onConfigure,
@@ -62,6 +66,8 @@ export function OntologyDiscover({
   actionTypes: ActionType[];
   logicFunctions: LogicFunctionDefinition[];
   objectTypes: ObjectType[];
+  registryObjectTypes?: ObjectType[];
+  publishedObjectTypes?: ObjectType[];
   projectId: string | null;
   refreshing: boolean;
   onConfigure: () => void;
@@ -74,68 +80,93 @@ export function OntologyDiscover({
   onSelect: (objectType: ObjectType) => void;
 }) {
   const i18n = useI18n();
+  const discoverContainer = useRef<HTMLDivElement>(null);
   const [preferences, setPreferences] = useState<OntologyDiscoverPreferences | null>(null);
   const [draftPreferences, setDraftPreferences] = useState<OntologyDiscoverPreferences | null>(null);
   const [configureOpen, setConfigureOpen] = useState(false);
   const [savingPreferences, setSavingPreferences] = useState(false);
+  const [preferencesLoading, setPreferencesLoading] = useState(Boolean(projectId));
+  const [preferencesReload, setPreferencesReload] = useState(0);
   const [preferencesError, setPreferencesError] = useState<string | null>(null);
+  const [savePreferencesError, setSavePreferencesError] = useState<string | null>(null);
   const ontologyRefreshedAt = formatOntologySyncTimestamp(generatedAt, i18n);
-  const { sortedObjectTypes, pendingDraftObjectTypes, recentRuntimeObjectTypes } = buildOntologyDiscoverGroups(objectTypes, foundryConfig);
+  const projectPreferences = preferences?.projectId === projectId ? preferences : null;
+  const preferenceObjectTypes = registryObjectTypes ?? objectTypes;
+  const { sortedObjectTypes, pendingDraftObjectTypes, recentRuntimeObjectTypes, recentlyViewedObjectTypes } =
+    buildOntologyDiscoverGroups(objectTypes, foundryConfig, projectPreferences?.recentObjectTypeIds,
+      projectPreferences?.recentObjectTypes, preferenceObjectTypes);
+  const recentObjectTypes = recentlyViewedObjectTypes.length ? recentlyViewedObjectTypes : recentRuntimeObjectTypes;
   const { recentActionTypes, recentFunctions } = buildOntologyDiscoverAuxiliaryGroups(actionTypes, logicFunctions);
   useEffect(() => {
-    let cancelled = false;
     if (!projectId) return;
-    setPreferences((current) => current?.projectId === projectId ? current : defaultDiscoverPreferences(projectId));
+    const controller = new AbortController();
+    setPreferencesLoading(true);
     setPreferencesError(null);
-    void loadOntologyDiscoverPreferences(projectId).then((response) => {
-      if (!cancelled) setPreferences(response.preferences);
+    void loadOntologyDiscoverPreferences(projectId, controller.signal).then((response) => {
+      if (!controller.signal.aborted) setPreferences(response.preferences);
     }).catch((error: unknown) => {
-      if (!cancelled) setPreferencesError(
+      if (!controller.signal.aborted) setPreferencesError(
         error instanceof Error
           ? error.message
           : i18n.t("ontology.discover.preferencesUnavailable")
       );
+    }).finally(() => {
+      if (!controller.signal.aborted) setPreferencesLoading(false);
     });
-    return () => {
-      cancelled = true;
-    };
-  }, [projectId]);
-  const objectTypeById = useMemo(() => new Map(objectTypes.map((item) => [item.id, item])), [objectTypes]);
-  const favoriteObjectTypes = (preferences?.favoriteObjectTypeIds ?? [])
-    .map((id) => objectTypeById.get(id))
-    .filter((item): item is ObjectType => Boolean(item));
-  const favoriteGroups = favoriteOntologyGroups(groups, preferences?.favoriteGroupIds ?? []);
-  const sections = new Set(preferences?.sections ?? ["favorites", "recent", "groups", "actions", "functions", "links"]);
-  const selectObjectType = (objectType: ObjectType) => {
-    if (projectId) {
-      void rememberOntologyDiscoverObject(projectId, objectType.id)
-        .then((next) => setPreferences(next.preferences))
-        .catch(() => undefined);
+    return () => controller.abort();
+  }, [i18n, preferencesReload, projectId]);
+  const favoriteObjectTypes = ontologyDiscoverObjectTypes(preferenceObjectTypes, projectPreferences?.favoriteObjectTypes, projectPreferences?.favoriteObjectTypeIds);
+  const favoriteGroups = favoriteOntologyGroups(groups, projectPreferences?.favoriteGroupIds ?? []);
+  const sections = new Set(projectPreferences?.sections ?? ["favorites", "recent", "groups", "actions", "functions", "links"]);
+  const configurableObjectTypes = (publishedObjectTypes
+    ? sortObjectTypesForDiscover(publishedObjectTypes, foundryConfig)
+    : sortedObjectTypes).filter(item => !item.localDraft);
+  const duplicateIds = useMemo(() => {
+    const scopesById = new Map<string, string>();
+    const duplicates = new Set<string>();
+    for (const item of [...preferenceObjectTypes, ...(publishedObjectTypes ?? [])]) {
+      const scope = ontologyScopedResourceKey(ontologyObjectTypeReference(item));
+      const previous = scopesById.get(item.id);
+      if (previous && previous !== scope) duplicates.add(item.id);
+      scopesById.set(item.id, scope);
     }
-    onSelect(objectType);
-  };
+    return duplicates;
+  }, [preferenceObjectTypes, publishedObjectTypes]);
+  const sourceLabel = (item: ObjectType) => duplicateIds.has(item.id)
+    ? item.resourceName || item.projectBinding?.resourceName || ontologyResourceBinding(item).resourceId
+    : undefined;
+  const draftFavoriteKeys = new Set(draftPreferences?.favoriteObjectTypes?.map(ontologyScopedResourceKey));
+  const canConfigure = !projectId || (!preferencesLoading && !preferencesError && Boolean(projectPreferences));
   const openConfigure = () => {
-    if (!preferences && !projectId) {
+    if (!projectId) {
       onConfigure();
       return;
     }
-    setDraftPreferences(structuredClone(preferences ?? defaultDiscoverPreferences(projectId!)));
+    if (!canConfigure || !projectPreferences) return;
+    setSavePreferencesError(null);
+    const configuredFavorites = projectPreferences.favoriteObjectTypes
+      ?? ontologyDiscoverObjectTypes(configurableObjectTypes, undefined, projectPreferences.favoriteObjectTypeIds).map(ontologyObjectTypeReference);
+    setDraftPreferences(structuredClone({ ...projectPreferences, favoriteObjectTypes: configuredFavorites }));
     setConfigureOpen(true);
   };
   const savePreferences = async () => {
-    if (!projectId || !draftPreferences) return;
+    if (!draftPreferences || draftPreferences.projectId !== projectId || savingPreferences) return;
     setSavingPreferences(true);
+    setSavePreferencesError(null);
     try {
       const response = await saveOntologyDiscoverPreferences(draftPreferences);
-      setPreferences(response.preferences);
+      setPreferences(current => current?.projectId === response.preferences.projectId ? response.preferences : current);
+      setPreferencesError(null);
       setConfigureOpen(false);
+    } catch (error) {
+      setSavePreferencesError(error instanceof Error ? error.message : i18n.t("ontology.discover.preferencesUnavailable"));
     } finally {
       setSavingPreferences(false);
     }
   };
 
   return (
-    <div aria-busy={refreshing} className={refreshing ? "ontology-discover is-refreshing" : "ontology-discover"}>
+    <div ref={discoverContainer} aria-busy={refreshing} className={refreshing ? "ontology-discover is-refreshing" : "ontology-discover"}>
       <div className="ontology-discover__toolbar">
         <div className="ontology-discover__heading">
           <span className="ontology-discover__title">
@@ -148,15 +179,21 @@ export function OntologyDiscover({
         </div>
         <div className="ontology-discover__actions">
           <Button small minimal icon="refresh" loading={refreshing} text={i18n.t("common.refresh")} onClick={onRefresh} />
-          <Button small minimal icon="panel-stats" text={i18n.t("ontology.configure")} onClick={openConfigure} />
+          <Button small minimal icon="panel-stats" disabled={!canConfigure} loading={preferencesLoading} text={i18n.t("ontology.configure")} onClick={openConfigure} />
           <Button small minimal rightIcon="arrow-right" text={i18n.t("ontology.discover.seeAll")} onClick={() => onViewAll("objectTypes")} />
         </div>
       </div>
 
       {refreshing && !sortedObjectTypes.length ? <OntologyDiscoverLoading /> : null}
       {preferencesError ? (
-        <Callout intent="warning">
-          {i18n.t("ontology.discover.preferencesUnavailableDescription", { error: preferencesError })}
+        <Callout intent="warning" title={i18n.t("ontology.discover.preferencesUnavailable")}>
+          <p>{i18n.t("ontology.discover.preferencesUnavailableDescription", { error: preferencesError })}</p>
+          <Button
+            icon="refresh"
+            small
+            text={i18n.t("cleanup.retry")}
+            onClick={() => setPreferencesReload((current) => current + 1)}
+          />
         </Callout>
       ) : null}
 
@@ -171,7 +208,7 @@ export function OntologyDiscover({
           </header>
           <div className="ontology-discover-grid">
             {pendingDraftObjectTypes.map((objectType) => (
-              <OntologyDiscoverCard groups={groups} key={objectType.id} links={links} objectType={objectType} onSelect={selectObjectType} />
+              <OntologyDiscoverCard groups={groups} key={ontologyScopedResourceKey(objectType)} links={links} objectType={objectType} sourceLabel={sourceLabel(objectType)} onSelect={onSelect} />
             ))}
           </div>
         </section>
@@ -187,19 +224,19 @@ export function OntologyDiscover({
           </header>
           <div className="ontology-discover-grid">
             {favoriteObjectTypes.map((objectType) => (
-              <OntologyDiscoverCard groups={groups} key={objectType.id} links={links} objectType={objectType} onSelect={selectObjectType} />
+              <OntologyDiscoverCard groups={groups} key={ontologyScopedResourceKey(objectType)} links={links} objectType={objectType} sourceLabel={sourceLabel(objectType)} onSelect={onSelect} />
             ))}
           </div>
         </section>
       ) : null}
-      {sections.has("recent") && recentRuntimeObjectTypes.length ? (
+      {sections.has("recent") && recentObjectTypes.length ? (
         <section className="ontology-discover-section ontology-discover-section--recent">
           <header className="ontology-discover-section__header">
-            <span><strong>{i18n.t("ontology.discover.latestObjectTypes")}</strong></span>
+            <span><strong>{i18n.t(recentlyViewedObjectTypes.length ? "ontology.discover.recentlyViewedObjectTypes" : "ontology.discover.latestObjectTypes")}</strong></span>
           </header>
           <div className="ontology-discover-grid">
-            {recentRuntimeObjectTypes.map((objectType) => (
-              <OntologyDiscoverCard groups={groups} key={objectType.id} links={links} objectType={objectType} onSelect={selectObjectType} />
+            {recentObjectTypes.map((objectType) => (
+              <OntologyDiscoverCard groups={groups} key={ontologyScopedResourceKey(objectType)} links={links} objectType={objectType} sourceLabel={sourceLabel(objectType)} onSelect={onSelect} />
             ))}
           </div>
         </section>
@@ -277,28 +314,37 @@ export function OntologyDiscover({
           </header>
           <div className="ontology-discover-grid">
             {links.slice(0, ONTOLOGY_DISCOVER_PREVIEW_LIMIT).map((link) => (
-              <OntologyDiscoverLinkCard key={link.id} link={link} onSelect={onSelectLink} />
+              <OntologyDiscoverLinkCard key={ontologyScopedResourceKey(link)} link={link} onSelect={onSelectLink} />
             ))}
           </div>
         </section>
       ) : null}
       {!refreshing
-        && !pendingDraftObjectTypes.length
-        && !recentRuntimeObjectTypes.length
+        && !sortedObjectTypes.length
         && !recentActionTypes.length
         && !recentFunctions.length
+        && !links.length
+        && !groups.length
         ? <EmptyState title={i18n.t("ontology.noObjects")} description={i18n.t("ontology.noObjectsDescription")} />
         : null}
       <LocalizedDialog
-        isOpen={configureOpen}
+        className="ontology-discover-configuration"
+        canEscapeKeyClose={!savingPreferences}
+        canOutsideClickClose={!savingPreferences}
+        isCloseButtonShown={!savingPreferences}
+        isOpen={configureOpen && draftPreferences?.projectId === projectId}
+        portalContainer={discoverContainer.current?.closest<HTMLElement>(".app-shell") ?? undefined}
+        portalClassName="ontology-discover-configuration-portal"
         title={i18n.t("ontology.discover.configureTitle")}
         onClose={() => setConfigureOpen(false)}
       >
         <div className={Classes.DIALOG_BODY}>
+          {savePreferencesError ? <Callout intent="danger" role="alert">{savePreferencesError}</Callout> : null}
           <h4>{i18n.t("ontology.discover.sections")}</h4>
           {(["favorites", "recent", "groups", "actions", "functions", "links"] as OntologyDiscoverSectionId[]).map((section) => (
             <Checkbox
               checked={draftPreferences?.sections.includes(section) ?? false}
+              disabled={savingPreferences}
               key={section}
               label={i18n.t(`ontology.discover.section.${section}`)}
               onChange={() => setDraftPreferences((current) => current ? {
@@ -311,24 +357,32 @@ export function OntologyDiscover({
           ))}
           <h4>{i18n.t("ontology.discover.favoriteObjectTypes")}</h4>
           <div style={{ maxHeight: 260, overflow: "auto" }}>
-            {sortedObjectTypes.filter((item) => !item.localDraft).map((objectType) => (
-              <Checkbox
-                checked={draftPreferences?.favoriteObjectTypeIds.includes(objectType.id) ?? false}
-                key={objectType.id}
-                label={localizedText(objectType.label, i18n.locale) ?? objectType.name ?? objectType.id}
-                onChange={() => setDraftPreferences((current) => current ? {
-                  ...current,
-                  favoriteObjectTypeIds: current.favoriteObjectTypeIds.includes(objectType.id)
-                    ? current.favoriteObjectTypeIds.filter((id) => id !== objectType.id)
-                    : [...current.favoriteObjectTypeIds, objectType.id]
-                } : current)}
-              />
-            ))}
+            {configurableObjectTypes.map((objectType) => {
+              const reference = ontologyObjectTypeReference(objectType);
+              const key = ontologyScopedResourceKey(reference);
+              const label = localizedText(objectType.label, i18n.locale) ?? objectType.name ?? objectType.id;
+              return <Checkbox
+                checked={draftFavoriteKeys.has(key)}
+                disabled={savingPreferences}
+                key={key}
+                label={[label, sourceLabel(objectType)].filter(Boolean).join(" · ")}
+                onChange={() => setDraftPreferences(current => {
+                  if (!current) return current;
+                  const currentFavorites = current.favoriteObjectTypes ?? [];
+                  const otherFavorites = currentFavorites.filter(ref => ontologyScopedResourceKey(ref) !== key);
+                  const favoriteObjectTypes = otherFavorites.length === currentFavorites.length ? [...otherFavorites, reference] : otherFavorites;
+                  const legacyIds = current.favoriteObjectTypeIds.filter(id => id !== reference.id);
+                  const favoriteObjectTypeIds = [...new Set([...legacyIds, ...favoriteObjectTypes.map(ref => ref.id)])];
+                  return { ...current, favoriteObjectTypes, favoriteObjectTypeIds };
+                })}
+              />;
+            })}
           </div>
           <h4>{i18n.t("ontology.discover.favoriteGroups")}</h4>
           {groups.map((group) => (
             <Checkbox
               checked={draftPreferences?.favoriteGroupIds.includes(group.id) ?? false}
+              disabled={savingPreferences}
               key={group.id}
               label={localizedText(group.label, i18n.locale) ?? group.name ?? group.id}
               onChange={() => setDraftPreferences((current) => current ? {
@@ -342,7 +396,7 @@ export function OntologyDiscover({
         </div>
         <div className={Classes.DIALOG_FOOTER}>
           <div className={Classes.DIALOG_FOOTER_ACTIONS}>
-            <Button text={i18n.t("common.cancel")} onClick={() => setConfigureOpen(false)} />
+            <Button disabled={savingPreferences} text={i18n.t("common.cancel")} onClick={() => setConfigureOpen(false)} />
             <Button
               intent="primary"
               loading={savingPreferences}
@@ -354,17 +408,6 @@ export function OntologyDiscover({
       </LocalizedDialog>
     </div>
   );
-}
-
-function defaultDiscoverPreferences(projectId: string): OntologyDiscoverPreferences {
-  return {
-    projectId,
-    favoriteObjectTypeIds: [],
-    favoriteGroupIds: [],
-    recentObjectTypeIds: [],
-    sections: ["favorites", "recent", "groups", "actions", "functions", "links"],
-    updatedAt: new Date().toISOString()
-  };
 }
 
 function OntologyDiscoverLinkCard({
@@ -487,11 +530,13 @@ function OntologyDiscoverCard({
   groups,
   links,
   objectType,
+  sourceLabel,
   onSelect
 }: {
   groups: OntologyGroup[];
   links: LinkType[];
   objectType: ObjectType;
+  sourceLabel?: string;
   onSelect: (objectType: ObjectType) => void;
 }) {
   const i18n = useI18n();
@@ -503,6 +548,7 @@ function OntologyDiscoverCard({
       </span>
       <span className="ontology-discover-card__body">
         <strong>{card.displayName}</strong>
+        {sourceLabel ? <small>{sourceLabel}</small> : null}
         <small>{card.sampleLabel}</small>
       </span>
       <span className="ontology-discover-card__signals">
@@ -537,61 +583,34 @@ function OntologyDiscoverCard({
 }
 
 export function OntologyHistory({
+  branchId,
   canEdit,
   foundryConfig,
   objectTypes,
   projectId,
   onConfigure,
+  onRefreshDrafts,
   onOpenReviewDraft,
   onSelect
 }: {
+  branchId: string;
   canEdit: boolean;
   foundryConfig: FoundryConfigWorkspaceResponse | null;
   objectTypes: ObjectType[];
   projectId: string | null;
   onConfigure: () => void;
+  onRefreshDrafts: () => Promise<void>;
   onOpenReviewDraft: (draftId: string) => void;
   onSelect: (selection: Selection) => void;
 }) {
   const i18n = useI18n();
-  const [versions, setVersions] = useState<OntologyVersionsResponse | null>(null);
-  const [restoreBusy, setRestoreBusy] = useState<string | null>(null);
-  const [restoreTarget, setRestoreTarget] = useState<{ objectTypeId: string; at: string; label: string } | null>(null);
-  const [historyError, setHistoryError] = useState<string | null>(null);
+  const restore = useOntologyVersionRestore({ projectId, branchId, canEdit, onRefreshDrafts, onOpenReviewDraft });
   const [historyQuery, setHistoryQuery] = useState("");
-  const [visibleVersionCount, setVisibleVersionCount] = useState(20);
   const [expandedVersionIds, setExpandedVersionIds] = useState<string[]>([]);
+  const history = useOntologyVersionHistory({ projectId, query: historyQuery, refreshKey: foundryConfig?.generatedAt });
+  const versions = history.response?.versions ?? [];
   const rows = buildOntologyHistoryRows({ foundryConfig, i18n, objectTypes });
-  const filteredVersions = useMemo(
-    () => filterOntologyHistoryVersions(versions?.versions ?? [], historyQuery),
-    [historyQuery, versions]
-  );
-  const visibleVersions = filteredVersions.slice(0, visibleVersionCount);
-  useEffect(() => {
-    if (!projectId) return;
-    void apiGet<OntologyVersionsResponse>(
-      `/api/ontology/versions?projectId=${encodeURIComponent(projectId)}&limit=100`
-    ).then(setVersions).catch((error: unknown) => setHistoryError(
-      error instanceof Error ? error.message : i18n.t("ontology.history.unavailable")
-    ));
-  }, [projectId, foundryConfig?.generatedAt]);
-  useEffect(() => setVisibleVersionCount(20), [historyQuery]);
-  const restoreObjectType = async (objectTypeId: string, at: string) => {
-    if (!canEdit || !projectId) return;
-    setRestoreBusy(`${objectTypeId}:${at}`);
-    setHistoryError(null);
-    try {
-      const result = await apiPost<{ draft: FoundryConfigDraftResponse["draft"] }>(
-        `/api/ontology/history/restore-object-type?projectId=${encodeURIComponent(projectId)}`,
-        { projectId, objectTypeId, at }
-      );
-      onOpenReviewDraft(result.draft.draftId);
-    } catch (error) {
-      setHistoryError(error instanceof Error ? error.message : i18n.t("ontology.history.restoreFailed"));
-    } finally {
-      setRestoreBusy(null);
-    }
-  };
+  useEffect(() => setExpandedVersionIds([]), [projectId, historyQuery]);
 
   return (
     <div className="ontology-history">
@@ -604,22 +623,30 @@ export function OntologyHistory({
       >
         {null}
       </Panel>
-      {historyError ? <Callout intent="warning">{historyError}</Callout> : null}
-      {versions?.versions.length ? (
+      {projectId ? (
         <>
           <div className="ontology-history__versions-heading">
             <span>
               <h3>{i18n.t("ontology.history.publishedVersions")}</h3>
-              <Tag minimal>{filteredVersions.length}</Tag>
+              {history.response ? <Tag minimal>{versions.length}</Tag> : null}
             </span>
             <InputGroup
+              aria-label={i18n.t("ontology.history.searchVersions")}
               leftIcon="search"
+              maxLength={300}
               placeholder={i18n.t("ontology.history.searchVersions")}
               value={historyQuery}
               onChange={(event) => setHistoryQuery(event.currentTarget.value)}
             />
           </div>
-          <HTMLTable compact interactive className="ontology-history-table">
+          {history.error ? (
+            <Callout intent="warning">
+              <p>{history.error instanceof Error ? history.error.message : i18n.t("ontology.history.unavailable")}</p>
+              {!history.response ? <Button small onClick={history.retry} text={i18n.t("app.errorBoundary.tryAgain")} /> : null}
+            </Callout>
+          ) : null}
+          {history.loading ? <Spinner size={22} aria-label={i18n.t("common.loading")} /> : null}
+          {versions.length ? <HTMLTable compact interactive className="ontology-history-table">
             <thead>
               <tr>
                 <th aria-label={i18n.t("ontology.history.details")} />
@@ -630,7 +657,7 @@ export function OntologyHistory({
               </tr>
             </thead>
             <tbody>
-              {visibleVersions.map((version) => {
+              {versions.map((version) => {
                 const restorable = restorableObjectTypeResources(version);
                 const expanded = expandedVersionIds.includes(version.versionId);
                 return [
@@ -663,25 +690,33 @@ export function OntologyHistory({
                           <strong>{i18n.t("ontology.history.changedResources")}</strong>
                           <span>
                             {version.affectedResources.map((resource) => {
-                              const canRestore = restorable.some((candidate) => candidate.id === resource.id);
+                              const canRestore = restorable.includes(resource);
+                              const { resourceId, resourceType } = resource;
+                              const resourceKey = JSON.stringify([resource.kind, resource.id, resourceId, resourceType]);
+                              const resourceLabel = [resource.label ?? resource.id, resourceType, resourceId].filter(Boolean).join(" · ");
                               return canEdit && canRestore ? (
                                 <Button
-                                  key={`${resource.kind}:${resource.id}`}
+                                  key={resourceKey}
                                   minimal
                                   small
                                   icon="history"
-                                  loading={restoreBusy === `${resource.id}:${version.publishedAt}`}
-                                  disabled={restoreBusy !== null}
-                                  text={resource.label ?? resource.id}
-                                  onClick={() => setRestoreTarget({
+                                  loading={restore.busy && restore.target?.objectTypeId === resource.id && restore.target.versionId === version.versionId
+                                    && restore.target.resourceBinding.resourceId === resourceId && restore.target.resourceBinding.resourceType === resourceType}
+                                  disabled={restore.busy}
+                                  text={resourceLabel}
+                                  onClick={() => restore.select({
                                     objectTypeId: resource.id,
-                                    at: version.publishedAt,
-                                    label: resource.label ?? resource.id
+                                    versionId: version.versionId,
+                                    label: resource.label ?? resource.id,
+                                    resourceBinding: { resourceId, resourceType },
+                                    exactBindingRequired: Boolean(history.response?.supportsExactResourceBindingRestore)
+                                      || objectTypeVersionNeedsBinding(version, resource.id)
                                   })}
                                 />
                               ) : (
-                                <Tag key={`${resource.kind}:${resource.id}`} minimal>
-                                  {resource.label ?? resource.id}
+                                <Tag key={resourceKey} icon={resource.deleted ? "trash" : undefined} minimal>
+                                  {resourceLabel}
+                                  {resource.deleted ? ` · ${i18n.t("reviewChanges.deleted")}` : null}
                                 </Tag>
                               );
                             })}
@@ -694,21 +729,20 @@ export function OntologyHistory({
                 ];
               })}
             </tbody>
-          </HTMLTable>
-          {!filteredVersions.length ? (
+          </HTMLTable> : null}
+          {history.response && !versions.length ? (
             <EmptyState
-              title={i18n.t("launch.noResults")}
-              description={i18n.t("ontology.history.searchNoResults")}
+              title={i18n.t(historyQuery.trim() ? "launch.noResults" : "ontology.history.emptyTitle")}
+              description={i18n.t(historyQuery.trim() ? "ontology.history.searchNoResults" : "ontology.history.emptyDescription")}
             />
           ) : null}
-          {visibleVersions.length < filteredVersions.length ? (
+          {history.response?.nextCursor ? (
             <Button
               className="ontology-history__load-more"
               icon="more"
-              text={i18n.t("ontology.history.loadMore", {
-                count: Math.min(20, filteredVersions.length - visibleVersions.length)
-              })}
-              onClick={() => setVisibleVersionCount((current) => current + 20)}
+              loading={history.loadingMore}
+              text={i18n.t("ontology.history.loadMore")}
+              onClick={() => void history.loadMore()}
             />
           ) : null}
           <h3>{i18n.t("ontology.history.draftActivity")}</h3>
@@ -751,28 +785,14 @@ export function OntologyHistory({
         </tbody>
       </HTMLTable>
       {!rows.length ? <EmptyState title={i18n.t("ontology.history.emptyTitle")} description={i18n.t("ontology.history.emptyDescription")} /> : null}
-      <Alert
-        cancelButtonText={i18n.t("common.cancel")}
-        confirmButtonText={i18n.t("ontology.history.restoreObjectType")}
-        canEscapeKeyCancel={restoreBusy === null}
-        canOutsideClickCancel={restoreBusy === null}
-        icon="history"
-        intent={Intent.WARNING}
-        isOpen={canEdit && restoreTarget !== null}
-        loading={restoreBusy !== null}
-        onCancel={() => {
-          if (restoreBusy === null) setRestoreTarget(null);
-        }}
-        onConfirm={() => {
-          if (restoreBusy !== null) return;
-          const target = restoreTarget;
-          setRestoreTarget(null);
-          if (target) void restoreObjectType(target.objectTypeId, target.at);
-        }}
-      >
-        <strong>{i18n.t("ontology.history.restoreConfirmTitle")}</strong>
-        <p>{i18n.t("ontology.history.restoreDescription", { name: restoreTarget?.label ?? "" })}</p>
-      </Alert>
+      <OntologyVersionRestoreConfirmation
+        target={restore.target}
+        branchId={branchId}
+        busy={restore.busy}
+        error={restore.error}
+        onCancel={restore.cancel}
+        onConfirm={() => void restore.confirm()}
+      />
     </div>
   );
 }

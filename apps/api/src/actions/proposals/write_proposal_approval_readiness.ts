@@ -5,6 +5,12 @@ import type {
   WriteProposalRecord
 } from "#shared/actions";
 import type { PlatformObjectSetPrincipal } from "#shared/objects";
+import {actionEvidenceOrigin} from "../authority/action_evidence_origin.js";
+
+export function isVerifiedProposalAdministrator(principal: PlatformObjectSetPrincipal): boolean {
+  return Boolean(principal.id?.trim() && principal.source === "verified_session"
+    && principal.permissions?.includes("platform.admin"));
+}
 
 export function governedProposalApprovalReadiness(
   proposal: WriteProposalRecord,
@@ -12,12 +18,14 @@ export function governedProposalApprovalReadiness(
 ): WriteProposalApprovalReadinessResponse {
   const principalId = principal.id?.trim();
   const verified = Boolean(principalId && principal.source === "verified_session");
+  const administrator = isVerifiedProposalAdministrator(principal);
   const approvalRoles = [...(proposal.approvalRoles ?? [])];
   const approvalGroups = [...(proposal.approvalGroups ?? [])];
   const principalGroups = normalizedAuthoritySet(principal.groups);
   const matchedGroups = approvalGroups.filter((group) => principalGroups.has(normalizedAuthority(group)));
   const requesterConflict = Boolean(principalId && proposal.requestedBy
     && normalizedAuthority(principalId) === normalizedAuthority(proposal.requestedBy));
+  const selfReview=administrator&&!proposal.logicEvidence&&!actionEvidenceOrigin(proposal)?.reference.responseId;
   const checks: WriteProposalApprovalReadinessResponse["checks"] = [
     {
       id: "proposal_state",
@@ -31,21 +39,23 @@ export function governedProposalApprovalReadiness(
     },
     {
       id: "separation_of_duties",
-      status: !requesterConflict && verified ? "ready" : "blocked",
-      message: requesterConflict ? "The Proposal requester cannot decide the same Proposal." : "Requester and decision maker are separated."
+      status: verified && (!requesterConflict || selfReview) ? "ready" : "blocked",
+      message: requesterConflict && selfReview ? "Verified platform administrator may review their own Proposal; the decision is audited."
+        : requesterConflict ? "The Proposal requester cannot decide the same Proposal." : "Requester and decision maker are separated."
     },
     {
       id: "approval_role",
-      status: approvalRoles.length ? "blocked" : "ready",
-      message: approvalRoles.length
+      status: approvalRoles.length && !administrator ? "blocked" : "ready",
+      message: administrator ? "Verified platform administrator has approval authority." : approvalRoles.length
         ? "Legacy approval roles are retired; recreate the Proposal from a group-governed ActionType."
         : "Legacy approval roles are not configured.",
       ...(approvalRoles.length ? { required: approvalRoles, matched: [] } : {})
     },
     {
       id: "approval_group",
-      status: !approvalGroups.length || matchedGroups.length > 0 ? "ready" : "blocked",
-      message: !approvalGroups.length || matchedGroups.length > 0 ? "Required approval group is satisfied." : "The current principal lacks required approval-group membership.",
+      status: administrator || !approvalGroups.length || matchedGroups.length > 0 ? "ready" : "blocked",
+      message: administrator ? "Verified platform administrator has approval authority."
+        : !approvalGroups.length || matchedGroups.length > 0 ? "Required approval group is satisfied." : "The current principal lacks required approval-group membership.",
       ...(approvalGroups.length ? { required: approvalGroups, matched: matchedGroups } : {})
     }
   ];

@@ -135,14 +135,14 @@ export function CodeSettingsPage({
       </div>
 
       <section className="code-settings-card">
-        <h3>Editor preferences</h3>
+        <h3>{i18n.t("code.settings.editorPreferences")}</h3>
         <p className="code-settings-card__description">
-          These personal preferences are stored in this browser and apply to every Code Repository you open.
+          {i18n.t("code.settings.editorPreferencesDescription")}
         </p>
         <label className="code-settings-field">
-          <span>Editor font size</span>
+          <span>{i18n.t("code.settings.editorFontSize")}</span>
           <input
-            aria-label="Editor font size"
+            aria-label={i18n.t("code.settings.editorFontSize")}
             max={24}
             min={10}
             type="number"
@@ -158,35 +158,34 @@ export function CodeSettingsPage({
         <div className="code-settings-option">
           <Switch
             checked={editorPreferences.wordWrap}
-            label="Word wrap"
+            label={i18n.t("code.settings.wordWrap")}
             onChange={() => {
               const next = { ...editorPreferences, wordWrap: !editorPreferences.wordWrap };
               setEditorPreferences(next);
               writeCodeEditorPreferences(next);
             }}
           />
-          <small>Wrap long lines to the width of the editor.</small>
+          <small>{i18n.t("code.settings.wordWrapDescription")}</small>
         </div>
         <div className="code-settings-option">
           <Switch
             checked={editorPreferences.minimap}
-            label="Minimap"
+            label={i18n.t("code.settings.minimap")}
             onChange={() => {
               const next = { ...editorPreferences, minimap: !editorPreferences.minimap };
               setEditorPreferences(next);
               writeCodeEditorPreferences(next);
             }}
           />
-          <small>Show a compact overview of the active file.</small>
+          <small>{i18n.t("code.settings.minimapDescription")}</small>
         </div>
       </section>
 
       {!membershipResolved ? (
-        <Callout icon="time">Checking repository administration permissions…</Callout>
+        <Callout icon="time">{i18n.t("code.settings.checkingPermissions")}</Callout>
       ) : !canManageRepository ? (
-        <Callout icon="lock" title="Repository administration is read-only">
-          Personal editor preferences remain available. Repository details, branch policies, merge modes,
-          fallback branches, and deletion are available only to repository owners.
+        <Callout icon="lock" title={i18n.t("code.settings.readOnlyTitle")}>
+          {i18n.t("code.settings.readOnlyDescription")}
         </Callout>
       ) : (
         <>
@@ -222,18 +221,18 @@ export function CodeSettingsPage({
       </section>
 
       <section className="code-settings-card">
-        <h3>Commit messages</h3>
+        <h3>{i18n.t("code.settings.commitMessages")}</h3>
         <div className="code-settings-option">
           <Switch
             checked={settings.autoGenerateCommitMessages !== false}
-            label="Automatically generate commit messages"
+            label={i18n.t("code.settings.autoCommitMessages")}
             onChange={() => setSettings((current) => ({
               ...current,
               autoGenerateCommitMessages: current.autoGenerateCommitMessages === false
             }))}
           />
           <small>
-            When disabled, authors must enter a commit message before changes can be committed.
+            {i18n.t("code.settings.autoCommitMessagesDescription")}
           </small>
         </div>
       </section>
@@ -252,7 +251,7 @@ export function CodeSettingsPage({
           </Tag>
         </div>
         <label className="code-settings-field">
-          <span>Default branch</span>
+          <span>{i18n.t("code.settings.defaultBranch")}</span>
           <HTMLSelect
             fill
             onChange={(event) => setSettings((current) => ({ ...current, defaultBranch: event.currentTarget.value }))}
@@ -264,14 +263,14 @@ export function CodeSettingsPage({
       </section>
 
       <section className="code-settings-card">
-        <h3>Merge modes</h3>
+        <h3>{i18n.t("code.settings.mergeModes")}</h3>
         <p className="code-settings-card__description">
-          Select the merge strategies authors can use on pull requests. Squash and merge is the primary action when enabled.
+          {i18n.t("code.settings.mergeModesDescription")}
         </p>
         {([
-          ["squash", "Squash and merge", "Create one commit containing all pull request changes."],
-          ["merge", "Merge", "Preserve individual commits and add a merge commit."],
-          ["fast-forward", "Merge with fast-forward", "Advance the target branch when it has no divergent commits."]
+          ["squash", i18n.t("code.settings.mergeMode.squash"), i18n.t("code.settings.mergeMode.squashDescription")],
+          ["merge", i18n.t("code.settings.mergeMode.merge"), i18n.t("code.settings.mergeMode.mergeDescription")],
+          ["fast-forward", i18n.t("code.settings.mergeMode.fastForward"), i18n.t("code.settings.mergeMode.fastForwardDescription")]
         ] as const).map(([mode, label, description]) => (
           <div className="code-settings-option" key={mode}>
             <Switch
@@ -296,7 +295,7 @@ export function CodeSettingsPage({
       </section>
 
       <section className="code-settings-card">
-        <h3>Protected branches</h3>
+        <h3>{i18n.t("code.settings.protectedBranches")}</h3>
         {branches.map((branch) => {
           const rule = settings.protectedBranches.find((candidate) => candidate.branch === branch.name);
           return (
@@ -325,9 +324,9 @@ export function CodeSettingsPage({
               {rule ? (
                 <div className="code-settings-protected-rules">
                   {([
-                    ["requireSuccessfulChecks", "Require successful checks"],
-                    ["requireApproval", "Require at least one approval"],
-                    ["requireNoRejections", "Require no rejected reviews"]
+                    ["requireSuccessfulChecks", i18n.t("code.settings.requireSuccessfulChecks")],
+                    ["requireApproval", i18n.t("code.settings.requireApproval")],
+                    ["requireNoRejections", i18n.t("code.settings.requireNoRejections")]
                   ] as const).map(([key, label]) => (
                     <Switch
                       checked={rule[key]}
@@ -342,24 +341,24 @@ export function CodeSettingsPage({
                     />
                   ))}
                   <div className="code-settings-required-reviewers">
-                    <strong>Required reviewers</strong>
+                    <strong>{i18n.t("code.settings.requiredReviewers")}</strong>
                     <small>
-                      Require approval from each selected user or from at least one member of each selected group.
+                      {i18n.t("code.settings.requiredReviewersDescription")}
                     </small>
                     {reviewerDirectoryError ? <Callout intent="danger">{reviewerDirectoryError}</Callout> : null}
                     <label className="code-settings-required-reviewers__search">
-                      <span>Search project members</span>
+                      <span>{i18n.t("code.settings.searchProjectMembers")}</span>
                       <input
-                        aria-label={`Search required reviewers for ${branch.name}`}
+                        aria-label={i18n.t("code.settings.searchReviewersAria", { branch: branch.name })}
                         onChange={(event) => setReviewerSearch(event.currentTarget.value)}
-                        placeholder="Search users and groups"
+                        placeholder={i18n.t("code.settings.searchReviewersPlaceholder")}
                         type="search"
                         value={reviewerSearch}
                       />
                     </label>
                     <div className="code-settings-required-reviewers__add">
                       <HTMLSelect
-                        aria-label={`Required reviewer for ${branch.name}`}
+                        aria-label={i18n.t("code.settings.reviewerAria", { branch: branch.name })}
                         disabled={reviewerDirectoryLoading || reviewerOptions.length === 0}
                         fill
                         onChange={(event) => setReviewerSelections((current) => ({
@@ -370,7 +369,7 @@ export function CodeSettingsPage({
                       >
                         {reviewerOptions.map((principal) => (
                           <option key={reviewerToken(principal)} value={reviewerToken(principal)}>
-                            {principal.displayName} ({principal.principalType})
+                            {principal.displayName} ({i18n.t(`code.settings.advancedApproval.principal.${principal.principalType}`)})
                           </option>
                         ))}
                       </HTMLSelect>
@@ -400,7 +399,7 @@ export function CodeSettingsPage({
                           }));
                         }}
                       >
-                        Add reviewer
+                        {i18n.t("code.settings.advancedApproval.addReviewer")}
                       </Button>
                     </div>
                     <div className="code-settings-required-reviewers__list">
@@ -428,11 +427,11 @@ export function CodeSettingsPage({
                               )
                             }))}
                           >
-                            {principal?.displayName ?? reviewer.principalId} ({reviewer.principalType})
+                            {principal?.displayName ?? reviewer.principalId} ({i18n.t(`code.settings.advancedApproval.principal.${reviewer.principalType}`)})
                           </Tag>
                         );
                       })}
-                      {!rule.requiredReviewers?.length ? <small>No specific reviewers required.</small> : null}
+                      {!rule.requiredReviewers?.length ? <small>{i18n.t("code.settings.noSpecificReviewers")}</small> : null}
                     </div>
                   </div>
                   <Suspense fallback={null}>
@@ -464,7 +463,7 @@ export function CodeSettingsPage({
           <div className="code-settings-option code-settings-stable-version-tags">
             <Switch
               checked={Boolean(settings.restrictStableVersionTagsToProtectedBranches)}
-              label="Only allow stable versions to be tagged from protected branches"
+              label={i18n.t("code.settings.stableTagsProtectedOnly")}
               onChange={() => setSettings((current) => ({
                 ...current,
                 restrictStableVersionTagsToProtectedBranches:
@@ -472,17 +471,16 @@ export function CodeSettingsPage({
               }))}
             />
             <small>
-              Prerelease versions can still be tagged from sandbox branches for downstream testing.
+              {i18n.t("code.settings.stableTagsDescription")}
             </small>
           </div>
         ) : null}
       </section>
 
       <section className="code-settings-card">
-        <h3>Fallback branches</h3>
+        <h3>{i18n.t("code.settings.fallbackBranches")}</h3>
         <p className="code-settings-card__description">
-          When an input has not been built on the current branch, builds search these branches in order.
-          Branches without an override automatically use the default branch.
+          {i18n.t("code.settings.fallbackBranchesDescription")}
         </p>
         {branches.map((branch) => {
           const explicitRule = settings.fallbackBranches?.find((candidate) => candidate.branch === branch.name);
@@ -492,7 +490,7 @@ export function CodeSettingsPage({
             <div className="code-settings-fallback-branch" key={branch.name}>
               <div>
                 <strong>{branch.name}</strong>
-                <Tag minimal>{explicitRule ? "Custom" : "Automatic"}</Tag>
+                <Tag minimal>{explicitRule ? i18n.t("code.settings.custom") : i18n.t("code.settings.automatic")}</Tag>
               </div>
               <div className="code-settings-fallback-options">
                 {branches.filter((candidate) => candidate.name !== branch.name).map((candidate) => (
@@ -518,7 +516,7 @@ export function CodeSettingsPage({
                   />
                 ))}
                 {!branches.some((candidate) => candidate.name !== branch.name) ? (
-                  <small>Add another branch to configure fallbacks.</small>
+                  <small>{i18n.t("code.settings.addBranchForFallbacks")}</small>
                 ) : null}
               </div>
               {explicitRule ? (
@@ -531,7 +529,7 @@ export function CodeSettingsPage({
                       .filter((candidate) => candidate.branch !== branch.name)
                   }))}
                 >
-                  Use automatic default
+                  {i18n.t("code.settings.useAutomaticDefault")}
                 </Button>
               ) : null}
             </div>

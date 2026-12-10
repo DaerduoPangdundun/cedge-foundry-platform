@@ -1,4 +1,5 @@
 import { Button, Tag } from "@blueprintjs/core";
+import type { ObjectType } from "../../../shared/types";
 import type { ObjectExplorerCopy } from "../presentation/objectExplorerCopy";
 import type { ObjectExplorerView, ObjectTypeGroupModel } from "../domain/objectExplorerModel";
 import { objectExplorerSearchCounts, objectExplorerSearchFacets } from "../domain/objectExplorerSearchModel";
@@ -20,7 +21,7 @@ export function ObjectExplorerSearchSidebar({
   groups: ObjectTypeGroupModel[];
   search: ObjectExplorerGlobalSearchState;
   onGroupChange: (groupId: string) => void;
-  onOpenObjectType: (objectTypeId: string) => void;
+  onOpenObjectType: (objectType: ObjectType) => void;
   onViewChange: (view: ObjectExplorerView) => void;
 }) {
   const counts = objectExplorerSearchCounts({
@@ -43,7 +44,7 @@ export function ObjectExplorerSearchSidebar({
 
       <h2>{copy.objectTypes}</h2>
       {facets.objectTypes.slice(0, 5).map((facet) => (
-        <button key={facet.id} onClick={() => onOpenObjectType(facet.id)} type="button">
+        <button key={facet.key} onClick={() => onOpenObjectType(facet.source)} type="button">
           <span>{facet.label}</span>
           <Tag minimal>{facet.count}</Tag>
         </button>

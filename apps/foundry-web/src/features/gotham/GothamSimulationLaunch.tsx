@@ -112,7 +112,7 @@ export function GothamSimulationLaunch({
           <h3>{i18n.t("gotham.simulationLaunchTitle")}</h3>
           <p>{i18n.t("gotham.simulationLaunchDescription")}</p>
         </div>
-        <Tag icon="flows" intent="primary" minimal>Simulation</Tag>
+        <Tag icon="flows" intent="primary" minimal>{i18n.t("gotham.simulation")}</Tag>
       </div>
       {catalog.status === "loading" ? (
         <div className="gotham-simulation-launch__loading"><Spinner size={18} />{i18n.t("gotham.simulationLaunchLoading")}</div>

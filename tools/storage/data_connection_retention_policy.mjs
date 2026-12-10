@@ -172,6 +172,14 @@ export async function verifyDataConnectionRetentionApproval(client, policy, opti
   };
 }
 
+function projectHintMatchesSql(payload, project) {
+  return `jsonb_typeof(${payload}) = 'object' and (
+    ${payload} -> 'projectId' is null or (
+      jsonb_typeof(${payload} -> 'projectId') = 'string' and ${payload} ->> 'projectId' = ${project}
+    )
+  )`;
+}
+
 /**
  * Rebuild the destructive-retention safety proof from current PostgreSQL
  * state. A policy file is an operator declaration, not a trustworthy source
@@ -204,6 +212,7 @@ export async function verifyDataConnectionRetentionDatabaseProof(client, policy)
                    or generation.generation_id is null
                    or generation.status <> 'published'
                    or generation.target_dataset_id <> mirror.target_dataset_id
+                   or ($6::text is not null and (${projectHintMatchesSql("mirror.payload", "mirror.project_id")}) is not true)
               )::int as invalid_head_count
          from platform_data_connection_source_mirrors mirror
          left join platform_data_connection_mirror_heads head
@@ -555,9 +564,7 @@ export function dataConnectionRetentionScopeSql(familyId, policy, startParameter
     nextParameter += 1;
   }
   if (normalized.projectId) {
-    const projectColumn = familyId === "data-connection-dataset-kernel-superseded-primitives"
-      ? "target.payload_project_id"
-      : "target.project_id";
+    const project = scopedParam(nextParameter);
     if (generationFamily) {
       clauses.push(`exists (
         select 1
@@ -566,10 +573,15 @@ export function dataConnectionRetentionScopeSql(familyId, policy, startParameter
           and scoped_mirror.space_id = target.space_id
           and scoped_mirror.namespace = target.namespace
           and scoped_mirror.mirror_id = target.mirror_id
-          and scoped_mirror.project_id = ${scopedParam(nextParameter)}
+        and scoped_mirror.project_id = ${project}
+        and ${projectHintMatchesSql("scoped_mirror.payload", project)}
       )`);
+    } else if (familyId === "data-connection-dataset-kernel-superseded-primitives") {
+      clauses.push(`target.payload_dataset_project_id = ${project}
+        and jsonb_typeof(target.payload #> '{dataset,projectId}') = 'string'
+        and ${projectHintMatchesSql("target.payload", project)}`);
     } else {
-      clauses.push(`${projectColumn} = ${scopedParam(nextParameter)}`);
+      clauses.push(`target.project_id = ${project}`);
     }
     values.push(normalized.projectId);
     nextParameter += 1;

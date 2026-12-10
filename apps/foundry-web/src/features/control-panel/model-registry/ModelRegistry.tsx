@@ -743,7 +743,7 @@ export function ModelCredentialInventory({
                 </Button>
               </span>
               <span>
-                {dateTimeLabel(credential.updatedAt)}
+                {dateTimeLabel(credential.updatedAt, i18n)}
                 {credential.updatedBy ? <small>{i18n.t("aipControl.credentialUpdatedBy", { actor: credential.updatedBy })}</small> : null}
               </span>
             </div>
@@ -763,11 +763,11 @@ function credentialOwnerLabel(credential: PlatformSecretMetadata, platformLabel:
   return credential.ownerUsername ?? credential.ownerUserId ?? "-";
 }
 
-function dateTimeLabel(value: string | undefined): string {
+function dateTimeLabel(value: string | undefined, i18n: ReturnType<typeof useI18n>): string {
   if (!value) return "-";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleString();
+  return i18n.dateTime(date);
 }
 
 function ModelRow({

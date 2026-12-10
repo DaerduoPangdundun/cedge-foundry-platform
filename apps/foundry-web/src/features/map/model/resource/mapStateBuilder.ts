@@ -11,7 +11,9 @@ import type { MapOverlayState } from "../overlays/mapOverlays";
 import { materializedMapDisplays } from "../displays/mapDisplays";
 import {
   MAP_RESOURCE_SCHEMA_VERSION,
-  type SavedMapState
+  type SavedMapOverlay,
+  type SavedMapState,
+  type UnavailableSavedMapLayer
 } from "./mapResource";
 import type { MapSavedStyle } from "./mapSavedStyles";
 import type { MapPinnedTimeSeries } from "../time/mapTimeSeries";
@@ -19,7 +21,8 @@ import type { MapPinnedTimeSeries } from "../time/mapTimeSeries";
 export type BuildSavedMapStateInput = {
   viewport: MapViewState;
   layers: MapLayerState[];
-  overlays?: MapOverlayState[];
+  unavailableLayers?: readonly UnavailableSavedMapLayer[];
+  overlays?: readonly (SavedMapOverlay | MapOverlayState)[];
   drawings: MapDrawing[];
   annotations: MapAnnotation[];
   settings: MapSettings;
@@ -35,25 +38,36 @@ export type BuildSavedMapStateInput = {
 };
 
 export function buildSavedMapState(input: BuildSavedMapStateInput): SavedMapState {
+  const layers: SavedMapState["layers"] = input.layers.map((layer) => ({
+    id: layer.id,
+    objectTypeId: layer.objectType.id,
+    name: layer.name,
+    visible: layer.visible,
+    locked: layer.locked,
+    color: layer.color,
+    style: {
+      ...layer.style,
+      displays: materializedMapDisplays(layer.style)
+    },
+    ...(layer.membershipMode === "all"
+      ? {}
+      : { includedObjectIds: [...new Set([
+          ...layer.records.map((record) => record.objectId),
+          ...(layer.unloadedObjectIds ?? [])
+        ])] }),
+    excludedObjectIds: layer.excludedObjectIds
+  }));
+  if (input.unavailableLayers?.length) {
+    const activeStyle = input.savedStyles?.find((style) => style.id === input.activeSavedStyleId);
+    for (const { layer, index } of input.unavailableLayers) {
+      const snapshot = activeStyle?.layers.find((style) => style.layerId === layer.id);
+      layers.splice(index, 0, snapshot ? { ...layer, color: snapshot.color, style: snapshot.style } : layer);
+    }
+  }
   return {
     schemaVersion: MAP_RESOURCE_SCHEMA_VERSION,
     viewport: input.viewport,
-    layers: input.layers.map((layer) => ({
-      id: layer.id,
-      objectTypeId: layer.objectType.id,
-      name: layer.name,
-      visible: layer.visible,
-      locked: layer.locked,
-      color: layer.color,
-      style: {
-        ...layer.style,
-        displays: materializedMapDisplays(layer.style)
-      },
-      ...(layer.membershipMode === "all"
-        ? {}
-        : { includedObjectIds: layer.records.map((record) => record.objectId) }),
-      excludedObjectIds: layer.excludedObjectIds
-    })),
+    layers,
     overlays: (input.overlays ?? []).map((overlay) => ({
       projectId: overlay.projectId,
       resourceId: overlay.resourceId,

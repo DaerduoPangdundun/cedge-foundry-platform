@@ -1,7 +1,11 @@
-import type {
-  OntologyLinkDefinition,
-  OntologyObjectTypeDefinition,
-  OntologyQueryPattern
+import {
+  ontologyDefinitionScope,
+  ontologySourceMappingMatchesTargetBinding,
+  resolveOntologyLinkObjectType,
+  type OntologyLinkDefinition,
+  type OntologyObjectTypeDefinition,
+  type OntologyQueryPattern,
+  type OntologySourceMappingDefinition
 } from "#shared/ontology";
 
 type OntologyEndpointObjectType = OntologyObjectTypeDefinition & {
@@ -63,6 +67,61 @@ export function resolveOntologyObjectTypeEndpoint(
   endpoint: string | undefined
 ): OntologyObjectTypeDefinition | undefined {
   return objectTypes.find((objectType) => ontologyObjectTypeMatchesEndpoint(objectType, endpoint));
+}
+
+export function resolveOntologyLinkEndpoint(
+  objectTypes: OntologyObjectTypeDefinition[],
+  link: OntologyLinkDefinition,
+  endpoint: string
+): OntologyObjectTypeDefinition | undefined {
+  const matchingIds = objectTypes.filter((objectType) => endpointKey(objectType.id) === endpointKey(endpoint));
+  const matches = matchingIds.length ? matchingIds : objectTypes.filter((objectType) => ontologyObjectTypeMatchesEndpoint(objectType, endpoint));
+  const id = matches[0]?.id;
+  if (!id || matches.some((objectType) => objectType.id !== id)) return undefined;
+  return resolveOntologyLinkObjectType(matches, link, id);
+}
+
+export function resolveOntologySourceMappingTarget(
+  objectTypes: readonly OntologyObjectTypeDefinition[],
+  mapping: OntologySourceMappingDefinition
+): OntologyObjectTypeDefinition | undefined {
+  if (mapping.promotion?.targetObjectTypeBinding !== undefined) {
+    const targets = objectTypes.filter((objectType) => objectType.id === mapping.targetObjectTypeId
+      && ontologySourceMappingMatchesTargetBinding(mapping, objectType));
+    return targets.length === 1 ? targets[0] : undefined;
+  }
+  const reference = endpointKey(mapping.targetObjectTypeId);
+  if (!reference) return undefined;
+  const { projectId } = ontologyDefinitionScope(mapping);
+  const inScope = objectTypes.filter((objectType) => {
+    const owner = ontologyDefinitionScope(objectType).projectId;
+    return !projectId || !owner || owner === projectId;
+  });
+  const directMatches = inScope.filter((objectType) => endpointKey(objectType.id) === reference);
+  const matches = directMatches.length ? directMatches
+    : inScope.filter((objectType) => ontologyObjectTypeMatchesEndpoint(objectType, reference));
+  const attached = matches.filter((objectType) => objectType.dataSources.includes(mapping.dataSourceId));
+  const candidates = attached.length ? attached : matches;
+  const owned = projectId ? candidates.filter((objectType) => ontologyDefinitionScope(objectType).projectId === projectId) : [];
+  const targets = owned.length ? owned : candidates;
+  return targets.length === 1 ? targets[0] : undefined;
+}
+
+export function ontologySourceMappingTargetResolver(objectTypes: OntologyObjectTypeDefinition[]) {
+  const candidates = new Map<string, OntologyObjectTypeDefinition[]>();
+  for (const definition of objectTypes) {
+    const references = new Set(ontologyObjectTypeEndpointCandidates(definition).map(endpointKey));
+    for (const reference of references) {
+      if (!reference) continue;
+      const matches = candidates.get(reference);
+      if (matches) matches.push(definition);
+      else candidates.set(reference, [definition]);
+    }
+  }
+  return (mapping: OntologySourceMappingDefinition): OntologyObjectTypeDefinition | undefined => {
+    const reference = endpointKey(mapping.targetObjectTypeId);
+    return reference ? resolveOntologySourceMappingTarget(candidates.get(reference) ?? [], mapping) : undefined;
+  };
 }
 
 export function resolveOntologyObjectTypeEndpointId(

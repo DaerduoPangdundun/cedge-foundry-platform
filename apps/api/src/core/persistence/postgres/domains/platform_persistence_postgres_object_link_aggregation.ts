@@ -3,7 +3,7 @@ import { PLATFORM_OBJECT_LINK_AGGREGATION_MAX_OBJECT_IDS } from "#shared/objects
 import type {
   PlatformObjectIndexLinkAggregationOptions,
   PlatformObjectIndexLinkAggregationResult
-} from "../../../../platform/objects/platform_object_index_persistence.js";
+} from "../../../../platform/objects/index/platform_object_index_persistence.js";
 import type { PlatformTenantScope } from "../../../../platform/tenancy/platform_tenant_scope.js";
 import { postgresObjectFilterExpressionPredicate } from "../platform_object_filter_expression_sql.js";
 import { postgresObjectSecurityPredicate } from "../platform_object_security_sql.js";
@@ -39,6 +39,7 @@ export async function aggregatePostgresObjectLinks(options: {
   const linkedType = direction === "incoming"
     ? "links.source_object_type_id"
     : "links.target_object_type_id";
+  const endpointFilters = direction === "incoming" ? "$7, null, $5, $4" : "$5, $4, $7, null";
   const sourcePredicates = [
     ...projectScopePredicates("source_objects", params, options.request)
   ];
@@ -83,26 +84,28 @@ export async function aggregatePostgresObjectLinks(options: {
      authorized_requested as (
        select requested.source_object_id, requested.ordinal
        from requested
-       join platform_active_indexed_objects_view source_objects
-         on source_objects.organization_id = $1
-        and source_objects.space_id = $2
-        and source_objects.namespace = $3
-        and source_objects.object_type_id = $5
-        and source_objects.object_id = requested.source_object_id
+       cross join lateral (
+         select current_source.* from platform_active_indexed_objects_view current_source
+         where current_source.organization_id = $1 and current_source.space_id = $2 and current_source.namespace = $3
+           and current_source.object_key = $5::text || ':' || requested.source_object_id
+           and current_source.object_type_id = $5 and current_source.object_id = requested.source_object_id
+         limit 1
+       ) source_objects
        where ${sourcePredicates.length ? sourcePredicates.join(" and ") : "true"}
      ),
      counted as (
        select ${sourceId} as source_object_id,
               count(distinct linked_objects.object_key)::integer as object_count
-       from platform_active_object_links_view links
+       from public.platform_visible_active_object_links($1, $2, $3, null, ${endpointFilters}, array[$6]::text[], null) links
        join authorized_requested
          on authorized_requested.source_object_id = ${sourceId}
-       join platform_active_indexed_objects_view linked_objects
-         on linked_objects.organization_id = links.organization_id
-        and linked_objects.space_id = links.space_id
-        and linked_objects.namespace = links.namespace
-        and linked_objects.object_type_id = $7
-        and linked_objects.object_id = ${linkedId}
+       cross join lateral (
+         select current_linked.* from platform_active_indexed_objects_view current_linked
+         where current_linked.organization_id = $1 and current_linked.space_id = $2 and current_linked.namespace = $3
+           and current_linked.object_key = $7::text || ':' || ${linkedId}
+           and current_linked.object_type_id = $7 and current_linked.object_id = ${linkedId}
+         limit 1
+       ) linked_objects
        where ${predicates.join(" and ")}
          and ${sourceId} = any($4::text[])
        group by ${sourceId}

@@ -3,8 +3,8 @@
  *
  * The bootstrap shell owns InputGroup only. FormGroup, checkbox/radio/switch
  * controls, and NumericInput are shared by lazy feature routes and compile in
- * this deferred boundary. FileInput is intentionally absent because Foundry
- * has no production FileInput import.
+ * this deferred boundary. FileInput uses its separate interaction-owned
+ * blueprint-file-input boundary.
  */
 
 @import "./blueprint-inline-icons";

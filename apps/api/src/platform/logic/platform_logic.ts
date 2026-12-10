@@ -1,64 +1,71 @@
+import {preparedLogicDraftResourceOperations, type LogicDraftResourcePreparation} from "./drafts/platform_logic_draft_resource_preparation.js";
+import {assertLogicDraftWriteConditions, type LogicDraftWriteConditions} from "./drafts/platform_logic_draft_cas.js";
+import { advanceAipLogicDraftVersion } from "./drafts/platform_logic_aip_publication.js";
+import {executeNativeLogicGraph} from "./execution/platform_logic_native_graph_execution.js";
+import {createNativeLogicPureOwner} from "./access/platform_logic_native_pure_authority.js";
+import type { StaticLogicServiceOptions } from "./support/platform_logic_service_options.js";
+import {logicModelAccessContext} from "./access/platform_logic_model_access.js";
+import {publicNativeLogicRun} from "./execution/platform_logic_native_output_proof.js";
+import {authorizeNativeLogicOutput} from "./access/platform_logic_native_output_authorization.js";
+import {authorizeLogicNativeArtifact} from "./access/platform_logic_native_artifact_authority.js";
+import { platformOperationAuthorityDigest } from "../operations/platform_operation_project_authority.js";
+import { assertDynamicLogicPublication } from "./drafts/platform_logic_dynamic_publication.js";
 import type {
   LogicDraftDeleteResponse,
   LogicDraftRecord,
   LogicDraftResponse,
   LogicDraftUpsertRequest,
   LogicEvalRunComparisonResponse,
-  LogicEvalSuiteDefinition,
   LogicFunctionDefinition,
   LogicFunctionDeploymentRecord,
   LogicFunctionDeploymentSaveRequest,
   LogicFunctionPreviewResponse,
   LogicFunctionRunRecord,
   LogicFunctionRunRequest,
-  LogicFunctionRuntimeConfiguration,
   LogicFunctionReleaseMetadata,
   LogicFunctionRollbackRequest,
-  LogicPublicationSurface,
   LogicRegistryResponse,
 } from "#shared/logic";
 import type {
-  PlatformPersistenceService,
   PlatformPersistenceWriteOperation
 } from "../../core/persistence/platform_persistence_service.js";
-import type { PlatformStorageOptions } from "../../core/persistence/platform_storage.js";
-import type { PlatformObjectService, PlatformOntologyService, PlatformVectorStoreService } from "../../core/runtime/platform_runtime_services.js";
-import { getPersistedLogicDraft, listAllPersistedLogicDrafts, listPersistedLogicDrafts, persistLogicDraft } from "./platform_logic_drafts.js";
-import { compareAndPersistLogicEvalRuns } from "./platform_logic_eval_comparisons.js";
-import { getPersistedLogicEvalRun, listPersistedLogicEvalRuns } from "./platform_logic_eval_runs.js";
+import { getPersistedLogicDraft, listAllPersistedLogicDrafts, listPersistedLogicDrafts, persistLogicDraft } from "./drafts/platform_logic_drafts.js";
+import { compareAndPersistLogicEvalRuns } from "./evaluation/platform_logic_eval_comparisons.js";
+import { getPersistedLogicEvalRun, listPersistedLogicEvalRuns } from "./evaluation/platform_logic_eval_runs.js";
+import {createLogicCodeDependencyReader} from "./resources/platform_logic_code_dependencies.js";
 import {
   getPersistedLogicRun,
   getPersistedLogicRunHistoryActiveView,
   getPersistedLogicRunHistoryKernelRead,
   listPersistedLogicRuns
-} from "./platform_logic_runs.js";
-import { createDefaultLogicLlmClient, type LogicLlmClient } from "./platform_logic_llm_model.js";
-import { createDefaultLogicEmbeddingClient, type LogicEmbeddingClient } from "./platform_logic_embedding_model.js";
+} from "./execution/platform_logic_runs.js";
+import { createDefaultLogicLlmClient } from "./models/platform_logic_llm_model.js";
+import { createDefaultLogicEmbeddingClient } from "./models/platform_logic_embedding_model.js";
 import {
-  createDefaultLogicSpeechClient,
-  type LogicSpeechClient
-} from "./platform_logic_speech_model.js";
+  createDefaultLogicSpeechClient
+} from "./models/platform_logic_speech_model.js";
 import {
   archiveLogicDraftRecord,
   logicFunctionVisibleInScope,
   logicRecordVisibleInScope,
   scopedLogicRecord
-} from "./platform_logic_project_binding_model.js";
-import { logicHistoryRecordVisibleToActor } from "./platform_logic_execution_scope.js";
-import type { PlatformLogicService, PlatformToolService } from "../../core/runtime/platform_runtime_services.js";
-import type { PlatformProjectAccessOptions, PlatformProjectService } from "../projects/platform_project_contract.js";
-import type { PlatformProjectContextFilters } from "../projects/project_context_filtering.js";
+} from "./access/platform_logic_project_binding_model.js";
+import { logicHistoryRecordVisibleToActor } from "./access/platform_logic_execution_scope.js";
+import type { PlatformLogicService } from "../../core/runtime/platform_runtime_services.js";
+import type { PlatformProjectAccessOptions } from "../projects/platform_project_contract.js";
+import type { PlatformProjectContextFilters } from "../projects/access/project_context_filtering.js";
 import {
   assertRequestObject,
   LogicServiceError
-} from "./platform_logic_errors.js";
+} from "./models/platform_logic_errors.js";
 import {
   executeLogicRun,
   validateLogicMode,
-  type LogicActionProposalPersistenceRuntime,
   type LogicExecutionRuntime
-} from "./platform_logic_execution.js";
+} from "./execution/platform_logic_execution.js";
 import {
+  assertFunctionRuntimeDescriptor,
+  assertImmutableFunctionArtifact,
   assertRequestedFunctionVersion,
   assertRuntimeConfigurationSupported,
   compareFunctionVersions,
@@ -66,13 +73,13 @@ import {
   functionUsesIsolatedExecutor,
   parseFunctionVersion,
   withFunctionExecutionTimeout
-} from "./platform_logic_function_management.js";
+} from "./functions/platform_logic_function_management.js";
 import {
   assertFunctionBuildReference,
   executeIsolatedLogicFunction,
   withFunctionBuildQueryMetadata,
   type LogicIsolatedArtifactExecutor
-} from "./platform_logic_isolated_execution.js";
+} from "./execution/platform_logic_isolated_execution.js";
 import {
   assertLogicPublicationSurfaces,
   assertOntologyQueryDefinition,
@@ -88,7 +95,7 @@ import {
   withFunctionManagementMetadata,
   withPublicationSurfaces,
   withRuntimeConfiguration
-} from "./platform_logic_function_model.js";
+} from "./functions/platform_logic_function_model.js";
 import {
   effectiveLogicFunctionVersion,
   getPersistedLogicFunctionVersion,
@@ -97,105 +104,63 @@ import {
   listPersistedLogicFunctionVersions,
   persistLogicFunctionVersionRuntimeConfiguration,
   resolvePersistedLogicFunctionVersion
-} from "./platform_logic_function_versions.js";
+} from "./functions/platform_logic_function_versions.js";
 import {
   functionBranchName,
   functionDraftVisibleOnBranch,
   functionVersionTarget
-} from "./platform_logic_function_branching.js";
+} from "./functions/platform_logic_function_branching.js";
 import {
   publishLogicDraftIntoCache,
+  createPublishedLogicDraftCacheStore,
   type PublishedLogicDraftCache
-} from "./platform_logic_function_cache.js";
+} from "./functions/platform_logic_function_cache.js";
 import {
   functionBranchMergeDraftRequest,
   functionBranchRebaseDraftRequest,
   type PlatformLogicFunctionBranchOperations
-} from "./platform_logic_function_branch_operations.js";
-import { getPersistedLogicFunctionMonitoring } from "./platform_logic_monitoring.js";
+} from "./functions/platform_logic_function_branch_operations.js";
+import { getPersistedLogicFunctionMonitoring } from "./monitoring/platform_logic_monitoring.js";
 import {
   listDueLogicFunctionMonitors,
   listLogicFunctionMonitors,
   reconcileLogicFunctionMonitors,
   upsertLogicFunctionAlertSubscription,
   upsertLogicFunctionMonitor
-} from "./platform_logic_monitor_rules.js";
+} from "./monitoring/platform_logic_monitor_rules.js";
 import {
   platformTenantScope,
   type PlatformTenantScope
 } from "../tenancy/platform_tenant_scope.js";
-import type { PlatformModelResourceRegistryService } from "../model-resources/platform_model_resource_registry.js";
-import type { LogicFunctionMonitorScopeResolver } from "./platform_logic_monitor_scopes.js";
 import {
   getLogicFunctionDeployment,
   requireRunningLogicFunctionDeployment,
   saveLogicFunctionDeployment,
   stopLogicFunctionDeployment,
   type LogicFunctionDeploymentRuntime
-} from "./platform_logic_function_deployments.js";
-import type { LogicFunctionTelemetryExporter } from "./platform_logic_otlp_exporter.js";
-import { platformLogicFunctionInterfaces } from "./platform_logic_function_interfaces.js";
+} from "./functions/platform_logic_function_deployments.js";
+import { platformLogicFunctionInterfaces } from "./functions/platform_logic_function_interfaces.js";
 import {
   logicExecutionRequest,
   logicRunWithCaller,
   logicRunWithInputBindingAudit
-} from "./platform_logic_run_input_audit.js";
-import { logicProjectAccessOptions, logicProjectResourceWriteOperations } from "./platform_logic_project_resources.js";
-import { createLogicRegistryManagementMethods } from "./platform_logic_registry_management.js";
-import { requireLogicFunctionExecutionAccessForRun } from "./platform_logic_function_execution_access.js";
-import { persistCompletedLogicRun } from "./platform_logic_run_persistence.js";
-import { logicRequestWithResolvedOntologyInputs } from "./platform_logic_ontology_inputs.js";
+} from "./execution/platform_logic_run_input_audit.js";
+import { logicProjectAccessOptions, logicProjectResourceWriteOperations } from "./resources/platform_logic_project_resources.js";
+import { createLogicRegistryManagementMethods } from "./support/platform_logic_registry_management.js";
+import { requireLogicFunctionExecutionAccessForRun } from "./functions/platform_logic_function_execution_access.js";
+import { persistCompletedLogicRun } from "./execution/platform_logic_run_persistence.js";
+import { logicRequestWithResolvedOntologyInputs } from "./models/platform_logic_ontology_inputs.js";
 import {
-  assertLogicOntologyBindingCurrent,
+  prepareLogicOntologyBinding,
   logicDraftWithOntologyValidation
-} from "./platform_logic_ontology_binding.js";
-import { logicRunWithOntologyInputAudit } from "./platform_logic_ontology_input_audit.js";
-import { runLogicEvalSuite, type LogicDynamicFunctionRunner } from "./platform_logic_eval_service.js";
-import { findPersistedPublishedLogicDraft } from "./platform_logic_published_drafts.js";
+} from "./access/platform_logic_ontology_binding.js";
+import { logicRunWithOntologyInputAudit } from "./support/platform_logic_ontology_input_audit.js";
+import { runLogicEvalSuite } from "./evaluation/platform_logic_eval_service.js";
+import { findPersistedPublishedLogicDraft } from "./drafts/platform_logic_published_drafts.js";
 
-export { LogicServiceError, LogicUserFacingError } from "./platform_logic_errors.js";
+export { LogicServiceError, LogicUserFacingError } from "./models/platform_logic_errors.js";
 
-export interface StaticLogicServiceOptions {
-  version: string;
-  functions: LogicFunctionDefinition[];
-  evalSuites: LogicEvalSuiteDefinition[];
-  gaps: string[];
-  nextActions: string[];
-  appRoot: string;
-  storage?: PlatformStorageOptions;
-  persistence?: PlatformPersistenceService;
-  tools?: PlatformToolService;
-  objects?: PlatformObjectService;
-  ontology?: Pick<PlatformOntologyService, "registry">;
-  vectorStore?: PlatformVectorStoreService;
-  projects?: PlatformProjectService;
-  llm?: LogicLlmClient;
-  embeddings?: LogicEmbeddingClient;
-  speech?: LogicSpeechClient;
-  modelResources?: PlatformModelResourceRegistryService;
-  maxPublishedDraftTenantCaches?: number;
-  dynamicFunctions?: (
-    filters?: PlatformProjectContextFilters & PlatformTenantScope
-  ) => Promise<LogicFunctionDefinition[]>;
-  updateDynamicFunctionPublicationSurfaces?: (
-    functionId: string,
-    surfaces: LogicPublicationSurface[],
-    options?: { actor?: string; filters?: PlatformProjectContextFilters & PlatformTenantScope }
-  ) => Promise<LogicFunctionDefinition>;
-  updateDynamicFunctionRuntimeConfiguration?: (
-    functionId: string,
-    configuration: LogicFunctionRuntimeConfiguration,
-    options?: { actor?: string; filters?: PlatformProjectContextFilters & PlatformTenantScope }
-  ) => Promise<LogicFunctionDefinition>;
-  runDynamicFunction?: LogicDynamicFunctionRunner;
-  isolatedArtifactExecutor?: (
-    tenant: PlatformTenantScope
-  ) => LogicIsolatedArtifactExecutor | undefined;
-  deploymentRuntime?: LogicFunctionDeploymentRuntime;
-  resolveMonitorScope?: LogicFunctionMonitorScopeResolver;
-  telemetryExporter?: LogicFunctionTelemetryExporter;
-  actionProposals?: LogicActionProposalPersistenceRuntime;
-}
+export type { StaticLogicServiceOptions } from "./support/platform_logic_service_options.js";
 
 export function createStaticLogicService(
   options: StaticLogicServiceOptions
@@ -205,10 +170,8 @@ export function createStaticLogicService(
     return [normalized.id, normalized] as const;
   }));
   const baseEvalSuitesById = new Map(options.evalSuites.map((suite) => [suite.id, suite]));
-  const publishedDraftCaches = new Map<string, PublishedLogicDraftCache>();
-  const maxPublishedDraftTenantCaches = Math.max(
-    1,
-    Math.min(Math.floor(options.maxPublishedDraftTenantCaches ?? 256), 4096)
+  const publishedDraftCache = createPublishedLogicDraftCacheStore(
+    baseFunctionsById, baseEvalSuitesById, options.maxPublishedDraftTenantCaches
   );
   const storage = options.storage ?? {};
   const executionRuntime: LogicExecutionRuntime = {
@@ -220,6 +183,7 @@ export function createStaticLogicService(
     speech: options.speech ?? createDefaultLogicSpeechClient(options),
     vectorStore: options.vectorStore,
     actionProposals: options.actionProposals,
+    executeIsolatedFunction: executeNestedIsolatedFunction,
     depth: 0
   };
 
@@ -227,29 +191,40 @@ export function createStaticLogicService(
     persistCompletedLogicRun({ run, tenant, appRoot: options.appRoot, storage,
       persistence: options.persistence, telemetryExporter: options.telemetryExporter });
 
-  function publishedDraftCache(scope: PlatformTenantScope = {}): PublishedLogicDraftCache {
-    const tenant = platformTenantScope(scope);
-    const branchName = functionBranchName(scope);
-    const key = `${tenant.organizationId}\0${tenant.spaceId}\0${branchName ?? "main"}`;
-    let cache = publishedDraftCaches.get(key);
-    if (cache) {
-      publishedDraftCaches.delete(key);
-      publishedDraftCaches.set(key, cache);
-      return cache;
-    }
-    while (publishedDraftCaches.size >= maxPublishedDraftTenantCaches) {
-      const oldestKey = publishedDraftCaches.keys().next().value as string | undefined;
-      if (!oldestKey) break;
-      publishedDraftCaches.delete(oldestKey);
-    }
-    cache = {
-      functionsById: new Map(baseFunctionsById),
-      evalSuitesById: new Map(baseEvalSuitesById),
-      ...(branchName ? { branchName } : {}),
-      loaded: false
-    };
-    publishedDraftCaches.set(key, cache);
-    return cache;
+  async function executeNestedIsolatedFunction(
+    definition: LogicFunctionDefinition,
+    request: LogicFunctionRunRequest,
+    mode: Parameters<NonNullable<LogicExecutionRuntime["executeIsolatedFunction"]>>[2],
+    runtime: LogicExecutionRuntime
+  ): Promise<LogicFunctionRunRecord> {
+    const tenant = platformTenantScope(runtime.tenant ?? request);
+    const scopedRequest = { ...request, ...tenant };
+    await requireLogicFunctionExecutionAccessForRun(definition, scopedRequest, {
+      principal: runtime.principal,
+      objectAccess: runtime.objectAccess,
+      projectCredential: runtime.projectCredential
+    }, options.projects);
+    validateLogicMode(definition, mode);
+    await prepareLogicOntologyBinding(definition, options.ontology, tenant);
+    const executionRequest = await logicRequestWithResolvedOntologyInputs(definition, scopedRequest, options.objects, {
+      tenant,
+      principal: runtime.principal,
+      objectAccess: runtime.objectAccess,
+      projectCredential: runtime.projectCredential
+    });
+    const executor = options.isolatedArtifactExecutor?.(tenant);
+    if (!executor) throw new LogicServiceError(`isolated Function runtime not attached: ${definition.id}`, 503);
+    const run = await executeIsolatedLogicFunction(definition, executionRequest, mode, executor, {
+      preview: Boolean(request.dryRun),
+      principal: runtime.principal,
+      modelAccess: runtime.modelAccess ?? logicModelAccessContext(scopedRequest,runtime.modelPrincipal,options.resolveModelPrincipal),
+      projectCredential: runtime.projectCredential,
+      signal: runtime.signal,
+      ...await deployedExecutionOptions(definition, tenant)
+    });
+    const audited = logicRunWithOntologyInputAudit(run, definition);
+    if (!request.dryRun && !runtime.evalOntologyOverlay) await persistCompletedRun(audited, tenant);
+    return audited;
   }
 
   function publishDraftInMemory(draft: LogicDraftRecord, scope: PlatformTenantScope = {}): void {
@@ -262,9 +237,11 @@ export function createStaticLogicService(
     actor: string,
     tenantScope: PlatformTenantScope = {},
     archiveResource = false,
-    additionalOperations: readonly PlatformPersistenceWriteOperation[] = []
+    additionalOperations: readonly PlatformPersistenceWriteOperation[] = [],
+    expectedDraft?: LogicDraftRecord | null,
+    preparation?: LogicDraftResourcePreparation
   ): Promise<void> {
-    const projectOperations = options.projects && draft.projectId && draft.resourceId
+    const projectOperations = preparation ? preparedLogicDraftResourceOperations(preparation, draft, actor, tenantScope, expectedDraft) : options.projects && draft.projectId && draft.resourceId
       ? await logicProjectResourceWriteOperations(
           options.projects,
           draft,
@@ -278,7 +255,8 @@ export function createStaticLogicService(
       storage,
       options.persistence,
       platformTenantScope(tenantScope),
-      [...projectOperations, ...additionalOperations]
+      [...projectOperations, ...additionalOperations],
+      expectedDraft
     );
   }
 
@@ -328,7 +306,7 @@ export function createStaticLogicService(
       !branchName
       && !versionTarget
       && !effectiveRange
-      && (!effectiveVersion || effectiveVersion === definition.version)
+      && !effectiveVersion
     ) {
       return definition;
     }
@@ -344,7 +322,7 @@ export function createStaticLogicService(
         tenantScope
       }
     );
-    return persisted ? effectiveLogicFunctionVersion(persisted).definition : definition;
+    return persisted ? withFunctionManagementMetadata(effectiveLogicFunctionVersion(persisted).definition) : definition;
   }
 
   async function ensurePublishedDraftCache(scope: PlatformTenantScope = {}): Promise<PublishedLogicDraftCache> {
@@ -439,8 +417,9 @@ export function createStaticLogicService(
   }
 
   async function upsertLogicDraft(
-    request: LogicDraftUpsertRequest & PlatformProjectAccessOptions & PlatformTenantScope,
-    release?: LogicFunctionReleaseMetadata
+    request: LogicDraftUpsertRequest & LogicDraftWriteConditions & PlatformProjectAccessOptions & PlatformTenantScope,
+    release?: LogicFunctionReleaseMetadata,
+    preparation?: LogicDraftResourcePreparation
   ): Promise<LogicDraftResponse> {
     assertRequestObject(request, "logic draft upsert");
     const tenant = platformTenantScope(request);
@@ -448,9 +427,13 @@ export function createStaticLogicService(
     const existing = request.draftId
       ? await getPersistedLogicDraft(options.appRoot, request.draftId, storage, options.persistence, tenant)
       : null;
-    let normalizedRequest = request;
+    assertLogicDraftWriteConditions(request, existing);
+    const expectedDraft = existing ? structuredClone(existing) : null;
+    let normalizedRequest = await advanceAipLogicDraftVersion(request, existing, options.persistence, storage, tenant);
     let publicationBuild: Awaited<ReturnType<LogicIsolatedArtifactExecutor["getBuild"]>> | undefined;
     if (request.status === "publish_ready" && functionUsesIsolatedExecutor(request.definition)) {
+      assertFunctionRuntimeDescriptor(request.definition);
+      assertImmutableFunctionArtifact(request.definition);
       const executor = options.isolatedArtifactExecutor?.(tenant);
       if (!executor) {
         throw new LogicServiceError(`isolated Function publication runtime not attached: ${request.definition.id}`, 503);
@@ -461,9 +444,10 @@ export function createStaticLogicService(
         definition: withFunctionBuildQueryMetadata(request.definition, publicationBuild)
       };
     }
+    await options.ontology?.readRegistry?.({ ...tenant, projectId: normalizedRequest.projectId ?? normalizedRequest.definition.projectBinding?.projectId, scope: "project" });
     let draft = logicDraftWithOntologyValidation(
       buildLogicDraftRecord(normalizedRequest, existing, actor),
-      options.ontology
+      options.ontology, tenant
     );
     if (draft.status === "publish_ready") {
       const publishedDefinition = publishedFunctionDefinitionFromDraft(draft);
@@ -500,7 +484,7 @@ export function createStaticLogicService(
         : undefined;
       draft = logicDraftWithPublishedRuntimeConfiguration(draft, versionOperation);
       await persistDraftWithProjectResource(
-        draft, actor, request, false, versionOperation ? [versionOperation] : []
+        draft, actor, request, false, versionOperation ? [versionOperation] : [], expectedDraft, preparation
       );
     };
     const publicationLockKey = [
@@ -557,7 +541,23 @@ export function createStaticLogicService(
     };
   }
 
+  const nativePureOwner=createNativeLogicPureOwner(options,{
+    resolveDefinition:async(id,requestedVersion,access)=>{
+      const current=(await mergedFunctionsById(access)).get(id);
+      if(!current)throw new LogicServiceError("Native immutable Function is unavailable",404);
+      const record=await getPersistedLogicFunctionVersion(options.persistence,storage,id,requestedVersion??current.version,access,functionBranchName(access));
+      if(!record)throw new LogicServiceError("Native immutable Function version is unavailable",404);
+      return structuredClone(withFunctionManagementMetadata(effectiveLogicFunctionVersion(record).definition));
+    },
+    persist:persistCompletedRun,
+    read:(id,access)=>getPersistedLogicRun(options.appRoot,id,storage,options.persistence,access),
+    executor:tenant=>options.isolatedArtifactExecutor?.(tenant),runtime:executionRuntime
+  });
   return {
+    prepareNativePurePublication:nativePureOwner.prepare,
+    resolveCodeDependencyFunctionVersion:createLogicCodeDependencyReader(options),
+    computeNativePureFunction:nativePureOwner.run,
+    authorizeNativePureRunOutput:nativePureOwner.authorize,
     ...createLogicRegistryManagementMethods({
       options,
       storage,
@@ -585,6 +585,7 @@ export function createStaticLogicService(
       return draft && functionDraftVisibleOnBranch(draft, functionBranchName(filters)) ? draft : null;
     },
     upsertDraft: upsertLogicDraft,
+    upsertPreparedProjectDraft: (request, preparation) => upsertLogicDraft(request, undefined, preparation),
     rebaseFunctionBranch: async (functionId, request, actor, filters = {}) =>
       upsertLogicDraft({
         ...await functionBranchRebaseDraftRequest(
@@ -698,7 +699,7 @@ export function createStaticLogicService(
         throw new LogicServiceError(`logic draft not found: ${draftId}`, 404);
       }
       const archived = archiveLogicDraftRecord(existing, verifiedActor);
-      await persistDraftWithProjectResource(archived, verifiedActor, tenant, true);
+      await persistDraftWithProjectResource(archived, verifiedActor, tenant, true, [], structuredClone(existing));
       publishDraftInMemory(archived, {
         ...tenant,
         ...(archived.branch?.branchName ? { branchName: archived.branch.branchName } : {})
@@ -709,7 +710,10 @@ export function createStaticLogicService(
         draft: archived
       } satisfies LogicDraftDeleteResponse;
     },
-    listRuns: async (limit, filters) => listPersistedLogicRuns(options.appRoot, limit, storage, options.persistence, filters),
+    authorizeFunctionSource: (definition,access)=>authorizeLogicNativeArtifact(options,definition,access),
+    authorizeRunOutput: (runId,definition,access) => authorizeNativeLogicOutput(options,runId,definition,access,
+      id=>getPersistedLogicRun(options.appRoot,id,storage,options.persistence,access)),
+    listRuns: async (limit, filters) => (await listPersistedLogicRuns(options.appRoot, limit, storage, options.persistence, filters)).map(publicNativeLogicRun),
     runHistoryActiveView: async (filters) =>
       getPersistedLogicRunHistoryActiveView(storage, options.persistence, filters),
     runHistoryKernelRead: async (filters) =>
@@ -719,7 +723,7 @@ export function createStaticLogicService(
         await getPersistedLogicRun(options.appRoot, runId, storage, options.persistence, filters),
         filters
       );
-      return run && logicHistoryRecordVisibleToActor(run, filters) ? run : null;
+      return run && logicHistoryRecordVisibleToActor(run, filters) ? publicNativeLogicRun(run) : null;
     },
     listEvalRuns: async (limit, filters) => listPersistedLogicEvalRuns(options.appRoot, limit, storage, options.persistence, filters),
     getEvalRun: async (evalRunId, filters) => {
@@ -767,7 +771,7 @@ export function createStaticLogicService(
       const mode = request.mode ?? definition.execution.defaultMode;
       validateLogicMode(definition, mode);
       assertRequestedFunctionVersion(definition, request.version);
-      assertLogicOntologyBindingCurrent(definition, options.ontology);
+      await prepareLogicOntologyBinding(definition, options.ontology, platformTenantScope(request));
       const resolvedRequest = await logicRequestWithResolvedOntologyInputs(
         definition,
         { ...request, functionId: definition.id, mode },
@@ -791,6 +795,10 @@ export function createStaticLogicService(
           executor,
           {
             preview: true,
+            capabilityMode:runOptions.capabilityMode,
+            principal: runOptions.principal,
+            modelAccess: runOptions.modelAccess ?? logicModelAccessContext(request,runOptions.modelPrincipal ?? (runOptions.principal?.id===request.actor?runOptions.principal:undefined),options.resolveModelPrincipal),
+            projectCredential: runOptions.projectCredential,
             signal: runOptions.signal,
             ...await deployedExecutionOptions(definition, request)
           }
@@ -799,11 +807,12 @@ export function createStaticLogicService(
           ok: true,
           preview: true,
           generatedAt: nowIso(),
-          run: logicRunWithOntologyInputAudit(run, definition)
+          run: publicNativeLogicRun(logicRunWithOntologyInputAudit(run, definition))
         } satisfies LogicFunctionPreviewResponse;
       }
       const dynamicDefinition = request.functionId ? await dynamicFunction(request.functionId, request) : null;
       if (dynamicDefinition) {
+        assertDynamicLogicPublication(definition, dynamicDefinition);
         if (!options.runDynamicFunction) {
           throw new LogicServiceError(`logic function runtime not attached: ${definition.id}`, 503);
         }
@@ -813,8 +822,8 @@ export function createStaticLogicService(
           runOptions.signal,
           (signal) => options.runDynamicFunction!(
             { ...resolvedRequest, dryRun: true },
-            dynamicDefinition,
-            { preview: true, signal }
+            definition,
+            { preview: true, signal, modelAccess: runOptions.modelAccess ?? logicModelAccessContext(request, runOptions.modelPrincipal ?? (runOptions.principal?.id === request.actor ? runOptions.principal : undefined), options.resolveModelPrincipal) }
           )
         );
         return {
@@ -838,7 +847,10 @@ export function createStaticLogicService(
           dryRun: true
         }, mode, {
           ...executionRuntime,
+          modelAccess: runOptions.modelAccess,
+          modelPrincipal: runOptions.modelPrincipal ?? (runOptions.principal?.id === request.actor ? runOptions.principal : undefined),
           functionsById: availableFunctionsById,
+          executeIsolatedFunction: executeNestedIsolatedFunction,
           signal,
           tenant: platformTenantScope(request),
           principal: runOptions.principal,
@@ -863,25 +875,31 @@ export function createStaticLogicService(
       if (!currentDefinition) {
         throw new LogicServiceError(`logic function not installed: ${request.functionId}`, 404);
       }
-      const definition = await resolveRequestedFunctionVersion(
+      const definition = structuredClone(await resolveRequestedFunctionVersion(
         currentDefinition,
         request.version,
         request.versionRange,
         request
-      );
+      ));
+      if (runOptions.expectedDefinitionSha256 && platformOperationAuthorityDigest(definition) !== runOptions.expectedDefinitionSha256) throw new LogicServiceError("Published Function definition changed before execution", 409);
+      if (runOptions.expectedProjectBinding !== undefined) {
+        const expected = runOptions.expectedProjectBinding, binding = definition.projectBinding;
+        if (expected === null ? Boolean(binding) : !binding || binding.projectId !== expected?.projectId || binding.resourceId !== expected?.resourceId || (binding.resourceType ?? "runtime-logic") !== (expected?.resourceType ?? "runtime-logic")) throw new LogicServiceError("Function repository binding changed before workflow execution", 409);
+      }
       availableFunctionsById.set(definition.id, definition);
       await requireLogicFunctionExecutionAccessForRun(definition, request, runOptions, options.projects);
       const mode = request.mode ?? definition.execution.defaultMode;
       validateLogicMode(definition, mode);
       assertRequestedFunctionVersion(definition, request.version);
-      assertLogicOntologyBindingCurrent(definition, options.ontology);
+      await prepareLogicOntologyBinding(definition, options.ontology, platformTenantScope(request));
       if (request.versionRange && !functionVersionSatisfiesRange(definition.version, request.versionRange)) {
         throw new LogicServiceError(
           `Function ${definition.familyId ?? definition.id} has no version satisfying ${request.versionRange}`,
           409
         );
       }
-      const executionRequest = await logicRequestWithResolvedOntologyInputs(
+      const dynamicDefinition = await dynamicFunction(request.functionId, request);
+      const executionRequest = !functionUsesIsolatedExecutor(definition)&&!dynamicDefinition ? logicExecutionRequest(request) : await logicRequestWithResolvedOntologyInputs(
         definition,
         logicExecutionRequest(request),
         options.objects,
@@ -905,6 +923,10 @@ export function createStaticLogicService(
           executor,
           {
             preview: false,
+            capabilityMode:runOptions.capabilityMode,
+            principal: runOptions.principal,
+            modelAccess: runOptions.modelAccess ?? logicModelAccessContext(request,runOptions.modelPrincipal ?? (runOptions.principal?.id===request.actor?runOptions.principal:undefined),options.resolveModelPrincipal),
+            projectCredential: runOptions.projectCredential,
             signal: runOptions.signal,
             ...(runOptions.onStreamChunk ? { onStreamChunk: runOptions.onStreamChunk } : {}),
             ...(runOptions.platformClient ? { platformClient: runOptions.platformClient } : {}),
@@ -920,10 +942,10 @@ export function createStaticLogicService(
           runOptions.caller
         );
         await persistCompletedRun(auditedRun, tenant);
-        return { ok: true, run: auditedRun };
+        return { ok: true, run: publicNativeLogicRun(auditedRun) };
       }
-      const dynamicDefinition = await dynamicFunction(request.functionId, request);
       if (dynamicDefinition) {
+        assertDynamicLogicPublication(definition, dynamicDefinition);
         if (!options.runDynamicFunction) {
           throw new LogicServiceError(`logic function runtime not attached: ${definition.id}`, 503);
         }
@@ -933,8 +955,8 @@ export function createStaticLogicService(
           runOptions.signal,
           (signal) => options.runDynamicFunction!(
             executionRequest,
-            dynamicDefinition,
-            { preview: false, signal }
+            definition,
+            { preview: false, signal, modelAccess: runOptions.modelAccess ?? logicModelAccessContext(request, runOptions.modelPrincipal ?? (runOptions.principal?.id === request.actor ? runOptions.principal : undefined), options.resolveModelPrincipal) }
           )
         );
         const auditedRun = logicRunWithCaller(
@@ -947,33 +969,18 @@ export function createStaticLogicService(
         await persistCompletedRun(auditedRun, platformTenantScope(request));
         return { ok: true, run: auditedRun };
       }
-      const run = await withFunctionExecutionTimeout(
-        definition,
-        false,
-        runOptions.signal,
-        (signal) => executeLogicRun(definition, executionRequest, mode, {
-          ...executionRuntime,
-          functionsById: availableFunctionsById,
-          signal,
-          tenant: platformTenantScope(request),
-          principal: runOptions.principal,
-          objectAccess: runOptions.objectAccess,
-          projectCredential: runOptions.projectCredential
-        })
-      );
-      const auditedRun = logicRunWithCaller(
-        logicRunWithInputBindingAudit(
-          logicRunWithOntologyInputAudit(run, definition),
-          request.inputBindings
-        ),
-        runOptions.caller
-      );
-      await persistCompletedRun(auditedRun, platformTenantScope(request));
-      return { ok: true, run: auditedRun };
+      return executeNativeLogicGraph(options,definition,request,mode,runOptions,executionRuntime,availableFunctionsById,persistCompletedRun);
     },
     runEvalSuite: async (request, runOptions = {}) => runLogicEvalSuite({
       request,
-      runOptions,
+      runOptions: {
+        ...runOptions,
+        modelAccess: runOptions.modelAccess ?? logicModelAccessContext(
+          request,
+          runOptions.modelPrincipal ?? (runOptions.principal?.id === request.actor ? runOptions.principal : undefined),
+          options.resolveModelPrincipal
+        )
+      },
       publishedCache: await ensurePublishedDraftCache(request),
       dynamicFunctions: await dynamicFunctionsById(request),
       executionRuntime,

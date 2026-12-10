@@ -1,3 +1,6 @@
+import { randomUUID } from "node:crypto";
+import { pipelineGuardedPort, pipelineProjectWrites, pipelineFoundryWrites } from "./pipeline_execution_fence.js";
+import { pipelineWorkspaceSha256, registerPipelineExecutionFence } from "./pipeline_execution_authority.js";
 import type {
   PipelineBuildScheduleMutationRequest,
   PipelineBuildScheduleMutationResponse,
@@ -28,6 +31,7 @@ import type {
   PlatformFoundryConfigService,
   PlatformModelStudioService,
   PlatformObjectService,
+  PlatformOntologyService,
   PlatformPipelineInternalExecution,
   PlatformPipelineOntologyAuthorization,
   PlatformPipelineService
@@ -37,7 +41,7 @@ import type { PlatformPersistenceService } from "../../core/persistence/platform
 import type { PlatformStorageOptions } from "../../core/persistence/platform_storage.js";
 import type { DataConnectionMirrorDatasetPersistence } from "../../data_connection/storage/data_connection_mirror_dataset_persistence.js";
 import type { DataConnectionProjectScope } from "../../data_connection/scope/project_scope.js";
-import type { PlatformProjectContextFilters } from "../../platform/projects/project_context_filtering.js";
+import type { PlatformProjectContextFilters } from "../../platform/projects/access/project_context_filtering.js";
 import type {
   PlatformProjectAccessOptions,
   PlatformProjectService
@@ -47,12 +51,15 @@ import { buildPipelineGraph } from "./graph.js";
 import { buildPipelinePreview } from "../preview/preview.js";
 import type { PipelinePythonFunctionUdfExecutor } from "../preview/preview.js";
 import { executePipelineDeployment } from "../deployment/deployment.js";
-import { assertProjectAccessElevation } from "../../platform/projects/platform_project_access_elevation.js";
+import { withWorkspaceDeploymentAttempt } from "../deployment/workspace_deployment_attempt.js";
+import { assertProjectAccessElevation } from "../../platform/projects/access/platform_project_access_elevation.js";
+import { withProjectResourceMutationLock } from "../../platform/projects/resources/platform_project_resource_mutation_lock.js";
 import { materializePipelineMappingBlueprint } from "./mapping_blueprint.js";
 import {
   deployPipelineWorkspace,
   loadPipelineBuildSchedules,
   loadPipelineWorkspace,
+  loadPipelineSimulationContext,
   mutatePipelineBuildSchedule,
   onboardPipelineEventReplaySource,
   savePipelineWorkspace,
@@ -73,12 +80,12 @@ import {
   pipelineEventReplayDeclarationDigest,
   preserveRegisteredEventReplaySources
 } from "../scheduling/event_replay_source_contract.js";
-import {
-  pipelineDeploymentRequiresOntologyPublication,
-  requirePipelineOntologyAuthorization
-} from "../deployment/ontology_deployment_authorization.js";
+import { pipelineDeploymentRequiresOntologyPublication, requirePipelineOntologyAuthorization } from "../deployment/ontology_deployment_authorization.js";
+import { canRefreshPipelineOntologyContract } from "../outputs/ontology_output_refresh.js";
+import { withPipelineResourceQueue, type PipelineResourceQueues } from "../builds/pipeline_resource_queue.js";
 
 export interface PipelineServiceOptions {
+  ontology?: Pick<PlatformOntologyService,"registry">;
   code?: () => PlatformCodeService | undefined;
   controlPanel?: PlatformControlPanelService;
   dataConnection: PlatformDataConnectionService;
@@ -89,6 +96,7 @@ export interface PipelineServiceOptions {
   objects?: Pick<PlatformObjectService, "rebuildIndex">;
   projects?: PlatformProjectService;
   persistence?: PlatformPersistenceService;
+  resourceQueues?: PipelineResourceQueues;
   storage?: PlatformStorageOptions;
 }
 
@@ -155,7 +163,13 @@ function eventReplayLifecycleTitle(action: PipelineEventReplaySourceApprovalRequ
 
 export function createPipelineService(options: PipelineServiceOptions): PlatformPipelineService {
   const namespace = persistenceNamespace(options.storage?.namespace);
-  return {
+  const withWorkspaceWrite = <T>(filters: PipelineRequestScope, write: () => Promise<T>): Promise<T> => {
+    const { projectId, resourceId } = filters;
+    if (!projectId || !resourceId) return write();
+    // The whole workspace version is shared by its branches and independent build requests.
+    return withProjectResourceMutationLock(options.persistence, namespace, { ...filters, projectId, resourceId }, write);
+  };
+  const service: PlatformPipelineService = {
     graph: async (request: PipelineGraphRequest, filters: PlatformProjectContextFilters = {}): Promise<PipelineGraphResponse> =>
       buildPipelineGraph(options.dataConnection, request, pipelineDataAccessScope(filters, "read"), options.modelStudio, {
         mirrorDataset: options.dataConnectionMirrorDataset,
@@ -172,10 +186,10 @@ export function createPipelineService(options: PipelineServiceOptions): Platform
       request: PipelineWorkspaceSaveRequest,
       filters: PlatformProjectContextFilters = {}
     ): Promise<PipelineWorkspaceResponse> =>
-      savePipelineWorkspace(requireProjectService(options.projects), filters, request, {
+      withWorkspaceWrite(filters, () => savePipelineWorkspace(requireProjectService(options.projects), filters, request, {
         namespace,
         persistence: options.persistence
-      }),
+      })),
     schedules: async (
       filters: PlatformProjectContextFilters = {}
     ): Promise<PipelineBuildSchedulesResponse> => {
@@ -187,12 +201,12 @@ export function createPipelineService(options: PipelineServiceOptions): Platform
       actor: string,
       filters: PlatformProjectContextFilters = {}
     ): Promise<PipelineBuildScheduleMutationResponse> =>
-      mutatePipelineBuildSchedule(
+      withWorkspaceWrite(filters, () => mutatePipelineBuildSchedule(
         requireProjectService(options.projects),
         filters,
         request,
         requiredPipelineActor(actor, "schedule mutation")
-      ),
+      )),
     versionControl: async (
       filters: PlatformProjectContextFilters = {}
     ): Promise<PipelineVersionControlResponse> =>
@@ -205,13 +219,13 @@ export function createPipelineService(options: PipelineServiceOptions): Platform
       actor: string,
       filters: PlatformProjectContextFilters = {}
     ): Promise<PipelineVersionControlMutationResponse> =>
-      mutatePipelineVersionControl(
+      withWorkspaceWrite(filters, () => mutatePipelineVersionControl(
         requireProjectService(options.projects),
         filters,
         request,
         requiredPipelineActor(actor, "version control mutation"),
         { namespace, persistence: options.persistence }
-      ),
+      )),
     requestEventReplaySourceApproval: async (
       request: PipelineEventReplaySourceApprovalRequest,
       filters: PipelineRequestScope = {}
@@ -376,44 +390,39 @@ export function createPipelineService(options: PipelineServiceOptions): Platform
     onboardEventReplaySource: async (
       request: PipelineEventReplaySourceOnboardRequest,
       filters: PipelineRequestScope = {}
-    ): Promise<PipelineEventReplaySourceOnboardResponse> => {
+    ): Promise<PipelineEventReplaySourceOnboardResponse> => withWorkspaceWrite(filters, async () => {
+      const projects = requireProjectService(options.projects);
       const controlPanel = options.controlPanel?.forTenant(platformTenantScope(filters));
-      const approval = controlPanel
-        ? await requiredEventReplayApproval(controlPanel, request.approvalId)
-        : undefined;
-      if (approval && !controlPanel?.consumeApproval) {
-        throw new PipelineServiceError("Control Panel approval consumption is unavailable", 503);
+      if (!controlPanel) return onboardPipelineEventReplaySource(projects, filters, request);
+      const approval = await requiredEventReplayApproval(controlPanel, request.approvalId);
+      const planConsumption = controlPanel.planApprovalConsumption?.bind(controlPanel);
+      if (!planConsumption) {
+        throw new PipelineServiceError("Control Panel approval transaction composition is unavailable", 503);
       }
-      const consumptionKey = approval ? eventReplayApprovalConsumptionKey(approval, request) : undefined;
-      if (approval?.consumption &&
+      const consumptionKey = eventReplayApprovalConsumptionKey(approval, request);
+      if (approval.consumption &&
           (approval.consumption.consumer !== "pipeline-event-replay" ||
            approval.consumption.idempotencyKey !== consumptionKey)) {
         throw new PipelineServiceError("event replay source approval was already consumed by another immutable target", 409);
       }
-      const response = await onboardPipelineEventReplaySource(
-        requireProjectService(options.projects),
-        filters,
-        request,
-        approval
-      );
-      if (approval && consumptionKey) {
-        await controlPanel!.consumeApproval!(approval.approvalId, {
+      return onboardPipelineEventReplaySource(projects, filters, request, approval, async (registration, actor) => {
+        const plan = await planConsumption(approval.approvalId, {
           consumer: "pipeline-event-replay",
           idempotencyKey: consumptionKey,
-          actor: request.registeredBy,
+          actor,
           expectedUpdatedAt: approval.updatedAt,
           evidence: {
             action: request.action ?? "onboard",
-            projectId: response.projectBinding.projectId,
-            resourceId: response.projectBinding.resourceId,
-            outputId: response.registration.outputId,
-            contractDigest: response.registration.contractDigest,
-            registeredAt: response.registration.registeredAt
+            projectId: registration.projectId,
+            resourceId: registration.resourceId,
+            outputId: registration.outputId,
+            contractDigest: registration.contractDigest,
+            registeredAt: registration.registeredAt
           }
         });
-      }
-      return response;
-    },
+        return plan.operations;
+      });
+    }),
     materializeMappingBlueprint: async (
       request: PipelineMappingBlueprintMaterializeRequest,
       filters: PlatformProjectContextFilters = {}
@@ -427,19 +436,21 @@ export function createPipelineService(options: PipelineServiceOptions): Platform
         request.draftId,
         pipelineDataAccessScope(filters, "operate")
       );
-      return savePipelineWorkspace(projects, filters, {
+      return withWorkspaceWrite(filters, () => savePipelineWorkspace(projects, filters, {
         expectedResourceUpdatedAt: loaded.resource.updatedAt,
         workspace: materialized,
         savedBy: request.materializedBy
-      }, { namespace, persistence: options.persistence });
+      }, { namespace, persistence: options.persistence }));
     },
-    deployWorkspace: async (
+    deployWorkspace: (
       request: PipelineWorkspaceDeployRequest,
-      filters: PlatformProjectContextFilters = {},
+      filters: PipelineRequestScope = {},
       ontologyAuthorization?: PlatformPipelineOntologyAuthorization,
       internalExecution?: PlatformPipelineInternalExecution
-    ): Promise<PipelineWorkspaceDeployResponse> => {
+    ): Promise<PipelineWorkspaceDeployResponse> => withWorkspaceWrite(filters, () => withWorkspaceDeploymentAttempt<PipelineWorkspaceDeployResponse>(
+      options.persistence, namespace, filters, request, async (attempt) => {
       assertProjectAccessElevation(filters as PlatformProjectAccessOptions, "pipeline.execute", filters);
+      if (attempt && internalExecution) throw new PipelineServiceError("Pipeline deployment has conflicting execution identities", 400);
       const projects = requireProjectService(options.projects);
       const branchName = request.branchName?.trim() || "main";
       const [loaded, versionControl] = await Promise.all([
@@ -449,7 +460,7 @@ export function createPipelineService(options: PipelineServiceOptions): Platform
       const branch = versionControl.state.branches.find((candidate) =>
         candidate.name === branchName && candidate.status === "active");
       if (!branch) throw new PipelineServiceError(`pipeline branch ${branchName} was not found or is archived`, 404);
-      const internalExecutionId = internalExecution?.executionId.trim();
+      const internalExecutionId = attempt?.executionId ?? internalExecution?.executionId.trim();
       if (internalExecution && !internalExecutionId) {
         throw new PipelineServiceError("pipeline internal execution requires executionId", 500);
       }
@@ -467,6 +478,7 @@ export function createPipelineService(options: PipelineServiceOptions): Platform
           deployment: existingDeployment
         };
       }
+      attempt?.assertOpen();
       if (
         request.expectedBranchHeadRevisionId
         && request.expectedBranchHeadRevisionId !== branch.headRevisionId
@@ -500,46 +512,79 @@ export function createPipelineService(options: PipelineServiceOptions): Platform
         branchName
       );
       validatePipelineParameterDeployment(persistedWorkspace);
+      const simulationContext = await loadPipelineSimulationContext(projects, filters, loaded.resource.updatedAt);
       validatePipelineOutputGovernance(
         persistedWorkspace,
         Date.now(),
-        request.scope?.mode === "selectedOutputs" ? new Set(request.scope.outputIds) : undefined
+        request.scope?.mode === "selectedOutputs" ? new Set(request.scope.outputIds) : undefined,
+        simulationContext
       );
       if (pipelineDeploymentRequiresOntologyPublication(persistedWorkspace, request.scope, branchName)) {
-        requirePipelineOntologyAuthorization(request.deployedBy, ontologyAuthorization);
+        const canRefresh = await canRefreshPipelineOntologyContract({
+          workspace: persistedWorkspace, scope: request.scope, binding: loaded.projectBinding,
+          dataBranchName: inputBranches.branchName, previousDeployment: storedWorkspace.deployment,
+          tenant: platformTenantScope(filters), foundryConfig: options.foundryConfig?.(), ontology: options.ontology
+        });
+        if (!canRefresh) requirePipelineOntologyAuthorization(request.deployedBy, ontologyAuthorization);
       }
-      const execution = await executePipelineDeployment(
-        persistedWorkspace,
-        request.scope,
-        pipelineDataAccessScope(filters, "operate", inputBranches),
-        {
-        dataConnection: options.dataConnection,
-        mirrorDataset: options.dataConnectionMirrorDataset,
-        modelStudio: options.modelStudio,
-        projects,
-        namespace,
-        ...(internalExecutionId ? { executionId: internalExecutionId } : {})
-        }
-      );
-      const deployed = await deployPipelineWorkspace(
-        projects,
-        filters,
-        persistedWorkspace,
-        request.deployedBy,
-        execution.scope,
-        execution,
-        request.expectedResourceUpdatedAt,
-        branchName,
-        request.expectedBranchHeadRevisionId,
-        fallbackBranchNames,
-        inputBranches.branchName,
-        inputBranches.fallbackBranchNames,
-        options.foundryConfig?.(),
-        { namespace, persistence: options.persistence }
-      );
-      return deployed;
-    }
+      if (internalExecution?.expectedWorkspaceSha256 && pipelineWorkspaceSha256(persistedWorkspace) !== internalExecution.expectedWorkspaceSha256) throw new PipelineServiceError("Pinned Pipeline workspace changed before materialization", 409);
+      const executionId = internalExecutionId ?? randomUUID();
+      return withPipelineResourceQueue({
+        queues: options.resourceQueues, persistence: options.persistence, tenant: filters, namespace,
+        projectId: loaded.projectBinding.projectId, resourceId: loaded.projectBinding.resourceId, branchName,
+        actor: request.deployedBy ?? "", executionId, keepQueuePosition: internalExecution?.waitInResourceQueue
+      }, async (assertActive) => {
+        const fence = assertActive ? async () => {
+          await assertActive();
+          await internalExecution?.beforeMaterialize?.();
+        } : internalExecution?.beforeMaterialize;
+        await fence?.();
+        const executionProjects = pipelineGuardedPort(projects, fence, pipelineProjectWrites);
+        const executionPersistence = options.persistence ? pipelineGuardedPort(options.persistence, fence, ["writeBatch"]) : undefined;
+        const foundry = options.foundryConfig?.();
+        const executionFoundry = foundry ? pipelineGuardedPort(foundry, fence, pipelineFoundryWrites, ["forTenant"]) : undefined;
+        const execution = await executePipelineDeployment(
+          persistedWorkspace,
+          request.scope,
+          pipelineDataAccessScope(filters, "operate", inputBranches),
+          {
+            dataConnection: options.dataConnection,
+            mirrorDataset: options.dataConnectionMirrorDataset,
+            modelStudio: options.modelStudio,
+            projects: executionProjects,
+            namespace,
+            ontology: options.ontology,
+            executionId
+          }
+        );
+        await fence?.();
+        return deployPipelineWorkspace(
+          executionProjects,
+          filters,
+          persistedWorkspace,
+          request.deployedBy,
+          execution.scope,
+          execution,
+          request.expectedResourceUpdatedAt,
+          branchName,
+          request.expectedBranchHeadRevisionId,
+          fallbackBranchNames,
+          inputBranches.branchName,
+          inputBranches.fallbackBranchNames,
+          executionFoundry,
+          { namespace, persistence: executionPersistence },
+          { ontology: options.ontology, authorization: ontologyAuthorization },
+          attempt ? (artifacts) => attempt.prepare({
+            execution: { ...execution, artifacts }, workspace: persistedWorkspace, branch: inputBranches.branchName,
+            projects: executionProjects, resourceUpdatedAt: loaded.resource.updatedAt, headRevisionId: branch.headRevisionId
+          }) : undefined
+        );
+      });
+    })).then((deployed) => request.deploymentRequestId
+      ? { ...deployed, deploymentRequestId: request.deploymentRequestId }
+      : deployed)
   };
+  return registerPipelineExecutionFence(service);
 }
 
 function pipelinePythonFunctionExecutor(

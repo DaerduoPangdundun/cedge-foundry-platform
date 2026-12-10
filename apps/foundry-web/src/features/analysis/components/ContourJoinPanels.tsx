@@ -12,6 +12,7 @@ export interface ContourJoinMatchCondition {
 }
 
 export interface ContourJoinSaveConfig {
+  source?: import("../services/contourDatasetSource").ContourDatasetSource | null;
   incomingColumns: string[];
   matchMode: ContourJoinMatchMode;
   matchConditions: ContourJoinMatchCondition[];
@@ -26,6 +27,7 @@ export function ContourJoinBoard({
   chooseDatasetLabel,
   closeLabel,
   currentColumns,
+  availableIncomingColumns = [],
   datasetMenuDatasets,
   datasetMenuOpen,
   datasetMenuPaths,
@@ -54,6 +56,7 @@ export function ContourJoinBoard({
   chooseDatasetLabel: string;
   closeLabel: string;
   currentColumns: string[];
+  availableIncomingColumns?: string[];
   datasetMenuDatasets: string[];
   datasetMenuOpen: boolean;
   datasetMenuPaths: string[];
@@ -93,16 +96,7 @@ export function ContourJoinBoard({
   const [matchConditions, setMatchConditions] = useState<ContourJoinMatchCondition[]>([]);
   const [currentColumnsKept, setCurrentColumnsKept] = useState<string[]>(currentColumns);
   const selectedModeItem = modes.find((mode) => mode.id === selectedMode) ?? modes[0];
-  const incomingColumns = [
-    "equipment_id",
-    "equipment_name",
-    "equipment_model",
-    "equipment_type",
-    "equipment_installation_date",
-    "equipment_capacity",
-    "equipment_inspection_date",
-    "equipment_inspection_id"
-  ];
+  const incomingColumns = availableIncomingColumns;
   const normalizedIncomingColumnQuery = incomingColumnQuery.trim().toLowerCase();
   const filteredIncomingColumns = incomingColumns.filter((column) =>
     !normalizedIncomingColumnQuery || column.toLowerCase().includes(normalizedIncomingColumnQuery)

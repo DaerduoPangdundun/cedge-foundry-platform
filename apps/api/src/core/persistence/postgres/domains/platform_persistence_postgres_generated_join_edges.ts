@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import pg from "pg";
 import type {
   PlatformGeneratedJoinEdgeActivation,
+  PlatformGeneratedJoinEdgeActivationInput,
   PlatformGeneratedJoinEdgeCandidate,
   PlatformGeneratedJoinEdgeHead,
   PlatformGeneratedJoinEdgeMutation,
@@ -12,6 +13,7 @@ import type {
 import { serializedPostgresJsonbBatches } from "../platform_persistence_postgres_jsonb_batches.js";
 import { writeBatchTransactionGuardStatements } from "../platform_persistence_postgres_model.js";
 import { withPostgresTenantClient } from "../platform_persistence_postgres_tenant.js";
+import { applyPostgresWriteOperation } from "../platform_persistence_postgres_write_operation_dispatch.js";
 
 const MAX_MUTATIONS_PER_BATCH = 1_000;
 
@@ -228,7 +230,7 @@ export class PostgresPlatformGeneratedJoinEdgePersistence implements PlatformGen
   async activateCandidate(
     scope: PlatformGeneratedJoinEdgeScope,
     candidateId: string,
-    input: { activatedAt: string; activatedBy: string }
+    input: PlatformGeneratedJoinEdgeActivationInput
   ): Promise<PlatformGeneratedJoinEdgeActivation> {
     await this.ready();
     return withPostgresTenantClient(this.pool, scope, async (client, tenant) => {
@@ -238,8 +240,7 @@ export class PostgresPlatformGeneratedJoinEdgePersistence implements PlatformGen
         const candidate = await lockCandidate(client, scope, tenant, candidateId);
         if (!candidate) throw new Error("generated join edge candidate was not found");
         if (candidate.status === "activated") {
-          await client.query("commit");
-          return { candidate, head, inserted: 0, deleted: 0 };
+          return await commitActivation(client, input, { candidate, head, inserted: 0, deleted: 0 });
         }
         if (candidate.status !== "pending") throw new Error("generated join edge candidate is not pending");
         if (candidate.baseRevision !== head.revision) throw new Error("generated join edge candidate base revision is stale");
@@ -286,13 +287,12 @@ export class PostgresPlatformGeneratedJoinEdgePersistence implements PlatformGen
            returning ${candidateColumns()}`,
           [...scopeParams(scope, tenant), candidateId, input.activatedAt, input.activatedBy, revision]
         );
-        await client.query("commit");
-        return {
+        return await commitActivation(client, input, {
           candidate: mapCandidate(candidateResult.rows[0]!),
           head: mapHead(headResult.rows[0]!),
           inserted: inserted.rowCount ?? 0,
           deleted: deleted.rowCount ?? 0
-        };
+        });
       } catch (error) {
         await client.query("rollback");
         throw error;
@@ -314,6 +314,18 @@ export class PostgresPlatformGeneratedJoinEdgePersistence implements PlatformGen
       return result.rowCount === 1;
     });
   }
+}
+
+async function commitActivation(
+  client: pg.PoolClient,
+  input: PlatformGeneratedJoinEdgeActivationInput,
+  activation: PlatformGeneratedJoinEdgeActivation
+): Promise<PlatformGeneratedJoinEdgeActivation> {
+  for (const operation of input.commitOperations?.(activation) ?? []) {
+    await applyPostgresWriteOperation(client, operation);
+  }
+  await client.query("commit");
+  return activation;
 }
 
 function boundedLimit(value: number): number {

@@ -54,6 +54,7 @@ import type { InterfaceSection } from "./OntologyInterfacesWorkspace";
 
 export function InterfaceDetail({
   actionTypes,
+  canEdit,
   copy,
   ontologyInterface,
   projectBinding,
@@ -67,6 +68,7 @@ export function InterfaceDetail({
   onSectionChange
 }: {
   actionTypes: ActionType[];
+  canEdit: boolean;
   copy: InterfaceCopy;
   ontologyInterface: OntologyInterface;
   projectBinding?: ProjectResourceBinding;
@@ -98,6 +100,7 @@ export function InterfaceDetail({
     ["extensions", "diagram-tree", copy.extensions],
     ["links", "link", copy.linkConstraints],
     ["actions", "endorsed", copy.actionConstraints],
+    ["implementations", "cube", copy.implementations],
     ["permissions", "lock", copy.permissions],
     ["history", "history", copy.history]
   ] as Array<[InterfaceSection, string, string]>;
@@ -182,7 +185,7 @@ export function InterfaceDetail({
               <h1>{displayText(ontologyInterface.label, i18n.locale) || ontologyInterface.id}</h1>
               <span>{copy.interfaceType}</span>
             </div>
-            <div className="ontology-interface-detail__actions">
+            {canEdit ? <div className="ontology-interface-detail__actions">
               <Popover
                 content={(
                   <Menu>
@@ -194,13 +197,14 @@ export function InterfaceDetail({
               >
                 <Button disabled={saving} rightIcon="caret-down" text={copy.actions} />
               </Popover>
-            </div>
+            </div> : null}
           </header>
           {saveError ? <Callout intent="danger" icon="error">{saveError}</Callout> : null}
           <main className="ontology-interface-detail__content">
             {section === "overview" ? (
-              <div className={`ontology-interface-metadata-workspace${metadataEditorOpen ? " has-editor" : ""}`}>
+              <div className={`ontology-interface-metadata-workspace${canEdit && metadataEditorOpen ? " has-editor" : ""}`}>
                 <InterfaceOverview
+                  canEdit={canEdit}
                   contract={contract}
                   copy={copy}
                   implementations={implementations}
@@ -211,7 +215,7 @@ export function InterfaceDetail({
                   onImplement={onImplement}
                   onSelectObjectType={onSelectObjectType}
                 />
-                {metadataEditorOpen ? (
+                {canEdit && metadataEditorOpen ? (
                   <InterfaceMetadataPanel
                     copy={copy}
                     implementationCount={implementations.length}
@@ -233,25 +237,21 @@ export function InterfaceDetail({
             ) : null}
             {section === "properties" ? (
               <InterfacePropertiesPanel
+                canEdit={canEdit}
                 contract={contract}
                 copy={copy}
                 ontologyInterface={ontologyInterface}
                 registry={registry}
                 saving={saving}
-                onSave={async (propertyRequirements) => {
-                  try {
-                    await saveDefinition({ propertyRequirements });
-                  } catch {
-                    // The error is rendered in the detail header.
-                  }
-                }}
+                onSave={(propertyRequirements) => saveDefinition({ propertyRequirements })}
               />
             ) : null}
             {section === "links" ? (
               <InterfaceLinks
-                  copy={copy}
-                  constraints={contract.linkTypeConstraints}
-                  saving={saving}
+                canEdit={canEdit}
+                copy={copy}
+                constraints={contract.linkTypeConstraints}
+                saving={saving}
                 onCreate={() => {
                   setEditingLink(null);
                   setLinkEditorOpen(true);
@@ -266,6 +266,7 @@ export function InterfaceDetail({
             {section === "actions" ? (
               <InterfaceActions
                 actionTypes={actionTypes}
+                canEdit={canEdit}
                 copy={copy}
                 constraints={contract.actionTypeConstraints}
                 saving={saving}
@@ -282,6 +283,7 @@ export function InterfaceDetail({
             ) : null}
             {section === "implementations" ? (
               <InterfaceImplementations
+                canEdit={canEdit}
                 contract={contract}
                 copy={copy}
                 implementations={implementations}
@@ -309,17 +311,12 @@ export function InterfaceDetail({
             ) : null}
             {section === "extensions" ? (
               <InterfaceExtensionsPanel
+                canEdit={canEdit}
                 copy={copy}
                 ontologyInterface={ontologyInterface}
                 registry={registry}
                 saving={saving}
-                onSave={async (extendsInterfaceIds) => {
-                  try {
-                    await saveDefinition({ extendsInterfaceIds });
-                  } catch {
-                    // The error is rendered in the detail header.
-                  }
-                }}
+                onSave={(extendsInterfaceIds) => saveDefinition({ extendsInterfaceIds })}
               />
             ) : null}
           </main>
@@ -329,7 +326,7 @@ export function InterfaceDetail({
         copy={copy}
         constraint={editingLink}
         existingConstraintIds={(ontologyInterface.linkTypeConstraints ?? []).map((item) => item.id)}
-        open={linkEditorOpen}
+        open={canEdit && linkEditorOpen}
         registry={registry}
         saving={saving}
         onClose={() => {
@@ -353,7 +350,7 @@ export function InterfaceDetail({
         copy={copy}
         constraint={editingAction}
         existingConstraintIds={(ontologyInterface.actionTypeConstraints ?? []).map((item) => item.id)}
-        open={actionEditorOpen}
+        open={canEdit && actionEditorOpen}
         saving={saving}
         onClose={() => {
           if (!saving) setActionEditorOpen(false);
@@ -373,7 +370,7 @@ export function InterfaceDetail({
         }}
       />
       <LocalizedDialog
-        isOpen={Boolean(pendingDelete)}
+        isOpen={canEdit && Boolean(pendingDelete)}
         title={copy.removeConstraint}
         onClose={() => {
           if (!saving) setPendingDelete(null);

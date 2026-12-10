@@ -80,6 +80,7 @@ export function foundryConfigDraftBinding(draft: {
 export function foundryConfigDraftActionPath(draft: {
   draftId?: string;
   projectId?: string;
+  branchId?: string;
   resourceId?: string;
   resourceType?: string;
   resourceName?: string;
@@ -91,7 +92,8 @@ export function foundryConfigDraftActionPath(draft: {
     `/api/foundry-config/drafts/${encodeURIComponent(draft.draftId ?? "")}/${action}`,
     binding?.projectId,
     binding?.resourceId,
-    binding?.resourceType
+    binding?.resourceType,
+    draft.branchId
   );
 }
 

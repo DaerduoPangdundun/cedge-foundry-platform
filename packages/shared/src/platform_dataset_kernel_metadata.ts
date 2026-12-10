@@ -1,3 +1,4 @@
+import { PLATFORM_DATASET_KERNEL_VERSION } from "./platform_dataset_kernel_core.js";
 import type {
   PlatformObjectProviderMetadata,
   PlatformObjectStorageKernelMetadata,
@@ -720,4 +721,9 @@ export function platformDatasetKernelMetadataFromOntologyProjection(
   return platformDatasetKernelLineageMetadataFromProvider("ontology_projection", {
     lineage: platformDatasetKernelLineageFromOntologyProjection(options)
   });
+}
+
+/** Provider contract identity for historical object replay primitive writers. */
+export function platformDatasetKernelObjectReplayContractMetadata(): PlatformDatasetKernelMetadata {
+  return { contractVersion: PLATFORM_DATASET_KERNEL_VERSION };
 }

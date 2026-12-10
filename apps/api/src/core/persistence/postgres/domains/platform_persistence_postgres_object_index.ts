@@ -6,10 +6,13 @@ import type {
   PlatformObjectIndexHistoryPage,
   PlatformObjectIndexHistoryOptions,
   PlatformObjectIndexLinkListOptions,
+  PlatformObjectIndexLinkTraversalReader,
   PlatformObjectIndexAggregationOptions,
   PlatformObjectIndexAggregationResult,
   PlatformObjectIndexObjectIdQueryResult,
   PlatformObjectIndexObjectListOptions,
+  PlatformObjectIndexRecordLookupOptions,
+  PlatformObjectIndexSqlQueryOptions,
   PlatformObjectIndexObjectRef,
   PlatformObjectIndexObjectQueryResult,
   PlatformObjectIndexSecurityPlan,
@@ -28,13 +31,11 @@ import type {
   PlatformObjectSetIndexRecord,
   PlatformSavedObjectSetPage,
   PlatformSavedObjectSetPageOptions
-} from "../../../../platform/objects/platform_object_index_persistence.js";
+} from "../../../../platform/objects/index/platform_object_index_persistence.js";
 import {
-  decodePlatformObjectIndexCursor,
   decodePlatformObjectIndexHistoryCursor,
-  decodePlatformObjectSetMemberCursor,
   encodePlatformObjectIndexHistoryCursor
-} from "../../../../platform/objects/platform_object_index_persistence.js";
+} from "../../../../platform/objects/index/platform_object_index_persistence.js";
 import type { PlatformObjectRecord } from "../../../runtime/platform_runtime_services.js";
 import type {
   PlatformObjectSetPolicyDescriptor,
@@ -42,31 +43,45 @@ import type {
 } from "../../../runtime/platform_runtime_services.js";
 import type { PlatformTenantScope } from "../../../../platform/tenancy/platform_tenant_scope.js";
 import { platformTenantScope } from "../../../../platform/tenancy/platform_tenant_scope.js";
-import { boundedLimit, iso } from "../platform_persistence_postgres_model.js";
+import { objectIndexPageRequest } from "../../../../platform/objects/index/platform_object_index_pagination.js";
+import {
+  assertSavedObjectSetMembershipVersion,
+  objectSetMemberPageRequest
+} from "../../../../platform/objects/index/platform_object_set_member_pagination.js";
+import { boundedLimit, iso, preciseCursorTimestampSql } from "../platform_persistence_postgres_model.js";
 import { queryPostgresTenant } from "../platform_persistence_postgres_tenant.js";
 import { postgresObjectSecurityPredicate } from "../platform_object_security_sql.js";
 import {
   aggregatePostgresObjects,
-  postgresSavedSetMembershipExpression,
-  postgresSavedSetMembershipScope
+  postgresSavedSetMembershipForQuery
 } from "./platform_persistence_postgres_object_aggregation.js";
 import { aggregatePostgresObjectLinks } from "./platform_persistence_postgres_object_link_aggregation.js";
+import { queryPostgresObjectSql } from "./platform_persistence_postgres_object_sql.js";
+import {
+  createPostgresObjectIndexLinkReader,
+  withPostgresObjectLinkReadSnapshot
+} from "./platform_persistence_postgres_object_link_traversal.js";
 import { getPostgresObjectSetTileCoverage } from "./platform_persistence_postgres_object_tiles.js";
 import { compactPostgresObjectIndexSnapshots } from "./platform_persistence_postgres_object_index_compaction.js";
+import { readPostgresActiveOntologyCounts } from "./platform_persistence_postgres_object_index_ontology_frame.js";
+import { queryPostgresObjectIndexPage } from "./platform_persistence_postgres_object_index_page.js";
+import { readPostgresSavedObjectSetSourceChain } from "./platform_persistence_postgres_saved_object_set_graph.js";
 import {
   queryPostgresObjectSetHistoryWindow,
   readPostgresObjectIndexFrame
 } from "./platform_persistence_postgres_object_index_history.js";
 import {
-  canUseProjectObjectTypeCountFunction,
   hasIndexedObjectSearch,
+  indexedObjectCursorPredicate,
   indexedObjectPageTotal,
+  indexedObjectTypeCountQuery,
   indexedObjectWhere,
+  indexedObjectsFromActiveLocators,
   latestIndexedObjectSnapshotId,
   nextObjectIdCursor,
   nextObjectSetMemberCursor,
-  pushParam,
-  unique
+  postgresSavedObjectSetMembershipVersionSql,
+  pushParam
 } from "./platform_persistence_postgres_object_index_query.js";
 
 export class PostgresPlatformObjectIndexPersistence implements PlatformObjectIndexPersistence {
@@ -75,6 +90,23 @@ export class PostgresPlatformObjectIndexPersistence implements PlatformObjectInd
     private readonly pool: pg.Pool,
     private readonly ready: () => Promise<void>
   ) {}
+  private readonly linkReader = createPostgresObjectIndexLinkReader((scope, sql, params) =>
+    queryPostgresTenant(this.pool, scope, sql, params)
+  );
+
+  async readActiveOntologyCounts(...args: Parameters<PlatformObjectIndexPersistence["readActiveOntologyCounts"]>) {
+    await this.ready();
+    return readPostgresActiveOntologyCounts(this.pool, ...args);
+  }
+
+  async withLinkTraversalSnapshot<T>(
+    tenant: PlatformTenantScope,
+    read: (reader: PlatformObjectIndexLinkTraversalReader) => Promise<T>
+  ): Promise<T> {
+    await this.ready();
+    return withPostgresObjectLinkReadSnapshot(this.pool, tenant, read);
+  }
+
   getObjectSetTileCoverage: NonNullable<PlatformObjectIndexPersistence["getObjectSetTileCoverage"]> = async (...args) => { await this.ready(); return getPostgresObjectSetTileCoverage(this.pool, ...args); };
   aggregateLinks: NonNullable<PlatformObjectIndexPersistence["aggregateLinks"]> = async (namespace, options) => {
     await this.ready();
@@ -94,21 +126,7 @@ export class PostgresPlatformObjectIndexPersistence implements PlatformObjectInd
     options: PlatformTenantScope & { security: PlatformObjectIndexObjectListOptions["security"] }
   ): Promise<PlatformObjectRecord | null> {
     await this.ready();
-    const tenant = platformTenantScope(options);
-    const params: unknown[] = [tenant.organizationId, tenant.spaceId, namespace, `${objectTypeId}:${objectId}`];
-    const securityPredicate = postgresObjectSecurityPredicate(options.security, params);
-    const result = await queryPostgresTenant(
-      this.pool,
-      { ...tenant, security: options.security },
-      `select payload
-       from platform_active_indexed_objects_view objects
-       where organization_id = $1 and space_id = $2 and namespace = $3
-         and object_key = $4
-         and ${securityPredicate}
-       limit 1`,
-      params
-    );
-    return (result.rows[0]?.payload as PlatformObjectRecord | undefined) ?? null;
+    return this.linkReader.getObject(namespace, objectTypeId, objectId, options);
   }
 
   async listObjects(
@@ -118,14 +136,20 @@ export class PostgresPlatformObjectIndexPersistence implements PlatformObjectInd
     return (await this.queryObjects(namespace, options)).records;
   }
 
+  async queryObjectSql(namespace: string, options: PlatformObjectIndexSqlQueryOptions) {
+    await this.ready();
+    return queryPostgresObjectSql(this.pool, namespace, options);
+  }
+
   async queryObjects(
     namespace: string,
     options: PlatformObjectIndexObjectListOptions
   ): Promise<PlatformObjectIndexObjectQueryResult> {
     await this.ready();
     const tenant = platformTenantScope(options);
+    const { cursor, expectedSnapshotId } = objectIndexPageRequest(options);
     const searchSnapshotId = hasIndexedObjectSearch(options)
-      ? await latestIndexedObjectSnapshotId(this.pool, namespace, tenant)
+      ? expectedSnapshotId ?? await latestIndexedObjectSnapshotId(this.pool, namespace, tenant)
       : undefined;
     if (hasIndexedObjectSearch(options) && !searchSnapshotId) {
       return {
@@ -137,34 +161,18 @@ export class PostgresPlatformObjectIndexPersistence implements PlatformObjectInd
     }
     const { candidateSetSql, params, usesSearch, where } = indexedObjectWhere(namespace, tenant, options, searchSnapshotId);
     const limit = boundedLimit(options.limit ?? 1000, 1000, 5000);
-    const cursor = decodePlatformObjectIndexCursor(options.cursor);
-    const membership = options.savedSetMembershipExpression
-      ? postgresSavedSetMembershipExpression(
-          params,
-          tenant,
-          namespace,
-          options.savedSetMembershipExpression.expression,
-          options.savedSetMembershipExpression.targetIdentity
-        )
-      : postgresSavedSetMembershipScope(
-          params,
-          tenant,
-          namespace,
-          options.savedSetMembership
-        );
+    const membership = postgresSavedSetMembershipForQuery(params, tenant, namespace, options);
     const hasMembership = Boolean(options.savedSetMembership || options.savedSetMembershipExpression);
     const unpagedWhere = [...where];
-    if (cursor) {
-      params.push(cursor.updatedAt, cursor.objectId);
-      where.push(`(updated_at < $${params.length - 1}::timestamptz or (updated_at = $${params.length - 1}::timestamptz and object_id < $${params.length}))`);
-    }
+    const pagePredicate = indexedObjectCursorPredicate(cursor, params);
+    if (pagePredicate) where.push(pagePredicate);
     params.push(limit + 1);
     const sql = hasMembership
       ? `with ${usesSearch ? `matched_object_keys as materialized (
            ${candidateSetSql}
          ),
          ` : ""}${membership.cteSql}filtered_members as materialized (
-           select objects.payload, objects.object_id, objects.updated_at
+           select objects.payload, objects.object_id, objects.updated_at, objects.object_type_id
            from platform_active_indexed_objects_view objects
            ${usesSearch ? `join matched_object_keys search_candidates
              on search_candidates.object_key = objects.object_key` : ""}
@@ -176,52 +184,51 @@ export class PostgresPlatformObjectIndexPersistence implements PlatformObjectInd
            from filtered_members
          ),
          page as (
-           select payload, object_id, updated_at
+           select payload, object_id, updated_at, object_type_id
            from filtered_members
-           ${cursor ? `where ${where.slice(unpagedWhere.length).join(" and ")}` : ""}
-           order by updated_at desc, object_id desc
+           ${pagePredicate ? `where ${pagePredicate}` : ""}
+           order by updated_at desc, object_id desc, object_type_id desc
            limit $${params.length}
          )
-         select page.payload, page.object_id, page.updated_at, total_count.total
+         select page.payload, page.object_id, page.updated_at, page.object_type_id, page.updated_at::text as cursor_updated_at, total_count.total
          from total_count
          left join page on true
-         order by page.updated_at desc nulls last, page.object_id desc nulls last`
+         order by page.updated_at desc nulls last, page.object_id desc nulls last, page.object_type_id desc nulls last`
       : usesSearch
       ? `with matched_object_keys as materialized (
            ${candidateSetSql}
          )
-         select payload, object_id, updated_at
+         select payload, object_id, updated_at, object_type_id, updated_at::text as cursor_updated_at
          from platform_active_indexed_objects_view objects
          where ${where.join(" and ")}
            and exists (
              select 1 from matched_object_keys search_candidates
              where search_candidates.object_key = objects.object_key
            )
-         order by updated_at desc, object_id desc
+         order by updated_at desc, object_id desc, object_type_id desc
          limit $${params.length}`
-      : `select payload, object_id, updated_at
+      : `select payload, object_id, updated_at, object_type_id, updated_at::text as cursor_updated_at
          from platform_active_indexed_objects_view objects
          where ${where.join(" and ")}
-         order by updated_at desc, object_id desc
+         order by updated_at desc, object_id desc, object_type_id desc
          limit $${params.length}`;
-    const result = await queryPostgresTenant(
-      this.pool,
-      { ...tenant, security: options.security },
+    const result = await queryPostgresObjectIndexPage(
+      (pageSql, values) => queryPostgresTenant(this.pool, { ...tenant, security: options.security }, pageSql, values),
       sql,
-      params
+      params,
+      expectedSnapshotId ?? searchSnapshotId,
     );
-    const resultRows = hasMembership
-      ? result.rows.filter((row) => row.payload !== null && row.payload !== undefined)
-      : result.rows;
+    const resultRows = result.rows.filter((row) => row.payload !== null && row.payload !== undefined);
     const rows = resultRows.slice(0, limit);
     const hasMore = resultRows.length > limit;
     return {
+      ...(result.snapshotId ? { snapshotId: result.snapshotId } : {}),
       total: hasMembership
         ? Number(result.rows[0]?.total ?? 0)
         : indexedObjectPageTotal(rows.length, hasMore),
       totalMode: hasMembership ? "exact" : "lower_bound",
       hasMore,
-      ...nextObjectIdCursor(resultRows, limit),
+      ...nextObjectIdCursor(resultRows, limit, result.snapshotId),
       records: rows.map((row) => row.payload as PlatformObjectRecord)
     };
   }
@@ -232,46 +239,23 @@ export class PostgresPlatformObjectIndexPersistence implements PlatformObjectInd
   ): Promise<PlatformObjectIndexObjectTypeCounts> {
     await this.ready();
     const tenant = platformTenantScope(options);
+    const { expectedSnapshotId } = objectIndexPageRequest(options);
     const searchSnapshotId = hasIndexedObjectSearch(options)
-      ? await latestIndexedObjectSnapshotId(this.pool, namespace, tenant)
+      ? expectedSnapshotId ?? await latestIndexedObjectSnapshotId(this.pool, namespace, tenant)
       : undefined;
     if (hasIndexedObjectSearch(options) && !searchSnapshotId) {
       return { total: 0, objectTypes: {} };
     }
-    if (canUseProjectObjectTypeCountFunction(options)) {
-      const result = await queryPostgresTenant(this.pool, { ...tenant, security: options.security },
-        `select object_type_id, object_count
-         from platform_count_indexed_object_types_by_source_prefix($1, $2, $3, $4)`,
-        [tenant.organizationId, tenant.spaceId, namespace, `dataset:${encodeURIComponent(options.projectId!)}:`]
-      );
-      const objectTypes = Object.fromEntries(
-        result.rows.map((row) => [String(row.object_type_id), Number(row.object_count)])
-      );
-      return {
-        total: Object.values(objectTypes).reduce((sum, count) => sum + count, 0),
-        objectTypes
-      };
-    }
-    const { candidateSetSql, params, usesSearch, where } = indexedObjectWhere(namespace, tenant, options, searchSnapshotId);
-    const sql = usesSearch
-      ? `with matched_object_keys as materialized (
-           ${candidateSetSql}
-         )
-         select object_type_id, count(*)::integer as object_count
-         from platform_active_indexed_objects_view objects
-         where ${where.join(" and ")}
-           and exists (
-             select 1 from matched_object_keys search_candidates
-             where search_candidates.object_key = objects.object_key
-           )
-         group by object_type_id`
-      : `select object_type_id, count(*)::integer as object_count
-         from platform_active_indexed_objects_view objects
-         where ${where.join(" and ")}
-         group by object_type_id`;
-    const result = await queryPostgresTenant(this.pool, { ...tenant, security: options.security }, sql, params);
+    const { sql, params } = indexedObjectTypeCountQuery(namespace, tenant, options, searchSnapshotId);
+    const result = await queryPostgresObjectIndexPage(
+      (frameSql, values) => queryPostgresTenant(this.pool, { ...tenant, security: options.security }, frameSql, values),
+      sql,
+      params,
+      expectedSnapshotId ?? searchSnapshotId,
+      "types",
+    );
     const objectTypes = Object.fromEntries(
-      result.rows.map((row) => [String(row.object_type_id), Number(row.object_count)])
+      result.rows.filter((row) => row.object_type_id != null).map((row) => [String(row.object_type_id), Number(row.object_count)])
     );
     return {
       total: Object.values(objectTypes).reduce((sum, count) => sum + count, 0),
@@ -311,8 +295,9 @@ export class PostgresPlatformObjectIndexPersistence implements PlatformObjectInd
   ): Promise<PlatformObjectIndexObjectIdQueryResult> {
     await this.ready();
     const tenant = platformTenantScope(options);
+    const { cursor, expectedSnapshotId } = objectIndexPageRequest(options);
     const searchSnapshotId = hasIndexedObjectSearch(options)
-      ? await latestIndexedObjectSnapshotId(this.pool, namespace, tenant)
+      ? expectedSnapshotId ?? await latestIndexedObjectSnapshotId(this.pool, namespace, tenant)
       : undefined;
     if (hasIndexedObjectSearch(options) && !searchSnapshotId) {
       return {
@@ -322,72 +307,59 @@ export class PostgresPlatformObjectIndexPersistence implements PlatformObjectInd
         objectIds: []
       };
     }
-    const { candidateSetSql, params, usesSearch, where } = indexedObjectWhere(namespace, tenant, options, searchSnapshotId);
+    const { candidateSetSql, objectTypeParam, params, usesSearch, where } = indexedObjectWhere(namespace, tenant, options, searchSnapshotId);
     const limit = boundedLimit(options.limit ?? 1000, 1000, 10000);
-    const cursor = decodePlatformObjectIndexCursor(options.cursor);
-    if (cursor) {
-      params.push(cursor.updatedAt, cursor.objectId);
-      where.push(`(updated_at < $${params.length - 1}::timestamptz or (updated_at = $${params.length - 1}::timestamptz and object_id < $${params.length}))`);
-    }
+    const pagePredicate = indexedObjectCursorPredicate(cursor, params);
+    if (pagePredicate) where.push(pagePredicate);
     const limitParam = pushParam(params, limit + 1);
+    const objectsSource = expectedSnapshotId !== undefined && objectTypeParam !== undefined
+      ? indexedObjectsFromActiveLocators(`active.object_type_id = $${objectTypeParam}`)
+      : "platform_active_indexed_objects_view";
     const sql = usesSearch
       ? `with matched_object_keys as materialized (
            ${candidateSetSql}
          )
-         select object_id, updated_at
+         select object_id, updated_at, object_type_id, updated_at::text as cursor_updated_at
          from platform_active_indexed_objects_view objects
          where ${where.join(" and ")}
            and exists (
              select 1 from matched_object_keys search_candidates
              where search_candidates.object_key = objects.object_key
            )
-         order by updated_at desc, object_id desc
+         order by updated_at desc, object_id desc, object_type_id desc
          limit $${limitParam}`
-      : `select object_id, updated_at
-         from platform_active_indexed_objects_view objects
+      : `select object_id, updated_at, object_type_id, updated_at::text as cursor_updated_at
+         from ${objectsSource} objects
          where ${where.join(" and ")}
-         order by updated_at desc, object_id desc
+         order by updated_at desc, object_id desc, object_type_id desc
          limit $${limitParam}`;
-    const result = await queryPostgresTenant(
-      this.pool,
-      { ...tenant, security: options.security },
+    const result = await queryPostgresObjectIndexPage(
+      (pageSql, values) => queryPostgresTenant(this.pool, { ...tenant, security: options.security }, pageSql, values),
       sql,
-      params
+      params,
+      expectedSnapshotId ?? searchSnapshotId,
     );
-    const rows = result.rows.slice(0, limit);
-    const hasMore = result.rows.length > limit;
+    const resultRows = result.rows.filter((row) => row.object_id !== null && row.object_id !== undefined);
+    const rows = resultRows.slice(0, limit);
+    const hasMore = resultRows.length > limit;
     return {
+      ...(result.snapshotId ? { snapshotId: result.snapshotId } : {}),
       total: indexedObjectPageTotal(rows.length, hasMore),
       totalMode: "lower_bound",
       hasMore,
       objectIds: rows.map((row) => String(row.object_id)),
-      ...nextObjectIdCursor(result.rows, limit)
+      ...nextObjectIdCursor(resultRows, limit, result.snapshotId)
     };
   }
 
   async getObjects(
     namespace: string,
     refs: PlatformObjectIndexObjectRef[],
-    options: PlatformTenantScope & { security: PlatformObjectIndexObjectListOptions["security"] }
+    options: PlatformObjectIndexRecordLookupOptions
   ): Promise<PlatformObjectRecord[]> {
     if (!refs.length) return [];
     await this.ready();
-    const tenant = platformTenantScope(options);
-    const objectKeys = unique(refs.map((ref) => `${ref.objectTypeId}:${ref.objectId}`)).slice(0, 1000);
-    const params: unknown[] = [tenant.organizationId, tenant.spaceId, namespace, objectKeys];
-    const securityPredicate = postgresObjectSecurityPredicate(options.security, params);
-    const result = await queryPostgresTenant(
-      this.pool,
-      { ...tenant, security: options.security },
-      `select payload
-       from platform_active_indexed_objects_view objects
-       where organization_id = $1 and space_id = $2 and namespace = $3
-         and object_key = any($4::text[])
-         and ${securityPredicate}
-       order by array_position($4::text[], object_key)`,
-      params
-    );
-    return result.rows.map((row) => row.payload as PlatformObjectRecord);
+    return this.linkReader.getObjects(namespace, refs, options);
   }
 
   async listLinks(
@@ -395,43 +367,7 @@ export class PostgresPlatformObjectIndexPersistence implements PlatformObjectInd
     options: PlatformObjectIndexLinkListOptions
   ): Promise<PlatformObjectLinkRecord[]> {
     await this.ready();
-    const tenant = platformTenantScope(options);
-    const params: unknown[] = [tenant.organizationId, tenant.spaceId, namespace];
-    const where: string[] = [
-      "organization_id = $1",
-      "space_id = $2",
-      "namespace = $3"
-    ];
-    const addFilter = (column: string, value: string | undefined) => {
-      if (!value) return;
-      params.push(value);
-      where.push(`${column} = $${params.length}`);
-    };
-    addFilter("source_object_type_id", options.sourceObjectTypeId);
-    addFilter("source_object_id", options.sourceObjectId);
-    addFilter("target_object_type_id", options.targetObjectTypeId);
-    addFilter("target_object_id", options.targetObjectId);
-    addFilter("link_type_id", options.linkTypeId);
-    const addArrayFilter = (column: string, values: string[] | undefined) => {
-      const normalized = Array.from(new Set((values ?? []).map((value) => value.trim()).filter(Boolean)));
-      if (!normalized.length) return;
-      params.push(normalized);
-      where.push(`${column} = any($${params.length}::text[])`);
-    };
-    addArrayFilter("source_object_id", options.sourceObjectIds);
-    addArrayFilter("link_type_id", options.linkTypeIds);
-    params.push(boundedLimit(options.limit ?? 100, 100, 1001));
-    const result = await queryPostgresTenant(
-      this.pool,
-      { ...tenant, sourceSecurity: options.sourceSecurity, linkedSecurity: options.linkedSecurity },
-      `select payload
-       from platform_active_object_links_view
-       where ${where.join(" and ")}
-       order by updated_at desc, target_object_id desc, source_object_id desc
-       limit $${params.length}`,
-      params
-    );
-    return result.rows.map((row) => row.payload as PlatformObjectLinkRecord);
+    return this.linkReader.listLinks(namespace, options);
   }
 
   async listObjectSetMembers(
@@ -495,7 +431,7 @@ export class PostgresPlatformObjectIndexPersistence implements PlatformObjectInd
     await this.ready();
     const tenant = platformTenantScope(options);
     const limit = boundedLimit(options.limit ?? 100, 100, 1000);
-    const cursor = decodePlatformObjectSetMemberCursor(options.cursor);
+    const { cursor, scopeKey, expectedMembershipVersion } = objectSetMemberPageRequest(namespace, collectionKind, objectSetId, options);
     const params: unknown[] = [
       tenant.organizationId,
       tenant.spaceId,
@@ -519,18 +455,30 @@ export class PostgresPlatformObjectIndexPersistence implements PlatformObjectInd
       where.push(`object_type_id = $${params.length}`);
     }
     const limitParam = pushParam(params, limit + 1);
-    const result = await queryPostgresTenant(
-      this.pool,
-      tenant,
-      `select collection_kind, object_set_id, object_type_id, object_id, ordinal
+    if (scopeKey) {
+      const versionParam = pushParam(params, expectedMembershipVersion ?? null);
+      where.push("header.membership_version is not null");
+      where.push(`($${versionParam}::text is null or header.membership_version = $${versionParam})`);
+    }
+    const memberSql = `select collection_kind, object_set_id, object_type_id, object_id, ordinal
        from platform_object_set_members
        where ${where.join(" and ")}
        order by ordinal asc
-       limit $${limitParam}`,
+       limit $${limitParam}`;
+    const result = await queryPostgresTenant(
+      this.pool,
+      tenant,
+      scopeKey ? `select header.membership_version, page.*
+       from (select (${postgresSavedObjectSetMembershipVersionSql(5)}) as membership_version) header
+       left join lateral (${memberSql}) page on true
+       order by page.ordinal asc` : memberSql,
       params
     );
-    const rows = result.rows.slice(0, limit);
-    const hasMore = result.rows.length > limit;
+    const membershipVersion: string | undefined = result.rows[0]?.membership_version ?? undefined;
+    assertSavedObjectSetMembershipVersion(expectedMembershipVersion, membershipVersion);
+    const resultRows = scopeKey ? result.rows.filter((row) => row.ordinal !== null) : result.rows;
+    const rows = resultRows.slice(0, limit);
+    const hasMore = resultRows.length > limit;
     return {
       total: indexedObjectPageTotal(rows.length, hasMore),
       totalMode: "lower_bound",
@@ -544,7 +492,7 @@ export class PostgresPlatformObjectIndexPersistence implements PlatformObjectInd
         objectId: String(row.object_id),
         ordinal: Number(row.ordinal)
       })),
-      ...nextObjectSetMemberCursor(result.rows, limit)
+      ...nextObjectSetMemberCursor(resultRows, limit, { scopeKey, membershipVersion })
     };
   }
 
@@ -570,6 +518,12 @@ export class PostgresPlatformObjectIndexPersistence implements PlatformObjectInd
   ): Promise<PlatformSavedObjectSetRecord | null> {
     await this.ready();
     return this.getPayload<PlatformSavedObjectSetRecord>("platform_saved_object_sets", "object_set_id", namespace, objectSetId, tenantScope);
+  }
+
+  async getSavedObjectSetSourceChain(namespace: string, sourceObjectSetId: string, scope: PlatformTenantScope): Promise<PlatformSavedObjectSetRecord[]> {
+    await this.ready();
+    const tenant = platformTenantScope(scope);
+    return readPostgresSavedObjectSetSourceChain((sql, values) => queryPostgresTenant(this.pool, tenant, sql, values), tenant, namespace, sourceObjectSetId);
   }
 
   async listSavedObjectSets(
@@ -608,7 +562,7 @@ export class PostgresPlatformObjectIndexPersistence implements PlatformObjectInd
     const result = await queryPostgresTenant(
       this.pool,
       tenant,
-      `select payload, updated_at, object_set_id
+      `select payload, updated_at, object_set_id, ${preciseCursorTimestampSql("updated_at")}
        from platform_saved_object_sets
        where ${where.join(" and ")}
        order by updated_at desc, object_set_id desc
@@ -619,7 +573,7 @@ export class PostgresPlatformObjectIndexPersistence implements PlatformObjectInd
     const last = result.rows.length > limit ? rows.at(-1) : undefined;
     return {
       objectSets: rows.map((row) => row.payload as PlatformSavedObjectSetRecord),
-      ...(last ? { nextCursor: { updatedAt: iso(last.updated_at), objectSetId: String(last.object_set_id) } } : {})
+      ...(last ? { nextCursor: { updatedAt: last.cursor_timestamp ?? iso(last.updated_at), objectSetId: String(last.object_set_id) } } : {})
     };
   }
 
@@ -668,7 +622,7 @@ export class PostgresPlatformObjectIndexPersistence implements PlatformObjectInd
     const result = await queryPostgresTenant(
       this.pool,
       tenant,
-      `select payload, updated_at, policy_id
+      `select payload, updated_at, policy_id, ${preciseCursorTimestampSql("updated_at")}
        from platform_object_set_policies
        where ${where.join(" and ")}
        order by updated_at desc, policy_id desc
@@ -679,13 +633,22 @@ export class PostgresPlatformObjectIndexPersistence implements PlatformObjectInd
     const last = result.rows.length > limit ? rows.at(-1) : undefined;
     return {
       policies: rows.map((row) => row.payload as PlatformObjectSetPolicyDescriptor),
-      ...(last ? { nextCursor: { updatedAt: iso(last.updated_at), policyId: String(last.policy_id) } } : {})
+      ...(last ? { nextCursor: { updatedAt: last.cursor_timestamp ?? iso(last.updated_at), policyId: String(last.policy_id) } } : {})
     };
   }
 
-  async getLatestSnapshot(
+  getLatestSnapshot(namespace: string, tenantScope: PlatformTenantScope = {}): Promise<PlatformObjectIndexSnapshot | null> {
+    return this.readSnapshot(namespace, tenantScope);
+  }
+
+  getSnapshot(namespace: string, snapshotId: string, tenantScope: PlatformTenantScope = {}): Promise<PlatformObjectIndexSnapshot | null> {
+    return this.readSnapshot(namespace, tenantScope, snapshotId);
+  }
+
+  private async readSnapshot(
     namespace: string,
-    tenantScope: PlatformTenantScope = {}
+    tenantScope: PlatformTenantScope,
+    snapshotId?: string
   ): Promise<PlatformObjectIndexSnapshot | null> {
     await this.ready();
     const tenant = platformTenantScope(tenantScope);
@@ -707,9 +670,10 @@ export class PostgresPlatformObjectIndexPersistence implements PlatformObjectInd
         and bindings.snapshot_id = snapshots.snapshot_id
         and bindings.is_active = true
        where snapshots.organization_id = $1 and snapshots.space_id = $2
-         and snapshots.namespace = $3 and snapshots.is_latest = true
+         and snapshots.namespace = $3
+         and ${snapshotId === undefined ? "snapshots.is_latest = true" : "snapshots.snapshot_id = $4"}
        limit 1`,
-      [tenant.organizationId, tenant.spaceId, namespace]
+      [tenant.organizationId, tenant.spaceId, namespace, ...(snapshotId === undefined ? [] : [snapshotId])]
     );
     return (result.rows[0]?.payload as PlatformObjectIndexSnapshot | undefined) ?? null;
   }

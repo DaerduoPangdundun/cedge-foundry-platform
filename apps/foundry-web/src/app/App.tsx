@@ -1,8 +1,16 @@
+import { OntologyProductContextSlots } from "./shell/OntologyProductContextSlots";
 import { Button, Callout, Spinner, Tag } from "@blueprintjs/core";
+import { platformAccountMeetsAccessPolicy } from "#shared/identity";
 import type { PlatformApplicationResponse } from "#shared/applications";
+import type { OntologyWorkingStateResponse } from "#shared/ontology";
+import { ontologyScopedResourceKey } from "#shared/ontology";
+import { projectBindingFromUnknown } from "../shared/project-binding-model";
+import { ontologyCatalogObjectDefinitions } from "../shared/ontology-definition-selection";
 import type { SqlStudioWorkspaceResponse } from "#shared/sql-studio";
 import { Fragment, lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { WorkflowLineageLoading } from "../features/workflow-lineage/loading/WorkflowLineageLoading";
 import { apiGet } from "../shared/api";
+import { createWorkspaceSelectionCommitter } from "./workspaceSelectionCommit";
 import { businessCapabilitiesForSelection } from "../shared/business-capabilities";
 import {
   PROJECT_CONTEXT_STORAGE_KEY,
@@ -15,13 +23,14 @@ import { isFullPageSection, isHomeSection, isPlatformSection, shouldCollapseProd
 import type {
   ActionDetailTab,
   FileExplorerRecord,
+  FoundryConfigDraftResponse,
   FunctionDetailTab,
+  LinkDetailTab,
   LogicFunctionDefinition,
   MarketplaceInstallation,
   ObjectDetailTab,
   OntologyActionTypeCreateRequest,
   OntologyCreateKind,
-  OntologyHealthResponse,
   OntologyManagerView,
   OntologyResourceCategory,
   ObjectType,
@@ -38,12 +47,12 @@ import type { CreateObjectTypeInitialState } from "../shared/create-object-type-
 import {
   ProductContextActionsProvider,
   type ProductApplicationHomeHandler,
-  type ProductContextMode,
-  useProductContextActions
+  type ProductContextMode
 } from "../components/layout/ProductContextActions";
 import { ProductTopBar } from "../components/layout/ProductTopBar";
-import { OntologyBranchSelector } from "../components/layout/OntologyBranchSelector";
-import { OntologyCreateMenuButton, TopNav } from "../components/layout/TopNav";
+import { createWorkspaceDeparture } from "../components/layout/workspaceDeparture";
+import { installWorkspaceHistoryDeparture } from "../components/layout/workspaceHistoryDeparture";
+import { TopNav } from "../components/layout/TopNav";
 import { withProjectIdQuery, withProjectResourceQuery } from "../shared/project-query";
 import { parseAipLogicRouteTarget } from "../shared/aip-logic-route";
 import { replaceWorkflowLineageResourceEntryRoute } from "../features/workflow-lineage/persistence/WorkflowLineageDraftSession";
@@ -54,25 +63,22 @@ import {
   ontologyAuxiliaryResourceRoutePath,
   ontologyFunctionDetailTabForRoute,
   ontologyFunctionRoutePath,
+  ontologyLinkDetailTabForRoute,
   ontologyLinkTypeRoutePath,
   ontologyManagerViewForRoute,
-  ontologyManagerViewRoutePath,
-  ontologyCreateSelectionMatchesRoute,
   ontologyObjectDetailTabForRoute,
   ontologyObjectTypeRoutePath,
   ontologyResourceCategoryRoutePath,
   ontologyReviewRoutePath,
   ontologyReviewRouteTarget,
-  ontologyRouteHasResourceTarget,
   ontologyRoutePathWithoutReview,
-  ontologyRoutePathWithoutResourceSelection,
+  ontologySearchSelectionRoutePath,
   ontologySourceMappingRoutePath,
   projectIdForSearchResult,
   projectScopedDesignJsonPath,
   routeProjectIdShouldYieldToCurrentProject,
   unresolvedRouteProjectShouldRemainExplicit,
   sectionForSearchResult,
-  selectionForOntologyRoute,
   selectionForSearchResult,
   selectionProjectResourceScope,
   selectionForOntologyViewChange,
@@ -83,9 +89,12 @@ import {
   type WorkspaceNotice
 } from "./AppModel";
 import { useFoundryRuntimeData } from "./hooks/useFoundryRuntimeData";
+import { useOntologyBranchRoute } from "./hooks/useOntologyBranchRoute";
 import { useOntologyWorkspaceActions } from "./hooks/useOntologyWorkspaceActions";
 import { useOntologySelectionView } from "./hooks/useOntologySelectionView";
+import { clearOntologyResourceRouteSelection, replaceBrowserRoutePath, useOntologyWorkspaceRoute } from "./hooks/useOntologyWorkspaceRoute";
 import { useWorkspaceAuth } from "./hooks/useWorkspaceAuth";
+import {AuthOperationLifetimeContext} from '../shared/authOperationLifetime';
 import { useWorkspacePreferences } from "./hooks/useWorkspacePreferences";
 import { useWorkspaceProjectContext } from "./hooks/useWorkspaceProjectContext";
 import {
@@ -98,6 +107,7 @@ import {
 } from "./hooks/useWorkspaceRuntimeView";
 import { useWorkspaceSectionNavigation } from "./hooks/useWorkspaceSectionNavigation";
 import { useWorkspaceDocumentMetadata } from "./hooks/useWorkspaceDocumentMetadata";
+import { freeApplicationSelectionTitle } from "../features/free-application/bridge/freeApplicationWorkspaceModel";
 import {
   defaultLogicFileName,
   localizedAccountDisplayName,
@@ -115,11 +125,14 @@ import {
   workspaceProjectFilesPath
 } from "../shared/workspace-route-state";
 import { clearDatasetPreviewCreateRouteTarget } from "../features/dataset-preview/routing/datasetPreviewRoute";
+import { draftMatchesProject } from "./OntologyWorkspaceModel";
 import { actionTypeCreateRequestFromSelection } from "../shared/ontology-action-type-model";
-import { parseOntologyCanonicalRoute } from "../shared/ontology-route";
+import { ontologyLinkReturnTargetForRoute, parseOntologyCanonicalRoute } from "../shared/ontology-route";
 import { sqlStudioTableForRouteTarget, sqlStudioTableRouteTargetFromHref } from "../features/sql-studio/model/sqlStudioRoute";
 import type { AccountAdministrationTarget } from "../features/auth/account-settings/accountSettingsTypes";
 import { activeOntologyHealthIssueCount } from "../shared/ontology-health-model";
+import { useOntologyHealth } from "../shared/use-ontology-health";
+import { useOntologyWorkingCatalog } from "../shared/use-ontology-working-catalog";
 
 const AccountSettingsPanel = lazy(() =>
   import("../features/auth/AccountSettingsPanel").then((module) => ({ default: module.AccountSettingsPanel }))
@@ -164,79 +177,10 @@ type RuntimeAssistDrawerRequest = {
   question: string;
 };
 
-function OntologyProductContextSlots({
-  branchId,
-  editCount,
-  inReviewCount,
-  i18n,
-  isLanding,
-  submitCount,
-  saving,
-  canEditOntology,
-  onCreateOntologyResource,
-  onSaveWorkspace,
-  onBranchChange,
-  projectId
-}: {
-  branchId: string;
-  editCount: number;
-  inReviewCount: number;
-  i18n: I18nApi;
-  isLanding: boolean;
-  submitCount: number;
-  saving: boolean;
-  canEditOntology: boolean;
-  onCreateOntologyResource: (kind: OntologyCreateKind) => void;
-  onSaveWorkspace: () => void;
-  onBranchChange: (branchId: string) => void;
-  projectId?: string;
-}) {
-  const handlersRef = useRef({ onCreateOntologyResource, onSaveWorkspace });
-  handlersRef.current = { onCreateOntologyResource, onSaveWorkspace };
-
-  const actions = useMemo(() => (
-    <div className="ontology-product-context-actions">
-      {!isLanding ? (
-        <>
-          {editCount > 0 ? <span className="ontology-edits-count">{i18n.t("common.edits", { count: editCount })}</span> : null}
-          <Button
-            className="ontology-save-action"
-            intent="success"
-            loading={saving}
-            disabled={!canEditOntology || !editCount}
-            onClick={() => handlersRef.current.onSaveWorkspace()}
-          >
-            {i18n.t(submitCount > 0
-              ? "reviewChanges.title"
-              : inReviewCount > 0
-                ? "reviewChanges.awaitingApproval"
-                : "common.save")}
-          </Button>
-        </>
-      ) : null}
-      <OntologyBranchSelector
-        branchId={branchId}
-        canCreate={canEditOntology}
-        i18n={i18n}
-        onBranchChange={onBranchChange}
-        projectId={projectId}
-      />
-      {canEditOntology ? (
-        <OntologyCreateMenuButton
-          isOntologyApp
-          saving={saving}
-          onCreateOntologyResource={(kind) => handlersRef.current.onCreateOntologyResource(kind)}
-        />
-      ) : null}
-    </div>
-  ), [branchId, canEditOntology, editCount, i18n, inReviewCount, isLanding, onBranchChange, projectId, saving, submitCount]);
-
-  useProductContextActions(actions);
-
-  return null;
-}
-
 export function FoundryWorkspaceApp() {
+  const commitWorkspaceSelection = useMemo(() => createWorkspaceSelectionCommitter(), []);
+  const workspaceDeparture = useMemo(createWorkspaceDeparture, []);
+  useEffect(() => installWorkspaceHistoryDeparture(window, workspaceDeparture), [workspaceDeparture]);
   const [ontologyView, setOntologyView] = useState<OntologyManagerView>(() =>
     typeof window === "undefined" ? "discover" : ontologyManagerViewForRoute(window.location.href)
   );
@@ -249,21 +193,39 @@ export function FoundryWorkspaceApp() {
   const [functionDetailTab, setFunctionDetailTab] = useState<FunctionDetailTab>(() =>
     typeof window === "undefined" ? "overview" : ontologyFunctionDetailTabForRoute(window.location.href)
   );
+  const [linkDetailTab, setLinkDetailTab] = useState<LinkDetailTab>(() =>
+    typeof window === "undefined" ? "overview" : ontologyLinkDetailTabForRoute(window.location.href)
+  );
   const {
     navigateToSection: commitSectionNavigation,
     section
   } = useWorkspaceSectionNavigation({
     onPopStateSection: (nextSection) => {
-      if (nextSection === "ontology" && typeof window !== "undefined") {
-        setOntologyView(ontologyManagerViewForRoute(window.location.href));
+      if (nextSection !== "ontology" || typeof window === "undefined") return;
+      const href = window.location.href;
+      restoreOntologyBranchRoute(href);
+      const view = ontologyManagerViewForRoute(href);
+      setOntologyView(view);
+      if (view === "resources") {
+        const route = parseOntologyCanonicalRoute(href);
+        const type = route?.resourceType === "linkType" ? "link" : route?.resourceType ?? "ontologyResourceCategory";
+        const id = route?.resourceId ?? route?.category;
+        setSelection((current) => current?.type === type && current.id === id && route?.projectId === projectContext?.id
+          ? current
+          : null);
+      } else {
+        setSelection((current) => selectionForOntologyViewChange(view, current));
       }
+      setObjectDetailTab(ontologyObjectDetailTabForRoute(href));
+      setActionDetailTab(ontologyActionDetailTabForRoute(href));
+      setFunctionDetailTab(ontologyFunctionDetailTabForRoute(href));
+      setLinkDetailTab(ontologyLinkDetailTabForRoute(href));
     }
   });
   const [workspaceNotice, setWorkspaceNotice] = useState<string | WorkspaceNotice | null>(null);
   const [projectDirectoryReloadVersion, setProjectDirectoryReloadVersion] = useState(0);
   const projectDirectoryReloadAttemptRef = useRef(0);
   const [selection, setSelection] = useState<Selection>(null);
-  const [ontologyBranchId, setOntologyBranchId] = useState("main");
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const [productContextActions, setProductContextActions] = useState<ReactNode | null>(null);
@@ -272,7 +234,6 @@ export function FoundryWorkspaceApp() {
   const [productContextMode, setProductContextMode] = useState<ProductContextMode>("default");
   const [productApplicationHome, setProductApplicationHome] = useState<ProductApplicationHomeHandler | null>(null);
   const [applicationHomeEpoch, setApplicationHomeEpoch] = useState(0);
-  const [durableOntologyHealth, setDurableOntologyHealth] = useState<OntologyHealthResponse | null>(null);
   const {
     i18n,
     i18nReady,
@@ -287,6 +248,7 @@ export function FoundryWorkspaceApp() {
     authError,
     authLoading,
     authSession,
+    authOperationLifetime,
     loadAuthSession,
     logout,
     setAuthSession
@@ -294,7 +256,8 @@ export function FoundryWorkspaceApp() {
     i18n,
     onAuthRequired: () => setAccountOpen(false)
   });
-  const securityEnrollmentRequired = authSession?.session?.mfaEnrollmentRequired === true;
+  const securityEnrollmentRequired = authSession?.session?.mfaEnrollmentRequired === true
+    && !platformAccountMeetsAccessPolicy(authSession);
   const {
     filesDirectoryRequestedRef,
     filesHomeVisible,
@@ -331,9 +294,7 @@ export function FoundryWorkspaceApp() {
     projectName: projectContext?.name,
     selection
   });
-  useEffect(() => {
-    setOntologyBranchId("main");
-  }, [projectContext?.id]);
+  const { ontologyBranchId, restoreOntologyBranchRoute, setOntologyBranchId } = useOntologyBranchRoute(projectContext?.id);
   const {
     data,
     draftActionTypes,
@@ -343,12 +304,14 @@ export function FoundryWorkspaceApp() {
     loadAipControl,
     loadSectionRuntimeData,
     localDraftObjects,
+    ontologyRouteDependencySettled,
     refreshActionTypeRegistry,
     refreshFoundryConfig,
     refreshOntologyManager,
     refreshOntologyRegistry,
     refreshing,
     rememberDraftObject,
+    runtimeScopeLoaded,
     savedAt,
     setData,
     setDirty,
@@ -363,7 +326,6 @@ export function FoundryWorkspaceApp() {
     isCurrentProjectScope,
     ontologyBranchId
   });
-  const runtimeLoaded = Boolean(data.runtime);
   const [query, setQuery] = useState("");
   const navigationOpen = true;
   const [assistOpen, setAssistOpen] = useState(false);
@@ -384,6 +346,11 @@ export function FoundryWorkspaceApp() {
 
   useEffect(() => {
     if (selection || (section !== "analysis" && section !== "pipeline")) return;
+    if (
+      section === "analysis" &&
+      typeof window !== "undefined" &&
+      new URL(window.location.href).searchParams.get("queue")?.trim()
+    ) return;
     let cancelled = false;
     void import("../shared/contour-analysis-session").then(({ restoreWorkspaceSelectionForSection }) => {
       if (cancelled) return;
@@ -443,9 +410,9 @@ export function FoundryWorkspaceApp() {
   }, [authSession?.authenticated, projectContext?.id, projectContextInitialized, section, selection]);
 
   useEffect(() => {
-    if (!authSession?.authenticated || !projectContextInitialized || !runtimeLoaded) return;
+    if (!authSession?.authenticated || !projectContextInitialized || !runtimeScopeLoaded) return;
     void loadSectionRuntimeData(section);
-  }, [authSession?.authenticated, ontologyBranchId, projectContext?.id, projectContextInitialized, runtimeLoaded, section]);
+  }, [authSession?.authenticated, ontologyBranchId, projectContext?.id, projectContextInitialized, runtimeScopeLoaded, section]);
 
   useEffect(() => {
     if (!authSession?.authenticated) return;
@@ -512,41 +479,59 @@ export function FoundryWorkspaceApp() {
     projectContextId: projectContext?.id,
     refreshing,
     savedAt,
-    section
+    section,
+    applicationTitle: freeApplicationSelectionTitle(selection, projectContext?.id)
   });
   const ontologyReviewSubmitCount = reviewDrafts.filter((draft) => draft.status !== "in_review").length;
   const ontologyInReviewCount = reviewDrafts.filter((draft) => draft.status === "in_review").length;
 
-  const ontologyCatalog = effectiveData.ontologyCatalog ?? {
+  const workingOntologyCatalog = useOntologyWorkingCatalog(
+    projectContext?.id, ontologyBranchId,
+    [effectiveData.ontology?.version, data.foundryConfig?.generatedAt].join(":"),
+    section === "ontology" && projectContextInitialized
+  );
+  const ontologyManagerData = useMemo(() => {
+    if (workingOntologyCatalog.status === "published") return effectiveData;
+    const catalog = workingOntologyCatalog.catalog;
+    if (!catalog) return { ...effectiveData, ontology: null, ontologyCatalog: null };
+    const branchRegistry = catalog.workingContext.registry;
+    const canonicalObjectTypes = branchRegistry.objectTypes;
+    const branchObjectKeys = new Set(canonicalObjectTypes.map(ontologyScopedResourceKey));
+    const draftObjectTypes = (effectiveData.ontologyCatalog?.draftObjectTypes ?? []).filter(draft =>
+      !branchObjectKeys.has(ontologyScopedResourceKey(draft))
+    );
+    return { ...effectiveData, ontology: branchRegistry, ontologyCatalog: {
+      ...catalog, canonicalObjectTypes, draftObjectTypes, summary: { ...catalog.summary,
+        canonicalObjectTypes: canonicalObjectTypes.length, draftObjectTypes: draftObjectTypes.length }
+    } };
+  }, [effectiveData, workingOntologyCatalog.catalog, workingOntologyCatalog.status]);
+  const ontologyCatalog = ontologyManagerData.ontologyCatalog ?? {
     canonicalObjectTypes: [],
     draftObjectTypes: [],
     sourceMappings: [],
     healthIssues: []
   };
-  useEffect(() => {
-    const projectId = projectContext?.id;
-    if (!projectId) {
-      setDurableOntologyHealth(null);
-      return undefined;
-    }
-    const controller = new AbortController();
-    setDurableOntologyHealth(null);
-    void apiGet<OntologyHealthResponse>(
-      `/api/ontology/health?projectId=${encodeURIComponent(projectId)}`,
-      { signal: controller.signal }
-    ).then((response) => {
-      if (!controller.signal.aborted) setDurableOntologyHealth(response);
-    }).catch(() => {
-      if (!controller.signal.aborted) setDurableOntologyHealth(null);
-    });
-    return () => controller.abort();
-  }, [projectContext?.id]);
+  const ontologyCatalogDefinitions = useMemo(() => ontologyCatalogObjectDefinitions(
+    ontologyManagerData.ontology?.objectTypes ?? [], projectContext?.id
+  ), [ontologyManagerData.ontology?.objectTypes, projectContext?.id]);
+  const ontologyHealth = useOntologyHealth(
+    projectContext?.id, ontologyBranchId, effectiveData.ontology?.version,
+    section === "ontology" && projectContextInitialized
+  );
   const designJsonPath = projectScopedDesignJsonPath(projectContext?.id);
   const [initialOntologyReviewRoute] = useState(
     () => typeof window === "undefined" || section !== "ontology"
       ? { open: false }
       : ontologyReviewRouteTarget(window.location.href)
   );
+  const [linkedOntologyReview, setLinkedOntologyReview] = useState<{
+    draftId: string;
+    scope?: { projectId: string; branchId: string };
+  } | null>(() => initialOntologyReviewRoute.draftId ? { draftId: initialOntologyReviewRoute.draftId } : null);
+  const [terminalOntologyReview, setTerminalOntologyReview] = useState<{
+    draft: FoundryConfigDraftResponse["draft"];
+    workingState: OntologyWorkingStateResponse["workingState"];
+  } | null>(null);
   const {
     deletePreflight,
     deletePreflightError,
@@ -575,22 +560,23 @@ export function FoundryWorkspaceApp() {
     reviewChangesError,
     reviewChangesOpen,
     reviewFocusDraftIds,
+    reviewWorkspaceDrafts,
     ontologyWorkingStates,
     saving,
-    setDeletePreflightOpen,
+    closeDeletePreflight,
     setReviewChangesOpen
   } = useOntologyWorkspaceActions({
     capabilities: ontologyCapabilities,
     canUseAdministrativeSelfApproval: sessionHasPlatformAdminAuthority(authSession),
     data,
     dirty,
-    effectiveData,
+    effectiveData: ontologyManagerData,
     i18n,
-    initialReviewDraftId: initialOntologyReviewRoute.draftId,
-    initialReviewOpen: initialOntologyReviewRoute.open,
+    initialReviewOpen: initialOntologyReviewRoute.open && !initialOntologyReviewRoute.draftId,
     localDraftObjects,
     ontologyBranchId,
     projectContextId: projectContext?.id,
+    refreshActionTypeRegistry,
     refreshFoundryConfig,
     refreshOntologyRegistry,
     rememberDraftObject,
@@ -605,6 +591,9 @@ export function FoundryWorkspaceApp() {
     onQueryChange: setQuery,
     onSelect: setSelection
   });
+  const focusedTerminalReview = terminalOntologyReview
+    && terminalOntologyReview.workingState.projectId === projectContext?.id
+    && reviewFocusDraftIds?.[0] === terminalOntologyReview.draft.draftId ? terminalOntologyReview : null;
   const [routeProjectId, setRouteProjectId] = useState(() =>
     typeof window === "undefined" ? null : projectIdFromWorkspaceRoute(window.location.href, window.history.state)
   );
@@ -619,35 +608,75 @@ export function FoundryWorkspaceApp() {
     setRouteProjectId(projectId?.trim() || null);
   }
 
-  function replaceBrowserRoutePath(nextPath: string) {
-    if (typeof window === "undefined") return;
-    const currentPath = `${window.location.pathname}${window.location.search}${window.location.hash}`;
-    if (nextPath === currentPath) return;
-    window.history.replaceState(window.history.state, "", nextPath);
-  }
+  useEffect(() => {
+    const projectId = projectContext?.id;
+    if (section !== "ontology" || !projectId || !linkedOntologyReview || linkedOntologyReview.scope) return;
+    const { draftId } = linkedOntologyReview;
+    const controller = new AbortController();
+    void apiGet<FoundryConfigDraftResponse>(
+      withProjectIdQuery(`/api/foundry-config/drafts/${encodeURIComponent(draftId)}`, projectId),
+      { signal: controller.signal }
+    ).then(async ({ draft }) => {
+      if (controller.signal.aborted) return;
+      if (draft.status === "published" || draft.status === "rejected") {
+        const { workingState } = await apiGet<OntologyWorkingStateResponse>(
+          withProjectIdQuery(`/api/ontology/working-states/${encodeURIComponent(draftId)}`, projectId),
+          { signal: controller.signal }
+        );
+        if (controller.signal.aborted) return;
+        setTerminalOntologyReview({ draft, workingState });
+        handleOpenOntologyReviewDraft(draftId, { refreshWorkspace: false });
+        setLinkedOntologyReview(null);
+        return;
+      }
+      const branchId = draft.branchId ?? "main";
+      setLinkedOntologyReview({ draftId, scope: { projectId, branchId } });
+      setOntologyBranchId(branchId);
+    }).catch((error: unknown) => {
+      if (controller.signal.aborted) return;
+      setLinkedOntologyReview(null);
+      setWorkspaceNotice({
+        message: error instanceof Error ? error.message : i18n.t("workspace.draftActionFailed"),
+        scope: "ontology",
+        intent: "warning"
+      });
+    });
+    return () => controller.abort();
+  }, [linkedOntologyReview, projectContext?.id, section, i18n]);
 
-  function clearOntologyResourceRouteSelection() {
-    if (typeof window === "undefined") return;
-    replaceBrowserRoutePath(ontologyRoutePathWithoutResourceSelection(window.location.href));
-  }
+  useEffect(() => {
+    if (!linkedOntologyReview?.scope || section !== "ontology") return;
+    const scope = linkedOntologyReview.scope;
+    if (projectContext?.id !== scope.projectId || ontologyBranchId !== scope.branchId) {
+      setLinkedOntologyReview(null);
+      return;
+    }
+    if (!data.foundryConfig) return;
+    handleOpenOntologyReviewDraft(linkedOntologyReview.draftId);
+    setLinkedOntologyReview(null);
+  }, [linkedOntologyReview, projectContext?.id, section, ontologyBranchId, data.foundryConfig]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
     if (section !== "ontology") {
       if (reviewChangesOpen) setReviewChangesOpen(false);
+      if (linkedOntologyReview) setLinkedOntologyReview(null);
       return;
     }
+    if (linkedOntologyReview) return;
     replaceBrowserRoutePath(reviewChangesOpen
       ? ontologyReviewRoutePath(window.location.href, reviewFocusDraftIds?.[0])
       : ontologyRoutePathWithoutReview(window.location.href));
-  }, [reviewChangesOpen, reviewFocusDraftIds, section, setReviewChangesOpen]);
+  }, [linkedOntologyReview, reviewChangesOpen, reviewFocusDraftIds, section, setReviewChangesOpen]);
 
   function handleRouteProjectContextChange(nextProject: FileExplorerRecord | null) {
+    if (nextProject?.id !== projectContext?.id) restoreOntologyBranchRoute(null);
     syncRouteProjectId(nextProject?.id ?? null);
     handleProjectContextChange(nextProject);
   }
 
   function handleRouteFilesProjectContextChange(nextProject: FileExplorerRecord | null) {
+    if (nextProject?.id !== projectContext?.id) restoreOntologyBranchRoute(null);
     if (typeof window !== "undefined") {
       const nextPath = nextProject
         ? workspaceProjectFilesPath(window.location.href, nextProject.id)
@@ -754,8 +783,8 @@ export function FoundryWorkspaceApp() {
     && !contextualActionTypeObjectId;
   const collapseWorkspaceTopNav = section === "ontology" && !isActionTypeCreateWorkflow;
   const showWorkspaceTopNav = !isFullPageApp && !collapseWorkspaceTopNav;
-  const showProductContextChrome = !isHomeApp && !isActionTypeCreateWorkflow && !isDeveloperConsoleApp;
-  const productContextName = (isFilesApp && filesHomeVisible) || isDeveloperConsoleApp ? "" : projectContext?.name ?? "";
+  const showProductContextChrome = !isHomeApp && !isActionTypeCreateWorkflow && (!isDeveloperConsoleApp || Boolean(projectContext));
+  const productContextName = (isFilesApp && filesHomeVisible) ? "" : projectContext?.name ?? "";
   const managerSectionIcon = section === "ontology" ? "cube" : activeSection.icon;
   const productContextSectionTitle = section === "ontology" ? i18n.t("app.ontologyTitle") : activeSection.label;
   const productRailExpandedForLayout = productRailExpanded;
@@ -821,140 +850,25 @@ export function FoundryWorkspaceApp() {
     selectedOntologyResourceCategory,
     showObjectPreviewDock
   } = useOntologySelectionView({
-    effectiveData,
+    effectiveData: ontologyManagerData,
     isOntologyObjectDetail,
+    projectId: projectContext?.id,
     selection
   });
-  useEffect(() => {
-    if (section !== "ontology" || typeof window === "undefined") return;
-    const routeSelection = selectionForOntologyRoute(
-      effectiveData.ontology?.objectTypes ?? [],
-      effectiveData.actions?.actionTypes ?? [],
-      effectiveData.ontology?.links ?? [],
-      window.location.href,
-      effectiveData.logic?.functions ?? [],
-      effectiveData.ontology,
-      effectiveData.ontologyCatalog?.sourceMappings ?? []
-    );
-    if (!routeSelection) return;
-    if (ontologyCreateSelectionMatchesRoute(selection, routeSelection)) return;
-    if (
-      (contextualActionTypeObjectId || contextualAuxiliaryCreateObjectId)
-      && routeSelection.type === "objectType"
-      && routeSelection.id === (contextualActionTypeObjectId ?? contextualAuxiliaryCreateObjectId)
-    ) return;
-    if (selection?.type === routeSelection.type && selection.id === routeSelection.id) return;
-    setOntologyView("resources");
-    setObjectDetailTab(routeSelection.type === "objectType"
-      ? ontologyObjectDetailTabForRoute(window.location.href)
-      : "overview");
-    setActionDetailTab(routeSelection.type === "actionType"
-      ? ontologyActionDetailTabForRoute(window.location.href)
-      : "overview");
-    setFunctionDetailTab(routeSelection.type === "function"
-      ? ontologyFunctionDetailTabForRoute(window.location.href)
-      : "overview");
-    setSelection(routeSelection);
-  }, [
-    contextualActionTypeObjectId,
-    contextualAuxiliaryCreateObjectId,
-    effectiveData.actions?.actionTypes,
-    effectiveData.logic?.functions,
-    effectiveData.ontology,
-    effectiveData.ontologyCatalog?.sourceMappings,
-    effectiveData.ontology?.links,
-    effectiveData.ontology?.objectTypes,
-    ontologyView,
-    section,
-    selection?.id,
-    selection?.type
-  ]);
-  useEffect(() => {
-    if (section !== "ontology" || typeof window === "undefined") return;
-    if (ontologyView === "resources" && ontologyRouteHasResourceTarget(window.location.href)) return;
-    replaceBrowserRoutePath(ontologyManagerViewRoutePath(
-      window.location.href,
-      ontologyView,
-      projectContext?.id
-    ));
-  }, [ontologyView, projectContext?.id, section]);
-  useEffect(() => {
-    if (section !== "ontology" || selection?.type !== "objectType" || typeof window === "undefined") return;
-    replaceBrowserRoutePath(ontologyObjectTypeRoutePath(
-      window.location.href,
-      selection.id,
-      projectContext?.id,
-      objectDetailTab
-    ));
-  }, [objectDetailTab, projectContext?.id, section, selection?.id, selection?.type]);
-  useEffect(() => {
-    if (section !== "ontology" || selection?.type !== "actionType" || typeof window === "undefined") return;
-    replaceBrowserRoutePath(ontologyActionTypeRoutePath(
-      window.location.href,
-      selection.id,
-      projectContext?.id,
-      actionDetailTab
-    ));
-  }, [actionDetailTab, projectContext?.id, section, selection?.id, selection?.type]);
-  useEffect(() => {
-    if (section !== "ontology" || selection?.type !== "function" || typeof window === "undefined") return;
-    replaceBrowserRoutePath(ontologyFunctionRoutePath(
-      window.location.href,
-      selection.id,
-      projectContext?.id,
-      functionDetailTab
-    ));
-  }, [functionDetailTab, projectContext?.id, section, selection?.id, selection?.type]);
-  useEffect(() => {
-    if (section !== "ontology" || selection?.type !== "link" || typeof window === "undefined") return;
-    const returnObjectTypeId = new URL(window.location.href).searchParams.get("fromObjectType");
-    replaceBrowserRoutePath(ontologyLinkTypeRoutePath(
-      window.location.href,
-      selection.id,
-      returnObjectTypeId,
-      projectContext?.id
-    ));
-  }, [projectContext?.id, section, selection?.id, selection?.type]);
-  useEffect(() => {
-    if (section !== "ontology" || selection?.type !== "sourceMapping" || typeof window === "undefined") return;
-    replaceBrowserRoutePath(ontologySourceMappingRoutePath(
-      window.location.href,
-      selection.id,
-      projectContext?.id
-    ));
-  }, [projectContext?.id, section, selection?.id, selection?.type]);
-  useEffect(() => {
-    if (section !== "ontology" || selection?.type !== "ontologyResourceCategory" || typeof window === "undefined") return;
-    replaceBrowserRoutePath(ontologyResourceCategoryRoutePath(
-      window.location.href,
-      selection.id as OntologyResourceCategory,
-      projectContext?.id
-    ));
-  }, [projectContext?.id, section, selection?.id, selection?.type]);
-  useEffect(() => {
-    if (
-      section !== "ontology"
-      || !selection
-      || ![
-        "ontologyProperty",
-        "ontologySharedProperty",
-        "ontologyGroup",
-        "ontologyInterface",
-        "ontologyValueType",
-        "ontologyCodeRepository"
-      ].includes(selection.type)
-      || typeof window === "undefined"
-    ) return;
-    replaceBrowserRoutePath(ontologyAuxiliaryResourceRoutePath(
-      window.location.href,
-      selection.type,
-      selection.id,
-      projectContext?.id
-    ));
-  }, [projectContext?.id, section, selection?.id, selection?.type]);
+  const ontologyResourceProblem = useOntologyWorkspaceRoute({
+    section, projectContext, ontologyBranchId, runtimeScopeLoaded, data, effectiveData: ontologyManagerData,
+    workingOntologyCatalog,
+    loadFailed: Boolean(error && !refreshing),
+    contextualObjectTypeId: contextualActionTypeObjectId ?? contextualAuxiliaryCreateObjectId,
+    selectedObjectTypeId: selectedOntologyObjectType?.id,
+    selectedFunctionId: selectedOntologyFunction?.id,
+    ontologyRouteDependencySettled,
+    ontologyView, selection, objectDetailTab, actionDetailTab, functionDetailTab, linkDetailTab,
+    setOntologyView, setSelection, setObjectDetailTab, setActionDetailTab, setFunctionDetailTab, setLinkDetailTab
+  });
   useEffect(() => {
     if (!isOntologyObjectDetail) return;
-    if (selection?.type === "objectType" && effectiveData.ontology && !selectedOntologyObjectType) {
+    if (selection?.type === "objectType" && ontologyManagerData.ontology && !selectedOntologyObjectType) {
       setSelection(null);
       setObjectDetailTab("overview");
     }
@@ -969,7 +883,7 @@ export function FoundryWorkspaceApp() {
   }, [
     effectiveData.actions,
     effectiveData.logic,
-    effectiveData.ontology,
+    ontologyManagerData.ontology,
     isOntologyObjectDetail,
     selectedOntologyActionType,
     selectedOntologyFunction,
@@ -997,7 +911,7 @@ export function FoundryWorkspaceApp() {
   }, [section]);
 
   function navigateToSection(nextSection: SectionId) {
-    const resolvedSection = availableSections.has(nextSection) ? nextSection : "overview";
+    const resolvedSection = nextSection === section || !runtimeView || availableSections.has(nextSection) ? nextSection : "overview";
     if (resolvedSection === "files") {
       filesDirectoryRequestedRef.current = false;
       setFilesHomeVisible(!Boolean(projectContextIdRef.current || projectContext?.id || preferredProjectContextId));
@@ -1037,14 +951,23 @@ export function FoundryWorkspaceApp() {
   }
 
   function handleProductTopBarSectionChange(nextSection: SectionId) {
-    if (nextSection === "dataConnection" && typeof window !== "undefined") {
-      const returnPath = workspaceDataConnectionReturnPath(window.location.href, window.history.state);
-      if (returnPath) window.history.replaceState(window.history.state, "", returnPath);
-    }
-    handleSectionChange(nextSection);
+    workspaceDeparture.run(() => {
+      if (nextSection === "dataConnection" && typeof window !== "undefined") {
+        const returnPath = workspaceDataConnectionReturnPath(window.location.href, window.history.state);
+        if (returnPath) window.history.replaceState(window.history.state, "", returnPath);
+      }
+      handleSectionChange(nextSection);
+    });
   }
 
   function handleApplicationHome() {
+    workspaceDeparture.run(openApplicationHome);
+  }
+
+  function openApplicationHome() {
+    const originalLocation = window.location.href;
+    void commitWorkspaceSelection(null, () => {
+    if (window.location.href !== originalLocation) return;
     if (typeof window !== "undefined") {
       const routeProjectId = projectIdFromWorkspaceRoute(window.location.href, window.history.state)
         ?? projectContext?.id
@@ -1066,6 +989,10 @@ export function FoundryWorkspaceApp() {
     setQuery("");
     setInspectorOpen(false);
     setWorkspaceNotice(null);
+    if (section === "datasetPreview") {
+      handleSectionChange("files");
+      return;
+    }
     if (section === "files") {
       handleFilesProjectContextChange(null);
       setApplicationHomeEpoch((current) => current + 1);
@@ -1077,6 +1004,7 @@ export function FoundryWorkspaceApp() {
     }
     handleSectionChange(section);
     setApplicationHomeEpoch((current) => current + 1);
+    });
   }
 
   function openAssistDrawer() {
@@ -1118,14 +1046,17 @@ export function FoundryWorkspaceApp() {
     const nextSelection = selectionForSearchResult(result);
     const resultKind = result.kind.toLowerCase();
     setQuery(result.title);
-    setSelection(nextSelection);
     if (targetSection === "ontology") {
-      if (nextSelection?.type !== "objectType") clearOntologyResourceRouteSelection();
+      const path = ontologySearchSelectionRoutePath(window.location.href, nextSelection, projectContext?.id);
+      if (path) replaceBrowserRoutePath(path);
+      else clearOntologyResourceRouteSelection();
       setOntologyView(resultKind.startsWith("ontology") ? "resources" : "discover");
       setObjectDetailTab("overview");
+      setLinkDetailTab("overview");
       setActionDetailTab("overview");
       setFunctionDetailTab("overview");
     }
+    setSelection(nextSelection);
     if (targetSection === "files") {
       const resultProjectId = projectIdForSearchResult(result);
       const resultProject = resultProjectId
@@ -1284,15 +1215,15 @@ export function FoundryWorkspaceApp() {
   }
 
   function handleSelect(nextSelection: Selection) {
-    void import("../shared/contour-analysis-session").then(({ rememberWorkspaceSectionSelection }) => {
-      rememberWorkspaceSectionSelection(nextSelection);
-    });
+    void commitWorkspaceSelection(nextSelection, () => {
     if (section === "ontology" && typeof window !== "undefined") {
       if (nextSelection?.type === "objectType") {
         replaceBrowserRoutePath(ontologyObjectTypeRoutePath(
           window.location.href,
           nextSelection.id,
-          projectContext?.id
+          projectContext?.id,
+          "overview",
+          projectBindingFromUnknown(nextSelection.payload)
         ));
       } else if (nextSelection?.type === "actionType") {
         replaceBrowserRoutePath(ontologyActionTypeRoutePath(
@@ -1307,15 +1238,24 @@ export function FoundryWorkspaceApp() {
           projectContext?.id
         ));
       } else if (nextSelection?.type === "link") {
-        const returnObjectTypeId = selection?.type === "objectType"
-          ? selection.id
-          : new URL(window.location.href).searchParams.get("fromObjectType");
+        const currentHref = window.location.href;
+        const linkBinding = projectBindingFromUnknown(nextSelection.payload);
+        const returnTarget = selection?.type === "objectType"
+          ? { objectTypeId: selection.id, tab: objectDetailTab,
+            binding: parseOntologyCanonicalRoute(currentHref)?.binding ?? projectBindingFromUnknown(selection.payload) }
+          : ontologyLinkReturnTargetForRoute(currentHref);
+        const sameLink = selection?.type === "link" && selection.id === nextSelection.id
+          && ontologyScopedResourceKey(projectBindingFromUnknown(selection.payload) ?? {}) === ontologyScopedResourceKey(linkBinding ?? {});
+        const nextTab = sameLink ? linkDetailTab : "overview";
+        setLinkDetailTab(nextTab);
         replaceBrowserRoutePath(
           ontologyLinkTypeRoutePath(
-            window.location.href,
+            currentHref,
             nextSelection.id,
-            returnObjectTypeId,
-            projectContext?.id
+            returnTarget,
+            projectContext?.id,
+            nextTab,
+            linkBinding
           )
         );
       } else if (nextSelection && [
@@ -1330,7 +1270,8 @@ export function FoundryWorkspaceApp() {
           window.location.href,
           nextSelection.type,
           nextSelection.id,
-          projectContext?.id
+          projectContext?.id,
+          projectBindingFromUnknown(nextSelection.payload)
         ));
       } else if (nextSelection?.type === "sourceMapping") {
         replaceBrowserRoutePath(ontologySourceMappingRoutePath(
@@ -1348,22 +1289,33 @@ export function FoundryWorkspaceApp() {
     }
     setSelection(nextSelection);
     if (nextSelection?.type === "datasetObjectCreateRequest") {
-      void import("../shared/create-object-type-model").then(({ createObjectTypeInitialStateFromSelection }) => {
+      const createRequestHref = typeof window === "undefined" ? null : window.location.href;
+      const createRequestStillOpen = () => !createRequestHref || window.location.href === createRequestHref;
+      void import("../shared/create-object-type-model").then(async ({ createObjectTypeInitialStateFromSelection }) => {
         const objectTypeInitialState = createObjectTypeInitialStateFromSelection(nextSelection);
-        if (!objectTypeInitialState) return;
+        if (!objectTypeInitialState || !createRequestStillOpen()) return;
         const requestedObjectTypeId = objectTypeInitialState.id?.trim();
-        const existingObjectType = requestedObjectTypeId
-          ? [
-              ...localDraftObjects,
-              ...(effectiveData.ontology?.objectTypes ?? [])
-            ].find((objectType) => objectType.id === requestedObjectTypeId)
-          : undefined;
-        if (existingObjectType && objectTypeInitialState.datasourceId) {
-          setObjectTypeDatasourceAttachment({
-            incoming: objectTypeInitialState,
-            target: existingObjectType
-          });
-          return;
+        const sourceProjectId = objectTypeInitialState.projectBinding?.projectId ?? projectContext?.id;
+        if (requestedObjectTypeId && objectTypeInitialState.datasourceId && sourceProjectId) {
+          if (!isCurrentProjectScope(sourceProjectId)) return;
+          const localTarget = localDraftObjects.find(draft => draft.id === requestedObjectTypeId && draftMatchesProject(draft, sourceProjectId));
+          const registry = runtimeScopeLoaded ? effectiveData.ontology : null;
+          const currentRegistry = registry ?? (localTarget ? null : await refreshOntologyRegistry());
+          if (!createRequestStillOpen() || !isCurrentProjectScope(sourceProjectId)) return;
+          if (!currentRegistry && !localTarget) {
+            clearDatasetPreviewCreateRouteTarget();
+            setWorkspaceNotice({
+              message: i18n.t("ontology.unavailableDescription"),
+              scope: "datasetPreview",
+              intent: "danger"
+            });
+            return;
+          }
+          const existingObjectType = localTarget ?? currentRegistry?.objectTypes.find(objectType => objectType.id === requestedObjectTypeId);
+          if (existingObjectType) {
+            setObjectTypeDatasourceAttachment({ incoming: objectTypeInitialState, target: existingObjectType });
+            return;
+          }
         }
         setObjectTypeWizardInitialState(objectTypeInitialState);
         setObjectTypeWizardOpen(true);
@@ -1389,6 +1341,7 @@ export function FoundryWorkspaceApp() {
         }
       })
       .catch(() => undefined);
+    });
   }
 
   function handleLogicFunctionPublished(definition: LogicFunctionDefinition) {
@@ -1427,11 +1380,11 @@ export function FoundryWorkspaceApp() {
   }
 
   const objectTypeWizardDataSources = useMemo(() => {
-    const dataSources = effectiveData.ontology?.dataSources ?? [];
+    const dataSources = ontologyManagerData.ontology?.dataSources ?? [];
     const initialDatasource = objectTypeWizardInitialState?.datasource;
     if (!initialDatasource || dataSources.some((source) => source.id === initialDatasource.id)) return dataSources;
     return [initialDatasource, ...dataSources];
-  }, [effectiveData.ontology?.dataSources, objectTypeWizardInitialState]);
+  }, [ontologyManagerData.ontology?.dataSources, objectTypeWizardInitialState]);
   const objectTypeWizardSubmitterPrincipals = useMemo(() => {
     const principals: Array<{ scope: "organization" | "user" | "group"; principalId: string; label: string }> = [];
     const organizationId = authSession?.user?.organizationId || authSession?.session?.organizationId;
@@ -1448,13 +1401,16 @@ export function FoundryWorkspaceApp() {
   }, [authSession?.principal?.displayName, authSession?.principal?.groups, authSession?.principal?.id, authSession?.session?.organizationId, authSession?.user?.displayName, authSession?.user?.groups, authSession?.user?.organizationId, authSession?.user?.userId]);
 
   const sectionProjectContext = isFilesApp && filesHomeVisible ? null : projectContext;
-  const onSectionProjectContextChange = isFilesApp ? handleRouteFilesProjectContextChange : handleRouteProjectContextChange;
+  const onSectionProjectContextChange = (project: FileExplorerRecord | null) => workspaceDeparture.run(
+    () => (isFilesApp ? handleRouteFilesProjectContextChange : handleRouteProjectContextChange)(project)
+  );
 
   const sectionContent = renderRegisteredSection({
     section,
     i18n,
     authSession,
-    data: effectiveData,
+    data: ontologyManagerData,
+    publishedOntology: data.ontology,
     query,
     projectContext: sectionProjectContext,
     projectOptions: projectContextOptions,
@@ -1464,7 +1420,9 @@ export function FoundryWorkspaceApp() {
       objectDetailTab,
       actionDetailTab,
       functionDetailTab,
+      linkDetailTab,
     ontologyView,
+    ontologyResourceProblem,
     ontologyWorkingStates,
     refreshing,
     runtimeDataError: error,
@@ -1483,19 +1441,28 @@ export function FoundryWorkspaceApp() {
       onObjectDetailTabChange: setObjectDetailTab,
       onActionDetailTabChange: setActionDetailTab,
       onFunctionDetailTabChange: setFunctionDetailTab,
-    onOntologyRefresh: () => void refreshOntologyManager(),
-    onOntologyHealthChange: setDurableOntologyHealth,
+      onLinkDetailTabChange: setLinkDetailTab,
+    onOntologyRefresh: () => {
+      workingOntologyCatalog.refresh();
+      void (runtimeScopeLoaded ? refreshOntologyManager() : load());
+    },
+    ontologyHealth,
+    workingOntologyCatalog,
     onSaveObjectConfig: handleSaveObjectTypeConfig,
     onDeleteObjectType: (objectType) => void handleDeleteObjectType(objectType),
     onCreateActionTypeDraft: handleCreateActionTypeDraft,
     onSaveAuxiliaryResourceDraft: handleSaveOntologyAuxiliaryResourceDraft,
     onImportOntologyBlueprint: handleImportOntologyBlueprint,
     onOpenOntologyReviewDraft: handleOpenOntologyReviewDraft,
+    onOpenLineageProposal: (draftId) => {
+      handleManagerSectionChange("ontology");
+      setLinkedOntologyReview({ draftId });
+    },
     onOntologyViewChange: handleOntologyViewChange,
     onCreateActionTypeFromLogic: handleCreateActionTypeRequest,
     onLogicFunctionPublished: handleLogicFunctionPublished,
     onDraftAction: (draft, action) => void handleFoundryDraftAction(draft, action),
-    onFoundryConfigChanged: () => void refreshFoundryConfig().then(() => undefined),
+    onFoundryConfigChanged: () => refreshFoundryConfig().then(() => undefined),
     onDataConnectionChanged: () => void load(),
     onAipControlChanged: (response) => setData((current) => ({ ...current, aipControl: response })),
     onAipControlRequested: () => void loadAipControl()
@@ -1518,6 +1485,10 @@ export function FoundryWorkspaceApp() {
   useEffect(() => {
     if (!inspectorAvailable || collapseWorkspaceTopNav) setInspectorOpen(false);
   }, [collapseWorkspaceTopNav, inspectorAvailable]);
+
+  if (isWorkflowLineageApp && (!i18nReady || authLoading)) {
+    return <I18nProvider value={i18n}><WorkflowLineageLoading label={i18nReady ? `${i18n.t("common.loading")} ${i18n.t("workflowLineage.title")}` : "Loading application"} /></I18nProvider>;
+  }
 
   if (!i18nReady) {
     return (
@@ -1545,11 +1516,12 @@ export function FoundryWorkspaceApp() {
 
   return (
     <I18nProvider value={i18n}>
+      <AuthOperationLifetimeContext.Provider value={authOperationLifetime}>
       <div className={`app-shell top-menu-shell ${theme === "dark" ? "bp6-dark" : ""} ${isPlatformApp ? "files-shell" : ""} ${isHomeApp ? "home-shell" : ""} ${isPipelineApp ? "pipeline-shell" : ""} ${isWorkflowLineageApp ? "workflow-lineage-shell-mode" : ""} ${isWorkshopApp ? "workshop-shell-mode" : ""} ${isDeveloperConsoleApp ? "developer-console-shell-mode" : ""} ${isActionTypeCreateWorkflow ? "action-type-workflow-shell" : ""} ${productRailExpandedForLayout ? "product-expanded" : "product-collapsed"}`} data-theme={theme}>
       <ProductTopBar
         accountDisplayName={accountDisplayName}
-        adminContactAccount={authSession?.user ?? null}
         activeSection={section}
+        assistOpen={assistOpen} assistAvailable={Boolean(data.runtime?.capabilities.includes("core.assistant")) && !error}
         contextActions={productContextActions}
         contextCrumb={productContextCrumb}
         contextMenu={productContextMenu}
@@ -1570,11 +1542,12 @@ export function FoundryWorkspaceApp() {
         onApplicationHome={handleApplicationHome}
         onLocaleChange={setLocale}
         onQueryChange={setQuery}
-        onSearchResultOpen={handleSearchResultOpen}
+        onSearchResultOpen={(result) => workspaceDeparture.run(() => handleSearchResultOpen(result))}
         onSectionChange={handleProductTopBarSectionChange}
         onSectionPreload={(targetSection) => void preloadRegisteredSection(targetSection)}
       />
       <ProductContextActionsProvider
+        registerDepartureGuard={workspaceDeparture.register}
         setActions={setProductContextActions}
         setApplicationHome={setProductApplicationHome}
         setCrumb={setProductContextCrumb}
@@ -1647,33 +1620,33 @@ export function FoundryWorkspaceApp() {
               assistName={assistName}
               availableSections={availableSections}
               functionCount={count(effectiveData.logic?.functions)}
-              groupCount={count(effectiveData.ontology?.groups)}
-              interfaceCount={count(effectiveData.ontology?.interfaces)}
-              linkCount={count(effectiveData.ontology?.links)}
-              objectCount={ontologyCatalog.canonicalObjectTypes.length}
-              sourceMappingCount={ontologyCatalog.sourceMappings.length}
+              groupCount={count(ontologyManagerData.ontology?.groups)}
+              interfaceCount={count(ontologyManagerData.ontology?.interfaces)}
+              linkCount={ontologyManagerData.ontologyCatalog?.links.length ?? count(ontologyManagerData.ontology?.links)}
+              objectCount={ontologyCatalogDefinitions.length}
+              sourceMappingCount={ontologyManagerData.ontologyCatalog?.sourceMappings.length}
               ontologyHealthIssueCount={activeOntologyHealthIssueCount(
-                durableOntologyHealth,
+                ontologyHealth.report,
                 ontologyCatalog.healthIssues
               )}
-              ontologyCodeRepositoryCount={count(effectiveData.ontology?.ontologyCodeRepositories)}
+              ontologyCodeRepositoryCount={count(ontologyManagerData.ontology?.ontologyCodeRepositories)}
               objectDetailStats={selectedObjectDetailStats}
               objectDetailTab={objectDetailTab}
               actionDetailTab={actionDetailTab}
               functionDetailTab={functionDetailTab}
               ontologyView={ontologyView}
-              propertyCount={ontologyCatalog.canonicalObjectTypes.reduce(
+              propertyCount={ontologyCatalogDefinitions.reduce(
                 (sum, objectType) => sum + objectTypePropertyIds(objectType).length,
                 0
               )}
-              sharedPropertyCount={count(effectiveData.ontology?.sharedProperties)}
-              valueTypeCount={count(effectiveData.ontology?.valueTypes)}
+              sharedPropertyCount={count(ontologyManagerData.ontology?.sharedProperties)}
+              valueTypeCount={count(ontologyManagerData.ontology?.valueTypes)}
               projectContext={projectContext}
               projectOptions={projectContextOptions}
               section={section}
               selectedObjectType={selectedOntologyObjectType}
               selectedObjectInterfaceCount={selectedOntologyObjectType
-                ? (effectiveData.ontology?.interfaces ?? []).filter((ontologyInterface) =>
+                ? (ontologyManagerData.ontology?.interfaces ?? []).filter((ontologyInterface) =>
                   selectedOntologyObjectType.interfaces?.includes(ontologyInterface.id)
                   || ontologyInterface.implementedBy.includes(selectedOntologyObjectType.id)
                   || ontologyInterface.implementations?.some(
@@ -1691,8 +1664,8 @@ export function FoundryWorkspaceApp() {
               onFunctionDetailTabChange={setFunctionDetailTab}
               onOntologyResourceCategoryChange={handleOntologyResourceCategoryChange}
               onOntologyViewChange={handleOntologyViewChange}
-              onProjectContextChange={handleRouteProjectContextChange}
-              onSectionChange={handleManagerSectionChange}
+              onProjectContextChange={(project) => workspaceDeparture.run(() => handleRouteProjectContextChange(project))}
+              onSectionChange={(nextSection) => workspaceDeparture.run(() => handleManagerSectionChange(nextSection))}
             />
           </Suspense>
         ) : null}
@@ -1749,6 +1722,8 @@ export function FoundryWorkspaceApp() {
           {showObjectPreviewDock && selectedOntologyObjectType ? (
             <Suspense fallback={null}>
               <ObjectPreviewDock
+                key={JSON.stringify([projectContext?.id, ontologyBranchId, ontologyScopedResourceKey(selectedOntologyObjectType)])}
+                branchId={ontologyBranchId}
                 objectType={selectedOntologyObjectType}
                 projectId={projectContext?.id}
                 section={section}
@@ -1783,6 +1758,7 @@ export function FoundryWorkspaceApp() {
       {assistMounted ? (
         <Suspense fallback={null}>
           <RuntimeAssistDrawer
+            account={authSession?.user ?? null}
             data={effectiveData}
             open={assistOpen}
             railExpanded={productRailExpandedForLayout}
@@ -1804,21 +1780,21 @@ export function FoundryWorkspaceApp() {
               setAccountOpen(false);
             }}
             onLogout={() => void handleLogout()}
-            onOpenAdministration={openAccountAdministration}
+            onOpenAdministration={(target) => workspaceDeparture.run(() => openAccountAdministration(target))}
             onSessionRefresh={setAuthSession}
           />
         </Suspense>
       ) : null}
-      {objectTypeWizardOpen && ontologyCapabilities.edit ? (
+      {objectTypeWizardOpen && ontologyCapabilities.edit && (workingOntologyCatalog.status === "published" || workingOntologyCatalog.status === "ready") ? (
         <Suspense fallback={null}>
           <CreateObjectTypeDialog
             actionTypes={effectiveData.actions?.actionTypes ?? []}
             dataSources={objectTypeWizardDataSources}
-            groups={effectiveData.ontology?.groups ?? []}
-            interfaces={effectiveData.ontology?.interfaces ?? []}
-            valueTypes={effectiveData.ontology?.valueTypes}
+            groups={ontologyManagerData.ontology?.groups ?? []}
+            interfaces={ontologyManagerData.ontology?.interfaces ?? []}
+            valueTypes={ontologyManagerData.ontology?.valueTypes}
             existingObjectTypeIds={[
-              ...(effectiveData.ontology?.objectTypes ?? []).map((objectType) => objectType.id),
+              ...(ontologyManagerData.ontology?.objectTypes ?? []).map((objectType) => objectType.id),
               ...localDraftObjects.map((objectType) => objectType.id)
             ]}
             initialState={objectTypeWizardInitialState}
@@ -1854,24 +1830,27 @@ export function FoundryWorkspaceApp() {
               clearDatasetPreviewCreateRouteTarget();
               setObjectTypeDatasourceAttachment(null);
             }}
-            onAttach={(objectType, alreadyAttached) => {
+            onAttach={async (objectType, alreadyAttached) => {
+              const result = alreadyAttached
+                ? { status: "saved" as const, objectType }
+                : await handleSaveObjectTypeConfig(objectType, { retainLocalOnFailure: false });
+              if (result.status === "failed") return result;
+              setObjectTypeDatasourceAttachment(current => current === objectTypeDatasourceAttachment ? null : current);
+              if (result.status === "scopeChanged") return result;
               clearDatasetPreviewCreateRouteTarget();
-              setObjectTypeDatasourceAttachment(null);
               navigateToSection("ontology");
               setOntologyView("resources");
               setObjectDetailTab("data");
               if (typeof window !== "undefined") {
                 replaceBrowserRoutePath(ontologyObjectTypeRoutePath(
                   window.location.href,
-                  objectType.id,
-                  projectContext?.id
+                  result.objectType.id,
+                  projectContext?.id,
+                  "data"
                 ));
               }
-              if (alreadyAttached) {
-                setSelection({ type: "objectType", id: objectType.id, payload: objectType });
-                return;
-              }
-              void handleSaveObjectTypeConfig(objectType);
+              setSelection({ type: "objectType", id: result.objectType.id, payload: result.objectType });
+              return result;
             }}
           />
         </Suspense>
@@ -1885,7 +1864,7 @@ export function FoundryWorkspaceApp() {
             open={deletePreflightOpen}
             preflight={deletePreflight}
             saving={saving}
-            onClose={() => setDeletePreflightOpen(false)}
+            onClose={closeDeletePreflight}
             onCreateDraft={() => void handleCreateObjectTypeDeleteDraft()}
             onOpenDependency={handleOpenDeleteDependency}
           />
@@ -1896,15 +1875,18 @@ export function FoundryWorkspaceApp() {
           <ReviewChangesDialog
             canUseAdministrativeSelfApproval={sessionHasPlatformAdminAuthority(authSession)}
             capabilities={ontologyCapabilities}
-            drafts={data.foundryConfig?.drafts ?? []}
+            drafts={focusedTerminalReview ? [focusedTerminalReview.draft] : reviewWorkspaceDrafts}
             error={reviewChangesError}
             focusDraftIds={reviewFocusDraftIds ?? undefined}
             open={reviewChangesOpen}
             projectId={projectContext?.id}
             saving={saving}
-            workingStates={ontologyWorkingStates}
-            onClose={() => setReviewChangesOpen(false)}
-            onDraftAction={(draft, action) => void handleFoundryDraftAction(draft, action)}
+            workingStates={focusedTerminalReview ? [focusedTerminalReview.workingState] : ontologyWorkingStates}
+            onClose={() => {
+              setTerminalOntologyReview(null);
+              setReviewChangesOpen(false);
+            }}
+            onDraftAction={(draft, action, workingState) => void handleFoundryDraftAction(draft, action, workingState)}
             onAdministrativeApproveAll={(workingState) => void handleAdministrativeApproveOntologyWorkingState(workingState)}
             onRebase={(workingState) => void handleRebaseOntologyWorkingState(workingState)}
             onResourceReview={(workingState, resource, decision) => void handleReviewOntologyWorkingStateResource(workingState, resource, decision)}
@@ -1916,6 +1898,7 @@ export function FoundryWorkspaceApp() {
       ) : null}
       </ProductContextActionsProvider>
       </div>
+      </AuthOperationLifetimeContext.Provider>
     </I18nProvider>
   );
 }

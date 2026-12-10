@@ -219,7 +219,7 @@ export function AgentPublishSuccessDialog({
               <strong>{state.agentName}</strong>
               <small>{i18n.t("agentStudio.publishSuccessVersion", {
                 version: state.version,
-                date: formatPublishDate(state.publishedAt)
+                date: formatPublishDate(state.publishedAt, i18n)
               })}</small>
             </span>
           </div>
@@ -298,9 +298,9 @@ export function AgentPublishSuccessDialog({
   );
 }
 
-function formatPublishDate(value: string | undefined): string {
+function formatPublishDate(value: string | undefined, i18n: ReturnType<typeof useI18n>): string {
   if (!value) return "";
   const timestamp = Date.parse(value);
   if (!Number.isFinite(timestamp)) return value;
-  return new Date(timestamp).toLocaleString();
+  return i18n.dateTime(timestamp);
 }

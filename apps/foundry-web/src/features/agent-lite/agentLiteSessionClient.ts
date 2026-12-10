@@ -6,7 +6,6 @@ import type {
   PlatformAgentLiteSessionResponse,
   PlatformAgentPublishedAppResponse,
   PlatformAgentRunResponse,
-  PlatformAgentSessionFileUploadInput,
   PlatformAgentSessionFilesResponse,
   PlatformAgentSessionIngestJobResponse,
   PlatformAgentSessionResponse
@@ -55,66 +54,32 @@ export function agentLiteScopeQuery(route: AgentLiteRouteParams): string {
   return params.toString();
 }
 
-function publicAgentLiteBase(route: AgentLiteRouteParams): string | null {
-  return route.accessToken
-    ? `/api/public/agent-lite/${encodeURIComponent(route.agentId)}`
-    : null;
-}
-
-function randomVisitorToken(): string {
-  if (typeof crypto.randomUUID === "function") {
-    return `${crypto.randomUUID().replaceAll("-", "")}${crypto.randomUUID().replaceAll("-", "")}`;
-  }
-  const bytes = crypto.getRandomValues(new Uint8Array(32));
-  return Array.from(bytes, (value) => value.toString(16).padStart(2, "0")).join("");
-}
-
-function agentLiteVisitorToken(route: AgentLiteRouteParams): string {
-  if (!route.accessToken) return "";
-  const key = `agent-lite-visitor:${route.agentId}:${route.accessToken}`;
-  const existing = window.sessionStorage.getItem(key)?.trim();
-  if (existing) return existing;
-  const created = randomVisitorToken();
-  window.sessionStorage.setItem(key, created);
-  return created;
-}
-
-function agentLitePublicHeaders(route: AgentLiteRouteParams, includeVisitor = true): Record<string, string> {
-  if (!route.accessToken) return {};
-  return {
-    "X-Agent-Lite-Access-Token": route.accessToken,
-    ...(includeVisitor ? { "X-Agent-Lite-Visitor-Token": agentLiteVisitorToken(route) } : {})
-  };
-}
-
 function sessionPath(route: AgentLiteRouteParams, sessionId?: string): string {
-  const base = `${publicAgentLiteBase(route) ?? `/api/agents/${encodeURIComponent(route.agentId)}`}/sessions`;
+  const base = `/api/agents/${encodeURIComponent(route.agentId)}/sessions`;
   return `${sessionId ? `${base}/${encodeURIComponent(sessionId)}` : base}?${agentLiteScopeQuery(route)}`;
 }
 
 function sessionRunStreamPath(route: AgentLiteRouteParams, sessionId: string): string {
-  return `${publicAgentLiteBase(route) ?? `/api/agents/${encodeURIComponent(route.agentId)}`}/sessions/${encodeURIComponent(sessionId)}/runs/stream?${agentLiteScopeQuery(route)}`;
+  return `/api/agents/${encodeURIComponent(route.agentId)}/sessions/${encodeURIComponent(sessionId)}/runs/stream?${agentLiteScopeQuery(route)}`;
 }
 
 function sessionHeartbeatPath(route: AgentLiteRouteParams, sessionId: string): string {
-  return `${publicAgentLiteBase(route) ?? `/api/agents/${encodeURIComponent(route.agentId)}`}/sessions/${encodeURIComponent(sessionId)}/heartbeat?${agentLiteScopeQuery(route)}`;
+  return `/api/agents/${encodeURIComponent(route.agentId)}/sessions/${encodeURIComponent(sessionId)}/heartbeat?${agentLiteScopeQuery(route)}`;
 }
 
 function sessionFilesPath(route: AgentLiteRouteParams, sessionId: string): string {
-  return `${publicAgentLiteBase(route) ?? `/api/agents/${encodeURIComponent(route.agentId)}`}/sessions/${encodeURIComponent(sessionId)}/files?${agentLiteScopeQuery(route)}`;
+  return `/api/agents/${encodeURIComponent(route.agentId)}/sessions/${encodeURIComponent(sessionId)}/files?${agentLiteScopeQuery(route)}`;
 }
 
 function sessionIngestJobPath(route: AgentLiteRouteParams, sessionId: string, jobId: string): string {
-  return `${publicAgentLiteBase(route) ?? `/api/agents/${encodeURIComponent(route.agentId)}`}/sessions/${encodeURIComponent(sessionId)}/ingest-jobs/${encodeURIComponent(jobId)}?${agentLiteScopeQuery(route)}`;
+  return `/api/agents/${encodeURIComponent(route.agentId)}/sessions/${encodeURIComponent(sessionId)}/ingest-jobs/${encodeURIComponent(jobId)}?${agentLiteScopeQuery(route)}`;
 }
 
 export async function loadAgentLitePublishedApp(
   route: AgentLiteRouteParams
 ): Promise<PlatformAgentLiteAppResponse | PlatformAgentPublishedAppResponse> {
-  const publicBase = publicAgentLiteBase(route);
   return apiGet<PlatformAgentLiteAppResponse | PlatformAgentPublishedAppResponse>(
-    `${publicBase ? `${publicBase}/app` : `/api/agents/apps/${encodeURIComponent(route.agentId)}`}?${agentLiteScopeQuery(route)}`,
-    { headers: agentLitePublicHeaders(route, false), suppressAuthRequired: Boolean(publicBase) }
+    `/api/agents/apps/${encodeURIComponent(route.agentId)}?${agentLiteScopeQuery(route)}`
   );
 }
 
@@ -124,8 +89,7 @@ export async function createAgentLiteSession(
 ): Promise<AgentLiteSessionResponse> {
   return apiPost<AgentLiteSessionResponse>(
     sessionPath(route),
-    { ttlSeconds },
-    { headers: agentLitePublicHeaders(route) }
+    { ttlSeconds }
   );
 }
 
@@ -138,7 +102,7 @@ export async function heartbeatAgentLiteSession(
   return apiPost<AgentLiteSessionResponse>(
     sessionHeartbeatPath(route, sessionId),
     { extendTtlSeconds: ttlSeconds },
-    { headers: agentLitePublicHeaders(route), signal }
+    { signal }
   );
 }
 
@@ -150,7 +114,7 @@ export async function pollAgentLiteIngestJob(
 ): Promise<AgentLiteSessionIngestJobResponse> {
   return apiGet<AgentLiteSessionIngestJobResponse>(
     sessionIngestJobPath(route, sessionId, jobId),
-    { headers: agentLitePublicHeaders(route), signal, suppressAuthRequired: Boolean(route.accessToken) }
+    { signal }
   );
 }
 
@@ -158,7 +122,7 @@ export function closeAgentLiteSessionKeepalive(route: AgentLiteRouteParams, sess
   void apiFetch(sessionPath(route, sessionId), {
     method: "DELETE",
     keepalive: true,
-    headers: { "Content-Type": "application/json", ...agentLitePublicHeaders(route) },
+    headers: { "Content-Type": "application/json" },
     body: "{}"
   });
 }
@@ -169,21 +133,32 @@ export async function closeAgentLiteSession(
 ): Promise<AgentLiteSessionResponse> {
   return apiDelete<AgentLiteSessionResponse>(
     sessionPath(route, sessionId),
-    {},
-    { headers: agentLitePublicHeaders(route) }
+    {}
   );
 }
 
 export async function uploadAgentLiteSessionFiles(
   route: AgentLiteRouteParams,
   sessionId: string,
-  files: PlatformAgentSessionFileUploadInput[]
+  files: File[]
 ): Promise<AgentLiteSessionFilesResponse> {
-  return apiPost<AgentLiteSessionFilesResponse>(
-    sessionFilesPath(route, sessionId),
-    { files },
-    { headers: agentLitePublicHeaders(route) }
-  );
+  const path = sessionFilesPath(route, sessionId);
+  let latest: AgentLiteSessionFilesResponse | undefined;
+  for (const file of files) {
+    const formData = new FormData();
+    formData.append("file", file, file.name);
+    const response = await apiFetch(path, {
+      method: "POST",
+      body: formData
+    });
+    if (!response.ok) {
+      const body = await parseResponseErrorBody(response);
+      throw new ApiError(responseErrorMessage(path, response.status, body), response.status, body);
+    }
+    latest = await response.json() as AgentLiteSessionFilesResponse;
+  }
+  if (!latest) throw new Error("Agent Lite file upload requires at least one file.");
+  return latest;
 }
 
 export async function runAgentLiteSession({
@@ -200,7 +175,7 @@ export async function runAgentLiteSession({
   const path = sessionRunStreamPath(route, sessionId);
   const response = await apiFetch(path, {
     method: "POST",
-    headers: { "Content-Type": "application/json", ...agentLitePublicHeaders(route) },
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ input })
   });
   if (!response.ok) {

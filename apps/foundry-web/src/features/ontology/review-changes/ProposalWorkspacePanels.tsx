@@ -6,9 +6,10 @@ import type {
   OntologyWorkingStateMergeChecks,
   OntologyWorkingStatePreviewStatusResponse
 } from "#shared/ontology";
+import { ontologyScopedResourceKey } from "#shared/ontology";
 import { useI18n } from "../../../i18n/context";
 import { apiGet } from "../../../shared/api";
-import { withProjectIdQuery } from "../../../shared/project-query";
+import { withProjectIdQuery, withProjectResourceQuery } from "../../../shared/project-query";
 import type { FoundryConfigDraftRecord } from "../../../shared/types";
 import {
   humanizeProposalEventType,
@@ -22,10 +23,12 @@ import "./ProposalWorkspacePanels.css";
 
 export function ProposalWorkspaceNavigation({
   activeTab,
+  completed,
   disabled,
   onTabChange
 }: {
   activeTab: ProposalWorkspaceTab;
+  completed?: boolean;
   disabled?: boolean;
   onTabChange: (tab: ProposalWorkspaceTab) => void;
 }) {
@@ -38,7 +41,7 @@ export function ProposalWorkspaceNavigation({
   ];
   return (
     <nav aria-label={i18n.t("reviewChanges.workspace.navigation")} className="proposal-workspace-navigation" role="tablist">
-      {tabs.map((tab) => (
+      {tabs.filter((tab) => !completed || tab.id === "overview" || tab.id === "changelog").map((tab) => (
         <Button
           active={activeTab === tab.id}
           className="proposal-workspace-navigation__button"
@@ -85,6 +88,9 @@ function ProposalOverview({
 }) {
   const i18n = useI18n();
   const overview = useMemo(() => proposalWorkspaceOverview(drafts, workingStates), [drafts, workingStates]);
+  const status = workingStates.length === 1 ? workingStates[0]?.phase : undefined;
+  const completed = status === "published" || status === "rejected";
+  const positive = completed ? status === "published" : overview.readyToMerge;
   return (
     <div className="proposal-workspace-body">
       <section className="proposal-workspace-intro">
@@ -94,11 +100,11 @@ function ProposalOverview({
           <p>{i18n.t("reviewChanges.workspace.overviewDescription")}</p>
         </div>
         <Tag
-          icon={overview.readyToMerge ? "endorsed" : "shield"}
-          intent={overview.readyToMerge ? Intent.SUCCESS : Intent.WARNING}
+          icon={positive ? "endorsed" : "shield"}
+          intent={positive ? Intent.SUCCESS : Intent.WARNING}
           large
         >
-          {i18n.t(overview.readyToMerge ? "reviewChanges.mergeReady" : "reviewChanges.mergeBlocked")}
+          {completed ? phaseLabel(status, i18n) : i18n.t(positive ? "reviewChanges.mergeReady" : "reviewChanges.mergeBlocked")}
         </Tag>
       </section>
       <section className="proposal-workspace-stats" aria-label={i18n.t("reviewChanges.workspace.summary")}>
@@ -174,21 +180,30 @@ function WorkingStateOverview({ workingState }: { workingState: OntologyWorkingS
 
 function ProposalPreview({ projectId, workingStates }: { projectId?: string; workingStates: OntologyWorkingState[] }) {
   const i18n = useI18n();
-  const { errorCount, loading, statusByWorkingState } = useProposalPreviewStatus(projectId, workingStates);
+  const { errorCount, loading, canRefresh, refresh, statusByWorkingState } = useProposalPreviewStatus(projectId, workingStates);
   const rows = useMemo(
-    () => proposalPreviewRows(workingStates, statusByWorkingState),
-    [statusByWorkingState, workingStates]
+    () => proposalPreviewRows(workingStates, statusByWorkingState, projectId),
+    [projectId, statusByWorkingState, workingStates]
   );
   const missingCount = rows.filter((row) => row.indexEvidence === "missing").length;
   const unavailableCount = rows.filter((row) => row.indexEvidence === "unavailable").length;
+  const providerUnavailable = [...statusByWorkingState.values()].some((status) => status.reason === "provider_unavailable");
   return (
     <div className="proposal-workspace-body">
-      <section className="proposal-workspace-intro">
+      <section className="proposal-workspace-intro proposal-workspace-intro--preview">
         <div>
           <span className="proposal-workspace-eyebrow">{i18n.t("reviewChanges.workspace.previewStatus")}</span>
           <h3>{i18n.t("reviewChanges.workspace.previewTitle")}</h3>
           <p>{i18n.t("reviewChanges.workspace.previewDescription")}</p>
         </div>
+        <Button
+          className="proposal-preview-refresh"
+          icon="refresh"
+          small
+          disabled={!canRefresh || loading}
+          onClick={refresh}
+          text={i18n.t("common.refresh")}
+        />
       </section>
       {loading ? <div className="proposal-workspace-loading"><Spinner size={24} />{i18n.t("reviewChanges.workspace.loadingPreview")}</div> : null}
       {!loading && errorCount ? (
@@ -198,7 +213,9 @@ function ProposalPreview({ projectId, workingStates }: { projectId?: string; wor
       ) : null}
       {!loading && unavailableCount ? (
         <Callout icon="info-sign" intent={Intent.WARNING} title={i18n.t("reviewChanges.workspace.previewUnavailableTitle")}>
-          {i18n.t("reviewChanges.workspace.previewUnavailableDescription")}
+          {i18n.t(providerUnavailable
+            ? "reviewChanges.workspace.previewProviderUnavailable"
+            : "reviewChanges.workspace.previewUnavailableDescription")}
         </Callout>
       ) : null}
       {!loading && missingCount ? (
@@ -209,31 +226,27 @@ function ProposalPreview({ projectId, workingStates }: { projectId?: string; wor
       {!loading && rows.length ? (
         <section className="proposal-preview-list" aria-label={i18n.t("reviewChanges.workspace.previewResources")}>
           {rows.map((row) => (
-            <article key={`${row.workingStateId}:${row.resource.id}`}>
+            <article key={JSON.stringify([row.workingStateId, ontologyScopedResourceKey(row.resource)])}>
               <span className="proposal-preview-list__icon"><Icon icon="cube" /></span>
               <div>
                 <strong>{row.resource.label ?? row.resource.id}</strong>
                 <small>{row.resource.id} · {row.branchId ?? i18n.t("reviewChanges.workspace.defaultBranch")}</small>
+                {row.resource.projectId && row.resource.projectId !== projectId ? <small>{row.resource.projectId}</small> : null}
+                {row.resource.resourceId ? <small>{row.resource.resourceId}</small> : null}
                 {row.catalogRevision ? <small>{i18n.t("reviewChanges.workspace.catalogRevision")}: {row.catalogRevision}</small> : null}
               </div>
-              <Tag minimal intent={row.validation === "passed" ? Intent.SUCCESS : row.validation === "failed" ? Intent.DANGER : Intent.WARNING}>
-                {i18n.t(`reviewChanges.workspace.validation.${row.validation}`)}
-              </Tag>
-              <Tag
-                icon={row.indexEvidence === "ready" ? "tick-circle" : row.indexEvidence === "missing" ? "warning-sign" : "help"}
-                intent={row.indexEvidence === "ready" ? Intent.SUCCESS : row.indexEvidence === "missing" ? Intent.WARNING : Intent.NONE}
-                minimal
-              >
-                {i18n.t(
-                  row.indexEvidence === "ready"
-                    ? "reviewChanges.workspace.indexEvidenceReady"
-                    : row.indexEvidence === "missing"
-                      ? "reviewChanges.workspace.indexEvidenceMissing"
-                      : row.indexEvidence === "not_applicable"
-                        ? "reviewChanges.workspace.indexEvidenceNotApplicable"
-                        : "reviewChanges.workspace.indexEvidenceUnavailable"
-                )}
-              </Tag>
+              <div className="proposal-preview-list__statuses">
+                <Tag minimal intent={row.validation === "passed" ? Intent.SUCCESS : row.validation === "failed" ? Intent.DANGER : Intent.WARNING}>
+                  {i18n.t(`reviewChanges.workspace.validation.${row.validation}`)}
+                </Tag>
+                <Tag
+                  icon={previewEvidencePresentation[row.indexEvidence].icon}
+                  intent={previewEvidencePresentation[row.indexEvidence].intent}
+                  minimal
+                >
+                  {i18n.t(previewEvidencePresentation[row.indexEvidence].label)}
+                </Tag>
+              </div>
             </article>
           ))}
         </section>
@@ -246,39 +259,61 @@ function ProposalPreview({ projectId, workingStates }: { projectId?: string; wor
   );
 }
 
+const previewEvidencePresentation = {
+  ready: { icon: "tick-circle", intent: Intent.SUCCESS, label: "reviewChanges.workspace.indexEvidenceReady" },
+  indexing: { icon: "time", intent: Intent.PRIMARY, label: "detail.indexing" },
+  missing: { icon: "warning-sign", intent: Intent.WARNING, label: "reviewChanges.workspace.indexEvidenceMissing" },
+  failed: { icon: "error", intent: Intent.DANGER, label: "reviewChanges.workspace.indexEvidenceFailed" },
+  unavailable: { icon: "help", intent: Intent.NONE, label: "reviewChanges.workspace.indexEvidenceUnavailable" },
+  not_applicable: { icon: "help", intent: Intent.NONE, label: "reviewChanges.workspace.indexEvidenceNotApplicable" }
+} as const;
+
+const emptyPreviewStatuses = new Map<string, OntologyWorkingStatePreviewStatusResponse>();
+
 function useProposalPreviewStatus(projectId: string | undefined, workingStates: OntologyWorkingState[]) {
-  const [statusByWorkingState, setStatusByWorkingState] = useState<Map<string, OntologyWorkingStatePreviewStatusResponse>>(new Map());
-  const [loading, setLoading] = useState(false);
-  const [errorCount, setErrorCount] = useState(0);
-  const stateKey = workingStates.map((state) => `${state.workingStateId}:${state.revision}`).join("|");
+  const [refreshCount, setRefreshCount] = useState(0);
+  const [completed, setCompleted] = useState<{
+    key: string;
+    statuses: Map<string, OntologyWorkingStatePreviewStatusResponse>;
+    errorCount: number;
+  }>();
+  const requests = workingStates.flatMap((state) => {
+    const scope = state.projectId || projectId;
+    if (!scope) return [];
+    return [{
+      id: state.workingStateId,
+      revision: state.revision,
+      path: withProjectResourceQuery(
+        `/api/ontology/working-states/${encodeURIComponent(state.workingStateId)}/preview-status`,
+        scope, state.resourceId, state.resourceType, state.branchId
+      )
+    }];
+  });
+  const key = JSON.stringify([requests, refreshCount]);
   useEffect(() => {
-    if (!projectId || !workingStates.length) {
-      setStatusByWorkingState(new Map());
-      setErrorCount(0);
-      setLoading(false);
-      return;
-    }
+    if (!requests.length) return;
     const controller = new AbortController();
-    setStatusByWorkingState(new Map());
-    setLoading(true);
-    setErrorCount(0);
-    void Promise.allSettled(workingStates.map(async (workingState) => {
-      const path = withProjectIdQuery(
-        `/api/ontology/working-states/${encodeURIComponent(workingState.workingStateId)}/preview-status`,
-        projectId
-      );
+    void Promise.allSettled(requests.map(async ({ id, path }) => {
       const response = await apiGet<OntologyWorkingStatePreviewStatusResponse>(path, { signal: controller.signal });
-      return [workingState.workingStateId, response] as const;
+      return [id, response] as const;
     })).then((results) => {
       if (controller.signal.aborted) return;
-      setStatusByWorkingState(new Map(results.flatMap((result) => result.status === "fulfilled" ? [result.value] : [])));
-      setErrorCount(results.filter((result) => result.status === "rejected").length);
-    }).finally(() => {
-      if (!controller.signal.aborted) setLoading(false);
+      setCompleted({
+        key,
+        statuses: new Map(results.flatMap((result) => result.status === "fulfilled" ? [result.value] : [])),
+        errorCount: results.filter((result) => result.status === "rejected").length
+      });
     });
     return () => controller.abort();
-  }, [projectId, stateKey]);
-  return { errorCount, loading, statusByWorkingState };
+  }, [key]);
+  const result = completed?.key === key ? completed : undefined;
+  return {
+    canRefresh: requests.length > 0,
+    refresh: () => setRefreshCount((count) => count + 1),
+    loading: requests.length > 0 && !result,
+    errorCount: result?.errorCount ?? 0,
+    statusByWorkingState: result?.statuses ?? emptyPreviewStatuses
+  };
 }
 
 function ProposalChangelog({ projectId, workingStates }: { projectId?: string; workingStates: OntologyWorkingState[] }) {
@@ -309,6 +344,8 @@ function ProposalChangelog({ projectId, workingStates }: { projectId?: string; w
                 <header><strong>{humanizeProposalEventType(row.eventType)}</strong><time>{formatDate(row.createdAt, i18n.locale, row.createdAt)}</time></header>
                 <p>{row.workingStateTitle} · {row.actor ?? i18n.t("reviewChanges.workspace.systemActor")}</p>
                 <code>{row.eventType}</code>
+                {typeof row.payload.ontologyVersionId === "string" ? <p><code>{row.payload.ontologyVersionId}</code></p>
+                  : typeof row.payload.publishedVersion === "string" ? <p><code>{row.payload.publishedVersion}</code></p> : null}
               </div>
             </li>
           ))}
@@ -326,7 +363,7 @@ function useProposalHistory(projectId: string | undefined, workingStates: Ontolo
   const [groups, setGroups] = useState<ProposalHistoryGroup[]>([]);
   const [loading, setLoading] = useState(false);
   const [errorCount, setErrorCount] = useState(0);
-  const stateKey = workingStates.map((state) => `${state.workingStateId}:${state.revision}`).join("|");
+  const stateKey = workingStates.map((state) => `${state.workingStateId}:${state.revision}:${state.branchId ?? ""}`).join("|");
   useEffect(() => {
     if (!projectId || !workingStates.length) {
       setGroups([]);
@@ -340,7 +377,8 @@ function useProposalHistory(projectId: string | undefined, workingStates: Ontolo
     void Promise.allSettled(workingStates.map(async (workingState) => {
       const path = withProjectIdQuery(
         `/api/ontology/working-states/${encodeURIComponent(workingState.workingStateId)}/history?limit=200`,
-        projectId
+        projectId,
+        workingState.phase === "published" || workingState.phase === "rejected" ? undefined : workingState.branchId
       );
       const response = await apiGet<OntologyWorkingStateHistoryResponse>(path, { signal: controller.signal });
       return {

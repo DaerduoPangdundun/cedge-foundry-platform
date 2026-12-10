@@ -136,18 +136,20 @@ export function createWorkflowLineageGraphSelectionActions({
       return;
     }
     recordGraphChange();
-    const positions = layoutPositionsForNodes(selectedNodes, graphLayoutMode);
+    const positions = layoutPositionsForNodes(selectedNodes, graphLayoutMode, true, graphEdges);
     const currentMinX = Math.min(...selectedNodes.map((node) => node.x));
     const currentMinY = Math.min(...selectedNodes.map((node) => node.y));
     const nextMinX = Math.min(...Object.values(positions).map((position) => position.x));
     const nextMinY = Math.min(...Object.values(positions).map((position) => position.y));
+    const nextPositions = Object.fromEntries(Object.entries(positions).map(([nodeId, position]) => [nodeId, {
+      x: position.x - nextMinX + currentMinX,
+      y: position.y - nextMinY + currentMinY
+    }]));
     setNodePositions((current) => ({
       ...current,
-      ...Object.fromEntries(Object.entries(positions).map(([nodeId, position]) => [nodeId, {
-        x: position.x - nextMinX + currentMinX,
-        y: position.y - nextMinY + currentMinY
-      }]))
+      ...nextPositions
     }));
+    fitGraphToView(selectedNodes.map(node => ({ ...node, ...nextPositions[node.id] })));
     setNotice(i18n.t("workflowLineage.notice.selectedNodesLaidOut", { count: i18n.number(selectedNodes.length) }));
   }
 

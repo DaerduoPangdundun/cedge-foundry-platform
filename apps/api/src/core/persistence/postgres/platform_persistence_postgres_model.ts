@@ -49,7 +49,7 @@ export function appendTransactionSql(): string {
                  requested.transaction_seq, requested.created_at, requested.created_at,
                  requested.transaction_type, requested.subject_id, requested.payload_digest, requested.created_by
           from requested
-          join platform_transaction_payload_blobs payload_blob using (organization_id, space_id, namespace, payload_digest)
+          join platform_transaction_payload_records payload_blob using (organization_id, space_id, namespace, payload_digest)
           where payload_blob.payload = requested.payload
           on conflict (organization_id, space_id, namespace, area, stream, transaction_id) do nothing
           returning organization_id, space_id, namespace, area, stream, transaction_id,
@@ -94,7 +94,7 @@ export function appendTransactionSql(): string {
                  payload ->> 'projectionStatus', created_at, created_by
           from saved
           where area = 'dataset-kernel' and stream = 'write-projections'
-          on conflict (organization_id, space_id, namespace, dataset_id)
+          on conflict (organization_id, space_id, namespace, dataset_id, dataset_scope)
           do update set transaction_seq = excluded.transaction_seq,
                         ledger_transaction_id = excluded.ledger_transaction_id,
                         dataset = excluded.dataset,
@@ -247,6 +247,13 @@ function sortJsonValue(value: unknown): unknown {
 
 export function iso(value: Date | string): string {
   return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
+}
+
+/** For a trusted SQL timestamp expression. Millisecond values keep their existing ISO representation. */
+export function preciseCursorTimestampSql(expression: string): string {
+  return `case when (${expression}) <> date_trunc('milliseconds', (${expression}))
+    then to_char((${expression}) at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')
+    end as cursor_timestamp`;
 }
 
 export function optionalString(value: unknown): string | undefined {

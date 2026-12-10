@@ -23,10 +23,12 @@ import {
 
 export function ActionTypeExecutionBindingCard({
   actionType,
+  canEdit = true,
   projectId,
   onCreateActionTypeDraft
 }: {
   actionType: ActionType;
+  canEdit?: boolean;
   projectId: string | null;
   onCreateActionTypeDraft: (payload: Record<string, unknown>) => Promise<void>;
 }) {
@@ -36,6 +38,7 @@ export function ActionTypeExecutionBindingCard({
   const interfaceBinding = actionType.executor?.name === "interface_data_connection_writeback"
     && actionType.executor.supported;
   const bound = Boolean(currentBinding || interfaceBinding);
+  const canConfigure = Boolean(canEdit && projectId && operation);
   const [open, setOpen] = useState(false);
   const [loadState, setLoadState] = useState<
     | { status: "idle" | "loading" }
@@ -53,7 +56,7 @@ export function ActionTypeExecutionBindingCard({
   const [saveError, setSaveError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!open || !projectId || operation?.dynamicInterface) return;
+    if (!open || !canConfigure || !projectId || operation?.dynamicInterface) return;
     let active = true;
     setLoadState({ status: "loading" });
     void loadDataConnectionRegistry(projectId)
@@ -79,7 +82,7 @@ export function ActionTypeExecutionBindingCard({
     return () => {
       active = false;
     };
-  }, [open, projectId, actionType.id, actionType.version, operation?.dynamicInterface]);
+  }, [canConfigure, open, projectId, actionType.id, actionType.version, operation?.dynamicInterface]);
 
   const selectedSource = useMemo(
     () => loadState.status === "ready"
@@ -88,7 +91,6 @@ export function ActionTypeExecutionBindingCard({
     [loadState, selectedKey]
   );
   const parameterOptions = actionType.parameters ?? [];
-  const canConfigure = Boolean(projectId && operation);
   const revisionProtectionEnabled = operation?.multiRecord
     ? Boolean(operation.recordIdParameterIds?.length)
       && operation.recordIdParameterIds!.every((parameterId) =>
@@ -106,7 +108,7 @@ export function ActionTypeExecutionBindingCard({
               ? i18n.t("actionDetail.executionSource.bound")
               : i18n.t("actionDetail.executionSource.unbound")}
           </Tag>
-          <Button
+          {canEdit ? <Button
             small
             icon="database"
             disabled={!canConfigure}
@@ -121,7 +123,7 @@ export function ActionTypeExecutionBindingCard({
               setSaveError(null);
               setOpen(true);
             }}
-          />
+          /> : null}
         </header>
         {operation?.dynamicInterface && interfaceBinding ? (
           <div className="action-type-execution-binding-card__binding">
@@ -188,7 +190,7 @@ export function ActionTypeExecutionBindingCard({
       </section>
 
       <LocalizedDialog
-        isOpen={open}
+        isOpen={canConfigure && open}
         title={i18n.t("actionDetail.executionSource.dialogTitle")}
         onClose={() => !saving && setOpen(false)}
       >

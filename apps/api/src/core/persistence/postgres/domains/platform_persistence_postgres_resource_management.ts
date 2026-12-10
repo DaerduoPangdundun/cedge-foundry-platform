@@ -7,6 +7,8 @@ import type {
   ResourceManagementUsageRecord
 } from "#shared/resource-management";
 import type {
+  PlatformResourceManagementProjectQuery,
+  PlatformResourceManagementQueueQuery,
   PlatformResourceManagementListAipUsageOptions,
   PlatformResourceManagementListUsageRecordsOptions,
   PlatformResourceManagementPersistence,
@@ -241,17 +243,24 @@ export class PostgresPlatformResourceManagementPersistence implements PlatformRe
     });
   }
 
-  async listBudgets(namespace: string, tenantScope: PlatformTenantScope = {}): Promise<ResourceManagementBudgetRecord[]> {
+  async listBudgets(namespace: string, tenantScope: PlatformResourceManagementProjectQuery = {}): Promise<ResourceManagementBudgetRecord[]> {
     await this.ready();
     const tenant = platformTenantScope(tenantScope);
+    const params: unknown[] = [tenant.organizationId, tenant.spaceId, namespace];
+    let projectClause = "";
+    if (tenantScope.projectId) {
+      params.push(tenantScope.projectId);
+      projectClause = " and scope_kind = 'project' and scope_id = $4";
+    }
+    const limitClause = addOptionalLimit(params, tenantScope.limit);
     const result = await queryPostgresTenant<ResourceManagementPayloadRow<ResourceManagementBudgetRecord>>(
       this.pool,
       tenant,
       `select payload
        from platform_resource_management_budgets
-       where organization_id = $1 and space_id = $2 and namespace = $3
-       order by updated_at desc, budget_id desc`,
-      [tenant.organizationId, tenant.spaceId, namespace]
+       where organization_id = $1 and space_id = $2 and namespace = $3${projectClause}
+       order by updated_at desc, budget_id desc${limitClause}`,
+      params
     );
     return result.rows.map((row) => row.payload);
   }
@@ -402,18 +411,28 @@ export class PostgresPlatformResourceManagementPersistence implements PlatformRe
 
   async listResourceQueues(
     namespace: string,
-    tenantScope: PlatformTenantScope = {}
+    tenantScope: PlatformResourceManagementQueueQuery = {}
   ): Promise<ResourceManagementResourceQueueRecord[]> {
     await this.ready();
     const tenant = platformTenantScope(tenantScope);
+    const params: unknown[] = [tenant.organizationId, tenant.spaceId, namespace];
+    const defaultClause = tenantScope.includeDefaults ? "\n           or default_queue = true" : "";
+    const projectClause = tenantScope.projectId
+      ? ` and (
+           (payload->'projectIds') ? $4
+           or (payload->'priorityBranches') @> jsonb_build_array(jsonb_build_object('projectId', $4::text))${defaultClause}
+         )`
+      : "";
+    if (tenantScope.projectId) params.push(tenantScope.projectId);
+    const limitClause = addOptionalLimit(params, tenantScope.limit);
     const result = await queryPostgresTenant<ResourceManagementPayloadRow<ResourceManagementResourceQueueRecord>>(
       this.pool,
       tenant,
       `select payload
        from platform_resource_management_resource_queues
-       where organization_id = $1 and space_id = $2 and namespace = $3
-       order by default_queue desc, name asc, queue_id asc`,
-      [tenant.organizationId, tenant.spaceId, namespace]
+       where organization_id = $1 and space_id = $2 and namespace = $3${projectClause}
+       order by default_queue desc, name asc, queue_id asc${limitClause}`,
+      params
     );
     return result.rows.map((row) => row.payload);
   }

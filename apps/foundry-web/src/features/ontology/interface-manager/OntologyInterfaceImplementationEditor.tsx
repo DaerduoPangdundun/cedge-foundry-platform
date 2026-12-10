@@ -39,6 +39,7 @@ import { objectInterfaceEditorCopy } from "../object-detail/ObjectInterfaceCopy"
 
 export function InterfaceImplementationEditor({
   actionTypes,
+  canEdit = true,
   locale,
   objectType,
   ontologyInterface,
@@ -49,6 +50,7 @@ export function InterfaceImplementationEditor({
   onSaveDraft
 }: {
   actionTypes: ActionType[];
+  canEdit?: boolean;
   locale: string;
   objectType: ObjectType;
   ontologyInterface: OntologyInterface;
@@ -72,8 +74,10 @@ export function InterfaceImplementationEditor({
     setImplementation(interfaceImplementationFor(ontologyInterface, objectType.id));
   }, [objectType.id, ontologyInterface]);
   const complete = interfaceImplementationComplete(contract, implementation);
+  const editsDisabled = saving || !canEdit;
 
   const stage = (next: OntologyInterfaceImplementationDefinition) => {
+    if (editsDisabled) return;
     setImplementation(next);
     setSaveError(null);
     void onSaveDraft(interfaceImplementationDraft({
@@ -91,7 +95,7 @@ export function InterfaceImplementationEditor({
       <header>
         <Button icon="arrow-left" minimal text={copy.interfaces} onClick={onBack} />
         <span />
-        <Popover
+        {canEdit ? <Popover
           content={(
             <Menu>
               <MenuItem
@@ -106,7 +110,7 @@ export function InterfaceImplementationEditor({
           placement="bottom-end"
         >
           <Button disabled={saving} icon="more" minimal aria-label={copy.interfaceActions} />
-        </Popover>
+        </Popover> : null}
       </header>
       <section className="object-interface-implementation-editor__identity">
         <InterfaceIcon icon={ontologyInterface.icon} large />
@@ -118,9 +122,9 @@ export function InterfaceImplementationEditor({
           {complete ? copy.complete : copy.incomplete}
         </Tag>
       </section>
-      <Callout icon="info-sign">
+      {canEdit ? <Callout icon="info-sign">
         {copy.stagedNotice}
-      </Callout>
+      </Callout> : null}
       {saveError ? <Callout icon="error" intent="danger">{saveError}</Callout> : null}
       <MappingSection
         title={copy.propertyMappings}
@@ -135,7 +139,7 @@ export function InterfaceImplementationEditor({
             placeholder={requirement.required
               ? copy.requiredMapping
               : copy.optionalMapping}
-            saving={saving}
+            saving={editsDisabled}
             value={implementation.propertyMappings.find(
               (mapping) => mapping.interfacePropertyId === requirement.propertyId
             )?.objectPropertyId ?? ""}
@@ -168,7 +172,7 @@ export function InterfaceImplementationEditor({
             placeholder={constraint.required
               ? copy.requiredMapping
               : copy.optionalMapping}
-            saving={saving}
+            saving={editsDisabled}
             value={implementation.linkTypeMappings.find(
               (mapping) => mapping.constraintId === constraint.id
             )?.linkTypeId ?? ""}
@@ -199,13 +203,13 @@ export function InterfaceImplementationEditor({
             implementation={implementation}
             key={constraint.id}
             locale={locale}
-            saving={saving}
+            saving={editsDisabled}
             onChange={stage}
           />
         ))}
       </MappingSection>
       <LocalizedDialog
-        isOpen={removeOpen}
+        isOpen={canEdit && removeOpen}
         title={copy.removeInterface}
         onClose={() => {
           if (!saving) setRemoveOpen(false);

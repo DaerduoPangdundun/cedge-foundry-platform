@@ -1,10 +1,12 @@
 import type {
+  ActionReminderDefinition,
   ActionEffectDefinition,
   ActionNotificationRecipientDefinition,
   ActionRulePropertyMappingDefinition,
   ActionWebhookOutputDefinition,
   ActionWebhookEffectConfiguration
 } from "#shared/actions";
+import {parseActionReminder, actionParameterIsTimestamp} from "#shared/actions";
 import type { ActionType } from "../../../shared/types";
 import { actionTypeRulesRevisionPayload } from "./ActionTypeRevisionModel";
 
@@ -27,6 +29,7 @@ export type ActionSideEffectEditorInput =
   | {
       id?: string;
       kind: "notify";
+      reminder?: ActionReminderDefinition | null;
       description: string;
       recipients: ActionNotificationRecipientDefinition[];
       subject?: string;
@@ -60,6 +63,17 @@ export function actionTypeSideEffectRevisionPayload(
   const effects = actionType.effects ?? [];
   const id = input.id?.trim() || uniqueEffectId(effects, `${input.kind}-${input.description}`);
   const effect = sideEffectDefinition(id, input, actionType.parameters ?? []);
+  const reminder = effects.find(candidate => candidate.id === id)?.notification?.reminder;
+  if (effect.notification && reminder) effect.notification.reminder = structuredClone(reminder);
+  if (effect.notification && input.kind === "notify" && input.reminder !== undefined) {
+    if (input.reminder === null) delete effect.notification.reminder;
+    else {
+      const next = parseActionReminder(input.reminder);
+      if (!actionType.parameters?.some(p=>p.id === next.atParameterId && actionParameterIsTimestamp(p))
+        || !actionType.parameters?.some(p=>p.id === next.objectParameterId && p.type === "object_ref")) throw new Error("Reminder requires timestamp and object parameters");
+      effect.notification.reminder = next;
+    }
+  }
   const nextEffects = effects.some((candidate) => candidate.id === id)
     ? effects.map((candidate) => candidate.id === id ? effect : candidate)
     : [...effects, effect];

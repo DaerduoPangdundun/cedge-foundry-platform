@@ -10,7 +10,7 @@ import {
   platformDatasetKernelAssetGraphWithActiveView,
   platformDatasetKernelReadModelFromAssetGraphNodes
 } from "#shared/platform-dataset-kernel";
-import { principalHasAnyRoleOrPermission } from "../identity/platform_principal.js";
+import { principalHasAnyRoleOrPermission } from "../identity/access/platform_principal.js";
 import { emptyHiddenVisibilityCounts } from "./platform_asset_ontology_schema.js";
 import {
   summarizePlatformAssetGraph,

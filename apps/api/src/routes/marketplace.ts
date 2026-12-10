@@ -1,27 +1,29 @@
+import {bodylessMutationRequestSchema} from "../http/bodyless_mutation_request_schema.js";
+import {readJsonBodyWithLimitAndSchema} from "../http/route_helpers.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { sendJson } from "../http/http.js";
 import { HttpRouteError, matchRoutePath, readJsonBodyWithSchema, sendRouteError } from "../http/route_helpers.js";
 import type { PlatformMarketplaceService } from "../core/runtime/platform_runtime_services.js";
-import { projectContextFiltersFromUrl } from "../platform/projects/project_context_filtering.js";
+import { projectContextFiltersFromUrl } from "../platform/projects/access/project_context_filtering.js";
 import {
   PLATFORM_PERMISSION_PLATFORM_ADMIN,
   type PlatformAuthService
 } from "../platform/identity/platform_auth.js";
 import type { PlatformProjectService } from "../platform/projects/platform_project_contract.js";
-import { requireRouteProjectAccess } from "./route_project_access.js";
-import { contentDispositionFileName } from "./project_route_common.js";
+import { requireRouteProjectAccess } from "./access/route_project_access.js";
+import { contentDispositionFileName } from "./projects/project_route_common.js";
 import {
   MARKETPLACE_OPERATIONS,
   marketplaceRestrictedDownloadsEnabled,
   requireExplicitMarketplaceOperation,
   requireMarketplaceOperation,
   requireMarketplaceOperations,
-} from "./marketplace_route_permissions.js";
+} from "./marketplace/marketplace_route_permissions.js";
 import {
   handleMarketplaceInstallationRoutes,
   readMarketplaceInstallationPageOptions
-} from "./marketplace_installation_routes.js";
-import { handleMarketplaceProductDraftGroupRoutes } from "./marketplace_product_draft_group_routes.js";
+} from "./marketplace/marketplace_installation_routes.js";
+import { handleMarketplaceProductDraftGroupRoutes } from "./marketplace/marketplace_product_draft_group_routes.js";
 import {
   requireRoutePermission,
   requireRouteSessionUser,
@@ -76,7 +78,7 @@ import {
   marketplaceStoreContentExportRequestBodySchema,
   marketplaceStoreContentImportRequestBodySchema,
   marketplaceStoreSettingsRequestBodySchema
-} from "./marketplace_request_schemas.js";
+} from "./marketplace/marketplace_request_schemas.js";
 
 interface MarketplaceRouteContext {
   marketplace: PlatformMarketplaceService;
@@ -283,6 +285,7 @@ export async function handleMarketplaceRoutes(
         PLATFORM_PERMISSION_PLATFORM_ADMIN,
         "connected hub verification requires enrollment administration permission"
       );
+      await readJsonBodyWithLimitAndSchema(request, 1024, bodylessMutationRequestSchema);
       const body: MarketplaceConnectedHub = await marketplace.verifyConnectedHub(
         connectedHubVerifyRoute.hubId,
         user.userId,
@@ -302,6 +305,7 @@ export async function handleMarketplaceRoutes(
         PLATFORM_PERMISSION_PLATFORM_ADMIN,
         "connected hub publishing requires enrollment administration permission"
       );
+      await readJsonBodyWithLimitAndSchema(request, 1024, bodylessMutationRequestSchema);
       const body: MarketplaceConnectedHubPublishRunResult =
         await marketplace.publishConnectedHubReleases(userTenant, 100);
       sendJson(response, body);
@@ -723,6 +727,7 @@ export async function handleMarketplaceRoutes(
         area: "marketplace product export"
       });
       requireMarketplaceOperation(access, MARKETPLACE_OPERATIONS.exportProduct, "owner", "marketplace product export");
+      await readJsonBodyWithLimitAndSchema(request, 1024, bodylessMutationRequestSchema);
       const body: MarketplaceProductExportResponse = await marketplace.exportProduct(
         productExportRoute.productId,
         productExportRoute.version,

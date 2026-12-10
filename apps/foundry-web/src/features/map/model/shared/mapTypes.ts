@@ -21,6 +21,7 @@ export type MapLayerState = {
   records: PlatformObjectRecord[];
   points: MapObjectPoint[];
   excludedObjectIds: string[];
+  unloadedObjectIds?: string[];
   membershipMode?: "explicit" | "all";
   status: "loading" | "ready" | "error";
   visible: boolean;

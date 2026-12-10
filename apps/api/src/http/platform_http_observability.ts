@@ -2,6 +2,8 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { randomBytes, randomUUID } from "node:crypto";
 import type { IncomingMessage } from "node:http";
 import type { FastifyBaseLogger } from "fastify";
+import { PROJECT_FILE_STORAGE_QUOTA_EXCEEDED } from "#shared/projects";
+import { withProjectFileQuotaObserver } from "../core/persistence/platform_project_file_quota_observability.js";
 
 export interface PlatformHttpRequestContext {
   logger: FastifyBaseLogger;
@@ -90,11 +92,40 @@ export async function exportPlatformHttpTrace(span: {
 }
 
 export function runWithPlatformHttpRequestContext<T>(context: PlatformHttpRequestContext, task: () => T): T {
-  return requestContext.run(context, task);
+  return requestContext.run(context, () => withProjectFileQuotaObserver(({ logFields, ...decision }) => {
+    context.logger.info({
+      ...logFields,
+      event: "project_file_storage_quota_decision",
+      outcome: "denied",
+      method: context.method,
+      pathname: context.pathname,
+      requestId: context.requestId,
+      traceId: context.traceId,
+      ...decision
+    }, "Project file storage quota calculation denied a write");
+  }, task));
+}
+
+export function currentPlatformHttpRequestContext(): PlatformHttpRequestContext | undefined {
+  return requestContext.getStore();
+}
+
+export function logProjectFileStorageQuotaDenied(limitBytes: number): void {
+  const context = currentPlatformHttpRequestContext();
+  context?.logger.info({
+    event: "project_file_storage_quota_denied",
+    code: PROJECT_FILE_STORAGE_QUOTA_EXCEEDED,
+    statusCode: 413,
+    limitBytes,
+    method: context.method,
+    pathname: context.pathname,
+    requestId: context.requestId,
+    traceId: context.traceId
+  }, "Project file storage quota denied");
 }
 
 export function logPlatformHttpError(error: unknown, fields: Record<string, unknown> = {}): void {
-  const context = requestContext.getStore();
+  const context = currentPlatformHttpRequestContext();
   const details = {
     event: "http_request_error",
     ...fields,

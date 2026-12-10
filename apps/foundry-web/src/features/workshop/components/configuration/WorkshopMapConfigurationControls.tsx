@@ -28,7 +28,7 @@ export function MapPropertySelect({
       value={value}
       onChange={(event) => onChange(event.currentTarget.value)}
     >
-      <option value="">Select property</option>
+      <option value="">{i18n.t("workshop.map.selectProperty")}</option>
       {properties.map((property) => (
         <option key={property.id} value={property.id}>
           {propertyDisplayName(property, i18n)}
@@ -51,6 +51,7 @@ export function MapBindingSelect({
   value: string;
   onChange: (value: string) => void;
 }) {
+  const i18n = useI18n();
   return <FormGroup label={label}>
     <HTMLSelect
       disabled={disabled || !options.length}
@@ -58,7 +59,7 @@ export function MapBindingSelect({
       value={value}
       onChange={(event) => onChange(event.currentTarget.value)}
     >
-      <option value="">Select binding</option>
+      <option value="">{i18n.t("workshop.map.selectBinding")}</option>
       {options.map((option) => (
         <option disabled={option.disabled} key={option.id} value={option.id}>
           {option.label}

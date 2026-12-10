@@ -30,7 +30,7 @@ import {
 import { AgentRunAnswer } from "../agent-studio/editor/AgentRunAnswer";
 import { AgentRunCadPreview } from "../agent-studio/editor/AgentRunCadPreview";
 import {
-  toolCadPreviewArtifact,
+  toolCadPreviewArtifacts,
   type CadPreviewArtifact,
 } from "../agent-studio/editor/AgentRunToolResultModel";
 import {
@@ -62,6 +62,7 @@ import "./AgentLiteSessionPage.css";
 const DEFAULT_SESSION_TTL_SECONDS = 60 * 60 * 2;
 const HEARTBEAT_INTERVAL_MS = 60 * 1000;
 const MAX_UPLOAD_FILES = 8;
+const MAX_UPLOAD_FILE_BYTES = 5 * 1024 * 1024;
 const MAX_UPLOAD_BYTES = 7 * 1024 * 1024;
 const MAX_INPUT_CHARS = 20_000;
 
@@ -97,9 +98,7 @@ type AgentLiteAppMeta = {
 
 function cadPreviewsFromRun(run: AgentLiteRunResponse | undefined): CadPreviewArtifact[] {
   if (!run || !("toolCalls" in run)) return [];
-  return run.toolCalls
-    .map(toolCadPreviewArtifact)
-    .filter((preview): preview is CadPreviewArtifact => preview !== null);
+  return run.toolCalls.flatMap(toolCadPreviewArtifacts);
 }
 
 type AgentLiteFileDisplayStatus = AgentLiteSessionFileRecord["status"] | "indexing" | "indexed" | "failed";
@@ -165,26 +164,6 @@ function ingestJobSummary(job: AgentLiteSessionIngestJobSummary): string {
   const chunks = job.chunks ?? 0;
   const embedded = job.embedded ?? 0;
   return `${completed}/${job.requestedDocuments} docs / ${chunks} chunks / ${embedded} embedded`;
-}
-
-function readFileAsBase64(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(reader.error ?? new Error("Failed to read file."));
-    reader.onload = () => {
-      const value = typeof reader.result === "string" ? reader.result : "";
-      resolve(value.includes(",") ? value.slice(value.indexOf(",") + 1) : value);
-    };
-    reader.readAsDataURL(file);
-  });
-}
-
-async function uploadedFilePayload(file: File) {
-  return {
-    fileName: file.name,
-    ...(file.type ? { mimeType: file.type } : {}),
-    contentBase64: await readFileAsBase64(file)
-  };
 }
 
 function AgentLiteSessionContent() {
@@ -475,6 +454,10 @@ function AgentLiteSessionContent() {
       return;
     }
     const totalBytes = selectedFiles.reduce((total, file) => total + file.size, 0);
+    if (selectedFiles.some((file) => file.size > MAX_UPLOAD_FILE_BYTES)) {
+      setError("Each file must be 5 MB or less.");
+      return;
+    }
     if (totalBytes > MAX_UPLOAD_BYTES) {
       setError("Files in one upload must total 7 MB or less.");
       return;
@@ -486,7 +469,7 @@ function AgentLiteSessionContent() {
       const response = await uploadAgentLiteSessionFiles(
         route,
         session.sessionId,
-        await Promise.all(selectedFiles.map(uploadedFilePayload))
+        selectedFiles
       );
       setFiles(response.files);
       setSession(response.session);
@@ -745,8 +728,8 @@ function AgentLiteSessionContent() {
             <Icon icon="time" />
             {session
               ? isPublicAccess
-                ? i18n.t("agentStudio.lite.expires", { date: new Date(session.expiresAt).toLocaleString() })
-                : new Date(session.expiresAt).toLocaleString()
+                ? i18n.t("agentStudio.lite.expires", { date: i18n.dateTime(session.expiresAt) })
+                : i18n.dateTime(session.expiresAt)
               : i18n.t("agentStudio.lite.pending")}
           </span>
         </div>

@@ -266,3 +266,10 @@ export function updateMapResource(
     body
   );
 }
+
+export function copyMapResource(projectId: string, resourceId: string, body: { name: string; mapState: unknown }) {
+  return apiPost<PlatformProjectResourceResponse>(
+    `/api/projects/${encodeURIComponent(projectId)}/resources/${encodeURIComponent(resourceId)}/map-copies`,
+    body
+  );
+}

@@ -36,6 +36,11 @@ type UseAgentStudioRegistriesOptions = {
 };
 
 type AgentStudioOntologyResponse = OntologyCatalogResponse | OntologyRegistryResponse;
+type ToolboxCatalogScope = {
+  projectId: string | null;
+  signal: AbortSignal;
+  status: "idle" | "loading" | "loaded";
+};
 
 export function useAgentStudioRegistries({
   currentProjectId,
@@ -58,7 +63,7 @@ export function useAgentStudioRegistries({
   const logicFunctionsRequestRef = useRef(0);
   const actionTypesRequestRef = useRef(0);
   const catalogScopeRef = useRef("");
-  const toolboxesLoadedRef = useRef(false);
+  const toolboxScopeRef = useRef<ToolboxCatalogScope | null>(null);
   const toolboxToolsRef = useRef(toolboxTools);
   toolboxToolsRef.current = toolboxTools;
 
@@ -161,38 +166,53 @@ export function useAgentStudioRegistries({
     }
   }
 
-  async function loadToolboxes() {
-    if (toolboxesLoadedRef.current) return;
+  async function loadToolboxes(scope: ToolboxCatalogScope) {
+    if (scope.status !== "idle") return;
+    scope.status = "loading";
     try {
-      const response = await fetchToolboxRegistry();
-      toolboxesLoadedRef.current = true;
+      const response = await fetchToolboxRegistry(scope.signal, scope.projectId);
+      if (scope.signal.aborted) return;
+      scope.status = "loaded";
       setToolboxes(response.toolboxes);
       const preferredToolboxId = preferredAgentToolboxId(response.toolboxes);
       setActiveToolboxId((current) => current ?? preferredToolboxId);
-      if (preferredToolboxId) void loadToolboxTools(preferredToolboxId);
-    } catch {
-      toolboxesLoadedRef.current = false;
-      setToolboxes([]);
+      if (preferredToolboxId) void loadToolboxTools(preferredToolboxId, scope);
+    } catch (error) {
+      if (scope.signal.aborted) return;
+      scope.status = "idle";
+      setAgentNotice(error instanceof Error ? error.message : toolsLoadFailedMessage);
     }
   }
 
-  async function loadToolboxTools(toolboxId: ToolboxId) {
-    if (toolboxToolsRef.current[toolboxId]) return;
+  async function loadToolboxTools(toolboxId: ToolboxId, scope = toolboxScopeRef.current) {
+    if (!scope || scope.signal.aborted || scope.projectId !== currentProjectId || toolboxToolsRef.current[toolboxId]) return;
     setLoadingToolboxId(toolboxId);
     try {
-      const response = await fetchToolboxTools(toolboxId);
+      const response = await fetchToolboxTools(toolboxId, scope.signal, scope.projectId);
+      if (scope.signal.aborted) return;
       setToolboxTools((current) => ({ ...current, [toolboxId]: response.tools }));
     } catch (error) {
-      setAgentNotice(error instanceof Error ? error.message : toolsLoadFailedMessage);
+      if (!scope.signal.aborted) setAgentNotice(error instanceof Error ? error.message : toolsLoadFailedMessage);
     } finally {
-      setLoadingToolboxId(null);
+      if (!scope.signal.aborted) setLoadingToolboxId((current) => current === toolboxId ? null : current);
     }
   }
 
   useEffect(() => {
-    if (!enabled) return;
-    void loadToolboxes();
-  }, [enabled]);
+    const controller = new AbortController();
+    toolboxScopeRef.current = { projectId: currentProjectId, signal: controller.signal, status: "idle" };
+    toolboxToolsRef.current = {};
+    setToolboxes([]);
+    setToolboxTools({});
+    setActiveToolboxId(null);
+    setLoadingToolboxId(null);
+    return () => controller.abort();
+  }, [currentProjectId]);
+
+  useEffect(() => {
+    const scope = toolboxScopeRef.current;
+    if (enabled && scope) void loadToolboxes(scope);
+  }, [currentProjectId, enabled]);
 
   useEffect(() => {
     if (!enabled) return;
@@ -204,17 +224,18 @@ export function useAgentStudioRegistries({
     void loadActionTypes();
   }, [currentProjectId, enabled, locale]);
 
+  const currentToolboxScope = toolboxScopeRef.current?.projectId === currentProjectId;
   return {
     objectTypeOptions,
     logicFunctionOptions,
     actionTypeOptions,
     loadingLogicFunctions,
     loadingActionTypes,
-    toolboxes,
-    toolboxTools,
-    activeToolboxId,
+    toolboxes: currentToolboxScope ? toolboxes : [],
+    toolboxTools: currentToolboxScope ? toolboxTools : {},
+    activeToolboxId: currentToolboxScope ? activeToolboxId : null,
     setActiveToolboxId,
-    loadingToolboxId,
+    loadingToolboxId: currentToolboxScope ? loadingToolboxId : null,
     loadObjectTypes,
     loadLogicFunctions,
     loadActionTypes,

@@ -4,6 +4,7 @@ import {
   type WriteProposalRequest
 } from "#shared/actions";
 import type { PlatformObjectRecord } from "#shared/objects";
+import { ontologyResourceBinding } from "#shared/ontology";
 import type { ActionType, ObjectType, OntologyProperty } from "../../../shared/types";
 
 export type ObjectExplorerInlineEditBinding = {
@@ -100,8 +101,7 @@ export function objectExplorerInlineEditProposalRequest(input: {
     question: `${action.title || action.id}: inline edit ${rows.size} ${objectType.id} object${rows.size === 1 ? "" : "s"}`,
     actionTypeId: action.id,
     projectId,
-    resourceId: action.resourceId,
-    resourceType: action.resourceType,
+    ...ontologyResourceBinding(action),
     target: `${objectType.id}/inline-edit-batch`,
     rationale: `Apply ${action.title || action.id} from Object Explorer inline editing`,
     persist: true,

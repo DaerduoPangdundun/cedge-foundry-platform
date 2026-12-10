@@ -1,10 +1,9 @@
 import type {
-  PlatformAgentSessionFileUploadInput,
   PlatformAgentSessionFilesResponse,
   PlatformAgentSessionProjectFileSelection,
   PlatformAgentSessionResponse
 } from "#shared/agents";
-import { apiDelete, apiFetch, apiPost } from "../../../shared/api";
+import { ApiError, apiDelete, apiFetch, apiPost } from "../../../shared/api";
 
 export interface AgentKnowledgeSessionScope {
   agentId: string;
@@ -34,12 +33,25 @@ export async function uploadAgentKnowledgeFiles(
 ): Promise<PlatformAgentSessionFilesResponse> {
   if (!files.length) throw new Error("Select at least one knowledge file.");
   if (files.some((file) => !isSupportedAgentKnowledgeUploadFile(file))) {
-    throw new Error("Only Word, PowerPoint, and Excel files can be added to agent knowledge.");
+    throw new Error("Supported project files: DWG, DXF, Word, PowerPoint, and Excel.");
   }
-  const payloadFiles = await Promise.all(files.map(readAgentKnowledgeUploadFile));
-  return apiPost<PlatformAgentSessionFilesResponse>(sessionFilesPath(scope, sessionId), {
-    files: payloadFiles
-  });
+  if (!scope.projectId.trim()) throw new Error("Select a project before uploading files.");
+  const disableEmbedding = files.every(file => /\.(dwg|dxf)$/i.test(file.name));
+  const path = sessionFilesPath(scope, sessionId);
+  let latest: PlatformAgentSessionFilesResponse | undefined;
+  for (const file of files) {
+    const formData = new FormData();
+    formData.append("file", file, file.name);
+    if (disableEmbedding) formData.append("embed", "false");
+    const response = await apiFetch(path, { method: "POST", body: formData });
+    if (!response.ok) {
+      const body = await parseUploadErrorBody(response);
+      throw new ApiError(uploadErrorMessage(path, response.status, body), response.status, body);
+    }
+    latest = await response.json() as PlatformAgentSessionFilesResponse;
+  }
+  if (!latest) throw new Error("Agent knowledge file upload requires at least one file.");
+  return latest;
 }
 
 export async function importAgentKnowledgeProjectFiles(
@@ -82,13 +94,8 @@ export async function deleteLegacyAgentKnowledgeResource(
 export function isSupportedAgentKnowledgeUploadFile(
   file: Pick<File, "name" | "type">
 ): boolean {
-  const extension = file.name.trim().toLowerCase().split(".").pop() ?? "";
-  if (extension === "docx" || extension === "pptx" || extension === "xlsx") return true;
-  return [
-    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-  ].includes(file.type.trim().toLowerCase());
+  // Storage acceptance is independent of parser support.
+  return file.name.trim().length > 0;
 }
 
 export function agentKnowledgeSessionScopeQuery(scope: AgentKnowledgeSessionScope): string {
@@ -115,19 +122,23 @@ function sessionProjectFilesPath(scope: AgentKnowledgeSessionScope, sessionId: s
   return `/api/agents/${encodeURIComponent(scope.agentId)}/sessions/${encodeURIComponent(sessionId)}/project-files?${agentKnowledgeSessionScopeQuery(scope)}`;
 }
 
-async function readAgentKnowledgeUploadFile(file: File): Promise<PlatformAgentSessionFileUploadInput> {
-  const contentBase64 = await new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(reader.error ?? new Error(`Failed to read ${file.name}.`));
-    reader.onload = () => {
-      const value = typeof reader.result === "string" ? reader.result : "";
-      resolve(value.includes(",") ? value.slice(value.indexOf(",") + 1) : value);
-    };
-    reader.readAsDataURL(file);
-  });
-  return {
-    contentBase64,
-    fileName: file.name,
-    ...(file.type ? { mimeType: file.type } : {})
-  };
+async function parseUploadErrorBody(response: Response): Promise<unknown> {
+  const contentType = response.headers.get("content-type") ?? "";
+  try {
+    return contentType.includes("application/json") ? await response.json() : await response.text();
+  } catch {
+    return undefined;
+  }
+}
+
+function uploadErrorMessage(path: string, status: number, body: unknown): string {
+  if (body && typeof body === "object" && !Array.isArray(body)) {
+    const record = body as Record<string, unknown>;
+    const message = typeof record.error === "string"
+      ? record.error
+      : typeof record.message === "string" ? record.message : "";
+    if (message.trim()) return message;
+  }
+  if (typeof body === "string" && body.trim()) return body;
+  return `${path} returned ${status}`;
 }

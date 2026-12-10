@@ -10,7 +10,7 @@ import {
   ResourcePanel,
   ResourceProgress,
   ResourceSignalState
-} from "../ResourceManagementShared";
+} from "../components/ResourceManagementShared";
 
 export function ResourceManagementAipUsage({
   summary,

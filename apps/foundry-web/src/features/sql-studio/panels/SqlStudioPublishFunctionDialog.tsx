@@ -9,12 +9,14 @@ import {
 
 export function SqlStudioPublishFunctionDialog({
   defaultName,
+  error,
   parameterNames,
   publishing,
   onClose,
   onPublish
 }: {
   defaultName: string;
+  error?: string | null;
   parameterNames: string[];
   publishing: boolean;
   onClose: () => void;
@@ -43,6 +45,7 @@ export function SqlStudioPublishFunctionDialog({
         <Callout icon="info-sign" intent="primary">
           {i18n.t("sqlStudio.function.readOnlyDescription")}
         </Callout>
+        {error ? <Callout intent="danger" role="alert">{error}</Callout> : null}
         <FormGroup label={i18n.t("sqlStudio.function.name")} labelFor="sql-studio-function-name">
           <InputGroup
             id="sql-studio-function-name"

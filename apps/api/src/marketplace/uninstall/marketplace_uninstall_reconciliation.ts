@@ -11,13 +11,10 @@ import {
   getFoundryConfigDraft,
   type FoundryConfigValidationContext
 } from "../../platform/foundry-config/foundry_config.js";
-import {
-  installPlatformPluginRegistryEntry
-} from "../../core/plugins/platform_plugin_registry.js";
-import { archiveLogicDraftRecord } from "../../platform/logic/platform_logic_project_binding_model.js";
-import { resourceDeleteOperations } from "../../platform/projects/platform_projects_helpers.js";
+import { archiveLogicDraftRecord } from "../../platform/logic/access/platform_logic_project_binding_model.js";
+import { resourceDeleteOperations } from "../../platform/projects/model/platform_projects_helpers.js";
 import type { PlatformProjectService } from "../../platform/projects/platform_project_contract.js";
-import { projectServiceAccessElevation } from "../../platform/projects/platform_project_access_elevation.js";
+import { projectServiceAccessElevation } from "../../platform/projects/access/platform_project_access_elevation.js";
 import {
   persistenceNamespace
 } from "../../core/persistence/platform_persistence_helpers.js";
@@ -351,12 +348,7 @@ async function reconcileMarketplaceUninstallLocked(
     ...job,
     resources: developerApplicationResources
   });
-  const resources = await finalizeRuntimePlugin(
-    appRoot,
-    installation,
-    installations,
-    { ...job, resources: folderResources }
-  );
+  const resources = await finalizeRuntimePlugin(installation, { ...job, resources: folderResources });
   const completedAt = nowIso();
   job = await persistJob(scope, {
     ...job,
@@ -1477,9 +1469,7 @@ function failedCleanupJob(
 }
 
 async function finalizeRuntimePlugin(
-  appRoot: string,
   installation: MarketplaceInstallation,
-  installations: MarketplaceInstallation[],
   job: MarketplaceUninstallJob
 ): Promise<MarketplaceUninstallJob["resources"]> {
   let resources = job.resources.map((resource) =>
@@ -1489,46 +1479,13 @@ async function finalizeRuntimePlugin(
   );
   const runtimePlugin = installation.activation?.runtime.plugin;
   if (!runtimePlugin) return resources;
-  const shared = installations.some((candidate) =>
-    candidate.installationId !== installation.installationId
-    && candidate.status !== "uninstalled"
-    && candidate.activation?.runtime.plugin?.pluginId === runtimePlugin.pluginId
-  );
-  if (shared) {
-    return resources.map((resource) =>
-      resource.kind === "runtime_plugin"
-        ? {
-            ...resource,
-            status: "retained" as const,
-            reason: "Runtime plugin is retained because another active installation uses it."
-          }
-        : resource
-    );
-  }
-  const result = await installPlatformPluginRegistryEntry({
-    appRoot,
-    entry: {
-      id: runtimePlugin.pluginId,
-      module: runtimePlugin.module,
-      ...(runtimePlugin.exportName ? { exportName: runtimePlugin.exportName } : {}),
-      enabled: false
-    }
-  });
-  if (result.registry.plugins.some((plugin) => plugin.id === runtimePlugin.pluginId)) {
-    throw new MarketplaceError(
-      `Marketplace uninstall could not disable runtime plugin '${runtimePlugin.pluginId}'.`,
-      500
-    );
-  }
-  resources = resources.map((resource) =>
-    resource.kind === "runtime_plugin"
-      ? {
-          ...resource,
-          status: "deleted" as const,
-          reason: "Runtime plugin disabled after the final active installation was removed."
-        }
-      : resource
-  );
+  // Registry modules are host-global, whereas an installation is tenant/project scoped.
+  // Committing uninstalled revokes this installation's authority. Keep the shared
+  // descriptor available for other installations and for a matching reinstall.
+  resources = resources.map(resource => resource.kind === "runtime_plugin" ? {...resource,
+    status: "retained" as const,
+    reason: "Shared runtime module is retained; this installation's operation authority is revoked when its uninstalled record commits."
+  } : resource);
   return resources;
 }
 

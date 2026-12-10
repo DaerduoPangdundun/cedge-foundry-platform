@@ -1,0 +1,73 @@
+{
+  "defaultBrandId": "cedge",
+  "brands": {
+    "mainland": {
+      "defaultLocale": "zh-CN",
+      "homepageHref": "/",
+      "id": "mainland",
+      "market": "mainland",
+      "productName": "RJ Foundry Platform",
+      "productShortName": "Foundry Platform",
+      "shellMark": {
+        "kind": "text",
+        "text": "RJ"
+      }
+    },
+    "cedge": {
+      "defaultLocale": "en-US",
+      "homepageHref": "/",
+      "id": "cedge",
+      "market": "overseas",
+      "marketingMark": {
+        "alt": "Cedge Foundry",
+        "kind": "image",
+        "src": "/assets/branding/cedge/wordmark.svg"
+      },
+      "productName": "CedgeCo. Foundry",
+      "productFamilyName": "Foundry",
+      "productShortName": "CedgeCo. Foundry",
+      "shellMark": {
+        "alt": "Cedge",
+        "kind": "image",
+        "src": "/assets/branding/cedge/mark.svg"
+      },
+      "shellWordmark": {
+        "accent": "Foundry",
+        "primary": "Cedge"
+      },
+      "showMarketingProductShortName": false
+    },
+    "lingxi": {
+      "defaultLocale": "zh-CN",
+      "homepageHref": "/",
+      "id": "lingxi",
+      "market": "mainland",
+      "productName": "灵犀AI Foundry",
+      "productFamilyName": "Foundry",
+      "productShortName": "灵犀AI Foundry",
+      "shellMark": {
+        "alt": "灵犀AI",
+        "kind": "image",
+        "src": "/assets/branding/lingxi/mark.png"
+      },
+      "shellWordmark": {
+        "accent": "Foundry",
+        "primary": "灵犀AI"
+      },
+      "showMarketingProductShortName": true
+    }
+  },
+  "aliases": {
+    "cedge": "cedge",
+    "cn": "mainland",
+    "global": "cedge",
+    "international": "cedge",
+    "intl": "cedge",
+    "lingxi": "lingxi",
+    "lx": "lingxi",
+    "mainland": "mainland",
+    "overseas": "cedge",
+    "灵犀": "lingxi",
+    "灵犀ai": "lingxi"
+  }
+}

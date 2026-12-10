@@ -7,7 +7,8 @@ import type { PlatformSecretStore } from "../../platform/secrets/platform_secret
 import { platformTenantScope } from "../../platform/tenancy/platform_tenant_scope.js";
 import { sourceCredentialRef } from "../credentials/source_credentials.js";
 import {
-  dataConnectionConfiguredSourceResourceMetadata
+  dataConnectionConfiguredSourceResourceMetadata,
+  dataConnectionSourceResourceMetadata
 } from "../resources/project_source_resources.js";
 import type { DataConnectionProjectScope } from "../scope/project_scope.js";
 import type { DataConnectionConnectorAdapter } from "./adapter.js";
@@ -26,6 +27,8 @@ import { createOpenApplyConnectorAdapter } from "./openapply/adapter.js";
 import { createMicrosoftGraphEducationConnectorAdapter } from "./microsoft_graph_education/adapter.js";
 import { createGmailPersonalConnectorAdapter } from "./gmail_personal/adapter.js";
 import { createSchoolKnowledgeConnectorAdapter } from "./school_knowledge/adapter.js";
+import { createWebKnowledgeConnectorAdapter } from "./web_knowledge/adapter.js";
+import { createCadTakeoffConnectorAdapter } from "./cad_takeoff/adapter.js";
 import { withConnectorTransactionCapabilities } from "./transaction_capability.js";
 
 export const CONFIGURED_SOURCE_RUNTIME_PROFILES: ReadonlyArray<{
@@ -33,6 +36,33 @@ export const CONFIGURED_SOURCE_RUNTIME_PROFILES: ReadonlyArray<{
   operations: NonNullable<DataConnectionConnectorAdapter["configuredSourceRuntime"]>["operations"];
   capabilityContracts: NonNullable<DataConnectionConnectorAdapter["configuredSourceRuntime"]>["capabilityContracts"];
 }> = [
+  {
+    sourceTypeIds: ["public-web-knowledge"],
+    operations: ["testConnection", "discoverSources", "inspectSchema", "previewRecords", "planSync", "runSync"],
+    capabilityContracts: [{kind:"batch_sync",availability:"available",operations:["planSync","runSync"],workerTypes:["foundry_worker"],
+      targetKinds:["connector_snapshot","mirror_dataset","dataset"],transactionTypes:["snapshot"],
+      prerequisites:["An approved project source and independent web connector service are required."],limitations:["Bounded public HTML/text collection; no browser rendering or private-site login."]}]
+  },
+  {
+    sourceTypeIds: ["cad-drawing-open-source"],
+    operations: ["testConnection", "discoverSources", "inspectSchema", "previewRecords", "planSync", "runSync"],
+    capabilityContracts: [{
+      kind: "batch_sync",
+      availability: "available",
+      operations: ["planSync", "runSync"],
+      workerTypes: ["local_runtime"],
+      targetKinds: ["connector_snapshot", "mirror_dataset", "dataset"],
+      transactionTypes: ["snapshot"],
+      prerequisites: ["A project-scoped CAD source, approved root, and reachable connector endpoint are required."],
+      limitations: ["Read-only extraction; source drawings are never overwritten."]
+    }, {
+      kind: "source_exploration",
+      availability: "available",
+      operations: ["discoverSources", "inspectSchema", "previewRecords"],
+      workerTypes: ["local_runtime"],
+      targetKinds: []
+    }]
+  },
   {
     sourceTypeIds: ["postgresql"],
     operations: [
@@ -255,8 +285,18 @@ export async function configuredSourceRuntimeAdapter(
     binding.resourceId ?? source.id,
     platformTenantScope(options.scope)
   );
-  if (!resource) return null;
-  const metadata = dataConnectionConfiguredSourceResourceMetadata(resource);
+  if (!resource || resource.projectId !== binding.projectId || resource.resourceId !== (binding.resourceId ?? source.id)
+    || resource.status !== "active") return null;
+  let metadata = dataConnectionConfiguredSourceResourceMetadata(resource);
+  if (!metadata && source.kind === "cad-drawing-open-source") {
+    const discovered = dataConnectionSourceResourceMetadata(resource);
+    if (!discovered || discovered.sourceTypeId !== source.kind || discovered.sourceId === source.id || resource.status !== "active") return null;
+    const parent = await projectResources.getResource(
+      persistenceNamespace(options.storage?.namespace), binding.projectId, discovered.sourceId, platformTenantScope(options.scope)
+    );
+    if (!parent || parent.projectId !== binding.projectId || parent.resourceId !== discovered.sourceId || parent.status !== "active") return null;
+    metadata = dataConnectionConfiguredSourceResourceMetadata(parent);
+  }
   if (!metadata || metadata.sourceTypeId !== source.kind) return null;
   const secret = metadata.credentialMode === "none" || !options.secrets
     ? null
@@ -327,6 +367,10 @@ export async function configuredSourceRuntimeAdapter(
       fetchImpl: options.connectorServiceFetch
     }), runtimeProfile);
   }
+  if (source.kind === "public-web-knowledge") {
+    return withConfiguredSourceCapabilityContracts(createWebKnowledgeConnectorAdapter({endpoint:metadata.configuration.endpoint,
+      runtime:{sourceId:source.id,configuration:metadata.configuration},fetchImpl:options.connectorServiceFetch}),runtimeProfile);
+  }
   if (source.kind === "school-knowledge-documents") {
     return withConfiguredSourceCapabilityContracts(createSchoolKnowledgeConnectorAdapter({
       endpoint: process.env.SCHOOL_KNOWLEDGE_CONNECTOR_SERVICE_URL
@@ -335,6 +379,16 @@ export async function configuredSourceRuntimeAdapter(
         sourceId: source.id,
         configuration: metadata.configuration,
         authToken: jsonCredentialField(secret, "authToken")
+      },
+      fetchImpl: options.connectorServiceFetch
+    }), runtimeProfile);
+  }
+  if (source.kind === "cad-drawing-open-source") {
+    return withConfiguredSourceCapabilityContracts(createCadTakeoffConnectorAdapter({
+      endpoint: metadata.configuration.endpoint,
+      runtime: {
+        sourceId: source.id,
+        configuration: metadata.configuration
       },
       fetchImpl: options.connectorServiceFetch
     }), runtimeProfile);

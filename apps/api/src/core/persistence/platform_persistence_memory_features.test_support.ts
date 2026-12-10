@@ -1,3 +1,4 @@
+import { assertMarketplacePluginAuthorityLookup, marketplacePluginInstallationMatches } from "./platform_marketplace_plugin_installation_authority.js";
 import {
   randomUUID, isDeepStrictEqual,
   summarizeLogicFunctionRuns, PlatformPersistenceEvent,
@@ -84,8 +85,7 @@ import {
   PlatformMemoryLongTurnIngestJobPageOptions, PlatformMemoryLongTurnIngestJobQueuePointerPageOptions,
   PlatformMemorySettingsRecord, PersistedToolResultRecord,
   AiScenarioRunRecord, SqlStudioWorkspaceStateRecord,
-  SqlStudioHistoryItem, PersistedCheckoutIntentRecord,
-  PersistedSubscriptionRecord, PlatformSubscriptionPersistence,
+  SqlStudioHistoryItem,
   PlatformAssetGraphPersistedSnapshot, platformAssetGraphPersistedSnapshot,
   PlatformResourceManagementPersistence, platformAgentJobHasRuntimeContinuationClaimAffinity,
   PlatformAgentProviderUsageState, PlatformAgentRuntimeSessionFileRecord,
@@ -122,7 +122,6 @@ import {
   compareProjectResourceFileMetadata, compareProjectResourceFileCursor,
   compareProjectResourceFileTransaction, compareProjectResourceFileTransactionCursor,
   compareProjectResourceFileBranch, projectResourceFileTransactionViewKey,
-  subscriptionKey, subscriptionCheckoutIntentKey,
   resourceManagementKey, resourceManagementKeyPrefix,
   listMemoryResourceManagementRecords, boundedResourceManagementLimit,
   recordKey, valueKey,
@@ -189,6 +188,7 @@ import {
   tenantOrganizationId, tenantSpaceId,
 } from "./platform_persistence_memory_helpers_objects.test_support.js";
 import type { MemoryPlatformPersistenceContext } from "./platform_persistence_memory_state.test_support.js";
+import { longTurnJobQueuePointer, type LongTurnMemoryIngestJobState } from "../../memory/memory_core.js";
 
 function marketplaceFoundryProductReportIsDue(
   installation: MarketplaceInstallation,
@@ -223,14 +223,14 @@ export function createMemoryFeaturePersistence(context: MemoryPlatformPersistenc
     dataConnectionOperations, dataConnectionSourceAccesses, dataConnectionSyncRuns, dataConnectionSyncSnapshots,
     dataConnectionSyncSchedules, dataConnectionSourceMirrors, dataConnectionSourceMirrorRuns, dataConnectionSourceMirrorCheckpoints,
     dataConnectionMirrorSchemaSnapshots, dataConnectionMirrorSchemaReviews, dataConnectionMirroredDatasetRows, dataConnectionMirroredDatasetRowEvents,
-    dataConnectionWriteBackProposals, agentSessions, toolResults, memorySettings,
+    dataConnectionWriteBackProposals, toolResults, memorySettings,
     memoryEntries, memoryProposals, memorySkills, memoryLongTurnIngestJobs,
-    memoryLongTurnIngestJobQueuePointers, scenarioRuns, aipControlSettings, sqlStudioStates,
+    scenarioRuns, aipControlSettings, sqlStudioStates,
     sqlStudioHistory, applicationWorkbenchApps, applicationWorkbenchVersions, modelStudioModels,
     modelStudioTrainingJobs, modelResourceRegistries, platformSecrets, marketplaceInstallations,
     workshopDrafts, workshopPublishedApps, controlPanelApprovals, projectResourceFiles,
     projectResourceFileTransactions, projectResourceFileTransactionViews, projectResourceFileBranches, writeProposals,
-    writeExecutionOutbox, subscriptions, subscriptionCheckoutIntents, resourceManagementAipUsage,
+    writeExecutionOutbox, resourceManagementAipUsage,
     resourceManagementUsage, resourceManagementBudgets, resourceManagementAnomalyDetectors, resourceManagementResourceQueues,
     governedWriteEvents, materializationJobs, pipelineEventReplayGovernanceAlerts, pipelineEventReplayGovernanceRuns,
     status, rememberProjectResourceFileTransaction, appendFoundryConfigTransaction, ontologyDefinitionKey,
@@ -239,16 +239,6 @@ export function createMemoryFeaturePersistence(context: MemoryPlatformPersistenc
   } = context;
   return {
     coreAudit: {
-      listAgentSessions: async (namespace, limit = 20, filters = {}) => Array.from(agentSessions.entries())
-        .filter(([key, record]) =>
-          key.startsWith(coreAuditKeyPrefix({ namespace, ...filters })) &&
-          (!filters.projectId || record.projectId === filters.projectId) &&
-          (!filters.resourceId || record.resourceId === filters.resourceId) &&
-          (!filters.resourceType || record.resourceType === filters.resourceType)
-        )
-        .map(([, record]) => record)
-        .sort((left, right) => right.createdAt.localeCompare(left.createdAt) || right.sessionId.localeCompare(left.sessionId))
-        .slice(0, limit),
       getToolResult: async (namespace, resultId, tenant = {}) =>
         toolResults.get(coreAuditKey({ namespace, id: resultId, ...tenant })) ?? null
     },
@@ -306,7 +296,7 @@ export function createMemoryFeaturePersistence(context: MemoryPlatformPersistenc
           ...(last ? { nextCursor: { name: last.name } } : {})
         };
       },
-      upsertLongTurnIngestJob: async (job, queuePointer, event, expected) => {
+      upsertLongTurnIngestJob: async (job, event, expected) => {
         const jobKey = memoryKey({
           namespace: job.namespace,
           organizationId: job.organizationId,
@@ -344,36 +334,6 @@ export function createMemoryFeaturePersistence(context: MemoryPlatformPersistenc
           createdAt: job.createdAt,
           updatedAt: job.updatedAt
         });
-        const queueKey = memoryKey({
-          namespace: queuePointer.namespace,
-          organizationId: queuePointer.organizationId,
-          spaceId: queuePointer.spaceId,
-          id: queuePointer.jobId
-        });
-        memoryLongTurnIngestJobQueuePointers.set(queueKey, {
-          payload: queuePointer.pointer,
-          status: queuePointer.status,
-          createdAt: queuePointer.createdAt,
-          updatedAt: queuePointer.updatedAt
-        });
-        records.set(recordKey({
-          namespace: queuePointer.namespace,
-          area: "memory",
-          recordType: "long-turn-ingest-job-queue-pointer",
-          recordId: queuePointer.jobId,
-          organizationId: queuePointer.organizationId,
-          spaceId: queuePointer.spaceId
-        }), {
-          namespace: queuePointer.namespace,
-          area: "memory",
-          recordType: "long-turn-ingest-job-queue-pointer",
-          recordId: queuePointer.jobId,
-          payload: queuePointer.pointer,
-          organizationId: queuePointer.organizationId,
-          spaceId: queuePointer.spaceId,
-          createdAt: queuePointer.createdAt,
-          updatedAt: queuePointer.updatedAt
-        });
         events.push(event);
       },
       getLongTurnIngestJob: async <TJob>(namespace: string, jobId: string, tenant = {}) =>
@@ -404,31 +364,25 @@ export function createMemoryFeaturePersistence(context: MemoryPlatformPersistenc
           ...(last ? { nextCursor: { updatedAt: last.updatedAt, jobId: last.jobId } } : {})
         };
       },
-      listLongTurnIngestJobQueuePointers: async <TPointer>(namespace: string, limit: number) => Array.from(memoryLongTurnIngestJobQueuePointers.entries())
-        .filter(([key]) => key.split("\0")[2] === namespace)
-        .map(([key, record]) => ({ ...record, jobId: key.split("\0")[3] ?? "" }))
-        .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt) || right.jobId.localeCompare(left.jobId))
-        .map((record) => record.payload as TPointer)
-        .slice(0, limit),
       listLongTurnIngestJobQueuePointersPage: async <TPointer>(
         namespace: string,
         options: PlatformMemoryLongTurnIngestJobQueuePointerPageOptions = {}
       ) => {
         const limit = Math.max(1, Math.min(Math.floor(options.limit ?? 500), 500));
-        const pointers = Array.from(memoryLongTurnIngestJobQueuePointers.entries())
-          .filter(([key]) => key.split("\0")[2] === namespace)
-          .filter(([key]) => (!options.organizationId && !options.spaceId) || key.startsWith(memoryKeyPrefix({ namespace, ...options })))
-          .map(([key, record]) => ({ ...record, jobId: key.split("\0")[3] ?? "" }))
-          .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt) || right.jobId.localeCompare(left.jobId))
-          .filter((record) => !options.cursor ||
-            record.updatedAt < options.cursor.updatedAt ||
-            (record.updatedAt === options.cursor.updatedAt && record.jobId < options.cursor.jobId)
-          );
+        const cursorKey = (item: NonNullable<typeof options.cursor>) =>
+          [item.updatedAt, item.jobId, item.organizationId, item.spaceId].join("\0");
+        const after = options.cursor && cursorKey(options.cursor);
+        const pointers = Array.from(memoryLongTurnIngestJobs.entries())
+          .filter(([key, record]) => key.split("\0")[2] === namespace && (record.status === "queued" || record.status === "running"))
+          .map(([, record]) => longTurnJobQueuePointer(record.payload as LongTurnMemoryIngestJobState))
+          .filter((pointer) => after === undefined || cursorKey(pointer) < after)
+          .sort((left, right) => cursorKey(right).localeCompare(cursorKey(left)));
         const page = pointers.slice(0, limit);
         const last = pointers.length > limit ? page.at(-1) : undefined;
         return {
-          pointers: page.map((record) => record.payload as TPointer),
-          ...(last ? { nextCursor: { updatedAt: last.updatedAt, jobId: last.jobId } } : {})
+          pointers: page as unknown as TPointer[],
+          ...(last ? { nextCursor: { updatedAt: last.updatedAt, jobId: last.jobId,
+            organizationId: last.organizationId, spaceId: last.spaceId } } : {})
         };
       }
     },
@@ -627,6 +581,16 @@ export function createMemoryFeaturePersistence(context: MemoryPlatformPersistenc
       }
     },
     experience: {
+      getMarketplacePluginInstallationAuthority: async (namespace, options) => {
+        assertMarketplacePluginAuthorityLookup(namespace, options);
+        let current: import("#shared/marketplace").MarketplaceInstallation | null = null;
+        for (const [key, installation] of marketplaceInstallations) {
+          if (!matchesExperienceKey(key, { namespace, ...options }) || !marketplacePluginInstallationMatches(installation, options)) continue;
+          if (!current || installation.installedAt > current.installedAt
+            || (installation.installedAt === current.installedAt && installation.installationId > current.installationId)) current = installation;
+        }
+        return current ? structuredClone(current) : null;
+      },
       listMarketplaceInstallations: async (namespace, limit = 500, filters = {}) => Array.from(marketplaceInstallations.entries())
         .filter(([key, installation]) =>
           matchesExperienceKey(key, { namespace, ...filters }) &&
@@ -742,6 +706,7 @@ export function createMemoryFeaturePersistence(context: MemoryPlatformPersistenc
           .map(([, approval]) => approval)
           .filter((approval) => !options.status || approval.status === options.status)
           .filter((approval) => !options.moduleId || approval.moduleId === options.moduleId)
+          .filter((approval) => !options.projectId || approval.payload?.projectId === options.projectId)
           .filter((approval) => !options.cursor
             || approval.createdAt < options.cursor.createdAt
             || (approval.createdAt === options.cursor.createdAt && approval.approvalId < options.cursor.approvalId))
@@ -762,6 +727,7 @@ export function createMemoryFeaturePersistence(context: MemoryPlatformPersistenc
             spaceId: filters.spaceId
           })) continue;
           if (filters.moduleId && approval.moduleId !== filters.moduleId) continue;
+          if (filters.projectId && approval.payload?.projectId !== filters.projectId) continue;
           counts[approval.status] += 1;
           counts.total += 1;
         }

@@ -1,3 +1,4 @@
+import { projectDisplayName } from "../../shared/project-records";
 import {
   Button,
   Callout,
@@ -137,7 +138,7 @@ export function AipLogicHomeView({
           fileName={createDialog.fileName}
           fileNameSuggestions={createDialogFileNameSuggestions}
           mode={createDialog.mode}
-          projectName={projectContext ? currentProjectDisplayPath : i18n.t("logic.createDialogNoProject")}
+          projectName={projectDisplayName(projectContext, i18n.t("logic.createDialogNoProject"))}
           submitting={createDialog.submitting}
           onClose={onCloseCreateDialog}
           onFileNameChange={(fileName) => onUpdateCreateDialog({ fileName })}
@@ -194,7 +195,7 @@ export function AipLogicHomeView({
                 </div>
                 <div className="aip-logic-project-context">
                   <span>{i18n.t("logic.currentProject")}</span>
-                  <strong>{projectContext ? currentProjectDisplayPath : i18n.t("logic.createDialogNoProject")}</strong>
+                  <strong>{projectDisplayName(projectContext, i18n.t("logic.createDialogNoProject"))}</strong>
                 </div>
               </div>
               <Tag minimal>
@@ -493,7 +494,7 @@ export function projectDisplayPath(
   project: FileExplorerRecord | null,
   projectIdHint: string | null
 ): string {
-  const segments = [project?.portfolio, project?.name]
+  const segments = [project?.name]
     .map((segment) => segment?.trim())
     .filter((segment): segment is string => Boolean(segment));
   return segments.length ? segments.join(" / ") : projectIdHint ?? "Project";

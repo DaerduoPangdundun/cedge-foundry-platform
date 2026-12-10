@@ -76,7 +76,7 @@ export function GothamActivity({
             <option value="object_snapshot">{i18n.t("gotham.activityKind.object_snapshot")}</option>
           </HTMLSelect>
         </FormGroup>
-        <Tag icon="time" minimal>{formatDateTime(activity.generatedAt)}</Tag>
+        <Tag icon="time" minimal>{i18n.dateTime(activity.generatedAt)}</Tag>
       </div>
       <div className="gotham-activity__streams">
         {auditItems.length ? (
@@ -169,7 +169,7 @@ function ActivityRow({
       <div className="gotham-activity__copy">
         <div className="gotham-activity__item-heading">
           <div><strong>{item.title}</strong><small>{item.eventType}</small></div>
-          <time dateTime={item.at}>{formatDateTime(item.at)}</time>
+          <time dateTime={item.at}>{i18n.dateTime(item.at)}</time>
         </div>
         {item.detail ? <p>{item.detail}</p> : null}
         <div className="gotham-activity__tags">
@@ -207,9 +207,4 @@ function activityStateIntent(state: PlatformOperationalApplicationActivityRespon
 
 function coverageIntent(value: PlatformOperationalApplicationActivityResponse["coverage"][keyof PlatformOperationalApplicationActivityResponse["coverage"]]) {
   return value === "available" ? "success" as const : value === "unavailable" ? "danger" as const : "warning" as const;
-}
-
-function formatDateTime(value: string): string {
-  const timestamp = new Date(value);
-  return Number.isNaN(timestamp.getTime()) ? value : timestamp.toLocaleString();
 }

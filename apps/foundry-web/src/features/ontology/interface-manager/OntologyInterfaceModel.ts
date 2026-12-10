@@ -16,14 +16,15 @@ import type {
 import {
   canonicalOntologySharedPropertyId,
   normalizedOntologyPhysicalType,
-  ontologySharedPropertyIdsEqual
+  ontologyInterfaceLinkMatches,
+  ontologyInterfaceLinkTargetIds,
+  ontologyInterfacePropertyAllowsPrimaryKey,
+  ontologySharedPropertyIdsEqual,
+  type OntologyInterfaceContract
 } from "#shared/ontology";
 
-export type InterfaceContract = {
-  propertyRequirements: OntologyInterfacePropertyRequirement[];
-  linkTypeConstraints: OntologyInterfaceLinkTypeConstraint[];
-  actionTypeConstraints: OntologyInterfaceActionTypeConstraint[];
-};
+export { ontologyInterfaceContract as interfaceContract } from "#shared/ontology";
+export type InterfaceContract = OntologyInterfaceContract;
 
 export type InterfaceDraftInput = {
   id: string;
@@ -114,39 +115,6 @@ export function interfaceImplementationCount(
   registry?: OntologyRegistryResponse
 ): number {
   return interfaceImplementationIds(ontologyInterface, registry).length;
-}
-
-export function interfaceContract(
-  ontologyInterface: OntologyInterface,
-  interfaces: OntologyInterface[]
-): InterfaceContract {
-  const properties = new Map<string, OntologyInterfacePropertyRequirement>();
-  const links = new Map<string, OntologyInterfaceLinkTypeConstraint>();
-  const actions = new Map<string, OntologyInterfaceActionTypeConstraint>();
-  const visited = new Set<string>();
-  const visit = (item: OntologyInterface) => {
-    if (visited.has(item.id)) return;
-    visited.add(item.id);
-    for (const property of item.propertyRequirements ?? []) {
-      if (!properties.has(property.propertyId)) properties.set(property.propertyId, property);
-    }
-    for (const constraint of item.linkTypeConstraints ?? []) {
-      if (!links.has(constraint.id)) links.set(constraint.id, constraint);
-    }
-    for (const constraint of item.actionTypeConstraints ?? []) {
-      if (!actions.has(constraint.id)) actions.set(constraint.id, constraint);
-    }
-    for (const baseId of item.extendsInterfaceIds ?? []) {
-      const base = interfaces.find((candidate) => candidate.id === baseId);
-      if (base) visit(base);
-    }
-  };
-  visit(ontologyInterface);
-  return {
-    propertyRequirements: Array.from(properties.values()),
-    linkTypeConstraints: Array.from(links.values()),
-    actionTypeConstraints: Array.from(actions.values())
-  };
 }
 
 export function interfaceDraft(
@@ -282,6 +250,7 @@ export function compatibleObjectProperties(
     && registry?.sharedProperties?.some((sharedProperty) => ontologySharedPropertyIdsEqual(sharedProperty.id, requirement.sharedPropertyId!)));
   return objectType.properties.filter((property) =>
     (!requirement.type || normalizedType(property.type) === normalizedType(requirement.type))
+    && ontologyInterfacePropertyAllowsPrimaryKey(requirement, property.id, objectType.primaryKey)
     && (!requirementValueTypeKnown || property.valueTypeId === requirement.valueTypeId
       || Boolean(property.sharedPropertyId && registry?.sharedProperties?.some((sharedProperty) =>
         ontologySharedPropertyIdsEqual(sharedProperty.id, property.sharedPropertyId!)
@@ -321,27 +290,10 @@ export function compatibleInterfaceLinks(
   constraint: OntologyInterfaceLinkTypeConstraint,
   registry: OntologyRegistryResponse
 ): LinkType[] {
-  const targetIds = constraint.targetKind === "objectType"
-    ? new Set([constraint.targetId])
-    : new Set((registry.objectTypes ?? [])
-      .filter((candidate) => candidate.interfaces?.includes(constraint.targetId)
-        || registry.interfaces?.find((item) => item.id === constraint.targetId)?.implementedBy.includes(candidate.id))
-      .map((candidate) => candidate.id));
-  return (registry.links ?? []).filter((link) => {
-    if (link.from === objectType.id && targetIds.has(link.to)) {
-      return link.cardinality === constraint.cardinality;
-    }
-    if (link.to === objectType.id && targetIds.has(link.from)) {
-      return reverseCardinality(link.cardinality) === constraint.cardinality;
-    }
-    return false;
-  });
-}
-
-function reverseCardinality(cardinality: LinkType["cardinality"]): LinkType["cardinality"] {
-  if (cardinality === "one_to_many") return "many_to_one";
-  if (cardinality === "many_to_one") return "one_to_many";
-  return cardinality;
+  const targetIds = ontologyInterfaceLinkTargetIds(constraint, registry.objectTypes ?? [], registry.interfaces ?? []);
+  return (registry.links ?? []).filter((link) =>
+    ontologyInterfaceLinkMatches(link, objectType.id, targetIds, constraint.cardinality)
+  );
 }
 
 export function interfaceImplementationComplete(

@@ -1,4 +1,10 @@
 {
+  "sqlStudio.publishedSource.changedBeforePublish": "The worksheet has changed. Refresh it and review the saved SQL before publishing.",
+  "sqlStudio.publishedSource.detailDescription": "SQL Studio opens the source for the selected published version.",
+  "sqlStudio.publishedSource.openWorksheet": "Open worksheet",
+  "sqlStudio.publishedSource.title": "Published SQL source",
+  "sqlStudio.publishedSource.unavailable": "Published SQL source is unavailable for this version.",
+  "sqlStudio.publishedSource.worksheetVersion": "Worksheet v{version}",
   "sqlStudio.actions": "Actions",
   "sqlStudio.ai.append": "Append",
   "sqlStudio.ai.apply": "Apply",
@@ -523,6 +529,7 @@
   "sqlStudio.result.visibleRowsSelectedForCopy": "Visible rows selected",
   "sqlStudio.result.visibleRowsSelectionLabel": "Visible result rows CSV",
   "sqlStudio.routeTableUnavailable": "SQL table {table} is not available in this project.",
+  "sqlStudio.routeWorksheetUnavailable": "SQL worksheet {worksheet} is not available in this project.",
   "sqlStudio.rowNumber": "Row number",
   "sqlStudio.run": "Run",
   "sqlStudio.runMenu": "Run options",

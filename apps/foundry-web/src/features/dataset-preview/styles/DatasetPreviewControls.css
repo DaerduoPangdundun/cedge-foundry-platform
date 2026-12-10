@@ -242,6 +242,43 @@
   color: #b7791f;
 }
 
+.dataset-preview-pipeline-checks {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--border-subtle, #d4dce5);
+  border-radius: 4px;
+  min-width: 0;
+}
+
+.dataset-preview-pipeline-checks__heading,
+.dataset-preview-pipeline-checks__list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.dataset-preview-pipeline-checks span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.dataset-preview-pipeline-checks small {
+  display: block;
+  color: var(--text-muted, #5f7284);
+}
+
+.dataset-preview-pipeline-checks__list {
+  display: grid;
+  gap: 8px;
+  list-style: none;
+  margin: 0;
+  padding: 8px 0 0;
+  border-top: 1px solid var(--border-subtle, #d4dce5);
+}
+
 .dataset-preview-detail-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

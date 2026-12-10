@@ -1,0 +1,23 @@
+.ontology-branch-action.bp6-button {
+  max-inline-size: min(16rem, 43vw);
+}
+
+.ontology-branch-action .bp6-button-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ontology-branch-error.bp6-callout {
+  position: fixed;
+  inset-block-start: calc(var(--top-nav-height) + 12px);
+  inset-inline-end: 12px;
+  width: max-content;
+  max-inline-size: min(24rem, calc(100vw - 24px));
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+
+.ontology-branch-selector:has(.ontology-branch-action[aria-expanded="true"]) .ontology-branch-error {
+  visibility: hidden;
+}

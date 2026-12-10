@@ -49,7 +49,7 @@ import {
   buildDataConnectionWebhooksRouteResponse
 } from "./registry_route_model.js";
 
-export type DataConnectionRouteControllerOutcome = "ok" | "not_found" | "unavailable";
+export type DataConnectionRouteControllerOutcome = "ok" | "not_found" | "unavailable" | "upstream_failure";
 
 export interface DataConnectionRouteControllerResult<T = unknown> {
   body: T;
@@ -299,7 +299,10 @@ export function createDataConnectionRouteController(
           outcome: "unavailable"
         };
       }
-      return foundOrMissing(await service.connectorObjectPreview(objectRef, sourceTypeId, request, scope, sourceId));
+      const preview = await service.connectorObjectPreview(objectRef, sourceTypeId, request, scope, sourceId);
+      return preview?.ok === false
+        ? { body: preview, outcome: "upstream_failure" }
+        : foundOrMissing(preview);
     },
     async syncs(scope) {
       return ok(buildDataConnectionSyncsRouteResponse(await scopedRegistry(scope)));

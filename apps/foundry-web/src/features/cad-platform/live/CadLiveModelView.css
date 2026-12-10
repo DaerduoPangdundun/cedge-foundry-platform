@@ -1,0 +1,98 @@
+.cad-live-section .cad-live-workspace { display:flex; flex-direction:column; }
+.cad-live-workspace .cad-live-title-main { flex:1; min-width:0; gap:8px; }
+.cad-live-title-main > .bp6-icon,.cad-live-title-main > strong,.cad-live-title-main > .cad-native-title-divider { flex-shrink:0; }
+.cad-live-title-main > .cad-blender-menu { flex:0 0 auto; min-height:0; padding:0; border:0; background:transparent; }
+.cad-live-title-main .cad-blender-mode { display:inline-flex; white-space:nowrap; }
+.cad-live-title-name { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.cad-live-workspace .cad-live-toolbar { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:44px; padding:6px 12px; border-bottom:1px solid #ccc; background:#eee; }
+.cad-live-toolbar > .cad-viewport-toolbar { justify-content:flex-end; }
+.cad-live-toolbar > .cad-viewport-toolbar--compact { flex:1 1 auto; min-width:min(225px,100%); }
+.cad-live-phase { display:flex; align-items:center; gap:8px; min-width:0; font-size:12px; color:#25394b; }
+.cad-live-phase > span { font-size:11px; color:#637385; }
+.cad-live-connection { display:flex; align-items:center; gap:6px; color:#637385; font-size:11px; }
+.cad-live-connection i { width:6px; height:6px; border-radius:50%; background:#9ca8b4; }
+.cad-live-connection.is-live i { background:#2d9471; box-shadow:0 0 0 3px #2d947115; }
+.cad-live-connection.is-unavailable i { background:#ba7d34; }
+.cad-live-body { position:relative; display:grid; grid-template-columns:238px minmax(0,1fr) 238px; min-height:0; overflow:hidden; }
+.cad-live-body.is-tree-hidden { grid-template-columns:minmax(0,1fr) 238px; }
+.cad-live-body.is-properties-hidden { grid-template-columns:238px minmax(0,1fr); }
+.cad-live-body.is-tree-hidden.is-properties-hidden { grid-template-columns:minmax(0,1fr); }
+.cad-live-body.is-tree-hidden > .cad-live-activity,.cad-live-body.is-properties-hidden > .cad-live-properties { display:none; }
+.cad-live-stage { position:relative; min-width:0; min-height:0; }
+.cad-live-activity { display:flex; flex-direction:column; min-height:0; border-right:1px solid #b8c2cc; overflow:hidden; }
+.cad-live-activity > .cad-blender-outliner { flex:1; min-height:0; height:auto; }
+.cad-live-properties { border-left:1px solid #b8c2cc; overflow:auto; }
+.cad-live-activity ol { list-style:none; margin:0; padding:12px 16px; }
+.cad-live-activity li { display:flex; gap:12px; position:relative; padding:0 0 18px; color:#546575; }
+.cad-live-activity li:not(:last-child)::after { content:""; position:absolute; left:3px; top:9px; bottom:1px; width:1px; background:#cad4dd; }
+.cad-live-activity li > i { flex:none; z-index:1; width:7px; height:7px; border-radius:50%; background:#7d92a4; margin-top:4px; }
+.cad-live-activity li > i.is-ready { background:#25866a; }
+.cad-live-activity li > i.is-failed { background:#b77a31; }
+.cad-live-activity li > div { display:grid; gap:4px; }
+.cad-live-activity li strong { font-size:12px; font-weight:500; }
+.cad-live-activity li time { font-size:10px; color:#7a8a99; font-variant-numeric:tabular-nums; }
+.cad-live-empty { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:28px; pointer-events:none; color:#a8bacb; text-align:center; }
+.cad-live-empty h2 { margin:18px 0 8px; font-size:18px; font-weight:500; }
+.cad-live-empty p { max-width:440px; color:#8299af; font-size:12px; line-height:1.8; }
+.cad-live-empty button,.cad-live-empty .bp6-callout { pointer-events:auto; }
+.cad-live-empty .bp6-callout { max-width:440px; text-align:left; }
+.cad-live-empty .bp6-callout button { display:block; margin-top:14px; }
+.cad-live-component-id { display:block; margin:7px 0 12px; color:#7c8a96; font-size:11px; overflow-wrap:anywhere; }
+.cad-live-expiry { display:grid; gap:7px; font-size:11px; color:#748594; }
+.cad-live-workspace.is-modeling[data-cad-appearance="dark"] .cad-live-toolbar { background:#303030; border-color:#202020; }
+.cad-live-workspace.is-modeling[data-cad-appearance="dark"] .cad-live-phase { color:#d0d0d0; }.cad-live-workspace.is-modeling[data-cad-appearance="dark"] .cad-live-phase > span { color:#a0a0a0; }
+.cad-live-workspace.is-modeling[data-cad-appearance="dark"] .cad-live-connection { color:#aaa; }
+.cad-live-workspace.is-modeling[data-cad-appearance="dark"] .cad-live-activity,.cad-live-workspace.is-modeling[data-cad-appearance="dark"] .cad-live-properties { background:#2b2b2b; border-color:#202020; }
+.cad-live-workspace.is-modeling[data-cad-appearance="dark"] .cad-live-activity li { color:#bdbdbd; }.cad-live-workspace.is-modeling[data-cad-appearance="dark"] .cad-live-activity li:not(:last-child)::after { background:#555; }
+.cad-live-workspace.is-modeling[data-cad-appearance="dark"] .cad-live-activity li time,.cad-live-workspace.is-modeling[data-cad-appearance="dark"] .cad-live-component-id,.cad-live-workspace.is-modeling[data-cad-appearance="dark"] .cad-live-expiry { color:#aaa; }
+.cad-live-workspace.is-modeling[data-cad-appearance="light"] .cad-live-activity,.cad-live-workspace.is-modeling[data-cad-appearance="light"] .cad-live-properties { background:#fafafa; border-color:#ccc; }
+@container cad-model-workspace-panels (max-width:1100px) { .cad-live-toolbar { flex-wrap:wrap; }.cad-live-phase > span { display:none; } }
+@container cad-model-workspace-panels (max-width:760px) {
+  .cad-live-workspace .cad-native-titlebar {
+    flex-direction:column;
+    align-items:stretch;
+    gap:4px;
+    min-height:31px;
+    height:auto;
+    flex-wrap:wrap;
+    padding:6px 8px;
+  }
+  .cad-live-workspace .cad-live-title-main {
+    display:grid;
+    grid-template-columns:18px minmax(0,1fr);
+    flex:none;
+    width:100%;
+    gap:4px 8px;
+  }
+  .cad-live-title-main > .bp6-icon { grid-column:1; grid-row:1; }
+  .cad-live-title-main > strong {
+    grid-column:2;
+    grid-row:1;
+    min-width:0;
+    overflow:hidden;
+    text-overflow:ellipsis;
+    white-space:nowrap;
+  }
+  .cad-live-title-main > .cad-blender-menu {
+    grid-column:1 / -1;
+    grid-row:2;
+    min-width:0;
+    max-width:100%;
+    flex-wrap:wrap;
+    row-gap:2px;
+  }
+  .cad-live-title-main > .cad-native-title-divider { display:none; }
+  .cad-live-title-main > .cad-live-title-name { grid-column:1 / -1; grid-row:3; }
+  .cad-live-workspace .cad-native-title-actions {
+    width:100%;
+    min-width:0;
+    flex-wrap:wrap;
+    justify-content:flex-start;
+    gap:4px;
+  }
+  .cad-live-connection { display:none; }
+  .cad-native-workspace.cad-live-workspace .cad-live-toolbar > .cad-viewport-toolbar {
+    justify-content:flex-start;
+    width:100%;
+  }
+}

@@ -48,11 +48,18 @@ export function applyMapSavedStyle(
 export function captureActiveMapSavedStyle(
   savedStyles: readonly MapSavedStyle[],
   activeSavedStyleId: string | undefined,
-  layers: readonly MapLayerState[]
+  layers: readonly MapLayerState[],
+  unavailableLayerIds?: ReadonlySet<string>
 ): MapSavedStyle[] {
   if (!activeSavedStyleId) return savedStyles.map(cloneMapSavedStyle);
   return savedStyles.map((savedStyle) => savedStyle.id === activeSavedStyleId
-    ? { ...savedStyle, layers: captureMapSavedStyleLayers(layers) }
+    ? {
+        ...savedStyle,
+        layers: [
+          ...captureMapSavedStyleLayers(layers),
+          ...cloneMapSavedStyle(savedStyle).layers.filter((layer) => unavailableLayerIds?.has(layer.layerId))
+        ]
+      }
     : cloneMapSavedStyle(savedStyle));
 }
 
@@ -62,7 +69,8 @@ export function createMapSavedStyle(
   layers: readonly MapLayerState[],
   name: string,
   id: string,
-  defaultName: string
+  defaultName: string,
+  unavailableLayerIds?: ReadonlySet<string>
 ): { activeSavedStyleId: string; savedStyles: MapSavedStyle[] } {
   const normalizedName = name.trim();
   if (!normalizedName || !id.trim()) {
@@ -71,7 +79,7 @@ export function createMapSavedStyle(
       savedStyles: savedStyles.map(cloneMapSavedStyle)
     };
   }
-  const captured = captureActiveMapSavedStyle(savedStyles, activeSavedStyleId, layers);
+  const captured = captureActiveMapSavedStyle(savedStyles, activeSavedStyleId, layers, unavailableLayerIds);
   const withDefault = captured.length ? captured : [{
     id: MAP_DEFAULT_SAVED_STYLE_ID,
     name: defaultName.trim(),

@@ -19,6 +19,7 @@ export type CodeEditorToolbarProps = {
   renaming: boolean;
   saving: boolean;
   sourceAction?: CodeEditorSourceAction | null;
+  allowDebug?: boolean;
   onDeleteFile: () => void;
   onDiscardFile: () => void;
   onRenameFile: () => void;
@@ -37,6 +38,7 @@ export function CodeEditorToolbar({
   renaming,
   saving,
   sourceAction,
+  allowDebug = true,
   onDeleteFile,
   onDiscardFile,
   onRenameFile,
@@ -59,15 +61,15 @@ export function CodeEditorToolbar({
         ) : null}
       </div>
       <div className="code-editor-toolbar-actions">
-        <Button
+        {allowDebug ? <Button
           disabled={!activeFile || busy || !/\.(?:tsx?|jsx?)$/i.test(activeFile.path) || /(^|\/)(__tests__|tests?)(\/|$)|\.(test|spec)\./i.test(activeFile.path)}
           icon="wrench"
           minimal
           small
           onClick={onRunDebug}
         >
-          Run and debug
-        </Button>
+          {i18n.t("code.editor.runAndDebug")}
+        </Button> : null}
         {sourceAction ? (
           <Button
             className="code-editor-source-action"

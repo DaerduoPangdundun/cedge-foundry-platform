@@ -62,6 +62,16 @@
   background: #d7e4e8;
 }
 
+.map-application__save-conflict {
+  position: absolute;
+  inset-block-start: 12px;
+  inset-inline-start: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(460px, calc(100% - 24px));
+  z-index: 19;
+}
+
 .map-application__resource-loading {
   position: absolute;
   inset: 0;

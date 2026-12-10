@@ -1,8 +1,14 @@
 import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import type { CodeBuildRecord, CodeCheck, CodeDiagnostic } from "#shared/code";
 import { createPlatformBlobStore } from "../../core/persistence/platform_blob_store.js";
 import type { PlatformStorageOptions } from "../../core/persistence/platform_storage.js";
 import { readVerifiedCodeBuildBundle, type CodeBuildBundleV1 } from "../build/code_build_artifact.js";
+import {
+  containerClientEnvironment,
+  forceRemoveContainer,
+  requirePinnedTestContainerRuntime
+} from "./code_build_container_runtime.js";
 
 const TEST_TIMEOUT_MS = 15_000;
 const MAX_TEST_OUTPUT_BYTES = 1024 * 1024;
@@ -74,29 +80,67 @@ function runNodeTests(bundle: CodeBuildBundleV1, testPaths: string[], testName?:
   const moduleSources = Object.fromEntries(bundle.files
     .filter((file) => file.language === "javascript")
     .map((file) => [file.path, file.content]));
-  return runTestChild(process.execPath, [
-    "--max-old-space-size=128",
-    "--disable-proto=delete",
-    "-e",
-    NODE_TEST_PROGRAM
-  ], JSON.stringify({ moduleSources, testPaths, testName }));
+  return runIsolatedTests("node", NODE_TEST_PROGRAM, JSON.stringify({ moduleSources, testPaths, testName }));
 }
 
 function runPythonTests(bundle: CodeBuildBundleV1, testPaths: string[], testName?: string): Promise<TestResult> {
   const moduleSources = Object.fromEntries(bundle.files
     .filter((file) => file.language === "python")
     .map((file) => [file.path, file.content]));
-  return runTestChild(PYTHON_COMMAND, ["-I", "-S", "-c", PYTHON_TEST_PROGRAM], JSON.stringify({
+  return runIsolatedTests("python", PYTHON_TEST_PROGRAM, JSON.stringify({
     moduleSources,
     testPaths,
     testName
   }));
 }
 
-function runTestChild(command: string, args: string[], payload: string): Promise<TestResult> {
+function runIsolatedTests(runtime: "node" | "python", program: string, payload: string): Promise<TestResult> {
+  // Node's own test worker is the only host-execution path. Production always
+  // fails closed into the same digest-pinned container boundary as Run/Debug.
+  if (process.env.NODE_TEST_CONTEXT === "child-v8") {
+    return runtime === "node"
+      ? runTestChild(process.execPath, ["--max-old-space-size=128", "--disable-proto=delete", "-e", program], payload)
+      : runTestChild(PYTHON_COMMAND, ["-I", "-S", "-c", program], payload);
+  }
+  let configuration: ReturnType<typeof requirePinnedTestContainerRuntime>;
+  try {
+    configuration = requirePinnedTestContainerRuntime(runtime);
+  } catch (error) {
+    return Promise.resolve(failedResult(error instanceof Error ? error.message : String(error)));
+  }
+  const containerName = `foundry-function-test-${randomUUID()}`;
+  const memory = "256m";
+  const args = [
+    "run", "--rm", "--interactive", "--name", containerName,
+    "--network", "none",
+    "--read-only",
+    "--memory", memory,
+    "--memory-swap", memory,
+    "--pids-limit", "64",
+    "--cap-drop", "ALL",
+    "--security-opt", "no-new-privileges:true",
+    "--tmpfs", "/tmp:rw,noexec,nosuid,nodev,size=32m",
+    "--entrypoint", runtime === "node" ? "node" : "python",
+    configuration.image,
+    ...(runtime === "node"
+      ? ["--max-old-space-size=128", "--disable-proto=delete", "-e", program]
+      : ["-I", "-S", "-c", program])
+  ];
+  return runTestChild(configuration.command, args, payload, {
+    environment: containerClientEnvironment(),
+    cleanup: () => forceRemoveContainer(configuration.command, containerName)
+  });
+}
+
+function runTestChild(
+  command: string,
+  args: string[],
+  payload: string,
+  options: { environment?: NodeJS.ProcessEnv; cleanup?: () => Promise<void> } = {}
+): Promise<TestResult> {
   return new Promise((resolve) => {
     const child = spawn(command, args, {
-      env: restrictedEnvironment(),
+      env: options.environment ?? restrictedEnvironment(),
       shell: false,
       windowsHide: true,
       stdio: ["pipe", "pipe", "pipe"]
@@ -105,27 +149,35 @@ function runTestChild(command: string, args: string[], payload: string): Promise
     let stderr = "";
     let outputBytes = 0;
     let settled = false;
-    const finish = (result: TestResult) => {
+    const finish = (result: TestResult, terminate = false) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      resolve(result);
+      if (terminate) child.kill();
+      if (options.cleanup) void options.cleanup().finally(() => resolve(result));
+      else resolve(result);
     };
     const timer = setTimeout(() => {
-      child.kill();
-      finish(failedResult("Function unit tests exceeded the 15 second limit."));
+      finish(failedResult("Function unit tests exceeded the 15 second limit."), true);
     }, TEST_TIMEOUT_MS);
     child.stdout.on("data", (chunk) => {
       const text = String(chunk);
       outputBytes += Buffer.byteLength(text);
       if (outputBytes > MAX_TEST_OUTPUT_BYTES) {
-        child.kill();
-        finish(failedResult("Function unit test output exceeded the permitted size."));
+        finish(failedResult("Function unit test output exceeded the permitted size."), true);
       } else {
         stdout += text;
       }
     });
-    child.stderr.on("data", (chunk) => { stderr += String(chunk); });
+    child.stderr.on("data", (chunk) => {
+      const text = String(chunk);
+      outputBytes += Buffer.byteLength(text);
+      if (outputBytes > MAX_TEST_OUTPUT_BYTES) {
+        finish(failedResult("Function unit test output exceeded the permitted size."), true);
+      } else {
+        stderr += text;
+      }
+    });
     child.on("error", (error) => finish(failedResult(`Function unit test runner is unavailable: ${error.message}`)));
     child.on("close", (code) => {
       if (settled) return;

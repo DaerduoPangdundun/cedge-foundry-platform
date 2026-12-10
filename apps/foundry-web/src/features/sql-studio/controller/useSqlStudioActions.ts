@@ -12,7 +12,10 @@ import {
   sqlStudioExecutionErrorMessage, sqlStudioObjectTypeQuery
 } from "../model/sqlStudioExecution";
 import { sqlStudioTablePreviewTable, tableToProjectResource } from "../model/sqlStudioFormatters";
-import { consumeSqlStudioTableRouteTarget, setSqlStudioTableRouteTarget, sqlStudioStarterQueryForTable } from "../model/sqlStudioRoute";
+import {
+  consumeSqlStudioTableRouteTarget, consumeSqlStudioWorksheetRouteTarget, setSqlStudioTableRouteTarget,
+  sqlStudioStarterQueryForTable
+} from "../model/sqlStudioRoute";
 import {
   isSqlStudioRunRowLimit, isSqlStudioSourceMode, isSqlStudioTool, isWorksheetScope,
   readSqlStudioSession, sqlStudioActiveWorksheetForSession, sqlStudioPrivateWorksheetName,
@@ -57,6 +60,25 @@ export function useSqlStudioActions(context: SqlStudioActionsContext) {
     sourceMode, sql, visibleResultTable, visibleWorksheets, worksheetDirty,
     worksheetDrafts, worksheetScope, workspace
   } = context;
+
+  function openWorkspaceRouteTarget(response: SqlStudioWorkspace) {
+    const target = consumeSqlStudioWorksheetRouteTarget(response);
+    if (!target) {
+      openTableRouteTarget(response);
+      return;
+    }
+    if (!target.worksheet) {
+      setNotice(i18n.t("sqlStudio.routeWorksheetUnavailable", { worksheet: target.worksheetId }));
+      return;
+    }
+    const worksheet = target.worksheet;
+    setProjectSelected(true);
+    if (isSqlStudioObjectModeSql(worksheet.sql)) setSourceMode("objectTypes");
+    setWorksheetScope(worksheet.scope);
+    setVisibleWorksheetIds((current) => new Set(current).add(worksheet.id));
+    openWorksheet(worksheet, {});
+  }
+
   function openTableRouteTarget(response: SqlStudioWorkspace): boolean {
     const routeTarget = consumeSqlStudioTableRouteTarget(response);
     if (!routeTarget) return false;
@@ -134,18 +156,16 @@ export function useSqlStudioActions(context: SqlStudioActionsContext) {
     setExpandedFolders(new Set(Array.isArray(persisted?.expandedFolders) ? persisted.expandedFolders.filter((id): id is string => typeof id === "string") : []));
     setView("studio");
     setDatasetTableId(null);
-    openTableRouteTarget(response);
+    openWorkspaceRouteTarget(response);
   }
 
 
   function selectProject() {
     if (!workspace) return;
-    const [portfolio = workspace.project.name] = workspace.project.path.split("/").filter(Boolean);
     onProjectContextChange({
       id: workspace.project.id,
       kind: "project",
       name: workspace.project.name,
-      portfolio,
       role: "member",
       icon: "folder-open",
       section: "sqlStudio",
@@ -238,8 +258,8 @@ export function useSqlStudioActions(context: SqlStudioActionsContext) {
     void hydrateDatasetTable(table);
   }
 
-  function openWorksheet(worksheet: SqlStudioWorksheet) {
-    const nextEditorState = sqlStudioWorksheetEditorState(worksheet, worksheetDrafts);
+  function openWorksheet(worksheet: SqlStudioWorksheet, drafts = worksheetDrafts) {
+    const nextEditorState = sqlStudioWorksheetEditorState(worksheet, drafts);
     openWorksheetEditorDocument(worksheet.id, nextEditorState.sql);
     setHiddenSelectedWorksheetId(null);
     setSaveName(worksheet.name);
@@ -766,7 +786,7 @@ export function useSqlStudioActions(context: SqlStudioActionsContext) {
     clearExecutionContext();
     setWorksheetDirty(version.sql !== selectedWorksheet.sql);
     setToast(i18n.t("sqlStudio.toast.worksheetVersionRestored", {
-      version: worksheetDisplayVersion({ ...selectedWorksheet, version: version.version }).toLocaleString()
+      version: i18n.number(worksheetDisplayVersion({ ...selectedWorksheet, version: version.version }))
     }));
     window.setTimeout(() => editorRef.current?.focus(), 0);
   }
@@ -790,7 +810,7 @@ export function useSqlStudioActions(context: SqlStudioActionsContext) {
 
 
   return {
-    openTableRouteTarget,
+    openWorkspaceRouteTarget,
     applyWorkspaceSession,
     selectProject,
     insertTableSnippet,

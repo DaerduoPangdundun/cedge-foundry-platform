@@ -4,6 +4,6 @@ import { withProjectQuery, type CodeProjectQueryContext } from "../../domain/cod
 
 export function loadCodeDataConnectionRegistry(context: CodeProjectQueryContext) {
   return apiGet<DataConnectionRegistryResponse>(
-    withProjectQuery("/api/data-connection", context.projectContext, context.defaultPortfolio)
+    withProjectQuery("/api/data-connection", context.projectContext)
   );
 }

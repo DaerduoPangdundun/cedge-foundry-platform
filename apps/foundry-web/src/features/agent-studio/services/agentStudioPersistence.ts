@@ -22,10 +22,7 @@ import type {
 import type { AipChatContentPart, AipSpeechSynthesisRequest } from "#shared/aip-control";
 
 import { ApiError, apiFetch, apiGet, apiPost, apiPut } from "../../../shared/api";
-import type {
-  FileExplorerRecord,
-  PlatformProjectResourceResponse
-} from "../../../shared/types";
+import type { FileExplorerRecord } from "../../../shared/types";
 import {
   agentLocationPath,
   agentScopeQuery,
@@ -34,16 +31,8 @@ import {
 import {
   RUNTIME_AGENT_RESOURCE_TYPE,
   runtimeAgentRequestScope,
-  runtimeAgentResourceName,
   type RuntimeAgentResourceBinding
 } from "../model/resourceBinding";
-
-type RuntimeResourceRequest = {
-  currentProject: FileExplorerRecord;
-  currentProjectName: string;
-  name: string;
-  projectId: string;
-};
 
 export type AgentRunStreamProgressEvent = {
   phase:
@@ -73,45 +62,24 @@ type AgentRunStreamEvent =
 
 type AgentRunStreamResponse = PlatformAgentRunResponse | PlatformAgentTestRunResponse;
 
-export async function createRuntimeAgentResource({
-  currentProject,
-  currentProjectName,
-  name,
-  projectId
-}: RuntimeResourceRequest): Promise<PlatformProjectResourceResponse> {
-  return apiPost<PlatformProjectResourceResponse>(`/api/projects/${encodeURIComponent(projectId)}/resources`, {
-    name: runtimeAgentResourceName(name, currentProjectName),
-    kind: "workspace",
-    resourceType: RUNTIME_AGENT_RESOURCE_TYPE,
-    icon: "chat",
-    status: "draft",
-    section: "agentStudio",
-    metadata: {
-      projectName: currentProjectName,
-      portfolio: currentProject.portfolio,
-      source: "agent-studio"
-    }
-  });
-}
-
 export async function createAgentDraft({
   agentType,
-  binding,
+  projectId,
   currentProject,
   state
 }: {
   agentType: string;
-  binding: RuntimeAgentResourceBinding;
+  projectId: string;
   currentProject: FileExplorerRecord | null;
   state: PersistedAgentEditorState;
 }): Promise<PlatformAgentDraftResponse> {
-  const scope = runtimeAgentRequestScope(binding);
-  return apiPost<PlatformAgentDraftResponse>(`/api/agents?${agentScopeQuery(binding.projectId, binding)}`, {
+  const query = new URLSearchParams({ projectId, resourceType: RUNTIME_AGENT_RESOURCE_TYPE });
+  return apiPost<PlatformAgentDraftResponse>(`/api/agents?${query}`, {
     name: state.name,
     description: state.description,
     agentType,
-    ...scope,
-    locationPath: agentLocationPath(currentProject, binding),
+    projectId,
+    locationPath: currentProject ? `/${currentProject.name}/Agents` : "",
     model: state.model,
     executionMode: state.executionMode ?? "tool_loop",
     outputContract: state.outputContract ?? null,
@@ -519,14 +487,17 @@ function responseErrorMessage(path: string, status: number, body: unknown): stri
 export async function listAgentJobs({
   agentId,
   binding,
-  limit = 20
+  limit = 20,
+  status
 }: {
   agentId: string;
   binding: RuntimeAgentResourceBinding;
   limit?: number;
+  status?: "failed";
 }): Promise<PlatformAgentJobsResponse> {
   const params = new URLSearchParams(agentScopeQuery(binding.projectId, binding));
   params.set("limit", String(limit));
+  if (status) params.set("status", status);
   return apiGet<PlatformAgentJobsResponse>(`/api/agents/${encodeURIComponent(agentId)}/jobs?${params}`);
 }
 

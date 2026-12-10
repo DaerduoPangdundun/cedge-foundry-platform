@@ -10,19 +10,26 @@ import type {
 } from "../../../shared/types";
 import type {
   OntologyAuxiliaryResourceDraft,
-  OntologyAuxiliaryResourceEditorKind
+  OntologyAuxiliaryResourceEditorKind,
+  OntologyLinkEditorJoinMethod
 } from "../../../shared/ontology-auxiliary-resource-model";
 import {
   normalizedOntologyPhysicalType,
   ontologyStructFieldTypes,
+  ontologyValueTypeConstraintFingerprint,
+  ontologyValueTypeConstraintSummary,
+  ontologyValueTypeVersionGreaterThan,
   type OntologyStructFieldDefinition
 } from "#shared/ontology";
 import {
   ontologyLinkEditorLabel,
-  ontologyLinkEndpointCandidateMatchesProject
+  ontologyLinkEditorObjectType
 } from "./OntologyLinkEditorModel";
-import { valueTypeConstraintFingerprint, versionGreaterThan } from "./ValueTypePolicySemantics";
 import { pluralizeObjectName } from "../../../shared/ontology-model";
+import { projectBindingFromUnknown } from "../../../shared/project-binding-model";
+import { valueTypeConstraintDefinitions, valueTypePreviewDraftValue } from "./OntologyValueTypeEditorModel";
+
+export { valueTypePreviewValidation, type ValueTypePreviewIssue, type ValueTypePreviewValidation } from "./OntologyValueTypeEditorModel";
 
 export {
   ontologyLinkBackingPropertyOptions,
@@ -66,6 +73,7 @@ export type OntologyAuxiliaryResourceForm = {
   required: boolean;
   renderHints: string;
   objectTypeIds: string;
+  originalGroupObjectTypeIds?: readonly string[];
   propertyIds: string;
   valueTypeId: string;
   structFields?: OntologyStructFieldDefinition[];
@@ -82,7 +90,7 @@ export type OntologyAuxiliaryResourceForm = {
   toSideApiName: string;
   toSideVisibility: "prominent" | "normal" | "hidden";
   typeClasses: string;
-  joinMethod: "registry_native" | "foreign_key" | "property" | "dataset" | "object_type";
+  joinMethod: OntologyLinkEditorJoinMethod | "property";
   preservedLink: LinkType | null;
   sourceProperty: string;
   targetProperty: string;
@@ -149,77 +157,6 @@ export type ValueTypeVersionPolicy = {
   versionIncreased: boolean;
 };
 
-export type ValueTypePreviewIssue =
-  | "enum"
-  | "range"
-  | "regex"
-  | "number"
-  | "boolean"
-  | "date"
-  | "array"
-  | "arrayUnique"
-  | "struct";
-
-export type ValueTypePreviewValidation = {
-  valid: boolean;
-  issues: ValueTypePreviewIssue[];
-};
-
-export function valueTypePreviewValidation(form: OntologyAuxiliaryResourceForm): ValueTypePreviewValidation {
-  const raw = textValue(form.previewValue);
-  if (!raw) return { valid: true, issues: [] };
-  const issues: ValueTypePreviewIssue[] = [];
-  const enumValues = csv(form.enumValues);
-  if (enumValues.length && !enumValues.includes(raw)) issues.push("enum");
-
-  const numericType = ["byte", "decimal", "double", "float", "integer", "long", "number", "short"].includes(form.propertyType);
-  if (numericType) {
-    const numeric = Number(raw);
-    if (!Number.isFinite(numeric) || (["byte", "integer", "long", "short"].includes(form.propertyType) && !Number.isInteger(numeric))) {
-      issues.push("number");
-    } else {
-      const minimum = form.rangeMin.trim() ? Number(form.rangeMin) : undefined;
-      const maximum = form.rangeMax.trim() ? Number(form.rangeMax) : undefined;
-      if ((minimum !== undefined && Number.isFinite(minimum) && numeric < minimum)
-        || (maximum !== undefined && Number.isFinite(maximum) && numeric > maximum)) {
-        issues.push("range");
-      }
-    }
-  }
-  if (form.propertyType === "boolean" && raw !== "true" && raw !== "false") issues.push("boolean");
-  if (["date", "datetime", "timestamp"].includes(form.propertyType) && !Number.isFinite(Date.parse(raw))) issues.push("date");
-  const pattern = textValue(form.regexPattern);
-  if (pattern) {
-    try {
-      if (!new RegExp(pattern).test(raw)) issues.push("regex");
-    } catch {
-      // Invalid patterns are reported by publish validation; don't make preview parsing throw.
-    }
-  }
-
-  if (form.propertyType === "array") {
-    const values = previewArrayValues(raw);
-    if (!values) {
-      issues.push("array");
-    } else if (form.arrayUniqueConstraintEnabled && new Set(values.map((value) => JSON.stringify(value))).size !== values.length) {
-      issues.push("arrayUnique");
-    }
-  }
-  if (form.propertyType === "struct") {
-    const fields = structFieldValueTypesFromText(form.structFieldValueTypes);
-    try {
-      const value: unknown = JSON.parse(raw);
-      if (!value || typeof value !== "object" || Array.isArray(value)
-        || Object.keys(fields).some((fieldId) => !(fieldId in (value as Record<string, unknown>)))) {
-        issues.push("struct");
-      }
-    } catch {
-      issues.push("struct");
-    }
-  }
-  return { valid: issues.length === 0, issues: [...new Set(issues)] };
-}
-
 export function ontologyAuxiliaryResourceDeleteDraftFromResource({
   kind,
   projectBinding,
@@ -231,8 +168,9 @@ export function ontologyAuxiliaryResourceDeleteDraftFromResource({
 }): OntologyAuxiliaryResourceDraft {
   const id = normalizeId(resource.id) || defaultDeleteResourceId(kind);
   const label = textValue(resource.label) || id;
-  const payloadScope = projectBinding
-    ? { projectBinding, projectId: projectBinding.projectId }
+  const binding = kind === "linkType" ? ontologyAuxiliaryResourceProjectBinding(projectBinding, resource) : projectBinding;
+  const payloadScope = binding
+    ? { projectBinding: binding, projectId: binding.projectId }
     : {};
   const tombstone = {
     id,
@@ -240,6 +178,7 @@ export function ontologyAuxiliaryResourceDeleteDraftFromResource({
     description: textValue(resource.description) || label,
     operation: "delete",
     deleted: true,
+    ...(kind === "linkType" ? { exactScope: true } : {}),
     ...(kind === "valueType"
       ? (textValue(isValueType(resource) ? resource.spaceId : "")
           ? { spaceId: textValue(isValueType(resource) ? resource.spaceId : "") }
@@ -260,12 +199,14 @@ export function ontologyAuxiliaryResourceDeleteDraftFromResource({
 export function createOntologyAuxiliaryResourceForm({
   initialObjectTypeId,
   kind,
+  projectBinding,
   registry,
   resource,
   spaceId
 }: {
   initialObjectTypeId?: string;
   kind: OntologyAuxiliaryResourceEditorKind;
+  projectBinding?: ProjectResourceBinding;
   registry: OntologyRegistryResponse;
   resource?: OntologyAuxiliaryResource | null;
   spaceId?: string;
@@ -307,18 +248,16 @@ export function createOntologyAuxiliaryResourceForm({
 
   if (kind === "linkType") {
     const linkType = resource && isLinkType(resource) ? resource : null;
-    const objectTypes = registry.objectTypes ?? [];
-    const contextualObject = initialObjectTypeId
-      ? objectTypes.find((objectType) => objectType.id === initialObjectTypeId)
-      : undefined;
+    const scope = projectBinding ?? projectBindingFromUnknown(linkType);
+    const contextualObject = initialObjectTypeId ? ontologyLinkEditorObjectType(registry, initialObjectTypeId, scope) : undefined;
     const fromObjectTypeId = linkType?.from ?? contextualObject?.id ?? "";
     const toObjectTypeId = linkType?.to ?? "";
     const label = textValue(linkType?.label) || "";
     const apiName = linkType
-      ? ontologyApiNameFromLabel(label) || apiNameFromId(linkType.id)
+      ? linkType.apiName || ontologyApiNameFromLabel(label) || apiNameFromId(linkType.id)
       : "";
-    const fromObject = objectTypes.find((objectType) => objectType.id === fromObjectTypeId);
-    const toObject = objectTypes.find((objectType) => objectType.id === toObjectTypeId);
+    const fromObject = ontologyLinkEditorObjectType(registry, fromObjectTypeId, scope);
+    const toObject = ontologyLinkEditorObjectType(registry, toObjectTypeId, scope);
     const fromDisplayName = textValue(linkType?.fromSide?.displayName)
       || ontologyLinkEditorLabel(fromObject?.label, fromObject?.name, fromObjectTypeId);
     const toDisplayName = textValue(linkType?.toSide?.displayName)
@@ -369,7 +308,7 @@ export function createOntologyAuxiliaryResourceForm({
       cardinality: linkType?.cardinality ?? "many_to_one",
       dataSourceIds: listText(linkType?.dataSources ?? []),
       resolverToolIds: listText(linkType?.resolverTools ?? []),
-      implemented: linkType?.implemented ?? false,
+      implemented: linkType?.implemented ?? true,
       ...emptyCodeRepositoryFields(),
       ...emptyGroupAndInterfaceFields(),
       version: "",
@@ -394,6 +333,7 @@ export function createOntologyAuxiliaryResourceForm({
       label,
       propertyType: "",
       objectTypeIds: listText(group?.objectTypeIds ?? []),
+      originalGroupObjectTypeIds: group?.objectTypeIds,
       propertyIds: "",
       valueTypeId: "",
       requiredCount: "0",
@@ -503,7 +443,8 @@ export function createOntologyAuxiliaryResourceForm({
     ...emptyCodeRepositoryFields(),
     ...emptyGroupAndInterfaceFields(),
     version: valueType?.version ?? "1.0.0",
-    constraints: listText(valueType?.constraints ?? []),
+    constraints: listText((valueType?.constraints ?? []).filter((summary) =>
+      !(valueType?.constraintDefinitions ?? []).some((definition) => ontologyValueTypeConstraintSummary(definition) === summary))),
     enumValues: enumValuesFromValueType(valueType),
     rangeMin: rangeBoundaryFromValueType(valueType, "min"),
     rangeMax: rangeBoundaryFromValueType(valueType, "max"),
@@ -513,18 +454,7 @@ export function createOntologyAuxiliaryResourceForm({
     arrayUniqueConstraintEnabled: hasValueTypeConstraint(valueType, "array_unique"),
     nestedValueTypeId: nestedValueTypeIdFromValueType(valueType),
     structFieldValueTypes: structFieldValueTypesFromValueType(valueType),
-    preservedConstraintDefinitions: JSON.stringify(
-      (valueType?.constraintDefinitions ?? []).filter((constraint) => ![
-        "enum",
-        "range",
-        "regex",
-        "rid",
-        "uuid",
-        "array_unique",
-        "array_nested",
-        "struct_fields"
-      ].includes(constraint.kind))
-    ),
+    preservedConstraintDefinitions: JSON.stringify(valueType?.constraintDefinitions ?? []),
     previewValue: valueType?.previewValue === undefined ? "" : String(valueType.previewValue),
     usedByProperties: listText(valueType?.usedByProperties ?? [])
   };
@@ -667,6 +597,9 @@ export function ontologyAuxiliaryResourceDraftFromForm(
   }
 
   if (form.kind === "group") {
+    const objectTypeIds = csv(form.objectTypeIds);
+    const selected = new Set(objectTypeIds);
+    const removedMemberObjectTypeIds = form.originalGroupObjectTypeIds?.filter((id) => !selected.has(id)) ?? [];
     return {
       kind: form.kind,
       id,
@@ -675,7 +608,8 @@ export function ontologyAuxiliaryResourceDraftFromForm(
         ...payloadScope,
         groups: [{
           ...base,
-          objectTypeIds: csv(form.objectTypeIds),
+          objectTypeIds,
+          ...(removedMemberObjectTypeIds.length ? { removedMemberObjectTypeIds } : {}),
           searchable: form.searchable,
           filterable: form.filterable
         }]
@@ -728,6 +662,7 @@ export function ontologyAuxiliaryResourceDraftFromForm(
   }
 
   const constraintDefinitions = valueTypeConstraintDefinitions(form, id);
+  const previewValue = valueTypePreviewDraftValue(form);
   const {
     projectBinding: _projectBinding,
     projectId: _projectId,
@@ -741,7 +676,7 @@ export function ontologyAuxiliaryResourceDraftFromForm(
     baseType: form.propertyType || "string",
     constraints: csv(form.constraints),
     ...(constraintDefinitions.length ? { constraintDefinitions } : {}),
-    ...(textValue(form.previewValue) ? { previewValue: primitiveTextValue(form.previewValue) } : {}),
+    ...(previewValue !== undefined ? { previewValue } : {}),
     usedByProperties: csv(form.usedByProperties)
   };
   return {
@@ -775,8 +710,11 @@ export function valueTypeVersionPolicyFromForm(
     };
   }
   const baseTypeChanged = String(previous.baseType ?? "") !== String(next.baseType ?? "");
-  const constraintChanged = valueTypeConstraintFingerprint(previous).join("\n") !== valueTypeConstraintFingerprint(next).join("\n");
-  const versionIncreased = versionGreaterThan(nextVersion, previousVersion);
+  const constraintChanged = ontologyValueTypeConstraintFingerprint(previous) !== ontologyValueTypeConstraintFingerprint({
+    constraints: next.constraints,
+    constraintDefinitions: next.constraintDefinitions
+  });
+  const versionIncreased = ontologyValueTypeVersionGreaterThan(nextVersion, previousVersion);
   const consumerCount = uniqueTexts([
     ...(previous.usedByProperties ?? []),
     ...csv(form.usedByProperties)
@@ -863,18 +801,13 @@ function ontologyLinkResourcesAreValid(
         && registry.objectTypes.some((candidate) => candidate.id === preservedLink.to)
       ));
   }
+  const fromObjectType = registry && ontologyLinkEditorObjectType(registry, form.fromObjectTypeId, projectBinding);
+  const toObjectType = registry && ontologyLinkEditorObjectType(registry, form.toObjectTypeId, projectBinding);
+  if (registry && (!fromObjectType || !toObjectType)) return false;
   if (form.joinMethod === "foreign_key") {
     if (!textValue(form.sourceProperty) || !textValue(form.targetProperty)) return false;
     if (form.cardinality !== "one_to_one" && form.cardinality !== "many_to_one") return false;
     if (!registry) return true;
-    const fromObjectType = registry.objectTypes.find((candidate) =>
-      candidate.id === form.fromObjectTypeId
-      && ontologyLinkEndpointCandidateMatchesProject(candidate, projectBinding)
-    );
-    const toObjectType = registry.objectTypes.find((candidate) =>
-      candidate.id === form.toObjectTypeId
-      && ontologyLinkEndpointCandidateMatchesProject(candidate, projectBinding)
-    );
     const sourceProperty = fromObjectType?.properties.find((property) => property.id === form.sourceProperty);
     const targetProperty = toObjectType?.properties.find((property) => property.id === form.targetProperty);
     return Boolean(
@@ -885,8 +818,6 @@ function ontologyLinkResourcesAreValid(
     );
   }
   if (form.joinMethod === "dataset") {
-    const fromObjectType = registry?.objectTypes.find((candidate) => candidate.id === form.fromObjectTypeId);
-    const toObjectType = registry?.objectTypes.find((candidate) => candidate.id === form.toObjectTypeId);
     return form.cardinality === "many_to_many"
       && (
         form.datasetJoinMode === "generated"
@@ -895,7 +826,7 @@ function ontologyLinkResourcesAreValid(
       )
       && Boolean(textValue(form.datasetJoinFromColumn))
       && Boolean(textValue(form.datasetJoinToColumn))
-      && form.datasetJoinFromColumn !== form.datasetJoinToColumn
+      && textValue(form.datasetJoinFromColumn) !== textValue(form.datasetJoinToColumn)
       && Boolean(textValue(form.datasetJoinFromProperty))
       && Boolean(textValue(form.datasetJoinToProperty))
       && (!registry || (
@@ -905,9 +836,7 @@ function ontologyLinkResourcesAreValid(
   }
   if (form.joinMethod === "object_type") {
     if (form.cardinality !== "many_to_many" || !registry) return false;
-    const fromObjectType = registry.objectTypes.find((candidate) => candidate.id === form.fromObjectTypeId);
-    const toObjectType = registry.objectTypes.find((candidate) => candidate.id === form.toObjectTypeId);
-    const backingObject = registry.objectTypes.find((candidate) => candidate.id === form.backingObjectTypeId);
+    const backingObject = ontologyLinkEditorObjectType(registry, form.backingObjectTypeId, projectBinding);
     const fromPrimaryKey = fromObjectType?.properties.find((property) => property.id === fromObjectType.primaryKey);
     const toPrimaryKey = toObjectType?.properties.find((property) => property.id === toObjectType.primaryKey);
     const backingFromProperty = backingObject?.properties.find((property) => property.id === form.backingObjectFromProperty);
@@ -1115,10 +1044,60 @@ function emptyLinkFields(): Pick<
   };
 }
 
-export function ontologyLinkGeneratedJoinColumn(objectTypeId: string, propertyId: string): string {
+export function ontologyLinkGeneratedJoinColumn(
+  objectTypeId: string,
+  propertyId: string,
+  side: "from" | "to",
+  otherColumn = ""
+): string {
   const objectPart = safeGeneratedJoinSegment(objectTypeId) || "object";
   const propertyPart = safeGeneratedJoinSegment(propertyId) || "id";
-  return `${objectPart}_${propertyPart}`;
+  const column = `${objectPart}_${propertyPart}`;
+  return column === otherColumn.trim() ? `${column}_${side}` : column;
+}
+
+export function ontologyLinkJoinMethodPatch(
+  form: OntologyAuxiliaryResourceForm,
+  joinMethod: OntologyLinkEditorJoinMethod,
+  registry: OntologyRegistryResponse,
+  projectBinding = projectBindingFromUnknown(form.preservedLink)
+): Partial<OntologyAuxiliaryResourceForm> {
+  if (joinMethod === form.joinMethod) return {};
+  const link = form.preservedLink;
+  if (joinMethod === "registry_native" && link) {
+    return {
+      joinMethod,
+      cardinality: link.cardinality,
+      fromObjectTypeId: link.from,
+      toObjectTypeId: link.to,
+      sourceProperty: link.sourceProperty ?? "",
+      targetProperty: link.targetProperty ?? "",
+      datasetJoinMode: link.datasetJoin?.generatedResource ? "generated" : "existing",
+      datasetJoinFromColumn: link.datasetJoin?.fromColumn ?? "",
+      datasetJoinToColumn: link.datasetJoin?.toColumn ?? "",
+      datasetJoinFromProperty: link.datasetJoin?.fromProperty ?? "",
+      datasetJoinToProperty: link.datasetJoin?.toProperty ?? "",
+      dataSourceIds: link.dataSources.join(", "),
+      backingObjectTypeId: link.backingObject?.objectTypeId ?? "",
+      backingObjectFromProperty: link.backingObject?.fromProperty ?? "",
+      backingObjectToProperty: link.backingObject?.toProperty ?? "",
+      implemented: link.implemented
+    };
+  }
+  const sourceKey = ontologyLinkEditorObjectType(registry, form.fromObjectTypeId, projectBinding)?.primaryKey ?? "";
+  const targetKey = ontologyLinkEditorObjectType(registry, form.toObjectTypeId, projectBinding)?.primaryKey ?? "";
+  return {
+    joinMethod,
+    cardinality: joinMethod === "foreign_key" ? "many_to_one" : "many_to_many",
+    sourceProperty: "",
+    targetProperty: joinMethod === "foreign_key" ? targetKey : "",
+    datasetJoinFromProperty: joinMethod === "dataset" ? sourceKey : "",
+    datasetJoinToProperty: joinMethod === "dataset" ? targetKey : "",
+    dataSourceIds: joinMethod === "dataset" ? form.dataSourceIds : "",
+    backingObjectTypeId: joinMethod === "object_type" ? form.backingObjectTypeId : "",
+    backingObjectFromProperty: "",
+    backingObjectToProperty: ""
+  };
 }
 
 function ontologyLinkGeneratedJoinResource(
@@ -1191,75 +1170,6 @@ function emptyInterfaceFields(): Pick<
     requiredPropertyIds: "",
     linkTypeConstraints: ""
   };
-}
-
-function valueTypeConstraintDefinitions(form: OntologyAuxiliaryResourceForm, id: string): Array<Record<string, unknown>> {
-  const definitions: Array<Record<string, unknown>> = [];
-  const preserved = parsePreservedConstraintDefinitions(form.preservedConstraintDefinitions)
-    .filter((constraint) => ![
-      "enum",
-      "range",
-      "regex",
-      "rid",
-      "uuid",
-      "array_unique",
-      "array_nested",
-      "struct_fields"
-    ].includes(String(constraint.kind)));
-  definitions.push(...preserved);
-  const enumValues = csv(form.enumValues);
-  if (enumValues.length) {
-    definitions.push({ id: `${id}:enum`, kind: "enum", values: enumValues });
-  }
-  const min = textValue(form.rangeMin);
-  const max = textValue(form.rangeMax);
-  if (min || max) {
-    definitions.push({
-      id: `${id}:range`,
-      kind: "range",
-      ...(min ? { min: primitiveTextValue(min) } : {}),
-      ...(max ? { max: primitiveTextValue(max) } : {})
-    });
-  }
-  const pattern = textValue(form.regexPattern);
-  if (pattern) {
-    definitions.push({ id: `${id}:regex`, kind: "regex", pattern, fullMatch: false });
-  }
-  if (form.ridConstraintEnabled) {
-    definitions.push({ id: `${id}:rid`, kind: "rid" });
-  }
-  if (form.uuidConstraintEnabled) {
-    definitions.push({ id: `${id}:uuid`, kind: "uuid" });
-  }
-  if (form.arrayUniqueConstraintEnabled) {
-    definitions.push({ id: `${id}:array-unique`, kind: "array_unique" });
-  }
-  const nestedValueTypeId = textValue(form.nestedValueTypeId);
-  if (nestedValueTypeId) {
-    definitions.push({ id: `${id}:array-nested`, kind: "array_nested", nestedValueTypeId });
-  }
-  const fieldValueTypeIds = structFieldValueTypesFromText(form.structFieldValueTypes);
-  if (Object.keys(fieldValueTypeIds).length) {
-    definitions.push({ id: `${id}:struct-fields`, kind: "struct_fields", fieldValueTypeIds });
-  }
-  return definitions;
-}
-
-function parsePreservedConstraintDefinitions(value: string | undefined): Array<Record<string, unknown>> {
-  if (!value?.trim()) return [];
-  try {
-    const parsed: unknown = JSON.parse(value);
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter((item): item is Record<string, unknown> => Boolean(
-      item
-      && typeof item === "object"
-      && !Array.isArray(item)
-      && typeof (item as { id?: unknown }).id === "string"
-      && typeof (item as { kind?: unknown }).kind === "string"
-    ));
-  } catch {
-    return [];
-  }
 }
 
 function interfacePropertyRequirements(propertyIds: string[], requiredPropertyIds: string): Array<Record<string, unknown>> {
@@ -1348,31 +1258,6 @@ function structFieldValueTypesFromValueType(valueType: ValueType | null): string
     .join("\n");
 }
 
-function structFieldValueTypesFromText(value: string | undefined): Record<string, string> {
-  return (value ?? "")
-    .split(/[\n;,]+/)
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .reduce<Record<string, string>>((result, line) => {
-      const separator = line.indexOf("=");
-      if (separator <= 0) return result;
-      const fieldId = line.slice(0, separator).trim();
-      const valueTypeId = line.slice(separator + 1).trim();
-      if (fieldId && valueTypeId) result[fieldId] = valueTypeId;
-      return result;
-    }, {});
-}
-
-function previewArrayValues(value: string): unknown[] | null {
-  try {
-    const parsed: unknown = JSON.parse(value);
-    return Array.isArray(parsed) ? parsed : null;
-  } catch {
-    const values = csv(value);
-    return values.length ? values : null;
-  }
-}
-
 function defaultResourceId(form: OntologyAuxiliaryResourceForm): string {
   const apiName = normalizeApiName(form.apiName) || ontologyApiNameFromLabel(form.label) || "resource";
   if (form.kind === "linkType") return `${normalizeId(form.fromObjectTypeId) || "source"}-${normalizeId(form.toObjectTypeId) || "target"}`;
@@ -1448,14 +1333,6 @@ function developmentStatusValue(value: unknown): OntologyAuxiliaryResourceForm["
 
 function statusValue(value: unknown, fallback: OntologyAuxiliaryResourceForm["status"] = "ready"): OntologyAuxiliaryResourceForm["status"] {
   return value === "ready" || value === "partial" || value === "blocked" || value === "planned" ? value : fallback;
-}
-
-function primitiveTextValue(value: string): string | number | boolean {
-  const trimmed = value.trim();
-  if (trimmed === "true") return true;
-  if (trimmed === "false") return false;
-  const parsed = Number(trimmed);
-  return trimmed && Number.isFinite(parsed) ? parsed : trimmed;
 }
 
 function textValue(value: unknown): string {

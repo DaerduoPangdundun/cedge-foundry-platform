@@ -174,7 +174,7 @@ export function DeveloperApplicationClientsPanel({
       <Card className="developer-console-client-manager__toolbar">
         <div>
           <span className="developer-console__eyebrow">
-            AUTHORIZATION BOUNDARY
+            {i18n.t("developerConsole.eyebrow.authorizationBoundary")}
           </span>
           <h2>{i18n.t("developerConsole.client.manage")}</h2>
           <p>{i18n.t("developerConsole.client.manageDescription")}</p>

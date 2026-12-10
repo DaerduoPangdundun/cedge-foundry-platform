@@ -5,6 +5,7 @@ import type {
   OntologyRegistryResponse
 } from "#shared/ontology";
 import { applyOntologyDraftOverlays } from "../storage/platform_ontology_overlays.js";
+import { scopedDefinitionKey } from "../promotion/platform_ontology_promotion_validation_payload.js";
 
 const PREVIEWABLE_DRAFT_STATUSES = new Set(["draft", "validated", "in_review"]);
 
@@ -25,16 +26,14 @@ export function ontologyDraftResourcesForCatalog(
   drafts: readonly FoundryConfigDraftRecord[],
   projectId: string
 ): {
+  registry: OntologyRegistryResponse;
   objectTypes: OntologyObjectTypeDefinition[];
   links: OntologyLinkDefinition[];
 } {
   const eligible = previewableOntologyDrafts(drafts, projectId);
-  if (!eligible.length) return { objectTypes: [], links: [] };
-  const requestedObjectTypeIds = new Set(eligible.flatMap(draftObjectTypeIds));
-  const requestedLinkIds = new Set(eligible.flatMap(draftLinkIds));
-  if (!requestedObjectTypeIds.size && !requestedLinkIds.size) {
-    return { objectTypes: [], links: [] };
-  }
+  if (!eligible.length) return { registry, objectTypes: [], links: [] };
+  const changedObjectTypeKeys = new Set<string>();
+  const changedLinkKeys = new Set<string>();
   const projected = applyOntologyDraftOverlays(
     registry,
     eligible,
@@ -45,24 +44,23 @@ export function ontologyDraftResourcesForCatalog(
       overlays: eligible.length,
       errors: [],
       warnings: []
-    }
+    },
+    undefined,
+    { changedObjectTypeKeys, changedLinkKeys }
   );
-  const latestById = new Map<string, OntologyObjectTypeDefinition>();
-  for (const objectType of projected.objectTypes) {
-    if (requestedObjectTypeIds.has(objectType.id) && definitionProjectMatches(objectType, projectId)) {
-      latestById.set(objectType.id, objectType);
-    }
-  }
-  const latestLinksById = new Map<string, OntologyLinkDefinition>();
-  for (const link of projected.links) {
-    if (requestedLinkIds.has(link.id) && definitionProjectMatches(link, projectId)) {
-      latestLinksById.set(link.id, link);
-    }
-  }
   return {
-    objectTypes: [...latestById.values()].sort((left, right) => left.id.localeCompare(right.id)),
-    links: [...latestLinksById.values()].sort((left, right) => left.id.localeCompare(right.id))
+    registry: projected,
+    objectTypes: projected.objectTypes.filter((objectType) =>
+      changedObjectTypeKeys.has(scopedDefinitionKey(objectType)) && definitionProjectMatches(objectType, projectId)
+    ).sort(compareDefinitions),
+    links: projected.links.filter((link) =>
+      changedLinkKeys.has(scopedDefinitionKey(link)) && definitionProjectMatches(link, projectId)
+    ).sort(compareDefinitions)
   };
+}
+
+function compareDefinitions(left: { id: string }, right: { id: string }): number {
+  return scopedDefinitionKey(left).localeCompare(scopedDefinitionKey(right));
 }
 
 function previewableOntologyDrafts(
@@ -77,28 +75,6 @@ function previewableOntologyDrafts(
       && draftProjectId(draft) === projectId
     )
     .sort((left, right) => left.updatedAt.localeCompare(right.updatedAt) || left.draftId.localeCompare(right.draftId));
-}
-
-function draftObjectTypeIds(draft: FoundryConfigDraftRecord): string[] {
-  if (draft.kind === "ontology_object_type") {
-    const id = stringValue(draft.payload.id) || stringValue(draft.payload.apiName);
-    return id ? [id] : [];
-  }
-  return recordArray(draft.payload.objectTypes).flatMap((objectType) => {
-    const id = stringValue(objectType.id) || stringValue(objectType.apiName);
-    return id ? [id] : [];
-  });
-}
-
-function draftLinkIds(draft: FoundryConfigDraftRecord): string[] {
-  if (draft.kind !== "ontology") return [];
-  return [
-    ...recordArray(draft.payload.links),
-    ...recordArray(draft.payload.linkTypes)
-  ].flatMap((link) => {
-    const id = stringValue(link.id) || stringValue(link.apiName);
-    return id ? [id] : [];
-  });
 }
 
 function definitionProjectMatches(
@@ -117,10 +93,6 @@ function draftProjectId(draft: FoundryConfigDraftRecord): string {
     || draft.projectId
     || stringValue(draft.payload.projectId)
     || (isRecord(draft.payload.projectBinding) ? stringValue(draft.payload.projectBinding.projectId) : "");
-}
-
-function recordArray(value: unknown): Record<string, unknown>[] {
-  return Array.isArray(value) ? value.filter(isRecord) : [];
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

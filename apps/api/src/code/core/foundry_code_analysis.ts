@@ -22,11 +22,11 @@ export interface FoundryCodeAnalysis {
   diagnostics: FoundryCodeDiagnostic[];
 }
 
-export function analyzeFoundryCodeFiles(files: FoundryCodeFile[]): FoundryCodeAnalysis {
+export function analyzeFoundryCodeFiles(files: readonly FoundryCodeFile[]): FoundryCodeAnalysis {
   const transforms: FoundryCodeTransform[] = [];
   const diagnostics: FoundryCodeDiagnostic[] = [];
   const paths: string[] = [];
-  for (const file of files.sort((left, right) => left.path.localeCompare(right.path))) {
+  for (const file of [...files].sort((left, right) => left.path.localeCompare(right.path))) {
     const extension = extname(file.path).toLowerCase();
     paths.push(file.path);
     if (file.size > MAX_TEXT_FILE_BYTES) {

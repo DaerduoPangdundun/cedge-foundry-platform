@@ -1,3 +1,9 @@
+import { readDataConnectionSyncArtifactRows } from "../sync/read_sync_artifact_rows.js";
+import type { PlatformProjectService } from "../../platform/projects/platform_project_contract.js";
+import { syncScheduleKernelReadRowFilters, syncScheduleDrainLockKey, requiredDataConnectionAlertActor } from './service_scope_helpers.js';
+import {createDataConnectionRuntimeAuthorization} from "../scope/source_runtime_commands.js";
+import { scopeDataConnectionRuntimeAuthority, sourceRuntimeReauthorization, readRuntimeAuthorizedSourcePage, type ResolveDataConnectionSourceRuntimeAuthority } from "../scope/source_runtime_authority.js";
+import { withProjectCadUnitPolicy } from "./cad_takeoff/project_units.js";
 import type {
   DataConnectionOperationRequest,
   DataConnectionOperationCursor,
@@ -52,7 +58,6 @@ import type {
   DataConnectionSyncRunRecord,
   DataConnectionSyncRunResponse,
   DataConnectionSyncRunsResponse,
-  DataConnectionSyncSnapshotCursor,
   DataConnectionSyncSnapshotsResponse,
   DataConnectionWriteBackProposalDecisionRequest,
   DataConnectionWriteBackProposalDrainRequest,
@@ -95,13 +100,14 @@ import type {
   DataConnectionSyncSnapshotListScope,
   DataConnectionSyncRunListScope
 } from "../scope/project_scope.js";
-import { propagatedProjectAccessElevation } from "../../platform/projects/platform_project_access_elevation.js";
+import { propagatedProjectAccessElevation } from "../../platform/projects/access/platform_project_access_elevation.js";
 import { platformTenantScope } from "../../platform/tenancy/platform_tenant_scope.js";
 import {
   dataConnectionBranchResolutionOrder,
   requireDataConnectionTenantScope
 } from "../scope/project_scope.js";
 import { dataConnectionSourceAccessAllowed } from "../scope/scope.js";
+import { governedCadScenePayloadPreview, isCadScenePayloadObject } from "./cad_takeoff/scene_payload_access.js";
 import {
   listDataConnectionSyncRuns,
   listDataConnectionSyncSnapshots,
@@ -114,7 +120,9 @@ import {
   drainDataConnectionSyncSchedules,
   findDataConnectionSyncScheduleForCheckpoint,
   loadDataConnectionSyncScheduleDrainCandidates,
+  listAllDataConnectionSyncScheduleRecords,
   listDataConnectionSyncSchedules,
+  reconcileDataConnectionSyncScheduleHealth,
   upsertDataConnectionSyncSchedule
 } from "../sync/schedules.js";
 import {
@@ -147,18 +155,17 @@ import {
   loadVisibleDataConnectionSourcePreview,
   loadVisibleDataConnectionSourceSchema
 } from "../sync/source_snapshot_use_cases.js";
+import { syncPreviewFromSnapshotPages } from "../sync/sync_preview_snapshot_pages.js";
 import {
-  syncPreviewFromSyncArtifacts
-} from "../sync/sync_artifact_snapshots.js";
-import {
-  executeApprovedDataConnectionWriteBackProposal,
+  prepareApprovedDataConnectionWriteBackProposal,
   executeDataConnectionWriteBackForRegistry
 } from "../writeback/writeback.js";
 import {
-  createDataConnectionSyncRunStore,
-  type DataConnectionSyncRunStore
+  createDataConnectionSyncRunStore
 } from "../storage/sync_run_store.js";
 import { createDataConnectionSyncScheduleStore } from "../storage/sync_schedule_store.js";
+import {executeDataConnectionNativeCommand} from "../storage/native_command_receipt.js";
+import {controlDataConnectionSyncSchedule} from "../sync/schedule_control.js";
 import {
   createDataConnectionSourceMirrorStore,
   dataConnectionMirrorSchemaSnapshotsResponse,
@@ -179,6 +186,11 @@ import {
   dataConnectionMirroredDatasetRowsResponse
 } from "../storage/mirror_dataset_store.js";
 import { createDataConnectionWriteBackProposalStore } from "../writeback/writeback_proposal_store.js";
+import {
+  assertWriteBackProposalDispatchable,
+  DataConnectionWriteBackDispatchConflict,
+  withWriteBackProposalLock
+} from "../writeback/writeback_proposal_dispatch.js";
 import type { DataConnectionMirroredDatasetRowPage } from "../storage/data_connection_mirror_dataset_persistence.js";
 import type { DataConnectionConnectorAdapter } from "./adapter.js";
 import {
@@ -227,6 +239,9 @@ import {
 } from "./writeback_proposal_audit.js";
 
 export interface DataConnectionConnectorServiceOptions extends DataConnectionConnectorRegistryMaterializerOptions {
+  projects?: Pick<PlatformProjectService, "getProject" | "getResource">;
+  /** Trusted composed-adapter owner resolver; never supplied by public source configuration. */
+  resolveSourceRuntimeAuthority?: ResolveDataConnectionSourceRuntimeAuthority;
   persistence?: PlatformPersistenceService;
   rateLimits?: PlatformRateLimitService;
   connectorAgentRegistry?: ConnectorAgentRegistryService;
@@ -246,47 +261,6 @@ function mergeRegistryRecords<T>(key: (record: T) => string, ...groups: T[][]): 
 }
 
 const CONNECTOR_HEALTH_EVIDENCE_CACHE_MAX_ENTRIES = 500;
-const SYNC_PREVIEW_SNAPSHOT_PAGE_SIZE = 100;
-
-async function syncPreviewFromSnapshotPages(options: {
-  syncRunStore: DataConnectionSyncRunStore;
-  registry: DataConnectionRegistryResponse;
-  syncId: string;
-  request: DataConnectionSourcePreviewRequest;
-  filters: DataConnectionProjectScope;
-  branchName: string;
-}): Promise<DataConnectionSourcePreviewResponse | null> {
-  let cursor: DataConnectionSyncSnapshotCursor | undefined;
-  const seenSnapshotCursors = new Set<string>();
-
-  do {
-    const page = await options.syncRunStore.listSnapshotsPage({
-      ...options.filters,
-      branchName: options.branchName,
-      syncId: options.syncId,
-      limit: SYNC_PREVIEW_SNAPSHOT_PAGE_SIZE,
-      ...(cursor ? { cursor } : {})
-    });
-    const preview = syncPreviewFromSyncArtifacts(
-      options.registry,
-      options.syncId,
-      page.snapshots,
-      options.request
-    );
-    if (preview) return preview;
-    if (!page.nextCursor) return null;
-
-    const cursorKey = `${page.nextCursor.finishedAt}:${page.nextCursor.snapshotId}`;
-    if (seenSnapshotCursors.has(cursorKey)) {
-      throw new Error(`Data Connection sync ${options.syncId} preview snapshot pagination cursor did not advance.`);
-    }
-    seenSnapshotCursors.add(cursorKey);
-    cursor = page.nextCursor;
-  } while (cursor);
-
-  return null;
-}
-
 export function createDataConnectionServiceFromConnectors(
   options: DataConnectionConnectorServiceOptions
 ): DataConnectionService {
@@ -411,15 +385,57 @@ export function createDataConnectionServiceFromConnectors(
     filters: DataConnectionProjectScope = {}
   ) => projectConnectorHealthEvidence(registryResponse, await connectorHealthEvidence(filters));
   const registry = async (filters: DataConnectionProjectScope = {}) =>
-    registryWithConnectorHealth(await registryMaterializer.loadScopedRegistry(filters), filters);
+    scopeDataConnectionRuntimeAuthority(await registryWithConnectorHealth(await registryMaterializer.loadScopedRegistry(filters), filters), filters, options.resolveSourceRuntimeAuthority);
+  const readCodeDependencyRegistry = async (sourceRids: readonly string[], filters: DataConnectionProjectScope) => {
+    if (!sourceRids.length || sourceRids.length > 100 || sourceRids.some(rid => typeof rid !== "string" || !rid.trim() || rid.length > 512))
+      throw Object.assign(new Error("Code source dependency selection is invalid"), {status: 400});
+    const requested = new Set(sourceRids);
+    const matches = (source: DataConnectionRegistryResponse["sources"][number]) => requested.has(source.id) || Boolean(source.rid && requested.has(source.rid));
+    const full = await registryMaterializer.loadScopedRegistry(filters);
+    const webhooks = [...full.webhooks];
+    const sources = full.sources.filter(matches);
+    const sourceScopes = new Map(sources.map(source => [source.id, filters]));
+    const unresolved = () => sourceRids.filter(rid => !sources.some(source => source.id === rid || source.rid === rid));
+    if (unresolved().length) {
+      // A declared native reference may name a legitimately shared Source in
+      // another project. Resolve its real bindings, then ask each Project owner;
+      // neither the declaration nor tenant catalog grants access.
+      const configured = await registryMaterializer.loadFullRegistry();
+      const projects = new Set(configured.sources.filter(source => unresolved().includes(source.id)
+        || Boolean(source.rid && unresolved().includes(source.rid))).flatMap(source => source.projectBindings?.map(binding => binding.projectId) ?? []));
+      if (projects.size > 100) throw Object.assign(new Error("Code source dependency closure exceeds its project budget"), {status: 413});
+      for (const projectId of projects) {
+        if (projectId === filters.projectId) continue;
+        const candidate = await registryMaterializer.loadScopedRegistry({...filters, projectId, resourceId: undefined, resourceType: undefined});
+        for (const source of candidate.sources.filter(matches)) if (!sources.some(current => current.id === source.id)) {
+          sources.push(source); sourceScopes.set(source.id, {...filters, projectId, resourceId: undefined, resourceType: undefined});
+        }
+        webhooks.push(...candidate.webhooks.filter(webhook => !webhooks.some(current => current.id === webhook.id)));
+      }
+    }
+    const ids = new Set(sources.map(source => source.id));
+    // Installation/runtime witnesses run only for the actual consumed sources.
+    const selected = await registryWithConnectorHealth({...full, sources,
+      syncs: full.syncs.filter(sync => ids.has(sync.sourceId)),
+      webhooks: webhooks.filter(webhook => ids.has(webhook.sourceId))}, filters);
+    const currentSources: typeof sources = [];
+    for (const source of selected.sources) {
+      const current = await scopeDataConnectionRuntimeAuthority({...selected, sources: [source]},
+        sourceScopes.get(source.id) ?? filters, options.resolveSourceRuntimeAuthority);
+      currentSources.push(...current.sources);
+    }
+    return {...selected, sources: currentSources};
+  };
   const runtimeAdaptersForSources = async (
     sourceIds: Array<string | undefined>,
     filters: DataConnectionProjectScope = {},
     scopedRegistry?: DataConnectionRegistryResponse
   ) => {
     const requestedSourceIds = Array.from(new Set(sourceIds.filter((sourceId): sourceId is string => Boolean(sourceId))));
-    if (!requestedSourceIds.length) return adapters;
+    const governed = (items: DataConnectionConnectorAdapter[]) => items.map(adapter => withProjectCadUnitPolicy(adapter, options.projects, filters));
     const currentRegistry = scopedRegistry ?? await registry(filters);
+    if (!requestedSourceIds.length) return governed(options.resolveSourceRuntimeAuthority
+      ? adapters.filter(adapter => currentRegistry.sources.some(source => source.kind === adapter.manifest.sourceTypeId)) : adapters);
     const configuredAdapters = await configuredSourceRuntimeAdapters({
       sourceIds: requestedSourceIds,
       scope: filters,
@@ -456,22 +472,23 @@ export function createDataConnectionServiceFromConnectors(
       }
       return byManifest;
     }, new Map<string, DataConnectionConnectorAdapter>()).values());
-    return uniqueAdapters.length ? uniqueAdapters : adapters;
+    return governed(uniqueAdapters.length ? uniqueAdapters : options.resolveSourceRuntimeAuthority ? [] : adapters);
   };
   const runtimeAdaptersForSource = (
     sourceId: string | undefined,
     filters: DataConnectionProjectScope = {},
     scopedRegistry?: DataConnectionRegistryResponse
   ) => runtimeAdaptersForSources([sourceId], filters, scopedRegistry);
+  const runtimeAuthority = createDataConnectionRuntimeAuthorization(registry, options.resolveSourceRuntimeAuthority);
   const writeBackRegistry = async (request: DataConnectionWriteBackSourceLookup) => {
     const scoped = await registry(request);
     if (registryHasWriteBackSource(scoped, request)) return scoped;
     if (!request.projectId && !request.resourceId && !request.resourceType) return scoped;
-    const full = await registryWithConnectorHealth(await registryMaterializer.loadFullRegistry(), request);
+    const full = await scopeDataConnectionRuntimeAuthority(await registryWithConnectorHealth(await registryMaterializer.loadFullRegistry(), request), request, options.resolveSourceRuntimeAuthority);
     return registryHasWriteBackSource(full, request) ? full : scoped;
   };
   const registryForSyncIds = async (syncIds: string[], scope: DataConnectionProjectScope = {}) => {
-    const fullRegistry = await registryWithConnectorHealth(await registryMaterializer.loadFullRegistry(), scope);
+    const fullRegistry = await scopeDataConnectionRuntimeAuthority(await registryWithConnectorHealth(await registryMaterializer.loadFullRegistry(), scope), scope, options.resolveSourceRuntimeAuthority);
     const requestedSyncIds = new Set(syncIds.map((syncId) => String(syncId ?? "").trim()).filter(Boolean));
     if (!scope.projectId || !requestedSyncIds.size) return fullRegistry;
     const scopedRegistry = await registry(scope);
@@ -528,6 +545,9 @@ export function createDataConnectionServiceFromConnectors(
     const runtimeSourceIds = resolvedRequest.syncIds
       ?.map((syncId) => currentRegistry.syncs.find((sync) => sync.id === syncId)?.sourceId)
       ?? [];
+    const reauthorizeRuntime = sourceRuntimeReauthorization(currentRegistry.sources.filter(source => runtimeSourceIds.includes(source.id)), request, options.resolveSourceRuntimeAuthority);
+    const authorize = async () => { await reauthorizeRuntime(); await executionOptions.authorize?.(); };
+    await authorize();
     return runDataConnectionSyncsForRegistry(
       syncRunStore,
       currentRegistry,
@@ -535,6 +555,7 @@ export function createDataConnectionServiceFromConnectors(
       {
         adapters: await runtimeAdaptersForSources(runtimeSourceIds, resolvedRequest, currentRegistry),
         signal: executionOptions.signal,
+        authorize,
         budget: syncExecutionBudget(currentRegistry, resolvedRequest, executionOptions.budget),
         connectorArtifacts: connectorArtifactStore,
         operationalPolicy: executionOptions.operationalPolicy,
@@ -557,7 +578,9 @@ export function createDataConnectionServiceFromConnectors(
     const runtimeSourceIds = resolvedRequest.syncIds
       ?.map((syncId) => currentRegistry.syncs.find((sync) => sync.id === syncId)?.sourceId)
       ?? [];
-    return planDataConnectionSyncsForRegistry(
+    const reauthorizeRuntime = sourceRuntimeReauthorization(currentRegistry.sources.filter(source => runtimeSourceIds.includes(source.id)), request, options.resolveSourceRuntimeAuthority);
+    await reauthorizeRuntime();
+    const result = await planDataConnectionSyncsForRegistry(
       currentRegistry,
       resolvedRequest,
       {
@@ -566,38 +589,35 @@ export function createDataConnectionServiceFromConnectors(
         budget: executionOptions.budget
       }
     );
+    await reauthorizeRuntime();
+    return result;
   };
   const executeWriteBackProposal = async (
     proposalId: string,
     request: DataConnectionWriteBackProposalExecutionRequest,
-    filters: DataConnectionProjectScope = {}
+    filters: DataConnectionProjectScope,
+    dueAt?: string
   ): Promise<DataConnectionWriteBackProposalExecutionResponse | null> => {
-    const proposal = await writeBackProposalStore.get(proposalId, filters);
-    if (!proposal) return null;
-    if (proposal.status !== "approved" && proposal.status !== "execution_failed") {
-      const error = new Error(`Data Connection writeback proposal ${proposalId} must be approved or retryable before execution.`);
-      (error as { status?: number }).status = 409;
-      throw error;
-    }
-    const currentRegistry = await writeBackRegistry(proposal);
-    return executeApprovedDataConnectionWriteBackProposal(
-      operationStore,
-      writeBackProposalStore,
-      currentRegistry,
-      proposal,
-      request,
-      {
-        adapters: await runtimeAdaptersForSource(
-          writeBackSourceId(currentRegistry, proposal),
-          proposal,
-          currentRegistry
-        )
-      }
-    );
+    const dispatch = await withWriteBackProposalLock(options.persistence, storage.namespace, filters, proposalId, async () => {
+      const proposal = await writeBackProposalStore.get(proposalId, filters);
+      if (!proposal) return null;
+      assertWriteBackProposalDispatchable(proposal, dueAt);
+      const currentRegistry = await writeBackRegistry(proposal);
+      const sourceId = writeBackSourceId(currentRegistry, proposal);
+      const runtimeOptions = await runtimeAuthority.options(proposal, [sourceId ?? ""], {});
+      return prepareApprovedDataConnectionWriteBackProposal(writeBackProposalStore, currentRegistry, proposal, request, {
+        authorize: runtimeOptions.authorize,
+        adapters: await runtimeAdaptersForSource(sourceId, proposal, currentRegistry)
+      });
+    });
+    return dispatch ? dispatch() : null;
   };
 
-  return {
+  const service: DataConnectionService = {
     registry,
+    readCodeDependencyRegistry,
+    controlSyncSchedule: (scheduleId, request, scope, executionOptions) => controlDataConnectionSyncSchedule(service,
+      {persistence: options.persistence, namespace: storage.namespace}, scheduleId, request, scope, executionOptions),
     ...(sourceAccessStore
       ? {
           listSourceAccesses: async (
@@ -637,43 +657,43 @@ export function createDataConnectionServiceFromConnectors(
             deleteDataConnectionSourceCredential(sourceCredentialStore, sourceId, filters)
         }
       : {}),
-    sourceSchema: async (sourceId: string, filters: DataConnectionProjectScope = {}): Promise<DataConnectionSourceSchemaResponse | null> => {
-      const scopedRegistry = await registry(filters);
-      return loadVisibleDataConnectionSourceSchema({
+    sourceSchema: async (sourceId: string, filters: DataConnectionProjectScope = {}): Promise<DataConnectionSourceSchemaResponse | null> => runtimeAuthority.readSource(filters, sourceId, async scopedRegistry => loadVisibleDataConnectionSourceSchema({
         registry: scopedRegistry,
         sourceId,
         scope: filters,
-        loadSnapshot: async (id) => dataConnectionSourceSchemaSnapshotFromConnectors(
-          await runtimeAdaptersForSource(id, filters, scopedRegistry),
-          id
-        )
-      });
-    },
+        loadSnapshot: async (id) => {
+          const source = scopedRegistry.sources.find(candidate => candidate.id === id);
+          const runtimeAdapters = await runtimeAdaptersForSource(id, filters, scopedRegistry);
+          return source?.kind === "cad-drawing-open-source" && source.objectRefs?.length === 1
+            ? dataConnectionObjectSchemaSnapshotFromConnectors(runtimeAdapters, source.objectRefs[0]!, source.kind, id)
+            : dataConnectionSourceSchemaSnapshotFromConnectors(runtimeAdapters, id);
+        }
+      })),
     sourcePreview: async (
       sourceId: string,
       request: DataConnectionSourcePreviewRequest = {},
       filters: DataConnectionProjectScope = {}
-    ): Promise<DataConnectionSourcePreviewResponse | null> => {
-      const scopedRegistry = await registry(filters);
-      return loadVisibleDataConnectionSourcePreview({
+    ): Promise<DataConnectionSourcePreviewResponse | null> => runtimeAuthority.readSource(filters, sourceId, async scopedRegistry => loadVisibleDataConnectionSourcePreview({
         registry: scopedRegistry,
         sourceId,
         request,
         scope: filters,
-        loadSnapshot: async (id, snapshotRequest) =>
-          dataConnectionSourcePreviewSnapshotFromConnectors(
-            await runtimeAdaptersForSource(id, filters, scopedRegistry),
-            id,
-            snapshotRequest
-          )
-      });
-    },
+        loadSnapshot: async (id, snapshotRequest) => {
+          const source = scopedRegistry.sources.find(candidate => candidate.id === id);
+          const runtimeAdapters = await runtimeAdaptersForSource(id, filters, scopedRegistry);
+          return source?.kind === "cad-drawing-open-source" && source.objectRefs?.length === 1
+            ? dataConnectionObjectPreviewSnapshotFromConnectors(runtimeAdapters, source.objectRefs[0]!, snapshotRequest, source.kind, id)
+            : dataConnectionSourcePreviewSnapshotFromConnectors(runtimeAdapters, id, snapshotRequest);
+        }
+      })),
     syncPreview: async (
       syncId: string,
       request: DataConnectionSourcePreviewRequest = {},
       filters: DataConnectionProjectScope = {}
     ): Promise<DataConnectionSourcePreviewResponse | null> => {
       const scopedRegistry = await registry(filters);
+      const sourceId = scopedRegistry.syncs.find(sync => sync.id === syncId)?.sourceId;
+      const reauthorizeRuntime = sourceRuntimeReauthorization(scopedRegistry.sources.filter(source => source.id === sourceId), filters, options.resolveSourceRuntimeAuthority);
       const [currentBranch] = dataConnectionBranchResolutionOrder(filters);
       for (const branchName of dataConnectionBranchResolutionOrder(filters)) {
         const preview = await syncPreviewFromSnapshotPages({
@@ -685,6 +705,7 @@ export function createDataConnectionServiceFromConnectors(
           branchName
         });
         if (!preview) continue;
+        await reauthorizeRuntime();
         return {
           ...preview,
           provenance: {
@@ -705,27 +726,43 @@ export function createDataConnectionServiceFromConnectors(
       sourceTypeId: string,
       filters: DataConnectionProjectScope = {},
       sourceId?: string
-    ): Promise<DataConnectionSourceSchemaResponse | null> =>
+    ): Promise<DataConnectionSourceSchemaResponse | null> => runtimeAuthority.readObject(filters, sourceTypeId, sourceId, async () =>
       dataConnectionObjectSchemaSnapshotFromConnectors(
         await runtimeAdaptersForSource(sourceId, filters),
         objectRef,
         sourceTypeId
-            ),
+            )),
     connectorObjectPreview: async (
       objectRef: string,
       sourceTypeId: string,
       request: DataConnectionSourcePreviewRequest = {},
       filters: DataConnectionProjectScope = {},
       sourceId?: string
-    ): Promise<DataConnectionSourcePreviewResponse | null> =>
-      dataConnectionObjectPreviewSnapshotFromConnectors(
+    ): Promise<DataConnectionSourcePreviewResponse | null> => runtimeAuthority.readObject(filters, sourceTypeId, sourceId, async () => {
+      if (isCadScenePayloadObject(objectRef)) return governedCadScenePayloadPreview({
+        objectRef, sourceTypeId, sourceId, request, scope: filters, registry: () => registry(filters),
+        resolveAdapter: async (scopedRegistry, id) => {
+          const source = scopedRegistry.sources.find((item) => item.id === id)!;
+          if (source.projectBindings?.some((binding) => binding.projectId === filters.projectId && binding.origin === "configured_source")) {
+            const configured = await configuredSourceRuntimeAdapters({ sourceIds: [id], scope: filters,
+              registry: scopedRegistry, persistence: options.persistence, storage: options.storage,
+              secrets: sourceCredentialStore, connectorServiceFetch: options.connectorServiceFetch });
+            const adapter = configured.find((adapter) => adapter.sourceIds?.includes(id));
+            return adapter && withProjectCadUnitPolicy(adapter, options.projects, filters);
+          }
+          const adapter = adapters.find((adapter) => adapter.sourceIds?.includes(id) && adapter.manifest.sourceTypeId === sourceTypeId);
+          return adapter && withProjectCadUnitPolicy(adapter, options.projects, filters);
+        }
+      });
+      return dataConnectionObjectPreviewSnapshotFromConnectors(
         await runtimeAdaptersForSource(sourceId, filters),
         objectRef,
         request,
         sourceTypeId
-      ),
+      );
+    }),
     listRuns: async (limit, filters: DataConnectionSyncRunListScope = {}): Promise<DataConnectionSyncRunsResponse> =>
-      listDataConnectionSyncRuns(syncRunStore, limit, filters),
+      readRuntimeAuthorizedSourcePage(options.resolveSourceRuntimeAuthority ? await registry(filters) : undefined, filters, options.resolveSourceRuntimeAuthority, () => listDataConnectionSyncRuns(syncRunStore, limit, filters)),
     listSourceMirrors: async (
       limit,
       filters: DataConnectionSourceMirrorScope = {}
@@ -1000,10 +1037,25 @@ export function createDataConnectionServiceFromConnectors(
       limit,
       filters: DataConnectionSyncScheduleListScope = {}
     ): Promise<DataConnectionSyncSchedulesResponse> =>
-      listDataConnectionSyncSchedules(syncScheduleStore, limit, filters),
+      readRuntimeAuthorizedSourcePage(options.resolveSourceRuntimeAuthority ? await registry(filters) : undefined, filters, options.resolveSourceRuntimeAuthority, () => listDataConnectionSyncSchedules(syncScheduleStore, limit, filters)),
+    reconcileSyncScheduleHealth: async (
+      filters: DataConnectionProjectScope = {}
+    ): Promise<void> => {
+      const scopedFilters = {
+        ...filters,
+        ...requireDataConnectionTenantScope(filters)
+      };
+      const schedules = await listAllDataConnectionSyncScheduleRecords(syncScheduleStore, scopedFilters);
+      await reconcileDataConnectionSyncScheduleHealth(
+        syncScheduleStore,
+        await registryForSchedules(schedules, scopedFilters),
+        scopedFilters
+      );
+    },
     upsertSyncSchedule: async (
       request: DataConnectionSyncScheduleUpsertRequest,
-      filters: DataConnectionProjectScope = {}
+      filters: DataConnectionProjectScope = {},
+      executionOptions: DataConnectionExecutionOptions = {}
     ): Promise<DataConnectionSyncScheduleResponse> => {
       const scopedRegistry = await registryForSyncIds([request.syncId], { ...request, ...filters });
       return upsertDataConnectionSyncSchedule(
@@ -1027,7 +1079,8 @@ export function createDataConnectionServiceFromConnectors(
             operationRequest,
             {
               adapters: await runtimeAdaptersForSource(schedule.sourceId, operationRequest, scopedRegistry),
-              rateLimits: webhookRateLimits
+              rateLimits: webhookRateLimits,
+              authorize: executionOptions.authorize
             }
           );
           return {
@@ -1036,7 +1089,8 @@ export function createDataConnectionServiceFromConnectors(
               ? response.operation.diagnostics
               : [response.operation.detail]
           };
-        }
+        },
+        executionOptions.authorize
       );
     },
     deleteSyncSchedule: async (
@@ -1115,10 +1169,11 @@ export function createDataConnectionServiceFromConnectors(
         ? options.persistence.withAdvisoryLock(syncScheduleDrainLockKey(scopedFilters), drain)
         : drain();
     },
+    readSyncArtifactRows: (snapshotId, artifactId, scope) => readDataConnectionSyncArtifactRows({store: syncRunStore, artifacts: connectorArtifactStore, registry, projects: options.projects}, snapshotId, artifactId, scope),
     listSyncSnapshots: async (limit, filters: DataConnectionSyncSnapshotListScope = {}): Promise<DataConnectionSyncSnapshotsResponse> =>
-      listDataConnectionSyncSnapshots(syncRunStore, limit, filters),
+      readRuntimeAuthorizedSourcePage(options.resolveSourceRuntimeAuthority ? await registry(filters) : undefined, filters, options.resolveSourceRuntimeAuthority, () => listDataConnectionSyncSnapshots(syncRunStore, limit, filters)),
     listOperations: async (limit, filters: DataConnectionOperationListScope = {}): Promise<DataConnectionOperationsResponse> =>
-      listDataConnectionOperations(operationStore, limit, filters),
+      readRuntimeAuthorizedSourcePage(options.resolveSourceRuntimeAuthority ? await registry(filters) : undefined, filters, options.resolveSourceRuntimeAuthority, () => listDataConnectionOperations(operationStore, limit, filters)),
     listWriteBackProposals: async (
       limit = 30,
       filters: DataConnectionProjectScope = {}
@@ -1144,7 +1199,9 @@ export function createDataConnectionServiceFromConnectors(
       request: DataConnectionWriteBackProposalDecisionRequest,
       filters: DataConnectionProjectScope = {}
     ): Promise<DataConnectionWriteBackProposalResponse | null> => {
-      const proposal = await writeBackProposalStore.decide(proposalId, decision, request, filters);
+      const proposal = await withWriteBackProposalLock(options.persistence, storage.namespace, filters, proposalId, () =>
+        writeBackProposalStore.decide(proposalId, decision, request, filters)
+      );
       return proposal
         ? {
             ok: true,
@@ -1165,7 +1222,9 @@ export function createDataConnectionServiceFromConnectors(
       request,
       filters: DataConnectionProjectScope = {}
     ): Promise<DataConnectionWriteBackProposalResponse | null> => {
-      const proposal = await writeBackProposalStore.reconcileRevision(proposalId, request, filters);
+      const proposal = await withWriteBackProposalLock(options.persistence, storage.namespace, filters, proposalId, () =>
+        writeBackProposalStore.reconcileRevision(proposalId, request, filters)
+      );
       return proposal
         ? {
             ok: true,
@@ -1180,85 +1239,96 @@ export function createDataConnectionServiceFromConnectors(
       filters: DataConnectionProjectScope = {}
     ): Promise<DataConnectionWriteBackProposalDrainResponse> => {
       const limit = boundedWriteBackProposalDrainLimit(request.limit);
-      const drain = async (): Promise<DataConnectionWriteBackProposalDrainResponse> => {
-        const dueAt = new Date().toISOString();
-        const [runnable, skipped] = await Promise.all([
-          writeBackProposalStore.listCandidates("runnable", dueAt, limit, filters),
-          writeBackProposalStore.listCandidates("non_runnable", dueAt, limit, filters)
-        ]);
-        const executions: DataConnectionWriteBackProposalExecutionResponse[] = [];
-        let reconciled = 0;
-        for (const proposal of runnable) {
-          const execution = await executeWriteBackProposal(proposal.proposalId, {
+      const dueAt = new Date().toISOString();
+      const [runnable, skipped] = await Promise.all([
+        writeBackProposalStore.listCandidates("runnable", dueAt, limit, filters),
+        writeBackProposalStore.listCandidates("non_runnable", dueAt, limit, filters)
+      ]);
+      const executions: DataConnectionWriteBackProposalExecutionResponse[] = [];
+      let reconciled = 0;
+      for (const { proposalId } of runnable) {
+        try {
+          const execution = await executeWriteBackProposal(proposalId, {
             ...(request.actor ? { actor: request.actor } : {}),
             ...(request.reason ? { reason: request.reason } : {})
-          }, filters);
+          }, filters, dueAt);
           if (!execution) continue;
           executions.push(execution);
-          if (!request.autoReconcileRevisionConflicts || !proposalExecutionHasRevisionConflict(execution)) continue;
-          const reconciledProposal = await writeBackProposalStore.reconcileRevision(
-            proposal.proposalId,
-            {
+          if (!request.autoReconcileRevisionConflicts || execution.proposal.executionDispatch ||
+            !proposalExecutionHasRevisionConflict(execution)) continue;
+          const reconciledProposal = await withWriteBackProposalLock(options.persistence, storage.namespace, filters, proposalId, async () => {
+            const current = await writeBackProposalStore.get(proposalId, filters);
+            if (current?.status !== "execution_failed" || current.executionDispatch ||
+              current.executionOperationId !== execution.operation.operationId) return null;
+            return writeBackProposalStore.reconcileRevision(proposalId, {
               ...(request.actor ? { actor: request.actor } : {}),
               reason: request.reason ?? "Auto-reconcile Codebeamer revision conflict during writeback proposal drain."
-            },
-            filters
-          );
+            }, filters);
+          });
           if (!reconciledProposal) continue;
           reconciled += 1;
-          const retried = await executeWriteBackProposal(proposal.proposalId, {
+          const retried = await executeWriteBackProposal(proposalId, {
             ...(request.actor ? { actor: request.actor } : {}),
             reason: request.reason ?? "Retry after auto-reconciled Codebeamer revision conflict."
-          }, filters);
+          }, filters, dueAt);
           if (retried) executions.push(retried);
+        } catch (error) {
+          if (!(error instanceof DataConnectionWriteBackDispatchConflict)) throw error;
+          const current = await writeBackProposalStore.get(proposalId, filters);
+          if (current && !skipped.some((proposal) => proposal.proposalId === proposalId)) skipped.push(current);
         }
-        return {
-          ok: executions.every((execution) => execution.ok),
-          kind: "data_connection_writeback_proposal_drain",
-          generatedAt: new Date().toISOString(),
-          executions,
-          skipped,
-          summary: {
-            requested: runnable.length,
-            executed: executions.length,
-            completed: executions.filter((execution) => execution.summary.blocked === 0).length,
-            blocked: executions.filter((execution) => execution.summary.blocked > 0).length,
-            reconciled,
-            skipped: skipped.length
-          }
-        };
+      }
+      return {
+        ok: executions.every((execution) => execution.ok),
+        kind: "data_connection_writeback_proposal_drain",
+        generatedAt: new Date().toISOString(),
+        executions,
+        skipped,
+        summary: {
+          requested: runnable.length,
+          executed: executions.length,
+          completed: executions.filter((execution) => execution.ok).length,
+          blocked: executions.filter((execution) => !execution.ok).length,
+          reconciled,
+          skipped: skipped.length
+        }
       };
-      return options.persistence?.withAdvisoryLock
-        ? options.persistence.withAdvisoryLock(writeBackProposalDrainLockKey(filters), drain)
-        : drain();
     },
     runOperation: async (
       request: DataConnectionOperationRequest,
       executionOptions = {}
     ): Promise<DataConnectionOperationResponse> => {
+      executionOptions = await runtimeAuthority.options(request, request.operationType === "test_source" ? [request.targetId ?? ""] : [], executionOptions);
+      return executeDataConnectionNativeCommand({persistence: options.persistence, namespace: storage.namespace, action: "test_source", scope: {...request, actor: request.requestedBy},
+        idempotencyKey: request.operationType === "test_source" ? request.idempotencyKey : undefined, request,
+        authorityRevision: executionOptions.authorityRevision, authorize: executionOptions.authorize}, async () => {
       const scopedRegistry = await registry(request);
+      await executionOptions.authorize?.();
       const response = await executeDataConnectionOperationForRegistry(
         operationStore,
         scopedRegistry,
         request,
         {
+          ...executionOptions,
           adapters: await runtimeAdaptersForSource(request.targetId, request, scopedRegistry),
-          signal: executionOptions.signal,
-          budget: executionOptions.budget,
           rateLimits: webhookRateLimits
         }
       );
+      await executionOptions.authorize?.();
       registryMaterializer.invalidate();
       connectorHealthEvidenceCache.clear();
       return response;
+      });
     },
     writeBackRecords: async (request: DataConnectionWriteBackRequest): Promise<DataConnectionWriteBackResponse> => {
       const currentRegistry = await writeBackRegistry(request);
+      const runtimeOptions = await runtimeAuthority.options(request, [writeBackSourceId(currentRegistry, request) ?? ""], {});
       return executeDataConnectionWriteBackForRegistry(
         operationStore,
         currentRegistry,
         request,
         {
+          authorize: runtimeOptions.authorize,
           adapters: await runtimeAdaptersForSource(writeBackSourceId(currentRegistry, request), request, currentRegistry),
           proposalStore: writeBackProposalStore
         }
@@ -1278,11 +1348,10 @@ export function createDataConnectionServiceFromConnectors(
       connectorAgentRegistry.recordHeartbeat(request, filters),
     planSyncs: async (request: DataConnectionSyncRunRequest, executionOptions: DataConnectionExecutionOptions = {}) =>
       planSyncRequest(request, executionOptions),
-    runSyncs: async (
-      request: DataConnectionSyncRunRequest,
-      executionOptions: DataConnectionExecutionOptions = {}
-    ): Promise<DataConnectionSyncRunResponse> => runSyncRequest(request, executionOptions)
+    runSyncs: (request, executionOptions = {}) => runtimeAuthority.executeSync(request, executionOptions,
+      {persistence: options.persistence, namespace: storage.namespace}, syncRegistry, runSyncRequest)
   };
+  return service;
 }
 
 export function syncExecutionBudget(
@@ -1445,57 +1514,4 @@ function governedDatasetGovernanceFilters(
     ...(filters.schemaDigest ? { schemaDigest: filters.schemaDigest } : {}),
     ...(filters.staleAfterSeconds ? { staleAfterSeconds: filters.staleAfterSeconds } : {})
   };
-}
-
-function syncScheduleKernelReadRowFilters(
-  schedule: DataConnectionSyncScheduleRecord,
-  run?: Pick<
-    DataConnectionSyncRunRecord,
-    "projectId" | "resourceId" | "resourceType" | "sourceId" | "objectRefs" | "materializationTarget"
-  >
-): DataConnectionGovernedDatasetQueryScope {
-  const materializedResourceId = run?.materializationTarget?.kind === "dataset"
-    ? run.materializationTarget.resourceId
-    : undefined;
-  const resourceId = run?.resourceId ?? materializedResourceId ?? schedule.resourceId;
-  const targetObjectTypeId = run?.objectRefs?.length === 1 ? run.objectRefs[0] : undefined;
-  return {
-    ...(run?.projectId ?? schedule.projectId ? { projectId: run?.projectId ?? schedule.projectId } : {}),
-    ...(resourceId ? { resourceId } : {}),
-    ...(run?.resourceType ?? schedule.resourceType ?? materializedResourceId
-      ? { resourceType: run?.resourceType ?? schedule.resourceType ?? "dataset" }
-      : {}),
-    sourceId: run?.sourceId ?? schedule.sourceId,
-    ...(targetObjectTypeId ? { targetObjectTypeId } : {})
-  };
-}
-
-function syncScheduleDrainLockKey(scope: DataConnectionProjectScope): string {
-  const tenant = requireDataConnectionTenantScope(scope);
-  return [
-    "data-connection-sync-schedule-drain",
-    tenant.organizationId,
-    tenant.spaceId,
-    scope.projectId ?? "global"
-  ].join(":");
-}
-
-function writeBackProposalDrainLockKey(scope: DataConnectionProjectScope): string {
-  const tenant = requireDataConnectionTenantScope(scope);
-  return [
-    "data-connection-writeback-proposal-drain",
-    tenant.organizationId,
-    tenant.spaceId,
-    scope.projectId ?? "global",
-    scope.resourceId ?? "global",
-    scope.resourceType ?? "global"
-  ].join(":");
-}
-
-function requiredDataConnectionAlertActor(actor: string | undefined): string {
-  const normalized = actor?.trim();
-  if (!normalized) {
-    throw new Error("Data Connection source mirror alerts require an authenticated actor");
-  }
-  return normalized;
 }

@@ -1,6 +1,7 @@
 import { Button, Callout, FormGroup, HTMLSelect, InputGroup, Tag, TextArea } from "@blueprintjs/core";
 import "../../../../styles/vendor/blueprint-deferred-forms.scss";
 import type { CodeDebugCommand, CodeDebugSession } from "../../../../shared/types";
+import { useI18n } from "../../../../i18n/context";
 
 export function CodeDebuggerPanel({
   busy,
@@ -41,28 +42,29 @@ export function CodeDebuggerPanel({
   onFunctionNameChange: (value: string) => void;
   onStartFunction: () => void;
 }) {
+  const i18n = useI18n();
   if (!session && !error && !functionEntrypoint) return null;
   const selectedFrame = session?.frames.find((frame) => frame.frameId === selectedFrameId)
     ?? session?.frames[0];
   const paused = session?.status === "paused";
   return (
-    <section className="code-debugger-panel" aria-label="Function debugger">
+    <section className="code-debugger-panel" aria-label={i18n.t("code.debugger.functionDebugger")}>
       <header>
-        <strong>Debugger</strong>
-        {session ? <Tag minimal intent={session.status === "failed" ? "danger" : paused ? "warning" : "primary"}>{session.status}</Tag> : null}
+        <strong>{i18n.t("code.status.debugger")}</strong>
+        {session ? <Tag minimal intent={session.status === "failed" ? "danger" : paused ? "warning" : "primary"}>{i18n.t(`code.debugger.status.${session.status}`)}</Tag> : null}
         <div className="code-debugger-controls">
-          <Button disabled={!paused || busy} icon="play" minimal small title="Resume" onClick={() => onCommand("resume")} />
-          <Button disabled={!paused || busy} icon="arrow-right" minimal small title="Step over" onClick={() => onCommand("stepOver")} />
-          <Button disabled={!paused || busy} icon="log-in" minimal small title="Step into" onClick={() => onCommand("stepInto")} />
-          <Button disabled={!paused || busy} icon="log-out" minimal small title="Step out" onClick={() => onCommand("stepOut")} />
-          <Button disabled={!session || busy || ["completed", "failed", "stopped"].includes(session.status)} icon="stop" minimal small title="Stop" onClick={() => onCommand("stop")} />
-          <Button disabled={!session || busy} icon="clean" minimal small title="Remove breakpoints" onClick={() => onCommand("removeBreakpoints")} />
+          <Button disabled={!paused || busy} icon="play" minimal small title={i18n.t("code.debugger.resume")} onClick={() => onCommand("resume")} />
+          <Button disabled={!paused || busy} icon="arrow-right" minimal small title={i18n.t("code.debugger.stepOver")} onClick={() => onCommand("stepOver")} />
+          <Button disabled={!paused || busy} icon="log-in" minimal small title={i18n.t("code.debugger.stepInto")} onClick={() => onCommand("stepInto")} />
+          <Button disabled={!paused || busy} icon="log-out" minimal small title={i18n.t("code.debugger.stepOut")} onClick={() => onCommand("stepOut")} />
+          <Button disabled={!session || busy || ["completed", "failed", "stopped"].includes(session.status)} icon="stop" minimal small title={i18n.t("code.debugger.stop")} onClick={() => onCommand("stop")} />
+          <Button disabled={!session || busy} icon="clean" minimal small title={i18n.t("code.debugger.removeBreakpoints")} onClick={() => onCommand("removeBreakpoints")} />
           <Button
             active={debugEnabled}
             icon="settings"
             minimal
             small
-            title="Toggle debugger without clearing breakpoints"
+            title={i18n.t("code.debugger.toggleWithoutClearing")}
             onClick={() => onDebugEnabledChange(!debugEnabled)}
           />
         </div>
@@ -71,22 +73,22 @@ export function CodeDebuggerPanel({
       {session?.error ? <Callout intent="danger">{session.error}</Callout> : null}
       {functionEntrypoint && !session ? (
         <div className="code-debugger-launcher">
-          <FormGroup label="Entrypoint">
+          <FormGroup label={i18n.t("code.debugger.entrypoint")}>
             <InputGroup disabled value={functionEntrypoint} />
           </FormGroup>
-          <FormGroup label="Function export">
+          <FormGroup label={i18n.t("code.debugger.functionExport")}>
             <InputGroup value={functionName} onChange={(event) => onFunctionNameChange(event.currentTarget.value)} />
           </FormGroup>
-          <FormGroup label="Input JSON">
+          <FormGroup label={i18n.t("code.debugger.inputJson")}>
             <TextArea fill rows={5} value={functionInput} onChange={(event) => onFunctionInputChange(event.currentTarget.value)} />
           </FormGroup>
-          <Button icon="play" intent="primary" loading={busy} onClick={onStartFunction}>Run and debug</Button>
+          <Button icon="play" intent="primary" loading={busy} onClick={onStartFunction}>{i18n.t("code.debugger.runAndDebug")}</Button>
         </div>
       ) : null}
       {session ? (
       <div className="code-debugger-body">
         <div className="code-debugger-stack">
-          <h4>Frames</h4>
+          <h4>{i18n.t("code.debugger.frames")}</h4>
           <HTMLSelect
             disabled={!session?.frames.length}
             fill
@@ -99,7 +101,7 @@ export function CodeDebuggerPanel({
               </option>
             ))}
           </HTMLSelect>
-          <h4>Variables</h4>
+          <h4>{i18n.t("code.debugger.variables")}</h4>
           <div className="code-debugger-variables">
             {selectedFrame?.variables.map((variable, index) => (
               <div key={`${variable.name}-${index}`}>
@@ -107,28 +109,28 @@ export function CodeDebuggerPanel({
                 <span>{renderDebugValue(variable.value, variable.description, variable.type)}</span>
               </div>
             ))}
-            {paused && !selectedFrame?.variables.length ? <span>No local variables.</span> : null}
+            {paused && !selectedFrame?.variables.length ? <span>{i18n.t("code.debugger.noLocalVariables")}</span> : null}
           </div>
         </div>
         <div className="code-debugger-console">
-          <h4>Console</h4>
+          <h4>{i18n.t("code.debugger.console")}</h4>
           <div className="code-debugger-console-output">
             {session?.logs.map((log, index) => (
               <div className={`level-${log.level}`} key={`${log.timestamp}-${index}`}>
-                <time>{new Date(log.timestamp).toLocaleTimeString()}</time> {log.message}
+                <time>{i18n.dateTime(log.timestamp, { hour: "2-digit", minute: "2-digit", second: "2-digit" })}</time> {log.message}
               </div>
             ))}
             {consoleResults.map((line, index) => <div key={`${line}-${index}`}>{line}</div>)}
           </div>
           <InputGroup
             disabled={!paused || busy}
-            placeholder="Evaluate in selected frame"
+            placeholder={i18n.t("code.debugger.evaluatePlaceholder")}
             value={consoleExpression}
             onChange={(event) => onConsoleExpressionChange(event.currentTarget.value)}
             onKeyDown={(event) => {
               if (event.key === "Enter") onEvaluate();
             }}
-            rightElement={<Button disabled={!paused || busy} icon="key-enter" minimal onClick={onEvaluate} />}
+            rightElement={<Button disabled={!paused || busy} icon="key-enter" minimal title={i18n.t("code.debugger.evaluate")} onClick={onEvaluate} />}
           />
         </div>
       </div>

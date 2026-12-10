@@ -312,7 +312,7 @@ function MenuItem({
         }}
       >
         <Icon icon={item.icon as never} />
-        <span>{item.labelKey ? i18n.t(item.labelKey) : item.labelText?.[i18n.locale] ?? ""}</span>
+        <span>{item.labelKey ? i18n.t(item.labelKey) : item.labelText?.[i18n.locale] ?? item.labelText?.["en-US"] ?? ""}</span>
         {item.hasSubmenu || hasSubmenu ? <Icon icon="caret-right" /> : null}
       </button>
       {hasSubmenu ? (

@@ -1,0 +1,39 @@
+.cad-duplicate-preview-items {
+  border-top: 1px solid rgb(128 128 128 / 24%);
+  padding: 8px;
+  font-size: 12px;
+}
+.cad-duplicate-preview-items-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.cad-duplicate-preview-items-title .bp6-spinner {
+  margin-left: auto;
+}
+.cad-duplicate-preview-items ul {
+  list-style: none;
+  padding: 0;
+  margin: 6px 0;
+  max-height: 120px;
+  overflow: auto;
+}
+.cad-duplicate-preview-items li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 0;
+}
+.cad-duplicate-preview-items li[aria-current="true"] {
+  font-weight: 600;
+}
+.cad-duplicate-preview-items li span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cad-duplicate-preview-items p {
+  margin: 4px 0 0;
+  opacity: .8;
+  line-height: 1.4;
+}

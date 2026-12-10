@@ -21,6 +21,8 @@ import {
   RUNTIME_NOTEPAD_RESOURCE_TYPE
 } from "../../../shared/project-resource-types";
 import { isSectionId } from "../../../shared/section-registry";
+import { projectResourceDisplayName } from "./projectFilePresentation";
+import { projectDrawingApplicationEntries } from "./projectApplicationEntryModel";
 import {
   dedupeFileExplorerRecordsById,
   isUserVisibleProjectRecord,
@@ -47,6 +49,7 @@ export const RUNTIME_AGENT_RESOURCE_TYPE = "runtime-agent";
 export const RUNTIME_ANALYSIS_RESOURCE_TYPE = "runtime-analysis";
 export const RUNTIME_LOGIC_RESOURCE_TYPE = "runtime-logic";
 export const RUNTIME_WORKSHOP_RESOURCE_TYPE = "runtime-workshop";
+export const RUNTIME_FREE_APPLICATION_RESOURCE_TYPE = "runtime-free-application";
 
 export type NewResourceCategory = "all" | "analytics" | "application" | "data" | "models" | "ontology" | "security" | "support";
 export type CodeDeveloperResourceIntent = "pipelines" | "functions" | "analytics" | "models" | "applications";
@@ -211,6 +214,17 @@ export const newResourceItems: NewResourceItem[] = [
     keywordKey: "files.newResource.workshopKeywords"
   },
   {
+    id: RUNTIME_FREE_APPLICATION_RESOURCE_TYPE,
+    category: "application",
+    icon: "code",
+    titleKey: "files.newResource.freeApplication",
+    descriptionKey: "files.newResource.freeApplicationDescription",
+    kind: "navigate",
+    resourceKind: "workspace",
+    fileNameKey: "files.newResource.untitledFreeApplication",
+    keywordKey: "files.newResource.freeApplicationKeywords"
+  },
+  {
     id: MACHINERY_RESOURCE_TYPE,
     category: "application",
     icon: "flows",
@@ -328,6 +342,7 @@ export function newResourceRequiresProjectResource(item: Pick<NewResourceItem, "
     item.id === RUNTIME_ANALYSIS_RESOURCE_TYPE ||
     item.id === RUNTIME_NOTEPAD_RESOURCE_TYPE ||
     item.id === RUNTIME_WORKSHOP_RESOURCE_TYPE ||
+    item.id === RUNTIME_FREE_APPLICATION_RESOURCE_TYPE ||
     item.id === DATA_PIPELINE_RESOURCE_TYPE ||
     item.id === MODEL_TRAINING_JOB_RESOURCE_TYPE;
 }
@@ -379,6 +394,7 @@ function normalizeNewResourceKind(
   if (id === RUNTIME_LOGIC_RESOURCE_TYPE) return "repository";
   if (id === RUNTIME_NOTEPAD_RESOURCE_TYPE) return "file";
   if (id === RUNTIME_WORKSHOP_RESOURCE_TYPE) return "workspace";
+  if (id === RUNTIME_FREE_APPLICATION_RESOURCE_TYPE) return "workspace";
   if (id === DATA_PIPELINE_RESOURCE_TYPE) return "workspace";
   if (id === MODEL_TRAINING_JOB_RESOURCE_TYPE) return "workspace";
   if (id === MODEL_RESOURCE_TYPE) return "workspace";
@@ -482,7 +498,7 @@ export {
 };
 
 export function projectLocationPathSegments(
-  project: Pick<FileExplorerRecord, "id" | "name" | "portfolio">,
+  project: Pick<FileExplorerRecord, "id" | "name">,
   displayName = project.name
 ): string[] {
   const projectName = displayName.trim() || project.name.trim() || project.id;
@@ -490,7 +506,7 @@ export function projectLocationPathSegments(
 }
 
 export function projectLocationLabelFromRecord(
-  project: Pick<FileExplorerRecord, "id" | "name" | "portfolio">,
+  project: Pick<FileExplorerRecord, "id" | "name">,
   displayName = project.name
 ): string {
   return `/${projectLocationPathSegments(project, displayName).join("/")}`;
@@ -546,7 +562,7 @@ export function projectResourceToWorkspaceFile(
 ): ProjectWorkspaceFile {
   return {
     id: resource.resourceId,
-    name: resource.name,
+    name: projectResourceDisplayName(resource),
     kind: projectResourceKind(resource.kind),
     icon: projectResourceIcon(resource),
     parentId: projectResourceParentId(resource),
@@ -562,10 +578,15 @@ export function projectResourcesToWorkspaceFiles(
   resources: PlatformProjectResourceRecord[],
   draftLabel: string
 ): ProjectWorkspaceFile[] {
+  const applicationEntries = projectDrawingApplicationEntries(resources);
   return resources
     .slice()
     .sort((left, right) => Date.parse(right.updatedAt) - Date.parse(left.updatedAt))
-    .map((resource) => projectResourceToWorkspaceFile(resource, draftLabel));
+    .map((resource) => {
+      const file = projectResourceToWorkspaceFile(resource, draftLabel);
+      const applicationEntry = applicationEntries.get(resource);
+      return applicationEntry ? { ...file, name: resource.name, icon: "application", applicationEntry } : file;
+    });
 }
 
 export function canRestoreProjectResource(resource: PlatformProjectResourceRecord): boolean {

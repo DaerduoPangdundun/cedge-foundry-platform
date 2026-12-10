@@ -1,26 +1,34 @@
-import { Button, Checkbox, HTMLSelect, Icon, InputGroup, Tag } from "@blueprintjs/core";
+import { Button, Callout, Checkbox, HTMLSelect, Icon, InputGroup, Tag } from "@blueprintjs/core";
+import type { LocalizedText } from "#shared/ontology";
 import type { I18nApi } from "../../../i18n";
 import type { ObjectTypeConfigForm } from "../../../shared/types";
 import type { ObjectPropertyRow } from "./ObjectTypeDetailModel";
 
-function editableTitle(value: unknown): string {
-  if (typeof value === "string") return value;
-  if (!value || typeof value !== "object") return "";
-  const record = value as Record<string, unknown>;
-  return typeof record.default === "string" ? record.default : "";
+function editableTitle(value: LocalizedText | undefined): string {
+  return typeof value === "string" ? value : value?.default ?? "";
+}
+
+function updateDefaultTitle(title: LocalizedText | undefined, value: string): LocalizedText {
+  return typeof title === "object" ? { ...title, default: value } : value;
 }
 
 function newResourceId(prefix: string): string {
-  return `${prefix}-${globalThis.crypto.randomUUID()}`;
+  const uuid = globalThis.crypto.randomUUID?.();
+  if (uuid) return `${prefix}-${uuid}`;
+  const bytes = globalThis.crypto.getRandomValues(new Uint8Array(16));
+  const suffix = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+  return `${prefix}-${suffix}`;
 }
 
 export function ObjectViewsTab({
+  canEdit = true,
   form,
   i18n,
   properties,
   saving,
   onChange
 }: {
+  canEdit?: boolean;
   form: ObjectTypeConfigForm;
   i18n: I18nApi;
   properties: ObjectPropertyRow[];
@@ -28,6 +36,7 @@ export function ObjectViewsTab({
   onChange: (patch: Partial<ObjectTypeConfigForm>) => void;
 }) {
   const objectView = form.panelObjectView;
+  const editsDisabled = saving || !canEdit;
 
   if (!objectView) {
     return (
@@ -36,8 +45,8 @@ export function ObjectViewsTab({
           <Icon icon="page-layout" size={30} />
           <strong>{i18n.t("detail.objectViewsEmpty")}</strong>
           <span>{i18n.t("detail.objectViewsEmptyDescription")}</span>
-          <Button
-            disabled={saving}
+          {canEdit ? <Button
+            disabled={editsDisabled}
             icon="add"
             intent="primary"
             onClick={() => onChange({
@@ -47,7 +56,7 @@ export function ObjectViewsTab({
               }
             })}
             text={i18n.t("detail.createObjectView")}
-          />
+          /> : null}
         </section>
       </div>
     );
@@ -68,7 +77,7 @@ export function ObjectViewsTab({
             <Tag minimal>{configuredObjectView.sections.length}</Tag>
           </span>
           <Button
-            disabled={saving}
+            disabled={editsDisabled}
             icon="trash"
             intent="danger"
             minimal
@@ -86,13 +95,13 @@ export function ObjectViewsTab({
           <label className="config-field">
             <span>{i18n.t("detail.objectViewTitle")}</span>
             <InputGroup
-              disabled={saving}
+              disabled={editsDisabled}
               className="config-input"
               value={editableTitle(configuredObjectView.title)}
               onChange={(event) => onChange({
                 panelObjectView: {
                   ...configuredObjectView,
-                  title: event.currentTarget.value
+                  title: updateDefaultTitle(configuredObjectView.title, event.currentTarget.value)
                 }
               })}
             />
@@ -100,7 +109,8 @@ export function ObjectViewsTab({
           <label className="config-field">
             <span>{i18n.t("detail.defaultSelectionPanel")}</span>
             <HTMLSelect
-              disabled={saving}
+              aria-label={i18n.t("detail.defaultSelectionPanel")}
+              disabled={editsDisabled}
               fill
               value={form.defaultSelectionPanel}
               onChange={(event) => onChange({
@@ -115,6 +125,10 @@ export function ObjectViewsTab({
           </label>
         </div>
 
+        {configuredObjectView.sections.length === 0 ? (
+          <Callout intent="warning" role="status">{i18n.t("detail.validation.objectViewSectionRequired")}</Callout>
+        ) : null}
+
         <div className="object-views-editor__sections">
           {configuredObjectView.sections.map((section, sectionIndex) => (
             <article className="object-view-section-editor" key={section.id}>
@@ -122,7 +136,7 @@ export function ObjectViewsTab({
                 <strong>{i18n.t("detail.objectViewSection", { index: sectionIndex + 1 })}</strong>
                 <Button
                   aria-label={i18n.t("detail.removeObjectViewSection")}
-                  disabled={saving}
+                  disabled={editsDisabled}
                   icon="cross"
                   minimal
                   small
@@ -136,11 +150,11 @@ export function ObjectViewsTab({
                   <span>{i18n.t("detail.objectViewSectionTitle")}</span>
                   <InputGroup
                     className="config-input"
-                    disabled={saving}
+                    disabled={editsDisabled}
                     value={editableTitle(section.title)}
                     onChange={(event) => updateSections(configuredObjectView.sections.map((candidate) => (
                       candidate.id === section.id
-                        ? { ...candidate, title: event.currentTarget.value }
+                        ? { ...candidate, title: updateDefaultTitle(candidate.title, event.currentTarget.value) }
                         : candidate
                     )))}
                   />
@@ -148,7 +162,8 @@ export function ObjectViewsTab({
                 <label className="config-field">
                   <span>{i18n.t("detail.objectViewColumns")}</span>
                   <HTMLSelect
-                    disabled={saving}
+                    aria-label={i18n.t("detail.objectViewColumns")}
+                    disabled={editsDisabled}
                     fill
                     value={section.columns ?? 1}
                     onChange={(event) => updateSections(configuredObjectView.sections.map((candidate) => (
@@ -162,11 +177,18 @@ export function ObjectViewsTab({
                   </HTMLSelect>
                 </label>
               </div>
+              {section.propertyIds.length === 0 ? (
+                <Callout intent="warning" role="status">
+                  {i18n.t("detail.validation.objectViewSectionPropertyRequired", {
+                    section: editableTitle(section.title).trim() || i18n.t("detail.objectViewSection", { index: sectionIndex + 1 })
+                  })}
+                </Callout>
+              ) : null}
               <div className="object-view-section-editor__properties">
                 {properties.map((property) => (
                   <Checkbox
                     checked={section.propertyIds.includes(property.id)}
-                    disabled={saving}
+                    disabled={editsDisabled}
                     key={property.id}
                     label={`${property.name} (${property.id})`}
                     onChange={(event) => {
@@ -190,7 +212,7 @@ export function ObjectViewsTab({
         </div>
 
         <Button
-          disabled={saving}
+          disabled={editsDisabled}
           icon="add"
           onClick={() => updateSections([
             ...configuredObjectView.sections,

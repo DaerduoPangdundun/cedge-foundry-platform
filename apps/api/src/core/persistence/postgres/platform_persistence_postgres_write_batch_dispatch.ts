@@ -60,10 +60,7 @@ import {
 import { upsertPostgresScenarioRuns } from "./domains/platform_persistence_postgres_scenario_runs.js";
 import { upsertPostgresPlatformSecrets } from "./domains/platform_persistence_postgres_secrets.js";
 import { upsertPostgresSqlStudioWorkspaceStates } from "./domains/platform_persistence_postgres_sql_studio.js";
-import {
-  upsertPostgresAgentSessions,
-  upsertPostgresToolResults
-} from "./domains/platform_persistence_postgres_core_audit.js";
+import { upsertPostgresToolResults } from "./domains/platform_persistence_postgres_core_audit.js";
 import {
   upsertPostgresWorkflowLineageRelationships,
   upsertPostgresWorkflowLineageRemovedEdges
@@ -78,7 +75,6 @@ import {
   contiguousAgentProviderUsageAlertUpserts,
   contiguousAgentRuntimeBudgetPolicyUpserts,
   contiguousAgentRunUpserts,
-  contiguousAgentSessionUpserts,
   contiguousApplicationWorkbenchUpserts,
   contiguousCodeBranchUpserts,
   contiguousCodeBuildUpserts,
@@ -383,13 +379,6 @@ export async function applyPostgresBulkWriteBatch(
     if (jobUpserts.length > 1) {
       await upsertPostgresMaterializationJobs(client, jobUpserts);
       return index + jobUpserts.length;
-    }
-  }
-  if (operation.kind === "agent-session.upsert") {
-    const sessionUpserts = contiguousAgentSessionUpserts(operations, index);
-    if (sessionUpserts.length > 1) {
-      await upsertPostgresAgentSessions(client, sessionUpserts);
-      return index + sessionUpserts.length;
     }
   }
   if (operation.kind === "scenario-run.upsert") {

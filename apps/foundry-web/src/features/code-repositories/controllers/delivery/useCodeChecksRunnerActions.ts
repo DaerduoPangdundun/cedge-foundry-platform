@@ -1,14 +1,11 @@
 import { useState } from "react";
 import type { CodeChecksRunRequest, FoundryCodeBuildRecord, FoundryCodePreview } from "../../../../shared/types";
-import { buildCodePreviewDatasetPayload } from "../../delivery/preview/codeRepositoryPreviewModel";
 import type { ChecksRunnerStatus, ChecksRunnerTab } from "../../domain/codeTypes";
-import { loadCodePreview, runCodeChecks } from "../../clients/delivery/codeBuildClient";
+import { runCodeChecks, runCodePreview } from "../../clients/delivery/codeBuildClient";
 import type { UseCodeBuildActionsOptions } from "./codeBuildActionTypes";
 
 export function useCodeChecksRunnerActions({
-  codeProjectContext,
   currentBranch,
-  defaultPortfolio,
   i18n,
   projectContext,
   repo,
@@ -20,7 +17,6 @@ export function useCodeChecksRunnerActions({
   setMode,
   setNotice,
   setPreview,
-  onNavigate,
   onSelect
 }: UseCodeBuildActionsOptions) {
   const [checking, setChecking] = useState(false);
@@ -34,6 +30,10 @@ export function useCodeChecksRunnerActions({
     selection: Partial<Pick<CodeChecksRunRequest, "testPath" | "testName">> = {}
   ) {
     if (!repoId) return;
+    if (!projectContext) {
+      setNotice(i18n.t("code.checksRunner.projectRequired"));
+      return;
+    }
     const checksStartedAt = Date.now();
     setChecking(true);
     setNotice(null);
@@ -44,12 +44,11 @@ export function useCodeChecksRunnerActions({
     setChecksRunnerPreview(null);
     setChecksRunnerTab("output");
     try {
-      const result = await runCodeChecks(repoId, { defaultPortfolio, projectContext }, selection);
+      const result = await runCodeChecks(repoId, { projectContext }, selection);
       const passingChecks = result.checks.filter((check) => check.status === "passing").length;
-      const previewDataset = result.build.lineage.transforms
-        .flatMap((transform) => transform.outputs)
-        .find((output) => /plant|postgresql|source/i.test(output));
-      const runnerPreview = await loadCodePreview(repoId, { defaultPortfolio, projectContext }, previewDataset).catch(() => null);
+      const runnerPreview = repo?.kind === "function"
+        ? await runCodePreview(repoId, { projectContext }, { buildId: result.build.buildId }).catch(() => null)
+        : null;
       setBuilds((current) => [result.build, ...current.filter((build) => build.buildId !== result.build.buildId)]);
       setChecks(result.checks);
       setLineage(result.build.lineage);
@@ -82,25 +81,6 @@ export function useCodeChecksRunnerActions({
     }
   }
 
-  function handleOpenChecksRunnerDatasetPreview() {
-    if (!checksRunnerPreview) return;
-    const payload = buildCodePreviewDatasetPayload({
-      branch: currentBranch?.name ?? repo?.branch ?? "master",
-      build: checksRunnerBuild,
-      codeContext: codeProjectContext,
-      i18n,
-      preview: checksRunnerPreview,
-      repoId
-    });
-    if (!payload) {
-      setNotice(i18n.t("code.checksRunner.projectRequired"));
-      return;
-    }
-    onSelect({ type: "foundryDataset", id: payload.resourceId, payload });
-    onNavigate("datasetPreview");
-    setNotice(i18n.t("code.checksRunner.datasetPreviewOpened", { dataset: payload.name }));
-  }
-
   return {
     checking,
     checksRunnerBuild,
@@ -108,7 +88,6 @@ export function useCodeChecksRunnerActions({
     checksRunnerStatus,
     checksRunnerSummary,
     checksRunnerTab,
-    handleOpenChecksRunnerDatasetPreview,
     handleRunChecks,
     setChecksRunnerTab
   };

@@ -1,12 +1,12 @@
-import { Button, Callout, Dialog, DialogBody, DialogFooter, HTMLSelect, Icon, InputGroup, Radio, RadioGroup, Spinner, Switch, Tag } from "@blueprintjs/core";
+import { Button, Callout, Dialog, DialogBody, DialogFooter, HTMLSelect, Icon, InputGroup, Radio, RadioGroup, Switch, Tag } from "@blueprintjs/core";
 import type { OntologyObjectEditConflictStrategy, OntologyObjectIndexState } from "#shared/ontology";
-import type { PlatformObjectQueryResponse, PlatformObjectRecord } from "#shared/objects";
 import { useEffect, useMemo, useState } from "react";
 import type { I18nApi } from "../../../i18n";
-import { apiGet } from "../../../shared/api";
-import type { DataSource, ObjectType, OntologySourceMapping } from "../../../shared/types";
+import type { DataSource, ObjectType, OntologySourceMapping, SaveObjectTypeConfig } from "../../../shared/types";
 import { localizedText } from "../../../shared/localized-text";
+import { ontologyRecordPreviewScope } from "../../../shared/object-record-preview";
 import { PipelineNode } from "./ObjectDetailPrimitives";
+import { ObjectRecordPreview } from "./ObjectRecordPreview";
 import {
   buildObjectDataTabModel,
   type ObjectBackingDatasourceRow,
@@ -24,6 +24,8 @@ import {
 
 export function ObjectDataTab({
   backingDatasources,
+  branchId = "main",
+  canEdit = true,
   dataSources,
   displayName,
   editsAllowed,
@@ -37,6 +39,8 @@ export function ObjectDataTab({
   sourceMappings
 }: {
   backingDatasources: ObjectBackingDatasourceRow[];
+  branchId?: string;
+  canEdit?: boolean;
   dataSources: DataSource[];
   displayName: string;
   editsAllowed: boolean;
@@ -44,33 +48,27 @@ export function ObjectDataTab({
   objectIndex?: OntologyObjectIndexState;
   objectType: ObjectType;
   projectId: string | null;
-  onSaveConfig: (objectType: ObjectType) => Promise<void>;
+  onSaveConfig: SaveObjectTypeConfig;
   saving: boolean;
   properties: ObjectPropertyRow[];
   sourceMappings: OntologySourceMapping[];
 }) {
-  const [previewRecords, setPreviewRecords] = useState<PlatformObjectRecord[]>([]);
-  const [previewTotal, setPreviewTotal] = useState<number | null>(null);
-  const [previewTotalIsLowerBound, setPreviewTotalIsLowerBound] = useState(false);
-  const [previewLoading, setPreviewLoading] = useState(false);
-  const [previewError, setPreviewError] = useState<string | null>(null);
-  const [previewQuery, setPreviewQuery] = useState("");
-  const [previewSearchOpen, setPreviewSearchOpen] = useState(false);
-  const [previewMode, setPreviewMode] = useState<"records" | "schema">("records");
   const [datasourceMutation, setDatasourceMutation] = useState<{ mode: "add" | "replace"; sourceId?: string } | null>(null);
   const [datasourceCandidateId, setDatasourceCandidateId] = useState("");
   const [datasourceQuery, setDatasourceQuery] = useState("");
+  const [datasourceSaveError, setDatasourceSaveError] = useState("");
   const model = buildObjectDataTabModel(
     backingDatasources,
     displayName,
     i18n,
     properties,
-    objectType,
-    previewRecords
+    objectType
   );
+  const previewScope = ontologyRecordPreviewScope(objectType, projectId, branchId);
   const configuredPolicy = useMemo(() => objectUserEditPolicy(objectType), [objectType]);
   const [policy, setPolicy] = useState(configuredPolicy);
   const [manualEditsAllowed, setManualEditsAllowed] = useState(editsAllowed);
+  const editsDisabled = saving || !canEdit;
   const [backingExpanded, setBackingExpanded] = useState(true);
   const [storageExpanded, setStorageExpanded] = useState(true);
   const indexStatus = objectIndex?.status ?? objectType.objectCountStatus ?? "unavailable";
@@ -84,52 +82,6 @@ export function ObjectDataTab({
   const [collapsedConflictSources, setCollapsedConflictSources] = useState<string[]>([]);
   useEffect(() => setPolicy(configuredPolicy), [configuredPolicy]);
   useEffect(() => setManualEditsAllowed(editsAllowed), [editsAllowed]);
-  useEffect(() => {
-    const scopedProjectId = projectId?.trim();
-    if (!scopedProjectId || !objectType.id) {
-      setPreviewRecords([]);
-      setPreviewTotal(null);
-      setPreviewTotalIsLowerBound(false);
-      setPreviewError(null);
-      setPreviewLoading(false);
-      return;
-    }
-    let cancelled = false;
-    const params = new URLSearchParams({
-      objectTypeId: objectType.id,
-      projectId: scopedProjectId,
-      limit: "8"
-    });
-    const query = previewQuery.trim();
-    if (query) params.set("q", query);
-    setPreviewLoading(true);
-    setPreviewError(null);
-    void apiGet<PlatformObjectQueryResponse>(`/api/objects?${params.toString()}`)
-      .then((response) => {
-        if (cancelled) return;
-        setPreviewRecords(response.items);
-        setPreviewTotal(response.total ?? response.items.length);
-        setPreviewTotalIsLowerBound(response.totalMode === "lower_bound" && response.page.nextCursor !== null);
-      })
-      .catch((error: unknown) => {
-        if (cancelled) return;
-        setPreviewRecords([]);
-        setPreviewTotal(null);
-        setPreviewTotalIsLowerBound(false);
-        setPreviewError(error instanceof Error ? error.message : i18n.t("common.notAvailable"));
-      })
-      .finally(() => {
-        if (!cancelled) setPreviewLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [objectType.id, previewQuery, projectId]);
-  useEffect(() => {
-    setPreviewMode("records");
-    setPreviewQuery("");
-    setPreviewSearchOpen(false);
-  }, [objectType.id]);
   const policyChanged = manualEditsAllowed !== editsAllowed
     || JSON.stringify(policy) !== JSON.stringify(configuredPolicy);
   const policyIssues = manualEditsAllowed
@@ -142,39 +94,48 @@ export function ObjectDataTab({
   const datasourceCandidates = useMemo(() => {
     const query = datasourceQuery.trim().toLocaleLowerCase();
     return dataSources.filter((source) => {
-      if (datasourceMutation?.mode === "add" && configuredDatasourceIds.has(source.id)) return false;
-      if (datasourceMutation?.mode === "replace" && source.id === datasourceMutation.sourceId) return false;
+      if (configuredDatasourceIds.has(source.id)) return false;
       if (!query) return true;
       const label = localizedText(source.label, i18n.locale) ?? source.name ?? source.id;
       return [label, source.id, localizedText(source.description, i18n.locale)]
         .some((value) => value?.toLocaleLowerCase().includes(query));
     });
-  }, [dataSources, datasourceMutation, datasourceQuery, i18n.locale, objectType.dataSources]);
+  }, [dataSources, datasourceQuery, i18n.locale, objectType.dataSources]);
+  const canCreateDatasourceDraft = datasourceCandidateId
+    && !configuredDatasourceIds.has(datasourceCandidateId)
+    && mappedDatasourceIds.has(datasourceCandidateId)
+    && dataSources.some(source => source.id === datasourceCandidateId)
+    && (datasourceMutation?.mode === "add"
+      || Boolean(datasourceMutation?.sourceId && configuredDatasourceIds.has(datasourceMutation.sourceId)));
 
   function openDatasourceMutation(mode: "add" | "replace", sourceId?: string) {
     setDatasourceMutation({ mode, sourceId });
     setDatasourceCandidateId("");
     setDatasourceQuery("");
+    setDatasourceSaveError("");
   }
 
   function closeDatasourceMutation() {
     setDatasourceMutation(null);
     setDatasourceCandidateId("");
     setDatasourceQuery("");
+    setDatasourceSaveError("");
   }
 
-  function createDatasourceMutationDraft() {
-    if (saving || !datasourceMutation || !datasourceCandidateId || !mappedDatasourceIds.has(datasourceCandidateId)) return;
+  async function createDatasourceMutationDraft() {
+    if (editsDisabled || !datasourceMutation || !canCreateDatasourceDraft) return;
     const current = objectType.dataSources ?? [];
     const next = datasourceMutation.mode === "add"
-      ? [...new Set([...current, datasourceCandidateId])]
+      ? [...current, datasourceCandidateId]
       : current.map((id) => id === datasourceMutation.sourceId ? datasourceCandidateId : id);
-    onSaveConfig({ ...objectType, dataSources: next });
-    closeDatasourceMutation();
+    setDatasourceSaveError("");
+    const result = await onSaveConfig({ ...objectType, dataSources: next }, { retainLocalOnFailure: false });
+    if (result.status === "failed") setDatasourceSaveError(result.message);
+    else closeDatasourceMutation();
   }
 
   return (
-    <div className="detail-body datasource-workspace">
+    <div className="datasource-workspace">
       <section className="datasource-config-card backing-datasource-card">
         <header>
           <span>
@@ -197,7 +158,7 @@ export function ObjectDataTab({
                 <Icon icon={source.sourceKind === "project-dataset" ? "folder-open" : "th"} />
                 <span>
                   <strong>{source.name}</strong>
-                  <small>{source.path}</small>
+                  <small title={source.path}>{source.path}</small>
                 </span>
               </div>
               <dl className="backing-datasource-facts">
@@ -214,7 +175,7 @@ export function ObjectDataTab({
                   <dd>{source.description}</dd>
                 </div>
               </dl>
-              <div className="backing-datasource-actions">
+              {canEdit ? <div className="backing-datasource-actions">
                 <Button
                   disabled={saving}
                   small
@@ -223,11 +184,11 @@ export function ObjectDataTab({
                   onClick={() => openDatasourceMutation("replace", source.id)}
                   text={i18n.t("detail.replaceBackingDatasource")}
                 />
-              </div>
+              </div> : null}
             </div>
           ))}
         </div> : null}
-        {backingExpanded ? (
+        {canEdit && backingExpanded ? (
           <Button
             className="datasource-add-button"
             disabled={saving}
@@ -246,7 +207,7 @@ export function ObjectDataTab({
             <Icon icon="exchange" />
             <strong>{i18n.t("detail.edits")}</strong>
           </span>
-          <Button
+          {canEdit ? <Button
             small
             intent="primary"
             loading={saving}
@@ -258,7 +219,7 @@ export function ObjectDataTab({
               sourceMappings,
               manualEditsAllowed
             ))}
-          />
+          /> : null}
         </header>
         <div className="edit-toggle-row">
           <span>
@@ -268,7 +229,7 @@ export function ObjectDataTab({
           <Switch
             aria-label={i18n.t("detail.allowEdits")}
             checked={manualEditsAllowed}
-            disabled={saving}
+            disabled={editsDisabled}
             onChange={(event) => setManualEditsAllowed(event.currentTarget.checked)}
           />
         </div>
@@ -292,7 +253,7 @@ export function ObjectDataTab({
               <Switch
                 aria-label={i18n.t("detail.enableObjectEditHistory")}
                 checked={policy.historyEnabled}
-                disabled={!manualEditsAllowed || saving}
+                disabled={!manualEditsAllowed || editsDisabled}
                 onChange={(event) => setPolicy((current) => ({
                   ...current,
                   historyEnabled: event.currentTarget.checked
@@ -307,7 +268,7 @@ export function ObjectDataTab({
               <Switch
                 aria-label={i18n.t("detail.storeAllProperties")}
                 checked={policy.storeAllProperties}
-                disabled={!manualEditsAllowed || !policy.historyEnabled || saving}
+                disabled={!manualEditsAllowed || !policy.historyEnabled || editsDisabled}
                 onChange={(event) => setPolicy((current) => ({
                   ...current,
                   storeAllProperties: event.currentTarget.checked
@@ -362,7 +323,7 @@ export function ObjectDataTab({
                   </span>
                   <RadioGroup
                     className="conflict-strategy-options"
-                    disabled={!manualEditsAllowed || saving}
+                    disabled={!manualEditsAllowed || editsDisabled}
                     name={`object-conflict-resolution-${source.id}`}
                     selectedValue={strategy}
                     onChange={(event) => setPolicy((current) => updateConflictStrategy(
@@ -384,7 +345,7 @@ export function ObjectDataTab({
                       <span>{i18n.t("detail.sourceTimestampProperty")}</span>
                       <HTMLSelect
                         fill
-                        disabled={!manualEditsAllowed || timestampProperties.length === 0 || saving}
+                        disabled={!manualEditsAllowed || timestampProperties.length === 0 || editsDisabled}
                         value={resolution?.sourceTimestampPropertyId ?? ""}
                         onChange={(event) => setPolicy((current) => updateConflictStrategy(
                           current,
@@ -426,7 +387,7 @@ export function ObjectDataTab({
           <Switch
             aria-label={i18n.t("detail.onlyAllowActionTypesWithLogs")}
             checked={policy.requireActionLogs}
-            disabled={!manualEditsAllowed || saving}
+            disabled={!manualEditsAllowed || editsDisabled}
             onChange={(event) => setPolicy((current) => ({
               ...current,
               requireActionLogs: event.currentTarget.checked
@@ -545,129 +506,16 @@ export function ObjectDataTab({
         ) : null}
       </section>
 
-      <section className="object-preview-tray" aria-label={i18n.t("detail.objectPreview")}>
-        <header className="object-preview-toolbar">
-          <span className="object-preview-object">
-            <Icon icon="cube" />
-            <span>
-              <strong>{i18n.t(previewMode === "records" ? "detail.objectPreview" : "detail.schemaSamplePreview")}</strong>
-              <small>{previewMode === "records"
-                ? i18n.t("preview.callout")
-                : i18n.t(model.hasRealBackingDatasource
-                  ? "detail.schemaSamplePreviewWithDatasource"
-                  : "detail.schemaSamplePreviewNoDatasource")}</small>
-            </span>
-          </span>
-          <span className="object-preview-actions">
-            {previewSearchOpen ? (
-              <InputGroup
-                aria-label={i18n.t("common.search")}
-                autoFocus
-                leftIcon="search"
-                placeholder={i18n.t("common.search")}
-                small
-                value={previewQuery}
-                onChange={(event) => setPreviewQuery(event.currentTarget.value)}
-              />
-            ) : null}
-            <Button
-              active={previewSearchOpen}
-              disabled={!projectId || previewMode === "schema"}
-              small
-              minimal
-              icon="search"
-              aria-label={i18n.t("common.search")}
-              onClick={() => {
-                setPreviewSearchOpen((current) => !current);
-                if (previewSearchOpen) setPreviewQuery("");
-              }}
-              title={!projectId ? i18n.t("common.notAvailable") : undefined}
-            />
-            <Button
-              active={previewMode === "records"}
-              aria-pressed={previewMode === "records"}
-              small
-              icon="cube"
-              onClick={() => setPreviewMode("records")}
-              text={i18n.t("detail.previewObjects")}
-            />
-            <Button
-              active={previewMode === "schema"}
-              aria-pressed={previewMode === "schema"}
-              small
-              icon="properties"
-              onClick={() => {
-                setPreviewMode("schema");
-                setPreviewSearchOpen(false);
-              }}
-              text={i18n.t("detail.schemaOnly")}
-            />
-            <span className="object-preview-view-label"><Icon icon="th" />{i18n.t("detail.previewTable")}</span>
-          </span>
-        </header>
-        <div className="object-preview-table-wrap">
-          {previewLoading ? (
-            <div className="object-preview-empty">
-              <Spinner size={28} />
-            </div>
-          ) : model.previewColumns.length && (previewMode === "schema" || model.previewRows.length) ? (
-            <table className="object-preview-table">
-              <thead>
-                <tr>
-                  <th>{i18n.t("detail.rowNumber")}</th>
-                  {model.previewColumns.map((column) => (
-                    <th key={column.id}>
-                      <span>{column.label}</span>
-                      <small>{column.type}</small>
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {(previewMode === "records" ? model.previewRows : []).map((row, rowIndex) => (
-                  <tr key={row.id}>
-                    <td>{rowIndex + 1}</td>
-                    {model.previewColumns.map((column) => (
-                      <td key={column.id}>{row.values[column.id]}</td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          ) : previewError ? (
-            <div className="object-preview-empty">
-              <Icon icon="warning-sign" size={34} />
-              <strong>{previewError}</strong>
-            </div>
-          ) : (
-            <div className="object-preview-empty">
-              <Icon icon="search" size={34} />
-              <strong>
-                {previewQuery.trim()
-                  ? i18n.t("launch.noResults")
-                  : model.previewColumns.length
-                    ? i18n.t("detail.schemaOnly")
-                    : i18n.t("detail.noPreviewColumns")}
-              </strong>
-            </div>
-          )}
-        </div>
-        <footer>
-          <span>{previewMode === "schema"
-            ? i18n.t("detail.previewSchemaNoRows")
-            : i18n.t(previewTotalIsLowerBound
-              ? "detail.previewRowsSummaryLowerBound"
-              : "detail.previewRowsSummary", {
-              shown: i18n.number(model.previewRows.length),
-              total: i18n.number(previewTotal ?? model.previewRows.length)
-            })}</span>
-          <span>{i18n.t("datasetPreview.columnsShown", { columns: i18n.number(model.previewColumns.length) })}</span>
-          <span>{i18n.t(previewMode === "records" ? "detail.previewObjects" : "detail.schemaSampleOnly")}</span>
-        </footer>
-      </section>
+      <ObjectRecordPreview
+        key={JSON.stringify(previewScope)}
+        columns={model.previewColumns}
+        hasRealBackingDatasource={model.hasRealBackingDatasource}
+        i18n={i18n}
+        scope={previewScope}
+      />
       <Dialog
         className="backing-datasource-dialog"
-        isOpen={datasourceMutation !== null}
+        isOpen={canEdit && datasourceMutation !== null}
         title={i18n.t(datasourceMutation?.mode === "replace"
           ? "detail.replaceBackingDatasource"
           : "detail.addBackingDatasource")}
@@ -678,6 +526,7 @@ export function ObjectDataTab({
           <Callout intent="warning" icon="warning-sign">
             {i18n.t("detail.datasourceMutationImpact")}
           </Callout>
+          {datasourceSaveError ? <Callout intent="danger" role="alert">{datasourceSaveError}</Callout> : null}
           <InputGroup
             fill
             leftIcon="search"
@@ -701,7 +550,10 @@ export function ObjectDataTab({
                   disabled={!mapped || saving}
                   key={source.id}
                   onClick={() => {
-                    if (!saving) setDatasourceCandidateId(source.id);
+                    if (!saving) {
+                      setDatasourceCandidateId(source.id);
+                      setDatasourceSaveError("");
+                    }
                   }}
                   role="radio"
                   type="button"
@@ -726,9 +578,11 @@ export function ObjectDataTab({
           <>
             <Button disabled={saving} text={i18n.t("common.cancel")} onClick={closeDatasourceMutation} />
             <Button
+              aria-label={i18n.t("detail.datasourceCreateDraft")}
               intent="primary"
               icon="changes"
-              disabled={!datasourceCandidateId || !mappedDatasourceIds.has(datasourceCandidateId) || saving}
+              disabled={!canCreateDatasourceDraft || saving}
+              loading={saving}
               text={i18n.t("detail.datasourceCreateDraft")}
               onClick={createDatasourceMutationDraft}
             />

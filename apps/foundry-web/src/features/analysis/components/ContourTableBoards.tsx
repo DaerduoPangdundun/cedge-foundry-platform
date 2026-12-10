@@ -1,6 +1,9 @@
 import { Button, Icon, Tag } from "@blueprintjs/core";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useI18n } from "../../../i18n/context";
+import { ContourObjectCell } from "./ContourObjectNavigation";
+import { ContourSaveObjectSet } from "./ContourSaveObjectSet";
+import { ContourBatchRecovery } from "./ContourBatchRecovery";
 import {
   datasetPreviewTableToCsv,
   type DatasetPreviewTable
@@ -94,7 +97,7 @@ export function ContourTableBoard({
                         tabIndex={isLoading ? undefined : 0}
                         title={isLoading ? undefined : contourCellText(row[column.id])}
                       >
-                        {isLoading ? <span className="contour-table-board-skeleton-cell" /> : contourCellText(row[column.id])}
+                        {isLoading ? <span className="contour-table-board-skeleton-cell" /> : <ContourObjectCell columnId={column.id} value={contourCellText(row[column.id])} />}
                       </td>
                     ))}
                   </tr>
@@ -141,10 +144,16 @@ export function ContourTableDataDrawer({
   const i18n = useI18n();
   const [selectedDataCell, setSelectedDataCell] = useState<{ columnId: string; rowIndex: number } | null>(null);
   const [columnQuery, setColumnQuery] = useState("");
+  const [pageIndex, setPageIndex] = useState(0);
   const gridRef = useRef<HTMLDivElement | null>(null);
   const visibleColumns = useMemo(() => contourVisibleTableColumns(table, columnQuery), [columnQuery, table]);
   const visibleColumnSignature = visibleColumns.map((column) => column.id).join("|");
-  const visibleRows = table.rows.slice(0, 16);
+  const pageSize = 16;
+  const pageCount = Math.max(1, Math.ceil(table.rows.length / pageSize));
+  const currentPage = Math.min(pageIndex, pageCount - 1);
+  const rowOffset = currentPage * pageSize;
+  const visibleRows = table.rows.slice(rowOffset, rowOffset + pageSize);
+  useEffect(() => { setPageIndex(0); }, [table.rows]);
   const skeletonRows = Array.from({ length: 13 }, (_, index) => index);
   const displayedRows = !loading && !visibleColumns.length ? [] : (loading ? skeletonRows : visibleRows);
   const fillerColumns = Array.from(
@@ -155,7 +164,7 @@ export function ContourTableDataDrawer({
   useEffect(() => {
     setSelectedDataCell(loading || !visibleColumns.length ? null : { columnId: visibleColumns[0].id, rowIndex: 0 });
     if (!loading) gridRef.current?.scrollTo({ left: 0 });
-  }, [loading, visibleColumnSignature]);
+  }, [loading, visibleColumnSignature, currentPage]);
 
   function exportCsv() {
     const csv = datasetPreviewTableToCsv(table);
@@ -190,6 +199,8 @@ export function ContourTableDataDrawer({
         {loading ? null : (
           <>
             <Button icon="export" minimal onClick={exportCsv} small>{i18n.t("contourAnalysis.export")}</Button>
+            <ContourSaveObjectSet table={table} title={title} />
+            <ContourBatchRecovery />
             <Button aria-label={i18n.t("contourAnalysis.export")} icon="caret-down" minimal small />
             <label className="contour-analysis-data-column-search">
               <Icon icon="search" size={13} />
@@ -230,7 +241,7 @@ export function ContourTableDataDrawer({
             ) : null}
             {displayedRows.map((row, rowIndex) => (
               <tr key={rowIndex}>
-                <td className="contour-table-board-row-number">{rowIndex + 1}</td>
+                <td className="contour-table-board-row-number">{rowOffset + rowIndex + 1}</td>
                 {visibleColumns.map((column, columnIndex) => {
                   const cellText = loading ? "" : contourCellText((row as DatasetPreviewTable["rows"][number])[column.id]);
                   const isSelected = selectedDataCell?.rowIndex === rowIndex && selectedDataCell.columnId === column.id;
@@ -254,7 +265,7 @@ export function ContourTableDataDrawer({
                           style={{ width: `${52 + ((rowIndex + columnIndex) % 5) * 8}%` }}
                         />
                       ) : (
-                        cellText
+                        <ContourObjectCell columnId={column.id} value={cellText} />
                       )}
                     </td>
                   );
@@ -267,7 +278,15 @@ export function ContourTableDataDrawer({
           </tbody>
         </table>
       </div>
-      {loading ? null : <div className="contour-analysis-data-toast" role="status">{previewingRowsLabel}</div>}
+      {loading ? null : <div className="contour-analysis-data-pagination">
+        <Button aria-label={i18n.t("contourAnalysis.previousPage")} icon="chevron-left" minimal small
+          disabled={currentPage === 0} onClick={() => setPageIndex(currentPage - 1)} />
+        <span role="status" aria-live="polite" title={previewingRowsLabel}>
+          {i18n.number(table.rows.length ? rowOffset + 1 : 0)}–{i18n.number(Math.min(rowOffset + pageSize, table.rows.length))} / {i18n.number(table.rows.length)}
+        </span>
+        <Button aria-label={i18n.t("contourAnalysis.nextPage")} icon="chevron-right" minimal small
+          disabled={currentPage >= pageCount - 1} onClick={() => setPageIndex(currentPage + 1)} />
+      </div>}
     </section>
   );
 }

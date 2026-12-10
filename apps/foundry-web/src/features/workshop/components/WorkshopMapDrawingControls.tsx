@@ -76,7 +76,7 @@ export function WorkshopMapDrawingControls({
             <option value="">{i18n.t("common.none")}</option>
             {runtime.shapes.map((shape, index) => (
               <option key={shape.id} value={shape.id}>
-                {i18n.t("workshop.map.objectLayer")} Shape {index + 1}
+                {i18n.t("workshop.map.shapeNumber", { number: index + 1 })}
               </option>
             ))}
           </HTMLSelect>

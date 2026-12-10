@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 
-export type ParsedBodyRequest = IncomingMessage & { platformParsedBody?: string };
+export type ParsedBodyRequest = IncomingMessage & { platformParsedBody?: string; platformParsedBytes?: Buffer };
 export const MAX_REQUEST_BODY_BYTES = 10 * 1024 * 1024;
 
 export class HttpBodyError extends Error {
@@ -66,6 +66,11 @@ export async function readBuffer(
 ): Promise<Buffer> {
   if (!Number.isSafeInteger(maxBytes) || maxBytes < 1 || maxBytes > MAX_REQUEST_BODY_BYTES) {
     throw new Error(`request body limit must be between 1 and ${MAX_REQUEST_BODY_BYTES} bytes`);
+  }
+  const parsed = (request as ParsedBodyRequest).platformParsedBytes;
+  if (parsed) {
+    assertBodySize(parsed.length, maxBytes);
+    return parsed;
   }
   const chunks: Buffer[] = [];
   let totalBytes = 0;

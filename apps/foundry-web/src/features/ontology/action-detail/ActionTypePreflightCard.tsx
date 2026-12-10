@@ -1,28 +1,51 @@
 import { Button, Callout, Icon, Spinner, Tag } from "@blueprintjs/core";
+import { useEffect, useState } from "react";
 import type { ActionTypePreflightResponse } from "#shared/actions";
 import { EmptyState } from "../../../components/common";
 import { useI18n } from "../../../i18n/context";
 import type { MessageKey } from "../../../i18n";
+import type { ActionType } from "../../../shared/types";
 import { statusIntent } from "../../../shared/utils";
-import type { ActionPreflightTarget } from "./actionPreflightClient";
+import { actionTypePreflightPath, loadActionTypePreflight, type ActionPreflightTarget } from "./actionPreflightClient";
 
-export type ActionPreflightLoadState =
-  | { status: "idle" }
-  | { status: "loading" }
+type ActionPreflightResult =
   | { status: "ready"; response: ActionTypePreflightResponse }
   | { status: "error"; message: string };
 
 export function ActionTypePreflightCard({
-  state,
+  actionType,
+  branchId,
+  projectId,
   target,
-  onRefresh
 }: {
-  state: ActionPreflightLoadState;
+  actionType: ActionType;
+  branchId?: string;
+  projectId: string | null;
   target: ActionPreflightTarget | null;
-  onRefresh: () => void;
 }) {
   const i18n = useI18n();
-  const preflight = state.status === "ready" ? state.response : null;
+  const matchingTarget = target?.objectTypeId === actionType.ontology.primaryObjectType ? target : null;
+  const path = actionTypePreflightPath(actionType, matchingTarget, { branchId, projectId });
+  const [revision, setRevision] = useState(0);
+  const [checked, setChecked] = useState<{ path: string; revision: number; result: ActionPreflightResult } | null>(null);
+  const result = path && checked?.path === path && checked.revision === revision ? checked.result : null;
+  const loading = Boolean(path && !result);
+
+  useEffect(() => {
+    if (!path) return;
+    const controller = new AbortController();
+    void loadActionTypePreflight(path, controller.signal).then((response) => {
+      if (!controller.signal.aborted) setChecked({ path, revision, result: { status: "ready", response } });
+    }).catch((error: unknown) => {
+      if (controller.signal.aborted) return;
+      const message = error instanceof Error ? error.message : String(error);
+      setChecked({ path, revision, result: { status: "error", message } });
+    });
+    return () => controller.abort();
+  }, [path, revision]);
+
+  if (!actionType.preflight || (matchingTarget && !path)) return null;
+  const preflight = result?.status === "ready" ? result.response : null;
   const readyGates = preflight?.gates.filter((gate) => gate.status === "ready").length ?? 0;
   const authorizationReady = Boolean(
     preflight?.authorization.roleMatched
@@ -42,33 +65,33 @@ export function ActionTypePreflightCard({
         ) : null}
         <Button
           aria-label={i18n.t("common.refresh")}
-          disabled={!target || state.status === "loading"}
+          disabled={!path || loading}
           icon="refresh"
-          loading={state.status === "loading"}
+          loading={loading}
           minimal
           small
-          onClick={onRefresh}
+          onClick={() => setRevision((current) => current + 1)}
         />
       </header>
       <p className="action-type-preflight-card__description">{i18n.t("actionDetail.preflight.description")}</p>
 
-      {!target ? (
+      {!matchingTarget ? (
         <EmptyState
           title={i18n.t("actionDetail.preflight.noTargetTitle")}
           description={i18n.t("actionDetail.preflight.noTargetDescription")}
         />
       ) : null}
 
-      {state.status === "loading" ? (
+      {loading ? (
         <div className="action-type-preflight-card__loading" role="status">
           <Spinner size={22} />
           <span>{i18n.t("actionDetail.preflight.loading")}</span>
         </div>
       ) : null}
 
-      {state.status === "error" ? (
+      {result?.status === "error" ? (
         <Callout intent="danger" title={i18n.t("actionDetail.preflight.errorTitle")}>
-          {state.message}
+          {result.message}
         </Callout>
       ) : null}
 
@@ -166,12 +189,14 @@ export function ActionTypePreflightCard({
           ) : null}
 
           <div className="action-type-preflight-card__boundary">
-            <span>
+            <span className="action-type-preflight-card__boundary-evidence">
               <small>{i18n.t("actionDetail.preflight.idempotencyBoundary")}</small>
               <code>{preflight.requestContract.idempotencyKey}</code>
             </span>
-            <Tag icon="lock" intent="warning" minimal>{i18n.t("actionDetail.preflight.nonExecutable")}</Tag>
-            <Tag minimal>{i18n.t("actionDetail.preflight.remainingInputs", { count: preflight.requestContract.missingParameterIds.length })}</Tag>
+            <div className="action-type-preflight-card__boundary-tags">
+              <Tag icon="lock" intent="warning" minimal>{i18n.t("actionDetail.preflight.nonExecutable")}</Tag>
+              <Tag minimal>{i18n.t("actionDetail.preflight.remainingInputs", { count: preflight.requestContract.missingParameterIds.length })}</Tag>
+            </div>
           </div>
         </div>
       ) : null}

@@ -73,9 +73,10 @@ export function AgentLlmSettingsSection({
           value={activeAgentModel}
         >
           {agentModelOptions.map((model) => (
-            <option key={model} value={model}>{model}</option>
+            <option key={model} value={model}>{model === "runtime-default" ? `AIP · ${i18n.t("aipControl.defaultChatModel")}` : model}</option>
           ))}
         </select>
+        {activeAgentModel === "runtime-default" ? <small>{i18n.t("aipControl.longTurnMemory.modelSectionHint")}</small> : null}
       </label>
 
       <label className="agent-studio-editor__config-field">

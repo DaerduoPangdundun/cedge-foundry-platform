@@ -407,9 +407,7 @@ async function completeGovernedSourceMaterialization(
   if (mirror.status !== "healthy" || !mirror.targetDatasetId || !mirror.lastSuccessfulRunId) {
     throw materializationError(`pipeline mapping source ${sourceId} governed mirror is not healthy and committed`);
   }
-  const expectedRowCount = hasActionablePreview && preview
-    ? preview.rowCount
-    : mirror.rowsMirrored;
+  const expectedRowCount = mirror.rowsMirrored;
   if (typeof expectedRowCount !== "number" || !Number.isSafeInteger(expectedRowCount) || expectedRowCount < 0) {
     throw materializationError(`pipeline mapping source ${sourceId} governed mirror has no authoritative row count`);
   }
@@ -474,7 +472,7 @@ async function completeGovernedSourceMaterialization(
     }
 
     if (!page.page.nextCursor) break;
-    const cursorId = `${page.page.nextCursor.updatedAt}:${page.page.nextCursor.rowId}`;
+    const cursorId = JSON.stringify([page.page.nextCursor.updatedAt, page.page.nextCursor.rowId, page.page.nextCursor.mirrorId]);
     if (cursorIds.has(cursorId)) {
       throw materializationError(`pipeline mapping source ${sourceId} governed dataset pagination cursor repeated`);
     }

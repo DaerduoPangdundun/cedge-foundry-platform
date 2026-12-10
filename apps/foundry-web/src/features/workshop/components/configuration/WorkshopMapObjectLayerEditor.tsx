@@ -25,6 +25,7 @@ import {
 } from "./WorkshopMapConfigurationModel";
 import { WorkshopMapGeometryDisplayEditor, defaultDisplayForKind } from "./WorkshopMapGeometryDisplayEditor";
 import { WorkshopMapSharedStyleEditor } from "./WorkshopMapSharedStyleEditor";
+import { useI18n } from "../../../../i18n/context";
 
 export function WorkshopMapObjectLayerEditor({
   layer,
@@ -49,6 +50,7 @@ export function WorkshopMapObjectLayerEditor({
   onMove: (direction: -1 | 1) => void;
   onRemove: () => void;
 }) {
+  const i18n = useI18n();
   const variable = objectSetVariables.find((candidate) => candidate.id === layer.inputObjectSetVariableId);
   const objectTypeIds = variable?.type.objectTypeIds ?? [];
   const objectType = objectTypes.find((candidate) => objectTypeIds.includes(candidate.id));
@@ -82,18 +84,18 @@ export function WorkshopMapObjectLayerEditor({
   };
   return <Card className="workshop-canonical__map-layer" compact>
     <div className="workshop-canonical__map-layer-header">
-      <strong>{layer.name?.trim() || `Object layer ${layerIndex + 1}`}</strong>
+      <strong>{layer.name?.trim() || i18n.t("workshop.map.objectLayer.defaultName", { number: layerIndex + 1 })}</strong>
       <ButtonGroup minimal>
-        <Button aria-label="Move layer up" disabled={layerIndex === 0} icon="arrow-up" onClick={() => onMove(-1)} />
-        <Button aria-label="Move layer down" icon="arrow-down" onClick={() => onMove(1)} />
-        <Button aria-label="Remove layer" icon="trash" intent="danger" onClick={onRemove} />
+        <Button aria-label={i18n.t("workshop.map.objectLayer.moveUp")} disabled={layerIndex === 0} icon="arrow-up" onClick={() => onMove(-1)} />
+        <Button aria-label={i18n.t("workshop.map.objectLayer.moveDown")} icon="arrow-down" onClick={() => onMove(1)} />
+        <Button aria-label={i18n.t("workshop.map.objectLayer.remove")} icon="trash" intent="danger" onClick={onRemove} />
       </ButtonGroup>
     </div>
-    <div className="workshop-canonical__map-subsection"><strong>Input</strong></div>
-    <FormGroup label="Label">
+    <div className="workshop-canonical__map-subsection"><strong>{i18n.t("workshop.map.objectLayer.input")}</strong></div>
+    <FormGroup label={i18n.t("workshop.map.objectLayer.label")}>
       <InputGroup value={layer.name ?? ""} onChange={(event) => updateLayer({ name: event.currentTarget.value })} />
     </FormGroup>
-    <FormGroup label="Input object set">
+    <FormGroup label={i18n.t("workshop.map.objectLayer.inputObjectSet")}>
       <HTMLSelect fill value={layer.inputObjectSetVariableId} onChange={(event) => updateLayer({
         inputObjectSetVariableId: event.currentTarget.value,
         selectedObjectsVariableId: undefined,
@@ -102,12 +104,12 @@ export function WorkshopMapObjectLayerEditor({
         {objectSetVariables.map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.name}</option>)}
       </HTMLSelect>
     </FormGroup>
-    <VariableSelect label="Selected objects" variables={compatibleOutputVariables} value={layer.selectedObjectsVariableId ?? ""} onChange={(selectedObjectsVariableId) => updateLayer({ selectedObjectsVariableId: selectedObjectsVariableId || undefined })} />
-    <VariableSelect label="All visible objects" variables={compatibleOutputVariables} value={layer.visibleObjectsVariableId ?? ""} onChange={(visibleObjectsVariableId) => updateLayer({ visibleObjectsVariableId: visibleObjectsVariableId || undefined })} />
-    <VariableSelect label="Visibility variable" variables={booleanVariables} value={layer.visibilityBinding ?? ""} onChange={(visibilityBinding) => updateLayer({ visibilityBinding: visibilityBinding || undefined })} />
-    <Switch checked={layer.visible !== false} label="Initially visible" onChange={(event) => updateLayer({ visible: event.currentTarget.checked })} />
-    <Switch checked={layer.locked === true} label="Lock layer" onChange={(event) => updateLayer({ locked: event.currentTarget.checked })} />
-    <div className="workshop-canonical__map-subsection"><strong>Shared style</strong></div>
+    <VariableSelect label={i18n.t("workshop.map.objectLayer.selectedObjects")} variables={compatibleOutputVariables} value={layer.selectedObjectsVariableId ?? ""} onChange={(selectedObjectsVariableId) => updateLayer({ selectedObjectsVariableId: selectedObjectsVariableId || undefined })} />
+    <VariableSelect label={i18n.t("workshop.map.objectLayer.allVisibleObjects")} variables={compatibleOutputVariables} value={layer.visibleObjectsVariableId ?? ""} onChange={(visibleObjectsVariableId) => updateLayer({ visibleObjectsVariableId: visibleObjectsVariableId || undefined })} />
+    <VariableSelect label={i18n.t("workshop.map.objectLayer.visibilityVariable")} variables={booleanVariables} value={layer.visibilityBinding ?? ""} onChange={(visibilityBinding) => updateLayer({ visibilityBinding: visibilityBinding || undefined })} />
+    <Switch checked={layer.visible !== false} label={i18n.t("workshop.map.objectLayer.initiallyVisible")} onChange={(event) => updateLayer({ visible: event.currentTarget.checked })} />
+    <Switch checked={layer.locked === true} label={i18n.t("workshop.map.objectLayer.lockLayer")} onChange={(event) => updateLayer({ locked: event.currentTarget.checked })} />
+    <div className="workshop-canonical__map-subsection"><strong>{i18n.t("workshop.map.objectLayer.sharedStyle")}</strong></div>
     <WorkshopMapSharedStyleEditor
       functionCandidates={functionCandidates}
       layer={layer}
@@ -116,7 +118,7 @@ export function WorkshopMapObjectLayerEditor({
       variables={variables}
       onChange={updateLayer}
     />
-    <div className="workshop-canonical__map-subsection"><strong>Geometry</strong></div>
+    <div className="workshop-canonical__map-subsection"><strong>{i18n.t("workshop.map.objectLayer.geometry")}</strong></div>
     {displays.map((display, displayIndex) => <WorkshopMapGeometryDisplayEditor
       key={display.id}
       display={display}
@@ -133,9 +135,9 @@ export function WorkshopMapObjectLayerEditor({
       onMove={(direction) => updateDisplays(moveWorkshopMapItem(displays, displayIndex, direction))}
       onRemove={() => updateDisplays(displays.filter((candidate) => candidate.id !== display.id))}
     />)}
-    <Button icon="add" onClick={addDisplay} text="Add geometry" />
-    <div className="workshop-canonical__map-subsection"><strong>Legend</strong></div>
-    <Switch checked={layer.legendVisible !== false} label="Show layer in legend" onChange={(event) => updateLayer({ legendVisible: event.currentTarget.checked })} />
+    <Button icon="add" onClick={addDisplay} text={i18n.t("workshop.map.objectLayer.addGeometry")} />
+    <div className="workshop-canonical__map-subsection"><strong>{i18n.t("workshop.map.objectLayer.legend")}</strong></div>
+    <Switch checked={layer.legendVisible !== false} label={i18n.t("workshop.map.objectLayer.showInLegend")} onChange={(event) => updateLayer({ legendVisible: event.currentTarget.checked })} />
   </Card>;
 }
 
@@ -150,9 +152,10 @@ function VariableSelect({
   value: string;
   onChange: (value: string) => void;
 }) {
+  const i18n = useI18n();
   return <FormGroup label={label}>
     <HTMLSelect fill value={value} onChange={(event) => onChange(event.currentTarget.value)}>
-      <option value="">Unbound</option>
+      <option value="">{i18n.t("workshop.map.objectLayer.unbound")}</option>
       {variables.map((variable) => <option key={variable.id} value={variable.id}>{variable.name}</option>)}
     </HTMLSelect>
   </FormGroup>;

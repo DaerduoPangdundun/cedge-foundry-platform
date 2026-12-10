@@ -163,10 +163,11 @@ export function NotepadEditorHomeRibbon({ controller }: { controller: NotepadEdi
                               })}
                             >
                               <option value="">{editorState.mixedTextStyleAttributes.includes("language") ? "" : i18n.t("notepad.ribbon.font.language.auto")}</option>
-                              <option value="zh-CN">中文 Chinese</option>
-                              <option value="en-US">English (US)</option>
-                              <option value="ja-JP">日本語 Japanese</option>
-                              <option value="de-DE">Deutsch German</option>
+                              <option value="zh-CN">{i18n.t("notepad.ribbon.font.language.zhCN")}</option>
+                              <option value="zh-HK">{i18n.t("notepad.ribbon.font.language.zhHK")}</option>
+                              <option value="en-US">{i18n.t("notepad.ribbon.font.language.enUS")}</option>
+                              <option value="ja-JP">{i18n.t("notepad.ribbon.font.language.jaJP")}</option>
+                              <option value="de-DE">{i18n.t("notepad.ribbon.font.language.deDE")}</option>
                             </HTMLSelect>
                             <div className="notepad-font-size-combo">
                               <InputGroup

@@ -55,6 +55,8 @@ export function ContourWorkspacePrimaryBoardViews({
   distributionSelectedBin,
   hasCalculationBoard,
   hasChartBoard,
+  chartConfig,
+  onSaveChartConfig,
   hasDistributionBoard,
   hasGridBoard,
   hasGroupByBoard,
@@ -140,6 +142,8 @@ export function ContourWorkspacePrimaryBoardViews({
   distributionSelectedBin: ContourDistributionBin | null;
   hasCalculationBoard: boolean;
   hasChartBoard: boolean;
+  chartConfig?: import("../models/ContourChartConfigModel").ContourChartConfig;
+  onSaveChartConfig?: (config: import("../models/ContourChartConfigModel").ContourChartConfig) => void;
   hasDistributionBoard: boolean;
   hasGridBoard: boolean;
   hasGroupByBoard: boolean;
@@ -510,6 +514,8 @@ export function ContourWorkspacePrimaryBoardViews({
       {hasChartBoard ? (
         <>
           <ContourChartBoard
+            initialConfig={chartConfig}
+            onSaveConfig={canEdit ? onSaveChartConfig : undefined}
             addToDashboardLabel={i18n.t("contourAnalysis.addToDashboard")}
             boardMenuLabel={i18n.t("contourAnalysis.boardMenu")}
             computeLabel={i18n.t("contourAnalysis.compute")}

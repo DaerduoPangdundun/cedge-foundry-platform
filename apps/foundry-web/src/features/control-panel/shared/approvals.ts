@@ -7,6 +7,7 @@ import type {
 } from "../../../shared/types";
 
 export interface ControlPanelApprovalDirectoryOptions {
+  projectId?: string;
   status?: ControlPanelApprovalStatus;
   moduleId?: string;
   limit?: number;
@@ -21,6 +22,7 @@ export function controlPanelApprovalDirectoryPath(
   const params = new URLSearchParams({ limit: String(options.limit ?? 500) });
   if (options.status) params.set("status", options.status);
   if (options.moduleId) params.set("moduleId", options.moduleId);
+  if (options.projectId) params.set("projectId", options.projectId);
   if (cursor) {
     params.set("cursorCreatedAt", cursor.createdAt);
     params.set("cursorApprovalId", cursor.approvalId);

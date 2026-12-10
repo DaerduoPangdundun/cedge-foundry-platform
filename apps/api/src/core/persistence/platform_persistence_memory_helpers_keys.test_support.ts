@@ -84,8 +84,7 @@ import {
   PlatformMemoryLongTurnIngestJobPageOptions, PlatformMemoryLongTurnIngestJobQueuePointerPageOptions,
   PlatformMemorySettingsRecord, PersistedToolResultRecord,
   AiScenarioRunRecord, SqlStudioWorkspaceStateRecord,
-  SqlStudioHistoryItem, PersistedCheckoutIntentRecord,
-  PersistedSubscriptionRecord, PlatformSubscriptionPersistence,
+  SqlStudioHistoryItem,
   PlatformAssetGraphPersistedSnapshot, platformAssetGraphPersistedSnapshot,
   PlatformResourceManagementPersistence, platformAgentJobHasRuntimeContinuationClaimAffinity,
   PlatformAgentProviderUsageState, PlatformAgentRuntimeSessionFileRecord,
@@ -204,14 +203,6 @@ export function compareProjectResourceFileBranch(
 
 export function projectResourceFileTransactionViewKey(collectionKey: string, transactionId: string): string {
   return `${collectionKey}\0${transactionId}`;
-}
-
-export function subscriptionKey(namespace: string, userId: string): string {
-  return `${namespace}\0${userId}`;
-}
-
-export function subscriptionCheckoutIntentKey(namespace: string, referenceId: string): string {
-  return `${namespace}\0${referenceId}`;
 }
 
 export function resourceManagementKey(input: {

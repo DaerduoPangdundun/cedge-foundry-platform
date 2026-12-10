@@ -62,7 +62,7 @@ export async function readBuildFromPersistence(
 }
 
 export async function listBuildsFromPersistence(
-  options: { repoId?: string; limit?: number } = {},
+  options: { repoId?: string; branch?: string; limit?: number } = {},
   storage: PlatformStorageOptions = {},
   persistence: PlatformPersistenceService,
   tenant: PlatformTenantScope = {}
@@ -71,7 +71,8 @@ export async function listBuildsFromPersistence(
   try {
     const records = await metadata.code!.listBuilds(codePersistenceNamespace(storage), options.limit ?? 20, {
       ...tenant,
-      ...(options.repoId ? { repoId: options.repoId } : {})
+      ...(options.repoId ? { repoId: options.repoId } : {}),
+      ...(options.branch ? { branch: options.branch } : {})
     });
     return records
       .sort((left, right) => right.requestedAt.localeCompare(left.requestedAt))

@@ -3,13 +3,13 @@ import type {
   PlatformPersistenceService,
   PlatformPersistenceWriteOperation
 } from "../../core/persistence/platform_persistence_service.js";
-import type { PlatformProjectContextFilters } from "../../platform/projects/project_context_filtering.js";
+import type { PlatformProjectContextFilters } from "../../platform/projects/access/project_context_filtering.js";
 import type { PlatformTenantScope } from "../../platform/tenancy/platform_tenant_scope.js";
 import type { PlatformStorageOptions } from "../../core/persistence/platform_storage.js";
 import {
   marketplaceInstallationSupportsProjectLock,
   marketplaceProjectLockOperation,
-} from "../../platform/projects/platform_project_marketplace_lock.js";
+} from "../../platform/projects/resources/platform_project_marketplace_lock.js";
 import type {
   MarketplaceCatalogSeed,
   MarketplaceInstallation,

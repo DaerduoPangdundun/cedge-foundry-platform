@@ -4,7 +4,7 @@ import {
   isPlatformNumericValueType,
   matchesPlatformNumericValueType
 } from "./numeric_types.js";
-import { normalizeCalculationTemporal } from "./calculation_temporal.js";
+import { normalizeCalculationTemporal } from "./domains/calculation/calculation_temporal.js";
 
 export type PlatformCollectionValueType = "array" | "list" | "set" | "map" | "range";
 

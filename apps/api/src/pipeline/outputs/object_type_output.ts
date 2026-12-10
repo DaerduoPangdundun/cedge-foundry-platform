@@ -7,6 +7,8 @@ import type {
 } from "#shared/pipeline";
 import type { PlatformFoundryConfigService } from "../../core/runtime/platform_runtime_services.js";
 import { parseOntologyGeoPoint } from "#shared";
+import type { OntologyPropertyDefinition } from "#shared/ontology";
+import { pipelineObjectOutputSecurity } from "./object_type_output_security.js";
 
 type ObjectOutputError = Error & { status?: number };
 
@@ -31,7 +33,7 @@ function canonical(value: unknown): string {
 function ontologyPropertyType(
   column: Pick<PipelinePreviewColumn, "key" | "type">,
 ): string {
-  const type = column.type.trim().toLowerCase();
+  const type = typeof column.type === "string" ? column.type.trim().toLowerCase() : "";
   if (["string", "str", "text", "varchar"].includes(type)) return "string";
   if (["integer", "int"].includes(type)) return "integer";
   if (["long", "short", "byte"].includes(type)) return "long";
@@ -108,7 +110,7 @@ export function pipelineObjectTypeContract(
   artifact.columns.forEach((column, columnIndex) => {
     if (
       !["ontologygeopoint", "ontology_geopoint"].includes(
-        column.type.trim().toLowerCase(),
+        typeof column.type === "string" ? column.type.trim().toLowerCase() : "",
       )
     )
       return;
@@ -189,15 +191,16 @@ export function pipelineObjectTypeContract(
       500,
     );
   }
-  const primaryKeyProperty = properties.find(
-    (property) => property.required,
-  )?.id;
+  const primaryKeyProperty = properties[configuredFields.findIndex(field => field.columnKey === primaryKey)]?.id;
   if (!primaryKeyProperty) {
     throw objectOutputError(
       `pipeline Object type output ${objectTypeId} could not resolve its primary key property`,
     );
   }
   const datasourceId = `dataset:${binding.projectId}:${artifact.datasetResourceId}`;
+  const security = pipelineObjectOutputSecurity(definition.security, {
+    id: objectTypeId, primaryKey: primaryKeyProperty, properties: properties as OntologyPropertyDefinition[]
+  });
   const propertyIds = new Set(properties.map((property) => property.id));
   const spatialPair = [
     ["longitude", "latitude"],
@@ -219,6 +222,7 @@ export function pipelineObjectTypeContract(
     primaryKey: primaryKeyProperty,
     dataSources: [datasourceId],
     properties,
+    ...(security ? { security } : {}),
     ...(spatialPair
       ? {
           spatial: {

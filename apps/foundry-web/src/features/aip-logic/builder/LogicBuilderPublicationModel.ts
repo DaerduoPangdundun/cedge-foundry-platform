@@ -24,8 +24,9 @@ export function publishConfigurationFromDefinition(
   defaultOntologySpaceId: string,
   actionTypes: readonly ActionType[] = []
 ): LogicPublishConfiguration {
-  const fallbackApiName = isLowerCamelCase(definition.id)
-    ? definition.id
+  const candidateApiName = definition.apiName ?? definition.id;
+  const fallbackApiName = isLowerCamelCase(candidateApiName)
+    ? candidateApiName
     : defaultApiNameFromTitle(title, definition.id);
   const objectTypeIds = inferredPublicationObjectTypeIds(definition, actionTypes);
   const savedSurfaces = definition.publication?.surfaces?.length

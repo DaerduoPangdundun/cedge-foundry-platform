@@ -2,6 +2,15 @@ import type {
   PlatformStorageKernelReadSurfaceContract
 } from "./platform_storage_kernel.js";
 import type { PageInfo } from "./pagination.js";
+export * from "./domains/drawing/drawing_document_index.js";
+export * from "./domains/applications/free_application_native_operations.js";
+export * from "./domains/applications/free_application_read_operations.js";
+export * from "./domains/applications/free_application_logic_operations.js";
+import type {PlatformFreeApplicationLogicBinding} from "./domains/applications/free_application_logic_operations.js";
+export * from "./domains/applications/free_application_connector_read_operations.js";
+import type {PlatformFreeApplicationNativeSelection, PlatformFreeApplicationNativeBinding} from "./domains/applications/free_application_native_operations.js";
+import type {PlatformFreeApplicationReadSelection, PlatformFreeApplicationReadBinding} from "./domains/applications/free_application_read_operations.js";
+import type {PlatformFreeApplicationConnectorReadSelection, PlatformFreeApplicationConnectorReadBinding} from "./domains/applications/free_application_connector_read_operations.js";
 import type {
   ActionTypeDefinition,
   WriteProposalApprovalTask,
@@ -14,10 +23,143 @@ import type { OntologyLinkDefinition, OntologyObjectTypeDefinition, OntologyQuer
 import type {
   PlatformAgentConversationSettings,
   PlatformAgentConversationTurn
-} from "./agents_core.js";
-import type { PlatformAgentRunResponse } from "./agents_runtime.js";
+} from "./domains/agents/agents_core.js";
+import type { PlatformAgentRunResponse } from "./domains/agents/agents_runtime.js";
+export {
+  freeApplicationTextDownload, FREE_APPLICATION_MAX_EXPORT_BYTES, FREE_APPLICATION_TEXT_EXPORT_TTL_MS,
+  type FreeApplicationTextMimeType, type FreeApplicationTextDownloadRequest,
+  type FreeApplicationTextDownloadStarted, type FreeApplicationTextExportLease
+} from "./domains/applications/free_application_text_export.js";
 
 export type PlatformApplicationProducer = "workshop" | "agent" | "workbench";
+
+/** Customer entry point for React code published from a project resource. */
+export type PlatformApplicationExperience = "react";
+export type PlatformApplicationMaturity = "controlled_trial" | "production";
+
+export const PLATFORM_FREE_APPLICATION_RESOURCE_TYPE = "runtime-free-application" as const;
+
+export interface PlatformFreeApplicationBridgePolicy {
+  /** Exact foreground calculation provenance; never accepted from a draft. */
+  logicOperationBindings?:PlatformFreeApplicationLogicBinding[];
+  tools: string[];
+  resourceIds: string[];
+  nativeOperations?: PlatformFreeApplicationNativeSelection[];
+  /** Server-minted publication bindings; draft/request data cannot establish these grants. */
+  nativeOperationBindings?: PlatformFreeApplicationNativeBinding[];
+  readOperations?: PlatformFreeApplicationReadSelection[];
+  /** Minted by the server for an immutable publication, never accepted from a draft. */
+  readOperationBindings?: PlatformFreeApplicationReadBinding[];
+  connectorReadOperations?: PlatformFreeApplicationConnectorReadSelection[];
+  /** Server-sealed for the exact publication; never accepted from a draft. */
+  connectorReadOperationBindings?: PlatformFreeApplicationConnectorReadBinding[];
+  uploadResourceId?: string;
+  agent?: { agentId: string; resourceId: string; version: number; updatePolicy?: "compatible_cad_tools" };
+  /** Derived from the pinned published Agent, never a caller-supplied override. */
+  toolConfigurations?: Record<string, Record<string, unknown>>;
+  publicConfiguration?: Record<string, unknown>;
+}
+
+export interface PlatformFreeApplicationPublishRequest {
+  slug: string;
+  title: string;
+  description: string;
+  maturity?: PlatformApplicationMaturity;
+  entryPoint?: string;
+  expectedUpdatedAt?: string;
+  bridge?: PlatformFreeApplicationBridgePolicy;
+}
+
+export interface PlatformFreeApplicationPublication {
+  schemaVersion: 1;
+  version: number;
+  slug: string;
+  title: string;
+  description: string;
+  maturity: PlatformApplicationMaturity;
+  entryPoint: string;
+  sourceTransactionId: string;
+  sourceFiles: Array<{ fileId: string; path: string; sha256: string }>;
+  artifact: { fileId: string; transactionId: string; sha256: string };
+  bridge: PlatformFreeApplicationBridgePolicy;
+  publishedAt: string;
+  publishedBy: string;
+}
+
+export interface PlatformFreeApplicationPublishResponse {
+  ok: true;
+  kind: "platform_free_application_publication";
+  generatedAt: string;
+  projectId: string;
+  resourceId: string;
+  publication: PlatformFreeApplicationPublication;
+  launchPath: string;
+}
+
+export interface PlatformFreeApplicationArtifactResponse {
+  ok: true;
+  kind: "platform_free_application_artifact";
+  generatedAt: string;
+  version: number;
+  sha256: string;
+  html: string;
+}
+
+export interface PlatformFreeApplicationSourceResponse {
+  ok: true;
+  kind: "platform_free_application_source";
+  generatedAt: string;
+  projectId: string;
+  resourceId: string;
+  resourceName: string;
+  resourceUpdatedAt: string;
+  sourceTransactionId: string | null;
+  files: Array<{ fileId: string; path: string; sha256: string; content: string }>;
+  publication: PlatformFreeApplicationPublication | null;
+  draft: PlatformFreeApplicationPublishRequest | null;
+}
+
+/** Customer-facing catalog data deliberately omits the project/resource graph. */
+export interface PlatformApplicationDirectoryEntry {
+  slug: string;
+  title: string;
+  description: string;
+  experience: PlatformApplicationExperience;
+  maturity: PlatformApplicationMaturity;
+  publicationStatus: "published" | "unavailable";
+  availability: "available" | "unavailable";
+  launchPath: string;
+  unavailableReason?: "publication_unavailable" | "publication_changed" | "binding_unavailable" | "configuration_invalid" | "ambiguous_registration";
+}
+
+export interface PlatformApplicationDirectoryResponse {
+  ok: true;
+  kind: "platform_application_directory";
+  generatedAt: string;
+  apps: PlatformApplicationDirectoryEntry[];
+  total: number;
+  provenance: { source: "platform.application-directory" };
+}
+
+export interface PlatformApplicationLaunchResponse {
+  ok: true;
+  kind: "platform_application_launch";
+  generatedAt: string;
+  application: PlatformApplicationDirectoryEntry;
+  binding: {
+    applicationId: string;
+    applicationVersion: number;
+    producer: "free-application";
+    producerAppId: string;
+    projectId: string;
+    resourceId: string;
+    resourceType: typeof PLATFORM_FREE_APPLICATION_RESOURCE_TYPE;
+  };
+  artifact: { loadPath: string; sha256: string; transactionId: string; fileId: string };
+  bridge: PlatformFreeApplicationBridgePolicy;
+  provenance: { source: "platform.application-directory" };
+}
+
 export type PlatformApplicationStatus = "draft" | "published" | "validation_warning" | "invalid" | "archived";
 export type PlatformApplicationSelectionType = "platformApplication";
 export type PlatformApplicationReferenceKind =
@@ -473,11 +615,17 @@ export interface PlatformOperationalApplicationSituationSource {
   returned: number;
   membershipVersion?: string;
   history?: PlatformOperationalApplicationSituationSourceHistory;
+  page?: PageInfo<string>;
+  /** A bounded membership read may lack a usable continuation token. */
+  pagingStatus?: "available" | "unavailable";
   diagnostic?: string;
   items: PlatformOperationalApplicationSituationItem[];
 }
 
+export { buildOperationalSituationAwareness } from "./domains/applications/operational_situation_awareness.js";
 export interface PlatformOperationalApplicationSituationResponse {
+  /** Authorized business signals; absence is supported for older servers. */
+  awareness?: import("./domains/applications/operational_situation_awareness.js").OperationalSituationAwareness;
   ok: true;
   kind: "platform_operational_application_situation";
   generatedAt: string;
@@ -953,3 +1101,21 @@ export interface PlatformApplicationStorageReadSurfaceContract extends PlatformS
 export interface PlatformApplicationStorageKernelMetadata {
   readSurface: PlatformApplicationStorageReadSurfaceContract;
 }
+export {parseCadReviewDocument, cadReviewMeasurement, cadReviewPointFromScreen, CAD_REVIEW_LIMITS,cadReviewMeasurements,cadReviewGeometryValid,cadReviewNativeRow} from "./domains/drawing/cad_review.js";
+export type {CadReviewDocument, CadReviewSnapshot, CadReviewMark, CadReviewCategory, CadReviewKind, CadReviewPoint, CadReviewCalibration,CadReviewSource,CadReviewCoordinateFrame,CadReviewMeasurementRow} from "./domains/drawing/cad_review.js";
+export type {
+  FreeApplicationHistoryDrawing, FreeApplicationTaskSummary, FreeApplicationTaskResult,
+  FreeApplicationTaskHistory, FreeApplicationSaveTaskRequest, FreeApplicationTaskPage, FreeApplicationOpenedTask, FreeApplicationTaskQuery
+} from "./domains/applications/free_application_history.js";
+export {assertFreeApplicationStateKey,assertFreeApplicationStateValue,FREE_APPLICATION_STATE_LIMITS} from "./domains/applications/free_application_state.js";
+export type {FreeApplicationJsonValue,FreeApplicationStateScope,FreeApplicationStateEntry,FreeApplicationSaveStateRequest} from "./domains/applications/free_application_state.js";
+export * from "./domains/drawing/drawing_georeference.js";
+export { FREE_APPLICATION_SOURCE_LIMITS, type FreeApplicationSourceLimits } from "./domains/applications/free_application_source_limits.js";
+export * from "./domains/drawing/drawing_document_measurement.js";
+export * from "./domains/drawing/drawing_document_revision.js";
+
+export type * from "./domains/drawing/drawing_document_text_matches.js";
+export type * from "./domains/drawing/drawing_document_hybrid.js";
+export type * from "./domains/drawing/drawing_document_visual_comparison.js";
+export {readFreeApplicationGovernedActionBindings} from "./domains/applications/free_application_governed_actions.js";
+export type {FreeApplicationGovernedActionBinding} from "./domains/applications/free_application_governed_actions.js";

@@ -4,9 +4,9 @@ import { readPlatformPersistenceScaleEvidenceStatus } from "../core/persistence/
 import { platformPersistenceProjectionHealth } from "../core/persistence/platform_persistence_projection_health.js";
 import { PLATFORM_PERMISSION_PLATFORM_ADMIN } from "../platform/identity/platform_auth.js";
 import { requireRoutePermission } from "./route_auth.js";
-import { handlePersistenceDatasetKernelRoutes } from "./persistence_dataset_kernel_routes.js";
-import { handlePersistenceMaterializationRoutes } from "./persistence_materialization_routes.js";
-import type { PersistenceRouteContext } from "./persistence_route_common.js";
+import { handlePersistenceDatasetKernelRoutes } from "./persistence/persistence_dataset_kernel_routes.js";
+import { handlePersistenceMaterializationRoutes } from "./persistence/persistence_materialization_routes.js";
+import type { PersistenceRouteContext } from "./persistence/persistence_route_common.js";
 
 export async function handlePersistenceRoutes(
   request: IncomingMessage,

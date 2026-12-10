@@ -126,6 +126,8 @@ export interface PlatformMaterializationJobUpsertOperation extends PlatformTenan
   kind: "materialization-job.upsert";
   namespace: string;
   job: PlatformMaterializationJobRecord;
+  /** Enqueue missing work or retry a failed/canceled job while preserving active and successful jobs. */
+  enqueueIfNeeded?: true;
 }
 
 export interface PlatformMaterializationJobCompleteOperation extends PlatformTenantScope {
@@ -243,6 +245,11 @@ export interface PlatformMaterializationPersistence {
     job: PlatformMaterializationJobRecord,
     tenant?: PlatformTenantScope
   ): Promise<void>;
+  enqueueMaintenanceJob?(
+    namespace: string,
+    job: PlatformMaterializationJobRecord,
+    tenant?: PlatformTenantScope
+  ): Promise<PlatformMaterializationJobRecord>;
   completeMaterializationJob(
     namespace: string,
     job: PlatformMaterializationJobRecord,

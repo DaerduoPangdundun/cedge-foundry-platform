@@ -14,9 +14,10 @@ import {
   type WorkshopPublishedAppRecord
 } from "#shared/workshop";
 import type { LogicFunctionDefinition, LogicFunctionRunRecord } from "#shared/logic";
+import { actionRegistryForScopeWithOverlays } from "../../actions/registry/service.js";
 import type { PlatformRuntime } from "../../core/runtime/platform_runtime_core.js";
-import type { PlatformFoundryConfigService, PlatformLogicService } from "../../core/runtime/platform_runtime_services.js";
-import type { PlatformProjectContextFilters } from "../../platform/projects/project_context_filtering.js";
+import type { PlatformFoundryConfigService, PlatformLogicService, PlatformWorkflowLineageReadScope } from "../../core/runtime/platform_runtime_services.js";
+import type { PlatformProjectContextFilters } from "../../platform/projects/access/project_context_filtering.js";
 import type { PlatformTenantScope } from "../../platform/tenancy/platform_tenant_scope.js";
 import type {
   WorkflowLineageEdge,
@@ -64,7 +65,9 @@ import {
 } from "./workflow_lineage_model.js";
 import { mergeRelationshipOverlay } from "./relationship_overlay.js";
 import { workflowLineageActionRule } from "./workflow_lineage_action_rule.js";
-import { encodeFoundryConfigDraftCursor } from "../../platform/foundry-config/foundry_config_persistence.js";
+import { workflowLineageLogicDependencies } from "./workflow_lineage_logic_dependencies.js";
+import { readPublishedArtifactLineage } from "./published_artifact_lineage.js";
+import { encodeFoundryConfigDraftCursor } from "../../platform/foundry-config/persistence/foundry_config_persistence.js";
 
 const WORKFLOW_LINEAGE_BRANCH_DRAFT_PAGE_SIZE = 500;
 // Workflow Lineage only needs a recent usage window for AIP/model coloring.
@@ -497,7 +500,8 @@ export interface WorkflowLineageBuildOptions {
   workflowName?: string;
   settings?: WorkflowLineageSettings;
   relationships?: WorkflowLineageRelationships;
-  scope?: PlatformProjectContextFilters & PlatformTenantScope;
+  scope?: PlatformWorkflowLineageReadScope;
+  artifactResourceId?: string;
 }
 
 export async function buildWorkflowLineage(
@@ -517,19 +521,32 @@ export async function buildWorkflowLineage(
   const logicService = runtime.capabilities.getService("logic");
   const modelResourceService = runtime.capabilities.getService("modelResources");
 
-  const [dataConnection, ontology, actions, drafts, workshopDrafts, workshopPublishedApps, logicSources, modelResources] = await Promise.all([
+  const [dataConnection, ontology, actionRegistry, branchDrafts, workshopDrafts, workshopPublishedApps, logicSources, modelResources, artifactGraph] = await Promise.all([
     dataConnectionService ? dataConnectionService.registry(scope) as Promise<DataConnectionRegistryResponse | null> : null,
     ontologyService ? ontologyService.registry(scope) : null,
-    actionService ? actionService.registryForScope(scope) : null,
+    actionService ? actionRegistryForScopeWithOverlays({
+      actions: actionService,
+      foundryConfig: foundryConfigService ?? undefined
+    }, scope).then(({ registry }) => registry) : null,
     foundryConfigService ? listWorkflowLineageBranchDrafts(foundryConfigService, scope) : [] as FoundryConfigDraftRecord[],
     workshopService ? workshopService.listDrafts(scope) : [] as WorkshopDraftRecord[],
     workshopService ? workshopService.listPublishedApps(scope) : [] as WorkshopPublishedAppRecord[],
     logicService
       ? loadWorkflowLineageLogicSources(logicService, scope)
       : { functions: [], drafts: [], runs: [] } as WorkflowLineageLogicSources,
-    modelResourceService ? modelResourceService.registry(scope) : null
+    modelResourceService ? modelResourceService.registry(scope) : null,
+    options.artifactResourceId
+      ? readPublishedArtifactLineage(runtime.capabilities.getService("projects"), scope, options.artifactResourceId)
+      : null
   ]);
   const { functions: logicFunctions, drafts: logicDrafts, runs: logicRuns, runHistoryDiagnostic } = logicSources;
+  const canViewActionType = scope.canViewActionType;
+  const actions = actionRegistry && canViewActionType
+    ? { ...actionRegistry, actionTypes: actionRegistry.actionTypes.filter((action) => canViewActionType(action.id)) }
+    : actionRegistry;
+  const drafts = canViewActionType
+    ? branchDrafts.filter((draft) => draft.kind !== "action_type" || canViewActionType(actionTypeIdFromDraft(draft)))
+    : branchDrafts;
 
   const objects = uniqueRecordsById(
     (ontology?.objectTypes ?? []) as OntologyObject[],
@@ -541,8 +558,8 @@ export async function buildWorkflowLineage(
   // built on top of them. Keep the scoped registry read for governed availability
   // provenance, but do not materialize those pipeline resources in this graph.
   const workshopBindings = buildWorkshopBindings({
-    ontology: ontologyService,
-    actions: actionService,
+    ontology: ontology ? { registry: () => ontology } : undefined,
+    actions: actions ? { registry: () => actions } : undefined,
     tools: toolService,
     projectId: scope.projectId,
     locale
@@ -859,6 +876,7 @@ export async function buildWorkflowLineage(
   });
 
   const nodeIds = new Set(nodes.map((candidate) => candidate.id));
+  workflowLineageLogicDependencies(visibleLogicFunctions, nodeIds).forEach(addEdge);
   const workshopLineagePayloads = [
     ...visibleWorkshopDrafts.map((draft) => ({
       draftId: draft.draftId,
@@ -1201,7 +1219,30 @@ export async function buildWorkflowLineage(
     updatedAt: new Date(0).toISOString()
   };
   const relationshipMerge = mergeRelationshipOverlay(nodes, edges, relationships);
-  const mergedEdges = relationshipMerge.edges;
+  const mergedEdges = [...relationshipMerge.edges];
+  if (artifactGraph) {
+    const { datasetNode, relatedNodes } = artifactGraph;
+    nodes.push(datasetNode, ...relatedNodes);
+    mergedEdges.push(...artifactGraph.edges);
+    const dataSourceId = `dataset:${scope.projectId}:${datasetNode.resourceId}`;
+    const publishedSource = ontology?.dataSources.some((source) => source.id === dataSourceId);
+    if (publishedSource) {
+      const nodeIds = new Set(nodes.map((candidate) => candidate.id));
+      for (const objectType of objects) {
+        if (!objectType.id || !objectType.dataSources?.includes(dataSourceId)) continue;
+        const to = ontologyNodeId(objectType.id);
+        if (!nodeIds.has(to)) continue;
+        mergedEdges.push(edge({
+          id: `${datasetNode.id}->${to}:dataset_defines_object_type`,
+          from: datasetNode.id,
+          to,
+          relationType: "dataset_defines_object_type",
+          sourceContract: "ontology.published_data_source",
+          confidence: "declared"
+        }));
+      }
+    }
+  }
   objects.forEach((objectType, index) => {
     const objectNodeId = ontologyNodeId(objectType.id ?? `object-${index}`);
     const objectNode = nodes.find((candidate) => candidate.id === objectNodeId);
@@ -1260,6 +1301,7 @@ export async function buildWorkflowLineage(
     provenance: {
       providers: [
         dataConnection ? "dataConnection:metadata" : "dataConnection:unavailable",
+        ...(artifactGraph ? ["projectDataset:publishedLineage"] : []),
         ontology ? "ontology" : "ontology:fallback",
         actions ? "actions" : "actions:fallback",
         `workshopBindings:${workshopBindings.objects.length}`,

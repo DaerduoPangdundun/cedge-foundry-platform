@@ -66,8 +66,7 @@ function requestedFieldIndexes(
   const requested = new Set((request.fieldNames ?? []).map((field) => field.trim()).filter(Boolean));
   return fields
     .map((field, index) => ({ field, index }))
-    .filter(({ field }) => !requested.size || requested.has(field.name))
-    .slice(0, 25);
+    .filter(({ field }) => !requested.size || requested.has(field.name));
 }
 
 function rowCell(value: unknown): string {
@@ -118,8 +117,15 @@ function normalizePreviewSnapshot(
   if (snapshot.sourceId !== source.id) {
     throw snapshotError(`Connector preview snapshot source mismatch: expected ${source.id}, received ${snapshot.sourceId}.`);
   }
-  const fields = connectorFields(snapshot.fields);
-  const selected = requestedFieldIndexes(fields, request);
+  if (request.offset !== undefined && !snapshot.ok) return snapshot;
+  // An explicit page must retain its full schema and its reported row boundaries.
+  const paged = request.offset !== undefined && snapshot.page !== undefined;
+  const fields = paged ? snapshot.fields : connectorFields(snapshot.fields);
+  if (paged && fields.some((field) => !validField(field))) {
+    throw snapshotError(`Connector preview snapshot for ${source.id} contained invalid fields.`);
+  }
+  const matchingFields = requestedFieldIndexes(fields, request);
+  const selected = paged ? matchingFields : matchingFields.slice(0, 25);
   if (!selected.length) {
     throw snapshotError(`Connector preview snapshot for ${source.id} did not contain the requested fields.`, 422);
   }
@@ -127,8 +133,11 @@ function normalizePreviewSnapshot(
   const sampledAt = requiredTimestamp(snapshot.sampledAt, "sampledAt");
   const rowCount = validRowCount(snapshot.rowCount, "rowCount");
   const masked = requiredMasked(snapshot.masked);
-  const rows = requiredRows(snapshot.rows)
-    .slice(0, boundedLimit(request.limit))
+  const snapshotRows = requiredRows(snapshot.rows);
+  if (paged && snapshotRows.some((row) => row.length !== fields.length)) {
+    throw snapshotError(`Connector preview snapshot for ${source.id} contained rows that did not match its schema.`);
+  }
+  const rows = (paged ? snapshotRows : snapshotRows.slice(0, boundedLimit(request.limit)))
     .map((row) => selected.map(({ index }) => rowCell(row[index])));
   return {
     ...snapshot,

@@ -1,28 +1,11 @@
-import type { OntologyDataSourceDefinition } from "#shared/ontology";
+import { parseOntologyProjectDatasetDataSourceId, type OntologyDataSourceDefinition } from "#shared/ontology";
 
-export interface PlatformOntologyDatasetDataSourceBinding {
-  dataSourceId: string;
-  projectId: string;
-  resourceId: string;
-}
-
-export const ONTOLOGY_PROJECT_DATASET_SOURCE_PREFIX = "dataset:";
-
-export function ontologyProjectDatasetDataSourceId(projectId: string, resourceId: string): string {
-  return `${ONTOLOGY_PROJECT_DATASET_SOURCE_PREFIX}${encodeURIComponent(projectId)}:${encodeURIComponent(resourceId)}`;
-}
-
-export function parseOntologyProjectDatasetDataSourceId(
-  dataSourceId: string
-): PlatformOntologyDatasetDataSourceBinding | null {
-  const trimmedDataSourceId = dataSourceId.trim();
-  const parts = trimmedDataSourceId.split(":");
-  if (parts.length !== 3 || parts[0] !== "dataset") return null;
-  const projectId = safeDecodeComponent(parts[1]);
-  const resourceId = safeDecodeComponent(parts[2]);
-  if (!projectId || !resourceId) return null;
-  return { dataSourceId: trimmedDataSourceId, projectId, resourceId };
-}
+export {
+  ONTOLOGY_PROJECT_DATASET_SOURCE_PREFIX,
+  ontologyProjectDatasetDataSourceId,
+  parseOntologyProjectDatasetDataSourceId,
+  type PlatformOntologyDatasetDataSourceBinding
+} from "#shared/ontology";
 
 export function isOntologyProjectDatasetDataSourceId(dataSourceId: string): boolean {
   return parseOntologyProjectDatasetDataSourceId(dataSourceId) !== null;
@@ -47,12 +30,4 @@ export function ontologyProjectDatasetDataSourceDefinition(
       `Resource ${binding.resourceId}`
     ]
   };
-}
-
-function safeDecodeComponent(value: string): string | null {
-  try {
-    return decodeURIComponent(value);
-  } catch {
-    return null;
-  }
 }

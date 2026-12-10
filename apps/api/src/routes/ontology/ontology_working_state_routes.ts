@@ -4,13 +4,14 @@ import type {
   OntologyWorkingState,
   OntologyWorkingStateConflictResolutionRequest,
   OntologyWorkingStateHistoryResponse,
+  OntologyWorkingStatePreviewObjectTypeStatus,
   OntologyWorkingStatePreviewStatusResponse,
   OntologyWorkingStateRebaseRequest,
   OntologyWorkingStateResourceRef,
-  OntologyWorkingStateResourceReviewRequest,
   OntologyWorkingStateResponse,
   OntologyWorkingStatesResponse
 } from "#shared/ontology";
+import { ontologyScopedResourceKey } from "#shared/ontology";
 import { isPlatformProjectOntologyResourceKind } from "#shared/projects";
 import { sendJson } from "../../http/http.js";
 import type { PlatformFoundryConfigService } from "../../core/runtime/platform_runtime_services.js";
@@ -19,7 +20,7 @@ import type { PlatformAuthUser } from "../../platform/identity/platform_auth.js"
 import { PLATFORM_PERMISSION_PLATFORM_ADMIN } from "../../platform/identity/platform_auth.js";
 import type { ResolvedPlatformTenantScope } from "../../platform/tenancy/platform_tenant_scope.js";
 import { requireRoutePermission } from "../route_auth.js";
-import { requireRouteProjectAccess } from "../route_project_access.js";
+import { requireRouteProjectAccess } from "../access/route_project_access.js";
 import {
   requireRouteOntologyProjectAccess,
   requireRouteOntologyProjectResourcesAccess,
@@ -120,6 +121,7 @@ export async function handleOntologyWorkingStateRoutes(
   const ontologyWorkingStatePreviewRoute = matchRoutePath(url, "/api/ontology/working-states/:workingStateId/preview-status");
   if (request.method === "GET" && ontologyWorkingStatePreviewRoute) {
     try {
+      response.setHeader("Cache-Control", "no-store");
       if (!foundryConfig) throw new HttpRouteError("ontology working state service is unavailable", 503);
       const scope = requiredOntologyWorkingStateScope(url);
       const result = await visibleOntologyWorkingStateResponse(
@@ -131,6 +133,10 @@ export async function handleOntologyWorkingStateRoutes(
         ontologyWorkingStatePreviewRoute.workingStateId,
         scope
       );
+      if ((result.workingState.projectId && result.workingState.projectId !== scope.projectId)
+        || (scope.branchId && scope.branchId !== (result.workingState.branchId || "main"))) {
+        throw new HttpRouteError("ontology working state is not visible", 404);
+      }
       sendJson(response, await ontologyWorkingStatePreviewStatus(
         result.workingState,
         context,
@@ -186,23 +192,17 @@ export async function handleOntologyWorkingStateRoutes(
     try {
       if (!foundryConfig) throw new HttpRouteError("ontology working state service is unavailable", 503);
       const scope = requiredOntologyWorkingStateScope(url);
-      const body = await readJsonBodyWithSchema(request, ontologyWorkingStateResourceReviewRequestBodySchema) as OntologyWorkingStateResourceReviewRequest;
-      if (!body.resource || (body.decision !== "approved" && body.decision !== "rejected")) {
-        throw new HttpRouteError("resource and a valid review decision are required", 400);
-      }
-      const access = await requireRouteOntologyProjectAccess(request, {
+      const body = await readJsonBodyWithSchema(request, ontologyWorkingStateResourceReviewRequestBodySchema);
+      const resources = "resources" in body ? body.resources : [body.resource];
+      const access = await requireRouteOntologyProjectResourcesAccess(request, {
         auth: context.auth,
         projects: context.projects,
         scope,
         capability: "review",
         area: "ontology resource review",
-        ...(isPlatformProjectOntologyResourceKind(body.resource.kind)
-          ? { resource: { resourceKind: body.resource.kind, resourceId: body.resource.id } }
-          : {})
+        resources: ontologyProjectTargets(resources)
       });
-      const administrativeOverrideReason = typeof body.administrativeOverrideReason === "string"
-        ? body.administrativeOverrideReason.trim()
-        : "";
+      const administrativeOverrideReason = body.administrativeOverrideReason?.trim();
       if (administrativeOverrideReason) {
         await requireRoutePermission(
           request,
@@ -220,25 +220,23 @@ export async function handleOntologyWorkingStateRoutes(
         && !administrativeOverrideReason) {
         throw new HttpRouteError("ontology working state is not visible", 404);
       }
-      const resourceIsAffected = workingState.workingState.affectedResources.some((resource) =>
-        resource.id === body.resource.id && resource.kind === body.resource.kind
-      );
-      if (!resourceIsAffected) {
+      const affected = new Set(workingState.workingState.affectedResources.map(({ id, kind }) => `${kind}:${id}`));
+      if (resources.some((resource) => !affected.has(`${resource.kind}:${resource.id}`)
+        || (!administrativeOverrideReason && !canSeeResource(resource)))) {
         throw new HttpRouteError("ontology working state resource is not visible", 404);
       }
-      const resourceIsVisible = canSeeResource(body.resource);
-      if (!resourceIsVisible && !administrativeOverrideReason) {
-        throw new HttpRouteError("ontology working state resource is not visible", 404);
-      }
+      const comment = body.comment?.trim();
       sendJson(response, await foundryConfig.reviewOntologyWorkingStateResource(
         ontologyWorkingStateReviewRoute.workingStateId,
         {
-          resource: body.resource,
+          ...("resources" in body ? { resources: body.resources, expectedRevision: body.expectedRevision } : {
+            resource: body.resource,
+            ...(body.expectedRevision !== undefined ? { expectedRevision: body.expectedRevision } : {})
+          }),
           decision: body.decision,
           actor: user.userId,
-          ...(typeof body.comment === "string" && body.comment.trim() ? { comment: body.comment.trim() } : {}),
-          ...(administrativeOverrideReason ? { administrativeOverrideReason } : {}),
-          ...(Number.isInteger(body.expectedRevision) ? { expectedRevision: body.expectedRevision } : {})
+          ...(comment ? { comment } : {}),
+          ...(administrativeOverrideReason ? { administrativeOverrideReason } : {})
         },
         { ...scope, ...access.accessOptions }
       ));
@@ -350,21 +348,28 @@ async function ontologyWorkingStatePreviewStatus(
 ): Promise<OntologyWorkingStatePreviewStatusResponse> {
   const generatedAt = new Date().toISOString();
   const branchId = workingState.branchId?.trim();
-  const objectTypeIds = [...new Set(workingState.affectedResources
-    .filter((resource) => resource.kind === "object_type")
-    .map((resource) => resource.id.trim())
-    .filter(Boolean))].sort();
+  const resources = new Map<string, OntologyWorkingStateResourceRef>();
+  for (const resource of workingState.affectedResources) {
+    const id = resource.id.trim();
+    if (resource.kind !== "object_type" || !id) continue;
+    const scoped = { ...resource, id, projectId: resource.projectId?.trim() || projectId };
+    resources.set(ontologyScopedResourceKey(scoped), scoped);
+  }
+  const resourceEntries = [...resources.entries()].sort(([left], [right]) => left.localeCompare(right));
+  const unavailable = resourceEntries.map(([, resource]) => previewIndexStatus(resource, "unavailable"));
   const base = {
     ok: true as const,
     kind: "ontology_working_state_preview_status" as const,
     generatedAt,
     workingStateId: workingState.workingStateId,
+    workingStateRevision: workingState.revision,
+    projectId,
     ...(branchId ? { branchId } : {})
   };
   if (!branchId || branchId === "main" || branchId === "master") {
     return { ...base, status: "not_applicable", source: "none", objectTypes: [], reason: "main_branch" };
   }
-  if (!objectTypeIds.length) {
+  if (!resources.size) {
     return { ...base, status: "not_applicable", source: "none", objectTypes: [], reason: "no_object_types" };
   }
   if (!context.actionBranches) {
@@ -372,7 +377,7 @@ async function ontologyWorkingStatePreviewStatus(
       ...base,
       status: "unavailable",
       source: "none",
-      objectTypes: objectTypeIds.map((objectTypeId) => ({ objectTypeId, indexed: false })),
+      objectTypes: unavailable,
       reason: "provider_unavailable"
     };
   }
@@ -388,7 +393,7 @@ async function ontologyWorkingStatePreviewStatus(
       ...base,
       status: "unavailable",
       source: "global_branching",
-      objectTypes: objectTypeIds.map((objectTypeId) => ({ objectTypeId, indexed: false })),
+      objectTypes: unavailable,
       reason: "branch_not_found"
     };
   }
@@ -399,24 +404,40 @@ async function ontologyWorkingStatePreviewStatus(
     || branch.organizationId !== tenant.organizationId
     || branch.spaceId !== tenant.spaceId
     || branch.authorizedActorId !== user.userId
+    || !branch.catalogRevision.trim()
   ) {
     throw new HttpRouteError("global branching preview scope does not match the authorized ontology request", 502);
   }
-  const indexedObjectTypes = new Set(branch.indexedObjectTypeIds);
-  const objectTypes = objectTypeIds.map((objectTypeId) => ({
-    objectTypeId,
-    indexed: indexedObjectTypes.has(objectTypeId)
-  }));
   if (branch.status !== "active") {
     return {
       ...base,
       status: "unavailable",
       source: "global_branching",
-      objectTypes,
+      objectTypes: unavailable,
       catalogRevision: branch.catalogRevision,
       reason: "branch_inactive"
     };
   }
+  const exactStates = branch.objectTypeIndexStates && new Map(branch.objectTypeIndexStates.map((entry) => [
+    ontologyScopedResourceKey({
+      id: entry.objectTypeId,
+      kind: "object_type",
+      projectId,
+      resourceId: entry.resourceId,
+      resourceType: entry.resourceType
+    }),
+    entry.status
+  ]));
+  const indexedObjectTypes = new Set(branch.indexedObjectTypeIds);
+  const boundObjectTypeIds = new Set(resourceEntries.filter(([, resource]) => resource.resourceId || resource.resourceType)
+    .map(([, resource]) => resource.id));
+  const objectTypes = resourceEntries.map(([key, resource]) => {
+    if (resource.projectId !== projectId) return previewIndexStatus(resource, "unavailable");
+    if (exactStates) return previewIndexStatus(resource, exactStates.get(key) ?? "unavailable");
+    // An older catalog lists bare type IDs. They cannot identify which dataset binding was indexed.
+    if (boundObjectTypeIds.has(resource.id)) return previewIndexStatus(resource, "unavailable");
+    return previewIndexStatus(resource, indexedObjectTypes.has(resource.id) ? "ready" : "not_indexed");
+  });
   return {
     ...base,
     status: objectTypes.every((objectType) => objectType.indexed) ? "ready" : "incomplete",
@@ -424,6 +445,13 @@ async function ontologyWorkingStatePreviewStatus(
     objectTypes,
     catalogRevision: branch.catalogRevision
   };
+}
+
+function previewIndexStatus(
+  resource: OntologyWorkingStateResourceRef,
+  indexStatus: NonNullable<OntologyWorkingStatePreviewObjectTypeStatus["indexStatus"]>
+): OntologyWorkingStatePreviewObjectTypeStatus {
+  return { objectTypeId: resource.id, indexed: indexStatus === "ready", resource, indexStatus };
 }
 
 function ontologyProjectTargets(
@@ -477,6 +505,7 @@ function ontologyWorkingStateIsVisible(
 const ONTOLOGY_WORKING_STATE_HISTORY_SAFE_PAYLOAD_KEYS = [
   "ontologyVersionId",
   "publishedVersion",
+  "branchId",
   "draftKind",
   "phase",
   "revision",

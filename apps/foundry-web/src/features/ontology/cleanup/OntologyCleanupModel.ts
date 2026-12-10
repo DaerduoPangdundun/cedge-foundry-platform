@@ -10,14 +10,18 @@ import type {
   OntologyCleanupFlagSetting,
   OntologyCleanupPriority,
   OntologyCleanupSettings,
-  OntologyCleanupUsage
+  OntologyCleanupUsage,
+  OntologyCleanupCandidate,
+  OntologyObjectTypeDefinition
 } from "#shared/ontology";
+import { ontologyResourceBinding, ontologyScopedResourceKey } from "#shared/ontology";
 
 export type CleanupPriority = OntologyCleanupPriority;
 export type CleanupFlagId = OntologyCleanupFlagId;
 export type CleanupAction = OntologyCleanupAction;
 export type CleanupFlagSetting = OntologyCleanupFlagSetting;
 export type CleanupSettings = OntologyCleanupSettings;
+export type CleanupObjectType = Omit<ObjectType, "pluralName"> & Pick<OntologyObjectTypeDefinition, "pluralName">;
 
 export type CleanupCandidateFlag = {
   id: CleanupFlagId;
@@ -25,13 +29,42 @@ export type CleanupCandidateFlag = {
 };
 
 export type CleanupCandidate = {
-  objectType: ObjectType;
+  objectType: CleanupObjectType;
   flags: CleanupCandidateFlag[];
   priority: CleanupPriority;
   usage?: OntologyCleanupUsage;
   snoozedUntil?: string;
   lastAction?: CleanupAction;
 };
+
+export function cleanupQueueCandidates(candidates: OntologyCleanupCandidate[], objectTypes: CleanupObjectType[]): CleanupCandidate[] {
+  const byKey = new Map<string, CleanupObjectType>();
+  const byId = new Map<string, CleanupObjectType[]>();
+  for (const objectType of objectTypes) {
+    const key = ontologyScopedResourceKey(objectType);
+    if (byKey.has(key)) continue;
+    byKey.set(key, objectType);
+    const matches = byId.get(objectType.id);
+    if (matches) matches.push(objectType);
+    else byId.set(objectType.id, [objectType]);
+  }
+  return candidates.flatMap(candidate => {
+    if (candidate.objectTypeReference) {
+      const objectType = byKey.get(ontologyScopedResourceKey(candidate.objectTypeReference));
+      return objectType ? [{ ...candidate, objectType }] : [];
+    }
+    const matches = byId.get(candidate.objectTypeId)?.filter(objectType => {
+      const { resourceId, resourceType } = ontologyResourceBinding(objectType);
+      return !candidate.objectTypeBinding || (resourceId === candidate.objectTypeBinding.resourceId
+        && resourceType === candidate.objectTypeBinding.resourceType);
+    });
+    return matches?.length === 1 ? [{ ...candidate, objectType: matches[0]! }] : [];
+  });
+}
+
+export function cleanupCandidateKey(candidate: CleanupCandidate): string {
+  return ontologyScopedResourceKey(candidate.objectType);
+}
 
 export const DEFAULT_CLEANUP_SETTINGS: CleanupSettings = {
   mode: "optimized",
@@ -150,7 +183,7 @@ export function cleanupCandidates(input: {
   );
 }
 
-export function objectLabel(objectType: ObjectType): string {
+export function objectLabel(objectType: Pick<ObjectType, "id" | "label" | "name">): string {
   return localizedText(objectType.label) || objectType.name || objectType.id;
 }
 

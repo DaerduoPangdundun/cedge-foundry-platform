@@ -1,4 +1,4 @@
-import type { PlatformRuntime, PlatformRuntimePresetDescriptor, PlatformRuntimePresetSummary } from "./platform_runtime_core.js";
+import type { PlatformRuntime, PlatformRuntimeCompositionOptions, PlatformRuntimePresetDescriptor, PlatformRuntimePresetSummary } from "./platform_runtime_core.js";
 import { platformRuntimePresets } from "../../presets/index.js";
 import { platformPresetId } from "./runtime_env.js";
 
@@ -30,7 +30,8 @@ export function getPlatformRuntimePreset(presetId: string): PlatformRuntimePrese
 
 export async function createPlatformRuntime(
   appRoot: string,
-  requestedPresetId = platformPresetId() ?? PLATFORM_RUNTIME_PRESETS[0]?.id
+  requestedPresetId = platformPresetId() ?? PLATFORM_RUNTIME_PRESETS[0]?.id,
+  options?: PlatformRuntimeCompositionOptions
 ): Promise<PlatformRuntime> {
   if (!requestedPresetId) {
     throw new Error("No runtime presets are registered.");
@@ -40,5 +41,5 @@ export async function createPlatformRuntime(
     const supported = PLATFORM_RUNTIME_PRESETS.map((item) => item.id).join(", ");
     throw new Error(`Unsupported runtime preset: ${requestedPresetId}. Supported presets: ${supported}`);
   }
-  return preset.create(appRoot);
+  return preset.create(appRoot, options);
 }

@@ -6,13 +6,14 @@ import type {
   PlatformObjectSetUpsertOperation,
   PlatformSavedObjectSetDeleteOperation,
   PlatformSavedObjectSetUpsertOperation
-} from "../../../../platform/objects/platform_object_index_persistence.js";
-import { platformObjectSetQueryMembershipVersion } from "../../../../platform/objects/platform_object_set_membership_version.js";
+} from "../../../../platform/objects/index/platform_object_index_persistence.js";
+import { platformObjectSetQueryMembershipVersion } from "../../../../platform/objects/sets/platform_object_set_membership_version.js";
 import type { PlatformTenantScope } from "../../../../platform/tenancy/platform_tenant_scope.js";
 import { platformTenantScope } from "../../../../platform/tenancy/platform_tenant_scope.js";
 import { envValue } from "../../../runtime/runtime_env.js";
 import { iso } from "../platform_persistence_postgres_model.js";
 import { postgresObjectPropertyFilterPredicates } from "../platform_object_property_filter_sql.js";
+import { postgresObjectFilterExpressionPredicate } from "../platform_object_filter_expression_sql.js";
 import { postgresObjectSearchPredicate } from "../platform_object_search_sql.js";
 import {
   mappedPostgresValues,
@@ -21,6 +22,7 @@ import {
 } from "../platform_persistence_postgres_jsonb_batches.js";
 import { setPostgresTenantContext } from "../platform_persistence_postgres_tenant.js";
 import { PlatformPersistenceConflictError } from "../../platform_persistence_helpers.js";
+import { lockExpectedPostgresSavedObjectSetSources, lockPostgresSavedObjectSetSources } from "./platform_persistence_postgres_saved_object_set_graph.js";
 
 type Tenant = { organizationId: string; spaceId: string };
 
@@ -167,6 +169,7 @@ export async function upsertPostgresSavedObjectSet(
       serializedPostgresJsonbValue(record, { valueLabel: "saved ObjectSet" }).json
     ]
   );
+  await lockPostgresSavedObjectSetSources(client, tenant, [operation]);
   await replaceObjectSetMembers(client, tenant, operation.namespace, "saved_object_set", record.objectSetId, record.objectTypeId, record.objectIds);
 }
 
@@ -175,23 +178,41 @@ export async function deletePostgresSavedObjectSet(
   operation: PlatformSavedObjectSetDeleteOperation
 ): Promise<void> {
   const tenant = await setPostgresTenantContext(client, operation);
-  const deleted = await client.query(
-    `delete from platform_saved_object_sets
+  const key = [tenant.organizationId, tenant.spaceId, operation.namespace, operation.objectSetId];
+  // A separate statement after acquiring the row lock sees dependencies committed by the previous lock holder.
+  const locked = await client.query(
+    `select object_set_id from platform_saved_object_sets
      where organization_id = $1
        and space_id = $2
        and namespace = $3
        and object_set_id = $4
-       and membership_version = $5`,
-    [
-      tenant.organizationId,
-      tenant.spaceId,
-      operation.namespace,
-      operation.objectSetId,
-      operation.expectedMembershipVersion
-    ]
+       and membership_version = $5
+       and ($6::jsonb is null or payload = $6::jsonb)
+     for update`,
+    [...key, operation.expectedMembershipVersion, operation.expectedRecord
+      ? serializedPostgresJsonbValue(operation.expectedRecord, { valueLabel: "expected saved ObjectSet" }).json : null]
+  );
+  if (locked.rowCount !== 1) {
+    throw new PlatformPersistenceConflictError("Saved ObjectSet changed or no longer exists. Refresh before deleting.");
+  }
+  await lockExpectedPostgresSavedObjectSetSources(client, tenant, operation.namespace, operation.expectedSourceRecords ?? []);
+  const deleted = await client.query(
+    `delete from platform_saved_object_sets
+     where organization_id = $1 and space_id = $2 and namespace = $3 and object_set_id = $4
+       and (not $5::boolean or $6::text is not distinct from (
+         select snapshot_id from platform_object_index_snapshots
+         where organization_id = $1 and space_id = $2 and namespace = $3 and is_latest
+       ))
+       and not exists (
+         select 1 from platform_saved_object_sets dependent
+         where dependent.organization_id = $1 and dependent.space_id = $2 and dependent.namespace = $3
+           and dependent.object_set_id <> $4
+           and dependent.payload->'derivation'->>'sourceObjectSetId' = $4
+       )`,
+    [...key, operation.expectedIndexSnapshotId !== undefined, operation.expectedIndexSnapshotId ?? null]
   );
   if (deleted.rowCount !== 1) {
-    throw new Error("Saved ObjectSet changed or no longer exists; deletion was not applied.");
+    throw new PlatformPersistenceConflictError("The Object Index changed or another ObjectSet still uses this source. Refresh before deleting.");
   }
   await client.query(
     `delete from platform_object_set_members
@@ -200,7 +221,7 @@ export async function deletePostgresSavedObjectSet(
        and namespace = $3
        and collection_kind = 'saved_object_set'
        and object_set_id = $4`,
-    [tenant.organizationId, tenant.spaceId, operation.namespace, operation.objectSetId]
+    key
   );
 }
 
@@ -278,6 +299,7 @@ export async function upsertPostgresSavedObjectSets(
         [batch.json]
       );
     }
+    await lockPostgresSavedObjectSetSources(client, platformTenantScope(group[0]), group);
     await replaceObjectSetMembersForCollections(
       client,
       group,
@@ -329,7 +351,7 @@ export async function replacePostgresObjectSetMembersFromQuery(
     const result = await client.query(
       `with batch as (
          select object_type_id, object_id, updated_at
-         from platform_active_indexed_objects_view
+         from platform_active_indexed_objects_view objects
          where ${where.join(" and ")}
          order by updated_at desc, object_id desc
          limit $${batchSizeParam}
@@ -669,6 +691,8 @@ function objectSetMemberIndexedObjectWhere(
     where.push(postgresObjectSearchPredicate(query, params));
   }
   where.push(...postgresObjectPropertyFilterPredicates(options.filters, params));
+  const expression = postgresObjectFilterExpressionPredicate(options.filterExpression, params);
+  if (expression) where.push(expression);
   addObjectSetMemberProjectScopeFilter(where, params, options);
   return where;
 }

@@ -7,11 +7,11 @@ import type {
   PlatformProjectResourceFileListResponse,
   PlatformProjectResourceRecord
 } from "../../../shared/types";
-import type { ResourceInventoryRow, ResourceStatusFilter } from "../ResourceManagementModel";
-import { resourceFileCount } from "../ResourceManagementModel";
+import type { ResourceInventoryRow, ResourceStatusFilter } from "../model/ResourceManagementModel";
+import { resourceFileCount } from "../model/ResourceManagementModel";
 import { projectResourceIcon } from "../resourceIcon";
-import type { ResourceActionState } from "../ResourceManagementTypes";
-import { formatDateTime, ResourceEmptyState, ResourcePageHeader, ResourcePanel } from "../ResourceManagementShared";
+import type { ResourceActionState } from "../model/ResourceManagementTypes";
+import { formatDateTime, ResourceEmptyState, ResourcePageHeader, ResourcePanel } from "../components/ResourceManagementShared";
 
 export function ResourceManagementInventory({
   loading,
@@ -122,7 +122,7 @@ export function ResourceManagementInventory({
                 return (
                   <tr key={`${project.projectId}:${resource.resourceId}`} onClick={() => onOpenResource(row)}>
                     <td><Icon icon={projectResourceIcon(resource)} /><span><strong>{resource.name}</strong><small>{resource.resourceId}</small></span></td>
-                    <td><span><strong>{project.name}</strong><small>{project.portfolio}</small></span></td>
+                    <td><span><strong>{project.name}</strong></span></td>
                     <td><span><strong>{resource.resourceType}</strong><small>{i18n.t(`resourceManagement.kind.${resource.kind}` as never)}</small></span></td>
                     <td><Tag minimal intent={resource.status === "active" ? "success" : resource.status === "draft" ? "warning" : "none"}>{i18n.t(`resourceManagement.status.${resource.status}` as never)}</Tag></td>
                     <td>{formatDateTime(resource.updatedAt, i18n.locale)}</td>

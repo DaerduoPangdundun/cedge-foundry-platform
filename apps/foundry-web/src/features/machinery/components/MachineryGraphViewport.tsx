@@ -276,7 +276,7 @@ export function machineryShowsMetricCards(zoom: number): boolean {
   // process. Keep cards collapsed at the normal 100% overview and only show
   // the three-metric resting card after the user deliberately zooms in.
   // Hover and keyboard focus still reveal every metric at any zoom level.
-  return zoom >= 1.2;
+  return zoom >= 1.6;
 }
 
 function clampZoom(value: number): number {

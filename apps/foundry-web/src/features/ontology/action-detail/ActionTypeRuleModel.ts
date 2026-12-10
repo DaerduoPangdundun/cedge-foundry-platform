@@ -6,6 +6,7 @@ import type {
   LogicParameterDefinition
 } from "../../../shared/types";
 import { actionTypeRulesRevisionPayload } from "./ActionTypeRevisionModel";
+import { interfaceActionPropertyParameterType } from "../../../shared/ontology-action-type-model";
 
 export type EditableOntologyRuleKind = "create" | "update" | "delete";
 
@@ -111,6 +112,8 @@ export interface ActionTypeInterfaceRuleInput {
   implementingObjectTypeIds: string[];
   description: string;
   propertyIds: string[];
+  propertyTypes?: Record<string, string>;
+  requiredPropertyIds?: string[];
   linkConstraintId?: string;
   targetKind?: "objectType" | "interface";
   targetId?: string;
@@ -188,6 +191,7 @@ export function actionTypeInterfaceRuleRevisionPayload(
   const interfaceReferenceParameterId = existing?.interfaceReferenceParameterId ?? `${identifier(interfaceId)}_object`;
   const objectTypeParameterId = existing?.objectTypeParameterId ?? `${identifier(interfaceId)}_object_type`;
   const propertyIds = operation === "delete" ? [] : uniqueStrings(input.propertyIds);
+  const requiredPropertyIds = new Set(input.requiredPropertyIds ?? []);
   const generatedParameters: ActionParameter[] = [
     operation === "create"
       ? {
@@ -214,8 +218,8 @@ export function actionTypeInterfaceRuleRevisionPayload(
     ...propertyIds.map((propertyId): ActionParameter => ({
       id: identifier(propertyId),
       label: humanize(propertyId),
-      type: "string",
-      required: false,
+      type: interfaceActionPropertyParameterType(input.propertyTypes?.[propertyId]),
+      required: operation === "create" && requiredPropertyIds.has(propertyId),
       inputMode: "user_input",
       visibility: "visible"
     }))

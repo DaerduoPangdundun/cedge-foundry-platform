@@ -1,10 +1,32 @@
 import type { MessageKey } from "../../../i18n";
+import { CAD_BOQ_TOOL_PRESENTATION } from "./agentCadBoqToolPresentation";
 
 export const AGENT_STUDIO_TOOL_PRESENTATION: Record<string, {
   titleKey: MessageKey;
   descriptionKey: MessageKey;
   icon: string;
 }> = {
+  ...CAD_BOQ_TOOL_PRESENTATION,
+  "agent.georeference_drawing": {
+    titleKey: "agentStudio.tool.georeferenceDrawing",
+    descriptionKey: "agentStudio.tool.georeferenceDrawingDescription",
+    icon: "map-marker"
+  },
+  "agent.plan_readonly_task": {
+    titleKey: "agentStudio.tool.planReadonlyTask",
+    descriptionKey: "agentStudio.tool.planReadonlyTaskDescription",
+    icon: "list"
+  },
+  "agent.ocr_drawing_page": {
+    titleKey: "agentStudio.tool.ocrDrawingPage",
+    descriptionKey: "agentStudio.tool.ocrDrawingPageDescription",
+    icon: "search-text"
+  },
+  "agent.inspect_drawing_document": {
+    titleKey: "agentStudio.tool.inspectDrawingDocument",
+    descriptionKey: "agentStudio.tool.inspectDrawingDocumentDescription",
+    icon: "document"
+  },
   "agent.apply_action": {
     titleKey: "agentStudio.tool.applyAction",
     descriptionKey: "agentStudio.tool.applyActionDescription",

@@ -1,4 +1,8 @@
+import {authorizeProposalActionRuntime} from "../registry/action_runtime_authority.js";
+import { ActionDefinitionChangedError, actionDefinitionSha256 } from "../registry/action_definition_pin.js";
 import { createHash } from "node:crypto";
+import { writeExecutionOutboxRequiresExternalReview } from "#shared/actions";
+import { automaticIntakeExecutionBlockers } from "./automatic_intake_policy.js";
 import type {
   ActionEffectDefinition,
   ActionSideEffectExecutionPhase,
@@ -28,11 +32,6 @@ interface CurrentOutboxExecutionIdentity {
   requestedBy?: string;
   blockers: string[];
   retryable: boolean;
-}
-
-export function outboxRequiresExternalReview(outbox: WriteExecutionOutboxRecord): boolean {
-  return outbox.executorExecution?.mutationSubmitted === true
-    && outbox.executorExecution.mutationAudit?.rollback.status === "manual_review_required";
 }
 
 async function currentOutboxExecutionIdentity(
@@ -99,10 +98,11 @@ export async function drainExecutionOutboxRecord(
   executor: PlatformGovernedWriteExecutor | undefined,
   options: PlatformWriteProposalServicesOptions,
   now: Date,
-  executionOptions: PlatformWriteExecutionOptions = {}
+  executionOptions: PlatformWriteExecutionOptions = {},
+  beforeDispatch?: () => Promise<void>
 ): Promise<WriteExecutionOutboxRecord> {
   if (outbox.executorAttached && outbox.realWriteEnabled && executor?.execute) {
-    return executeActionPipeline(outbox, proposal, executor, options, now, executionOptions);
+    return executeActionPipeline(outbox, proposal, executor, options, now, executionOptions, beforeDispatch);
   }
   return rescheduleExecutorMissingOutbox(outbox, now);
 }
@@ -113,8 +113,32 @@ async function executeActionPipeline(
   executor: PlatformGovernedWriteExecutor,
   options: PlatformWriteProposalServicesOptions,
   now: Date,
-  executionOptions: PlatformWriteExecutionOptions
+  executionOptions: PlatformWriteExecutionOptions,
+  beforeDispatch?: () => Promise<void>
 ): Promise<WriteExecutionOutboxRecord> {
+  try {
+    const definitionPin = actionDefinitionSha256(outbox);
+    if (definitionPin && (!proposal || actionDefinitionSha256(proposal) !== definitionPin)) {
+      throw new ActionDefinitionChangedError();
+    }
+    if (proposal) await authorizeProposalActionRuntime(proposal, options);
+    else if (options.actionRuntimeAuthority?.owns(outbox.actionTypeId ?? "")) throw new Error("Plugin proposal authority is unavailable");
+  } catch (error) {
+    if ((error as { status?: number })?.status === 503) throw error;
+    return applyExecutorExecutionResult(outbox, {ok: false, executed: false, executedAt: now.toISOString(), executorName: executor.name,
+      operation: outbox.operation, mutationSubmitted: false, retryable: false,
+      blockers: [error instanceof ActionDefinitionChangedError ? error.message : "Current proposal authority rejected execution."], warnings: []}, now);
+  }
+  if (proposal?.approvalPolicy) {
+    let blockers: string[];
+    let retryable = false;
+    try { blockers = await automaticIntakeExecutionBlockers(proposal, options); }
+    catch { blockers = ["Automatic intake policy lookup is temporarily unavailable"]; retryable = true; }
+    if (blockers.length) return applyExecutorExecutionResult(outbox, {
+      ok: false, executed: false, executedAt: now.toISOString(), executorName: executor.name,
+      operation: outbox.operation, mutationSubmitted: false, retryable, blockers, warnings: [],
+    }, now);
+  }
   const currentIdentity = await currentOutboxExecutionIdentity(outbox, proposal, executor, executionOptions);
   if (!currentIdentity.principal) {
     return applyExecutorExecutionResult(outbox, {
@@ -193,7 +217,8 @@ async function executeActionPipeline(
         effect,
         "pre_object_write",
         options,
-        authorizedExecutionOptions
+        authorizedExecutionOptions,
+        beforeDispatch
       );
       stagedOutbox = appendSideEffectExecution(stagedOutbox, execution);
       if (!execution.ok) {
@@ -206,6 +231,7 @@ async function executeActionPipeline(
           operation: stagedOutbox.operation,
           mutationSubmitted: false,
           retryable: execution.retryable,
+          ...(execution.externalReviewRequired ? { externalReviewRequired: true as const } : {}),
           blockers: execution.blockers.length
             ? execution.blockers
             : [`Action pre-write effect '${effect.id}' failed before object changes.`],
@@ -225,7 +251,21 @@ async function executeActionPipeline(
   }
 
   const objectExecutionStartedAt = new Date().toISOString();
-  const rawObjectExecution = await executor.execute!(stagedOutbox, authorizedExecutionOptions);
+  await authorizeProposalActionRuntime(proposal, options);
+  await beforeDispatch?.();
+  const rawObjectExecution = await executor.execute!(stagedOutbox, {...authorizedExecutionOptions,authorizeMutation:async()=>{
+    await authorizedExecutionOptions.authorizeMutation?.();
+    await authorizeProposalActionRuntime(proposal, options);
+    await beforeDispatch?.();
+  }});
+  try {await authorizeProposalActionRuntime(proposal, options,"receipt");} catch {
+    // The executor may already have committed. Preserve uncertainty and block automatic replay or subsequent effects.
+    const mayHaveCommitted = rawObjectExecution.mutationSubmitted || rawObjectExecution.executed || rawObjectExecution.externalReviewRequired;
+    return applyExecutorExecutionResult(stagedOutbox, {ok: false, executed: false, executedAt: new Date().toISOString(), executorName: executor.name,
+      operation: outbox.operation, mutationSubmitted: rawObjectExecution.mutationSubmitted, retryable: false,
+      ...(mayHaveCommitted ? { externalReviewRequired: true as const } : {}),
+      blockers: ["Action plugin authority changed during dispatch; reconcile the native effect before any further action."], warnings: []}, now);
+  }
   const objectExecution: WriteExecutorExecutionResult = {
     ...rawObjectExecution,
     startedAt: rawObjectExecution.startedAt ?? objectExecutionStartedAt
@@ -235,6 +275,7 @@ async function executeActionPipeline(
   if (options.payloadCommitter && proposal) {
     const commitStartedAt = new Date().toISOString();
     try {
+      await beforeDispatch?.();
       await options.payloadCommitter.commit(proposal, executedOutbox);
     } catch (error) {
       const completedAt = new Date().toISOString();
@@ -267,7 +308,8 @@ async function executeActionPipeline(
       effect,
       "post_object_write",
       options,
-      authorizedExecutionOptions
+      authorizedExecutionOptions,
+      beforeDispatch
     )
   );
   for (const execution of postExecutions) {
@@ -282,7 +324,8 @@ async function dispatchActionSideEffect(
   effect: ActionEffectDefinition,
   phase: ActionSideEffectExecutionPhase,
   options: PlatformWriteProposalServicesOptions,
-  executionOptions: { signal?: AbortSignal }
+  executionOptions: PlatformWriteExecutionOptions,
+  beforeDispatch?: () => Promise<void>
 ): Promise<ActionSideEffectExecutionRecord> {
   const startedAt = new Date().toISOString();
   const failureVisibleToUser = phase === "pre_object_write";
@@ -323,10 +366,18 @@ async function dispatchActionSideEffect(
       failureVisibleToUser
     };
   }
+  const authorizeMutation = async () => {
+    await executionOptions.authorizeMutation?.();
+    await authorizeProposalActionRuntime(proposal, options);
+    await beforeDispatch?.();
+  };
+  let dispatcherInvoked = false;
   try {
+    await authorizeMutation();
+    dispatcherInvoked = true;
     const result = await options.sideEffectDispatcher.dispatch(
       { effect, phase, proposal, outbox },
-      executionOptions
+      { ...executionOptions, authorizeMutation }
     );
     return {
       ...result,
@@ -351,6 +402,7 @@ async function dispatchActionSideEffect(
       ok: false,
       dispatcherName: options.sideEffectDispatcher.name,
       retryable: false,
+      ...(dispatcherInvoked ? { externalReviewRequired: true as const } : {}),
       blockers: [error instanceof Error ? error.message : String(error)],
       warnings: [],
       failureVisibleToUser
@@ -602,8 +654,7 @@ function applyExecutorExecutionResult(
     };
   }
   const attempt = outbox.attempt + 1;
-  const requiresExternalReview = execution.mutationSubmitted === true
-    && execution.mutationAudit?.rollback.status === "manual_review_required";
+  const requiresExternalReview = writeExecutionOutboxRequiresExternalReview({ ...outbox, executorExecution: execution });
   const exhausted = requiresExternalReview || !execution.retryable || attempt >= outbox.maxAttempts;
   return {
     ...baseOutbox,

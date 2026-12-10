@@ -55,9 +55,9 @@
   container-type: inline-size;
   overflow: hidden;
   background:
-    linear-gradient(#dce5ee 1px, transparent 1px),
-    linear-gradient(90deg, #dce5ee 1px, transparent 1px);
-  background-color: #edf2f7;
+    linear-gradient(var(--pipeline-canvas-grid-color) 1px, transparent 1px),
+    linear-gradient(90deg, var(--pipeline-canvas-grid-color) 1px, transparent 1px);
+  background-color: var(--pipeline-canvas-color);
   background-size: 28px 28px;
   cursor: grab;
   touch-action: none;

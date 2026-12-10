@@ -1,4 +1,5 @@
-import { Checkbox, Icon, Switch } from "@blueprintjs/core";
+import { Callout, Checkbox, Icon, Switch } from "@blueprintjs/core";
+import { useId } from "react";
 import type { I18nApi } from "../../../i18n";
 import { linkDisplayName } from "../../../shared/foundry-model";
 import type { LinkType, ObjectTypeConfigForm } from "../../../shared/types";
@@ -16,6 +17,8 @@ export function ObjectSearchAroundCapabilityEditor({
   locked?: boolean;
   onChange: (patch: Partial<ObjectTypeConfigForm>) => void;
 }) {
+  const mergeSwitchId = useId();
+  const mergeHelpId = `${mergeSwitchId}-help`;
   const capability = form.searchAround;
   const incoming = capability?.incomingLinkTypeIdsToMerge ?? [];
   const outgoing = capability?.outgoingLinkTypeIdsToMerge ?? [];
@@ -46,12 +49,21 @@ export function ObjectSearchAroundCapabilityEditor({
           href="https://www.palantir.com/docs/foundry/map/integrate-searcharounds"
           rel="noreferrer" target="_blank">{i18n.t("common.learnMore")}</a>
       </header>
-      <div className="capability-card__body">
-        <Switch checked={capability?.linkMergeAlways === true}
-          disabled={locked}
-          label={i18n.t("detail.linkMergeAlways")}
-          onChange={(event) => update({ ...capability, linkMergeAlways: event.currentTarget.checked })} />
-        <p>{i18n.t("detail.linkMergeAlwaysDescription")}</p>
+      <div className="capability-search-around__body">
+        <div className="capability-search-around__setting">
+          <div>
+            <label htmlFor={mergeSwitchId}>{i18n.t("detail.linkMergeAlways")}</label>
+            <p id={mergeHelpId}>{i18n.t("detail.linkMergeAlwaysDescription")}</p>
+          </div>
+          <Switch
+            aria-describedby={mergeHelpId}
+            checked={capability?.linkMergeAlways === true}
+            className="capability-search-around__switch"
+            disabled={locked}
+            id={mergeSwitchId}
+            onChange={(event) => update({ ...capability, linkMergeAlways: event.currentTarget.checked })}
+          />
+        </div>
         {links.length ? (
           <div className="capability-search-around-links">
             <fieldset disabled={locked || capability?.linkMergeAlways === true}>
@@ -67,7 +79,7 @@ export function ObjectSearchAroundCapabilityEditor({
                 onChange={() => update({ ...capability, outgoingLinkTypeIdsToMerge: toggle(outgoing, link.id) })} />)}
             </fieldset>
           </div>
-        ) : <p>{i18n.t("detail.noLinksForLinkMerge")}</p>}
+        ) : <Callout className="capability-search-around__empty" icon="info-sign">{i18n.t("detail.noLinksForLinkMerge")}</Callout>}
       </div>
     </section>
   );

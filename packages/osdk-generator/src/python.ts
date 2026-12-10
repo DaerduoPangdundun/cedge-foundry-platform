@@ -25,6 +25,10 @@ export function generatePythonOsdkPackage(manifest: OsdkResourceManifest): Gener
     textFile(`${moduleName}/__init__.py`, generatedInit(manifest)),
     textFile(`${moduleName}/client.py`, generatedClient(manifest)),
     textFile(`${moduleName}/manifest.json`, `${canonicalJson(manifest)}\n`),
+    textFile(`${moduleName}/resources.json`, `${canonicalJson({ applicationId: manifest.applicationId, projectId: manifest.projectId,
+      manifestSha256, operationBindings: manifest.selection.operationBindings ?? [], objectTypes: manifest.objectTypes,
+      interfaceTypes: manifest.interfaceTypes, links: manifest.links, actionTypes: manifest.actionTypes, logicFunctions: manifest.logicFunctions })}\n`),
+    textFile(`${moduleName}/README.md`, operationDocumentation(manifest)),
     textFile(`${distInfo}/METADATA`, generatedMetadata(manifest, distribution)),
     textFile(`${distInfo}/WHEEL`, "Wheel-Version: 1.0\nGenerator: foundry-platform-osdk-generator\nRoot-Is-Purelib: true\nTag: py3-none-any\n"),
     textFile(`${distInfo}/top_level.txt`, `${moduleName}\n`)
@@ -83,7 +87,8 @@ function generatedClient(manifest: OsdkResourceManifest): string {
 `from __future__ import annotations
 
 import json
-from types import SimpleNamespace
+import re
+from types import SimpleNamespace, MappingProxyType
 from typing import Any, Callable, Iterator, Mapping
 from urllib.error import HTTPError
 from urllib.parse import quote, urlencode, urlparse
@@ -100,6 +105,71 @@ class FoundryApiError(RuntimeError):
 TokenSource = str | Callable[[], str]
 
 
+def _freeze_binding(value: Any) -> Any:
+    if isinstance(value, dict):
+        return MappingProxyType({key: _freeze_binding(item) for key, item in value.items()})
+    if isinstance(value, list):
+        return tuple(_freeze_binding(item) for item in value)
+    return value
+
+
+class _OperationApi:
+    def __init__(self, client: "${className}", binding: dict[str, Any]) -> None:
+        self._client = client
+        self._binding = _freeze_binding(binding)
+
+    @property
+    def binding(self) -> Mapping[str, Any]:
+        return self._binding
+
+    def call(self, input: Mapping[str, Any] | None = None) -> dict[str, Any]:
+        if input is not None and not isinstance(input, Mapping):
+            raise TypeError("Operation input must be an object")
+        args = dict(input or {})
+        if any(key in args for key in ("projectId", "resourceId", "resourceType", "actor", "organizationId", "spaceId", "applicationBinding", "operationBinding")):
+            raise ValueError("Operation scope cannot be overridden")
+        target = self._binding["target"]
+        if self._binding.get("authoritySnapshot"):
+            if "requestPins" not in self._binding:
+                raise ValueError("Explicit SDK request pins are required")
+            for key, value in self._binding["requestPins"].items():
+                if key in args and (type(args[key]) is not type(value) or args[key] != value):
+                    raise ValueError("Operation request pin does not match its binding")
+                args[key] = value
+        elif target["kind"] == "data_connection_source":
+            if "sourceId" in args and args["sourceId"] != target["sourceId"]:
+                raise ValueError("Operation source does not match its binding")
+            args["sourceId"] = target["sourceId"]
+        publication = None if self._binding.get("authoritySnapshot") else self._binding.get("publication")
+        if publication and publication.get("kind") == "workshop":
+            for key in ("draftId", "version", "payloadSha256"):
+                if key in args and args[key] != publication[key]:
+                    raise ValueError("Workshop publication does not match its binding")
+                args[key] = publication[key]
+        elif publication:
+            for key in ("expectedVersion", "expectedApplicationVersion"):
+                if key in args and args[key] != publication["version"]:
+                    raise ValueError("Operation publication version does not match its binding")
+            if "expectedArtifactSha256" in args and args["expectedArtifactSha256"] != publication["artifactSha256"]:
+                raise ValueError("Operation publication artifact does not match its binding")
+        return self._client._request("POST", "/api/tools/run", {"name": self._binding["operation"]["apiName"], "input": args},
+            self._scope())
+
+    def read_result(self, result_id: str) -> dict[str, Any]:
+        if not isinstance(result_id, str) or re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,511}", result_id) is None:
+            raise ValueError("Invalid operation result ID")
+        target = self._binding["target"]
+        return self._client._request("GET", f"/api/tool-results/{quote(result_id, safe='')}", None,
+            self._scope())
+
+    def _scope(self) -> dict[str, Any]:
+        target = self._binding["target"]
+        scope = {"projectId": self._client.project_id}
+        if target["kind"] in ("project_resource", "data_connection_source"):
+            scope.update({"resourceId": target["resourceId"], "resourceType": target["resourceType"]})
+        return scope
+
+
 class _ObjectApi:
     def __init__(self, client: "${className}", object_type_id: str) -> None:
         self._client = client
@@ -107,10 +177,10 @@ class _ObjectApi:
 
     def query(self, **request: Any) -> dict[str, Any]:
         body = {**request, "objectTypeId": self.object_type_id, "projectId": self._client.project_id, "scope": "project"}
-        return self._client._request("POST", "/api/v1/objects/query", body, {"projectId": self._client.project_id, "scope": "project"})
+        return self._client._request("POST", "/api/objects/query", body, {"projectId": self._client.project_id, "scope": "project"})
 
     def get(self, object_id: str, **scope: Any) -> dict[str, Any]:
-        return self._client._request("GET", f"/api/v1/objects/{quote(self.object_type_id, safe='')}/{quote(object_id, safe='')}", None, {"projectId": self._client.project_id, "scope": "project", **scope})
+        return self._client._request("GET", f"/api/objects/{quote(self.object_type_id, safe='')}/{quote(object_id, safe='')}", None, {"projectId": self._client.project_id, "scope": "project", **scope})
 
 
 class _InterfaceApi:
@@ -132,11 +202,11 @@ class _ActionApi:
 
     def validate(self, parameters: Mapping[str, Any], **request: Any) -> dict[str, Any]:
         body = {**request, "actionTypeId": self.action_type_id, "parameters": dict(parameters)}
-        return self._client._request("POST", f"/api/v1/action-types/{quote(self.action_type_id, safe='')}/validate", body, {"projectId": self._client.project_id})
+        return self._client._request("POST", f"/api/action-types/{quote(self.action_type_id, safe='')}/validate", body, {"projectId": self._client.project_id})
 
     def propose(self, parameters: Mapping[str, Any], question: str | None = None, **request: Any) -> dict[str, Any]:
         body = {**request, "question": question or f"Apply {self.title}", "projectId": self._client.project_id, "actionTypeId": self.action_type_id, "parameters": dict(parameters)}
-        return self._client._request("POST", "/api/v1/proposals", body, {"projectId": self._client.project_id})
+        return self._client._request("POST", "/api/proposals", body, {"projectId": self._client.project_id})
 
 
 class _FunctionApi:
@@ -146,7 +216,7 @@ class _FunctionApi:
 
     def run(self, input: Mapping[str, Any], **request: Any) -> dict[str, Any]:
         body = {**request, "functionId": self.function_id, "input": dict(input)}
-        return self._client._request("POST", "/api/v1/logic/runs", body, {"projectId": self._client.project_id})
+        return self._client._request("POST", "/api/logic/runs", body, {"projectId": self._client.project_id})
 
 
 class _QueryApi:
@@ -158,7 +228,7 @@ class _QueryApi:
     def execute(self, **parameters: Any) -> Any:
         response = self._client._request(
             "POST",
-            f"/api/v1/v2/ontologies/{quote(self.ontology_space_id, safe='')}/queries/{quote(self.api_name, safe='')}/execute",
+            f"/api/v2/ontologies/{quote(self.ontology_space_id, safe='')}/queries/{quote(self.api_name, safe='')}/execute",
             {"parameters": parameters},
             {"projectId": self._client.project_id},
         )
@@ -196,6 +266,7 @@ class ${className}:
         self.application_token = application_token
         self.default_headers = dict(default_headers or {})
         self.timeout_seconds = timeout_seconds
+        self.operations = tuple(_OperationApi(self, binding) for binding in json.loads(${pythonString(canonicalJson(manifest.selection.operationBindings ?? []))}))
         self.objects = SimpleNamespace(**{
 ${objectEntries}
         })
@@ -245,7 +316,7 @@ ${queryEntries}
             raise FoundryApiError(error.code, str(message), parsed) from error
 
     def _stream_query(self, ontology_space_id: str, api_name: str, parameters: Mapping[str, Any]) -> Iterator[Any]:
-        path = f"/api/v1/v2/ontologies/{quote(ontology_space_id, safe='')}/queries/{quote(api_name, safe='')}/executeStreaming"
+        path = f"/api/v2/ontologies/{quote(ontology_space_id, safe='')}/queries/{quote(api_name, safe='')}/executeStreaming"
         url = f"{self.base_url}{path}?{urlencode({'projectId': self.project_id})}"
         headers = {"Accept": "text/event-stream", "Content-Type": "application/json", **self.default_headers}
         access_token = self._token(self.access_token)
@@ -293,6 +364,10 @@ ${queryEntries}
         if not completed:
             raise RuntimeError("Platform streaming Ontology query ended without completion evidence")
 `;
+}
+
+function operationDocumentation(manifest: OsdkResourceManifest): string {
+  return `# ${manifest.packageName} Python OSDK\n\nUse \`operation = client.operations[index]\`, then \`receipt = operation.call(input)\`. Call returns the public ToolRunResponse dictionary. When receipt.get("resultRetention") is "ephemeral", use receipt["result"] directly; there is no saved result or preview. Otherwise, when resultRef is present, read_result(receipt["resultRef"]["resultId"]) fetches the full ToolResultResponse dictionary under the same fixed scope and credentials. Each immutable binding retains the exact operation identity, target and optional publication. Multiple targets of the same API remain separate entries. Source IDs are fixed; supplied publication pins must match. The platform identity and application token are both required; the server performs final current ACL, manifest and publication authorization, including every result read.\n\n\`\`\`json\n${canonicalJson(manifest.selection.operationBindings ?? [])}\n\`\`\`\n`;
 }
 
 function generatedMetadata(manifest: OsdkResourceManifest, distribution: string): string {

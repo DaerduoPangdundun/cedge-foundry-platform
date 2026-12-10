@@ -1,0 +1,45 @@
+.cad-native-source-bar.cad-source-header {
+  gap: 6px;
+  min-width: 0;
+  flex-shrink: 0;
+}
+
+.cad-native-source-bar.cad-source-header > strong {
+  flex-shrink: 0;
+  max-width: clamp(64px, 20vw, 260px);
+}
+
+.cad-source-header-notices {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+
+.cad-source-header-notices > .cad-source-display-notices {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+}
+
+.cad-source-header-actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: 4px;
+}
+.cad-source-header > [data-testid="cad-source-focus"] {
+  min-width: 0;
+  max-width: 30%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 720px) {
+  .cad-source-header > code {
+    display: none;
+  }
+
+  .cad-source-header-actions {
+    gap: 0;
+  }
+}

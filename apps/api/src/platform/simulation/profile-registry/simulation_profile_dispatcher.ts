@@ -1,5 +1,5 @@
-import type { SimulationTickRunner } from "../simulation_adapters.js";
-import { SimulationServiceError } from "../simulation_errors.js";
+import type { SimulationTickRunner } from "../runtime/simulation_adapters.js";
+import { SimulationServiceError } from "../contracts/simulation_errors.js";
 import {
   assertNoValidationIssues,
   requireSimulationProfile
@@ -8,10 +8,13 @@ import type { SimulationProfileRegistry } from "./simulation_profile.js";
 import { simulationProfileParametersHash } from "./simulation_profile_parameters_hash.js";
 import { simulationCapabilityProfileDigest } from "./simulation_profile_contract.js";
 
+const nativeDispatchers = new WeakMap<SimulationTickRunner, SimulationProfileRegistry>();
+export const simulationProfileDispatcherRegistry = (runner: SimulationTickRunner) => nativeDispatchers.get(runner);
+
 export function createSimulationProfileDispatcher(
   registry: SimulationProfileRegistry
 ): SimulationTickRunner {
-  return {
+  const runner: SimulationTickRunner = {
     mode: "inline",
     async advance(input) {
       const resolution = assertSimulationRunProfileCompatibility(registry, input.run);
@@ -36,6 +39,8 @@ export function createSimulationProfileDispatcher(
       return output;
     }
   };
+  nativeDispatchers.set(runner, registry);
+  return runner;
 }
 
 export function assertSimulationRunProfileCompatibility(

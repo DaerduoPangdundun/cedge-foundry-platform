@@ -156,7 +156,7 @@ export function DeveloperApplicationResourcesPanel({ application, onApplicationC
       {validation ? <ResourceValidationCallout validation={validation} /> : null}
 
       <Card className="developer-console-resource-editor__toolbar">
-        <div><span className="developer-console__eyebrow">ONTOLOGY SDK SURFACE</span><h2>{i18n.t("developerConsole.resource.configure")}</h2><p>{i18n.t("developerConsole.resource.configureDescription")}</p></div>
+        <div><span className="developer-console__eyebrow">{i18n.t("developerConsole.eyebrow.ontologySdkSurface")}</span><h2>{i18n.t("developerConsole.resource.configure")}</h2><p>{i18n.t("developerConsole.resource.configureDescription")}</p></div>
         <span><Tag icon="cube" minimal>{i18n.t("developerConsole.resource.selectedCount", { count: selectedCount })}</Tag></span>
       </Card>
 

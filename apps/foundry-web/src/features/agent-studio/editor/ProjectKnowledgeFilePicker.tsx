@@ -267,7 +267,6 @@ export function ProjectKnowledgeFilePicker({
   return (
     <div className={compact ? "agent-studio-knowledge-quick compact" : "agent-studio-knowledge-quick"}>
       <input
-        accept=".docx,.pptx,.xlsx"
         aria-label={i18n.t("agentStudio.knowledgeUploadFiles")}
         className="agent-studio-knowledge-quick__input"
         disabled={uploading || building || !projectId}

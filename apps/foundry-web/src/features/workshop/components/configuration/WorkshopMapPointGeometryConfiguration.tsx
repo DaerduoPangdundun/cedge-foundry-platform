@@ -46,7 +46,7 @@ export function WorkshopMapPointGeometryConfiguration({
           });
         }}
       >
-        <option value="">Select binding</option>
+        <option value="">{i18n.t("workshop.map.selectBinding")}</option>
         {pointBindings.map((binding) => (
           <option key={`geopoint:${binding.id}`} value={`geopoint:${binding.id}`}>
             {i18n.t("map.geometrySource.geopoint")}: {binding.label}

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import pg from "pg";
+import type pg from "pg";
 import type {
   PlatformProjectResourceFileBlob,
   PlatformProjectResourceFileTransactionType,
@@ -7,20 +7,39 @@ import type {
   PlatformProjectResourceFilesCompactOperation,
   PlatformProjectResourceFilesDeleteOperation,
   PlatformProjectResourceFilesReplaceOperation
-} from "../../../../platform/projects/platform_project_resource_file_persistence.js";
-import { DEFAULT_PROJECT_RESOURCE_FILE_BRANCH_NAME } from "../../../../platform/projects/platform_project_resource_file_persistence.js";
+} from "../../../../platform/projects/files/platform_project_resource_file_persistence.js";
+import {
+  DEFAULT_PROJECT_RESOURCE_FILE_BRANCH_NAME,
+  MAX_PROJECT_RESOURCE_FILE_SHARED_CONTENT_BYTES
+} from "../../../../platform/projects/files/platform_project_resource_file_persistence.js";
+import { pipelineDatasetOutputTransactionStream } from "../../../../platform/projects/files/platform_project_pipeline_dataset_output.js";
 import { iso } from "../platform_persistence_postgres_model.js";
+import type { PostgresProjectFileQuotaPolicy } from "../platform_persistence_postgres_project_file_quota_policy.js";
 import {
   serializedPostgresJsonbBatches,
   serializedPostgresJsonbValue
 } from "../platform_persistence_postgres_jsonb_batches.js";
 import { setPostgresTenantContext } from "../platform_persistence_postgres_tenant.js";
+import { prunePostgresProjectResourceFileContents } from "./platform_persistence_postgres_project_file_contents.js";
+import { POSTGRES_PROTECTED_PROJECT_FILE_TRANSACTIONS_CTE } from "./platform_persistence_postgres_project_file_history.js";
+import {
+  assertPostgresProjectFileCompactionPreservesObjectEditHistory,
+  assertPostgresProjectFileQuota,
+  assertPostgresProjectResourceFileCompactionTarget,
+  assertPostgresProjectResourceFileSourceHead
+} from "./platform_persistence_postgres_project_file_write_guards.js";
+
+export { assertPostgresProjectFileQuota } from "./platform_persistence_postgres_project_file_write_guards.js";
+
 export async function replacePostgresProjectResourceFiles(
   client: pg.PoolClient,
-  operation: PlatformProjectResourceFilesReplaceOperation
+  operation: PlatformProjectResourceFilesReplaceOperation,
+  resolveQuota?: PostgresProjectFileQuotaPolicy
 ): Promise<void> {
   const tenant = await setPostgresTenantContext(client, operation);
   await lockPostgresProjectResourceFileScope(client, tenant, operation);
+  await assertPostgresProjectResourceFileSourceHead(client, tenant, operation);
+  await assertPostgresProjectFileQuota(client, tenant, operation, resolveQuota);
   const transactionId = operation.transactionId ?? projectResourceFileTransactionId("snapshot");
   const committedAt = operation.committedAt ?? new Date().toISOString();
   const createdBy = operation.files[0]?.createdBy ?? "system";
@@ -39,24 +58,27 @@ export async function replacePostgresProjectResourceFiles(
     createdAt: transactionCommittedAt,
     createdBy
   });
-  await deletePostgresProjectResourceFileTransactionManifests(client, tenant, operation, transactionId, transactionCommittedAt);
-  await client.query(
-    `delete from platform_project_resource_files
-     where organization_id = $1 and space_id = $2 and namespace = $3 and project_id = $4 and resource_id = $5`,
-    [tenant.organizationId, tenant.spaceId, operation.namespace, operation.projectId, operation.resourceId]
+  const replacedManifests = await deletePostgresProjectResourceFileTransactionManifests(
+    client, tenant, operation, transactionId, transactionCommittedAt
   );
+  const replacedActiveFiles = await deletePostgresProjectResourceFileActiveView(client, tenant, operation);
   await insertPostgresProjectResourceFileTransactionManifests(
     client, tenant, operation, transactionId, transactionCommittedAt, projectResourceFileWriteRows(operation.files)
   );
   await upsertPostgresProjectResourceFileActiveView(client, tenant, operation, projectResourceFileWriteRows(operation.files));
+  if (replacedManifests || replacedActiveFiles) await prunePostgresProjectResourceFileContents(client, tenant, operation);
   await refreshPostgresProjectResourceFileSummary(client, tenant, operation);
 }
+
 export async function appendPostgresProjectResourceFiles(
   client: pg.PoolClient,
-  operation: PlatformProjectResourceFilesAppendOperation
+  operation: PlatformProjectResourceFilesAppendOperation,
+  resolveQuota?: PostgresProjectFileQuotaPolicy
 ): Promise<void> {
   const tenant = await setPostgresTenantContext(client, operation);
   await lockPostgresProjectResourceFileScope(client, tenant, operation);
+  await assertPostgresProjectResourceFileSourceHead(client, tenant, operation);
+  await assertPostgresProjectFileQuota(client, tenant, operation, resolveQuota);
   const transactionId = operation.transactionId ?? projectResourceFileTransactionId("append");
   const committedAt = operation.committedAt ?? new Date().toISOString();
   const createdBy = operation.files[0]?.createdBy ?? "system";
@@ -75,11 +97,14 @@ export async function appendPostgresProjectResourceFiles(
     createdAt: transactionCommittedAt,
     createdBy
   });
-  await deletePostgresProjectResourceFileTransactionManifests(client, tenant, operation, transactionId, transactionCommittedAt);
+  const replacedManifests = await deletePostgresProjectResourceFileTransactionManifests(
+    client, tenant, operation, transactionId, transactionCommittedAt
+  );
   await insertPostgresProjectResourceFileTransactionManifests(
     client, tenant, operation, transactionId, transactionCommittedAt, projectResourceFileWriteRows(operation.files)
   );
   await upsertPostgresProjectResourceFileActiveView(client, tenant, operation, projectResourceFileWriteRows(operation.files));
+  if (replacedManifests) await prunePostgresProjectResourceFileContents(client, tenant, operation);
   await refreshPostgresProjectResourceFileSummary(client, tenant, operation);
 }
 export async function compactPostgresProjectResourceFiles(
@@ -87,7 +112,9 @@ export async function compactPostgresProjectResourceFiles(
   operation: PlatformProjectResourceFilesCompactOperation
 ): Promise<void> {
   const tenant = await setPostgresTenantContext(client, operation);
+  await assertPostgresProjectResourceFileCompactionTarget(client, tenant, operation);
   await lockPostgresProjectResourceFileScope(client, tenant, operation);
+  await assertPostgresProjectFileCompactionPreservesObjectEditHistory(client, tenant, operation);
   const transactionId = operation.transactionId ?? projectResourceFileTransactionId("compact");
   const committedAt = operation.committedAt ?? new Date().toISOString();
   await assertPostgresProjectResourceFileBranchesResolvable(client, tenant, operation);
@@ -118,6 +145,7 @@ export async function compactPostgresProjectResourceFiles(
     client, tenant, operation, transactionId, transactionCommittedAt, fileCount
   );
   await prunePostgresProjectResourceFileHistory(client, tenant, operation, transactionId);
+  await prunePostgresProjectResourceFileContents(client, tenant, operation);
 }
 
 export async function deletePostgresProjectResourceFiles(
@@ -143,12 +171,11 @@ export async function deletePostgresProjectResourceFiles(
     createdAt: transactionCommittedAt,
     createdBy: operation.deletedBy ?? "system"
   });
-  await deletePostgresProjectResourceFileTransactionManifests(client, tenant, operation, transactionId, transactionCommittedAt);
-  await client.query(
-    `delete from platform_project_resource_files
-     where organization_id = $1 and space_id = $2 and namespace = $3 and project_id = $4 and resource_id = $5`,
-    [tenant.organizationId, tenant.spaceId, operation.namespace, operation.projectId, operation.resourceId]
+  const replacedManifests = await deletePostgresProjectResourceFileTransactionManifests(
+    client, tenant, operation, transactionId, transactionCommittedAt
   );
+  const replacedActiveFiles = await deletePostgresProjectResourceFileActiveView(client, tenant, operation);
+  if (replacedManifests || replacedActiveFiles) await prunePostgresProjectResourceFileContents(client, tenant, operation);
   await refreshPostgresProjectResourceFileSummary(client, tenant, operation);
 }
 
@@ -261,6 +288,7 @@ export interface ProjectResourceFileWriteRow {
   blob_ref: string | null;
   blob_metadata: Record<string, unknown>;
   content_base64: string | null;
+  shared_content_base64?: string;
   created_at: string;
   created_by: string;
 }
@@ -272,16 +300,25 @@ function projectResourceFileTransactionId(prefix: "snapshot" | "append" | "compa
 }
 
 export function projectResourceFileWriteRow(file: PlatformProjectResourceFileBlob): ProjectResourceFileWriteRow {
+  const storageKind = file.storage?.kind ?? "postgres-bytea";
+  const metadata = file.storage?.metadata ?? {};
+  const { inlineContentBase64, ...fileMetadata } = metadata;
+  const content = storageKind === "blob-ref" ? null : file.content.toString("base64");
+  const shared = storageKind === "postgres-bytea" && typeof inlineContentBase64 === "string";
+  if (shared && (inlineContentBase64 !== content || file.sizeBytes !== file.content.byteLength)) {
+    throw new Error(`Project file ${file.fileId} does not match its sealed inline content`);
+  }
   return {
     file_id: file.fileId,
     file_name: file.fileName,
     mime_type: file.mimeType ?? null,
     size_bytes: file.sizeBytes,
     sha256: file.sha256,
-    storage_kind: file.storage?.kind ?? "postgres-bytea",
+    storage_kind: storageKind,
     blob_ref: file.storage?.blobRef ?? null,
-    blob_metadata: file.storage?.metadata ?? {},
-    content_base64: file.storage?.kind === "blob-ref" ? null : file.content.toString("base64"),
+    blob_metadata: shared ? fileMetadata : metadata,
+    content_base64: shared ? null : content,
+    ...(shared ? { shared_content_base64: inlineContentBase64 } : {}),
     created_at: file.createdAt,
     created_by: file.createdBy
   };
@@ -404,18 +441,35 @@ export async function deletePostgresProjectResourceFileTransactionManifests(
   scope: ProjectResourceFileTransactionScope,
   transactionId: string,
   transactionCommittedAt: string
-): Promise<void> {
-  await client.query(
-    `delete from platform_project_resource_file_manifests
-     where organization_id = $1
-       and space_id = $2
-       and namespace = $3
-       and project_id = $4
-       and resource_id = $5
-       and transaction_id = $6
-       and transaction_committed_at = $7::timestamptz`,
+): Promise<boolean> {
+  const result = await client.query<{ removed_shared_content: boolean }>(
+    `with removed as (
+      delete from platform_project_resource_file_manifests
+      where organization_id = $1 and space_id = $2 and namespace = $3 and project_id = $4 and resource_id = $5
+        and transaction_id = $6 and transaction_committed_at = $7::timestamptz
+      returning shared_content_sha256
+     )
+     select exists (select from removed where shared_content_sha256 is not null) as removed_shared_content`,
     [tenant.organizationId, tenant.spaceId, scope.namespace, scope.projectId, scope.resourceId, transactionId, transactionCommittedAt]
   );
+  return result.rows[0]?.removed_shared_content === true;
+}
+
+async function deletePostgresProjectResourceFileActiveView(
+  client: pg.PoolClient,
+  tenant: ProjectResourceFileTenant,
+  scope: ProjectResourceFileTransactionScope
+): Promise<boolean> {
+  const result = await client.query<{ removed_shared_content: boolean }>(
+    `with removed as (
+      delete from platform_project_resource_files
+      where organization_id = $1 and space_id = $2 and namespace = $3 and project_id = $4 and resource_id = $5
+      returning shared_content_sha256
+     )
+     select exists (select from removed where shared_content_sha256 is not null) as removed_shared_content`,
+    [tenant.organizationId, tenant.spaceId, scope.namespace, scope.projectId, scope.resourceId]
+  );
+  return result.rows[0]?.removed_shared_content === true;
 }
 
 export async function insertPostgresProjectResourceFileTransactionManifests(
@@ -435,15 +489,20 @@ export async function insertPostgresProjectResourceFileTransactionManifests(
     storage_kind: file.storage_kind,
     blob_ref: file.blob_ref,
     blob_metadata: file.blob_metadata,
+    ...(file.shared_content_base64 !== undefined ? { shared_content_base64: file.shared_content_base64 } : {}),
     created_at: file.created_at,
     created_by: file.created_by
   }), { maxRows: 1000, rowLabel: (row) => row.file_id })) {
     await client.query(
     `insert into platform_project_resource_file_manifests
       (organization_id, space_id, namespace, project_id, resource_id, transaction_id,
-       transaction_committed_at, file_id, file_name, mime_type, size_bytes, sha256, storage_kind, blob_ref, blob_metadata, created_at, created_by)
+       transaction_committed_at, file_id, file_name, mime_type, size_bytes, sha256, storage_kind, blob_ref, blob_metadata,
+       shared_content_sha256, created_at, created_by)
      select $1, $2, $3, $4, $5, $6, $7::timestamptz, rows.file_id, rows.file_name, rows.mime_type, rows.size_bytes,
-            rows.sha256, rows.storage_kind, rows.blob_ref, rows.blob_metadata, rows.created_at::timestamptz, rows.created_by
+            rows.sha256, rows.storage_kind, rows.blob_ref, rows.blob_metadata,
+            case when rows.shared_content_base64 is not null then public.platform_store_project_resource_file_content(
+              $1, $2, $3, $4, $5, rows.sha256, decode(rows.shared_content_base64, 'base64')) end,
+            rows.created_at::timestamptz, rows.created_by
      from jsonb_to_recordset($8::jsonb) as rows(
        file_id text,
        file_name text,
@@ -453,6 +512,7 @@ export async function insertPostgresProjectResourceFileTransactionManifests(
        storage_kind text,
        blob_ref text,
        blob_metadata jsonb,
+       shared_content_base64 text,
        created_at text,
        created_by text
      )
@@ -465,6 +525,7 @@ export async function insertPostgresProjectResourceFileTransactionManifests(
        storage_kind = excluded.storage_kind,
        blob_ref = excluded.blob_ref,
        blob_metadata = excluded.blob_metadata,
+       shared_content_sha256 = excluded.shared_content_sha256,
        created_at = excluded.created_at,
        created_by = excluded.created_by`,
     [
@@ -489,15 +550,35 @@ async function insertPostgresProjectResourceFileTransactionManifestsFromActiveVi
   transactionCommittedAt: string,
   expectedFileCount: number
 ): Promise<void> {
+  // Seal a legacy inline copy only when the active bytes agree with its metadata and hash.
   const result = await client.query(
     `insert into platform_project_resource_file_manifests
       (organization_id, space_id, namespace, project_id, resource_id, transaction_id,
        transaction_committed_at, file_id, file_name, mime_type, size_bytes, sha256,
-       storage_kind, blob_ref, blob_metadata, created_at, created_by)
+       storage_kind, blob_ref, blob_metadata, shared_content_sha256, created_at, created_by)
      select $1, $2, $3, $4, $5, $6, $7::timestamptz,
             active.file_id, active.file_name, active.mime_type, active.size_bytes, active.sha256,
-            active.storage_kind, active.blob_ref, active.blob_metadata, active.created_at, active.created_by
+            active.storage_kind, active.blob_ref,
+            case when sealed.sha256 is not null then active.blob_metadata - 'inlineContentBase64'
+                 else active.blob_metadata end,
+            coalesce(active.shared_content_sha256, sealed.sha256),
+            active.created_at, active.created_by
      from platform_project_resource_files active
+     left join lateral (
+       select public.platform_store_project_resource_file_content(
+         active.organization_id, active.space_id, active.namespace, active.project_id, active.resource_id,
+         active.sha256, active.content
+       ) as sha256
+       where active.storage_kind = 'postgres-bytea' and active.shared_content_sha256 is null
+         and case
+           when active.size_bytes between 1 and ${MAX_PROJECT_RESOURCE_FILE_SHARED_CONTENT_BYTES}
+             and octet_length(active.content) = active.size_bytes
+             and jsonb_typeof(active.blob_metadata -> 'inlineContentBase64') = 'string'
+           then active.blob_metadata ->> 'inlineContentBase64' = translate(encode(active.content, 'base64'), chr(10), '')
+             and active.sha256 = encode(sha256(active.content), 'hex')
+           else false
+         end
+     ) sealed on true
      where active.organization_id = $1
        and active.space_id = $2
        and active.namespace = $3
@@ -513,6 +594,7 @@ async function insertPostgresProjectResourceFileTransactionManifestsFromActiveVi
        storage_kind = excluded.storage_kind,
        blob_ref = excluded.blob_ref,
        blob_metadata = excluded.blob_metadata,
+       shared_content_sha256 = excluded.shared_content_sha256,
        created_at = excluded.created_at,
        created_by = excluded.created_by`,
     [
@@ -532,55 +614,6 @@ async function insertPostgresProjectResourceFileTransactionManifestsFromActiveVi
   }
 }
 
-function protectedProjectResourceFileTransactionsCte(): string {
-  return `with branch_targets as (
-    select branch.transaction_id, branch.transaction_committed_at
-    from platform_project_resource_file_branches branch
-    where branch.organization_id = $1
-      and branch.space_id = $2
-      and branch.namespace = $3
-      and branch.project_id = $4
-      and branch.resource_id = $5
-      and branch.branch_name <> $7
-      and branch.transaction_id is not null
-      and branch.transaction_committed_at is not null
-  ), branch_windows as (
-    select target.transaction_id as target_transaction_id,
-           target.transaction_committed_at as target_committed_at,
-           reset.transaction_id as reset_transaction_id,
-           reset.committed_at as reset_committed_at
-    from branch_targets target
-    join lateral (
-      select tx.transaction_id, tx.committed_at
-      from platform_project_resource_file_transactions tx
-      where tx.organization_id = $1
-        and tx.space_id = $2
-        and tx.namespace = $3
-        and tx.project_id = $4
-        and tx.resource_id = $5
-        and tx.status = 'committed'
-        and tx.transaction_type in ('SNAPSHOT', 'DELETE')
-        and (tx.committed_at, tx.transaction_id) <=
-            (target.transaction_committed_at, target.transaction_id)
-      order by tx.committed_at desc, tx.transaction_id desc
-      limit 1
-    ) reset on true
-  ), protected_transactions as (
-    select distinct tx.transaction_id, tx.committed_at
-    from branch_windows bounds
-    join platform_project_resource_file_transactions tx
-      on tx.organization_id = $1
-     and tx.space_id = $2
-     and tx.namespace = $3
-     and tx.project_id = $4
-     and tx.resource_id = $5
-     and (tx.committed_at, tx.transaction_id) >=
-         (bounds.reset_committed_at, bounds.reset_transaction_id)
-     and (tx.committed_at, tx.transaction_id) <=
-         (bounds.target_committed_at, bounds.target_transaction_id)
-  )`;
-}
-
 async function prunePostgresProjectResourceFileHistory(
   client: pg.PoolClient,
   tenant: ProjectResourceFileTenant,
@@ -594,11 +627,11 @@ async function prunePostgresProjectResourceFileHistory(
     scope.projectId,
     scope.resourceId,
     transactionId,
-    DEFAULT_PROJECT_RESOURCE_FILE_BRANCH_NAME
+    DEFAULT_PROJECT_RESOURCE_FILE_BRANCH_NAME,
+    pipelineDatasetOutputTransactionStream(scope.projectId, scope.resourceId)
   ];
-  const protectedTransactions = protectedProjectResourceFileTransactionsCte();
   await client.query(
-    `${protectedTransactions}
+    `${POSTGRES_PROTECTED_PROJECT_FILE_TRANSACTIONS_CTE}
      delete from platform_project_resource_file_manifests manifest
      where manifest.organization_id = $1
        and manifest.space_id = $2
@@ -614,7 +647,7 @@ async function prunePostgresProjectResourceFileHistory(
     params
   );
   await client.query(
-    `${protectedTransactions}
+    `${POSTGRES_PROTECTED_PROJECT_FILE_TRANSACTIONS_CTE}
      delete from platform_project_resource_file_transactions tx
      where tx.organization_id = $1
        and tx.space_id = $2
@@ -658,18 +691,21 @@ async function upsertPostgresProjectResourceFileActiveView(
   scope: ProjectResourceFileTransactionScope,
   files: Iterable<ProjectResourceFileWriteRow>
 ): Promise<void> {
-  for (const batch of serializedPostgresJsonbBatches(files, (file) => file, {
+  for (const batch of serializedPostgresJsonbBatches(files, ({ shared_content_base64, ...file }) => ({
+    ...file,
+    ...(shared_content_base64 !== undefined ? { shared_content_sha256: file.sha256 } : {})
+  }), {
     maxRows: 1000,
     rowLabel: (row) => row.file_id
   })) {
     await client.query(
     `insert into platform_project_resource_files
       (organization_id, space_id, namespace, project_id, resource_id, file_id, file_name, mime_type, size_bytes, sha256,
-       storage_kind, blob_ref, blob_metadata, content, created_at, created_by)
+       storage_kind, blob_ref, blob_metadata, content, shared_content_sha256, created_at, created_by)
      select $1, $2, $3, $4, $5, rows.file_id, rows.file_name, rows.mime_type, rows.size_bytes,
             rows.sha256, rows.storage_kind, rows.blob_ref, rows.blob_metadata,
             case when rows.content_base64 is null then null else decode(rows.content_base64, 'base64') end,
-            rows.created_at::timestamptz, rows.created_by
+            rows.shared_content_sha256, rows.created_at::timestamptz, rows.created_by
      from jsonb_to_recordset($6::jsonb) as rows(
        file_id text,
        file_name text,
@@ -680,6 +716,7 @@ async function upsertPostgresProjectResourceFileActiveView(
        blob_ref text,
        blob_metadata jsonb,
        content_base64 text,
+       shared_content_sha256 text,
        created_at text,
        created_by text
      )
@@ -693,6 +730,7 @@ async function upsertPostgresProjectResourceFileActiveView(
        blob_ref = excluded.blob_ref,
        blob_metadata = excluded.blob_metadata,
        content = excluded.content,
+       shared_content_sha256 = excluded.shared_content_sha256,
        created_at = excluded.created_at,
        created_by = excluded.created_by`,
     [

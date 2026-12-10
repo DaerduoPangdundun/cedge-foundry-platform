@@ -24,21 +24,15 @@ export function useCodeRepositoriesControllerState({
   onSelect
 }: CodeRepositoriesControllerStateProps) {
   const i18n = useI18n();
-  const defaultPortfolio = runtimeAssetPackName(runtime, i18n);
+  
   const shell = useCodeRepositoryShellState();
   const editor = useCodeEditorFileState({
-    defaultPortfolio,
     getCurrentRepoId: () => repository.repoId,
     projectContext,
     onSelect
   });
-  const library = useCodeLibraryActions({
-    i18n,
-    setNotice: shell.setNotice
-  });
   const repository = useCodeRepositoryData({
     activeFile: editor.activeFile,
-    defaultPortfolio,
     i18n,
     projectContext,
     onLoadWorkspaceStart: () => shell.setDeveloperHomeOpen(true),
@@ -46,11 +40,18 @@ export function useCodeRepositoriesControllerState({
     onNotice: shell.setNotice,
     onOpenInitialFile: editor.openFile
   });
+  const library = useCodeLibraryActions({
+    i18n,
+    projectContext,
+    repo: repository.repo,
+    repoId: repository.repoId,
+    refreshChecksAndChanges: repository.refreshChecksAndChanges,
+    setNotice: shell.setNotice
+  });
   const branchControls = useCodeBranchControls(repository.branches);
   const commitSelection = useCodeCommitSelection(repository.changes);
   const dataConnections = useCodeDataConnectionRegistry({
     codeActivityView: shell.codeActivityView,
-    defaultPortfolio,
     projectContext,
     onNotice: shell.setNotice
   });
@@ -61,11 +62,11 @@ export function useCodeRepositoriesControllerState({
     changes: repository.changes,
     checks: repository.checks,
     dataConnectionRegistry: dataConnections.dataConnectionRegistry,
-    defaultPortfolio,
     developerHomeQuery: shell.developerHomeQuery,
     editorContent: editor.editorContent,
     fileBuffers: editor.fileBuffers,
     installedLibraryIds: library.installedLibraryIds,
+    npmDependencies: library.dependencies,
     lineage: repository.lineage,
     originalContent: editor.originalContent,
     projectContext,
@@ -79,7 +80,6 @@ export function useCodeRepositoriesControllerState({
     selection
   });
   const fileSearch = useCodeFileSearch({
-    defaultPortfolio,
     projectContext,
     repoId: repository.repoId,
     query: shell.fileSearchQuery,
@@ -126,11 +126,13 @@ export function useCodeRepositoriesControllerState({
     handleInstallLibrary: library.handleInstallLibrary,
     installingLibraryId: library.installingLibraryId,
     libraryQuery: library.libraryQuery,
+    libraryTaskLogs: library.libraryTaskLogs,
     libraryTaskRunnerId: library.libraryTaskRunnerId,
     selectedLibraryId: library.selectedLibraryId,
     setLibraryQuery: library.setLibraryQuery,
     setSelectedLibraryId: library.setSelectedLibraryId,
     branches: repository.branches,
+    builds: repository.builds,
     changes: repository.changes,
     checks: repository.checks,
     commits: repository.commits,
@@ -170,7 +172,6 @@ export function useCodeRepositoriesControllerState({
     searchingFiles: fileSearch.searching,
     fileSearchTruncated: fileSearch.truncated,
     i18n,
-    defaultPortfolio,
     projectContext,
     query,
     theme,
@@ -180,7 +181,6 @@ export function useCodeRepositoriesControllerState({
 
   return {
     controllerState,
-    defaultPortfolio,
     shell,
     editor,
     library,

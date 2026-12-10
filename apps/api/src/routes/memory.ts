@@ -1,9 +1,9 @@
 ﻿import type { IncomingMessage, ServerResponse } from "node:http";
 import { sendJson } from "../http/http.js";
 import { sendRouteError } from "../http/route_helpers.js";
-import { handleMemoryGovernanceRoutes } from "./memory_governance_routes.js";
-import { handleMemoryLongTurnRoutes } from "./memory_long_turn_routes.js";
-import { memoryTenant, requireMemoryAdmin, type MemoryRouteContext } from "./memory_route_common.js";
+import { handleMemoryGovernanceRoutes } from "./memory/memory_governance_routes.js";
+import { handleMemoryLongTurnRoutes } from "./memory/memory_long_turn_routes.js";
+import { memoryTenant, requireMemoryAdmin, type MemoryRouteContext } from "./memory/memory_route_common.js";
 
 
 export async function handleMemoryRoutes(

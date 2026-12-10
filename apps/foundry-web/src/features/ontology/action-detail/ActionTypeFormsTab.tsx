@@ -43,6 +43,7 @@ type MapGeographicBinding = "none" | "geopoint" | "geojson" | "latitude" | "long
 
 export function ActionTypeFormsTab({
   actionType,
+  canEdit = true,
   displayName,
   interfaces,
   objectTypes,
@@ -51,6 +52,7 @@ export function ActionTypeFormsTab({
   onCreateActionTypeDraft
 }: {
   actionType: ActionType;
+  canEdit?: boolean;
   displayName: string;
   interfaces: OntologyInterface[];
   objectTypes: ObjectType[];
@@ -263,12 +265,13 @@ export function ActionTypeFormsTab({
               <strong>{i18n.t("actionDetail.forms.title")}</strong>
               <Tag minimal>{i18n.number(parameters.length)}</Tag>
             </span>
-            <Button disabled={busy} icon="add" minimal small text={i18n.t("actionDetail.addNewParameter")} onClick={() => openEditor()} />
+            {canEdit ? <Button disabled={busy} icon="add" minimal small text={i18n.t("actionDetail.addNewParameter")} onClick={() => openEditor()} /> : null}
           </header>
           <Callout className="action-type-builder-callout" icon="info-sign">
             {i18n.t("actionDetail.forms.description")}
           </Callout>
           <ActionTypeFormSectionsEditor
+            canEdit={canEdit}
             parameters={orderedParameters}
             saving={sectionsSaving}
             sections={actionType.form?.sections ?? []}
@@ -336,7 +339,7 @@ export function ActionTypeFormsTab({
             <Switch
               aria-label={i18n.t("actionDetail.forms.allowRevert")}
               checked={revertEnabled}
-              disabled={busy || revertSaving || (!revertCapable && !revertEnabled)}
+              disabled={!canEdit || busy || revertSaving || (!revertCapable && !revertEnabled)}
               onChange={(event) => void saveRevertConfiguration(event.currentTarget.checked)}
             />
           </div>
@@ -359,7 +362,7 @@ export function ActionTypeFormsTab({
               <strong>{i18n.t("actionDetail.preview")}</strong>
             </span>
             <span>
-              {selectedParameter ? (
+              {canEdit && selectedParameter ? (
                 <>
                   <Button
                     aria-label={i18n.t("actionDetail.forms.moveParameterUp")}
@@ -386,7 +389,7 @@ export function ActionTypeFormsTab({
                 <Button active={previewMode === "form"} disabled={busy} small text={i18n.t("actionDetail.previewForm")} onClick={() => setPreviewMode("form")} />
                 <Button active={previewMode === "table"} disabled={busy} small text={i18n.t("actionDetail.previewTable")} onClick={() => setPreviewMode("table")} />
               </ButtonGroup>
-              {previewMode !== (actionType.form?.layout ?? "form") ? (
+              {canEdit && previewMode !== (actionType.form?.layout ?? "form") ? (
                 <Button
                   disabled={busy || layoutSaving}
                   icon="floppy-disk"
@@ -472,7 +475,7 @@ export function ActionTypeFormsTab({
 
       <LocalizedDialog
         className="action-parameter-editor-dialog"
-        isOpen={dialogOpen}
+        isOpen={canEdit && dialogOpen}
         title={i18n.t(editingId ? "actionDetail.forms.editParameter" : "actionDetail.forms.addParameter")}
         onClose={() => !saving && setDialogOpen(false)}
       >

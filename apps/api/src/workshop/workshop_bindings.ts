@@ -26,8 +26,8 @@ import type {
 } from "../core/runtime/platform_runtime_services.js";
 
 interface WorkshopBindingServices {
-  ontology?: PlatformOntologyService;
-  actions?: PlatformActionService;
+  ontology?: Pick<PlatformOntologyService, "registry">;
+  actions?: Pick<PlatformActionService, "registry">;
   tools?: PlatformToolService;
 }
 

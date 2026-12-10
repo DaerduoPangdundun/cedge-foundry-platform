@@ -137,7 +137,6 @@
 .auth-shell--foundry .auth-submit.bp6-button.bp6-intent-primary,
 .auth-shell--foundry .auth-provider-action,
 .auth-shell--foundry .auth-passkey-action,
-.auth-shell--foundry .auth-forgot-password-action,
 .auth-shell--foundry .auth-identity-review,
 .auth-shell--foundry .auth-provider-card {
   width: calc(100% - 56px);
@@ -153,7 +152,6 @@
 .auth-shell--foundry .auth-submit.bp6-button.bp6-intent-primary,
 .auth-shell--foundry .auth-provider-action,
 .auth-shell--foundry .auth-passkey-action,
-.auth-shell--foundry .auth-forgot-password-action,
 .auth-shell--foundry .auth-identity-review,
 .auth-shell--foundry .auth-provider-card {
   justify-self: start;
@@ -163,23 +161,13 @@
   margin-bottom: 28px;
 }
 
-.auth-shell--foundry .auth-forgot-password-action {
-  border: 0;
-  padding: 0;
-  background: transparent;
-  color: #0f62fe;
-  cursor: pointer;
-  font: inherit;
-  font-size: 13px;
-  text-align: right;
-}
-
 .auth-shell--foundry .auth-password-recovery-question {
   margin: 12px 28px 0;
 }
 
 .auth-shell--foundry .auth-help-row {
   width: min(468px, 100%);
+  flex-wrap: wrap;
   justify-content: flex-end;
   padding-right: 0;
 }

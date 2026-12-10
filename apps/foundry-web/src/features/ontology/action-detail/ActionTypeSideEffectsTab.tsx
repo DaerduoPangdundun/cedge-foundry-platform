@@ -1,8 +1,10 @@
 import type {
+  ActionReminderDefinition,
   ActionEffectDefinition,
   ActionNotificationRecipientDefinition,
   ActionWebhookOutputDefinition
 } from "#shared/actions";
+import {ActionReminderFields} from "./ActionReminderFields";
 import type { DataConnectionWebhook } from "#shared/data-connection";
 import {
   Button,
@@ -40,11 +42,13 @@ const WEBHOOK_OUTPUT_TYPES: ActionWebhookOutputDefinition["type"][] = [
 
 export function ActionTypeSideEffectsTab({
   actionType,
+  canEdit = true,
   functions,
   projectId,
   onCreateActionTypeDraft
 }: {
   actionType: ActionType;
+  canEdit?: boolean;
   functions: LogicFunctionDefinition[];
   projectId?: string | null;
   onCreateActionTypeDraft: (payload: Record<string, unknown>) => Promise<void>;
@@ -72,6 +76,7 @@ export function ActionTypeSideEffectsTab({
   ]);
   const [subject, setSubject] = useState("");
   const [body, setBody] = useState("");
+  const [reminder,setReminder] = useState<ActionReminderDefinition|null>(null);
   const [link, setLink] = useState("");
   const [linkLabel, setLinkLabel] = useState("");
   const [contentFunctionId, setContentFunctionId] = useState("");
@@ -146,6 +151,7 @@ export function ActionTypeSideEffectsTab({
       : [{ source: "current_user" }]);
     setSubject(effect?.notification?.subject ?? "");
     setBody(effect?.notification?.body ?? "");
+    setReminder(effect?.notification?.reminder ? structuredClone(effect.notification.reminder) : null);
     setLink(effect?.notification?.link ?? "");
     setLinkLabel(effect?.notification?.linkLabel ?? "");
     setContentFunctionId(effect?.notification?.contentFunctionId ?? "");
@@ -196,6 +202,7 @@ export function ActionTypeSideEffectsTab({
             kind,
             description,
             recipients,
+            reminder,
             subject,
             body,
             link,
@@ -235,14 +242,14 @@ export function ActionTypeSideEffectsTab({
               <strong>{i18n.t("actionDetail.sideEffects.title")}</strong>
               <Tag minimal>{i18n.number(effects.length)}</Tag>
             </span>
-            <Button
+            {canEdit ? <Button
               disabled={saving}
               icon="add"
               minimal
               small
               text={i18n.t("actionDetail.sideEffects.add")}
               onClick={() => openEditor()}
-            />
+            /> : null}
           </header>
           <Callout icon="info-sign">
             {i18n.t("actionDetail.sideEffects.executionOrder")}
@@ -272,13 +279,13 @@ export function ActionTypeSideEffectsTab({
                 <span className="action-type-builder-empty__icon"><Icon icon="exchange" size={34} /></span>
                 <h4>{i18n.t("actionDetail.sideEffects.empty")}</h4>
                 <p>{i18n.t("actionDetail.sideEffects.emptyDescription")}</p>
-                <Button
+                {canEdit ? <Button
                   disabled={saving}
                   icon="add"
                   intent="primary"
                   text={i18n.t("actionDetail.sideEffects.add")}
                   onClick={() => openEditor()}
-                />
+                /> : null}
               </div>
             ) : null}
           </div>
@@ -290,7 +297,7 @@ export function ActionTypeSideEffectsTab({
               <Icon icon={selected?.kind === "notify" ? "notifications" : "exchange"} />
               <strong>{selected?.description ?? i18n.t("actionDetail.sideEffects.title")}</strong>
             </span>
-            {selected ? (
+            {canEdit && selected ? (
               <Button disabled={saving} icon="edit" minimal small onClick={() => openEditor(selected)} />
             ) : null}
           </header>
@@ -333,7 +340,7 @@ export function ActionTypeSideEffectsTab({
                 </>
               ) : null}
               {error && !dialogOpen ? <Callout intent="danger">{error}</Callout> : null}
-              <Button
+              {canEdit ? <Button
                 disabled={saving}
                 icon="trash"
                 intent="danger"
@@ -341,7 +348,7 @@ export function ActionTypeSideEffectsTab({
                 outlined
                 text={i18n.t("actionDetail.sideEffects.remove")}
                 onClick={() => void removeSelected()}
-              />
+              /> : null}
             </div>
           ) : null}
         </aside> : null}
@@ -349,7 +356,7 @@ export function ActionTypeSideEffectsTab({
 
       <LocalizedDialog
         className="action-type-side-effect-dialog"
-        isOpen={dialogOpen}
+        isOpen={canEdit && dialogOpen}
         title={editingId
           ? i18n.t("actionDetail.sideEffects.edit")
           : i18n.t("actionDetail.sideEffects.add")}
@@ -551,6 +558,7 @@ export function ActionTypeSideEffectsTab({
                   />
                 </div>
               </FormGroup>
+              <ActionReminderFields value={reminder} onChange={setReminder} parameters={actionType.parameters ?? []} disabled={saving}/>
               <FormGroup label={i18n.t("actionDetail.sideEffects.contentFunction")}>
                 <HTMLSelect
                   disabled={saving}

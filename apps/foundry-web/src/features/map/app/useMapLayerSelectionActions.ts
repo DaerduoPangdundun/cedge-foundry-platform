@@ -32,13 +32,11 @@ type MapSelectionTools = Pick<
 
 export type MapRemovalUndo = {
   count: number;
-  dirty: boolean;
   layers: MapLayerState[];
   selections: MapSelection[];
 };
 
 type UseMapLayerSelectionActionsOptions = {
-  dirty: boolean;
   filteredPointKeys: ReadonlySet<string>;
   layers: MapLayerState[];
   mapTools: MapSelectionTools;
@@ -53,7 +51,6 @@ type UseMapLayerSelectionActionsOptions = {
 };
 
 export function useMapLayerSelectionActions({
-  dirty,
   filteredPointKeys,
   layers,
   mapTools,
@@ -134,7 +131,7 @@ export function useMapLayerSelectionActions({
     const count = new Set(selections.map(
       (selected) => `${selected.objectTypeId}:${selected.objectId}`
     )).size;
-    setRemovalUndo({ layers, selections, dirty, count });
+    setRemovalUndo({ layers, selections, count });
     setLayers((current) => removeSelectionsFromMapLayers(current, selections));
     setSelections([]);
     setDirty(true);
@@ -144,7 +141,7 @@ export function useMapLayerSelectionActions({
     if (!removalUndo) return;
     setLayers(removalUndo.layers);
     setSelections(removalUndo.selections);
-    setDirty(removalUndo.dirty);
+    setDirty(true);
     setRemovalUndo(null);
   }
 

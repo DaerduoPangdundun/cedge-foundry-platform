@@ -17,6 +17,7 @@ import type {
   PlatformPersistenceRecord,
   PlatformPersistenceTransaction
 } from "./platform_persistence_primitives.js";
+import type { CompactProjectFileRowEvent } from "./platform_dataset_kernel_project_file_row_event_storage.js";
 
 export const PLATFORM_DATASET_KERNEL_PROJECTION_AREA = "dataset-kernel";
 export const PLATFORM_DATASET_KERNEL_PROJECTION_STREAM = "write-projections";
@@ -85,6 +86,7 @@ export interface PlatformDatasetKernelPrimitiveRecordQuery extends PlatformTenan
 export type PlatformDatasetKernelPrimitivePayload =
   | PlatformDatasetKernelTransaction
   | PlatformDatasetKernelRowEvent
+  | CompactProjectFileRowEvent
   | PlatformDatasetKernelActiveView
   | PlatformDatasetKernelSchemaGovernance
   | PlatformDatasetKernelLineageContract;
@@ -97,6 +99,7 @@ export interface PlatformDatasetKernelActiveViewInventoryItem {
   datasetId: string;
   viewId: string;
   transactionId?: string;
+  coverage?: PlatformDatasetKernelActiveView["coverage"];
   rowCount?: number;
   updatedAt: string;
 }
@@ -111,7 +114,7 @@ export type PlatformDatasetKernelLedgerActiveViewProof = Pick<
   "dataset" | "viewId" | "generatedAt"
 > & Partial<Pick<
   PlatformDatasetKernelActiveView,
-  "tableId" | "recordId" | "transactionId" | "transactionCommittedAt" | "rowCount" | "contentDigest" | "schemaDigest"
+  "tableId" | "recordId" | "transactionId" | "transactionCommittedAt" | "coverage" | "rowCount" | "contentDigest" | "schemaDigest"
 >>;
 
 export type PlatformDatasetKernelLedgerSchemaGovernanceReference = Partial<Pick<

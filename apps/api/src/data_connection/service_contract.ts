@@ -1,3 +1,4 @@
+import type { DataConnectionConnectorArtifactRow } from "./connectors/connector_artifact_store.js";
 import type {
   DataConnectionOperationRequest,
   DataConnectionOperationResponse,
@@ -145,6 +146,10 @@ export interface DataConnectionSourceMirrorGovernanceScope
 }
 
 export interface DataConnectionExecutionOptions {
+  /** Trusted native caller reauthorization, never supplied by HTTP or tool arguments. */
+  authorize?: () => Promise<void>;
+  authorizeWebhookDispatch?: () => Promise<void>;
+  authorityRevision?: string;
   signal?: AbortSignal;
   budget?: DataConnectionConnectorExecutionBudget;
   /** Applied only by governed schedule drains; direct/manual runs remain unchanged. */
@@ -153,6 +158,8 @@ export interface DataConnectionExecutionOptions {
 
 export interface DataConnectionService {
   registry(filters?: DataConnectionProjectScope): Promise<DataConnectionRegistryResponse>;
+  /** Native compiler metadata selection, not an authorization grant. */
+  readCodeDependencyRegistry?(sourceRids: readonly string[], filters: DataConnectionProjectScope): Promise<DataConnectionRegistryResponse>;
   listSourceAccesses?(limit: number, filters?: DataConnectionProjectScope): Promise<DataConnectionSourceAccessesResponse>;
   recordSourceAccess?(sourceId: string, filters?: DataConnectionProjectScope): Promise<DataConnectionSourceAccessResponse | null>;
   discoverSources?(request?: DataConnectionProjectScope & {
@@ -256,10 +263,14 @@ export interface DataConnectionService {
     filters?: DataConnectionMirroredDatasetRowEventScope
   ): Promise<DataConnectionMirroredDatasetRowEventsResponse>;
   listSyncSchedules?(limit: number, filters?: DataConnectionSyncScheduleListScope): Promise<DataConnectionSyncSchedulesResponse>;
+  reconcileSyncScheduleHealth?(filters?: DataConnectionProjectScope): Promise<void>;
   upsertSyncSchedule?(
     request: DataConnectionSyncScheduleUpsertRequest,
-    filters?: DataConnectionProjectScope
+    filters?: DataConnectionProjectScope,
+    options?: DataConnectionExecutionOptions
   ): Promise<DataConnectionSyncScheduleResponse>;
+  controlSyncSchedule?(scheduleId: string, request: {status: "active" | "paused"; idempotencyKey: string},
+    scope: DataConnectionProjectScope, options?: DataConnectionExecutionOptions): Promise<DataConnectionSyncScheduleResponse>;
   deleteSyncSchedule?(
     scheduleId: string,
     filters?: DataConnectionProjectScope
@@ -268,6 +279,8 @@ export interface DataConnectionService {
     request: DataConnectionSyncScheduleDrainRequest,
     filters?: DataConnectionProjectScope
   ): Promise<DataConnectionSyncScheduleDrainResponse>;
+  /** Internal source-authorized stream; drain fully before using returned rows. */
+  readSyncArtifactRows?(snapshotId: string, artifactId: string, scope: DataConnectionProjectScope): AsyncIterable<DataConnectionConnectorArtifactRow>;
   listSyncSnapshots?(limit: number, filters?: DataConnectionSyncSnapshotListScope): Promise<DataConnectionSyncSnapshotsResponse>;
   planSyncs?(request: DataConnectionSyncRunRequest, options?: DataConnectionExecutionOptions): Promise<DataConnectionConnectorPlanSyncResponse>;
   listOperations?(limit: number, filters?: DataConnectionOperationListScope): Promise<DataConnectionOperationsResponse>;
@@ -303,5 +316,5 @@ export interface DataConnectionService {
     request: DataConnectionConnectorAgentHeartbeatRequest,
     filters?: DataConnectionProjectScope
   ): Promise<DataConnectionConnectorAgentHeartbeatResponse>;
-  runSyncs(request: DataConnectionSyncRunRequest): Promise<DataConnectionSyncRunResponse>;
+  runSyncs(request: DataConnectionSyncRunRequest, options?: DataConnectionExecutionOptions): Promise<DataConnectionSyncRunResponse>;
 }

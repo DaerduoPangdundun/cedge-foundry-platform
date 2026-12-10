@@ -22,7 +22,7 @@ import {
   summarizeResourceInventory,
   type ResourceInventoryRow,
   type ResourceStatusFilter
-} from "../../resource-management/ResourceManagementModel";
+} from "../../resource-management/model/ResourceManagementModel";
 import { PLATFORM_ADMIN_PERMISSION, sessionHasPlatformPermission } from "../shared/access";
 import { compactDateTimeLabel, serviceAccountErrorMessage } from "../shared/utils";
 import { projectResourceIcon } from "../../resource-management/resourceIcon";

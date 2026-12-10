@@ -1,0 +1,2 @@
+/** Rectangle selection stays distinct from target/circle selection. */
+export function CadBoxSelectIcon(){return <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true" focusable="false" style={{display:'block',flexShrink:0}}><rect x="2" y="2" width="12" height="12" stroke="currentColor" strokeWidth="1.5" strokeDasharray="2 2"/><path d="M2 6V2h4M10 14h4v-4" stroke="currentColor" strokeWidth="1.5"/></svg>;}

@@ -4,7 +4,7 @@ import type {
   PlatformObjectRecord,
   PlatformObjectSetAccessRequest
 } from "#shared/objects";
-import type { PlatformObjectService } from "../../../core/runtime/platform_runtime_object_services.js";
+import type { PlatformObjectService } from "../../../core/runtime/services/platform_runtime_object_services.js";
 import { SimulationServiceError } from "../platform_simulation.js";
 
 const MAX_BINDINGS = 16;

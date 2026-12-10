@@ -8,6 +8,7 @@ import {
 } from "../services/agentStudioPersistence";
 import {
   normalizeRuntimeAgentDraft,
+  runtimeAgentBindingFromDraft,
   type RuntimeAgentResourceBinding
 } from "../model/resourceBinding";
 import type { AgentTypeId, StudioMode } from "../model/types";
@@ -32,7 +33,6 @@ export function useAgentDraftPersistenceActions({
   studioMode,
   applyAgentDraft,
   beginManualSave,
-  ensureRuntimeAgentBinding,
   isAutosaveBaseline,
   isAutosaveSequenceCurrent,
   loadAgents,
@@ -63,7 +63,6 @@ export function useAgentDraftPersistenceActions({
     options?: { preserveRunState?: boolean }
   ) => boolean;
   beginManualSave: () => void;
-  ensureRuntimeAgentBinding: (name: string) => Promise<RuntimeAgentResourceBinding>;
   isAutosaveBaseline: (snapshot: string) => boolean;
   isAutosaveSequenceCurrent: (sequence: number) => boolean;
   loadAgents: () => Promise<unknown>;
@@ -124,19 +123,21 @@ export function useAgentDraftPersistenceActions({
     beginManualSave();
     setSavingAgent(true);
     try {
-      const binding = await ensureRuntimeAgentBinding(state.name);
-      const draft = activeAgent ? normalizeRuntimeAgentDraft(activeAgent, binding) : normalizeRuntimeAgentDraft((await createAgentDraft({
+      const createdResponse = activeAgent ? null : await createAgentDraft({
         agentType: selectedAgentType,
-        binding,
+        projectId: currentProjectId,
         currentProject,
         state
-      })).draft, binding);
-      const response = await putAgentDraft({
+      });
+      const draft = activeAgent ?? createdResponse!.draft;
+      const binding = runtimeAgentBindingFromDraft(draft);
+      if (!binding) throw new Error(projectRequiredMessage);
+      const response = activeAgent ? await putAgentDraft({
         agentId: draft.agentId,
         binding,
         currentProject,
         state
-      });
+      }) : createdResponse!;
       const savedDraft = normalizeRuntimeAgentDraft(response.draft, binding);
       applyAgentDraft(savedDraft, binding, { preserveRunState: true });
       await loadAgents();

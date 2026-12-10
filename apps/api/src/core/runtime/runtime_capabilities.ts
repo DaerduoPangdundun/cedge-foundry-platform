@@ -9,7 +9,7 @@ import type { PlatformRuntimeServices } from "./platform_runtime_services.js";
 import {
   SIMULATION_PENDING_RECOVERY_SCHEDULER_STATUS_CAPABILITY,
   SIMULATION_WORKER_CLOSED_LOOP_SURFACE_CAPABILITY
-} from "../../platform/simulation/simulation_runtime_capability_descriptor.js";
+} from "../../platform/simulation/runtime/simulation_runtime_capability_descriptor.js";
 
 const text = (defaultText: string, zhCN: string, jaJP: string): PlatformRuntimeLocalizedText => ({
   default: defaultText,
@@ -487,6 +487,27 @@ export const PLATFORM_SERVICE_CAPABILITIES: PlatformRuntimeCapabilityDescriptor[
     ]
   },
   {
+    id: "core.workflow-native",
+    title: "Workflow native operations",
+    category: "core",
+    service: "workflowNativeOperations",
+    routes: ["/api/workflows/native-operations/catalog", "/api/workflow-runs/:runId/nodes/:nodeId/native-result"]
+  },
+  {
+    id: "core.workflow-execution",
+    title: "Workflow execution",
+    category: "core",
+    service: "workflowExecution",
+    routes: ["/api/workflow-runs", "/api/workflow-runs/:runId", "/api/workflow-runs/:runId/approval"]
+  },
+  {
+    id: "core.workflow-catalog",
+    title: "Workflow catalog",
+    category: "core",
+    service: "workflowCatalog",
+    routes: ["/api/workflows", "/api/workflows/:workflowId/draft", "/api/workflows/:workflowId/publish", "/api/workflows/:workflowId/versions/:version"]
+  },
+  {
     id: "core.workflow-lineage",
     title: text("Workflow relationships", "工作流关系", "処理関係図"),
     category: "core",
@@ -566,7 +587,28 @@ export const PLATFORM_SERVICE_CAPABILITIES: PlatformRuntimeCapabilityDescriptor[
     ),
     category: "core",
     service: "mcp",
-    routes: ["/api/mcp/tool-surface", "/api/mcp/rpc"]
+    routes: ["/api/mcp", "/api/mcp/tool-surface"]
+  },
+  {
+    id: "core.mcp-tasks",
+    title: text("Native MCP tasks", "MCP 原生任务", "MCP ネイティブタスク"),
+    description: "Durable transport bindings for authorized native work; the native domain owns execution and results.",
+    category: "core",
+    service: "mcpTasks"
+  },
+  {
+    id: "core.mcp-oauth",
+    title: "MCP OAuth",
+    category: "core",
+    service: "mcpOAuth"
+  },
+  {
+    id: "core.mcp-outbound",
+    title: text("Remote MCP connections", "外部 MCP 连接", "外部 MCP 接続"),
+    description: "Explicitly approved remote tools with native project, credential and network authority.",
+    category: "core",
+    service: "mcpOutbound",
+    routes: ["/api/mcp-outbound/connection"]
   },
   {
     id: "core.control-panel",
@@ -595,6 +637,24 @@ export const PLATFORM_SERVICE_CAPABILITIES: PlatformRuntimeCapabilityDescriptor[
       "/api/action-validations",
       "/api/action-validations/:validationId"
     ]
+  },
+  {
+    id: "core.actions.principals",
+    title: text("Action principals", "操作参与者", "アクション主体"),
+    category: "governance",
+    service: "actionPrincipals"
+  },
+  {
+    id: "core.actions.reminders",
+    title: text("Action reminders", "操作提醒", "アクション通知"),
+    category: "governance",
+    service: "actionReminders"
+  },
+  {
+    id: "core.agents.job-reviews",
+    title: text("Agent job reviews", "智能体任务审核", "エージェントタスクレビュー"),
+    category: "governance",
+    service: "agentJobReviews"
   },
   {
     id: "core.actions.branches",
@@ -632,6 +692,13 @@ export const PLATFORM_SERVICE_CAPABILITIES: PlatformRuntimeCapabilityDescriptor[
     ),
     category: "core",
     service: "actionSchedules"
+  },
+  {
+    id: "core.function-model-authority",
+    title: "Function original model authority",
+    description: "Canonical credential and immutable publication admission for deployed Function model calls.",
+    category: "logic",
+    service: "functionModelAuthority"
   },
   {
     id: "core.logic",
@@ -672,6 +739,14 @@ export const PLATFORM_SERVICE_CAPABILITIES: PlatformRuntimeCapabilityDescriptor[
     routes: ["/api/marketplace"]
   },
   {
+    id: "core.cad",
+    title: "CAD runtime",
+    description: "Optional CAD runtime ownership for native modeling and live views.",
+    category: "core",
+    service: "cad",
+    routes: ["/api/cad"]
+  },
+  {
     id: "core.projects",
     title: text("Project registry", "项目注册表", "案件台帳"),
     description: text(
@@ -693,7 +768,7 @@ export const PLATFORM_SERVICE_CAPABILITIES: PlatformRuntimeCapabilityDescriptor[
     title: text("Code workspace", "代码工作区", "コード管理"),
     category: "core",
     service: "code",
-    routes: ["/api/code", "/api/foundry-code"]
+    routes: ["/api/code"]
   },
   {
     id: "core.memory",
@@ -737,6 +812,30 @@ export const PLATFORM_SERVICE_CAPABILITIES: PlatformRuntimeCapabilityDescriptor[
     service: "developerApplications",
     routes: ["/api/developer-applications"]
   },
+  {
+    id: "core.applications.native",
+    title: "Published application native operations",
+    description: "Publication-bound aliases and native job references under the original credential and source authority.",
+    category: "core",
+    service: "freeApplicationNative",
+    routes: ["/api/free-apps/:resourceId/native-operations/catalog", "/api/free-apps/:resourceId/native-operations/call",
+      "/api/free-apps/:resourceId/native-operations/jobs/:handle/status", "/api/free-apps/:resourceId/native-operations/jobs/:handle/cancel",
+      "/api/free-apps/:resourceId/native-operations/jobs/:handle/window", "/api/free-apps/:resourceId/native-operations/jobs/:handle/index"]
+  },
+  {
+    id:"core.applications.read",
+    title:"Published application synchronous reads",
+    description:"Sealed read aliases over actual native source operations under original caller authority.",
+    category:"core",service:"freeApplicationRead",
+    routes:["/api/free-apps/:resourceId/read-operations/catalog","/api/free-apps/:resourceId/read-operations/call"]
+  },
+  {
+    id:"core.applications.connector-read",title:"Published application connector object reads",
+    description:"Sealed connector object aliases under the original caller, source and installation authority.",
+    category:"core",service:"freeApplicationConnectorRead",
+    routes:["/api/free-apps/:resourceId/connector-read-operations/catalog","/api/free-apps/:resourceId/connector-read-operations/call"]
+  },
+  {id:"core.applications.logic",title:"Published application native calculations",description:"Exact server-sealed foreground pure Function calculations and native result authorization.",category:"core",service:"freeApplicationLogic",routes:["/api/free-apps/:resourceId/logic-operations/call","/api/free-apps/:resourceId/logic-operations/result","/api/free-apps/:resourceId/logic-operations/catalog"]},
   {
     id: "core.assistant",
     title: text("Assistant", "助手", "支援 AI"),

@@ -113,6 +113,9 @@ export function workspaceDataConnectionReturnPath(
 export function workspacePathWithoutProjectId(href: string, base = "http://localhost"): string {
   const url = new URL(href, base);
   url.searchParams.delete("projectId");
+  url.searchParams.delete("modelingSessionId");
+  url.searchParams.delete("cadDrawingResourceId");
+  url.searchParams.delete("cadDrawingSha256");
   return `${url.pathname}${url.search}${url.hash}`;
 }
 
@@ -157,11 +160,12 @@ export function workspaceApplicationHomeRoute(
   projectId: string | null;
 } {
   const applicationProjectId = section === "files" ? null : projectId?.trim() || null;
+  const homeSection = section === "datasetPreview" ? "files" : section;
   const url = new URL(href, base);
   url.pathname = "/foundry/";
   url.search = "";
   url.hash = "";
-  url.searchParams.set("section", section);
+  url.searchParams.set("section", homeSection);
   if (applicationProjectId) url.searchParams.set("projectId", applicationProjectId);
   return {
     historyState: workspaceHistoryStateWithProjectId(state, applicationProjectId),

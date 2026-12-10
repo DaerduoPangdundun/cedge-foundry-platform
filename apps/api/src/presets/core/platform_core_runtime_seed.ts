@@ -1,3 +1,5 @@
+import {PLATFORM_CORE_TOOLBOX, PLATFORM_CORE_ECHO_TOOL, PLATFORM_CORE_EVIDENCE_TOOL} from './platform_core_runtime_foundation_tool_descriptors.js';
+export {PLATFORM_CORE_TOOLBOX, PLATFORM_CORE_ECHO_TOOL, PLATFORM_CORE_EVIDENCE_TOOL} from './platform_core_runtime_foundation_tool_descriptors.js';
 import type {
   RegisteredToolDescriptor,
   ToolboxDescriptor
@@ -9,8 +11,16 @@ import type {
 } from "#shared/logic";
 import type { MarketplaceCatalogSeed } from "#shared/marketplace";
 import type { PlatformObjectRecord } from "../../core/runtime/platform_runtime_services.js";
-import { PLATFORM_FOUNDRY_DEMO_LOGIC_FUNCTIONS } from "../platform/foundry_platform_demo_logic.js";
+import { PLATFORM_AGENT_CALCULATE_PRICE_TOOL } from "./platform_core_runtime_price_tool_descriptor.js";
+export { PLATFORM_AGENT_CALCULATE_PRICE_TOOL } from "./platform_core_runtime_price_tool_descriptor.js";
+import { PLATFORM_AGENT_INSPECT_DRAWING_DOCUMENT_TOOL } from "./platform_core_runtime_drawing_document_descriptor.js";
+export { PLATFORM_AGENT_INSPECT_DRAWING_DOCUMENT_TOOL } from "./platform_core_runtime_drawing_document_descriptor.js";
+import { PLATFORM_AGENT_PLAN_READONLY_TASK_TOOL } from "./platform_core_runtime_readonly_task_descriptor.js";
+export { PLATFORM_AGENT_PLAN_READONLY_TASK_TOOL } from "./platform_core_runtime_readonly_task_descriptor.js";
+import {PLATFORM_AGENT_GEOREFERENCE_DRAWING_TOOL} from "./platform_core_runtime_drawing_georeference_descriptor.js";
+export {PLATFORM_AGENT_GEOREFERENCE_DRAWING_TOOL} from "./platform_core_runtime_drawing_georeference_descriptor.js";
 import { localized } from "./platform_core_runtime_model.js";
+import { nativeSegmentMeasurementInstruction } from "./platform_core_runtime_cad_boq_measurement_basis.js";
 
 
 export const PLATFORM_MARKETPLACE_UPDATED_AT = "2026-05-15T00:00:00.000Z";
@@ -118,55 +128,13 @@ export const PLATFORM_MARKETPLACE_CATALOG: MarketplaceCatalogSeed = {
   ]
 };
 
-export const PLATFORM_CORE_TOOLBOX: ToolboxDescriptor = {
-  id: "platform.core",
-  title: "Platform Core",
-  summary: "Source-neutral core tools for validating platform runtime routing.",
-  permission: "read",
-  categories: ["platform", "diagnostics", "search"],
-  toolCount: 2,
-  toolNames: ["platform.echo", "search.evidence"],
-  keywords: ["platform", "core", "smoke", "evidence"]
-};
-
-export const PLATFORM_CORE_ECHO_TOOL: RegisteredToolDescriptor = {
-  name: "platform.echo",
-  description: "Echoes input and reports the active source-neutral runtime.",
-  permission: "read",
-  category: "platform",
-  toolboxId: PLATFORM_CORE_TOOLBOX.id,
-  inputSchema: {
-    type: "object",
-    properties: {
-      message: { type: "string" }
-    }
-  },
-  outputHint: "A compact source-neutral platform diagnostic payload."
-};
-
-export const PLATFORM_CORE_EVIDENCE_TOOL: RegisteredToolDescriptor = {
-  name: "search.evidence",
-  description: "Returns a compact source-neutral evidence result for Logic and Workshop previews.",
-  permission: "read",
-  category: "search",
-  toolboxId: PLATFORM_CORE_TOOLBOX.id,
-  inputSchema: {
-    type: "object",
-    properties: {
-      query: { type: "string" },
-      limit: { type: "number" }
-    }
-  },
-  outputHint: "A compact semantic result with source-neutral evidence snippets."
-};
-
 export const PLATFORM_AGENT_STUDIO_TOOLBOX: ToolboxDescriptor = {
   id: "platform.agent-studio",
   title: "Agent Studio",
   summary: "Foundry Agent Studio tools for application discovery, Workshop app discovery, Analysis workspace discovery, SQL Studio workspace discovery, Model Studio workspace discovery, agent catalog discovery, model resource discovery, Data Connection discovery, Pipeline discovery, Foundry Config discovery, Code discovery, Logic function discovery, MCP tool-surface discovery, asset graph discovery, workflow lineage, project resources, lightweight document inspection, resource management, agent runtime state, ontology provider discovery, ontology queries, long-turn memory retrieval, Logic functions, application state, clarification, governed action discovery, and governed write proposals.",
   permission: "read",
-  categories: ["agent", "application", "workshop", "analysis", "sql", "model", "platform-context", "document", "data", "cad", "pipeline", "configuration", "code", "ontology", "memory", "logic", "mcp", "asset-graph", "lineage", "application-state", "governance"],
-  toolCount: 34,
+  categories: ["agent", "application", "workshop", "analysis", "sql", "model", "platform-context", "document", "data", "cad", "calculation", "pipeline", "configuration", "code", "ontology", "memory", "logic", "mcp", "asset-graph", "lineage", "application-state", "governance"],
+  toolCount: 36,
   toolNames: [
     "agent.list_action_types",
     "agent.apply_action",
@@ -192,7 +160,9 @@ export const PLATFORM_AGENT_STUDIO_TOOLBOX: ToolboxDescriptor = {
     "agent.list_runtime_state",
     "agent.list_workflow_lineage",
     "agent.query_objects",
+    "agent.search_places",
     "agent.cad",
+    "agent.calculate_price",
     "agent.read_resource_file",
     "agent.inspect_excel",
     "agent.inspect_pdf",
@@ -208,43 +178,85 @@ export const PLATFORM_AGENT_STUDIO_TOOLBOX: ToolboxDescriptor = {
 
 export const PLATFORM_AGENT_CAD_TOOL: RegisteredToolDescriptor = {
   name: "agent.cad",
-  description: "List governed project CAD drawings, select one by configured ID or discovered file name, inspect its complete structural/annotation profile plus geometry-calibrated literal-text relations and endpoint-connectivity topology, query bounded connector evidence, or retrieve deterministic measurement candidates. Never pass absolute file paths.",
+  description: "List governed project CAD drawings, select one by configured ID, drawing objectRef or discovered file name, inspect its complete structural/annotation profile plus geometry-calibrated literal-text relations and endpoint-connectivity topology, query bounded connector evidence, retrieve deterministic measurement candidates, and retrieve source-bound candidate quantities. For a general request to open, view, inspect, summarize or look at a drawing, call inspect once and answer from that result; do not call boq_candidates, measure or query_evidence unless the user explicitly asks for quantities, measurements, specifications, named evidence or pricing. CAD does not accept prices or calculate money; use agent.calculate_price for pricing. Never pass absolute file paths.",
   permission: "read",
   category: "cad",
   toolboxId: PLATFORM_AGENT_STUDIO_TOOLBOX.id,
+  uiSurface: "cad_preview",
   inputSchema: {
     type: "object",
     additionalProperties: false,
     properties: {
       operation: {
         type: "string",
-        enum: ["list_drawings", "inspect", "query_evidence", "measure"]
+        description: "Use inspect once for a general open/view/look-at/overview request and answer immediately; never add boq_candidates, measure or query_evidence unless the user explicitly requests quantities, measurements, specifications, named evidence or pricing. For an explicit BoQ checklist use boq_candidates: by default reads ALL pages of all_supported candidate families (spec_segments, radial_geometry_candidates and INSERT/count groups from takeoff_summary). It returns native segment quantities, support/endpoint component candidates and separate parent/nested CAD reference groups together, with per-family coverage and unresolved evidence. An empty family does not establish zero drawing quantities. Choose takeoff_summary for a block inventory; choose another explicit family when that matches the user scope. boq_candidates accepts specKind, quantityUnit, minQuantity and maxQuantity filters (inclusive bounds by default), applied to the complete aggregated candidate list before paging; use quantityUnit=m or specKind=diameter_nominal for length candidates, and quantityUnit=m² or specKind=section_size for duct lateral-area candidates. Do not use table, fieldNames or other row filters. offset/limit page the filtered lines; blockedOffset/blockedLimit independently page unresolved entries. Quantity bounds are not row limits: 1–20 metres means quantityUnit=m, minQuantity=1, maxQuantity=20. Never claim a bound was applied unless it appears in candidateFilter. If the user asks for at most N rows, set limit=N (never inflate it to 100). For a requested complete checklist, follow both page.nextOffset and blockedPage.nextOffset with expectedSnapshotId until exhausted. For a summary or first N entries, use family/scope subtotals and the requested subset without reading unrelated blocked items. Source table completeness does not mean both response lists are complete. Supported families do not cover complete professional BoQ. inspect provides drawing profile, unit evidence and quantity coverage. query_evidence reads a selected table. measure reads grouped measurement candidates from takeoff_summary. Use query_evidence with the returned primitiveQuery to read source members; follow evidence pages and preserve quantity scope. Send selected source-backed quantities to agent.calculate_price for monetary calculations. No prices or monetary totals are accepted or generated by CAD.",
+        enum: ["list_drawings", "inspect", "query_evidence", "measure", "boq_candidates"]
       },
-      drawingId: { type: "string" },
-      drawingQuery: { type: "string" },
+      drawingId: { type: "string", description: "Select the CAD source by configured ID, native cad-drawing ID, drawing objectRef, or discovered relative path." },
+      previewMode: { type: "string", enum: ["available_geometry"], description: "Display consumers only: inspect/list_drawings with previewFirst enabled may show verified available geometry as cad_partial_scene when source coverage is incomplete. The default requires complete display coverage. Partial scenes are display-only and never grant quantity eligibility. Conversation evidence calls omit this option." },
+      drawingQuery: { type: "string", description: "Select the CAD source by its exact file name, relative path, or drawing objectRef. For a named DWG/DXF stored in the current project's uploaded files, use sourceScope=project_file and drawingQuery=the exact file name; no connector discovery is needed. Uploaded session names resolve within the owned session. Use this for source selection, not the fileName row filter." },
+      fileId: { type: "string", description: "Exact DWG/DXF file ID. With sourceScope=session it must belong to the current session; with sourceScope=project_file it must belong to an authorized current-project resource. Alternatively select a project file by exact drawingQuery. Never invent an ID or substitute another source." },
+      sourceScope: { type: "string", enum: ["session", "project", "project_file"], description: "Explicit source boundary: project_file reads authorized DWG/DXF files stored in the current project by exact drawingQuery or fileId; session reads only owned session uploads; project uses the configured Data Connection connector. A named file in project uploads normally requires project_file, not project. This never grants additional access." },
+      quantitySource: {type:"string",enum:["spec_segments","spaces","quantity_primitives"],description:"Building quantity business tables only: select native specification paths, closed boundary areas or geometric path lengths. Preserves source units, role uncertainty and independent native paging."},
+      sourceResourceId: { type: "string", description: "project_file only: optional exact current-project resource ID to disambiguate equal file names. Resource authorization is still required." },
+      expectedSourceSha256: { type: "string", pattern: "^[a-f0-9]{64}$", description: "Optional project_file source pin copied from the selected file's SHA256. A source mismatch is rejected; never invent a hash." },
       table: {
         type: "string",
-        enum: ["blocks", "entities", "native_entity_index", "texts", "dimensions", "inserts", "xrefs", "spaces", "title_blocks", "annotation_specs", "leader_associations", "walls", "spec_takeoff", "raster_references", "raster_texts", "grid_axes", "openings", "opening_types", "scene_manifest", "semantic_profile", "spatial_evidence", "topology_evidence", "symbol_candidates", "quantity_coverage", "quantity_primitives", "takeoff_summary"]
+        description: "takeoff_summary contains native whole-drawing grouped measurement rows (layer, metricKind, itemCount, normalizedValue); use its returned groups for per-layer totals, checking window completeness. quantity_primitives contains individual geometric measurements and entities contains individual source records; bounded samples cannot establish whole-layer totals or zero for an unseen layer. quantity_coverage describes expansion completeness. drawings/inspect provides unit inference and conflicts. spec_segment_candidates and spec_segments contain review candidates, not approved specifications; zero rows does not establish absence of approved engineering specifications.",
+        enum: ["building_quantity_rules", "building_quantity_objects", "drawings", "layers", "blocks", "layouts", "viewports", "entities", "native_entity_index", "proxy_entities", "modeler_geometry", "modeler_records", "modeler_wireframes", "modeler_brep_faces", "modeler_brep_meshes", "exchange_entities", "exchange_entity_references", "mesh_vertices", "mesh_facets", "texts", "dimensions", "inserts", "xrefs", "spaces", "title_blocks", "annotation_specs", "leader_associations", "walls", "spec_takeoff", "spec_networks", "spec_segment_candidates", "spec_segments", "raster_references", "raster_texts", "grid_axes", "material_regions", "text_grids", "dimension_audit", "openings", "opening_types", "radial_geometry_candidates", "scene_manifest", "scene_chunks", "semantic_profile", "spatial_evidence", "topology_evidence", "symbol_candidates", "quantity_coverage", "quantity_primitives", "takeoff_summary"]
       },
       layer: { type: "string" },
       entityType: { type: "string" },
       containerName: { type: "string" },
-      definitionName: { type: "string" },
+      containerType: { type: "string", description: "Exact native container kind, for example layout. Preserve it with containerName when drilling into a quantity summary." },
+      layoutName: { type: "string" },
+      layoutKind: { type: "string" },
+      viewportNumber: { type: "string" },
+      isOn: { type: "string" },
+      isClipped: { type: "string" },
+      handle: { type: "string" },
+      entityIds: { type: "array", minItems: 1, maxItems: 200, uniqueItems: true,
+        items: { type: "string", minLength: 43, maxLength: 43, pattern: "^cad-entity:[a-f0-9]{32}$" },
+        description: "query_evidence with table=entities only: 1–200 unique exact native entityId values copied from this drawing, for example spec_segments.targetEntityId. Applies an exact native IN filter before paging, combined with other filters. Empty/invalid arrays and other tables are rejected; never pass arrays to handle or evidenceId. Keep the same IDs, source and fields when continuing with page.nextOffset and expectedSnapshotId. Unknown or foreign-drawing IDs do not select another drawing; missing rows do not establish zero installed quantity." },
+      definitionName: { type: "string", description: "Exact source block name. To inspect one block's native reference quantity, query_evidence on takeoff_summary with entityType=INSERT, metricKind=count and definitionName; check quantityScope/containerName and evidenceTruncated. Do not enumerate an entire BoQ checklist to locate one named block." },
       quantityScope: { type: "string" },
+      calculation: { type: "string", description: "Exact native calculation method from a summary or primitiveQuery; keeps separate measurement groups from being merged." },
+      sourceUnitCode: { type: "string" },
+      normalizedUnit: { type: "string" },
+      quantityUnit: { type: "string", description: "boq_candidates only: filter the derived candidate business quantity before paging, for example m for pipe-length candidates or m² for duct lateral-area candidates. This is not the source specification unit." },
+      minQuantity: { type: "number", minimum: 0, description: "boq_candidates only: lower bound on candidateQuantity, applied before paging. Requires quantityUnit. Not a row count; do not replace a quantity bound with limit." },
+      maxQuantity: { type: "number", minimum: 0, description: "boq_candidates only: upper bound on candidateQuantity, applied before paging. Requires quantityUnit. For quantities 1–20 metres use minQuantity=1, maxQuantity=20, quantityUnit=m; continue paging for all matches." },
+      minQuantityInclusive: { type: "boolean", description: "Lower bound includes equality by default; false means strictly greater than minQuantity." },
+      maxQuantityInclusive: { type: "boolean", description: "Upper bound includes equality by default; false means strictly less than maxQuantity." },
       metricKind: { type: "string" },
-      specKind: { type: "string" },
-      annotationText: { type: "string" },
+      specKind: { type: "string", description: "For boq_candidates, filter candidate lines before paging, for example diameter_nominal or section_size. For query_evidence, filter the selected native table field." },
+      annotationText: { type: "string", description: "Exact whole-text filter, not keyword search. For title keywords use textContains." },
+      candidateSource: { type: "string", enum: ["all_supported", "spec_segments", "radial_geometry_candidates", "takeoff_summary", "electrical_parts_list", "electrical_schematic", "electrical_review", "electrical_connection_points"], description: `For terminal labels, pin designations and level text choose electrical_connection_points: one witnessed source symbol per row, with only its own source identity fields; this is not a physical terminal count or procurement BOM. For a general electrical/switchgear reading choose electrical_review: read a qualified source parts list if present, otherwise return source schematic/property/unit-text review with unresolved physical quantities; never fall back to ordinary geometric counts. For explicit electrical schematic interpretation choose electrical_schematic: witnessed device tags, terminals, cross-reference text, optional/kit notes and title blocks; reference appearances never establish physical quantity, and short labels do not establish full device identity. For switchgear/electrical BOM requests choose electrical_parts_list: source-authored EPLAN or qualified five-column text parts-list rows with field witnesses. AS REQ. quantities and placeholder article numbers remain unresolved, BOM REF is not a device tag, and procurement approval is never implied. This family is explicit-only and is NOT included in all_supported; it does not infer a BOM from contacts or geometry. For ordinary engineering quantities, omission defaults to all_supported; choose takeoff_summary for block inventory, spec_segments for native segment quantities, or radial_geometry_candidates for support/endpoint candidates. ${nativeSegmentMeasurementInstruction} Candidate quantities, unit inference and annotation associations remain subject to review. A first-N or summary request does not require enumerating every blocked entry. Block names remain unclassified; parent/nested scopes are non-additive, cross-family deduplication is not established, and empty families do not establish zero installation quantity.` },
+      candidateLabel: { type: "string", maxLength: 160, description: "Optional proposed component label for boq_candidates with all_supported or radial_geometry_candidates, based on your drawing/visual evidence. Applies only to radial groups; the tool records it as caller-proposed, never as approved classification. Do not supply quantities; the tool derives group counts from source identities." },
+      deliveryScope: { type: "string", enum: ["page", "all_rows"], description: "boq_candidates source BOM or terminal records only: page is the default. all_rows stores every matching source row and unresolved entry in one result for server delivery; the model receives a small status instead. Start both offsets at zero. Configured maxRows remains a hard per-call ceiling; limit/blockedLimit are page hints only. Unqualified sources never establish zero equipment." },
+      annotationHandle: { type: "string", description: "Exact annotation-side handle filter for spatial_evidence or other tables exposing annotationHandle. Reverse-query a text annotation to find related geometry. The handle filter on spatial_evidence refers to the geometry subject instead. An empty indexed result does not prove there is no relationship in the drawing." },
+      annotationEntityId: { type: "string", description: "Exact annotation-side entity ID filter for tables exposing annotationEntityId, including spatial_evidence. Copy the source ID from tool output; related geometry remains a candidate, not confirmed ownership." },
+      textContains: { type: "string", description: "Literal case-insensitive substring search in text/annotation tables, applied before limiting rows. Use for floor titles such as 一层 or 消火栓系统图. No regex. An empty result does not prove drawing-wide absence." },
       targetEntityType: { type: "string" },
-      fileName: { type: "string" },
+      fileName: { type: "string", description: "Exact row-level fileName filter for tables that expose this column, such as raster_texts. Does not select a drawing; use drawingId or drawingQuery for that." },
       evidenceId: { type: "string" },
-      limit: { type: "number", minimum: 1, maximum: 200 },
+      fieldNames: { type: "array", items: { type: "string", minLength: 1, maxLength: 128 }, maxItems: 32, uniqueItems: true, description: "query_evidence only: exact source columns to return. For text and position use handle, plainText, insertX, insertY, layer and containerName; request additional metadata only when needed. Omitted fields remain unread, not absent." },
+      limit: { type: "number", minimum: 1, maximum: 200, description: "Maximum rows for list/query operations. For boq_candidates the runtime safely caps each candidate-line page at 20 so every returned line remains model-visible; continue with page.nextOffset for more rows." },
+      analysisMode: {type:"string",enum:["native","auto"],description:"Inspect only: auto optionally adds source-bound visual review using an authorized available vision model; unavailable enhancement preserves native parsing."},
+      analysisModelId:{type:"string",minLength:1,maxLength:200,description:"Inspect auto only: optional explicit registered vision model for this invocation. Normal model authorization still applies. Does not change the platform default; an unavailable selection is never silently replaced."},
+      componentReview: {type:"boolean",description:"Explicit quantity/review task only: inspect with analysisMode=auto partitions complete source geometry into wall/component contexts, reviews up to four pending regions in independent model contexts, and persists source/actor/model-bound results for continuation. Repeat the same source request while componentReview.pendingRegions>0; completed region results are reused. All classes remain proposals and engineering quantities stay unconfirmed. Omit for ordinary drawing overview."},
+      componentReviewRetryFailed:{type:"boolean",description:"Only an explicit new review/retry request may set true: retry previously failed or unknown regions at most three attempts per source/model plan. Completed regions are always reused; continuation requests must omit this flag to avoid automatic re-billing."},
+      offset: { type: "integer", minimum: 0, maximum: 1000000000, description: "Start at 0 to request a version-bound CAD page. Continue with returned page.nextOffset and page.snapshotId, keeping the same drawing, table, filters and fields." },
+      blockedOffset: { type: "integer", minimum: 0, maximum: 1000000000, description: "boq_candidates only: independently page unresolved blocked entries, starting at 0 (default). Continue with blockedPage.nextOffset and expectedSnapshotId=blockedPage.snapshotId. offset still controls lines; to avoid repeating an exhausted list, retain its totalRows as its offset." },
+      blockedLimit: { type: "integer", minimum: 1, maximum: 200, description: "boq_candidates only: maximum unresolved entries per response. Defaults to limit (20 if omitted); blockedPage.nextOffset identifies the next unread entry. Does not limit the native source rows used for aggregation." },
+      expectedSnapshotId: { type: "string", description: "Copy the previous CAD page.snapshotId or blockedPage.snapshotId for continuation. Changed source, parser or query requires restarting both offsets at 0." },
       projectId: { type: "string" },
       resourceId: { type: "string" },
       resourceType: { type: "string" },
       projectBinding: { type: "object" }
     }
   },
-  outputHint: "Governed CAD evidence with a complete full-drawing structural/annotation profile, bounded geometry-to-literal-text relations, endpoint-connectivity topology, drill-down rows, provenance, truncation state, and a mandatory human-review boundary."
+  outputHint: "Governed CAD evidence with source bindings, quantities, units, member queries, completeness and review boundaries. No monetary calculations. Use agent.calculate_price for prices and amounts; do not combine unverified or overlapping scopes."
 };
 
 export const PLATFORM_AGENT_LIST_ACTION_TYPES_TOOL: RegisteredToolDescriptor = {
@@ -885,6 +897,16 @@ export const PLATFORM_AGENT_LIST_CODE_TOOL: RegisteredToolDescriptor = {
   outputHint: "A bounded Foundry Code catalog with repository summaries, branch/check/build health, change counts, lineage nodes/edges, and transform diagnostics."
 };
 
+export const PLATFORM_AGENT_SEARCH_PLACES_TOOL: RegisteredToolDescriptor = {
+  name: "agent.search_places",
+  description: "Find place/address coordinates with Foundry's configured geocoder. Include the city/country in query. Return and compare candidates; a location match does not prove a route, duration, step-free access or opening hours.",
+  permission: "read",
+  category: "data",
+  toolboxId: PLATFORM_AGENT_STUDIO_TOOLBOX.id,
+  inputSchema: {type:"object",additionalProperties:false,required:["query"],properties:{query:{type:"string",minLength:1,maxLength:200}}},
+  outputHint: "Up to six named address candidates with longitude, latitude, provider and lookup time. Empty results mean no verified match."
+};
+
 export const PLATFORM_AGENT_QUERY_OBJECTS_TOOL: RegisteredToolDescriptor = {
   name: "agent.query_objects",
   description: "Query one bound ontology object type with either a plain search term or structured filters. Never pass SQL or the full user request.",
@@ -1135,6 +1157,9 @@ export const PLATFORM_AGENT_READ_RESOURCE_FILE_TOOL: RegisteredToolDescriptor = 
       resourceId: { type: "string" },
       resourceType: { type: "string" },
       fileId: { type: "string" },
+      sheetName: { type: "string", description: "For xlsx cell evidence, exact sheet name; use with cellRange." },
+      cellRange: { type: "string", description: "Optional xlsx A1 range, e.g. A27:J29. Returns original cell addresses and values, at most 400 cells; split larger requests." },
+      headerRange: { type: "string", description: "Optional source header range, e.g. A2:J2, returned separately with original addresses and blank headers preserved." },
       maxBytes: { type: "number" },
       encoding: {
         type: "string",
@@ -1360,10 +1385,15 @@ export const PLATFORM_AGENT_STUDIO_TOOLS = [
   PLATFORM_AGENT_LIST_RUNTIME_STATE_TOOL,
   PLATFORM_AGENT_LIST_WORKFLOW_LINEAGE_TOOL,
   PLATFORM_AGENT_QUERY_OBJECTS_TOOL,
+  PLATFORM_AGENT_SEARCH_PLACES_TOOL,
   PLATFORM_AGENT_CAD_TOOL,
+  PLATFORM_AGENT_CALCULATE_PRICE_TOOL,
   PLATFORM_AGENT_READ_RESOURCE_FILE_TOOL,
   PLATFORM_AGENT_INSPECT_EXCEL_TOOL,
   PLATFORM_AGENT_INSPECT_PDF_TOOL,
+  PLATFORM_AGENT_INSPECT_DRAWING_DOCUMENT_TOOL,
+  PLATFORM_AGENT_PLAN_READONLY_TASK_TOOL,
+  PLATFORM_AGENT_GEOREFERENCE_DRAWING_TOOL,
   PLATFORM_AGENT_SEARCH_PLATFORM_CONTEXT_TOOL,
   PLATFORM_AGENT_SEARCH_LONG_TURN_MEMORY_TOOL,
   PLATFORM_AGENT_UPDATE_APPLICATION_VARIABLE_TOOL,
@@ -1410,7 +1440,6 @@ export const PLATFORM_CORE_SCENARIO: AiScenario = {
 };
 
 export const PLATFORM_CORE_LOGIC_FUNCTIONS: LogicFunctionDefinition[] = [
-  ...PLATFORM_FOUNDRY_DEMO_LOGIC_FUNCTIONS,
   {
     id: "platform.runtime.summary",
     title: localized("Runtime summary logic", "运行时摘要逻辑", "実行環境要約処理"),

@@ -25,9 +25,11 @@ import {
 
 export function ActionTypeMonitoringPanel({
   actionType,
+  canEdit = true,
   onCreateActionTypeDraft
 }: {
   actionType: ActionType;
+  canEdit?: boolean;
   onCreateActionTypeDraft: (payload: Record<string, unknown>) => Promise<void>;
 }) {
   const i18n = useI18n();
@@ -37,6 +39,7 @@ export function ActionTypeMonitoringPanel({
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const editsDisabled = saving || !canEdit;
   const issues = useMemo(() => actionMonitoringRuleIssues(rules), [rules]);
   const evaluations = useMemo(
     () => rules.map((rule) => evaluateActionMonitoringRule(rule, outboxes)),
@@ -114,7 +117,7 @@ export function ActionTypeMonitoringPanel({
             <article className="action-type-monitoring__rule" key={`${rule.id}:${index}`}>
               <div className="action-type-monitoring__rule-heading">
                 <InputGroup
-                  disabled={saving}
+                  disabled={editsDisabled}
                   aria-label={i18n.t("actionDetail.monitoring.ruleId")}
                   value={rule.id}
                   onChange={(event) => replaceRule(index, { ...rule, id: event.currentTarget.value })}
@@ -128,18 +131,18 @@ export function ActionTypeMonitoringPanel({
                     : i18n.t("actionDetail.monitoring.healthy")}
                 </Tag>
                 <Switch
-                  disabled={saving}
+                  disabled={editsDisabled}
                   checked={rule.enabled}
                   label={i18n.t("actionDetail.monitoring.enabled")}
                   onChange={(event) => replaceRule(index, { ...rule, enabled: event.currentTarget.checked })}
                 />
-                <Button
+                {canEdit ? <Button
                   disabled={saving}
                   icon="trash"
                   minimal
                   small
                   onClick={() => setRules((current) => current.filter((_, candidateIndex) => candidateIndex !== index))}
-                />
+                /> : null}
               </div>
               <div className="action-type-monitoring__rule-fields">
                 <FormGroup label={i18n.t("actionDetail.monitoring.kind")}>
@@ -152,7 +155,7 @@ export function ActionTypeMonitoringPanel({
                 </FormGroup>
                 <FormGroup label={i18n.t("actionDetail.monitoring.windowMinutes")}>
                   <InputGroup
-                    disabled={saving}
+                    disabled={editsDisabled}
                     min={1}
                     type="number"
                     value={String(rule.windowMinutes)}
@@ -166,7 +169,7 @@ export function ActionTypeMonitoringPanel({
                   ? "actionDetail.monitoring.thresholdMs"
                   : "actionDetail.monitoring.thresholdCount")}>
                   <InputGroup
-                    disabled={saving}
+                    disabled={editsDisabled}
                     min={1}
                     type="number"
                     value={String(rule.kind === "duration_p95" ? rule.thresholdMs : rule.thresholdCount)}
@@ -177,7 +180,7 @@ export function ActionTypeMonitoringPanel({
                 </FormGroup>
                 <FormGroup label={i18n.t("actionDetail.monitoring.severity")}>
                   <HTMLSelect
-                    disabled={saving}
+                    disabled={editsDisabled}
                     fill
                     value={rule.severity}
                     onChange={(event) => replaceRule(index, {
@@ -214,7 +217,7 @@ export function ActionTypeMonitoringPanel({
       {issues.length ? <Callout intent="danger">{issues.join(" ")}</Callout> : null}
       {error ? <Callout intent="danger">{error}</Callout> : null}
 
-      <footer className="action-type-monitoring__footer">
+      {canEdit ? <footer className="action-type-monitoring__footer">
         <HTMLSelect
           disabled={saving}
           value={newKind}
@@ -236,7 +239,7 @@ export function ActionTypeMonitoringPanel({
           text={i18n.t("actionDetail.monitoring.saveDraft")}
           onClick={() => void save()}
         />
-      </footer>
+      </footer> : null}
     </section>
   );
 }

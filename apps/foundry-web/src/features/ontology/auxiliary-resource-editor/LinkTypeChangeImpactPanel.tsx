@@ -1,9 +1,10 @@
 import { Icon, Tag } from "@blueprintjs/core";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useI18n } from "../../../i18n/context";
 import { ApiError, apiPost } from "../../../shared/api";
 import type { ProjectResourceBinding } from "../../../shared/types";
 import type { OntologyAuxiliaryResourceDraft } from "../../../shared/ontology-auxiliary-resource-model";
+import { withProjectResourceQuery } from "../../../shared/project-query";
 
 type LinkChangeSeverity = "none" | "low" | "medium" | "high" | "critical";
 
@@ -37,11 +38,13 @@ type LinkChangeImpact = {
 };
 
 export function LinkTypeChangeImpactPanel({
+  branchId,
   draft,
   editing,
   projectBinding,
   onPublishableChange
 }: {
+  branchId?: string;
   draft: OntologyAuxiliaryResourceDraft;
   editing: boolean;
   projectBinding?: ProjectResourceBinding;
@@ -51,12 +54,8 @@ export function LinkTypeChangeImpactPanel({
   const [impact, setImpact] = useState<LinkChangeImpact | null>(null);
   const [error, setError] = useState<string | null>(null);
   const projectId = projectBinding?.projectId ?? "";
-  const scopeQuery = useMemo(() => {
-    const query = new URLSearchParams({ projectId });
-    if (projectBinding?.resourceId) query.set("resourceId", projectBinding.resourceId);
-    if (projectBinding?.resourceType) query.set("resourceType", projectBinding.resourceType);
-    return query.toString();
-  }, [projectBinding?.resourceId, projectBinding?.resourceType, projectId]);
+  const path = withProjectResourceQuery(`/api/ontology/links/${encodeURIComponent(draft.id)}/change-impact`,
+    projectId, projectBinding?.resourceId, projectBinding?.resourceType, branchId);
 
   useEffect(() => {
     if (!editing) {
@@ -76,10 +75,11 @@ export function LinkTypeChangeImpactPanel({
     setError(null);
     onPublishableChange(false);
     void apiPost<LinkChangeImpact>(
-      `/api/ontology/links/${encodeURIComponent(draft.id)}/change-impact?${scopeQuery}`,
+      path,
       draft.payload,
       { signal: controller.signal }
     ).then((nextImpact) => {
+      if (controller.signal.aborted) return;
       setImpact(nextImpact);
       onPublishableChange(nextImpact.summary.publishable);
     }).catch((requestError: unknown) => {
@@ -96,7 +96,7 @@ export function LinkTypeChangeImpactPanel({
       onPublishableChange(false);
     });
     return () => controller.abort();
-  }, [draft, editing, i18n, onPublishableChange, projectId, scopeQuery]);
+  }, [draft, editing, i18n, onPublishableChange, projectId, path]);
 
   if (!editing) return null;
   return (
@@ -104,7 +104,8 @@ export function LinkTypeChangeImpactPanel({
       <header>
         <span>
           <Icon icon="changes" />
-          <strong>{i18n.t("ontology.linkWizard.changeImpactTitle")}</strong>
+          <strong>{i18n.t(branchId && branchId !== "main"
+            ? "ontology.linkWizard.branchChangeImpactTitle" : "ontology.linkWizard.changeImpactTitle")}</strong>
         </span>
         {impact ? <Tag minimal intent={severityIntent(impact.summary.highestSeverity)}>
           {impact.summary.highestSeverity}

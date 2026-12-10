@@ -1,4 +1,5 @@
 import pg from "pg";
+import { PLATFORM_DATASET_KERNEL_PRIMITIVE_TABLE_IDS } from "#shared/platform-dataset-kernel";
 import type {
   PlatformPersistenceRecord,
   PlatformPersistenceRecordKey,
@@ -14,8 +15,10 @@ import {
   platformTenantScope
 } from "../../../platform/tenancy/platform_tenant_scope.js";
 import { envValue } from "../../runtime/runtime_env.js";
+import { compactProjectFileRowEventKind } from "../platform_dataset_kernel_project_file_row_event_storage.js";
 import {
   decodePersistenceRecordCursor,
+  persistenceRecordCursorTimestamp,
   PlatformPersistenceConflictError
 } from "../platform_persistence_helpers.js";
 import {
@@ -26,7 +29,10 @@ import {
   serializedPostgresJsonbBatches,
   serializedPostgresJsonbValue
 } from "./platform_persistence_postgres_jsonb_batches.js";
-import { copyPostgresDatasetKernelPrimitives } from "./platform_persistence_postgres_dataset_kernel_copy.js";
+import {
+  copyPostgresDatasetKernelPrimitives,
+  DATASET_KERNEL_PRIMITIVE_CHANGED_SQL
+} from "./platform_persistence_postgres_dataset_kernel_copy.js";
 import {
   maintainPostgresRecordSummary,
   postgresInsertedRow
@@ -46,7 +52,10 @@ type PlatformPersistenceRecordRow<T> = pg.QueryResultRow & {
   payload: T;
   created_at: Date | string;
   updated_at: Date | string;
+  cursor_updated_at?: string | null;
 };
+
+const indexedDatasetKernelPrimitiveTypes = Object.values(PLATFORM_DATASET_KERNEL_PRIMITIVE_TABLE_IDS);
 
 export async function getPostgresRecord<T>(
   pool: pg.Pool,
@@ -82,25 +91,31 @@ export async function listPostgresRecords<T>(
   const limit = Math.max(1, Math.min(query.limit ?? 100, 500));
   const cursor = decodePersistenceRecordCursor(query.cursor);
   const tenant = platformTenantScope(query);
-  const params: unknown[] = [tenant.organizationId, tenant.spaceId, query.namespace, query.recordType];
+  const params: unknown[] = [tenant.organizationId, tenant.spaceId, query.namespace];
+  // Known type literals let PostgreSQL prove partial index predicates in generic plans.
+  const indexedType = indexedDatasetKernelPrimitiveTypes.find((type) => type === query.recordType);
+  const typeValue = indexedType ? pg.escapeLiteral(indexedType) : `$${params.push(query.recordType)}`;
   const payloadWhere = (query.payloadTextFilters ?? []).map((filter) => {
-    params.push(filter.equals);
-    return `${payloadTextFilterExpression(filter.path)} = $${params.length}`;
+    const value = `$${params.push(filter.equals)}`;
+    const matches = `${payloadTextFilterExpression(filter.path)} = ${value}`;
+    if (query.recordType !== PLATFORM_DATASET_KERNEL_PRIMITIVE_TABLE_IDS.row_event
+      || filter.path.length !== 1 || filter.path[0] !== "recordId") return matches;
+    return `(${matches} or (primitive_id = ${value} and payload ->> 'kind' = ${pg.escapeLiteral(compactProjectFileRowEventKind)}))`;
   });
   const cursorWhere = cursor
-    ? `and (
-       updated_at < $${params.push(cursor.updatedAt)}::timestamptz
-       or (updated_at = $${params.length}::timestamptz and primitive_id < $${params.push(cursor.recordId)})
-     )`
+    ? `and (updated_at, primitive_id) < ($${params.push(cursor.updatedAt)}::timestamptz, $${params.push(cursor.recordId)})`
     : "";
   const limitParam = params.push(limit);
   const result = await queryPostgresTenant<PlatformPersistenceRecordRow<T>>(
     pool,
     tenant,
     `select namespace, 'dataset-kernel'::text as area, primitive_type as record_type,
-            primitive_id as record_id, organization_id, space_id, payload, created_at, updated_at
+            primitive_id as record_id, organization_id, space_id, payload, created_at, updated_at,
+            case when updated_at <> date_trunc('milliseconds', updated_at)
+                 then to_char(updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')
+            end as cursor_updated_at
      from platform_dataset_kernel_primitives
-     where organization_id = $1 and space_id = $2 and namespace = $3 and primitive_type = $4
+     where organization_id = $1 and space_id = $2 and namespace = $3 and primitive_type = ${typeValue}
      ${payloadWhere.length ? `and ${payloadWhere.join(" and ")}` : ""}
      ${cursorWhere}
      order by updated_at desc, primitive_id desc
@@ -167,6 +182,7 @@ export async function upsertPostgresRecord<T>(
      values ($1, $2, $3, $4, $5, $6::jsonb, $7::timestamptz, $8::timestamptz)
      on conflict (organization_id, space_id, namespace, primitive_type, primitive_id)
      do update set payload = excluded.payload, updated_at = excluded.updated_at
+     where ${DATASET_KERNEL_PRIMITIVE_CHANGED_SQL}
      returning (xmax::text = '0') as inserted`,
     [
       tenant.organizationId,
@@ -179,13 +195,15 @@ export async function upsertPostgresRecord<T>(
       record.updatedAt
     ]
   );
+  const row = result.rows[0];
+  if (!row) return;
   await maintainPostgresRecordSummary(client, {
     organizationId: tenant.organizationId,
     spaceId: tenant.spaceId,
     namespace: record.namespace,
     area: record.area,
     recordType: record.recordType
-  }, postgresInsertedRow(result.rows[0]), record.updatedAt);
+  }, postgresInsertedRow(row), record.updatedAt);
 }
 
 type PostgresRecordUpsert = {
@@ -274,6 +292,7 @@ export async function upsertPostgresRecords(
          )
          on conflict (organization_id, space_id, namespace, primitive_type, primitive_id)
          do update set payload = excluded.payload, updated_at = excluded.updated_at
+         where ${DATASET_KERNEL_PRIMITIVE_CHANGED_SQL}
          returning namespace, primitive_type, updated_at, (xmax::text = '0') as inserted`,
         [tenant.organizationId, tenant.spaceId, batch.json]
       );
@@ -499,6 +518,7 @@ function mapPostgresRecord<T>(row: PlatformPersistenceRecordRow<T>): PlatformPer
     spaceId: row.space_id ?? DEFAULT_PLATFORM_SPACE_ID,
     payload: row.payload,
     createdAt: iso(row.created_at),
-    updatedAt: iso(row.updated_at)
+    updatedAt: iso(row.updated_at),
+    ...(row.cursor_updated_at ? { [persistenceRecordCursorTimestamp]: row.cursor_updated_at } : {})
   };
 }

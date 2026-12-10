@@ -351,6 +351,18 @@ function milvusFailureReason(response: unknown): string | undefined {
     : errorCode;
 }
 
+interface PendingMilvusFlush {
+  collectionName: string;
+  client: PlatformMilvusClientLike;
+  options: PlatformVectorStoreServiceOptions;
+  resolve(): void;
+  reject(error: Error): void;
+  message: string;
+}
+const milvusFlushQueues = new Map<string, PendingMilvusFlush[]>();
+const injectedMilvusClientIds = new WeakMap<PlatformMilvusClientLike, number>();
+let nextMilvusClientId = 0;
+
 async function flushMilvusCollection(
   client: PlatformMilvusClientLike,
   collectionName: string,
@@ -359,18 +371,59 @@ async function flushMilvusCollection(
   options: PlatformVectorStoreServiceOptions
 ): Promise<void> {
   if (!client.flush) return;
+  // Mutations have already been acknowledged before entering this queue. A batch
+  // may cover those mutations only; arrivals during its RPC need a later flush.
+  // Real clients are created per operation, so coordinate by endpoint/database.
+  let endpoint = options.address ?? process.env.MILVUS_ADDRESS ?? "";
+  if (options.client) {
+    if (!injectedMilvusClientIds.has(client)) injectedMilvusClientIds.set(client, ++nextMilvusClientId);
+    endpoint = `injected:${injectedMilvusClientIds.get(client)}`;
+  }
+  const key = JSON.stringify([endpoint, database]);
+  return new Promise<void>((resolve, reject) => {
+    const pending = { collectionName, client, options, message, resolve, reject };
+    const queue = milvusFlushQueues.get(key);
+    if (queue) { queue.push(pending); return; }
+    const created = [pending];
+    milvusFlushQueues.set(key, created);
+    void Promise.resolve().then(async () => {
+      try {
+        while (created.length) {
+          const batch = created.splice(0);
+          const first = batch[0]!;
+          try {
+            await performMilvusFlush(first.client, [...new Set(batch.map(item => item.collectionName))], database, first.options);
+            for (const item of batch) item.resolve();
+          } catch (error) {
+            for (const item of batch) item.reject(new Error(`${item.message}: ${error instanceof Error ? error.message : String(error)}`));
+          }
+        }
+      } finally { milvusFlushQueues.delete(key); }
+    });
+  });
+}
+
+async function performMilvusFlush(
+  client: PlatformMilvusClientLike,
+  collectionNames: string[],
+  database: string | undefined,
+  options: PlatformVectorStoreServiceOptions
+): Promise<void> {
   const delays = options.flushRetryDelaysMs ?? [0, 3000, 9000];
   let lastReason = "";
   for (let attempt = 0; attempt < delays.length; attempt += 1) {
     const delay = delays[attempt] ?? 0;
     if (delay > 0) await wait(delay);
-    const response = await client.flush({ collection_names: [collectionName], db_name: database });
-    const reason = milvusFailureReason(response);
+    let reason: string | undefined;
+    try {
+      const response = await client.flush!({ collection_names: collectionNames, db_name: database });
+      reason = milvusFailureReason(response);
+    } catch (error) { reason = error instanceof Error ? error.message : String(error); }
     if (!reason) return;
     lastReason = reason;
     if (!retryableMilvusFlushFailure(reason)) break;
   }
-  throw new Error(`${message}: ${lastReason || "unknown failure"}`);
+  throw new Error(lastReason || "unknown failure");
 }
 
 function retryableMilvusFlushFailure(reason: string): boolean {

@@ -2,6 +2,7 @@ import { Button, Icon, InputGroup } from "@blueprintjs/core";
 import { useMemo, useState } from "react";
 import type { SqlStudioTable } from "#shared/sql-studio";
 import type { I18nApi } from "../../../i18n/core";
+import { formatSqlStudioRowCount } from "../model/sqlStudioFormatters";
 import {
   SQL_STUDIO_ICEBERG_METADATA_RELATIONS,
   type SqlStudioIcebergMetadataKind
@@ -65,18 +66,18 @@ export function SqlStudioResourceDetails({
       <dl>
         <div>
           <dt>{objectMode ? i18n.t("sqlStudio.objectMode.instances") : i18n.t("sqlStudio.dataset.rows")}</dt>
-          <dd>{table.rowCount.toLocaleString()}</dd>
+          <dd>{formatSqlStudioRowCount(table, i18n)}</dd>
         </div>
         <div>
           <dt>{objectMode ? i18n.t("sqlStudio.objectMode.properties") : i18n.t("sqlStudio.dataset.columns")}</dt>
-          <dd>{table.columns.length.toLocaleString()}</dd>
+          <dd>{i18n.number(table.columns.length)}</dd>
         </div>
       </dl>
 
       <div className="sql-studio-selected-resource-schema">
         <div className="sql-studio-selected-resource-schema-heading">
           <strong>{objectMode ? i18n.t("sqlStudio.objectMode.properties") : i18n.t("sqlStudio.dataset.schema")}</strong>
-          <small>{visibleColumns.length.toLocaleString()} / {table.columns.length.toLocaleString()}</small>
+          <small>{i18n.number(visibleColumns.length)} / {i18n.number(table.columns.length)}</small>
         </div>
         <InputGroup
           aria-label={i18n.t("sqlStudio.resource.searchColumns")}

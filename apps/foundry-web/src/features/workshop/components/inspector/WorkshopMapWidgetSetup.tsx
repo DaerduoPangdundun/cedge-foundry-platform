@@ -626,7 +626,7 @@ export function WorkshopMapWidgetSetup({
                         mapDefaultFolderId: event.currentTarget.value || undefined
                       })}
                     >
-                      <option value="">Project root</option>
+                      <option value="">{i18n.t("workshop.map.projectRoot")}</option>
                       {folders.map((folder) => (
                         <option key={folder.resourceId} value={folder.resourceId}>{folder.name}</option>
                       ))}

@@ -1,3 +1,4 @@
+import type { FoundryConfigObjectTypeDeleteBinding } from "#shared/foundry-config";
 import type { ProjectResourceBinding } from "./types";
 
 export function isPlainRecord(value: unknown): value is Record<string, unknown> {
@@ -39,5 +40,18 @@ export function projectBindingFromUnknown(value: unknown): ProjectResourceBindin
     ...(resourceType ? { resourceType } : {}),
     ...(resourceName ? { resourceName } : {}),
     ...(source ? { source } : {})
+  };
+}
+
+export function objectTypeDeleteBinding(
+  objectTypeId: string,
+  source: unknown,
+  projectId: string | null
+): FoundryConfigObjectTypeDeleteBinding | undefined {
+  const binding = projectBindingFromUnknown(source);
+  if (!binding || binding.projectId !== projectId) return undefined;
+  return {
+    objectTypeId,
+    ...(binding.resourceId ? { resourceId: binding.resourceId, resourceType: binding.resourceType } : {})
   };
 }

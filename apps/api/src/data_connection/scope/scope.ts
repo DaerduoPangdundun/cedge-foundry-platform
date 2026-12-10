@@ -19,7 +19,7 @@ import {
 import {
   dataConnectionSourceProjectBindings
 } from "./project_bindings.js";
-import { projectAccessIsElevated } from "../../platform/projects/platform_project_access_elevation.js";
+import { projectAccessIsElevated } from "../../platform/projects/access/platform_project_access_elevation.js";
 
 function hasProjectScope(scope: DataConnectionProjectScope = {}): boolean {
   return Boolean(scope.projectId);

@@ -1,3 +1,14 @@
+import {withPlatformLiveOutputInvocation} from "../../platform/operations/platform_operation_live_output.js";
+import {toolRunResultOk, toolRunResultError, agentFacingToolResultPreview,
+  agentToolResultSerializationPolicy} from "./platform_core_runtime_tool_result_policy.js";
+export {agentToolResultSerializationPolicy, compactAgentDataConnectionRecordsResult} from "./platform_core_runtime_tool_result_policy.js";
+import {createHash} from "node:crypto";
+import { createPlatformOperationRegistry } from "../../platform/operations/platform_operation_registry.js";
+import { operationToolboxes, operationToolDescriptor, runOperationTool } from "../../platform/operations/platform_operation_tool_adapter.js";
+import { verifiedPlatformObjectAccess } from "../../platform/identity/access/platform_verified_object_access.js";
+import {readPlatformModelAccessContext} from "../../platform/model-resources/platform_model_access_context.js";
+import {authorizeStoredMemoryToolResult} from "../../memory/retrieval/memory_tool_result_authority.js";
+import type { PlatformOperationResult } from "#shared/platform-operations";
 import type {
   RegisteredToolDescriptor,
   ToolCallRecord,
@@ -6,7 +17,6 @@ import type {
 import type {
   PlatformAnalysisService,
   PlatformActionService,
-  PlatformApplicationRegistryService,
   PlatformAssetGraphService,
   PlatformDataConnectionService,
   PlatformFoundryConfigService,
@@ -46,8 +56,9 @@ import type {
   SqlStudioWorkspaceResponse
 } from "#shared/sql-studio";
 import type { PlatformSearchKind } from "#shared/runtime";
-import type { PlatformApplicationProducer, PlatformApplicationSummary } from "#shared/applications";
+import { createListApplicationsToolRun } from "./platform_core_runtime_application_catalog_tool.js";
 import type { PlatformAgentDraftRecord } from "#shared/agents";
+import { applyCadResultPreviewPolicy } from "../../platform/cad/agent-tools/platform_agent_cad_preview_policy.js";
 import type { ActionTypeDefinition, ActionTypeRegistryResponse } from "#shared/actions";
 import type {
   PlatformAssetEdgeKind,
@@ -115,6 +126,7 @@ import type {
 import type { PlatformAgentStudioService } from "../../platform/agents/platform_agent_contract.js";
 import type { PlatformResourceManagementService } from "../../platform/resource-management/platform_resource_management.js";
 import { readToolResult, writeToolResult } from "../../core/persistence/tool_results.js";
+import { createPlatformBlobStore } from "../../core/persistence/platform_blob_store.js";
 import type { PlatformCoreRuntimeServiceOptions } from "./platform_core_runtime_model.js";
 import {
   PLATFORM_AGENT_APPLY_ACTION_TOOL,
@@ -146,6 +158,7 @@ import {
   PLATFORM_AGENT_INSPECT_PDF_TOOL,
   PLATFORM_AGENT_QUERY_GEOTEMPORAL_SERIES_TOOL,
   PLATFORM_AGENT_QUERY_OBJECTS_TOOL,
+  PLATFORM_AGENT_SEARCH_PLACES_TOOL,
   PLATFORM_AGENT_READ_RESOURCE_FILE_TOOL,
   PLATFORM_AGENT_REQUEST_CLARIFICATION_TOOL,
   PLATFORM_AGENT_SEARCH_PLATFORM_CONTEXT_TOOL,
@@ -156,6 +169,7 @@ import {
   PLATFORM_RUNTIME_TOOLBOXES,
   PLATFORM_RUNTIME_TOOLS
 } from "./platform_core_runtime_seed.js";
+import {searchAgentMapLocations} from "../../platform/maps/platform_agent_geocoding.js";
 import {
   createApplyActionToolRun,
   createListActionTypesToolRun,
@@ -181,11 +195,22 @@ import { createListProjectResourcesToolRun, createReadResourceFileToolRun } from
 import { createLongTurnMemoryToolRun } from "./platform_core_runtime_memory_tools.js";
 import { createInspectExcelToolRun, createInspectPdfToolRun } from "./platform_core_runtime_document_tools.js";
 import { createCommandsToolRun, createGeotemporalToolRun } from "./platform_core_runtime_commands.js";
+import { createPriceCalculationToolRun } from "./platform_core_runtime_price_tool.js";
+import { PLATFORM_AGENT_CALCULATE_PRICE_TOOL } from "./platform_core_runtime_price_tool_descriptor.js";
+import { PLATFORM_AGENT_INSPECT_DRAWING_DOCUMENT_TOOL } from "./platform_core_runtime_drawing_document_descriptor.js";
+import { createDrawingDocumentToolRun } from "./platform_core_runtime_drawing_document_tool.js";
+import {createFoundryPooledIndexPolicyLoader} from "./drawing_document_pooled_index_producer.js";
+import {OPTIONAL_PROTECTED_TOOL_NAMES} from "../../platform/applications/capabilities/optional_tool_result_source_authority.js";
+import type {PlatformRuntimeToolProvider} from "../../core/runtime/platform_runtime_tool_provider.js";
+import {withDrawingHeavyWorker} from "./drawing_heavy_worker_admission.js";
+import { PLATFORM_AGENT_PLAN_READONLY_TASK_TOOL } from "./platform_core_runtime_readonly_task_descriptor.js";
+import {PLATFORM_AGENT_GEOREFERENCE_DRAWING_TOOL} from "./platform_core_runtime_drawing_georeference_descriptor.js";
 import { createCadToolRun } from "./platform_core_runtime_cad_tool.js";
+import {withCadSourceSession} from "../../platform/cad/transport/platform_cad_source_session.js";
+import {createCadVisualAnalyzer} from "../../platform/cad/cad_visual_analysis.js";
 import type {
   PlatformCoreAgentProviderActor,
   PlatformCoreAgentRuntimeFilters,
-  PlatformCoreApplicationRegistryOperations,
   PlatformCoreAssetGraphOperations,
   PlatformCoreDataConnectionOperations,
   PlatformCoreFoundryConfigOperations,
@@ -331,7 +356,14 @@ function combineObjectQueryResponses(
   limit: number
 ): PlatformObjectQueryResponse {
   const records = responses.flatMap((response) => response.items ?? []);
-  const rows = responses.flatMap((response) => response.rows ?? []);
+  // `limit` is applied independently to every object-type query above. Keep
+  // that contract when combining responses so later object types are not
+  // silently starved by the first type's records. The aggregate cap keeps the
+  // Agent evidence pack bounded even when many object types are configured.
+  // Do not also return `rows`: object query rows duplicate the same property
+  // values already carried by `items`, which can double a sealed evidence pack
+  // and exhaust its reasoning-context budget without adding evidence.
+  const combinedLimit = Math.min(100, limit * Math.max(1, responses.length));
   const firstWithColumns = responses.find((response) => response.columns?.length);
   const queryModes = Array.from(new Set(responses.map((response) => response.queryMode).filter(Boolean)));
   return {
@@ -342,10 +374,9 @@ function combineObjectQueryResponses(
     query,
     ...(queryModes.length === 1 ? { queryMode: queryModes[0] } : {}),
     total: responses.reduce((total, response) => total + response.total, 0),
-    items: records.slice(0, limit),
-    page: { limit, nextCursor: responses.find((response) => response.page.nextCursor !== null)?.page.nextCursor ?? null },
-    ...(firstWithColumns?.columns ? { columns: firstWithColumns.columns } : {}),
-    ...(rows.length ? { rows: rows.slice(0, limit) } : {})
+    items: records.slice(0, combinedLimit),
+    page: { limit: combinedLimit, nextCursor: responses.find((response) => response.page.nextCursor !== null)?.page.nextCursor ?? null },
+    ...(firstWithColumns?.columns ? { columns: firstWithColumns.columns } : {})
   };
 }
 
@@ -446,16 +477,28 @@ async function createQueryObjectsToolRun(
   const legacyQuery = stringValue(record.query);
   const filters = record.filters === undefined ? undefined : recordValue(record.filters);
   const filterExpression = record.filterExpression;
-  const configuredObjectTypeIds = Array.from(new Set([
-    ...stringArrayValue(record.objectTypeIds),
+  const runtimeObjectTypeIds = stringArrayValue(record.objectTypeIds);
+  const toolConfiguredObjectTypeIds = stringArrayValue(recordValue(record.toolConfig).objectTypeIds);
+  // Agent runtime may narrow a trusted bound evidence scope for the current
+  // request. Do not union that selection back together with the broader
+  // binding, or theme routing becomes a no-op and unrelated evidence leaks
+  // into the model context. Authorization remains enforced independently by
+  // allowedObjectTypeIds below.
+  const boundObjectTypeIds = Array.from(new Set(
+    runtimeObjectTypeIds.length ? runtimeObjectTypeIds : toolConfiguredObjectTypeIds
+  ));
+  const allowedObjectTypeIds = Array.from(new Set([
     ...stringArrayValue(record.allowedObjectTypeIds),
-    ...stringArrayValue(recordValue(record.toolConfig).objectTypeIds),
     ...stringArrayValue(recordValue(record.toolConfig).allowedObjectTypeIds)
+  ]));
+  const configuredObjectTypeIds = Array.from(new Set([
+    ...boundObjectTypeIds,
+    ...allowedObjectTypeIds
   ]));
   const requestedObjectTypeId = stringValue(record.objectTypeId);
   const objectTypeIds = requestedObjectTypeId
     ? [requestedObjectTypeId]
-    : configuredObjectTypeIds;
+    : boundObjectTypeIds.length ? boundObjectTypeIds : allowedObjectTypeIds;
   const objectTypeId = objectTypeIds.length === 1 ? objectTypeIds[0] : undefined;
   const limit = numberLimit(record.limit, 5, 10);
   const invalidReason = queryObjectsInputError({
@@ -563,9 +606,16 @@ function queryObjectsResultSummary(
   const target = objectTypeIds.length === 1
     ? ` ${objectTypeIds[0]}`
     : objectTypeIds.length > 1 ? ` across ${objectTypeIds.join(", ")}` : "";
-  return response.total
-    ? `Queried ${response.total}${target} object(s)${query ? ` matching "${query}"` : ""}.`
-    : `No${target} objects matched${query ? ` "${query}"` : ""}.`;
+  const returned = response.items.length;
+  if (!returned) {
+    return response.total
+      ? `Returned no${target} objects on this page; matching objects exist outside this page.`
+      : `No${target} objects matched${query ? ` "${query}"` : ""}.`;
+  }
+  const matches = response.totalMode === "lower_bound" ? `at least ${response.total}` : `${response.total}`;
+  return `Queried ${returned}${target} object(s)${query ? ` matching "${query}"` : ""}.`
+    + (response.totalMode === "lower_bound" || response.total !== returned
+      ? ` Returned ${returned} of ${matches} matches; this page is not exhaustive.` : "");
 }
 
 function queryObjectsInputError(input: {
@@ -802,185 +852,6 @@ async function createListAgentsToolRun(
     return {
       tool: PLATFORM_AGENT_LIST_AGENTS_TOOL,
       call: toolCall(PLATFORM_AGENT_LIST_AGENTS_TOOL, input, `Agent Studio catalog failed: ${message}`),
-      result: {
-        ok: false,
-        scope: scopeLabel,
-        projectId: requestedProjectId,
-        error: message
-      }
-    };
-  }
-}
-
-function applicationProducerValue(value: unknown): PlatformApplicationProducer | undefined {
-  const producer = stringValue(value);
-  return producer === "workshop" || producer === "agent" || producer === "workbench" ? producer : undefined;
-}
-
-function applicationCatalogRecordSummary(app: PlatformApplicationSummary) {
-  return {
-    applicationId: app.applicationId,
-    title: app.title,
-    description: app.description,
-    producer: app.producer,
-    producerAppId: app.producerAppId,
-    projectId: app.projectId,
-    ...(app.resourceId ? { resourceId: app.resourceId } : {}),
-    ...(app.resourceType ? { resourceType: app.resourceType } : {}),
-    ...(app.projectBinding ? { projectBinding: app.projectBinding } : {}),
-    status: app.status,
-    version: app.version,
-    publishedAt: app.publishedAt,
-    publishedBy: app.publishedBy,
-    ...(app.updatedAt ? { updatedAt: app.updatedAt } : {}),
-    ...(app.updatedBy ? { updatedBy: app.updatedBy } : {}),
-    source: app.source,
-    counts: app.counts,
-    references: app.references,
-    assetReferences: app.assetReferences.slice(0, 20),
-    ...(app.access ? {
-      access: {
-        mode: app.access.mode,
-        inheritedProjectAccess: app.access.inheritedProjectAccess,
-        memberCount: app.access.members.length
-      }
-    } : {}),
-    ...(app.audit ? { audit: app.audit } : {})
-  };
-}
-
-function applicationCatalogSummary(
-  responses: Array<Awaited<ReturnType<PlatformCoreApplicationRegistryOperations["list"]>>>,
-  projectIds: string[],
-  maxItems: number
-) {
-  const apps = uniqueById(responses.flatMap((response) => response.apps ?? []), (app) => app.applicationId)
-    .sort((left, right) =>
-      right.publishedAt.localeCompare(left.publishedAt) ||
-      left.title.localeCompare(right.title) ||
-      left.applicationId.localeCompare(right.applicationId)
-    )
-    .slice(0, maxItems);
-  const producers = Array.from(new Set([
-    ...responses.flatMap((response) => response.provenance.producers),
-    ...apps.map((app) => app.producer)
-  ]));
-  const diagnostics = Array.from(new Set(responses.flatMap((response) => response.provenance.diagnostics)));
-  const uniqueReferenceCount = (selector: (app: PlatformApplicationSummary) => string[]) =>
-    new Set(apps.flatMap(selector)).size;
-  return {
-    ok: true,
-    kind: "application_catalog",
-    projectIds,
-    total: responses.reduce((total, response) => total + response.total, 0),
-    applicationCount: apps.length,
-    summary: {
-      applications: apps.length,
-      workshop: apps.filter((app) => app.producer === "workshop").length,
-      agents: apps.filter((app) => app.producer === "agent").length,
-      workbench: apps.filter((app) => app.producer === "workbench").length,
-      objectTypes: uniqueReferenceCount((app) => app.references.ontologyObjectTypes),
-      savedObjectSets: uniqueReferenceCount((app) => app.references.savedObjectSets),
-      actionTypes: uniqueReferenceCount((app) => app.references.actionTypes),
-      tools: uniqueReferenceCount((app) => app.references.tools),
-      variables: apps.reduce((total, app) => total + app.counts.variables, 0),
-      widgets: apps.reduce((total, app) => total + app.counts.widgets, 0),
-      assetReferences: apps.reduce((total, app) => total + app.assetReferences.length, 0)
-    },
-    provenance: {
-      source: "platform.application-registry",
-      producers,
-      diagnostics
-    },
-    applications: apps.map(applicationCatalogRecordSummary)
-  };
-}
-
-async function createListApplicationsToolRun(
-  input: unknown,
-  dependencies: PlatformCoreToolServiceDependencies,
-  runOptions: PlatformCoreToolRunOptions = {}
-): Promise<PlatformToolRun> {
-  throwIfAborted(runOptions.signal);
-  const record = recordValue(input);
-  const applications = dependencies.applications?.();
-  const projects = dependencies.projects?.();
-  const requestedScope = stringValue(record.scope);
-  const requestedProjectId = projectIdFromAgentInput(input);
-  const accountScope = requestedScope === "account" || requestedScope === "all" || requestedScope === "cross_project" || !requestedProjectId;
-  const scopeLabel = accountScope ? "account" : "current_project";
-  const resourceId = firstStringValue(record.resourceId, recordValue(record.projectBinding).resourceId);
-  const resourceType = resourceTypeFromAgentInput(input);
-  const producer = applicationProducerValue(record.producer);
-  const limit = numberLimit(record.limit, 20, 100);
-  const projectLimit = numberLimit(record.projectLimit, accountScope ? 8 : 1, 20);
-  const access = projectAccessFromAgentInput(input);
-  let projectIds = accountScope ? projectIdsFromAgentInput(input) : [requestedProjectId].filter((value): value is string => Boolean(value));
-
-  if (!applications) {
-    return {
-      tool: PLATFORM_AGENT_LIST_APPLICATIONS_TOOL,
-      call: toolCall(PLATFORM_AGENT_LIST_APPLICATIONS_TOOL, input, "Platform application catalog is unavailable for this runtime."),
-      result: {
-        ok: false,
-        scope: scopeLabel,
-        projectId: requestedProjectId,
-        error: "core.applications unavailable"
-      }
-    };
-  }
-
-  try {
-    if (accountScope && !projectIds.length && projects) {
-      const visibleProjects = await projects.listProjects({
-        limit: projectLimit,
-        status: "active",
-        ...access
-      });
-      projectIds = visibleProjects.items.map((project) => project.projectId).slice(0, projectLimit);
-    }
-    const responses = accountScope && projectIds.length
-      ? await Promise.all(projectIds.map((projectId) => applications.list({
-          limit,
-          ...(producer ? { producer } : {}),
-          projectId,
-          organizationId: access.organizationId,
-          spaceId: access.spaceId
-        })))
-      : [await applications.list({
-          limit,
-          ...(producer ? { producer } : {}),
-          ...(!accountScope && requestedProjectId ? { projectId: requestedProjectId } : {}),
-          ...(!accountScope && resourceId ? { resourceId } : {}),
-          ...(!accountScope && resourceType ? { resourceType } : {}),
-          organizationId: access.organizationId,
-          spaceId: access.spaceId
-        })];
-    throwIfAborted(runOptions.signal);
-    const summary = applicationCatalogSummary(responses, projectIds, limit);
-    return {
-      tool: PLATFORM_AGENT_LIST_APPLICATIONS_TOOL,
-      call: toolCall(
-        PLATFORM_AGENT_LIST_APPLICATIONS_TOOL,
-        input,
-        `Listed ${summary.applicationCount} visible platform application(s) from ${summary.provenance.producers.length} producer(s).`
-      ),
-      result: {
-        ...summary,
-        scope: scopeLabel,
-        ...(requestedProjectId ? { projectId: requestedProjectId } : {}),
-        ...(accountScope && projectIds.length ? { projectIds } : {}),
-        ...(resourceId && !accountScope ? { resourceId } : {}),
-        ...(resourceType && !accountScope ? { resourceType } : {}),
-        ...(producer ? { producer } : {})
-      }
-    };
-  } catch (error) {
-    if (runOptions.signal?.aborted) throw error;
-    const message = error instanceof Error ? error.message : String(error);
-    return {
-      tool: PLATFORM_AGENT_LIST_APPLICATIONS_TOOL,
-      call: toolCall(PLATFORM_AGENT_LIST_APPLICATIONS_TOOL, input, `Platform application catalog failed: ${message}`),
       result: {
         ok: false,
         scope: scopeLabel,
@@ -1250,8 +1121,40 @@ export function createPlatformCoreToolService(
   persistence?: PlatformPersistenceService,
   dependencies: PlatformCoreToolServiceDependencies = {}
 ): PlatformToolService {
-  const tools = [...PLATFORM_RUNTIME_TOOLS];
+  let identityResolver=dependencies.auth;
+  const providers = new Map<string, PlatformRuntimeToolProvider>();
+  for (const provider of options.toolProviders ?? []) {
+    const {name, toolboxId} = provider.descriptor;
+    if (providers.has(name) || PLATFORM_RUNTIME_TOOLS.some(tool => tool.name === name)
+      || !PLATFORM_RUNTIME_TOOLBOXES.some(toolbox => toolbox.id === toolboxId)) {
+      throw new Error(`Invalid runtime tool provider registration: ${name}`);
+    }
+    if (OPTIONAL_PROTECTED_TOOL_NAMES.some(protectedName => protectedName === name) && !provider.resultSourceAuthority) {
+      throw new Error(`Runtime tool provider is missing required source authority: ${name}`);
+    }
+    providers.set(name, provider);
+  }
+  const tools = [...PLATFORM_RUNTIME_TOOLS, ...Array.from(providers.values(), provider => provider.descriptor)];
   const toolByName = new Map(tools.map((tool) => [tool.name, tool]));
+  const operations = createPlatformOperationRegistry(new Set([...toolByName.keys(), ...OPTIONAL_PROTECTED_TOOL_NAMES]));
+  function registeredToolCatalog() {
+    const definitions = operations.snapshot().definitions.filter((definition) => operations.describe(definition.apiName));
+    const registered = [...tools, ...definitions.map(operationToolDescriptor)];
+    const toolboxes = [...PLATFORM_RUNTIME_TOOLBOXES, ...operationToolboxes(definitions)].map((toolbox) => {
+      const toolNames = registered.filter((tool) => tool.toolboxId === toolbox.id).map((tool) => tool.name);
+      return { ...toolbox, toolNames, toolCount: toolNames.length };
+    });
+    return { tools: registered, toolboxes };
+  }
+  const toolResultArtifactBlobStore = createPlatformBlobStore(appRoot, storage);
+  // Operator-only opt-in is captured at service composition, before any queued
+  // call. Undefined/undefined keeps v1. The loader verifies Root-pinned receipt
+  // bytes, exact published App/Agent tuple and the actual public engine bundle.
+  const pooledIndexProducerPolicy = dependencies.drawingDocumentPooledIndexPolicy ?? createFoundryPooledIndexPolicyLoader({
+    filePath: process.env.FOUNDRY_PDF_POOLED_INDEX_QUALIFICATION_FILE,
+    sha256: process.env.FOUNDRY_PDF_POOLED_INDEX_QUALIFICATION_SHA256,
+    pythonExecutable: process.env.FOUNDRY_DRAWING_DOCUMENT_PYTHON,
+    memoryLimitMiB: process.env.FOUNDRY_DRAWING_DOCUMENT_MAX_MEMORY_MIB});
   const toolResultScopeFromInput = (
     input: unknown,
     verifiedScope: Parameters<PlatformToolService["getResult"]>[1] = {}
@@ -1334,10 +1237,64 @@ export function createPlatformCoreToolService(
     runOptions: PlatformCoreToolRunOptions = {}
   ): Promise<PlatformToolRun | null> {
     throwIfAborted(runOptions.signal);
+    if (operations.describe(toolName)) {
+      return runOperationTool(operations, toolName, input, {
+        surface: runOptions.operation?.surface ?? "agent",
+        ...(runOptions.operation?.expected ? { expected: runOptions.operation.expected } : {}),
+        signal: runOptions.signal
+      });
+    }
     if (toolName === PLATFORM_CORE_ECHO_TOOL.name) return createToolRun(input, options);
     if (toolName === PLATFORM_CORE_EVIDENCE_TOOL.name) return createEvidenceToolRun(input, options);
     if (toolName === PLATFORM_AGENT_QUERY_OBJECTS_TOOL.name) return createQueryObjectsToolRun(input, dependencies, runOptions);
-    if (toolName === PLATFORM_AGENT_CAD_TOOL.name) return createCadToolRun(input, dependencies, runOptions);
+    if (toolName === PLATFORM_AGENT_SEARCH_PLACES_TOOL.name) {
+      const result=await searchAgentMapLocations(input);
+      const summary=`Found ${result.results.length} place candidate(s) from ${result.provider}. No route was computed.`;
+      return {tool:PLATFORM_AGENT_SEARCH_PLACES_TOOL,call:toolCall(PLATFORM_AGENT_SEARCH_PLACES_TOOL,input,summary),result};
+    }
+    if (toolName === PLATFORM_AGENT_CALCULATE_PRICE_TOOL.name) return createPriceCalculationToolRun(input);
+    if (toolName === PLATFORM_AGENT_INSPECT_DRAWING_DOCUMENT_TOOL.name) {
+      const run = () => createDrawingDocumentToolRun(input, {
+        projects: dependencies.projects, blobStore: toolResultArtifactBlobStore,
+        agents: dependencies.agents, auth: () => identityResolver?.(),
+        pooledIndexProducerPolicy,
+        blobNamespace: storage.namespace,
+        getResult: (id, filters) => readToolResult(appRoot, id, storage, persistence, filters)
+      }, runOptions);
+      // Measurement owns one lease covering its direct index guard and geometry calculation.
+      return recordValue(input).operation === "measure" ? run() : withDrawingHeavyWorker(run, runOptions.signal);
+    }
+    const provider = providers.get(toolName);
+    if (provider) {
+      return provider.run(input, {
+        projects: dependencies.projects ?? (() => undefined), agents: dependencies.agents ?? (() => undefined),
+        auth: () => identityResolver?.(), getResult: (id, filters) => readToolResult(appRoot, id, storage, persistence, filters),
+        blobStore: () => toolResultArtifactBlobStore, blobNamespace: storage.namespace
+      },runOptions);
+    }
+    if (toolName === PLATFORM_AGENT_PLAN_READONLY_TASK_TOOL.name) {
+      const { createPlanReadonlyTaskToolRun } = await import("./platform_core_runtime_readonly_task_tool.js");
+      return createPlanReadonlyTaskToolRun(input, {
+        appRoot, storage, persistence,
+        projects: dependencies.projects ?? (() => undefined),
+        agents: dependencies.agents ?? (() => undefined),
+        auth: () => identityResolver?.(),
+        modelResources: dependencies.modelResources ?? (() => undefined),
+        describeTool: (name) => toolByName.get(name) ?? null
+      }, runOptions);
+    }
+    if(toolName===PLATFORM_AGENT_GEOREFERENCE_DRAWING_TOOL.name){
+      const {createDrawingGeoreferenceToolRun}=await import("./platform_core_runtime_drawing_georeference_tool.js");
+      return createDrawingGeoreferenceToolRun(input,{
+        projects:dependencies.projects??(()=>undefined),agents:dependencies.agents??(()=>undefined),auth:()=>identityResolver?.(),
+        getResult:(id,filters)=>readToolResult(appRoot,id,storage,persistence,filters)
+      },runOptions);
+    }
+    if (toolName === PLATFORM_AGENT_CAD_TOOL.name) return withCadSourceSession(()=>createCadToolRun(input, {
+      ...dependencies,
+      cadVisualAnalyze: dependencies.cadVisualAnalyze ?? createCadVisualAnalyzer({appRoot,storage,persistence,modelResources:dependencies.modelResources}),
+      toolResults: () => ({ getResult: (id, filters) => readToolResult(appRoot, id, storage, persistence, filters) })
+    }, runOptions));
     if (toolName === PLATFORM_AGENT_LIST_AGENTS_TOOL.name) return createListAgentsToolRun(input, dependencies, runOptions);
     if (toolName === PLATFORM_AGENT_LIST_APPLICATIONS_TOOL.name) return createListApplicationsToolRun(input, dependencies, runOptions);
     if (toolName === PLATFORM_AGENT_LIST_WORKSHOP_TOOL.name) return createListWorkshopToolRun(input, dependencies, runOptions);
@@ -1376,381 +1333,129 @@ export function createPlatformCoreToolService(
   }
 
   return {
-    listToolboxes: () => [...PLATFORM_RUNTIME_TOOLBOXES],
+    operations,
+    attachIdentityResolver:(resolver)=>{identityResolver=resolver;},
+    listToolboxes: () => registeredToolCatalog().toolboxes,
     listByToolbox: (toolboxId) => {
-      const toolbox = PLATFORM_RUNTIME_TOOLBOXES.find((item) => item.id === toolboxId);
+      const catalog = registeredToolCatalog();
+      const toolbox = catalog.toolboxes.find((item) => item.id === toolboxId);
       return toolbox
-        ? { toolbox, tools: tools.filter((tool) => tool.toolboxId === toolboxId) }
+        ? { toolbox, tools: catalog.tools.filter((tool) => tool.toolboxId === toolboxId) }
         : null;
     },
-    describe: (toolName) => toolByName.get(toolName) ?? null,
+    describe: (toolName) => {
+      const operation = operations.describe(toolName);
+      return toolByName.get(toolName) ?? (operation ? operationToolDescriptor(operation) : null);
+    },
+    resultSourceAuthority: toolName => providers.get(toolName)?.resultSourceAuthority,
     getResult: (resultId, filters) => readToolResult(appRoot, resultId, storage, persistence, filters),
+    getResultArtifact: async (resultId, artifactIndex, filters) => {
+      const record = await readToolResult(appRoot, resultId, storage, persistence, filters);
+      const result = recordValue(record?.result);
+      const artifact = Array.isArray(result.artifacts) ? recordValue(result.artifacts[artifactIndex]) : {};
+      const payload = recordValue(artifact.payload);
+      const toolName = record?.tool.name ?? "";
+      if (payload.kind !== "tool_result_artifact"
+        || typeof payload.blobRef !== "string"
+        || typeof payload.sha256 !== "string"
+        || typeof payload.sizeBytes !== "number"
+        || !payload.blobRef.endsWith(payload.sha256)) return null;
+      let validateContent: ((content: Buffer) => void) | undefined;
+      if (toolName !== PLATFORM_AGENT_CAD_TOOL.name && toolName !== PLATFORM_AGENT_INSPECT_DRAWING_DOCUMENT_TOOL.name) {
+        const admitted = providers.get(toolName)?.admitArtifact?.({artifact, artifactIndex, result,
+          payload: {mediaType: payload.mediaType, sha256: payload.sha256, sizeBytes: payload.sizeBytes}});
+        if (!admitted) return null;
+        validateContent = admitted;
+      }
+      const content = await toolResultArtifactBlobStore.read(payload.blobRef);
+      if (content.byteLength !== payload.sizeBytes) throw new Error("Tool result artifact size mismatch");
+      validateContent?.(content);
+      if (record?.tool.name === PLATFORM_AGENT_INSPECT_DRAWING_DOCUMENT_TOOL.name) {
+        const page = artifact.kind === "drawing_document_page" && payload.mediaType === "image/png" && content.byteLength <= 6 * 1024 * 1024;
+        const index = artifact.kind === "drawing_document_index" && payload.mediaType === "application/json" && content.byteLength <= 2 * 1024 * 1024;
+        const pathProof=artifact.kind==="drawing_document_path_proof"&&payload.mediaType==="application/json"&&content.byteLength<=256*1024;
+        const visual = result.ok === true && result.operation === "compare_visual"
+          && artifact.kind === "drawing_document_visual_comparison"
+          && ["primary", "secondary_aligned", "difference"][artifactIndex] === artifact.role
+          && artifact.comparisonSha256 === recordValue(result.comparison).comparisonSha256
+          && /^[a-f0-9]{64}$/u.test(String(artifact.comparisonSha256))
+          && payload.mediaType === "image/png" && content.byteLength >= 33 && content.byteLength <= 6 * 1024 * 1024
+          && createHash("sha256").update(content).digest("hex") === payload.sha256;
+        if (!page && !index && !pathProof && !visual) return null;
+      }
+      return {
+        content,
+        mediaType: stringValue(payload.mediaType) ?? "application/octet-stream",
+        sha256: payload.sha256,
+        sizeBytes: payload.sizeBytes
+      };
+    },
     run: (toolName, input) => runRegisteredTool(toolName, input),
-    runAndStore: async (toolName, input, runOptions = {}): Promise<ToolRunResponse> => {
+    runAndStore: async (toolName, input, runOptions = {}): Promise<ToolRunResponse> => withPlatformLiveOutputInvocation<ToolRunResponse>(async()=>{
       const run = await runRegisteredTool(toolName, input, runOptions);
       if (!run) {
         return { ok: false, compact: true, error: "unknown tool" };
       }
       throwIfAborted(runOptions.signal);
-      const ok = toolRunResultOk(run.result);
-      const resultPreview = agentFacingToolResultPreview(toolName, run.result);
+      const governedResult = toolName === PLATFORM_AGENT_CAD_TOOL.name
+        ? applyCadResultPreviewPolicy(run.result, input)
+        : run.result;
+      const ok = toolRunResultOk(governedResult);
+      const operationResult = recordValue(governedResult).kind === "platform_operation_result";
+      const operationOutcome = operationResult ? governedResult as PlatformOperationResult : undefined;
+      const failure = operationOutcome?.ok === false ? operationOutcome.failure : undefined;
+      const surface = runOptions.operation?.surface ?? "agent";
+      const authorizeOperationDelivery = operationOutcome ? async () => {
+        const access = verifiedPlatformObjectAccess(input)!;
+        const {actor: _actor, ...argumentsValue} = recordValue(run.call.input);
+        await operations.authorizeResult(toolName, argumentsValue, operationOutcome, access, {delivery: true, surface, signal: runOptions.signal});
+        operations.assertCurrent(operationOutcome.operation, access, surface);
+        throwIfAborted(runOptions.signal);
+      } : undefined;
+      if (operationOutcome && operations.deliversWithoutStorage(toolName, operationOutcome, surface, runOptions.preserveResultReference)) {
+        const result = operationOutcome;
+        await authorizeOperationDelivery?.();
+        // The owning operation controls its durable state. Deliver this invocation without a Tool Result row.
+        return {ok, tool: run.tool, resultRetention: "ephemeral", result, compact: true,
+          ...(failure ? { failure } : {}),
+          ...(!ok ? {error: result.ok ? "Operation execution failed." : result.error.message} : {})};
+      }
+      const authorizeBeforeCommit = operationOutcome?.ok && run.tool.permission === "read" ? authorizeOperationDelivery : undefined;
+      const written = await writeToolResult(
+          appRoot,
+          run.tool,
+          run.call,
+          operationResult ? run.call.input : input,
+          governedResult,
+          undefined,
+          storage,
+          persistence,
+          toolResultScopeFromInput(input, operationResult
+            ? { ...runOptions.scope, ...verifiedPlatformObjectAccess(input) }
+            : runOptions.scope),
+          {
+            ...agentToolResultSerializationPolicy(toolName, governedResult),
+            ...(authorizeBeforeCommit ? {authorizeBeforeCommit} : {}),
+            ...(toolName === PLATFORM_AGENT_CAD_TOOL.name ? { artifactBlobStore: toolResultArtifactBlobStore } : {})
+          }
+        );
+      // Commit and response delivery can observe different grants.
+      await authorizeOperationDelivery?.();
+      const memoryAccess = verifiedPlatformObjectAccess(input);
+      await authorizeStoredMemoryToolResult(dependencies.memory?.(), toolName, governedResult, input,
+        memoryAccess ? readPlatformModelAccessContext(memoryAccess) : undefined, runOptions.signal);
+      const resultPreview = agentFacingToolResultPreview(toolName,
+        toolName === PLATFORM_AGENT_CAD_TOOL.name ? written.record.result : governedResult);
       return {
         ok,
         tool: run.tool,
         toolCall: run.call,
-        resultRef: (await writeToolResult(
-          appRoot,
-          run.tool,
-          run.call,
-          input,
-          run.result,
-          undefined,
-          storage,
-          persistence,
-          toolResultScopeFromInput(input, runOptions.scope)
-        )).ref,
+        resultRef: written.ref,
         resultPreview,
         compact: true,
-        ...(!ok ? { error: toolRunResultError(run.result) ?? run.call.resultSummary } : {})
+        ...(failure ? { failure } : {}),
+        ...(!ok ? { error: toolRunResultError(governedResult) ?? run.call.resultSummary } : {})
       };
-    }
-  };
-}
-
-function toolRunResultOk(result: unknown): boolean {
-  const record = recordValue(result);
-  return record.ok !== false;
-}
-
-function toolRunResultError(result: unknown): string | undefined {
-  const record = recordValue(result);
-  return stringValue(record.error);
-}
-
-function agentFacingToolResultPreview(toolName: string, result: unknown): unknown {
-  if (toolName === PLATFORM_AGENT_CALL_FUNCTION_TOOL.name) return compactAgentLogicFunctionResult(result);
-  if (toolName === PLATFORM_AGENT_READ_RESOURCE_FILE_TOOL.name) return compactAgentResourceFileResult(result);
-  if (toolName === PLATFORM_AGENT_QUERY_DATA_CONNECTION_RECORDS_TOOL.name) return compactAgentDataConnectionRecordsResult(result);
-  return result;
-}
-
-const AGENT_DATA_CONNECTION_PREVIEW_MAX_CHARS = 18_000;
-
-export function compactAgentDataConnectionRecordsResult(value: unknown): Record<string, unknown> {
-  const result = recordValue(value);
-  const governance = recordValue(result.governance);
-  const health = recordValue(governance.health);
-  const previewFields = stringArrayValue(result.previewFields);
-  const rawRows = recordArray(result.rows);
-  const compactRows: unknown[] = [];
-  let valueTruncated = false;
-  for (const row of rawRows) {
-    const compactPayload = compactAgentDataConnectionPayload(row.payload, previewFields);
-    valueTruncated = valueTruncated || compactPayload.truncated;
-    const compactRow = {
-      rowId: row.rowId,
-      sourcePrimaryKey: row.sourcePrimaryKey,
-      payload: compactPayload.value,
-      updatedAt: row.updatedAt
-    };
-    if (compactRows.length && jsonCharCount([...compactRows, compactRow]) > AGENT_DATA_CONNECTION_PREVIEW_MAX_CHARS) break;
-    compactRows.push(compactRow);
-  }
-  const omittedRows = rawRows.length - compactRows.length;
-  const modelContextTruncated = valueTruncated || omittedRows > 0;
-  return {
-    ok: result.ok,
-    kind: result.kind,
-    projectId: result.projectId,
-    connectionId: result.connectionId,
-    sourceId: result.sourceId,
-    targetDatasetId: result.targetDatasetId,
-    resourceId: result.resourceId,
-    mode: result.mode,
-    query: result.query,
-    matched: result.matched,
-    returnedRows: compactRows.length,
-    omittedRows,
-    previewFields,
-    rows: compactRows,
-    governance: {
-      health: {
-        status: health.status,
-        staleAfterSeconds: health.staleAfterSeconds,
-        reasons: health.reasons
-      }
-    },
-    agentFacingPreview: true,
-    rawResultStored: true,
-    modelContextTruncated,
-    guidance: modelContextTruncated
-      ? "Use the returned rows directly. Some fields or rows were bounded for model context; state that limit and request a narrower search if more detail is needed. Do not repeat the identical query."
-      : "The complete governed result rows are present in this preview. Use them directly and do not repeat the identical query.",
-    ...(result.error ? { error: result.error } : {})
-  };
-}
-
-function compactAgentDataConnectionPayload(
-  value: unknown,
-  previewFields: string[]
-): { value: Record<string, unknown>; truncated: boolean } {
-  const payload = recordValue(value);
-  const selected = previewFields.length ? Object.fromEntries(previewFields
-    .filter((field) => Object.prototype.hasOwnProperty.call(payload, field))
-    .map((field) => [field, payload[field]])) : payload;
-  const compacted = compactAgentDataConnectionValue(selected, 0);
-  return {
-    value: recordValue(compacted),
-    truncated: jsonCharCount(compacted) < jsonCharCount(selected)
-  };
-}
-
-function compactAgentDataConnectionValue(value: unknown, depth: number): unknown {
-  if (typeof value === "string") return value.length <= 800 ? value : `${value.slice(0, 800)}\n[field truncated]`;
-  if (value === null || typeof value === "number" || typeof value === "boolean") return value;
-  if (depth >= 3) return "[nested value omitted]";
-  if (Array.isArray(value)) {
-    const items = value.slice(0, 8).map((item) => compactAgentDataConnectionValue(item, depth + 1));
-    if (value.length > 8) items.push(`[${value.length - 8} more items omitted]`);
-    return items;
-  }
-  if (value && typeof value === "object") {
-    const entries = Object.entries(value as Record<string, unknown>);
-    const compacted = Object.fromEntries(entries.slice(0, 24)
-      .map(([key, item]) => [key, compactAgentDataConnectionValue(item, depth + 1)]));
-    if (entries.length > 24) compacted.__omittedKeys = entries.length - 24;
-    return compacted;
-  }
-  return value;
-}
-
-function jsonCharCount(value: unknown): number {
-  try {
-    return JSON.stringify(value).length;
-  } catch {
-    return String(value).length;
-  }
-}
-
-function truncateAgentLogicString(value: string, limit: number): string {
-  if (value.length <= limit) return value;
-  return `${value.slice(0, limit)}\n[truncated ${value.length - limit} chars from Logic output preview]`;
-}
-
-function truncateAgentResourceFileString(value: string, limit: number): string {
-  if (value.length <= limit) return value;
-  return `${value.slice(0, limit)}\n[truncated ${value.length - limit} chars from file evidence preview]`;
-}
-
-function compactAgentResourceFileExtraction(value: unknown): Record<string, unknown> {
-  const extraction = recordValue(value);
-  return {
-    format: extraction.format,
-    quality: extraction.quality,
-    parser: extraction.parser,
-    pages: extraction.pages,
-    itemCount: extraction.itemCount,
-    tableCount: extraction.tableCount,
-    tableRowCount: extraction.tableRowCount,
-    derivedTableCount: extraction.derivedTableCount,
-    derivedColumnCount: extraction.derivedColumnCount,
-    sourceEncoding: extraction.sourceEncoding,
-    rawPreviewBytes: extraction.rawPreviewBytes,
-    ...(Array.isArray(extraction.notes)
-      ? { notes: extraction.notes.slice(0, 3).map((note) => typeof note === "string" ? truncateAgentResourceFileString(note, 300) : note) }
-      : {})
-  };
-}
-
-function compactAgentResourceFileResult(result: unknown): Record<string, unknown> {
-  const record = recordValue(result);
-  const file = recordValue(record.file);
-  const textPreview = stringValue(record.textPreview);
-  const compactTextPreview = textPreview === undefined ? undefined : truncateAgentResourceFileString(textPreview, 600);
-  const fileReaderTruncated = record.truncated === true;
-  const modelContextTruncated = fileReaderTruncated || compactTextPreview !== textPreview;
-  return {
-    ok: record.ok !== false,
-    projectId: record.projectId,
-    resourceId: record.resourceId,
-    resourceType: record.resourceType,
-    file: {
-      projectId: file.projectId,
-      resourceId: file.resourceId,
-      fileId: file.fileId,
-      fileName: file.fileName,
-      mimeType: file.mimeType,
-      sizeBytes: file.sizeBytes
-    },
-    sizeBytes: record.sizeBytes,
-    previewBytes: record.previewBytes,
-    encoding: record.encoding,
-    fileReaderTruncated,
-    ...(record.extraction ? { extraction: compactAgentResourceFileExtraction(record.extraction) } : {}),
-    ...(compactTextPreview !== undefined
-      ? {
-          textPreview: compactTextPreview,
-          rawTextPreviewChars: textPreview?.length,
-          textPreviewChars: compactTextPreview.length
-        }
-      : {}),
-    ...(Array.isArray(record.notes)
-      ? { notes: record.notes.slice(0, 3).map((note) => typeof note === "string" ? truncateAgentResourceFileString(note, 300) : note) }
-      : {}),
-    agentFacingPreview: true,
-    rawResultStored: true,
-    modelContextTruncated,
-    guidance: modelContextTruncated
-      ? "Bounded file evidence preview only. Use AIP Logic or structured extraction for row-level comparison; do not infer omitted values. The full raw file result is stored for audit and manual inspection."
-      : "Bounded file evidence packet supplied to the agent. The raw file result is stored for audit and manual inspection."
-  };
-}
-
-function logicPreviewShape(value: unknown): Record<string, unknown> {
-  if (Array.isArray(value)) return { kind: "array", itemCount: value.length, rawChars: jsonCharCount(value) };
-  if (value && typeof value === "object") {
-    return {
-      kind: "object",
-      keyCount: Object.keys(value as Record<string, unknown>).length,
-      rawChars: jsonCharCount(value)
-    };
-  }
-  if (typeof value === "string") return { kind: "string", rawChars: value.length };
-  if (value === null) return { kind: "null", rawChars: 4 };
-  return { kind: typeof value, rawChars: jsonCharCount(value) };
-}
-
-function compactAgentLogicValue(value: unknown, depth = 0): unknown {
-  if (value === null || value === undefined) return value;
-  if (typeof value === "string") return truncateAgentLogicString(value, 900);
-  if (typeof value === "number" || typeof value === "boolean") return value;
-  if (depth >= 3) return "[nested Logic output preview truncated]";
-  if (Array.isArray(value)) {
-    const items = value.slice(0, 6).map((item) => compactAgentLogicValue(item, depth + 1));
-    if (value.length > 6) items.push(`[${value.length - 6} more item(s) omitted from Logic output preview]`);
-    return items;
-  }
-  if (typeof value === "object") {
-    const compacted: Record<string, unknown> = {};
-    const entries = Object.entries(value as Record<string, unknown>);
-    for (const [key, entryValue] of entries.slice(0, 12)) {
-      compacted[key] = compactAgentLogicValue(entryValue, depth + 1);
-    }
-    if (entries.length > 12) compacted.__omittedKeys = entries.length - 12;
-    return compacted;
-  }
-  return String(value);
-}
-
-function compactAgentLogicOutput(value: unknown): Record<string, unknown> {
-  const preview = compactAgentLogicValue(value);
-  const rawChars = jsonCharCount(value);
-  const previewChars = jsonCharCount(preview);
-  return {
-    ...logicPreviewShape(value),
-    preview,
-    previewChars,
-    ...(previewChars < rawChars || rawChars > 1_200
-      ? {
-          truncated: true,
-          guidance: "Bounded Logic output preview only. Use the stored raw tool result for audit; do not infer omitted values."
-        }
-      : {})
-  };
-}
-
-function compactAgentLogicOutputs(outputs: unknown): unknown {
-  const outputRecord = recordValue(outputs);
-  if (!Object.keys(outputRecord).length) return compactAgentLogicOutput(outputs);
-  const entries = Object.entries(outputRecord);
-  const compacted: Record<string, unknown> = {};
-  for (const [key, value] of entries.slice(0, 8)) {
-    compacted[key] = compactAgentLogicOutput(value);
-  }
-  if (entries.length > 8) compacted.__omittedOutputs = entries.length - 8;
-  return compacted;
-}
-
-function compactAgentLogicProblem(value: unknown): Record<string, unknown> {
-  const problem = recordValue(value);
-  return {
-    code: problem.code,
-    message: typeof problem.message === "string" ? truncateAgentLogicString(problem.message, 500) : problem.message,
-    blockId: problem.blockId,
-    severity: problem.severity
-  };
-}
-
-function compactAgentLogicBlock(value: unknown): Record<string, unknown> {
-  const block = recordValue(value);
-  return {
-    blockId: block.blockId,
-    kind: block.kind,
-    status: block.status,
-    label: block.label,
-    outputKey: block.outputKey,
-    durationMs: block.durationMs,
-    summary: typeof block.summary === "string" ? truncateAgentLogicString(block.summary, 500) : block.summary,
-    ...(block.tokenUsage ? { tokenUsage: block.tokenUsage } : {}),
-    ...(Array.isArray(block.diagnostics)
-      ? { diagnostics: block.diagnostics.slice(0, 3).map(compactAgentLogicProblem) }
-      : {}),
-    ...(block.outputPreview !== undefined
-      ? { outputPreviewShape: logicPreviewShape(block.outputPreview) }
-      : {})
-  };
-}
-
-function compactAgentLogicFunctionResult(result: unknown): unknown {
-  const record = recordValue(result);
-  const preview = recordValue(record.preview);
-  const run = recordValue(preview.run);
-  const functionMeta = recordValue(record.function);
-  const outputs = run.outputs !== undefined
-    ? run.outputs
-    : preview.outputs !== undefined
-      ? preview.outputs
-      : preview.output;
-  const blocks = Array.isArray(run.blocks) ? run.blocks : [];
-  const previewProblems = Array.isArray(preview.problems) ? preview.problems : [];
-  const runProblems = Array.isArray(run.problems) ? run.problems : [];
-  return {
-    ok: record.ok,
-    functionId: record.functionId,
-    function: {
-      id: functionMeta.id,
-      title: functionMeta.title,
-      status: functionMeta.status,
-      version: functionMeta.version,
-      inputCount: functionMeta.inputCount,
-      outputCount: functionMeta.outputCount,
-      objectTypeIds: Array.isArray(functionMeta.objectTypeIds)
-        ? functionMeta.objectTypeIds.slice(0, 8)
-        : functionMeta.objectTypeIds
-    },
-    preview: {
-      kind: preview.kind,
-      generatedAt: preview.generatedAt,
-      status: run.status ?? preview.status,
-      ...(run.runId ? { runId: run.runId } : {}),
-      ...(run.mode ? { mode: run.mode } : {}),
-      ...(run.startedAt ? { startedAt: run.startedAt } : {}),
-      ...(run.completedAt ? { completedAt: run.completedAt } : {}),
-      ...(outputs !== undefined ? { outputs: compactAgentLogicOutputs(outputs) } : {}),
-      ...(blocks.length
-        ? {
-            blockCount: blocks.length,
-            blocks: blocks.slice(0, 8).map(compactAgentLogicBlock),
-            ...(blocks.length > 8 ? { omittedBlocks: blocks.length - 8 } : {})
-          }
-        : {}),
-      problems: [...previewProblems, ...runProblems].slice(0, 6).map(compactAgentLogicProblem),
-      ...(preview.metrics ? { metrics: compactAgentLogicValue(preview.metrics) } : {}),
-      ...(run.audit ? { audit: run.audit } : {}),
-      ...(Array.isArray(run.trace) ? { traceEventCount: run.trace.length } : {})
-    },
-    agentFacingPreview: true,
-    rawResultStored: true,
-    guidance: "AIP Logic returned a bounded preview to the agent. The full raw Logic result is stored as the tool result for audit and manual inspection."
+    })
   };
 }

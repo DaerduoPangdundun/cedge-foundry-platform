@@ -1,5 +1,10 @@
+.action-test-run-portal .bp6-overlay {
+  z-index: 80;
+}
+
 .action-test-run-dialog {
   width: min(860px, calc(100vw - 32px));
+  color: var(--text);
 }
 
 .action-test-run-dialog__body,
@@ -13,7 +18,7 @@
 .action-test-run-dialog__parameters,
 .action-test-run-dialog__plan,
 .action-test-run-dialog__execution {
-  border-top: 1px solid var(--border-subtle);
+  border-top: 1px solid var(--line-soft);
   padding-top: 12px;
 }
 
@@ -38,8 +43,8 @@
 }
 
 .action-test-run-dialog__execution pre {
-  background: var(--surface-subtle);
-  border: 1px solid var(--border-subtle);
+  background: var(--surface-3);
+  border: 1px solid var(--line-soft);
   border-radius: 3px;
   margin: 0;
   max-height: 280px;

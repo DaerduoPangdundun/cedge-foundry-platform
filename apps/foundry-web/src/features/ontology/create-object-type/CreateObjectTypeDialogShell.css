@@ -99,7 +99,11 @@
   cursor: pointer;
 }
 
-.object-wizard-step span {
+.object-wizard-step > .bp6-button-text {
+  display: contents;
+}
+
+.object-wizard-step span:not(.bp6-button-text) {
   display: grid;
   place-items: center;
   width: 40px;
@@ -129,12 +133,12 @@
   opacity: 0.58;
 }
 
-.object-wizard-step.needs-attention span {
+.object-wizard-step.needs-attention span:not(.bp6-button-text) {
   background: #c87619;
 }
 
-.object-wizard-step.active span,
-.object-wizard-step.complete span {
+.object-wizard-step.active span:not(.bp6-button-text),
+.object-wizard-step.complete span:not(.bp6-button-text) {
   background: #2d72d2;
 }
 

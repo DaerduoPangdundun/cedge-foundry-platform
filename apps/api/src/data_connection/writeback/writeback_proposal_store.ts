@@ -2,16 +2,24 @@ import type {
   DataConnectionConnectorWriteBackResponse,
   DataConnectionOperationRecord,
   DataConnectionWriteBackProposalDecisionRequest,
+  DataConnectionWriteBackProposalDispatchReason,
+  DataConnectionWriteBackProposalExecutionDispatch,
   DataConnectionWriteBackProposalFieldReconciliation,
   DataConnectionWriteBackProposalQueueSummary,
   DataConnectionWriteBackProposalReconcileRequest,
   DataConnectionWriteBackProposalRecord
 } from "#shared/data-connection";
+import { hasUnresolvedDataConnectionWriteBackDispatch } from "#shared/data-connection";
 import type { PlatformPersistenceService } from "../../core/persistence/platform_persistence_service.js";
 import type { PlatformPersistenceWriteOperation } from "../../core/persistence/platform_persistence_service.js";
 import type { PlatformStorageOptions } from "../../core/persistence/platform_storage.js";
-import { persistenceNamespace, rethrowConfiguredPersistenceError } from "../../core/persistence/platform_persistence_helpers.js";
+import {
+  persistenceNamespace,
+  PlatformPersistenceConflictError,
+  rethrowConfiguredPersistenceError
+} from "../../core/persistence/platform_persistence_helpers.js";
 import type { DataConnectionProjectScope } from "../scope/project_scope.js";
+import { dataConnectionOperationWriteOperations } from "../storage/operation_store.js";
 
 const DATA_CONNECTION_AREA = "data-connection";
 
@@ -32,6 +40,11 @@ export interface DataConnectionWriteBackProposalStore {
     request: DataConnectionWriteBackProposalDecisionRequest,
     filters?: DataConnectionProjectScope
   ): Promise<DataConnectionWriteBackProposalRecord | null>;
+  /** The caller holds the proposal lock until the dispatch is committed. */
+  beginExecution(
+    proposal: DataConnectionWriteBackProposalRecord,
+    dispatch: DataConnectionWriteBackProposalExecutionDispatch
+  ): Promise<DataConnectionWriteBackProposalRecord>;
   recordExecution(
     proposalId: string,
     execution: DataConnectionWriteBackProposalExecutionUpdate,
@@ -50,6 +63,8 @@ export interface DataConnectionWriteBackProposalExecutionUpdate {
   executedAt: string;
   executedBy?: string;
   executionReason?: string;
+  dispatchId: string;
+  uncertainReason?: DataConnectionWriteBackProposalDispatchReason;
 }
 
 export interface DataConnectionWriteBackProposalStoreOptions {
@@ -70,6 +85,7 @@ export function createDataConnectionWriteBackProposalStore(
       listProposalCandidates(storage, options.persistence, selection, dueAt, limit, filters),
     decide: (proposalId, decision, request, filters = {}) =>
       decideProposal(proposalId, decision, request, storage, options.persistence, filters),
+    beginExecution: (proposal, dispatch) => beginProposalExecution(proposal, dispatch, storage, options.persistence),
     recordExecution: (proposalId, execution, filters = {}) =>
       recordProposalExecution(proposalId, execution, storage, options.persistence, filters),
     reconcileRevision: (proposalId, request, filters = {}) =>
@@ -226,6 +242,13 @@ async function decideProposal(
     const audit = requireDedicatedDataConnectionWriteBackProposalPersistence(persistence);
     const proposal = await audit.getWriteBackProposal(namespace, proposalId, filters);
     if (!proposal || !proposalVisibleForScope(proposal, filters)) return null;
+    assertNoExecutionDispatch(proposal);
+    if (proposal.status === decision) return proposal;
+    const canReject = decision === "rejected" &&
+      (proposal.status === "approved" || proposal.status === "blocked" || proposal.status === "execution_failed");
+    if (proposal.status !== "dry_run_ready" && !canReject) {
+      throw new PlatformPersistenceConflictError(`Data Connection writeback proposal ${proposalId} cannot be ${decision} from ${proposal.status}.`);
+    }
     const decidedAt = new Date().toISOString();
     const updated: DataConnectionWriteBackProposalRecord = {
       ...proposal,
@@ -279,6 +302,66 @@ async function decideProposal(
   }
 }
 
+async function beginProposalExecution(
+  proposal: DataConnectionWriteBackProposalRecord,
+  dispatch: DataConnectionWriteBackProposalExecutionDispatch,
+  storage: PlatformStorageOptions,
+  persistence: PlatformPersistenceService | undefined
+): Promise<DataConnectionWriteBackProposalRecord> {
+  if (!persistence) throw new Error("Data Connection writeback proposal persistence is unavailable");
+  const namespace = persistenceNamespace(storage.namespace);
+  const { proposalId } = proposal;
+  try {
+    const audit = requireDedicatedDataConnectionWriteBackProposalPersistence(persistence);
+    const persisted = await audit.getWriteBackProposal(namespace, proposalId, proposal);
+    if (!persisted || !proposalVisibleForScope(persisted, proposal)) {
+      throw new PlatformPersistenceConflictError(`Data Connection writeback proposal ${proposalId} is no longer available.`);
+    }
+    assertNoExecutionDispatch(persisted);
+    if (persisted.status !== "approved" && persisted.status !== "execution_failed") {
+      throw new PlatformPersistenceConflictError(`Data Connection writeback proposal ${proposalId} must be approved or retryable before execution.`);
+    }
+    if (dispatch.state !== "dispatching") {
+      throw new PlatformPersistenceConflictError(`Data Connection writeback proposal ${proposalId} must start in the dispatching state.`);
+    }
+    const updated: DataConnectionWriteBackProposalRecord = {
+      ...persisted,
+      executionDispatch: dispatch,
+      nextRetryAt: undefined,
+      retryAfterSeconds: undefined,
+      nextActions: ["Live write dispatch started. Review and reconcile the connector state if no outcome is recorded."]
+    };
+    const tenant = proposalTenantScope(updated);
+    await writeProposalLifecycleBatch(persistence, [
+      { kind: "data-connection.writeback-proposal.upsert", namespace, ...tenant, proposal: updated },
+      {
+        kind: "event.append",
+        event: {
+          namespace,
+          ...tenant,
+          area: DATA_CONNECTION_AREA,
+          eventType: "data_connection.writeback.proposal_dispatch_started",
+          recordId: proposalId,
+          payload: {
+            proposalId,
+            dispatchId: dispatch.dispatchId,
+            startedAt: dispatch.startedAt,
+            projectId: updated.projectId,
+            resourceId: updated.resourceId,
+            resourceType: updated.resourceType,
+            sourceTypeId: updated.sourceTypeId,
+            objectRef: updated.objectRef
+          }
+        }
+      }
+    ]);
+    return updated;
+  } catch (error) {
+    rethrowConfiguredPersistenceError(persistence, error, "Begin Data Connection writeback proposal execution");
+    throw error;
+  }
+}
+
 async function recordProposalExecution(
   proposalId: string,
   execution: DataConnectionWriteBackProposalExecutionUpdate,
@@ -291,14 +374,23 @@ async function recordProposalExecution(
   try {
     const audit = requireDedicatedDataConnectionWriteBackProposalPersistence(persistence);
     const proposal = await audit.getWriteBackProposal(namespace, proposalId, filters);
-    if (!proposal) throw new Error(`Data Connection writeback proposal ${proposalId} was not found`);
+    if (!proposal || !proposalVisibleForScope(proposal, filters)) {
+      throw new Error(`Data Connection writeback proposal ${proposalId} was not found`);
+    }
+    const dispatch = proposal.executionDispatch;
+    if (!dispatch || dispatch.state !== "dispatching" || dispatch.dispatchId !== execution.dispatchId) {
+      throw new PlatformPersistenceConflictError(`Data Connection writeback proposal ${proposalId} does not have the expected execution dispatch.`);
+    }
     const blockedCount = execution.connector.writes.filter((write) => write.status === "blocked").length;
     const completedCount = execution.connector.writes.filter((write) => write.status === "completed").length;
-    const status = blockedCount ? "execution_failed" : "execution_recorded";
+    const uncertainReason = execution.uncertainReason
+      ?? (blockedCount > 0 && completedCount > 0 ? "partial_completion" : undefined);
+    const failed = blockedCount > 0 || uncertainReason !== undefined;
+    const status = failed ? "execution_failed" : "execution_recorded";
     const attempt = {
       attemptId: execution.operation.operationId,
       operationId: execution.operation.operationId,
-      status: blockedCount ? "blocked" as const : "completed" as const,
+      status: failed ? "blocked" as const : "completed" as const,
       attemptedAt: execution.executedAt,
       ...(execution.executedBy ? { attemptedBy: execution.executedBy } : {}),
       recordCount: execution.connector.writes.length,
@@ -314,27 +406,32 @@ async function recordProposalExecution(
       executionMode: "live_write",
       dryRun: false,
       executionOperationId: execution.operation.operationId,
-      nextActions: blockedCount
-        ? ["Review live execution blockers.", "Reconcile Codebeamer item state before retrying.", "Retry this approved proposal after the blocker is resolved."]
-        : ["Review execution evidence and reconcile the tracker item state."],
+      executionDispatch: uncertainReason ? { ...dispatch, state: "uncertain", reason: uncertainReason } : undefined,
+      nextActions: uncertainReason
+        ? ["Review the live execution outcome and reconcile the connector state before any further writes."]
+        : blockedCount
+          ? ["Review live execution blockers.", "Reconcile Codebeamer item state before retrying.", "Retry this approved proposal after the blocker is resolved."]
+          : ["Review execution evidence and reconcile the tracker item state."],
       recordCount: execution.connector.writes.length,
       blockedCount,
       completedCount,
       executionAttempts: [...(proposal.executionAttempts ?? []), attempt],
-      ...(blockedCount ? retrySchedule(execution.executedAt, proposal.executionAttempts?.length ?? 0) : {
+      ...(blockedCount && !uncertainReason ? retrySchedule(execution.executedAt, proposal.executionAttempts?.length ?? 0) : {
         nextRetryAt: undefined,
         retryAfterSeconds: undefined
       }),
-      ...(blockedCount ? {} : { executedAt: execution.executedAt }),
+      ...(failed ? {} : { executedAt: execution.executedAt }),
       ...(execution.executedBy ? { executedBy: execution.executedBy } : {}),
       ...(execution.executionReason ? { executionReason: execution.executionReason } : {})
     };
     await writeProposalLifecycleBatch(persistence, [
+        ...dataConnectionOperationWriteOperations(namespace, execution.operation, updated),
         {
           kind: "data-connection.writeback-proposal.upsert",
           namespace,
           ...proposalTenantScope(updated),
-          proposal: updated
+          proposal: updated,
+          expectedExecutionDispatchId: execution.dispatchId
         },
         {
           kind: "event.append",
@@ -359,6 +456,8 @@ async function recordProposalExecution(
               blockedCount: updated.blockedCount,
               status,
               attemptId: attempt.attemptId,
+              dispatchId: execution.dispatchId,
+              ...(uncertainReason !== undefined ? { uncertainReason } : {}),
               executedAt: execution.executedAt
             }
           }
@@ -384,6 +483,10 @@ async function reconcileProposalRevision(
     const audit = requireDedicatedDataConnectionWriteBackProposalPersistence(persistence);
     const proposal = await audit.getWriteBackProposal(namespace, proposalId, filters);
     if (!proposal || !proposalVisibleForScope(proposal, filters)) return null;
+    assertNoExecutionDispatch(proposal);
+    if (proposal.status !== "execution_failed") {
+      throw new PlatformPersistenceConflictError(`Data Connection writeback proposal ${proposalId} has no failed execution to reconcile.`);
+    }
     const latestAttempt = proposal.executionAttempts?.[proposal.executionAttempts.length - 1];
     const updates = latestAttempt?.writes
       ?.filter((write) => write.status === "blocked" && write.currentRevision !== undefined)
@@ -526,6 +629,14 @@ async function writeProposalLifecycleBatch(
   operations: PlatformPersistenceWriteOperation[]
 ): Promise<void> {
   await persistence.writeBatch(operations);
+}
+
+function assertNoExecutionDispatch(proposal: DataConnectionWriteBackProposalRecord): void {
+  if (hasUnresolvedDataConnectionWriteBackDispatch(proposal)) {
+    throw new PlatformPersistenceConflictError(
+      `Data Connection writeback proposal ${proposal.proposalId} has an unresolved execution dispatch. Review and reconcile the connector state.`
+    );
+  }
 }
 
 function writeMatchesProposalRecord(

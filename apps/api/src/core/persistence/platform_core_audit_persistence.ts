@@ -1,18 +1,13 @@
-import type { AgentSessionRecord, ToolResultRecord } from "#shared";
-import type { PlatformProjectContextFilters } from "../../platform/projects/project_context_filtering.js";
+import type { ToolResultRecord } from "#shared";
 import type { PlatformTenantScope } from "../../platform/tenancy/platform_tenant_scope.js";
+import type { CadToolResultJsonOrder } from "./cad_tool_result_json_order.js";
 
 export interface PersistedToolResultRecord extends ToolResultRecord {
-  preview: unknown;
+  /** Optional derived preview found on older stored results. */
+  preview?: unknown;
   storageUri: string;
-}
-
-export type AgentSessionListFilters = PlatformProjectContextFilters & PlatformTenantScope;
-
-export interface PlatformAgentSessionUpsertOperation extends PlatformTenantScope {
-  kind: "agent-session.upsert";
-  namespace: string;
-  session: AgentSessionRecord;
+  /** Internal representation of the sealed JSON bytes, including their original member order. */
+  rawResultJson?: string | CadToolResultJsonOrder;
 }
 
 export interface PlatformToolResultUpsertOperation extends PlatformTenantScope {
@@ -22,11 +17,6 @@ export interface PlatformToolResultUpsertOperation extends PlatformTenantScope {
 }
 
 export interface PlatformCoreAuditPersistence {
-  listAgentSessions(
-    namespace: string,
-    limit?: number,
-    filters?: AgentSessionListFilters
-  ): Promise<AgentSessionRecord[]>;
   getToolResult(
     namespace: string,
     resultId: string,

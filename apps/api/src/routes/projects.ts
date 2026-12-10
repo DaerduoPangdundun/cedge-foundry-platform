@@ -21,7 +21,7 @@ import type {
   PlatformProjectService
 } from "../platform/projects/platform_project_contract.js";
 import { isPlatformProjectOntologyResourceKind } from "#shared/projects";
-import { listPlatformProjectActivity } from "../platform/projects/platform_project_activity.js";
+import { listPlatformProjectActivity } from "../platform/projects/lifecycle/platform_project_activity.js";
 import type {
   PlatformControlPanelService,
   PlatformActionService,
@@ -31,7 +31,9 @@ import type {
   PlatformOntologyService
 } from "../core/runtime/platform_runtime_services.js";
 import { actionRegistryForScopeWithOverlays } from "../actions/registry/service.js";
+import { PlatformProjectFileQuotaError } from "../core/persistence/platform_persistence_helpers.js";
 import type { PlatformPersistenceService } from "../core/persistence/platform_persistence_service.js";
+import { logProjectFileStorageQuotaDenied } from "../http/platform_http_observability.js";
 import { HttpRouteError, matchRoutePath, readJsonBodyWithSchema, readPositiveIntegerQueryParam, sendRouteError } from "../http/route_helpers.js";
 import {
   PLATFORM_PERMISSION_PROJECT_CREATE,
@@ -46,15 +48,16 @@ import {
 import {
   normalizeProjectOntologyResourceAccess,
   projectPrincipalRole
-} from "../platform/projects/platform_project_model.js";
-import { projectOntologyAccessResponse } from "../platform/projects/platform_project_ontology_access.js";
-import { projectResourcePublicDirectoryRecord } from "../platform/projects/platform_project_resource_directory.js";
-import { routeObjectSetAccessRequest } from "./route_object_set_principal.js";
-import { handleProjectResourceFileRoutes } from "./project_resource_file_routes.js";
-import { handleProjectGeneratedJoinTableRoutes } from "./project_generated_join_table_routes.js";
-import { handleProjectResourceReleaseRoutes } from "./project_resource_release_routes.js";
+} from "../platform/projects/model/platform_project_model.js";
+import { projectOntologyAccessResponse } from "../platform/projects/access/platform_project_ontology_access.js";
+import { projectResourcePublicDirectoryRecord } from "../platform/projects/resources/platform_project_resource_directory.js";
+import { routeObjectSetAccessRequest } from "./access/route_object_set_principal.js";
+import { handleProjectResourceFileRoutes } from "./projects/project_resource_file_routes.js";
+import { handleProjectGeneratedJoinTableRoutes } from "./projects/project_generated_join_table_routes.js";
+import { handleProjectResourceReleaseRoutes } from "./projects/project_resource_release_routes.js";
 import {
   projectCreateRequestBodySchema,
+  projectMapCopyRequestBodySchema,
   projectMemberDeleteRequestBodySchema,
   projectMemberUpdateRequestBodySchema,
   projectOntologyResourceAccessUpdateRequestBodySchema,
@@ -62,8 +65,8 @@ import {
   projectResourceCreateRequestBodySchema,
   projectResourceUpdateRequestBodySchema,
   projectUpdateRequestBodySchema
-} from "./project_request_schemas.js";
-import { handleProjectLogicRoutes } from "./project_logic_routes.js";
+} from "./projects/project_request_schemas.js";
+import { handleProjectLogicRoutes } from "./projects/project_logic_routes.js";
 import { requireRouteOntologyProjectAccess } from "./ontology/ontology_project_access.js";
 import {
   contentDispositionFileName,
@@ -73,7 +76,7 @@ import {
   projectRouteFallbackBranchNames,
   routeError,
   textValue
-} from "./project_route_common.js";
+} from "./projects/project_route_common.js";
 
 interface ProjectRouteContext {
   projects: PlatformProjectService;
@@ -131,11 +134,12 @@ function ontologyResourceOwnedByProject(resource: unknown, projectId: string): b
 
 async function projectOntologyResourceInventory(
   context: ProjectRouteContext,
-  projectId: string
+  projectId: string,
+  { organizationId, spaceId }: Pick<PlatformProjectAccessOptions, "organizationId" | "spaceId">
 ): Promise<ProjectOntologyInventoryResource[]> {
   if (!context.ontology) throw new HttpRouteError("ontology resource inventory is unavailable", 503);
   const registry = context.ontology.registry({ projectId, scope: "project" });
-  const actionScope = { projectId, scope: "project" as const };
+  const actionScope = { projectId, organizationId, spaceId, scope: "project" as const };
   const actions = context.actions
     ? context.foundryConfig
       ? (await actionRegistryForScopeWithOverlays({
@@ -167,12 +171,13 @@ async function requireProjectOntologyResourceInventoryEntry(
   context: ProjectRouteContext,
   projectId: string,
   resourceKind: PlatformProjectOntologyResourceKind,
-  resourceId: string
+  resourceId: string,
+  tenant: Pick<PlatformProjectAccessOptions, "organizationId" | "spaceId">
 ): Promise<void> {
   if (resourceKind === "action_type" && !context.actions) {
     throw new HttpRouteError("action type resource inventory is unavailable", 503);
   }
-  const resource = (await projectOntologyResourceInventory(context, projectId)).find((candidate) =>
+  const resource = (await projectOntologyResourceInventory(context, projectId, tenant)).find((candidate) =>
     candidate.resourceKind === resourceKind && candidate.resourceId === resourceId
   );
   if (!resource) throw new HttpRouteError("ontology resource was not found in the project", 404);
@@ -362,12 +367,12 @@ export async function handleProjectRoutes(
       "/api/projects/:projectId/ontology-resource-inventory"
     );
     if (ontologyResourceInventoryRoute && request.method === "GET") {
-      await requireProjectOntologySecurityAdministration(
+      const { accessOptions } = await requireProjectOntologySecurityAdministration(
         request,
         context,
         ontologyResourceInventoryRoute.projectId
       );
-      const resources = await projectOntologyResourceInventory(context, ontologyResourceInventoryRoute.projectId);
+      const resources = await projectOntologyResourceInventory(context, ontologyResourceInventoryRoute.projectId, accessOptions);
       sendJson(response, {
         ok: true,
         kind: "platform_project_ontology_resource_inventory",
@@ -417,7 +422,8 @@ export async function handleProjectRoutes(
         context,
         ontologyResourceAccessRoute.projectId,
         resourceKind,
-        ontologyResourceAccessRoute.resourceId
+        ontologyResourceAccessRoute.resourceId,
+        administration.accessOptions
       );
       if (request.method === "GET") {
         if (!context.projects.getOntologyResourceAccessPolicy) {
@@ -621,6 +627,21 @@ export async function handleProjectRoutes(
       return true;
     }
 
+    const mapCopyRoute = matchRoutePath(url, "/api/projects/:projectId/resources/:resourceId/map-copies");
+    if (mapCopyRoute && request.method === "POST") {
+      if (!context.projects.copyMapResource) {
+        sendJson(response, { error: "Map copy is unavailable" }, 503);
+        return true;
+      }
+      const body = await readJsonBodyWithSchema(request, projectMapCopyRequestBodySchema);
+      const actorContext = await projectRouteActorContext(request, url, context.auth);
+      sendJson(response, await context.projects.copyMapResource(mapCopyRoute.projectId, mapCopyRoute.resourceId, {
+        ...body,
+        ...projectAccessOptions(actorContext)
+      }), 201);
+      return true;
+    }
+
     if (await handleProjectResourceFileRoutes(request, response, url, context)) return true;
     if (await handleProjectGeneratedJoinTableRoutes(request, response, url, context)) return true;
 
@@ -717,6 +738,9 @@ export async function handleProjectRoutes(
     sendJson(response, { error: "project endpoint not found" }, 404);
     return true;
   } catch (error) {
+    if (error instanceof PlatformProjectFileQuotaError) {
+      logProjectFileStorageQuotaDenied(error.details.limitBytes);
+    }
     sendRouteError(response, error);
     return true;
   }

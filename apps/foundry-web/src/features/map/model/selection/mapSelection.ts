@@ -7,6 +7,7 @@ import {
   mapObjectGeoshapes
 } from "../data/mapGeoshapes";
 import { mapObjectTracks, mapTrackIntersectsDrawing } from "../tracks/mapTracks";
+import { clearMapLayerObjectLoadErrors } from "../layers/mapLayers";
 import type { MapLayerState, MapSelection } from "../shared/mapTypes";
 import type { MapDrawing } from "../tools/mapTools";
 import {
@@ -261,7 +262,8 @@ export function removeSelectionsFromMapLayers(
       ...layer,
       records: layer.records.filter((record) => !removedIds.has(record.objectId)),
       points: layer.points.filter((point) => !removedIds.has(point.objectId)),
-      excludedObjectIds: [...new Set([...layer.excludedObjectIds, ...removedIds])]
+      excludedObjectIds: [...new Set([...layer.excludedObjectIds, ...removedIds])],
+      ...clearMapLayerObjectLoadErrors(layer, removedIds)
     };
   });
 }

@@ -1,4 +1,5 @@
-import { createContext, useContext, useEffect, useMemo, type Dispatch, type ReactNode, type SetStateAction } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, type Dispatch, type ReactNode, type SetStateAction } from "react";
+import type { WorkspaceDepartureGuard } from "./workspaceDeparture";
 
 type ProductContextActionsSetter = Dispatch<SetStateAction<ReactNode | null>>;
 type ProductContextMenuSetter = Dispatch<SetStateAction<ReactNode | null>>;
@@ -8,6 +9,7 @@ type ProductContextModeSetter = Dispatch<SetStateAction<ProductContextMode>>;
 export type ProductApplicationHomeHandler = () => void;
 type ProductApplicationHomeHandlerSetter = Dispatch<SetStateAction<ProductApplicationHomeHandler | null>>;
 type ProductContextSlots = {
+  registerDepartureGuard?: (guard: WorkspaceDepartureGuard) => () => void;
   setActions: ProductContextActionsSetter;
   setApplicationHome?: ProductApplicationHomeHandlerSetter;
   setCrumb: ProductContextCrumbSetter;
@@ -17,8 +19,13 @@ type ProductContextSlots = {
 
 const ProductContextActionsContext = createContext<ProductContextSlots | null>(null);
 
+export function useProductContextAvailable() {
+  return useContext(ProductContextActionsContext) !== null;
+}
+
 export function ProductContextActionsProvider({
   children,
+  registerDepartureGuard,
   setActions,
   setApplicationHome,
   setCrumb,
@@ -26,6 +33,7 @@ export function ProductContextActionsProvider({
   setMode
 }: {
   children: ReactNode;
+  registerDepartureGuard?: ProductContextSlots["registerDepartureGuard"];
   setActions: ProductContextActionsSetter;
   setApplicationHome?: ProductApplicationHomeHandlerSetter;
   setCrumb: ProductContextCrumbSetter;
@@ -33,8 +41,8 @@ export function ProductContextActionsProvider({
   setMode?: ProductContextModeSetter;
 }) {
   const value = useMemo(
-    () => ({ setActions, setApplicationHome, setCrumb, setMenu, setMode }),
-    [setActions, setApplicationHome, setCrumb, setMenu, setMode]
+    () => ({ registerDepartureGuard, setActions, setApplicationHome, setCrumb, setMenu, setMode }),
+    [registerDepartureGuard, setActions, setApplicationHome, setCrumb, setMenu, setMode]
   );
 
   return (
@@ -42,6 +50,11 @@ export function ProductContextActionsProvider({
       {children}
     </ProductContextActionsContext.Provider>
   );
+}
+
+export function useProductDepartureGuard(guard: WorkspaceDepartureGuard | null) {
+  const register = useContext(ProductContextActionsContext)?.registerDepartureGuard;
+  useLayoutEffect(() => guard && register ? register(guard) : undefined, [guard, register]);
 }
 
 export function useProductContextActions(actions: ReactNode | null) {

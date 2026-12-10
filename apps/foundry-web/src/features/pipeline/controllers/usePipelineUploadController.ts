@@ -8,6 +8,7 @@
   type RefObject
 } from "react";
 import type { I18nApi } from "../../../i18n";
+import { PipelineDelimitedInputError } from "#shared/pipeline";
 import {
   appendPipelineUploadResourceFiles,
   createPipelineUploadResource
@@ -124,7 +125,27 @@ export function usePipelineUploadController({
       const pendingFiles = await Promise.all(files.map(fileToPendingPipelineUpload));
       setPendingPipelineUploadFiles(pendingFiles);
     } catch (err) {
-      onNotice(err instanceof Error ? err.message : i18n.t("pipeline.upload.readFailed"));
+      if (err instanceof PipelineDelimitedInputError) {
+        const values = { file: err.fileName };
+        switch (err.issue.kind) {
+          case "missingHeader":
+            onNotice(i18n.t("pipeline.upload.delimitedMissingHeader", values));
+            break;
+          case "unclosedQuote":
+            onNotice(i18n.t("pipeline.upload.delimitedUnclosedQuote", { ...values, line: i18n.number(err.issue.line) }));
+            break;
+          case "extraFields":
+            onNotice(i18n.t("pipeline.upload.delimitedExtraFields", {
+              ...values,
+              line: i18n.number(err.issue.line),
+              expected: i18n.number(err.issue.expected),
+              observed: i18n.number(err.issue.observed)
+            }));
+            break;
+        }
+      } else {
+        onNotice(err instanceof Error ? err.message : i18n.t("pipeline.upload.readFailed"));
+      }
       setPendingPipelineUploadFiles([]);
     } finally {
       setPipelineUploadReading(false);

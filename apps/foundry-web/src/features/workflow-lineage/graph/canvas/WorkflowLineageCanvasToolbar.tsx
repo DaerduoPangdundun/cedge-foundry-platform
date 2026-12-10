@@ -28,7 +28,9 @@ type WorkflowLineageCanvasToolbarProps = {
   onFitGraph: () => void;
   onInteractionModeChange: (mode: CanvasInteractionMode) => void;
   onLayoutModeChange: (mode: WorkflowLineageLayoutMode) => void;
+  onRemoveSelected?: () => void;
   onSearchToggle: () => void;
+  onImpactOpen?: () => void;
 };
 
 const layoutModes = ["hierarchy", "clusteredHierarchy", "grid", "vertical", "horizontal"] as const;
@@ -54,10 +56,25 @@ export function WorkflowLineageCanvasToolbar({
   onFitGraph,
   onInteractionModeChange,
   onLayoutModeChange,
-  onSearchToggle
+  onRemoveSelected,
+  onSearchToggle,
+  onImpactOpen
 }: WorkflowLineageCanvasToolbarProps) {
   return (
     <div className="workflow-lineage-toolbar-buttons">
+      <span className="workflow-lineage-toolbar-group">
+        <Button
+          active={searchActive}
+          aria-label={i18n.t("workflowLineage.searchPlaceholder")}
+          className="workflow-lineage-add-resource-button"
+          icon="plus"
+          onClick={onSearchToggle}
+          small
+          text={i18n.t("workflowLineage.emptyGraph.addResources")}
+          title={i18n.t("workflowLineage.searchPlaceholder")}
+        />
+      </span>
+      {onImpactOpen ? <Button aria-label={i18n.t("workflowLineage.workspace.impact")} disabled={!hasSelection} icon="diagram-tree" small title={i18n.t("workflowLineage.workspace.impact")} onClick={onImpactOpen} /> : null}
       {automationTriggerAvailable ? (
         <span className="workflow-lineage-toolbar-group workflow-lineage-automation-trigger-action">
           <Button
@@ -79,6 +96,7 @@ export function WorkflowLineageCanvasToolbar({
         <Button
           active={interactionMode === "pan"}
           aria-label={i18n.t("workflowLineage.tool.pan")}
+          aria-pressed={interactionMode === "pan"}
           icon="move"
           onClick={() => onInteractionModeChange("pan")}
           small
@@ -87,7 +105,8 @@ export function WorkflowLineageCanvasToolbar({
         <Button
           active={interactionMode === "select"}
           aria-label={i18n.t("workflowLineage.tool.select")}
-          icon="select"
+          aria-pressed={interactionMode === "select"}
+          icon="square"
           onClick={() => onInteractionModeChange("select")}
           small
           title={i18n.t("workflowLineage.tool.select")}
@@ -158,16 +177,16 @@ export function WorkflowLineageCanvasToolbar({
       <span className="workflow-lineage-toolbar-group">
         <WorkflowLineageGraphToolbarSettings i18n={i18n} {...settings} />
       </span>
-      <span className="workflow-lineage-toolbar-group workflow-lineage-toolbar-tertiary">
+      {onRemoveSelected ? <span className="workflow-lineage-toolbar-group workflow-lineage-toolbar-tertiary">
         <Button
-          active={searchActive}
-          aria-label={i18n.t("workflowLineage.searchPlaceholder")}
-          icon="search"
-          onClick={onSearchToggle}
+          aria-label={i18n.t("workflowLineage.graphActions.removeFromGraph")}
+          disabled={!hasSelection}
+          icon="remove"
+          onClick={onRemoveSelected}
           small
-          title={i18n.t("workflowLineage.searchPlaceholder")}
+          title={i18n.t("workflowLineage.graphActions.removeFromGraph")}
         />
-      </span>
+      </span> : null}
       <span className="workflow-lineage-toolbar-group workflow-lineage-toolbar-text-action">
         <Button
           active={Boolean(selectedTextNodeId)}
@@ -210,12 +229,14 @@ export function WorkflowLineageCanvasToolbar({
                 />
               ))}
             </MenuItem>
-            <MenuItem
-              active={searchActive}
-              icon="search"
-              onClick={onSearchToggle}
-              text={i18n.t("workflowLineage.searchPlaceholder")}
-            />
+            {onRemoveSelected ? (
+              <MenuItem
+                disabled={!hasSelection}
+                icon="remove"
+                onClick={onRemoveSelected}
+                text={i18n.t("workflowLineage.graphActions.removeFromGraph")}
+              />
+            ) : null}
           </Menu>}
         >
           <Button

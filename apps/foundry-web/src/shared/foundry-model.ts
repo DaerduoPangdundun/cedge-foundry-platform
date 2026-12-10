@@ -292,6 +292,7 @@ export function objectTypeDraftPayload(objectType: ObjectType): ObjectTypeDraftP
     type: normalizeOntologyPropertyType(property.type),
     ...(property.arrayItemType ? { arrayItemType: property.arrayItemType } : {}),
     ...(property.structTypeId?.trim() ? { structTypeId: property.structTypeId.trim() } : {}),
+    ...(property.structFields ? { structFields: cloneJson(property.structFields) } : {}),
     ...(property.mediaSourceRid?.trim() ? { mediaSourceRid: property.mediaSourceRid.trim() } : {}),
     required: property.required === true,
     ...(property.sourceField?.trim() ? { sourceField: property.sourceField.trim() } : {}),

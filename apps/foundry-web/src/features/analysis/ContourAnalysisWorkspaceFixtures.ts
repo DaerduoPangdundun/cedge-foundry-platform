@@ -3,9 +3,10 @@ import type {
   PlatformProjectResourceRecord
 } from "../../shared/types";
 import type { DatasetPreviewTable } from "../dataset-preview/domain/datasetPreviewModel";
+import type { I18nApi } from "../../i18n/core";
 import {
   contourDatasetName,
-  contourTableSizeLabel,
+  contourTableSizeCountsLabel,
   RUNTIME_ANALYSIS_RESOURCE_TYPE
 } from "./ContourAnalysisModel";
 import { metadataString } from "./AnalysisViewModel";
@@ -435,18 +436,19 @@ export function notionalContourDemoUploadResources(
 export function contourWorkspaceTableSizeLabel(
   resource: PlatformProjectResourceRecord,
   files: readonly PlatformProjectResourceFileRecord[],
-  table: DatasetPreviewTable
+  table: DatasetPreviewTable,
+  i18n: I18nApi
 ): string {
   const displayRows = metadataNumber(resource.metadata?.workspaceTableRows);
   const displayColumns = metadataNumber(resource.metadata?.workspaceTableColumns);
   if (displayRows !== undefined && displayColumns !== undefined) {
-    return `${displayRows.toLocaleString("en-US")} rows \u2022 ${displayColumns.toLocaleString("en-US")} columns`;
+    return contourTableSizeCountsLabel(displayRows, displayColumns, 0, i18n);
   }
   if (isNotionalContourDemoResource(resource)) {
     const demoTable = notionalContourDemoPreviewTable(resource);
-    if (demoTable) return `${demoTable.totalRows.toLocaleString("en-US")} rows \u2022 ${demoTable.columns.length} columns`;
+    if (demoTable) return contourTableSizeCountsLabel(demoTable.totalRows, demoTable.columns.length, 0, i18n);
   }
-  return contourTableSizeLabel(resource, files, table);
+  return contourTableSizeCountsLabel(table.totalRows || table.rows.length, table.columns.length, files.length || resource.fileCount || 1, i18n);
 }
 
 export function notionalContourSaveSuggestionResources(projectId: string): PlatformProjectResourceRecord[] {

@@ -1,4 +1,4 @@
-import type { FoundryConfigDraftRecord } from "./foundry-config/foundry_config_types.js";
+import type { FoundryConfigDraftRecord } from "./foundry-config/contracts/foundry_config_types.js";
 import {
   platformTenantScope,
   type PlatformTenantScope

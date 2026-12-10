@@ -4,6 +4,7 @@ import { useI18n } from "../../../i18n/context";
 import type { DataConnectionRegistryResponse, FileExplorerRecord, PlatformAuthSessionResponse, PlatformRuntimeResponse, SectionId, Selection } from "../../../shared/types";
 import { ontologyProjectCapabilities } from "../../../shared/ontology-authorization-model";
 import type { PipelineDeploymentScope } from "#shared/pipeline";
+import type { PipelineDeployPanelEntryTab, PipelineDeployPanelSession } from "../core/pipelineTypes";
 import { pipelineNodeDisplayLabels } from "../graph/pipelineNodeDisplayModel";
 import { type PipelineWorkspaceViewState } from "../workspace/pipelineWorkspaceViewModel";
 import { pipelineDeploymentSaveButtonState } from "./usePipelineDeploymentController";
@@ -87,14 +88,14 @@ export function usePipelineBuilderRuntimeController({
   const routeSyncId = pipelineSyncIdFromLocationHref();
   const sourceHandoffActive = Boolean(routeSourceId);
   const [previewRefreshKey, setPreviewRefreshKey] = useState(0);
-  const [deployPanelSessionKey, setDeployPanelSessionKey] = useState(0);
+  const [deployPanelSession, setDeployPanelSession] = useState<PipelineDeployPanelSession>({ initialTab: "settings" });
   const [schedulePanelRequestKey, setSchedulePanelRequestKey] = useState(0);
   const [scheduleTargetOutputId, setScheduleTargetOutputId] = useState<string | null>(null);
   const [dataPickerOpen, setDataPickerOpen] = useState(false);
   const openPipelineDataPicker = useCallback(() => setDataPickerOpen(true), []);
   const closePipelineDataPicker = useCallback(() => setDataPickerOpen(false), []);
-  const resetDeployPanelTab = useCallback(() => {
-    setDeployPanelSessionKey((current) => current + 1);
+  const resetDeployPanelTab = useCallback((initialTab: PipelineDeployPanelEntryTab = "settings") => {
+    setDeployPanelSession({ initialTab });
   }, []);
   const runtimeState = usePipelineBuilderRuntimeState({
     dataConnection,
@@ -251,6 +252,7 @@ export function usePipelineBuilderRuntimeController({
     setSelectedSyncIds([...new Set(dataConnectionInputs.flatMap((input) => input.syncIds))]);
   }, [dataConnectionInputs, routeSourceId, setSelectedSyncIds]);
   const {
+    acknowledgeResourceMetadataUpdate,
     acknowledgeWorkspaceSaved,
     buildNotice,
     currentPipelineWorkspace,
@@ -970,6 +972,7 @@ export function usePipelineBuilderRuntimeController({
   return {
     kind: "ready" as const,
     appViewProps: buildPipelineBuilderAppViewProps({
+      acknowledgeResourceMetadataUpdate,
       activeProjectId: activeProjectId ?? "",
       activeResourceId: activeResourceId ?? "",
       actionMenuOpen,
@@ -1026,7 +1029,7 @@ export function usePipelineBuilderRuntimeController({
       datasetOutputSettings,
       dataPickerOpen,
       deployPanelLoading,
-      deployPanelSessionKey,
+      deployPanelSession,
       deployPipeline,
       deployStarting,
       exportPipeline,

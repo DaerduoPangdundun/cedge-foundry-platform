@@ -1,5 +1,5 @@
 import type { SimulationProfile, SimulationRunProfileBinding, SimulationScenario } from "#shared/simulation";
-import { SimulationServiceError } from "../simulation_errors.js";
+import { SimulationServiceError } from "../contracts/simulation_errors.js";
 import type {
   SimulationProfileCapability,
   SimulationProfileManifest,

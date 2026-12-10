@@ -1,4 +1,8 @@
+import {authorizeProposalActionRuntime, currentProposalActionDefinition, proposalPluginRuntimeAuthority, type InternalWriteProposalRecord} from "../registry/action_runtime_authority.js";
+import { ActionDefinitionChangedError, actionDefinitionSha256, assertActionDefinitionPin } from "../registry/action_definition_pin.js";
+import {actionEvidenceOrigin} from "../authority/action_evidence_origin.js";
 import { createHash } from "node:crypto";
+import { writeExecutionOutboxRequiresExternalReview } from "#shared/actions";
 import type {
   ActionTypeDefinition,
   DryRunStep,
@@ -7,38 +11,40 @@ import type {
   WriteExecutorDryRunResult,
   WriteExecutionOutboxDrainRequest,
   WriteExecutionOutboxDrainResponse,
+  WriteExecutionOutboxInterruptedDispatch,
   WriteExecutionOutboxRetryRequest,
   WriteExecutionOutboxRetryResponse,
   WriteExecutionOutboxRecord,
-  WriteExecutionRevertRequest,
-  WriteExecutionRevertResponse,
   WriteExecutionRequest,
   WriteExecutionResponse,
   WriteProposalAction,
   WriteProposalRecord
 } from "#shared/actions";
 import type { AgentRiskLevel } from "#shared";
+import type { PlatformPersistenceRecordCursor } from "../../core/persistence/platform_persistence_primitives.js";
 import { HttpRouteError } from "../../http/route_helpers.js";
 import {
   actionBranchSideEffectEvidence,
   actionExecutionSideEffectPlan,
-  drainExecutionOutboxRecord,
-  outboxRequiresExternalReview
+  drainExecutionOutboxRecord
 } from "./write_proposal_side_effects.js";
 import { requiredActionWriteTenantScope } from "./write_proposal_lifecycle.js";
 import {
   actionWriteScope,
   boundedLimit,
   cacheAndPersistExecutionOutbox,
-  cacheAndPersistProposal,
   claimOutboxForDrain,
   getVisibleOutbox,
-  getVisibleProposal,
-  isNotFoundError,
+  isCompleteClaimFence,
   optionalVisibleProposal,
+  listTerminalOutboxForProposalRecovery,
+  alignedTerminalOutboxesForProposalRecovery,
+  proposalNamespace,
   startWriteExecutionOutboxClaimHeartbeat
 } from "./write_proposal_repository.js";
 import { governedWriteExecutorFor } from "./write_proposal_executor_registry.js";
+import { reconcileCompletedProposal } from "./write_proposal_receipt.js";
+import { withExecutionOutboxMutationLock } from "./write_proposal_locks.js";
 import type {
   PlatformGovernedWriteExecutor,
   PlatformWriteProposalServicesOptions
@@ -48,7 +54,16 @@ import type { PlatformWriteExecutionOptions } from "../../core/runtime/platform_
 type ProposalScope = Parameters<import("../../core/runtime/platform_runtime_services.js").PlatformWriteProposalService["list"]>[1] | undefined;
 
 const WRITE_EXECUTION_MAX_ATTEMPTS = 3;
-const WRITE_EXECUTION_RETRY_DELAY_MS = 15 * 60 * 1000;
+const TERMINAL_RECOVERY_PAGE_SIZE = 200;
+
+interface TerminalRecoverySweep {
+  before?: PlatformPersistenceRecordCursor;
+  running: boolean;
+}
+
+const terminalRecoverySweeps = new WeakMap<
+  Map<string, WriteExecutionOutboxRecord>, Map<string, TerminalRecoverySweep>
+>();
 
 export async function drainExecutionOutbox(
   proposalRecords: Map<string, WriteProposalRecord>,
@@ -60,63 +75,103 @@ export async function drainExecutionOutbox(
 ): Promise<WriteExecutionOutboxDrainResponse> {
   const tenantFilters = requiredActionWriteTenantScope(filters);
   const limit = boundedLimit(request.limit ?? 20);
+  const drainSignal = executionOptions.signal;
+  if (!drainSignal?.aborted) await recoverTerminalProposals(proposalRecords, outboxRecords, options, tenantFilters, drainSignal);
   const now = new Date();
-  const selected = await claimOutboxForDrain(outboxRecords, options, limit, now, request.force === true, tenantFilters);
+  const selected = drainSignal?.aborted ? [] : await claimOutboxForDrain(outboxRecords, options, limit, now, request.force === true, tenantFilters);
   const heartbeats = selected.map((claimed) =>
     startWriteExecutionOutboxClaimHeartbeat(options, claimed, tenantFilters)
   );
+  const undispatched = new Set(heartbeats);
   const drained: WriteExecutionOutboxRecord[] = [];
   let rescheduled = 0;
   let executed = 0;
   let failed = 0;
+  let drainFailure: { error: unknown } | undefined;
   try {
     for (const heartbeat of heartbeats) {
+      if (drainSignal?.aborted) break;
       let claimed = heartbeat.current();
       if (heartbeat.lostLease()) {
         await heartbeat.stop();
         continue;
       }
       const outbox = claimed.outbox;
-      const signal = executionOptions.signal
-        ? AbortSignal.any([executionOptions.signal, heartbeat.signal])
+      const previousDispatch = "interruptedDispatch" in claimed ? claimed.interruptedDispatch : undefined;
+      const signal = drainSignal
+        ? AbortSignal.any([drainSignal, heartbeat.signal])
         : heartbeat.signal;
       let updated: WriteExecutionOutboxRecord;
+      let dispatchStarted = false;
+      let dispatchEvidence: WriteExecutionOutboxInterruptedDispatch | undefined;
       try {
-        const proposal = await optionalVisibleProposal(
-          proposalRecords,
-          options,
-          outbox.proposalId,
-          actionWriteScope(outbox)
-        );
-        updated = await drainExecutionOutboxRecord(
-          outbox,
-          proposal,
-          governedWriteExecutorFor(options, outbox)?.executor,
-          options,
-          new Date(),
-          { ...executionOptions, signal }
-        );
+        if (previousDispatch) {
+          updated = interruptedDispatchOutcome(outbox, previousDispatch);
+        } else {
+          const proposal = await optionalVisibleProposal(proposalRecords, options, outbox.proposalId, actionWriteScope(outbox));
+          if (signal.aborted) continue;
+          updated = await drainExecutionOutboxRecord(
+            outbox, proposal, governedWriteExecutorFor(options, outbox)?.executor, options, new Date(),
+            { ...executionOptions, signal }, async () => {
+              if (!dispatchStarted) signal.throwIfAborted();
+              const evidence = await heartbeat.confirmActive(!dispatchStarted);
+              if (dispatchStarted) return;
+              signal.throwIfAborted();
+              dispatchEvidence = evidence;
+              dispatchStarted = true;
+              undispatched.delete(heartbeat);
+            }
+          );
+        }
       } catch (error) {
-        await heartbeat.stop();
+        if (signal.aborted && !dispatchStarted) continue;
         if (heartbeat.lostLease()) continue;
-        throw error;
+        const status=(error as {status?:number})?.status;
+        if(!status || ![403,404,409].includes(status))throw error;
+        const blocker = error instanceof ActionDefinitionChangedError ? error.message : "Current proposal authority rejected execution.";
+        const checkedAt = new Date().toISOString();
+        updated = {
+          ...outbox,
+          status: "failed",
+          nextRetryAt: undefined,
+          updatedAt: checkedAt,
+          blockedReason: blocker,
+          ...(dispatchEvidence ? { interruptedDispatch: dispatchEvidence } : {}),
+          executorExecution: {
+            ok: false,
+            executed: false,
+            executedAt: checkedAt,
+            executorName: outbox.executorBinding?.name ?? "unavailable",
+            operation: outbox.operation,
+            mutationSubmitted: dispatchStarted,
+            retryable: false,
+            blockers: [blocker],
+            warnings: dispatchStarted ? ["An executor may have started; external effects require reconciliation."] : []
+          }
+        };
       }
-      await heartbeat.stop();
+      if (signal.aborted && !dispatchStarted) continue;
       if (heartbeat.lostLease()) continue;
       claimed = heartbeat.current();
-      await cacheAndPersistExecutionOutbox(outboxRecords, options, updated, "governed_write.execution_outbox.drained", {
-        outboxStatus: updated.status,
-        attempt: updated.attempt,
-        maxAttempts: updated.maxAttempts,
-        nextRetryAt: updated.nextRetryAt,
-        blockedReason: updated.blockedReason,
-        realWriteEnabled: updated.realWriteEnabled,
-        executorAttached: updated.executorAttached,
-        executorExecution: updated.executorExecution,
-        claimFence: claimed.fence,
-        claimWorkerId: claimed.workerId
-      }, claimed);
-      await updateProposalLifecycleFromExecutionOutbox(proposalRecords, options, updated);
+      try {
+        await cacheAndPersistExecutionOutbox(outboxRecords, options, updated, "governed_write.execution_outbox.drained", {
+          outboxStatus: updated.status,
+          attempt: updated.attempt,
+          maxAttempts: updated.maxAttempts,
+          nextRetryAt: updated.nextRetryAt,
+          blockedReason: updated.blockedReason,
+          realWriteEnabled: updated.realWriteEnabled,
+          executorAttached: updated.executorAttached,
+          executorExecution: updated.executorExecution,
+          ...(updated.interruptedDispatch ? { interruptedDispatch: updated.interruptedDispatch } : {}),
+          claimFence: claimed.fence,
+          claimWorkerId: claimed.workerId
+        }, claimed);
+      } finally {
+        await heartbeat.stop();
+      }
+      undispatched.delete(heartbeat);
+      await reconcileCompletedProposal(proposalRecords, outboxRecords, options, updated);
       drained.push(updated);
       if (updated.status === "executed") {
         executed += 1;
@@ -126,8 +181,25 @@ export async function drainExecutionOutbox(
         rescheduled += 1;
       }
     }
+  } catch (error) {
+    drainFailure = { error };
+    throw error;
   } finally {
     await Promise.all(heartbeats.map((heartbeat) => heartbeat.stop()));
+    const claims = [...undispatched].flatMap(heartbeat => {
+      const claim = heartbeat.current();
+      return !heartbeat.lostLease() && isCompleteClaimFence(claim)
+        ? [{ outboxId: claim.outbox.outboxId, workerId: claim.workerId, leaseToken: claim.leaseToken, fence: claim.fence }]
+        : [];
+    });
+    if (claims.length) {
+      try {
+        await options.persistence?.releaseWriteExecutionOutboxClaims?.(proposalNamespace(options), tenantFilters, claims);
+      } catch (error) {
+        if (drainFailure) throw new AggregateError([drainFailure.error, error], "Outbox drain and undispatched claim release both failed");
+        throw error;
+      }
+    }
   }
   return {
     ok: true,
@@ -147,51 +219,66 @@ export async function drainExecutionOutbox(
   };
 }
 
-async function updateProposalLifecycleFromExecutionOutbox(
-  proposalRecords: Map<string, WriteProposalRecord>,
-  options: PlatformWriteProposalServicesOptions,
-  outbox: WriteExecutionOutboxRecord
-): Promise<void> {
-  if (outbox.status !== "executed" && outbox.status !== "failed") return;
-  let proposal: WriteProposalRecord;
-  try {
-    proposal = await getVisibleProposal(proposalRecords, options, outbox.proposalId, actionWriteScope(outbox));
-  } catch (error) {
-    // Legacy durable outbox records may predate proposal lifecycle persistence.
-    // Keep draining those records without fabricating a proposal to transition.
-    if (isNotFoundError(error)) return;
-    throw error;
-  }
-  const nextStatus = outbox.status;
-  if (proposal.status === nextStatus) return;
-  if (!["approved", "failed"].includes(proposal.status)) {
-    throw new HttpRouteError(
-      `proposal '${proposal.proposalId}' cannot transition from ${proposal.status} to ${nextStatus}`,
-      409
-    );
-  }
-  const updated: WriteProposalRecord = {
-    ...proposal,
-    status: nextStatus,
-    blockedReason: nextStatus === "failed"
-      ? outbox.blockedReason ?? "Governed write execution failed."
-      : ""
+function interruptedDispatchOutcome(
+  outbox: WriteExecutionOutboxRecord,
+  interruptedDispatch: WriteExecutionOutboxInterruptedDispatch
+): WriteExecutionOutboxRecord {
+  return {
+    ...outbox,
+    status: "failed",
+    attempt: outbox.attempt + 1,
+    nextRetryAt: undefined,
+    updatedAt: new Date().toISOString(),
+    blockedReason: "The previous dispatch ended without a confirmed outcome. Verify the external state before retrying.",
+    interruptedDispatch
   };
-  await cacheAndPersistProposal(
-    proposalRecords,
-    options,
-    updated,
-    nextStatus === "executed"
-      ? "governed_write.proposal.executed"
-      : "governed_write.proposal.execution_failed",
-    {
-      status: nextStatus,
-      outboxId: outbox.outboxId,
-      executorName: outbox.executorExecution?.executorName,
-      mutationSubmitted: outbox.executorExecution?.mutationSubmitted === true,
-      blockedReason: outbox.blockedReason
+}
+
+async function recoverTerminalProposals(
+  proposalRecords: Map<string, WriteProposalRecord>,
+  outboxRecords: Map<string, WriteExecutionOutboxRecord>,
+  options: PlatformWriteProposalServicesOptions,
+  scope: NonNullable<ProposalScope>,
+  signal?: AbortSignal
+): Promise<void> {
+  let sweeps = terminalRecoverySweeps.get(outboxRecords);
+  if (!sweeps) {
+    sweeps = new Map();
+    terminalRecoverySweeps.set(outboxRecords, sweeps);
+  }
+  const key = JSON.stringify([
+    proposalNamespace(options), scope.organizationId, scope.spaceId, scope.projectId, scope.resourceId, scope.resourceType,
+    scope.actionTypeIds, scope.objectFocus, scope.parameterEquals, scope.before
+  ]);
+  const sweep = sweeps.get(key) ?? { running: false };
+  if (sweep.running) return;
+  sweep.running = true;
+  sweeps.set(key, sweep);
+  try {
+    const page = await listTerminalOutboxForProposalRecovery(
+      outboxRecords, options, TERMINAL_RECOVERY_PAGE_SIZE, scope, sweep.before
+    );
+    if (signal?.aborted) return;
+    let aligned: ReadonlySet<WriteExecutionOutboxRecord> = new Set();
+    try {
+      aligned = await alignedTerminalOutboxesForProposalRecovery(proposalRecords, options, page.map(row => row.outbox));
+    } catch (error) {
+      // A denied preflight leaves the fresh receipt checks to handle individual rows.
+      if (![403, 404, 409].includes((error as { status?: number }).status ?? 0)) throw error;
     }
-  );
+    for (const { outbox, cursor } of page) {
+      if (signal?.aborted) return;
+      // Continue toward older rows even if this record's reconciliation fails.
+      sweep.before = cursor;
+      if (aligned.has(outbox)) continue;
+      await reconcileCompletedProposal(proposalRecords, outboxRecords, options, outbox);
+    }
+    // Newer outcomes are picked up when the next sweep starts.
+    if (page.length < TERMINAL_RECOVERY_PAGE_SIZE) delete sweep.before;
+  } finally {
+    sweep.running = false;
+    if (!sweep.before) sweeps.delete(key);
+  }
 }
 
 export async function retryExecutionOutbox(
@@ -204,46 +291,50 @@ export async function retryExecutionOutbox(
   if (!request.reason?.trim()) {
     throw new HttpRouteError("reason is required", 400);
   }
-  const outbox = await getVisibleOutbox(outboxRecords, options, outboxId, filters);
-  if (!outbox) {
-    throw new HttpRouteError(`write execution outbox '${outboxId}' was not found`, 404);
-  }
-  if (outbox.status !== "failed") {
-    throw new HttpRouteError("only failed write execution outbox records can be retried manually", 409);
-  }
-  if (hasPartialMultiRecordCompletion(outbox)) {
-    throw new HttpRouteError(
-      "partially completed multi-record writes cannot be retried in place; reconcile the immutable per-record results and submit a new compensating proposal",
-      409
-    );
-  }
-  if (outboxRequiresExternalReview(outbox) && request.externalReviewConfirmed !== true) {
-    throw new HttpRouteError("externalReviewConfirmed is required before retrying a submitted external mutation failure", 400);
-  }
-  const retriedAt = new Date().toISOString();
-  const updated: WriteExecutionOutboxRecord = {
-    ...outbox,
-    status: "ready_for_retry",
-    updatedAt: retriedAt,
-    nextRetryAt: retriedAt,
-    maxAttempts: Math.max(outbox.maxAttempts, outbox.attempt + 1),
-    blockedReason: `Manual retry requested: ${request.reason.trim()}`
-  };
-  await cacheAndPersistExecutionOutbox(outboxRecords, options, updated, "governed_write.execution_outbox.manual_retry_requested", {
-    outboxStatus: updated.status,
-    attempt: updated.attempt,
-    maxAttempts: updated.maxAttempts,
-    nextRetryAt: updated.nextRetryAt,
-    blockedReason: updated.blockedReason,
-    reason: request.reason.trim(),
-    externalReviewConfirmed: request.externalReviewConfirmed === true
+  return withExecutionOutboxMutationLock(outboxRecords, options, outboxId, filters, async () => {
+    const outbox = await getVisibleOutbox(outboxRecords, options, outboxId, filters);
+    if (!outbox) {
+      throw new HttpRouteError(`write execution outbox '${outboxId}' was not found`, 404);
+    }
+    if (outbox.status !== "failed") {
+      throw new HttpRouteError("only failed write execution outbox records can be retried manually", 409);
+    }
+    if (hasPartialMultiRecordCompletion(outbox)) {
+      throw new HttpRouteError(
+        "partially completed multi-record writes cannot be retried in place; reconcile the immutable per-record results and submit a new compensating proposal",
+        409
+      );
+    }
+    if (writeExecutionOutboxRequiresExternalReview(outbox) && request.externalReviewConfirmed !== true) {
+      throw new HttpRouteError("externalReviewConfirmed is required before retrying a submitted external mutation failure", 400);
+    }
+    const retriedAt = new Date().toISOString();
+    const updated: WriteExecutionOutboxRecord = {
+      ...outbox,
+      status: "ready_for_retry",
+      interruptedDispatch: undefined,
+      updatedAt: retriedAt,
+      nextRetryAt: retriedAt,
+      maxAttempts: Math.max(outbox.maxAttempts, outbox.attempt + 1),
+      blockedReason: `Manual retry requested: ${request.reason.trim()}`
+    };
+    await cacheAndPersistExecutionOutbox(outboxRecords, options, updated, "governed_write.execution_outbox.manual_retry_requested", {
+      outboxStatus: updated.status,
+      attempt: updated.attempt,
+      maxAttempts: updated.maxAttempts,
+      nextRetryAt: updated.nextRetryAt,
+      blockedReason: updated.blockedReason,
+      reason: request.reason.trim(),
+      ...(outbox.interruptedDispatch ? { interruptedDispatch: outbox.interruptedDispatch } : {}),
+      externalReviewConfirmed: request.externalReviewConfirmed === true
+    });
+    return {
+      ok: true,
+      kind: "write_execution_outbox_retry",
+      retriedAt,
+      outbox: updated
+    };
   });
-  return {
-    ok: true,
-    kind: "write_execution_outbox_retry",
-    retriedAt,
-    outbox: updated
-  };
 }
 
 function hasPartialMultiRecordCompletion(outbox: WriteExecutionOutboxRecord): boolean {
@@ -260,130 +351,6 @@ function hasPartialMultiRecordCompletion(outbox: WriteExecutionOutboxRecord): bo
     && values.blocked > 0;
 }
 
-export async function revertExecutionOutbox(
-  proposalRecords: Map<string, WriteProposalRecord>,
-  outboxRecords: Map<string, WriteExecutionOutboxRecord>,
-  options: PlatformWriteProposalServicesOptions,
-  outboxId: string,
-  request: WriteExecutionRevertRequest,
-  filters: ProposalScope,
-  executionOptions: { signal?: AbortSignal } = {}
-): Promise<WriteExecutionRevertResponse> {
-  if (request.attestation !== "revert_as_current_principal") {
-    throw new HttpRouteError("verified principal revert attestation is required", 400);
-  }
-  const actor = filters?.actor?.trim();
-  if (!actor) throw new HttpRouteError("verified Action submitter identity is required", 403);
-  const outbox = await getVisibleOutbox(outboxRecords, options, outboxId, filters);
-  if (!outbox) throw new HttpRouteError(`write execution outbox '${outboxId}' was not found`, 404);
-  const proposal = await getVisibleProposal(proposalRecords, options, outbox.proposalId, filters);
-  const requester = outbox.requestedBy ?? proposal.requestedBy;
-  if (!requester || !samePrincipal(actor, requester)) {
-    throw new HttpRouteError("only the verified principal who applied the Action can revert it", 403);
-  }
-  if (outbox.status === "reverted" && proposal.status === "reverted" && outbox.executorRevert) {
-    return {
-      ok: true,
-      kind: "write_execution_revert",
-      revertedAt: outbox.executorRevert.revertedAt,
-      proposal,
-      outbox,
-      result: outbox.executorRevert
-    };
-  }
-  if (outbox.status !== "executed" || proposal.status !== "executed") {
-    throw new HttpRouteError("only a successfully executed Action can be reverted", 409);
-  }
-  const actionType = (options.actionTypes?.() ?? []).find((candidate) =>
-    candidate.id === (outbox.actionTypeId ?? proposal.actionTypeId ?? proposal.operation)
-  );
-  if (!outbox.revertPolicy?.enabledAtSubmission) {
-    throw new HttpRouteError("Action revert was not enabled when this Action was submitted", 409);
-  }
-  if (!actionType?.revertButtonAfterSubmission) {
-    throw new HttpRouteError("Action revert is no longer enabled for this Action type", 409);
-  }
-  if (outbox.revertPolicy.actionTypeVersion
-    && actionType.version !== outbox.revertPolicy.actionTypeVersion) {
-    throw new HttpRouteError(
-      "Action type changed after submission; revert eligibility cannot be proven against the original configuration",
-      409
-    );
-  }
-  const executor = governedWriteExecutorFor(options, outbox)?.executor;
-  if (!outbox.revertPolicy.executorSupportedAtExecution || !executor?.revert) {
-    throw new HttpRouteError("the governed write executor does not support Action reverts", 501);
-  }
-  if (outbox.executorExecution?.executorName && outbox.executorExecution.executorName !== executor.name) {
-    throw new HttpRouteError("the executor that applied this Action is not the executor currently bound for revert", 409);
-  }
-  const result = await executor.revert(outbox, {
-    actor,
-    ...(request.reason?.trim() ? { reason: request.reason.trim() } : {}),
-    ...(executionOptions.signal ? { signal: executionOptions.signal } : {})
-  });
-  if (result.sideEffectsReverted !== false) {
-    throw new HttpRouteError("Action revert executors must not claim to revert notifications or webhook side effects", 500);
-  }
-  if (!result.ok || !result.reverted || !result.versionCheck.supported || !result.versionCheck.latestEditVerified) {
-    const blockers = [
-      ...result.blockers,
-      ...(!result.versionCheck.supported ? ["object version checks are unavailable"] : []),
-      ...(!result.versionCheck.latestEditVerified ? ["the Action is not proven to be the latest object edit"] : [])
-    ];
-    throw new HttpRouteError(`Action revert blocked: ${blockers.join("; ") || "executor declined revert"}`, 409);
-  }
-  const revertedOutbox: WriteExecutionOutboxRecord = {
-    ...outbox,
-    status: "reverted",
-    updatedAt: result.revertedAt,
-    blockedReason: undefined,
-    executorRevert: result
-  };
-  await cacheAndPersistExecutionOutbox(
-    outboxRecords,
-    options,
-    revertedOutbox,
-    "governed_write.execution_outbox.reverted",
-    {
-      outboxStatus: revertedOutbox.status,
-      revertedAt: result.revertedAt,
-      revertedBy: actor,
-      executorName: result.executorName,
-      latestEditVerified: result.versionCheck.latestEditVerified,
-      sideEffectsReverted: false,
-      reason: request.reason?.trim()
-    }
-  );
-  const revertedProposal: WriteProposalRecord = {
-    ...proposal,
-    status: "reverted",
-    blockedReason: ""
-  };
-  await cacheAndPersistProposal(
-    proposalRecords,
-    options,
-    revertedProposal,
-    "governed_write.proposal.reverted",
-    {
-      status: "reverted",
-      outboxId,
-      revertedAt: result.revertedAt,
-      revertedBy: actor,
-      latestEditVerified: true,
-      sideEffectsReverted: false
-    }
-  );
-  return {
-    ok: true,
-    kind: "write_execution_revert",
-    revertedAt: result.revertedAt,
-    proposal: revertedProposal,
-    outbox: revertedOutbox,
-    result
-  };
-}
-
 function outboxEligibleForDrain(
   outbox: WriteExecutionOutboxRecord,
   now: Date,
@@ -392,10 +359,6 @@ function outboxEligibleForDrain(
   if (!["waiting_executor", "ready_for_retry"].includes(outbox.status)) return false;
   if (force) return true;
   return !outbox.nextRetryAt || outbox.nextRetryAt <= now.toISOString();
-}
-
-export function samePrincipal(left: string | undefined, right: string | undefined): boolean {
-  return Boolean(left?.trim() && right?.trim() && left.trim().toLocaleLowerCase() === right.trim().toLocaleLowerCase());
 }
 
 interface ProposalExecutorReadiness {
@@ -455,24 +418,25 @@ export function buildExecutionResponse(
   };
 }
 
-export function buildExecutionOutboxRecord(
+export async function buildExecutionOutboxRecord(
   proposal: WriteProposalRecord,
   request: WriteExecutionRequest,
   readiness: ProposalExecutorReadiness,
   options: PlatformWriteProposalServicesOptions,
   executorDryRun: WriteExecutorDryRunResult | undefined,
   outboxId = actionExecutionOutboxId(proposal)
-): WriteExecutionOutboxRecord {
+): Promise<WriteExecutionOutboxRecord> {
   const now = new Date();
   const createdAt = now.toISOString();
   const approved = proposal.status === "approved";
-  const secretProvided = Boolean(request.approvalSecret?.trim());
-  const realWriteEnabled = realWriteEnabledForProposal(proposal, options);
+  const secretProvided = Boolean(request.approvalSecret?.trim()) || request.attestation === "execute_as_current_principal";
+  const realWriteEnabled = await realWriteEnabledForProposal(proposal, options);
   const executorBinding = governedWriteExecutorFor(options, proposal);
   const executorAttached = Boolean(executorBinding);
-  const actionType = (options.actionTypes?.() ?? []).find((candidate) =>
-    candidate.id === (proposal.actionTypeId ?? proposal.operation)
-  );
+  await authorizeProposalActionRuntime(proposal, options);
+  const actionType = await currentProposalActionDefinition(proposal, options) ?? undefined;
+  assertActionDefinitionPin(proposal, actionType);
+  const definitionPin = actionDefinitionSha256(proposal);
   const sideEffectPlan = actionExecutionSideEffectPlan(actionType, proposal.branchContext);
   const branchSideEffects = actionBranchSideEffectEvidence(actionType, proposal.branchContext);
   const blockedReason = !approved
@@ -487,14 +451,17 @@ export function buildExecutionOutboxRecord(
             ? realWriteDisabledReason(proposal)
             : executorDryRun?.ok === false
               ? `Executor dry-run failed: ${executorDryRun.blockers.join("; ")}`
-              : "Real write executor dry-run is attached; mutation execution remains blocked until executor execution is implemented.";
+              : "Approved execution is queued for the attached executor.";
   const status = !approved || !secretProvided || !readiness.ok || executorDryRun?.ok === false
     ? "blocked"
     : executorAttached && !realWriteEnabled
       ? "waiting_enablement"
       : "waiting_executor";
-  return {
+  const outbox: WriteExecutionOutboxRecord & Pick<InternalWriteProposalRecord, "actionDefinitionSha256"> = {
     outboxId,
+    ...(definitionPin ? { actionDefinitionSha256: definitionPin } : {}),
+    ...(proposalPluginRuntimeAuthority(proposal) ? {pluginRuntimeAuthority: {...proposalPluginRuntimeAuthority(proposal)!}} : {}),
+    ...(actionEvidenceOrigin(proposal)?{evidenceOriginAdmission:structuredClone(actionEvidenceOrigin(proposal)!)}:{}),
     proposalId: proposal.proposalId,
     ...(proposal.requestedBy ? { requestedBy: proposal.requestedBy } : {}),
     ...(proposal.projectId ? { projectId: proposal.projectId } : {}),
@@ -515,7 +482,7 @@ export function buildExecutionOutboxRecord(
     maxAttempts: WRITE_EXECUTION_MAX_ATTEMPTS,
     createdAt,
     updatedAt: createdAt,
-    ...(status === "waiting_executor" ? { nextRetryAt: new Date(now.getTime() + WRITE_EXECUTION_RETRY_DELAY_MS).toISOString() } : {}),
+    ...(status === "waiting_executor" ? { nextRetryAt: createdAt } : {}),
     blockedReason,
     readinessBlockers: readiness.blockers,
     readinessWarnings: readiness.warnings,
@@ -531,6 +498,7 @@ export function buildExecutionOutboxRecord(
     },
     ...(executorDryRun ? { executorDryRun } : {})
   };
+  return outbox;
 }
 
 export function actionExecutionOutboxId(proposal: WriteProposalRecord): string {
@@ -551,17 +519,20 @@ export async function runExecutorDryRun(
 ): Promise<WriteExecutorDryRunResult | undefined> {
   const executor = governedWriteExecutorFor(options, proposal)?.executor;
   if (!executor || !readiness.ok) return undefined;
-  return executor.dryRun(proposal, executionOptions);
+  await authorizeProposalActionRuntime(proposal, options);
+  const result = await executor.dryRun(proposal, executionOptions);
+  await authorizeProposalActionRuntime(proposal, options);
+  return result;
 }
 
-function realWriteEnabledForProposal(
+async function realWriteEnabledForProposal(
   proposal: WriteProposalRecord,
   options: PlatformWriteProposalServicesOptions
-): boolean {
+): Promise<boolean> {
   const binding = governedWriteExecutorFor(options, proposal);
   if (binding?.realWriteEnabled) return binding.realWriteEnabled();
   if (options.realWriteEnabled) return options.realWriteEnabled();
-  const actionType = (options.actionTypes?.() ?? []).find((action) => action.id === proposal.actionTypeId || action.id === proposal.operation);
+  const actionType = (await options.actionTypes?.(proposal) ?? []).find((action) => action.id === proposal.actionTypeId || action.id === proposal.operation);
   const flag = proposal.realWriteEnvironmentFlag ?? actionType?.realWriteEnvironmentFlag;
   return Boolean(flag && process.env[flag] === "true");
 }
@@ -603,11 +574,11 @@ function validationSummary(ok: boolean, summary: string): DryRunValidation {
   };
 }
 
-export function proposalExecutorReadiness(
+export async function proposalExecutorReadiness(
   proposal: WriteProposalRecord,
   actionTypes: ActionTypeDefinition[],
   executor: PlatformGovernedWriteExecutor | undefined
-): ProposalExecutorReadiness {
+): Promise<ProposalExecutorReadiness> {
   const actionType = actionTypes.find((action) => action.id === proposal.actionTypeId || action.id === proposal.operation);
   const executorAttached = Boolean(executor);
   const blockers: string[] = [];
@@ -652,7 +623,7 @@ export function proposalExecutorReadiness(
       checks.push("ActionType requires approval before execution.");
     }
   }
-  const sourceReadiness = executor?.readiness?.(proposal);
+  const sourceReadiness = await executor?.readiness?.(proposal);
   blockers.push(...sourceReadiness?.blockers ?? []);
   warnings.push(...sourceReadiness?.warnings ?? []);
   checks.push(...sourceReadiness?.checks ?? []);

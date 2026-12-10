@@ -6,7 +6,10 @@ import type {
   ObjectType,
   SectionId
 } from "../../../shared/types";
+import { aipLogicPublishedSourcePath } from "../../../shared/aip-logic-route";
+import { codeRepositoryResourcePath } from "../../../shared/code-repository-route";
 import { localizedText } from "../../../shared/localized-text";
+import { sqlStudioPublishedFunctionPath } from "../../sql-studio/model/sqlStudioRoute";
 
 export type FunctionOverviewSource = {
   kind: "code_repository" | "aip_logic" | "sql_studio" | "generated" | "runtime" | "unbound";
@@ -15,6 +18,7 @@ export type FunctionOverviewSource = {
   filePath?: string;
   className?: string;
   targetSection: SectionId | null;
+  href?: string;
 };
 
 export type FunctionDefinitionPreview = {
@@ -53,37 +57,58 @@ export function functionObjectTypeBindings(
 }
 
 export function functionOverviewSource(
-  definition: LogicFunctionDefinition
+  definition: LogicFunctionDefinition,
+  workspaceProjectId?: string,
+  branchName?: string
 ): FunctionOverviewSource {
   const source = definition.source;
+  const projectId = source?.projectId ?? definition.projectBinding?.projectId ?? workspaceProjectId;
   if (source?.kind === "code_repository") {
+    const { repositoryId, resourceId, filePath } = source;
     return {
       kind: source.kind,
       label: source.repositoryName ?? source.repositoryId ?? source.resourceId ?? definition.id,
       detail: source.repositoryId ?? source.resourceId,
       filePath: source.filePath,
       className: source.className,
-      targetSection: source.repositoryId || source.resourceId ? "code" : null
+      targetSection: repositoryId || resourceId ? "code" : null,
+      ...(projectId && (repositoryId || resourceId)
+        ? { href: codeRepositoryResourcePath({
+          projectId, repoId: repositoryId, resourceId, filePath, buildId: source.artifact?.buildId,
+          artifactSha256: source.artifact?.artifactSha256, entrypoint: filePath ? undefined : source.artifact?.entrypoint
+        }) }
+        : {})
     };
   }
-  if (source?.kind === "aip_logic") {
+  if (source?.kind === "aip_logic" || (!source && definition.runtime?.language === "aip_logic")) {
+    const owningProjectId = definition.projectBinding?.projectId ?? source?.projectId;
+    const resourceId = definition.projectBinding?.resourceId ?? source?.resourceId;
+    const href = owningProjectId && resourceId ? aipLogicPublishedSourcePath({
+      projectId: owningProjectId, resourceId, functionId: definition.id, version: definition.version, branchName
+    }) : undefined;
     return {
-      kind: source.kind,
-      label: source.resourceId ?? definition.projectBinding?.resourceId ?? definition.apiName ?? definition.id,
-      detail: source.projectId ?? definition.projectBinding?.projectId,
-      filePath: source.filePath,
-      className: source.className,
-      targetSection: "aipLogic"
+      kind: "aip_logic",
+      label: resourceId ?? definition.apiName ?? definition.id,
+      detail: owningProjectId,
+      filePath: source?.filePath,
+      className: source?.className,
+      targetSection: href ? "aipLogic" : null,
+      ...(href ? { href } : {})
     };
   }
   if (source?.kind === "sql_studio") {
+    const href = projectId && source.resourceId ? sqlStudioPublishedFunctionPath({
+      projectId, worksheetId: source.resourceId, functionId: definition.id, version: definition.version,
+      functionResourceId: definition.projectBinding?.resourceId
+    }) : undefined;
     return {
       kind: source.kind,
       label: source.resourceId ?? definition.apiName ?? definition.id,
       detail: source.projectId ?? definition.projectBinding?.projectId,
       filePath: source.filePath,
       className: source.className,
-      targetSection: "sqlStudio"
+      targetSection: href ? "sqlStudio" : null,
+      ...(href ? { href } : {})
     };
   }
   if (source) {
@@ -94,14 +119,6 @@ export function functionOverviewSource(
       filePath: source.filePath,
       className: source.className,
       targetSection: null
-    };
-  }
-  if (definition.runtime?.language === "aip_logic") {
-    return {
-      kind: "aip_logic",
-      label: definition.projectBinding?.resourceId ?? definition.apiName ?? definition.id,
-      detail: definition.projectBinding?.projectId,
-      targetSection: "aipLogic"
     };
   }
   return {

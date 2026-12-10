@@ -4,19 +4,23 @@
   padding: 20px;
 }
 
-.ontology-governance-panel--source-mappings {
-  display: grid;
-  gap: 0;
-  padding: 0;
-}
-
+.ontology-governance-panel--source-mappings,
 .ontology-governance-panel--health {
-  gap: 14px;
   padding: 0;
 }
 
-.ontology-governance-panel--source-mappings .ontology-source-mapping-list {
-  padding: 14px;
+.ontology-governance-panel--source-mappings {
+  container: ontology-source-mappings / inline-size;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.ontology-governance-panel--source-mappings .panel-heading {
+  flex-wrap: wrap;
+}
+
+.ontology-governance-panel--source-mappings .panel-heading__accessory {
+  margin-left: auto;
+  max-width: 100%;
 }
 
 .ontology-health-issue-list {
@@ -29,6 +33,7 @@
 .ontology-source-mapping-list {
   display: grid;
   gap: 14px;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .ontology-source-mapping-row,
@@ -49,7 +54,7 @@
   border-radius: 5px;
   background: var(--surface);
   overflow: hidden;
-  padding: 14px;
+  padding: 14px 12px;
 }
 
 .app-shell[data-theme="light"] .ontology-source-mapping-row {
@@ -60,7 +65,7 @@
   align-items: center;
   display: grid;
   gap: 12px;
-  grid-template-columns: 20px minmax(0, 1fr) auto;
+  grid-template-columns: 20px minmax(0, 1fr) auto 28px;
 }
 
 .ontology-source-mapping-row__governance {
@@ -76,18 +81,43 @@
 .ontology-source-field-mappings label {
   display: grid;
   gap: 5px;
+  min-width: 0;
 }
 
 .ontology-source-mapping-row__governance label > span,
 .ontology-source-field-mappings label > span {
   color: var(--muted);
   font-size: 12px;
+  overflow-wrap: anywhere;
 }
 
 .ontology-source-field-mappings {
   display: grid;
   gap: 8px;
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr));
+}
+
+.ontology-source-mapping-row__evidence {
+  align-items: start;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--muted);
+  min-width: 0;
+}
+
+.ontology-source-mapping-row__evidence details {
+  min-width: 0;
+}
+
+.ontology-source-mapping-row__evidence summary {
+  cursor: pointer;
+}
+
+.ontology-source-mapping-row__evidence code,
+.ontology-source-mapping-row__action small {
+  overflow-wrap: anywhere;
 }
 
 .ontology-source-mapping-row__action {
@@ -124,12 +154,17 @@
   min-width: 0;
 }
 
+.ontology-source-mapping-row__identity strong,
 .ontology-source-mapping-row__identity small,
 .ontology-health-issue-row__identity small {
-  color: var(--muted);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.ontology-source-mapping-row__identity small,
+.ontology-health-issue-row__identity small {
+  color: var(--muted);
 }
 
 .ontology-health-issue-row__body {
@@ -209,17 +244,32 @@
 }
 
 .ontology-source-mapping-row__metadata {
-  justify-items: end;
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
-@media (max-width: 720px) {
+@container ontology-source-mappings (max-width: 640px) {
+  .ontology-resource-header-bar .panel-heading__description {
+    order: 1;
+    flex-basis: 100%;
+    margin-left: 0;
+    text-align: left;
+  }
+
   .ontology-source-mapping-row__summary {
-    grid-template-columns: 20px minmax(0, 1fr);
+    grid-template-columns: 20px minmax(0, 1fr) 28px;
   }
 
   .ontology-source-mapping-row__metadata {
-    grid-column: 2;
-    justify-items: start;
+    grid-column: 2 / -1;
+    grid-row: 2;
+  }
+
+  .ontology-source-mapping-row__toggle {
+    grid-column: 3;
+    grid-row: 1;
   }
 
   .ontology-source-mapping-row__governance {
@@ -249,4 +299,10 @@
 .ontology-health-empty--error {
   border-color: color-mix(in srgb, var(--danger) 38%, transparent);
   color: var(--danger);
+}
+
+.ontology-health-pagination {
+  display: flex;
+  justify-content: center;
+  padding: 8px 0;
 }

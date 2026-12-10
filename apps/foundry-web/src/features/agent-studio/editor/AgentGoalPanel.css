@@ -1,0 +1,22 @@
+.agent-goal-panel { flex: 0 0 auto; max-height: 56vh; overflow: auto; padding: 20px; border: 1px solid #dfe6ec; border-radius: 12px; background: #fff; color: #243443; font-size: 13px; line-height: 1.6; }
+.agent-goal-panel__header,.agent-goal-panel__actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.agent-goal-panel__header { color: #718191; font-size: 12px; }
+.agent-goal-panel__header .bp6-tag { border-radius: 5px; font-size: 11px; }
+.agent-goal-panel__objective { margin: 12px 0; font-size: 20px; line-height: 1.5; font-weight: 600; letter-spacing: -.02em; overflow-wrap: anywhere; }
+.agent-goal-panel__criteria { list-style: none; padding: 10px 12px; margin: 14px 0 10px; background: #f6f8fa; border-radius: 8px; font-size: 12px; color: #566a7b; }
+.agent-goal-panel__criteria li { line-height: 1.8; }
+.agent-goal-panel > .bp6-progress-bar { height: 3px; border-radius: 2px; background: #edf1f4; }
+.agent-goal-panel > .bp6-progress-bar .bp6-progress-meter { background: #608bac; }
+.agent-goal-panel__actions { margin: 12px 0 18px; }
+.agent-goal-panel__actions .bp6-button { min-height: 29px; border-radius: 6px; font-size: 12px; }
+.agent-goal-panel__result { padding: 14px; background: #f4f8fb; border-radius: 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.agent-goal-panel details { margin-top: 10px; }
+.agent-goal-panel summary { cursor: pointer; color: #687d8f; font-size: 12px; line-height: 1.8; }
+.agent-goal-panel__budget-details { padding-top: 12px; border-top: 1px solid #e6ebf0; }
+.agent-goal-panel__budget-details summary strong { color: #3a5062; margin-inline-start: 6px; font-weight: 500; }
+.agent-goal-panel__budget { display: grid; grid-template-columns: repeat(auto-fit,minmax(160px,1fr)); gap: 12px; margin-block: 12px; font-size: 12px; }
+.agent-goal-panel__budget dt { color: #718191; font-weight: 500; }
+.agent-goal-panel__budget dd { margin: 4px 0 0; color: #3a5062; }
+.agent-goal-panel code { overflow-wrap: anywhere; }
+.agent-goal-panel > .bp6-callout { padding: 10px 12px 10px 38px; font-size: 12px; line-height: 1.6; border-radius: 7px; margin-block: 10px; }
+@media(max-width:560px) { .agent-goal-panel { padding: 16px 14px; } .agent-goal-panel__objective { font-size: 17px; } .agent-goal-panel__budget-details summary span { display: block; } }

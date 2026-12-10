@@ -14,11 +14,10 @@ import {
 } from "../../clients/debugger/codeDebugClient";
 
 export function useCodeDebugger({
-  defaultPortfolio,
   projectContext,
   repoId
 }: {
-  defaultPortfolio: string;
+  
   projectContext: CodeProjectQueryContext["projectContext"];
   repoId: string;
 }) {
@@ -34,7 +33,7 @@ export function useCodeDebugger({
   const [busy, setBusy] = useState(false);
   const [debugEnabled, setDebugEnabled] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const context = useMemo(() => ({ defaultPortfolio, projectContext }), [defaultPortfolio, projectContext]);
+  const context = useMemo(() => ({ projectContext }), [projectContext]);
 
   useEffect(() => {
     window.localStorage.setItem(storageKey, JSON.stringify(breakpoints));

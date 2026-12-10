@@ -35,6 +35,7 @@ import type { MachineryProjectMetadata } from "../services/machineryProjectClien
 import { useI18n } from "../../../i18n/context";
 import { MachineryDrawerHeader } from "./MachineryDrawerHeader";
 import { MACHINERY_ELEMENT_ICONS } from "./machineryIconography";
+import { MachineryRetainedHistory } from "./MachineryRetainedHistory";
 
 type LogSource = "external_changelog" | "object_edit_history";
 type SetupMode = "managed" | "custom";
@@ -143,9 +144,9 @@ export function MachineryDataSetupDialog({
     && changelogFields.state
     && changelogFields.timestamp,
   );
-  const managedSourceReady = Boolean(candidate?.compatible)
-    || (source === "object_edit_history" && platformEditHistoryAvailable)
-    || (source === "external_changelog" && mappedDatasetReady);
+  const managedSourceReady = source === "object_edit_history"
+    ? platformEditHistoryAvailable && Boolean(candidate?.compatible)
+    : Boolean(candidate?.compatible) || (source === "external_changelog" && mappedDatasetReady);
   const canCheck = Boolean(projectId)
     && processReady
     && (setupMode === "custom" ? Boolean(candidate?.compatible) : managedSourceReady);
@@ -398,6 +399,13 @@ export function MachineryDataSetupDialog({
             </>
           )}
         </SetupStep>
+
+        {isOpen && projectId && processObject?.objectTypeId && processObject.statePropertyId ? (
+          <>
+          <MachineryRetainedHistory projectId={projectId} objectTypeId={processObject.objectTypeId} statePropertyId={processObject.statePropertyId} />
+          <MachineryRetainedHistory projectId={projectId} objectTypeId={processObject.objectTypeId} statePropertyId={processObject.statePropertyId} editHistory />
+          </>
+        ) : null}
 
         {preflight?.status === "installation_required" ? (
           <Callout intent="warning" title={i18n.t("machinery.dataSetup.installationRequiredTitle")}>

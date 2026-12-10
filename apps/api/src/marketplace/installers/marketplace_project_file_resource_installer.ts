@@ -13,8 +13,8 @@ import type {
 } from "../../core/persistence/platform_persistence_service.js";
 import { persistenceNamespace } from "../../core/persistence/platform_persistence_helpers.js";
 import {
-  platformDatasetKernelProjectionPublishWriteOperations
-} from "../../core/persistence/platform_dataset_kernel_projection_writer.js";
+  planPlatformDatasetKernelProjectionWriteBatch
+} from "../../core/persistence/platform_dataset_kernel_commit_gateway.js";
 import type { PlatformStorageOptions } from "../../core/persistence/platform_storage.js";
 import type { PlatformTenantScope } from "../../platform/tenancy/platform_tenant_scope.js";
 import type {
@@ -26,11 +26,11 @@ import {
   marketplaceProjectResourceMetadata,
   type MarketplaceProjectAccessRuntimeContext
 } from "../core/marketplace_project_access.js";
-import type { PlatformProjectResourceFileBlob } from "../../platform/projects/platform_project_resource_file_persistence.js";
-import { platformProjectResourceFileWriteOperations } from "../../platform/projects/platform_project_resource_file_operations.js";
+import type { PlatformProjectResourceFileBlob } from "../../platform/projects/files/platform_project_resource_file_persistence.js";
+import { platformProjectResourceFileWriteOperations } from "../../platform/projects/files/platform_project_resource_file_operations.js";
 import {
   resourceFileReplaceProjectionPlan
-} from "../../platform/projects/platform_project_model.js";
+} from "../../platform/projects/model/platform_project_model.js";
 import {
   marketplaceProductResourceManifest,
   marketplaceResourceKey
@@ -264,7 +264,7 @@ export async function prepareMarketplaceProjectFileResourceInstallation(
       createdBy: actor,
       files: [file]
     });
-    operations.push(...platformDatasetKernelProjectionPublishWriteOperations(writeProjection, {
+    operations.push(...planPlatformDatasetKernelProjectionWriteBatch([], writeProjection, {
       namespace,
       ...tenant
     }));

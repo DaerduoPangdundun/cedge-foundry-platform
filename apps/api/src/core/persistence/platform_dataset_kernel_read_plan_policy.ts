@@ -26,7 +26,7 @@ export function platformDatasetKernelReadPlanAttentionReasons(
 }
 
 export function platformDatasetKernelReadPlanPublishAttentionReasons(status: PlatformDatasetKernelGovernedActiveViewReadStatus, projectionStatus: PlatformDatasetKernelProjectionPublishInventoryItem["projectionStatus"]): string[] {
-  return [...(projectionStatus === "ready" ? [] : ["projection_not_ready"]), ...platformDatasetKernelReadPlanAttentionReasons(status)];
+  return [...platformDatasetKernelProjectionStatusAttentionReasons(projectionStatus), ...platformDatasetKernelReadPlanAttentionReasons(status)];
 }
 
 export function platformDatasetKernelReadPlanFailedProofStep(
@@ -91,4 +91,11 @@ function platformDatasetKernelReadPlanRepairPriority(
   action: Exclude<PlatformDatasetKernelReadPlanAction, "serve_current_view">
 ): PlatformDatasetKernelReadPlanRepairIntent["priority"] {
   return action === "refresh_materialization" || action === "repair_governance" ? "high" : "normal";
+}
+
+/** Projection-head health is distinct from governed proof status. */
+export function platformDatasetKernelProjectionStatusAttentionReasons(
+  projectionStatus: PlatformDatasetKernelProjectionPublishInventoryItem["projectionStatus"]
+): string[] {
+  return projectionStatus === "ready" ? [] : ["projection_not_ready"];
 }

@@ -12,6 +12,7 @@ type WorkflowLineageColorLegendProps = WorkflowLineageColorModeMenuProps & {
   colorModeLabel: string;
   items: readonly WorkflowLineageGraphLegendItem[];
   securityPrincipalLabel?: string;
+  startCollapsed?: boolean;
   onAddCustomColorGroup: () => void;
   onColorGroupDragStart: (event: DragEvent<HTMLElement>, groupId: string) => void;
   onOpenSecurityAnalysis: () => void;
@@ -27,6 +28,7 @@ export function WorkflowLineageColorLegend({
   items,
   ontologyStatusAvailable,
   securityPrincipalLabel,
+  startCollapsed = false,
   onAddCustomColorGroup,
   onColorGroupDragStart,
   onColorModeChange,
@@ -34,18 +36,19 @@ export function WorkflowLineageColorLegend({
 }: WorkflowLineageColorLegendProps) {
   const securityMode = colorMode === "ontologyPermission" || colorMode === "resourcePermission";
   const [expanded, setExpanded] = useState(() =>
-    typeof window === "undefined" || !window.matchMedia?.("(max-width: 720px)").matches
+    !startCollapsed && (typeof window === "undefined" || !window.matchMedia?.("(max-width: 720px)").matches)
   );
 
   useEffect(() => {
     const media = window.matchMedia?.("(max-width: 720px)");
     if (!media) return;
     const syncExpandedState = (event: MediaQueryListEvent | MediaQueryList) => {
-      setExpanded(!event.matches);
+      setExpanded(!startCollapsed && !event.matches);
     };
+    syncExpandedState(media);
     media.addEventListener("change", syncExpandedState);
     return () => media.removeEventListener("change", syncExpandedState);
-  }, []);
+  }, [startCollapsed]);
 
   return (
     <section
@@ -115,7 +118,7 @@ export function WorkflowLineageColorLegend({
                     : undefined}
                 >
                   {item.icon ? (
-                    <i className="workflow-lineage-color-legend-icon" aria-hidden>
+                    <i className="workflow-lineage-color-legend-icon" aria-hidden style={item.color ? { color: item.color } : undefined}>
                       <Icon icon={item.icon} />
                     </i>
                   ) : (

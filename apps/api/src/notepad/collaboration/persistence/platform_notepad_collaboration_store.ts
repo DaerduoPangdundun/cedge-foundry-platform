@@ -16,6 +16,7 @@ export const PLATFORM_NOTEPAD_COLLABORATION_MAX_BYTES = 32 * 1024 * 1024;
 export interface PlatformNotepadCollaborationStore {
   readonly backend?: "file" | "postgres";
   load(room: NotepadCollaborationRoomId): Promise<Uint8Array | null>;
+  initialize?(room: NotepadCollaborationRoomId, seed: Uint8Array): Promise<Uint8Array>;
   store(room: NotepadCollaborationRoomId, update: Uint8Array): Promise<void>;
 }
 
@@ -26,7 +27,7 @@ export interface PlatformNotepadCollaborationStore {
 export class PlatformNotepadFileCollaborationStore implements PlatformNotepadCollaborationStore {
   readonly backend = "file" as const;
   private readonly root: string;
-  private readonly roomStoreTails = new Map<string, Promise<unknown>>();
+  private readonly roomStoreTails = new Map<string, Promise<void>>();
 
   constructor(root: string) {
     this.root = resolve(root);
@@ -67,14 +68,24 @@ export class PlatformNotepadFileCollaborationStore implements PlatformNotepadCol
   }
 
   async store(room: NotepadCollaborationRoomId, update: Uint8Array): Promise<void> {
+    await this.write(room, update, false);
+  }
+
+  initialize(room: NotepadCollaborationRoomId, seed: Uint8Array): Promise<Uint8Array> {
+    return this.write(room, seed, true);
+  }
+
+  private write(room: NotepadCollaborationRoomId, update: Uint8Array, onlyIfAbsent: boolean): Promise<Uint8Array> {
     validateNotepadCollaborationUpdate(update);
     return this.withRoomStoreLock(room, async () => {
       const target = await this.confinedPathFor(room, true);
       // Merge instead of overwrite so concurrent writers cannot silently drop
       // each other's CRDT updates; mirrors the PostgreSQL store semantics.
       const current = await this.load(room);
+      if (current && onlyIfAbsent) return current;
       const merged = current ? Y.mergeUpdates([current, update]) : new Uint8Array(update);
       validateNotepadCollaborationUpdate(merged);
+      if (current && Buffer.compare(current, merged) === 0) return current;
       const temporary = `${target}.${randomUUID()}.tmp`;
       try {
         await writeFile(temporary, merged);
@@ -82,15 +93,18 @@ export class PlatformNotepadFileCollaborationStore implements PlatformNotepadCol
       } finally {
         await rm(temporary, { force: true }).catch(() => undefined);
       }
+      return merged;
     });
   }
 
   private withRoomStoreLock<T>(room: NotepadCollaborationRoomId, operation: () => Promise<T>): Promise<T> {
     const key = notepadCollaborationRoomName(room);
-    const tail = (this.roomStoreTails.get(key) ?? Promise.resolve()).catch(() => undefined);
-    const result = tail.then(operation);
-    this.roomStoreTails.set(key, result.catch(() => undefined));
-    return result;
+    const result = (this.roomStoreTails.get(key) ?? Promise.resolve()).then(operation);
+    const tail = result.then(() => undefined, () => undefined);
+    this.roomStoreTails.set(key, tail);
+    return result.finally(() => {
+      if (this.roomStoreTails.get(key) === tail) this.roomStoreTails.delete(key);
+    });
   }
 
   private pathFor(room: NotepadCollaborationRoomId): string {
@@ -170,9 +184,17 @@ export class PlatformNotepadPostgresCollaborationStore implements PlatformNotepa
   }
 
   async store(room: NotepadCollaborationRoomId, update: Uint8Array): Promise<void> {
+    await this.write(room, update, false);
+  }
+
+  initialize(room: NotepadCollaborationRoomId, seed: Uint8Array): Promise<Uint8Array> {
+    return this.write(room, seed, true);
+  }
+
+  private async write(room: NotepadCollaborationRoomId, update: Uint8Array, onlyIfAbsent: boolean): Promise<Uint8Array> {
     validateNotepadCollaborationUpdate(update);
     await this.options.ready?.();
-    await withPostgresTenantClient(this.options.pool, room, async (client) => {
+    return withPostgresTenantClient(this.options.pool, room, async (client) => {
       await client.query("begin");
       try {
         const roomName = notepadCollaborationRoomName(room);
@@ -199,10 +221,18 @@ export class PlatformNotepadPostgresCollaborationStore implements PlatformNotepa
           }
         }
         const current = existingRow?.yjs_state;
+        if (current && onlyIfAbsent) {
+          await client.query("commit");
+          return new Uint8Array(current);
+        }
         const merged = current
           ? Y.mergeUpdates([new Uint8Array(current), update])
           : new Uint8Array(update);
         validateNotepadCollaborationUpdate(merged);
+        if (current && Buffer.compare(current, merged) === 0) {
+          await client.query("commit");
+          return merged;
+        }
         const stateVector = Y.encodeStateVectorFromUpdate(merged);
         await client.query(
           `insert into platform_notepad_collaboration_snapshots (
@@ -234,6 +264,7 @@ export class PlatformNotepadPostgresCollaborationStore implements PlatformNotepa
           ]
         );
         await client.query("commit");
+        return merged;
       } catch (error) {
         await client.query("rollback").catch(() => undefined);
         throw error;

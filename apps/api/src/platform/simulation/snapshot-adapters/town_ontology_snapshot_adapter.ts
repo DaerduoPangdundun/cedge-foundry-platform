@@ -5,7 +5,7 @@ import type {
 import type {
   PlatformObjectService,
   SimulationProjectContext
-} from "../../../core/runtime/platform_runtime_object_services.js";
+} from "../../../core/runtime/services/platform_runtime_object_services.js";
 import type {
   OntologyResourceNetworkActivityDraft,
   OntologyResourceNetworkDemandDraft,

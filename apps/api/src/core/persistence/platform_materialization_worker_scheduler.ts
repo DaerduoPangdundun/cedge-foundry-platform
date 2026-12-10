@@ -58,6 +58,8 @@ export interface PlatformMaterializationWorkerSchedulerStatus {
 export interface PlatformMaterializationWorkerScheduler {
   start(): void;
   stop(): void;
+  /** Stops admission and waits for the active run. The runtime supplies the shutdown deadline. */
+  close(): Promise<void>;
   runOnce(): Promise<PlatformMaterializationWorkerSchedulerRunResult>;
   status(): PlatformMaterializationWorkerSchedulerStatus;
   attachObjectSecurityPrincipalResolver?(
@@ -75,7 +77,8 @@ export function createPlatformMaterializationWorkerScheduler(
   const clearTimer = options.clearTimer ?? ((timer) => clearTimeout(timer as ReturnType<typeof setTimeout>));
   const logger = options.logger ?? console;
   let started = false;
-  let running = false;
+  let inFlight: Promise<PlatformMaterializationWorkerSchedulerRunResult> | undefined;
+  let closing: Promise<void> | undefined;
   let timer: PlatformMaterializationWorkerSchedulerTimer | undefined;
   let ticks = 0;
   let skippedTicks = 0;
@@ -88,14 +91,23 @@ export function createPlatformMaterializationWorkerScheduler(
   let lastError: string | undefined;
 
   async function runOnce(): Promise<PlatformMaterializationWorkerSchedulerRunResult> {
+    if (closing) throw new Error("The materialization worker scheduler has been closed");
     const startedAt = new Date().toISOString();
-    if (running) {
+    if (inFlight) {
       skippedTicks += 1;
       return { ok: true, status: "skipped", reason: "already_running", startedAt };
     }
-    running = true;
     ticks += 1;
     lastStartedAt = startedAt;
+    inFlight = Promise.resolve().then(() => runWorker(startedAt));
+    try {
+      return await inFlight;
+    } finally {
+      inFlight = undefined;
+    }
+  }
+
+  async function runWorker(startedAt: string): Promise<PlatformMaterializationWorkerSchedulerRunResult> {
     try {
       const worker = await options.worker.runOnce(options.runOptions ?? {});
       const finishedAt = new Date().toISOString();
@@ -119,34 +131,42 @@ export function createPlatformMaterializationWorkerScheduler(
       lastError = error instanceof Error ? error.message : String(error);
       logger.warn(`[materialization-worker-scheduler] run failed: ${lastError}`);
       throw error;
-    } finally {
-      running = false;
     }
   }
 
   function scheduleNext(): void {
     if (!started || timer) return;
-    timer = setTimer(() => {
+    const scheduledTimer = setTimer(() => {
+      if (timer !== scheduledTimer) return;
       timer = undefined;
       void runOnce()
         .catch(() => undefined)
         .finally(scheduleNext);
     }, intervalMs);
+    timer = scheduledTimer;
     timer.unref?.();
+  }
+
+  function stop(): void {
+    started = false;
+    const scheduledTimer = timer;
+    timer = undefined;
+    if (scheduledTimer) clearTimer(scheduledTimer);
   }
 
   return {
     start: () => {
+      if (closing) throw new Error("The materialization worker scheduler has been closed");
       if (started) return;
       started = true;
       scheduleNext();
     },
-    stop: () => {
-      started = false;
-      if (timer) {
-        clearTimer(timer);
-        timer = undefined;
-      }
+    stop,
+    close: () => {
+      if (closing) return closing;
+      closing = inFlight?.then(() => undefined) ?? Promise.resolve();
+      stop();
+      return closing;
     },
     runOnce,
     ...(options.worker.attachObjectSecurityPrincipalResolver ? {
@@ -154,7 +174,7 @@ export function createPlatformMaterializationWorkerScheduler(
         options.worker.attachObjectSecurityPrincipalResolver!(resolver)
     } : {}),
     status: () => ({
-      running,
+      running: inFlight !== undefined,
       started,
       intervalMs,
       ticks,

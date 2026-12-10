@@ -1,3 +1,4 @@
+import type {PlatformOperationRegistry} from "../../platform/operations/platform_operation_registry.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { z } from "zod";
 import { RUNTIME_NOTEPAD_RESOURCE_TYPE } from "#shared/notepad";
@@ -22,7 +23,14 @@ import {
   sessionHasPlatformPermission
 } from "../../http/route_session_auth.js";
 import { createPlatformNotepadAiAuditRepository } from "./platform_notepad_ai_audit_repository.js";
-import { projectManageAccessElevation } from "../../platform/projects/platform_project_access_elevation.js";
+import { projectManageAccessElevation } from "../../platform/projects/access/platform_project_access_elevation.js";
+import {createRouteAipModelAccess} from "../../http/route_aip_model_access.js";
+import {bindPlatformModelAccessContext} from "../../platform/model-resources/platform_model_access_context.js";
+import {createNativeOperationCredentialAuthority} from "../../platform/operations/platform_operation_native_credential.js";
+import {requestHasApplicationToken} from "../../http/application_token_header.js";
+import {readPersonalNotepadAiJob,filterPrivateNotepadAiJobAudit} from "../jobs/platform_notepad_ai_job_read_access.js";
+import {refreshNotepadAiJobRouteAccess, assertNotepadAiDeliveryAccess} from "../jobs/platform_notepad_ai_job_route_access.js";
+import {resolveNotepadDocumentAuthority} from "../../notepad/documents/platform_notepad_document_authority.js";
 
 const notepadAiApplicationPreparationRequestSchema = z.custom<NotepadAiApplicationPreparationRequest>(
   isNotepadAiApplicationPreparationRequest,
@@ -35,9 +43,11 @@ const notepadAiApplicationAuditRequestSchema = z.custom<NotepadAiApplicationAudi
 
 export interface PlatformNotepadAiAuditRouteContext {
   auth?: PlatformAuthService;
+  operations?:()=>Pick<PlatformOperationRegistry,"assertContract"|"assertResultOriginContract">|undefined;
   projects: PlatformProjectService;
   persistence?: PlatformPersistenceService;
   storage?: PlatformStorageOptions;
+  appRoot?: string;
 }
 
 export async function handlePlatformNotepadAiAuditRoutes(
@@ -67,11 +77,13 @@ export async function handlePlatformNotepadAiAuditRoutes(
     if (!context.projects.getResource || !context.projects.authorizeResource) {
       throw new HttpRouteError("Notepad AI project authorization is unavailable", 503);
     }
+    if(requestHasApplicationToken(request))throw new HttpRouteError("Native Notepad audit does not accept auxiliary application tokens",403);
     const session = await requireRouteSessionUser(request, context.auth);
+    const readCeiling = structuredClone(session);
     const tenant = routeSessionTenantScope(session);
     const access: PlatformProjectAccessOptions = {
       actor: session.user.userId,
-      actorGroups: uniqueText([...(session.principal?.groups ?? []), ...(session.user.groups ?? [])]),
+      actorGroups: uniqueText(session.principal?.groups ?? session.user.groups ?? []),
       ...tenant,
       ...(sessionHasPlatformPermission(session, PLATFORM_PERMISSION_PROJECT_MANAGE)
         ? projectManageAccessElevation(session.user.userId)
@@ -93,6 +105,20 @@ export async function handlePlatformNotepadAiAuditRoutes(
       context.storage ?? {},
       tenant
     );
+    const credentials=context.appRoot?createNativeOperationCredentialAuthority({appRoot:context.appRoot,namespace:context.storage?.namespace??"foundry-platform",auth:()=>context.auth}):undefined;
+    const privateAccess=session.principal?bindPlatformModelAccessContext({...tenant,projectId:route.projectId,resourceId:route.resourceId,resourceType:RUNTIME_NOTEPAD_RESOURCE_TYPE,
+      mode:"read" as const,principal:session.principal},createRouteAipModelAccess(request,context.auth,session),
+      context.auth.captureModelAuthorityCredential?()=>context.auth!.captureModelAuthorityCredential!(request):undefined):undefined;
+    async function authorizeProposal(proposalId:string){
+      const jobs=context.persistence!.notepadAiJobs;
+      if(!jobs?.getDocumentJobByProposalId)return;
+      const job=await jobs.getDocumentJobByProposalId({namespace:context.storage?.namespace??"foundry-platform",...tenant},route.projectId,route.resourceId,proposalId);
+      if(!job)return;
+      const current=await refreshNotepadAiJobRouteAccess(request,context.auth!,readCeiling,context.storage?.namespace??"foundry-platform");
+      await readPersonalNotepadAiJob({persistence:context.persistence!,projects:context.projects,appRoot:context.appRoot,credentials,operations:context.operations,
+        resolvePrincipal:context.auth!.resolveObjectSecurityPrincipal?.bind(context.auth)},
+        {...current,access:privateAccess,projectId:route.projectId,documentId:route.resourceId},job.jobId,{allowLegacy:true,content:true});
+    }
     if (applicationPreparationRoute) {
       const body = await readJsonBodyWithSchema(request, notepadAiApplicationPreparationRequestSchema);
       if (body.proposalId !== applicationPreparationRoute.proposalId
@@ -100,12 +126,14 @@ export async function handlePlatformNotepadAiAuditRoutes(
         || body.documentId !== applicationPreparationRoute.resourceId) {
         throw new HttpRouteError("Notepad AI application preparation does not match the authorized proposal", 400);
       }
+      await authorizeProposal(body.proposalId);
       let preparation;
       try {
         preparation = await repository.storeApplicationPreparation({ request: body, actorId: session.user.userId });
       } catch (error) {
         throw auditRouteError(error, "Notepad AI application preparation failed");
       }
+      await authorizeProposal(body.proposalId);
       sendJson(response, preparation, 201);
       return true;
     }
@@ -116,12 +144,14 @@ export async function handlePlatformNotepadAiAuditRoutes(
         || body.documentId !== applicationRoute.resourceId) {
         throw new HttpRouteError("Notepad AI application audit does not match the authorized proposal", 400);
       }
+      await authorizeProposal(body.proposalId);
       let application;
       try {
         application = await repository.storeApplication({ request: body, actorId: session.user.userId });
       } catch (error) {
         throw auditRouteError(error, "Notepad AI application audit failed");
       }
+      await authorizeProposal(body.proposalId);
       sendJson(response, application, 201);
       return true;
     }
@@ -130,11 +160,14 @@ export async function handlePlatformNotepadAiAuditRoutes(
     if (!Number.isInteger(limit) || limit < 1 || limit > 200) {
       throw new HttpRouteError("Notepad AI audit limit must be an integer between 1 and 200", 400);
     }
-    sendJson(
-      response,
-      await repository.listDocumentAudit(auditRoute!.projectId, auditRoute!.resourceId, limit),
-      200
-    );
+    const audit = await repository.listDocumentAudit(auditRoute!.projectId, auditRoute!.resourceId, limit);
+    const current = await refreshNotepadAiJobRouteAccess(request, context.auth, readCeiling, context.storage?.namespace ?? "foundry-platform");
+    await resolveNotepadDocumentAuthority(context.projects, route.projectId, route.resourceId, current.projectAccess);
+    const readable = await filterPrivateNotepadAiJobAudit({persistence: context.persistence, projects: context.projects, appRoot: context.appRoot,
+        resolvePrincipal: context.auth.resolveObjectSecurityPrincipal?.bind(context.auth),credentials,operations:context.operations},
+      {...current,access:privateAccess, projectId: route.projectId, documentId: route.resourceId}, audit);
+    assertNotepadAiDeliveryAccess(current, await refreshNotepadAiJobRouteAccess(request, context.auth, readCeiling, current.scope.namespace));
+    sendJson(response, readable, 200);
   } catch (error) {
     console.error("[notepad-ai] audit route failed", {
       name: error instanceof Error ? error.name : "UnknownError",

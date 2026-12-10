@@ -12,10 +12,10 @@ import type { PageEnvelope, PageInfo } from "./pagination.js";
 import type {
   PlatformObjectFilterExpression,
   PlatformObjectTimeSeriesValueSelection
-} from "./object_filter_expression.js";
-export * from "./object_search_syntax.js";
-export * from "./object_property_filters.js";
-export * from "./object_filter_expression.js";
+} from "./domains/objects/object_filter_expression.js";
+export * from "./domains/objects/object_search_syntax.js";
+export * from "./domains/objects/object_property_filters.js";
+export * from "./domains/objects/object_filter_expression.js";
 
 export type PlatformObjectProperties = Record<string, unknown>;
 
@@ -189,6 +189,8 @@ export interface PlatformObjectQueryRequest {
 
 export interface PlatformObjectAggregationRequest {
   objectTypeId: string;
+  /** Text search applied to the same governed records as the Object Index query. */
+  query?: string;
   /** Omit groupBy to compute one scalar metric across the filtered ObjectSet. */
   groupBy?: PlatformObjectAggregationGroupBy;
   segmentBy?: PlatformObjectAggregationGroupBy;
@@ -439,6 +441,8 @@ export interface PlatformObjectQueryResponse extends PageEnvelope<PlatformObject
   objectTypeId?: string;
   query?: string;
   queryMode?: "search" | "sql";
+  /** Whether this API can apply text search to Object Index aggregation. */
+  supportsTextAggregation?: true;
   total: number;
   totalMode?: PlatformObjectTotalMode;
   cursor?: string;
@@ -972,6 +976,8 @@ export interface PlatformSavedObjectSetDeleteResponse {
   deletedAt: string;
 }
 
+export const PLATFORM_SAVED_OBJECT_SET_MAX_LINK_DEPTH = 8;
+
 /**
  * Declarative ObjectSet algebra evaluated against one immutable Object Index
  * snapshot. Link-target derivations keep application context synchronized with
@@ -1051,6 +1057,8 @@ export interface PlatformObjectLinkTraversalResponse {
 
 export interface PlatformObjectProviderLinkMetadata {
   linkTypeId: string;
+  /** Published target type; object IDs are only unique within an Object type. */
+  targetObjectTypeId?: string;
 }
 
 export interface PlatformObjectProviderMetadata {

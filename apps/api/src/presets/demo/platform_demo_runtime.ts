@@ -4,7 +4,7 @@ import type {
   PlatformRuntimePresetDescriptor
 } from "../../core/runtime/platform_runtime_core.js";
 import type { PlatformRuntimeCapabilityRegistry } from "../../core/runtime/platform_runtime_capabilities.js";
-import { composePlatformRuntime } from "../../core/runtime/platform_runtime_composition.js";
+import { composePlatformRuntime } from "../../core/runtime/composition/platform_runtime_composition.js";
 import type { PlatformRuntimeServices } from "../../core/runtime/platform_runtime_services.js";
 import {
   PLATFORM_DEMO_CAPABILITIES,

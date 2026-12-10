@@ -16,7 +16,6 @@ import type {
 } from "../core/runtime/platform_runtime_services.js";
 import { marketplaceProductResourceManifest } from "../marketplace/packages/marketplace_resource_manifest.js";
 import {
-  MACHINERY_PLATFORM_EDIT_HISTORY_CAPABILITY,
   machineryOntology,
   preflightMachineryProcessLogSetup,
   type MachineryProcessLogSetupContext,
@@ -49,7 +48,7 @@ export async function installManagedMachineryProcessLog(
   }
   if (request.mode !== "managed") throw new Error("Only the standard managed Process Log uses Marketplace installation.");
   if (request.source !== "external_changelog") {
-    throw new Error(MACHINERY_PLATFORM_EDIT_HISTORY_CAPABILITY.reason);
+    throw new Error("Native Object edit-history setup is connected from its published Pipeline, Log Object and Ontology Link; Marketplace installation only provisions external changelog sources.");
   }
   const preflight = await preflightMachineryProcessLogSetup({
     ontology: dependencies.ontology,
@@ -473,7 +472,7 @@ function canonicalProcessLogFields(): MachineryProcessLogBinding["fields"] {
     newState: "newState",
     timestamp: "timestamp",
     latest: "isLatest",
-    durationMillis: "durationMillis",
+    stateDurationMillis: "stateDurationMillis",
     path: "path",
     actionTypeRid: "actionTypeRid",
     owningRid: "owningRid"
@@ -488,7 +487,7 @@ function processLogProperties(): OntologyPropertyDefinition[] {
     property("newState", "New state", "string", true),
     property("timestamp", "Timestamp", "timestamp", true),
     property("isLatest", "Is latest", "boolean"),
-    property("durationMillis", "Duration (ms)", "long"),
+    property("stateDurationMillis", "State duration (ms)", "long"),
     property("path", "Path (JSON)", "string"),
     property("actionTypeRid", "Action Type RID", "string"),
     property("owningRid", "Owning RID", "string")

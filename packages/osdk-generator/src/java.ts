@@ -23,6 +23,9 @@ export function generateJavaOsdkPackage(manifest: OsdkResourceManifest): Generat
   const files = [
     textFile("pom.xml", pom(manifest.packageVersion, artifactId)),
     textFile("src/main/resources/foundry-osdk-manifest.json", `${canonicalJson(manifest)}\n`),
+    textFile("src/main/resources/foundry-osdk-resources.json", `${canonicalJson({ applicationId: manifest.applicationId, projectId: manifest.projectId,
+      manifestSha256: sha256(canonicalJson(manifest)), operationBindings: manifest.selection.operationBindings ?? [], objectTypes: manifest.objectTypes,
+      interfaceTypes: manifest.interfaceTypes, links: manifest.links, actionTypes: manifest.actionTypes, logicFunctions: manifest.logicFunctions })}\n`),
     textFile(`src/main/java/${packageName.replaceAll(".", "/")}/${className}.java`, javaClient(manifest, packageName, className)),
     textFile("README.md", readme(manifest, packageName, className))
   ].sort((left, right) => left.path.localeCompare(right.path));
@@ -74,6 +77,7 @@ public final class ${className} {
   private final String baseUrl;
   private final String accessToken;
   private final String applicationToken;
+  public final List<BusinessOperation> operations;
 
   public ${className}(String baseUrl, String accessToken, String applicationToken) {
     URI uri = URI.create(baseUrl);
@@ -81,11 +85,98 @@ public final class ${className} {
     this.baseUrl = baseUrl.replaceAll("/+$", "");
     this.accessToken = accessToken;
     this.applicationToken = applicationToken;
+    this.operations = List.of(${(manifest.selection.operationBindings ?? []).map((binding) => `new BusinessOperation(${javaJsonValue(binding)})`).join(", ")});
+  }
+
+  /** Public response is the ToolRunResponse JSON document, matching the other Java APIs. */
+  public final class BusinessOperation {
+    private final Map<String, Object> binding;
+    private BusinessOperation(Map<String, Object> binding) { this.binding = binding; }
+    public Map<String, Object> binding() { return binding; }
+    public String readResult(String resultId) throws IOException, InterruptedException {
+      if (resultId == null || !resultId.matches("[A-Za-z0-9][A-Za-z0-9._:-]{0,511}")) throw new IllegalArgumentException("Invalid operation result ID");
+      Map<String, Object> target = object(binding.get("target"));
+      return sendRequest("GET", "/api/tool-results/" + encode(resultId) + operationScope(target), null);
+    }
+    public String call(Map<String, Object> input) throws IOException, InterruptedException {
+      var args = new java.util.LinkedHashMap<String, Object>(java.util.Objects.requireNonNull(input));
+      for (String key : List.of("projectId", "resourceId", "resourceType", "actor", "organizationId", "spaceId", "applicationBinding", "operationBinding")) if (args.containsKey(key)) throw new IllegalArgumentException("Operation scope cannot be overridden");
+      Map<String, Object> target = object(binding.get("target"));
+      if (binding.containsKey("authoritySnapshot")) {
+        if (!binding.containsKey("requestPins")) throw new IllegalArgumentException("Explicit SDK request pins are required");
+        for (var pin : object(binding.get("requestPins")).entrySet()) {
+          Object actual = args.get(pin.getKey()), expected = pin.getValue();
+          boolean equal = actual instanceof Number a && expected instanceof Number b ? a.doubleValue() == b.doubleValue() : java.util.Objects.equals(actual, expected);
+          if (args.containsKey(pin.getKey()) && !equal) throw new IllegalArgumentException("Operation request pin does not match its binding");
+          args.put(pin.getKey(), expected);
+        }
+      } else if ("data_connection_source".equals(target.get("kind"))) {
+        if (args.containsKey("sourceId") && !java.util.Objects.equals(args.get("sourceId"), target.get("sourceId"))) throw new IllegalArgumentException("Operation source does not match its binding");
+        args.put("sourceId", target.get("sourceId"));
+      }
+      if (!binding.containsKey("authoritySnapshot") && binding.containsKey("publication")) {
+        Map<String, Object> publication = object(binding.get("publication"));
+        if ("workshop".equals(publication.get("kind"))) {
+          for (String key : List.of("draftId", "version", "payloadSha256")) {
+            boolean matches = "version".equals(key) ? args.get(key) instanceof Number number && number.doubleValue() == ((Number) publication.get(key)).doubleValue() : java.util.Objects.equals(args.get(key), publication.get(key));
+            if (args.containsKey(key) && !matches) throw new IllegalArgumentException("Workshop publication does not match its binding");
+            args.put(key, publication.get(key));
+          }
+        } else {
+          for (String key : List.of("expectedVersion", "expectedApplicationVersion")) if (args.containsKey(key) && (!(args.get(key) instanceof Number version) || version.doubleValue() != ((Number) publication.get("version")).doubleValue())) throw new IllegalArgumentException("Operation publication version does not match its binding");
+          if (args.containsKey("expectedArtifactSha256") && !java.util.Objects.equals(args.get("expectedArtifactSha256"), publication.get("artifactSha256"))) throw new IllegalArgumentException("Operation publication artifact does not match its binding");
+        }
+      }
+      return send("/api/tools/run" + operationScope(target),
+        json(Map.of("name", object(binding.get("operation")).get("apiName"), "input", args)));
+    }
+  }
+
+  @SuppressWarnings("unchecked")
+  private static Map<String, Object> object(Object value) { return (Map<String, Object>) value; }
+  private static String operationScope(Map<String, Object> target) {
+    String scope = "?projectId=" + encode(PROJECT_ID);
+    return "project_resource".equals(target.get("kind")) || "data_connection_source".equals(target.get("kind"))
+      ? scope + "&resourceId=" + encode((String) target.get("resourceId")) + "&resourceType=" + encode((String) target.get("resourceType")) : scope;
+  }
+  private static Map<String, Object> bindingMap(Object[][] entries) {
+    var result = new java.util.LinkedHashMap<String, Object>();
+    for (Object[] entry : entries) result.put((String) entry[0], entry[1]);
+    return java.util.Collections.unmodifiableMap(result);
+  }
+
+  private static String json(Object value) {
+    if (value == null) return "null";
+    if (value instanceof String text) {
+      var out = new StringBuilder().append((char) 34);
+      for (int i = 0; i < text.length(); i++) {
+        char c = text.charAt(i);
+        if (c == 34 || c == 92) out.append((char) 92).append(c);
+        else if (c < 32) out.append((char) 92).append('u').append(String.format("%04x", (int) c));
+        else out.append(c);
+      }
+      return out.append((char) 34).toString();
+    }
+    if (value instanceof Boolean) return value.toString();
+    if (value instanceof Number number) {
+      if (!Double.isFinite(number.doubleValue())) throw new IllegalArgumentException("Operation input must contain finite JSON numbers");
+      return number.toString();
+    }
+    if (value instanceof Map<?, ?> map) {
+      var parts = new java.util.ArrayList<String>();
+      for (var entry : map.entrySet()) {
+        if (!(entry.getKey() instanceof String)) throw new IllegalArgumentException("JSON keys must be strings");
+        parts.add(json(entry.getKey()) + ":" + json(entry.getValue()));
+      }
+      return "{" + String.join(",", parts) + "}";
+    }
+    if (value instanceof List<?> list) return "[" + String.join(",", list.stream().map(${className}::json).toList()) + "]";
+    throw new IllegalArgumentException("Operation input must contain JSON values");
   }
 
   public String queryObjects(String objectTypeId, String requestJson) throws IOException, InterruptedException {
     requireSelected(AUTHORIZED_OBJECT_TYPES, objectTypeId, "object type");
-    return send("/api/v1/objects/query?projectId=" + encode(PROJECT_ID) + "&scope=project", requestJson);
+    return send("/api/objects/query?projectId=" + encode(PROJECT_ID) + "&scope=project", requestJson);
   }
 
   public List<String> queryInterface(String interfaceTypeId, String requestJson) throws IOException, InterruptedException {
@@ -97,16 +188,22 @@ public final class ${className} {
 
   public String runAction(String actionTypeId, String requestJson) throws IOException, InterruptedException {
     requireSelected(ACTION_TYPES, actionTypeId, "action type");
-    return send("/api/v1/action-types/" + encode(actionTypeId) + "/validate?projectId=" + encode(PROJECT_ID), requestJson);
+    return send("/api/action-types/" + encode(actionTypeId) + "/validate?projectId=" + encode(PROJECT_ID), requestJson);
   }
 
   public String runFunction(String functionId, String requestJson) throws IOException, InterruptedException {
     requireSelected(FUNCTIONS, functionId, "function");
-    return send("/api/v1/logic/runs?projectId=" + encode(PROJECT_ID), requestJson);
+    return send("/api/logic/runs?projectId=" + encode(PROJECT_ID), requestJson);
   }
 
   private String send(String path, String json) throws IOException, InterruptedException {
-    HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(baseUrl + path)).header("Accept", "application/json").header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(json));
+    return sendRequest("POST", path, json);
+  }
+
+  private String sendRequest(String method, String path, String json) throws IOException, InterruptedException {
+    HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(baseUrl + path)).header("Accept", "application/json");
+    if (json != null) request.header("Content-Type", "application/json");
+    request.method(method, json == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(json));
     if (accessToken != null && !accessToken.isBlank()) request.header("Authorization", "Bearer " + accessToken);
     if (applicationToken != null && !applicationToken.isBlank()) request.header("X-Foundry-Application-Token", applicationToken);
     HttpResponse<String> response = http.send(request.build(), HttpResponse.BodyHandlers.ofString());
@@ -125,7 +222,17 @@ public final class ${className} {
 
 function readme(manifest: OsdkResourceManifest, packageName: string, className: string): string {
   return `# ${manifest.packageName} Java OSDK\n\nGenerated from application \`${manifest.applicationId}\`. Requires Java 17+.\n\n` +
-    `\`\`\`java\nvar client = new ${packageName}.${className}(foundryUrl, accessToken, applicationToken);\n\`\`\`\n`;
+    `\`\`\`java\nvar client = new ${packageName}.${className}(foundryUrl, accessToken, applicationToken);\n\`\`\`\n\n` +
+    `Use \`var operation = client.operations.get(index);\` and \`String receiptJson = operation.call(Map.of(...));\`. Parse the ToolRunResponse with your JSON library. When resultRetention is "ephemeral", use its result field directly; there is no saved result or preview. Otherwise, when resultRef is present, parse resultRef.resultId and call \`operation.readResult(resultId)\` for the full ToolResultResponse JSON string under the same fixed scope and credentials. Each immutable binding retains exact operation identity, target and publication. Multiple bindings of one API remain separate. Source IDs are fixed; supplied publication pins must match. Call responses remain public ToolRunResponse JSON strings. The server performs final authorization against the current caller, manifest, publication and target ACL, including every result read.\n\n\`\`\`json\n${canonicalJson(manifest.selection.operationBindings ?? [])}\n\`\`\`\n`;
+}
+
+function javaJsonValue(value: unknown): string {
+  if (value === null) return "null";
+  if (typeof value === "string") return javaString(value);
+  if (typeof value === "number" || typeof value === "boolean") return String(value);
+  if (Array.isArray(value)) return `List.of(${value.map(javaJsonValue).join(", ")})`;
+  if (value && typeof value === "object") return `bindingMap(new Object[][]{${Object.entries(value).filter(([, item]) => item !== undefined).map(([key, item]) => `{${javaString(key)}, ${javaJsonValue(item)}}`).join(", ")}})`;
+  throw new Error("Operation bindings must contain non-null JSON values");
 }
 
 function javaArtifactId(value: string): string {

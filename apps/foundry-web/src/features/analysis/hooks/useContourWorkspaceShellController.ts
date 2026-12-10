@@ -120,8 +120,9 @@ export function useContourWorkspaceShellEffects({
   useEffect(() => {
     onNotice(null);
     resetPathTransientState();
-    resetJoinState();
-  }, [resource, resetJoinState, resetPathTransientState, onNotice]);
+    // Persisted join state is owned by the restore controller. Resetting it here
+    // runs after restore on mount and hides the saved join board and source.
+  }, [resource, resetPathTransientState, onNotice]);
 
   useEffect(() => {
     if (!findReplaceBoardOpen) return;

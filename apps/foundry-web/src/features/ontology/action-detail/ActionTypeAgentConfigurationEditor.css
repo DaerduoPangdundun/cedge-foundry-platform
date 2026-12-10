@@ -1,0 +1,30 @@
+.action-agent-config {
+  margin: 20px 28px;
+  padding: 20px;
+  border: 1px solid var(--border-subtle, #dce0e5);
+  border-radius: 6px;
+}
+.action-agent-config > p {
+  color: var(--text-muted, #5f6b7c);
+  line-height: 1.5;
+  margin: 10px 0 20px;
+}
+.action-agent-config > fieldset {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+  min-width: 0;
+}
+.action-agent-config__section {min-width: 0;}
+.action-agent-config__section > .bp6-control {margin-bottom: 18px; font-weight: 600;}
+.action-agent-config__parameters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 12px;
+}
+.action-agent-config__parameters .bp6-control {overflow-wrap: anywhere;}
+.action-agent-config__footer {grid-column: 1 / -1; display: grid; gap: 12px; justify-items: start;}
+@media (max-width: 900px) {
+  .action-agent-config {margin: 16px; padding: 16px;}
+  .action-agent-config > fieldset {grid-template-columns: minmax(0, 1fr);}
+}

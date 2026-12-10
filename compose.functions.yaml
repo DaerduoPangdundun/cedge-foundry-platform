@@ -20,13 +20,14 @@ services:
       target: functions-worker
       sbom: true
       provenance: mode=max
-    image: ${PLATFORM_FUNCTIONS_WORKER_IMAGE:-foundry-platform-functions-worker:local}
-    container_name: foundry-functions-deployment-worker
+    image: ${PLATFORM_FUNCTIONS_WORKER_IMAGE:-cedge-foundry-public-functions-worker:local}
+    container_name: ${COMPOSE_PROJECT_NAME:-cedge-foundry-public}-functions-worker
+    group_add:
+      - "${PLATFORM_DOCKER_SOCKET_GID:?set the group ID that can access the Docker socket}"
     command:
       - node
-      - --env-file=/run/secrets/platform_app_env
       - --env-file=/run/secrets/platform_app_runtime_env
-      - build/apps/api/src/functions_deployment_worker.js
+      - apps/api/dist/functions_deployment_worker.js
     depends_on:
       postgres:
         condition: service_healthy
@@ -34,7 +35,7 @@ services:
         condition: service_completed_successfully
     environment:
       PLATFORM_APP_ROOT: /app
-      FOUNDRY_FUNCTIONS_DEPLOYMENT_NAMESPACE: ${FOUNDRY_FUNCTIONS_DEPLOYMENT_NAMESPACE:-platform-demo}
+      FOUNDRY_FUNCTIONS_DEPLOYMENT_NAMESPACE: ${FOUNDRY_FUNCTIONS_DEPLOYMENT_NAMESPACE:-cedge-foundry-public}
       FOUNDRY_FUNCTIONS_DEPLOYMENT_RUNTIME_TOKEN: ""
       FOUNDRY_FUNCTIONS_DEPLOYMENT_RUNTIME_TOKEN_FILE: /run/secrets/functions-deployment-runtime-token
       FOUNDRY_FUNCTIONS_DEPLOYMENT_WORKER_HOST: 0.0.0.0
@@ -42,11 +43,10 @@ services:
       FOUNDRY_FUNCTIONS_DEPLOYMENT_TLS_CERT_FILE: /run/secrets/functions-deployment-runtime-cert
       FOUNDRY_FUNCTIONS_DEPLOYMENT_TLS_KEY_FILE: /run/secrets/functions-deployment-runtime-key
       FOUNDRY_FUNCTIONS_DEPLOYMENT_WORK_ROOT: /var/lib/foundry-functions
-      FOUNDRY_FUNCTIONS_DEPLOYMENT_VOLUMES_FROM: foundry-functions-deployment-worker
+      FOUNDRY_FUNCTIONS_DEPLOYMENT_VOLUMES_FROM: ${COMPOSE_PROJECT_NAME:-cedge-foundry-public}-functions-worker
       FOUNDRY_FUNCTIONS_NODE_IMAGE: ${FOUNDRY_FUNCTIONS_NODE_IMAGE:?set a digest-pinned Node Functions image}
       FOUNDRY_FUNCTIONS_PYTHON_IMAGE: ${FOUNDRY_FUNCTIONS_PYTHON_IMAGE:?set a digest-pinned Python Functions image}
     secrets:
-      - platform_app_env
       - platform_app_runtime_env
       - functions-deployment-runtime-token
       - functions-deployment-runtime-cert
@@ -77,10 +77,10 @@ volumes:
 
 secrets:
   functions-deployment-runtime-token:
-    file: ${FOUNDRY_FUNCTIONS_DEPLOYMENT_RUNTIME_TOKEN_FILE_HOST:-./.platform/docker-secrets/functions_deployment_runtime_token}
+    file: ${FOUNDRY_FUNCTIONS_DEPLOYMENT_RUNTIME_TOKEN_FILE_HOST:-./.platform/public-docker-secrets/functions_deployment_runtime_token}
   functions-deployment-runtime-cert:
-    file: ${FOUNDRY_FUNCTIONS_DEPLOYMENT_TLS_CERT_FILE_HOST:-./.platform/docker-secrets/functions_deployment_runtime.crt}
+    file: ${FOUNDRY_FUNCTIONS_DEPLOYMENT_TLS_CERT_FILE_HOST:-./.platform/public-docker-secrets/functions_deployment_runtime.crt}
   functions-deployment-runtime-key:
-    file: ${FOUNDRY_FUNCTIONS_DEPLOYMENT_TLS_KEY_FILE_HOST:-./.platform/docker-secrets/functions_deployment_runtime.key}
+    file: ${FOUNDRY_FUNCTIONS_DEPLOYMENT_TLS_KEY_FILE_HOST:-./.platform/public-docker-secrets/functions_deployment_runtime.key}
   functions-deployment-runtime-ca:
-    file: ${FOUNDRY_FUNCTIONS_DEPLOYMENT_TLS_CA_FILE_HOST:-./.platform/docker-secrets/functions_deployment_runtime_ca.crt}
+    file: ${FOUNDRY_FUNCTIONS_DEPLOYMENT_TLS_CA_FILE_HOST:-./.platform/public-docker-secrets/functions_deployment_runtime_ca.crt}

@@ -1,6 +1,8 @@
 import { Button, Callout, Icon, Spinner, Tag } from "@blueprintjs/core";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { EmptyState } from "../../../components/common";
+import { DatasetAttachments, isDatasetImage } from "../components/DatasetAttachments";
+import { DatasetResourceTitle } from "../components/DatasetResourceTitle";
 import {
   useProductContextActions,
   useProductContextCrumb,
@@ -26,6 +28,7 @@ import {
   datasetPreviewHealthSummary,
   datasetResourceFromSelection,
   datasetPreviewTableToCsv,
+  isDatasetFileBundle,
   type DatasetPreviewTable
 } from "../domain/datasetPreviewModel";
 import { datasetAgentStudioDocumentationBody } from "../integrations/agent-studio/datasetKnowledgeSourceModel";
@@ -49,11 +52,16 @@ import {
   metadataNumber,
   metadataString
 } from "../domain/datasetPreviewMetadata";
-import { updateDatasetResourceMetadata } from "../clients/datasetPreviewClient";
+import { loadDatasetResource, renameDatasetResource, updateDatasetResourceMetadata } from "../clients/datasetPreviewClient";
 import {
   loadDatasetPreviewSqlWorkspace
 } from "../integrations/sql-studio/datasetPreviewSqlStudioClient";
 import { useDatasetPreviewResourceData } from "../controllers/useDatasetPreviewResourceData";
+import { useDatasetPreviewRouteResource } from "../controllers/useDatasetPreviewRouteResource";
+import { projectResourceDatasetPreviewRouteTarget } from "../../files/model/filesProjectModel";
+import { ProjectResourceIcon } from "../../files/project/ProjectWorkspaceFileTableShared";
+import { canManageProjectResources } from "../../files/catalog/filesExplorerCatalog";
+import { workflowLineageArtifactHref } from "../../workflow-lineage/persistence/WorkflowLineageDraftSession";
 import "../styles/DatasetPreview.css";
 
 type DatasetPreviewMainTab = DatasetPreviewRouteTab;
@@ -61,6 +69,7 @@ type DatasetPreviewMainTab = DatasetPreviewRouteTab;
 type DatasetPreviewContextHandlers = {
   onDownloadCsv: () => void;
   onNavigateFiles: () => void;
+  onRename: (name: string) => Promise<void>;
   onSelectMainTab: (tab: DatasetPreviewMainTab) => void;
   onShareDatasetPreview: () => void | Promise<void>;
   onShowHealth: () => void;
@@ -76,37 +85,74 @@ export type DatasetPreviewProps = {
 };
 
 export function DatasetPreview(props: DatasetPreviewProps) {
-  const { projectContext, selection, onSelect } = props;
+  const { projectContext, selection, onSelect, onNavigate } = props;
   const i18n = useI18n();
   const resource = useMemo(() => datasetResourceFromSelection(selection), [selection]);
   const inlinePreviewTable = useMemo(() => datasetPreviewTableFromSelection(selection), [selection]);
-  const routeSqlTableTarget = resource ? null : sqlStudioTableRouteTargetFromHref();
+  const resourceSqlTableTarget = resource ? projectResourceDatasetPreviewRouteTarget(resource) : null;
+  const routeSqlTableTarget = sqlStudioTableRouteTargetFromHref() ?? resourceSqlTableTarget;
+  const isSqlProjection = resource?.metadata?.source === "sql-studio"
+    && resource.metadata.projectResourceId !== resource.resourceId;
+  const needsMirrorResource = isSqlProjection && Boolean(metadataString(resource?.metadata, "dataConnectionSourceId"));
+  const needsSqlTable = Boolean(routeSqlTableTarget && (!inlinePreviewTable || needsMirrorResource));
+  const sqlLoadKey = `${projectContext?.id ?? ""}:${routeSqlTableTarget ?? ""}:${resource?.resourceId ?? ""}`;
+  const [sqlLoad, setSqlLoad] = useState<{ key: string; failed: boolean } | null>(null);
+  const nativeRouteStatus = useDatasetPreviewRouteResource({ projectId: projectContext?.id, hasResource: Boolean(resource), onSelect });
+  const hasResourceRoute = typeof window !== "undefined" && Boolean(new URL(window.location.href).searchParams.get("resourceId")?.trim());
+  const shouldChooseDatasetInProject = !resource && !routeSqlTableTarget && !hasResourceRoute;
 
   useEffect(() => {
-    if (resource || !routeSqlTableTarget) return undefined;
+    if (shouldChooseDatasetInProject) onNavigate("files");
+  }, [onNavigate, shouldChooseDatasetInProject]);
+
+  useEffect(() => {
+    if (!needsSqlTable || !routeSqlTableTarget) return undefined;
     let cancelled = false;
+    setSqlLoad({ key: sqlLoadKey, failed: false });
     loadDatasetPreviewSqlWorkspace(projectContext?.id)
-      .then((response) => {
+      .then(async (response) => {
         if (cancelled) return;
+        if (projectContext?.id && response.project.id !== projectContext.id) throw new Error("Dataset project binding mismatch");
+        if (resource && resource.projectId !== response.project.id) throw new Error("Dataset resource project mismatch");
+        if (resourceSqlTableTarget && resourceSqlTableTarget !== routeSqlTableTarget) throw new Error("Dataset table binding mismatch");
         const sqlTable = sqlStudioTableForRouteTarget(response, routeSqlTableTarget);
-        if (!sqlTable) return;
+        if (!sqlTable) throw new Error("Dataset table not found");
+        if (resourceSqlTableTarget && !isSqlProjection && sqlTable.resourceId !== resource?.resourceId) throw new Error("Dataset resource binding mismatch");
         const resourceRecord = tableToProjectResource(sqlTable, response.project.id);
+        const projectResource = resource && !isSqlProjection ? resource : (sqlTable.resourceId
+          ? await loadDatasetResource({ ...resourceRecord, resourceId: sqlTable.resourceId })
+          : null);
+        if (cancelled) return;
         onSelect({
           type: "sqlStudioDataset",
           id: sqlTable.id,
           payload: {
-            ...resourceRecord,
+            ...(projectResource ?? resourceRecord),
+            metadata: {
+              ...projectResource?.metadata,
+              ...resourceRecord.metadata,
+              ...(projectResource ? { projectResourceId: projectResource.resourceId } : {})
+            },
             previewTable: sqlStudioTablePreviewTable(sqlTable)
           }
         });
       })
-      .catch(() => undefined);
+      .catch(() => { if (!cancelled) setSqlLoad({ key: sqlLoadKey, failed: true }); });
     return () => {
       cancelled = true;
     };
-  }, [onSelect, projectContext?.id, resource, routeSqlTableTarget]);
+  }, [isSqlProjection, needsSqlTable, onSelect, projectContext?.id, resource, resourceSqlTableTarget, routeSqlTableTarget, sqlLoadKey]);
+
+  if (needsSqlTable) {
+    return sqlLoad?.key === sqlLoadKey && sqlLoad.failed
+      ? <Callout intent="danger">{i18n.t("datasetPreview.previewFailed")}</Callout>
+      : <Spinner size={24} />;
+  }
 
   if (!resource) {
+    if (shouldChooseDatasetInProject) return <Spinner size={24} />;
+    if (nativeRouteStatus === "loading") return <Spinner size={24} />;
+    if (nativeRouteStatus === "failed") return <Callout intent="danger">{i18n.t("datasetPreview.previewFailed")}</Callout>;
     return (
       <EmptyState
         title={i18n.t("datasetPreview.noDataset")}
@@ -148,6 +194,13 @@ function DatasetPreviewContent({
   const [savingKnowledgeSource, setSavingKnowledgeSource] = useState(false);
   const [shareCopied, setShareCopied] = useState(false);
   const actionMenuRef = useRef<HTMLDivElement | null>(null);
+  const currentResourceRef = useRef(resource);
+  currentResourceRef.current = resource;
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
   const buildMenuRef = useRef<HTMLDivElement | null>(null);
   const fileMenuRef = useRef<HTMLDivElement | null>(null);
   const viewMenuRef = useRef<HTMLDivElement | null>(null);
@@ -157,6 +210,7 @@ function DatasetPreviewContent({
     comparisonLoading,
     comparisonTables,
     files,
+    filesLoading,
     historyError,
     historyLoading,
     historyRuns,
@@ -179,6 +233,9 @@ function DatasetPreviewContent({
     resource
   });
   const isVirtualTable = resource.resourceType === "virtual-table";
+  const isFileBundle = !inlinePreviewTable && isDatasetFileBundle(resource, files);
+  const tabularActionsDisabled = isVirtualTable || isFileBundle;
+  const objectCreateDisabled = tabularActionsDisabled || loading || table.columns.length === 0;
   const healthSummary = useMemo(
     () => datasetPreviewHealthSummary(table, {
       requiresFiles: resource.resourceType === "upload-files",
@@ -203,6 +260,13 @@ function DatasetPreviewContent({
     setActiveMainTab(tab);
     setDatasetPreviewTabRouteTarget(tab);
   }
+
+  useEffect(() => {
+    if (isFileBundle && (activeMainTab === "health" || activeMainTab === "compare")) {
+      setActiveMainTab("preview");
+      setDatasetPreviewTabRouteTarget("preview");
+    }
+  }, [activeMainTab, isFileBundle]);
 
   useEffect(() => {
     if (!allActionsOpen) return undefined;
@@ -275,9 +339,8 @@ function DatasetPreviewContent({
   const activeResource = resource;
   const firstFile = previewFile ?? resource.files?.[0] ?? null;
   const sizeBytes = files.reduce((total, file) => total + file.sizeBytes, 0);
-  const parentFolderName = metadataString(resource.metadata, "parentFolderName");
   const projectDisplayName = metadataString(resource.metadata, "projectDisplayName") ?? projectContext?.name ?? resource.projectId;
-  const datasetName = resource.name.replace(/\.[^.]+$/, "");
+  const datasetName = resource.name;
   const datasetLocation = metadataString(resource.metadata, "locationDisplay") ?? [
     projectDisplayName,
     resource.metadata?.parentFolderPath,
@@ -303,20 +366,19 @@ function DatasetPreviewContent({
   }), [activeResource, datasetLocation, files.length, firstFile?.sizeBytes, sizeBytes, table]);
   const objectCreateRouteKey = [
     activeResource.projectId,
-    activeResource.resourceId,
-    table.columns.map((column) => column.id).join("|"),
-    table.rows.length,
-    table.totalRows ?? ""
+    activeResource.resourceId
   ].join(":");
 
   useEffect(() => {
+    if (objectCreateDisabled) return;
     if (datasetPreviewCreateRouteTargetFromHref() !== DATASET_PREVIEW_OBJECT_CREATE_ROUTE_VALUE) return;
     if (restoredObjectCreateRouteKeyRef.current === objectCreateRouteKey) return;
     restoredObjectCreateRouteKeyRef.current = objectCreateRouteKey;
     onSelect(objectCreateSelection);
-  }, [objectCreateRouteKey, objectCreateSelection, onSelect]);
+  }, [objectCreateDisabled, objectCreateRouteKey, objectCreateSelection, onSelect]);
 
   function createObject() {
+    if (objectCreateDisabled) return;
     setDatasetPreviewCreateRouteTarget(DATASET_PREVIEW_OBJECT_CREATE_ROUTE_VALUE);
     restoredObjectCreateRouteKeyRef.current = objectCreateRouteKey;
     setAllActionsOpen(false);
@@ -354,7 +416,7 @@ function DatasetPreviewContent({
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = `${datasetName || activeResource.name || "dataset"}.csv`;
+    link.download = `${(datasetName || "dataset").replace(/\.(csv|tsv|txt)$/i, "")}.csv`;
     document.body.appendChild(link);
     link.click();
     link.remove();
@@ -395,6 +457,22 @@ function DatasetPreviewContent({
     }
   }
 
+  async function renameDataset(name: string) {
+    const renamed = await renameDatasetResource(activeResource, name);
+    if (!mountedRef.current || currentResourceRef.current.projectId !== activeResource.projectId
+      || currentResourceRef.current.resourceId !== activeResource.resourceId) return;
+    const currentSelection = selection ?? { type: "projectfile", id: activeResource.resourceId };
+    onSelect({
+      ...currentSelection,
+      payload: {
+        ...activeResource,
+        ...renamed,
+        files,
+        ...(inlinePreviewTable ? { previewTable: inlinePreviewTable } : {})
+      }
+    });
+  }
+
   const actionItems: Array<{
     disabled?: boolean;
     icon: string;
@@ -418,13 +496,15 @@ function DatasetPreviewContent({
     { id: "jupyter", icon: "console", label: i18n.t("files.context.analyzeInJupyter" as never), disabled: true },
     { id: "justification", icon: "flag", label: i18n.t("files.context.configureJustificationPrompt" as never), disabled: true },
     { id: "pipeline", icon: "flow-linear", label: i18n.t("files.context.createNewPipeline" as never), disabled: isVirtualTable, onClick: createPipeline },
-    { id: "object", icon: "cube", label: i18n.t("files.context.createObjectType" as never), disabled: isVirtualTable, onClick: createObject },
+    { id: "object", icon: "cube", label: i18n.t("files.context.createObjectType" as never), disabled: objectCreateDisabled, onClick: createObject },
     { id: "restricted-view", icon: "panel-table", label: i18n.t("files.context.createRestrictedView" as never), disabled: true },
     { id: "download", icon: "download", label: i18n.t("files.context.downloadAsCsv" as never), disabled: isVirtualTable, onClick: downloadCsv },
     { id: "lineage", icon: "graph", label: i18n.t("files.context.exploreDataLineage" as never), onClick: exploreDataLineage },
     { id: "schedules", icon: "calendar", label: i18n.t("files.context.manageSchedules" as never), disabled: true }
   ];
-  const visibleActionItems = actionItems.filter((item) => item.label.toLowerCase().includes(actionQuery.trim().toLowerCase()));
+  const visibleActionItems = actionItems
+    .filter(item => !isFileBundle || !["sql", "contour", "pipeline", "object", "download", "train", "jupyter", "restricted-view", "schedules"].includes(item.id))
+    .filter(item => item.label.toLowerCase().includes(actionQuery.trim().toLowerCase()));
 
   function analyzeInContour() {
     onSelect({
@@ -441,6 +521,12 @@ function DatasetPreviewContent({
   }
 
   function exploreDataLineage() {
+    if (activeResource.projectId && (
+      activeResource.resourceType === "dataset" || activeResource.metadata?.source === "pipeline-output"
+    )) {
+      window.location.assign(workflowLineageArtifactHref(activeResource.projectId, activeResource.resourceId));
+      return;
+    }
     clearSqlStudioTableRouteTarget();
     onSelect({
       type: "codeLineageDataset",
@@ -518,6 +604,7 @@ function DatasetPreviewContent({
     onNavigateFiles: () => onNavigate("files"),
     onSelectMainTab: selectMainTab,
     onShareDatasetPreview: shareDatasetPreview,
+    onRename: renameDataset,
     onShowHealth: () => selectMainTab("health"),
     onToggleFileMenu: toggleFileMenu,
     onToggleViewMenu: toggleViewMenu
@@ -527,6 +614,7 @@ function DatasetPreviewContent({
     onNavigateFiles: () => onNavigate("files"),
     onSelectMainTab: selectMainTab,
     onShareDatasetPreview: shareDatasetPreview,
+    onRename: renameDataset,
     onShowHealth: () => selectMainTab("health"),
     onToggleFileMenu: toggleFileMenu,
     onToggleViewMenu: toggleViewMenu
@@ -534,29 +622,27 @@ function DatasetPreviewContent({
 
   const contextCrumb = useMemo(() => (
     <div className="dataset-preview-title-line">
-      <Icon icon="folder-close" />
-      <button
-        className="dataset-preview-project-name"
-        onClick={() => contextHandlersRef.current.onNavigateFiles()}
-        title={projectDisplayName}
-        type="button"
-      >
-        {projectDisplayName}
-      </button>
-      {parentFolderName ? (
-        <>
-          <Icon icon="chevron-right" size={12} />
-          <span className="dataset-preview-folder-name">
-            <Icon icon="folder-close" size={13} />
-            <span>{parentFolderName}</span>
-          </span>
-        </>
-      ) : null}
-      <Icon icon="chevron-right" size={12} />
-      <strong className="dataset-preview-title-name">{datasetName}</strong>
+      <ProjectResourceIcon
+        className="dataset-preview-title-icon"
+        resourceType={resource.resourceType}
+        kind={resource.kind}
+        section="datasetPreview"
+        icon={resource.icon}
+        fileName={resource.name}
+        fileNames={resource.fileNames}
+        files={files}
+        fileCount={resource.fileCount}
+      />
+      <DatasetResourceTitle
+        key={`${resource.projectId}:${resource.resourceId}`}
+        name={datasetName}
+        canRename={projectContext?.id === resource.projectId && canManageProjectResources(projectContext)
+          && (resource.metadata?.source !== "sql-studio" || resource.metadata?.projectResourceId === resource.resourceId)}
+        onRename={name => contextHandlersRef.current.onRename(name)}
+      />
       <Button aria-label={i18n.t("logic.favorite" as never)} icon="star-empty" minimal small />
     </div>
-  ), [datasetName, i18n, parentFolderName, projectDisplayName]);
+  ), [datasetName, files, i18n, projectContext, resource]);
 
   const contextMenu = useMemo(() => (
     <div className="dataset-preview-menu-row">
@@ -607,7 +693,7 @@ function DatasetPreviewContent({
         </button>
         {viewMenuOpen ? (
           <span className="dataset-preview-menu-popover" role="menu">
-            {(["preview", "history", "details", "health", "compare"] as const).map((tab) => (
+            {(["preview", "history", "details", "health", "compare"] as const).filter(tab => !isFileBundle || (tab !== "health" && tab !== "compare")).map((tab) => (
               <button
                 className={activeMainTab === tab ? "active" : undefined}
                 key={tab}
@@ -635,7 +721,7 @@ function DatasetPreviewContent({
         </span>
       ) : null}
     </div>
-  ), [activeMainTab, fileMenuOpen, files.length, i18n, resource.fileCount, viewMenuOpen]);
+  ), [activeMainTab, fileMenuOpen, files.length, i18n, isFileBundle, resource.fileCount, viewMenuOpen]);
 
   const contextActions = useMemo(() => (
     <div className="dataset-preview-utility-row">
@@ -650,11 +736,14 @@ function DatasetPreviewContent({
   useProductContextMenu(contextMenu);
   useProductContextActions(contextActions);
 
+  if (filesLoading) return <Spinner size={24} />;
+  if (!files.length && notice === i18n.t("datasetPreview.fileListFailed")) return <Callout intent="warning">{notice}</Callout>;
+
   return (
     <section className={sqlConsoleOpen ? "dataset-preview-app has-sql-console" : "dataset-preview-app"}>
       <nav className="dataset-preview-tabs" aria-label={i18n.t("datasetPreview.tabs")}>
         <div className="dataset-preview-tab-list">
-          {(["preview", "history", "details", "health", "compare"] as const).map((tab) => (
+          {(["preview", "history", "details", "health", "compare"] as const).filter(tab => !isFileBundle || (tab !== "health" && tab !== "compare")).map((tab) => (
             <button
               className={activeMainTab === tab ? "active" : undefined}
               key={tab}
@@ -665,7 +754,7 @@ function DatasetPreviewContent({
             </button>
           ))}
         </div>
-        <div className="dataset-preview-tab-status" aria-label={i18n.t("datasetPreview.status.summary" as never)}>
+        {!isFileBundle ? <div className="dataset-preview-tab-status" aria-label={i18n.t("datasetPreview.status.summary" as never)}>
           <Icon className="dataset-preview-utility-status-icon" icon="asterisk" />
           <button aria-label={i18n.t("datasetPreview.status.passing")} className="dataset-preview-status-pill is-success" onClick={() => contextHandlersRef.current.onShowHealth()} type="button">
             <Icon icon="tick" size={13} />
@@ -675,10 +764,10 @@ function DatasetPreviewContent({
             <Icon icon="warning-sign" size={13} />
             <span>{healthSummary.attention}</span>
           </button>
-        </div>
+        </div> : null}
         <div className="dataset-preview-actions">
-          <Button className="dataset-preview-action-sql" disabled={isVirtualTable} icon="database" onClick={openSqlConsole} outlined small>{i18n.t("datasetPreview.sqlConsole")}</Button>
-          <Button className="dataset-preview-action-analyze" disabled={isVirtualTable} icon="timeline-line-chart" onClick={analyzeInContour} outlined rightIcon="caret-down" small>{i18n.t("datasetPreview.analyzeData")}</Button>
+          <Button className="dataset-preview-action-sql" disabled={tabularActionsDisabled} icon="database" onClick={openSqlConsole} outlined small>{i18n.t("datasetPreview.sqlConsole")}</Button>
+          <Button className="dataset-preview-action-analyze" disabled={tabularActionsDisabled} icon="timeline-line-chart" onClick={analyzeInContour} outlined rightIcon="caret-down" small>{i18n.t("datasetPreview.analyzeData")}</Button>
           <Button className="dataset-preview-action-lineage" icon="data-lineage" onClick={exploreDataLineage} outlined rightIcon="caret-down" small>{i18n.t("datasetPreview.explorePipeline")}</Button>
           <div className="dataset-preview-actions-menu" ref={actionMenuRef}>
             <Button
@@ -742,7 +831,7 @@ function DatasetPreviewContent({
             <Button
               aria-expanded={buildMenuOpen}
               className="dataset-preview-action-build"
-              disabled={isVirtualTable}
+              disabled={tabularActionsDisabled}
               outlined
               rightIcon="caret-down"
               small
@@ -754,6 +843,7 @@ function DatasetPreviewContent({
             {buildMenuOpen ? (
               <div className="dataset-preview-build-popover" role="menu">
                 <button
+                  disabled={objectCreateDisabled}
                   onClick={() => {
                     createObject();
                     setBuildMenuOpen(false);
@@ -796,7 +886,7 @@ function DatasetPreviewContent({
             <button className={activeInfoTab === "about" ? "active" : undefined} onClick={() => setActiveInfoTab("about")} type="button">
               {i18n.t("datasetPreview.about")}
             </button>
-            <button className={activeInfoTab === "columns" ? "active" : undefined} onClick={() => setActiveInfoTab("columns")} type="button">
+            <button className={activeInfoTab === "columns" ? "active" : undefined} disabled={isFileBundle} onClick={() => setActiveInfoTab("columns")} type="button">
               {i18n.t("datasetPreview.columns")}
             </button>
             <button className={activeInfoTab === "schedules" ? "active" : undefined} onClick={() => setActiveInfoTab("schedules")} type="button">
@@ -833,6 +923,8 @@ function DatasetPreviewContent({
         <main className="dataset-preview-main">
           {activeMainTab === "preview" ? (
             <>
+              <DatasetAttachments resource={resource} files={files} imageFile={isDatasetImage(previewFile) ? previewFile : null} fileBundle={isFileBundle} />
+              {!isFileBundle && !isDatasetImage(previewFile) ? <>
               <div className="dataset-preview-table-toolbar">
                 <strong className="dataset-preview-table-title">
                   <Icon icon="panel-table" size={13} />
@@ -874,6 +966,7 @@ function DatasetPreviewContent({
                 }}
                 table={table}
               />
+              </> : null}
             </>
           ) : (
             <DatasetMainTabPanel

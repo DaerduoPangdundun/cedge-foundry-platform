@@ -6,7 +6,8 @@ import type {
 import type { PlatformProjectService } from "../projects/platform_project_contract.js";
 import type { PlatformResourceManagementService } from "./platform_resource_management.js";
 import { buildResourceManagementSummary } from "./resource_management_summary.js";
-import { projectServiceAccessElevation } from "../projects/platform_project_access_elevation.js";
+import { projectServiceAccessElevation } from "../projects/access/platform_project_access_elevation.js";
+import { platformTenantScope } from "../tenancy/platform_tenant_scope.js";
 
 interface ResourceSummaryMaterializationServices {
   aipControl?: PlatformAipControlService;
@@ -24,9 +25,13 @@ export function resourceSummaryRebuildMaterializationHandler(
     if (!services.resourceManagement?.replaceSummarySnapshot) {
       throw new Error("resource management service does not expose summary snapshot replacement");
     }
+    if (job.target.kind !== "resource_summary" || job.target.projectionId !== "resource-summary") {
+      throw new Error("resource summary rebuild job must target the resource-summary projection");
+    }
     if (job.target.projectId || job.target.resourceId || job.target.resourceType) {
       throw new Error("project-scoped resource summary rebuild requires a dedicated projection target");
     }
+    const tenant = platformTenantScope(context.tenant);
     const generatedAt = new Date().toISOString();
     const summary = await buildResourceManagementSummary({
       generatedAt,
@@ -34,12 +39,11 @@ export function resourceSummaryRebuildMaterializationHandler(
       aipControl: services.aipControl,
       resourceManagement: services.resourceManagement,
       projectAccess: {
-        ...context.tenant,
-        ...projectServiceAccessElevation("resource-management-materialization", "rebuild resource management summary"),
-        actor: context.workerId
+        ...tenant,
+        ...projectServiceAccessElevation("resource-management-materialization", "rebuild resource management summary")
       }
     });
-    const snapshot = await services.resourceManagement.replaceSummarySnapshot(summary, context.workerId, context.tenant);
+    const snapshot = await services.resourceManagement.replaceSummarySnapshot(summary, context.workerId, tenant);
     return {
       output: {
         kind: "projection",
@@ -63,7 +67,7 @@ export function resourceSummaryRebuildMaterializationHandler(
 export function resourceSummaryCompactionMaterializationHandler(
   resourceManagement?: PlatformResourceManagementService
 ): PlatformMaterializationWorkerHandler {
-  return async (job): Promise<PlatformMaterializationWorkerHandlerResult> => {
+  return async (job, context): Promise<PlatformMaterializationWorkerHandlerResult> => {
     if (!resourceManagement?.compactSummarySnapshots) {
       throw new Error("resource management service does not expose summary snapshot compaction");
     }
@@ -73,7 +77,7 @@ export function resourceSummaryCompactionMaterializationHandler(
     if (job.target.projectId || job.target.resourceId || job.target.resourceType) {
       throw new Error("project-scoped resource summary compaction requires a dedicated projection target");
     }
-    const result = await resourceManagement.compactSummarySnapshots();
+    const result = await resourceManagement.compactSummarySnapshots(platformTenantScope(context.tenant));
     return {
       output: {
         kind: "projection",

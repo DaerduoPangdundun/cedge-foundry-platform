@@ -2,7 +2,7 @@ import type {
   ModelStudioModelRecord,
   ModelStudioTrainingJobRecord
 } from "#shared";
-import type { PlatformProjectContextFilters } from "../projects/project_context_filtering.js";
+import type { PlatformProjectContextFilters } from "../projects/access/project_context_filtering.js";
 import type { PlatformTenantScope } from "../tenancy/platform_tenant_scope.js";
 
 export type PlatformModelStudioPersistenceFilters = PlatformProjectContextFilters & PlatformTenantScope;

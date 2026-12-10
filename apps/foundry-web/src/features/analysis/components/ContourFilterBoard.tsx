@@ -1,4 +1,5 @@
 import { Button, Icon, InputGroup, Spinner } from "@blueprintjs/core";
+import { useI18n } from "../../../i18n/context";
 import { useEffect, useRef, useState, type Ref } from "react";
 import type { DatasetPreviewTable } from "../../dataset-preview/domain/datasetPreviewModel";
 import {
@@ -123,6 +124,7 @@ export function ContourFilterBoard({
 }) {
   const rules = config.rules.length ? config.rules : DEFAULT_CONTOUR_FILTER_CONFIG.rules;
   const rule = rules[0] ?? DEFAULT_CONTOUR_FILTER_CONFIG.rules[0];
+  const i18n = useI18n();
   const [activeRuleIndex, setActiveRuleIndex] = useState(0);
   const [columnQuery, setColumnQuery] = useState("");
   const [datePickerOpen, setDatePickerOpen] = useState(false);
@@ -135,8 +137,8 @@ export function ContourFilterBoard({
   const yearMenuRef = useRef<HTMLDivElement | null>(null);
   const activeRule = rules[Math.min(activeRuleIndex, rules.length - 1)] ?? rule;
   const activeColumn = table.columns.find((column) => column.id === activeRule.columnId);
-  const isDateFilter = activeColumn?.type === "date";
-  const operatorOptionsForColumn = (column: DatasetPreviewTable["columns"][number] | undefined): Array<{ id: ContourFilterOperator; label: string }> => column?.type === "date"
+  const isDateFilter = activeColumn?.type === "date" || activeColumn?.type === "timestamp";
+  const operatorOptionsForColumn = (column: DatasetPreviewTable["columns"][number] | undefined): Array<{ id: ContourFilterOperator; label: string }> => column?.type === "date" || column?.type === "timestamp"
     ? [
       { id: "onOrAfter", label: "on or after" },
       { id: "on", label: "on" },
@@ -268,6 +270,10 @@ export function ContourFilterBoard({
     onRuleChange(ruleIndex, { value: contourFilterParameterExpression(parameter) });
   }
 
+  const runtimeLabels = {
+    currentUser:i18n.t("contourAnalysis.filterRuntime.currentUser"),now:i18n.t("contourAnalysis.filterRuntime.now"),
+    dayStart:i18n.t("contourAnalysis.filterRuntime.dayStart"),nextDayStart:i18n.t("contourAnalysis.filterRuntime.nextDayStart")
+  };
   function filterRuleSummary(currentRule: ContourFilterRule) {
     const column = table.columns.find((candidate) => candidate.id === currentRule.columnId);
     const columnName = column?.label || column?.id || currentRule.columnId || selectColumnLabel;
@@ -275,7 +281,7 @@ export function ContourFilterBoard({
     const parameter = contourFilterParameterDisplay(currentRule.value, parameters);
     const value = currentRule.operator === "isEmpty" || currentRule.operator === "isNotEmpty"
       ? ""
-      : parameter?.name ?? currentRule.value;
+      : currentRule.valueSource ? runtimeLabels[currentRule.valueSource] : parameter?.name ?? currentRule.value;
     return {
       columnName,
       operatorLabel: selectedOperator.label,
@@ -391,7 +397,7 @@ export function ContourFilterBoard({
         </div>
         {rules.map((currentRule, ruleIndex) => {
           const currentSelectedColumn = table.columns.find((column) => column.id === currentRule.columnId);
-          const currentIsDateFilter = currentSelectedColumn?.type === "date";
+          const currentIsDateFilter = (currentSelectedColumn?.type === "date" || currentSelectedColumn?.type === "timestamp");
           const currentOperatorOptions = operatorOptionsForColumn(currentSelectedColumn);
           const currentSelectedOperator = currentOperatorOptions.find((option) => option.id === currentRule.operator) ?? currentOperatorOptions[0];
           const currentNeedsValue = currentRule.operator !== "isEmpty" && currentRule.operator !== "isNotEmpty";
@@ -489,7 +495,12 @@ export function ContourFilterBoard({
                   </div>
                 ) : null}
               </div>
-              {currentIsDateFilter ? (
+              {currentNeedsValue ? <select aria-label={i18n.t("contourAnalysis.filterRuntime.source")} disabled={!canEdit}
+                value={currentRule.valueSource ?? ""} onChange={event=>onRuleChange(ruleIndex,{valueSource:(event.target.value || undefined) as ContourFilterRule["valueSource"],value:""})}>
+                <option value="">{i18n.t("contourAnalysis.filterRuntime.fixed")}</option>
+                {Object.entries(runtimeLabels).filter(([key])=>currentIsDateFilter?key!=="currentUser":key==="currentUser").map(([key,label])=><option key={key} value={key}>{label}</option>)}
+              </select> : null}
+              {currentRule.valueSource ? <span>{runtimeLabels[currentRule.valueSource]}</span> : currentIsDateFilter ? (
                 <div className="contour-filter-date-value">
                   <div className="contour-filter-date-field">
                     <input

@@ -1,5 +1,5 @@
 import { Button, Callout, Icon, InputGroup, Spinner, Tag } from "@blueprintjs/core";
-import type { OntologyObjectUsageResponse } from "#shared/ontology";
+import { ontologyScopedResourceKey, type OntologyObjectUsageResponse } from "#shared/ontology";
 import { useState } from "react";
 import { EmptyState, MiniStat } from "../../../components/common";
 import type { I18nApi } from "../../../i18n";
@@ -62,7 +62,7 @@ export function ObjectOverviewTab({
   validationStatus: ObjectValidationStatus;
   onCreateAction: () => void;
   onCreateLinkType: () => void;
-  onCreateProperty: () => void;
+  onCreateProperty?: () => void;
   onOpenProperty: (propertyId: string) => void;
   onOpenUsage?: () => void;
   onSelect: (selection: Selection) => void;
@@ -202,7 +202,7 @@ export function ObjectOverviewTab({
                 if (propertySearchOpen) setPropertySearch("");
               }}
             />
-            {canEdit ? <Button disabled={saving} small minimal icon="add" text={i18n.t("common.new")} onClick={onCreateProperty} /> : null}
+            {canEdit && onCreateProperty ? <Button disabled={saving} small minimal icon="add" text={i18n.t("common.new")} onClick={onCreateProperty} /> : null}
           </header>
           <div className="object-resource-list">
             {visibleProperties.map((property) => (
@@ -423,7 +423,7 @@ export function ObjectOverviewTab({
                       ? link.payload.to
                       : link.payload.from;
                     return (
-                      <Button key={link.id} type="button" onClick={() => onSelect({ type: "link", id: link.id, payload: link.payload })}>
+                      <Button key={ontologyScopedResourceKey(link.payload)} type="button" onClick={() => onSelect({ type: "link", id: link.id, payload: link.payload })}>
                         <Icon icon="git-branch" />
                         <span>
                           <strong>{link.name}</strong>
@@ -437,7 +437,7 @@ export function ObjectOverviewTab({
             ) : (
               <div className="object-resource-link-list">
                 {visibleLinkRows.map((link) => (
-                  <Button key={link.id} type="button" onClick={() => onSelect({ type: "link", id: link.id, payload: link.payload })}>
+                  <Button key={ontologyScopedResourceKey(link.payload)} type="button" onClick={() => onSelect({ type: "link", id: link.id, payload: link.payload })}>
                     <Icon icon="git-branch" />
                     <span><strong>{link.name}</strong><small>{link.id}</small></span>
                   </Button>
@@ -494,7 +494,7 @@ export function ObjectOverviewTab({
               </Button>
             )) : null}
             {effectiveDependentKind === "links" ? relatedLinks.map((link) => (
-              <Button key={link.id} onClick={() => onSelect({ type: "link", id: link.id, payload: link })} type="button">
+              <Button key={ontologyScopedResourceKey(link)} onClick={() => onSelect({ type: "link", id: link.id, payload: link })} type="button">
                 <Icon icon="git-branch" />
                 <span><strong>{link.name ?? link.id}</strong><small>{link.id}</small></span>
               </Button>
@@ -539,6 +539,7 @@ export function ObjectOverviewTab({
           {telemetryError ? <Callout intent="warning">{telemetryError || i18n.t("ontology.objectUsage.unavailable")}</Callout> : null}
           {telemetry ? (
             <>
+              {telemetry.attributionComplete === false ? <small>{i18n.t("ontology.objectUsage.unattributed")}</small> : null}
               {!telemetry.coverage.complete ? (
                 <Callout intent="warning" title={i18n.t("ontology.objectUsage.observedOnlyTitle")}>
                   {i18n.t("ontology.objectUsage.observedOnlyDescription", {

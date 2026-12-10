@@ -9,7 +9,7 @@ import type {
   SimulationTownWorldPolicyEffect
 } from "#shared/simulation";
 import type { PlatformSimulationService } from "../../../core/runtime/platform_runtime_services.js";
-import { SimulationServiceError } from "../simulation_errors.js";
+import { SimulationServiceError } from "../contracts/simulation_errors.js";
 import {
   loadTownSnapshot,
   type TownSnapshotLoadOptions

@@ -28,12 +28,14 @@ export function useMapSavedStyles({
   defaultName,
   layers,
   setDirty,
-  setLayers
+  setLayers,
+  unavailableLayerIds
 }: {
   defaultName: string;
   layers: readonly MapLayerState[];
   setDirty: (dirty: boolean) => void;
   setLayers: Dispatch<SetStateAction<MapLayerState[]>>;
+  unavailableLayerIds: ReadonlySet<string>;
 }): MapSavedStylesController {
   const [savedStyles, setSavedStyles] = useState<MapSavedStyle[]>([]);
   const [activeSavedStyleId, setActiveSavedStyleId] = useState<string>();
@@ -45,23 +47,24 @@ export function useMapSavedStyles({
       layers,
       name,
       `map-style-${crypto.randomUUID()}`,
-      defaultName
+      defaultName,
+      unavailableLayerIds
     );
     setSavedStyles(result.savedStyles);
     setActiveSavedStyleId(result.activeSavedStyleId);
     setDirty(true);
-  }, [activeSavedStyleId, defaultName, layers, savedStyles, setDirty]);
+  }, [activeSavedStyleId, defaultName, layers, savedStyles, setDirty, unavailableLayerIds]);
 
   const select = useCallback((savedStyleId: string) => {
     if (!savedStyleId || savedStyleId === activeSavedStyleId) return;
-    const captured = captureActiveMapSavedStyle(savedStyles, activeSavedStyleId, layers);
+    const captured = captureActiveMapSavedStyle(savedStyles, activeSavedStyleId, layers, unavailableLayerIds);
     const target = captured.find((savedStyle) => savedStyle.id === savedStyleId);
     if (!target) return;
     setSavedStyles(captured);
     setActiveSavedStyleId(target.id);
     setLayers((current) => applyMapSavedStyle(current, target));
     setDirty(true);
-  }, [activeSavedStyleId, layers, savedStyles, setDirty, setLayers]);
+  }, [activeSavedStyleId, layers, savedStyles, setDirty, setLayers, unavailableLayerIds]);
 
   const restore = useCallback((
     restoredStyles: readonly MapSavedStyle[],
@@ -81,9 +84,10 @@ export function useMapSavedStyles({
     savedStyles: captureActiveMapSavedStyle(
       savedStyles,
       activeSavedStyleId,
-      currentLayers
+      currentLayers,
+      unavailableLayerIds
     )
-  }), [activeSavedStyleId, savedStyles]);
+  }), [activeSavedStyleId, savedStyles, unavailableLayerIds]);
 
   return {
     activeSavedStyleId,

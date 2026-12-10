@@ -30,6 +30,8 @@ export type PipelineScheduleDecision =
     };
 
 export interface PipelineScheduleEventContext {
+  /** Current native project resource revisions, scoped to the Pipeline's project. */
+  parentUpdatedAtByResourceId?: Record<string, string>;
   jobSucceededAtByResourceId?: Record<string, string>;
   scheduleSucceededAtById?: Record<string, string>;
 }
@@ -74,7 +76,7 @@ export function pipelineScheduleDecision(
     return compoundScheduleDecision(schedule, registry, nowIso, logicUpdatedAt, eventContext);
   }
   if (schedule.trigger.kind === "parent_update") {
-    const observedParentUpdateAt = parentUpdateAt(schedule.trigger.parentResourceId, registry);
+    const observedParentUpdateAt = parentUpdateAt(schedule.trigger.parentResourceId, registry, eventContext);
     if (!observedParentUpdateAt) return { status: "unavailable" };
     if (!schedule.lastObservedParentUpdateAt) {
       return { status: "baseline", triggerKind: "parent_update", observedParentUpdateAt };
@@ -349,15 +351,18 @@ function eventTriggerAt(
   eventContext?: PipelineScheduleEventContext
 ): string | undefined {
   if (trigger.kind === "new_logic") return logicUpdatedAt?.trim() || undefined;
-  if (trigger.kind === "parent_update") return parentUpdateAt(trigger.parentResourceId, registry);
+  if (trigger.kind === "parent_update") return parentUpdateAt(trigger.parentResourceId, registry, eventContext);
   if (trigger.kind === "job_succeeded") return eventContext?.jobSucceededAtByResourceId?.[trigger.jobResourceId];
   return eventContext?.scheduleSucceededAtById?.[trigger.scheduleId];
 }
 
 function parentUpdateAt(
   parentResourceId: string,
-  registry: DataConnectionRegistryResponse
+  registry: DataConnectionRegistryResponse,
+  eventContext?: PipelineScheduleEventContext
 ): string | undefined {
+  const nativeUpdate = eventContext?.parentUpdatedAtByResourceId?.[parentResourceId];
+  if (nativeUpdate && Number.isFinite(Date.parse(nativeUpdate))) return nativeUpdate;
   const directSync = registry.syncs.find((sync) => sync.id === parentResourceId);
   if (directSync) return directSync.lastRunAt;
   const source = registry.sources.find((candidate) => candidate.id === parentResourceId);

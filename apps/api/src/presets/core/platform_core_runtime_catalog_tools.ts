@@ -18,8 +18,8 @@ import type {
   PlatformProjectResourceRecord,
   PlatformProjectService
 } from "../../platform/projects/platform_project_contract.js";
-import { verifiedAgentObjectAccess } from "../../platform/agents/platform_agent_object_access.js";
-import { principalHasAnyRoleOrPermission } from "../../platform/identity/platform_principal.js";
+import { verifiedAgentObjectAccess } from "../../platform/agents/access/platform_agent_object_access.js";
+import { principalHasAnyRoleOrPermission } from "../../platform/identity/access/platform_principal.js";
 import {
   PLATFORM_AGENT_CALL_FUNCTION_TOOL,
   PLATFORM_AGENT_LIST_ASSET_GRAPH_TOOL,

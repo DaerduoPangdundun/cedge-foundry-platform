@@ -1,4 +1,4 @@
-import type { PlatformAgentTestRunResponse } from "#shared/agents";
+import { cadSceneCompletenessScope, type PlatformAgentTestRunResponse } from "#shared/agents";
 import type { MessageKey } from "../../../i18n/core";
 import { useI18n } from "../../../i18n/context";
 import { longTurnMemorySourceMediaUrl } from "../../control-panel/long-turn-memory/client";
@@ -6,23 +6,8 @@ import type { VegaChartArtifact } from "./AgentRunVegaChartPreview";
 
 export type AgentToolCallPreview = PlatformAgentTestRunResponse["toolCalls"][number];
 
-export type CadPreviewArtifact = {
-  kind: "cad_scene";
-  version: "cad-scene.v1";
-  encoding: "gzip+base64";
-  data: string;
-  drawingId: string;
-  drawingSourceSha256: string;
-  fileName: string;
-  relativePath: string;
-  modelEntityCount: number;
-  reachableEntityCount: number;
-  layerCount: number;
-  blockCount: number;
-  compressedBytes: number;
-  uncompressedBytes: number;
-  complete: true;
-};
+import type { CadPreviewArtifact } from "../../../shared/cad-preview/contracts";
+export type { CadPreviewArtifact } from "../../../shared/cad-preview/contracts";
 
 export type WorkshopCatalogPreview = {
   draftCount: number;
@@ -519,24 +504,60 @@ export function toolChartArtifact(
   return artifact.kind === "vega_chart" ? artifact : null;
 }
 
-export function toolCadPreviewArtifact(
+export function toolCadPreviewArtifacts(
   call: AgentToolCallPreview,
-): CadPreviewArtifact | null {
-  if (call.name !== "agent.cad") return null;
-  const artifact = recordValue(toolResultPreview(call).artifact);
+): CadPreviewArtifact[] {
+  if (call.name !== "agent.cad") return [];
+  const artifacts = toolResultPreview(call).artifacts;
+  if (!Array.isArray(artifacts)) return [];
+  return artifacts.flatMap((artifact) => {
+    const preview = cadPreviewArtifact(artifact);
+    return preview ? [preview] : [];
+  });
+}
+
+export function cadPreviewArtifact(value: unknown): CadPreviewArtifact | null {
+  const artifact = recordValue(value);
+  const completenessScope = cadSceneCompletenessScope(artifact.completenessScope);
   const data = stringValue(artifact.data);
+  const payload = recordValue(artifact.payload);
+  const payloadUrl = stringValue(payload.url);
+  const inline = artifact.encoding === "gzip+base64" && Boolean(data);
+  const external = artifact.encoding === "gzip"
+    && payload.kind === "tool_result_artifact"
+    && Boolean(payloadUrl);
+  const complete = artifact.kind === "cad_scene" && artifact.complete === true;
+  const partial = artifact.kind === "cad_partial_scene" && artifact.complete === false
+    && artifact.displayOnly === true && artifact.quantityEligible === false
+    && artifact.partialReasonCode === "incomplete_source_geometry"
+    && /^[a-f0-9]{64}$/u.test(stringValue(artifact.partialReasonSha256))
+    && /^[a-f0-9]{64}$/u.test(stringValue(artifact.drawingSourceSha256))
+    && artifact.completenessScope !== undefined
+    && ["modelEntityCount", "reachableEntityCount", "layerCount", "blockCount", "compressedBytes", "uncompressedBytes"]
+      .every(field => typeof artifact[field] === "number" && Number.isSafeInteger(artifact[field]) && Number(artifact[field]) >= 0)
+    && Number(artifact.modelEntityCount) > 0 && Number(artifact.layerCount) > 0
+    && Number(artifact.reachableEntityCount) >= Number(artifact.modelEntityCount)
+    && Number(artifact.compressedBytes) > 0 && Number(artifact.compressedBytes) <= 256 * 1024 * 1024
+    && Number(artifact.uncompressedBytes) > 0 && Number(artifact.uncompressedBytes) <= 512 * 1024 * 1024
+    && (!external || /^[a-f0-9]{64}$/u.test(stringValue(payload.sha256)));
   if (
-    artifact.kind !== "cad_scene"
-    || artifact.version !== "cad-scene.v1"
-    || artifact.encoding !== "gzip+base64"
-    || artifact.complete !== true
-    || !data
+    (!complete && !partial)
+    || (artifact.version !== "cad-scene.v1" && artifact.version !== "cad-scene.v2")
+    || (!inline && !external)
+    || artifact.chunkSource !== undefined
+    || !completenessScope
   ) return null;
+  const qualification = complete ? { kind: "cad_scene", complete: true } as const : {
+    kind: "cad_partial_scene", complete: false, displayOnly: true, quantityEligible: false,
+    partialReasonCode: "incomplete_source_geometry", partialReasonSha256: stringValue(artifact.partialReasonSha256)
+  } as const;
   return {
-    kind: "cad_scene",
-    version: "cad-scene.v1",
-    encoding: "gzip+base64",
-    data,
+    ...qualification,
+    version: artifact.version,
+    encoding: artifact.encoding as "gzip+base64" | "gzip",
+    ...(data ? { data } : {}),
+    ...(payloadUrl ? { payloadUrl } : {}),
+    ...(stringValue(payload.sha256) ? { payloadSha256: stringValue(payload.sha256) } : {}),
     drawingId: stringValue(artifact.drawingId),
     drawingSourceSha256: stringValue(artifact.drawingSourceSha256),
     fileName: stringValue(artifact.fileName),
@@ -547,7 +568,7 @@ export function toolCadPreviewArtifact(
     blockCount: numberValue(artifact.blockCount) ?? 0,
     compressedBytes: numberValue(artifact.compressedBytes) ?? 0,
     uncompressedBytes: numberValue(artifact.uncompressedBytes) ?? 0,
-    complete: true,
+    completenessScope,
   };
 }
 

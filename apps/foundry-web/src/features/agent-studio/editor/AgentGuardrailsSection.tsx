@@ -1,4 +1,5 @@
-import { Icon } from "@blueprintjs/core";
+import { HTMLSelect, Icon } from "@blueprintjs/core";
+import { AgentExcludedPhrasesEditor } from "./AgentExcludedPhrasesEditor";
 import type { PlatformAgentExecutionMode, PlatformAgentGovernanceSettings, PlatformAgentOutputContract } from "#shared/agents";
 import { useI18n } from "../../../i18n/context";
 import { studioCopy } from "../model/copy";
@@ -28,16 +29,21 @@ export function AgentGuardrailsSection({
         <span><Icon icon="info-sign" size={12} /></span>
         <Icon icon="chevron-up" />
       </header>
-      <div className="agent-studio-editor__field">
-        <strong>{i18n.t("agentStudio.executionMode")}</strong>
-        <select
+      <div className="agent-studio-editor__config-field agent-studio-editor__execution-mode">
+        <label htmlFor="agent-execution-mode">
+          <Icon icon="flow-review" size={13} />
+          <strong>{i18n.t("agentStudio.executionMode")}</strong>
+        </label>
+        <HTMLSelect
           aria-label={i18n.t("agentStudio.executionMode")}
+          fill
+          id="agent-execution-mode"
           value={executionMode}
           onChange={(event) => onExecutionModeChange(event.currentTarget.value as PlatformAgentExecutionMode)}
         >
           <option value="tool_loop">{i18n.t("agentStudio.executionMode.toolLoop")}</option>
           <option value="evidence_first">{i18n.t("agentStudio.executionMode.evidenceFirst")}</option>
-        </select>
+        </HTMLSelect>
         <p>{executionMode === "evidence_first"
           ? i18n.t("agentStudio.executionMode.evidenceFirstDescription")
           : i18n.t("agentStudio.executionMode.toolLoopDescription")}</p>
@@ -56,6 +62,7 @@ export function AgentGuardrailsSection({
       <p>{outputContract
         ? i18n.t("agentStudio.structuredOutputEnabledDescription", { count: outputContract.fields.length })
         : i18n.t("agentStudio.structuredOutputDisabledDescription")}</p>
+      {outputContract && !outputContract.evidenceProfile && <AgentExcludedPhrasesEditor contract={outputContract} onChange={onOutputContractChange} />}
       <div className="agent-studio-editor__toggle-row">
         <strong>{copy.citations}</strong>
         <label>

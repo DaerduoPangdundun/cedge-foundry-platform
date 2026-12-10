@@ -18,7 +18,7 @@ import type { PlatformPersistenceService } from "../../core/persistence/platform
 import type { PlatformStorageOptions } from "../../core/persistence/platform_storage.js";
 import type { PlatformModelStudioService } from "../../core/runtime/platform_runtime_services.js";
 import type { PlatformTenantScope } from "../tenancy/platform_tenant_scope.js";
-import type { PlatformProjectContextFilters } from "../projects/project_context_filtering.js";
+import type { PlatformProjectContextFilters } from "../projects/access/project_context_filtering.js";
 import type { PlatformProjectAccessOptions, PlatformProjectService } from "../projects/platform_project_contract.js";
 import {
   modelProjectResourceWriteOperations,
@@ -157,6 +157,16 @@ export function createPlatformModelStudioService(options: PlatformModelStudioSer
 
   return {
     workspace,
+    snapshot: async (filters) => {
+      const [models, trainingJobs] = await Promise.all([store.listModels(filters, {maxItems: 1000}), store.listTrainingJobs(filters)]);
+      // Keep this read separate from workspace(), whose native refresh may
+      // publish a completed training output and update project resources.
+      const matches = (binding: ModelStudioModelRecord["projectBinding"]) => !filters?.projectId || Boolean(binding
+        && binding.projectId === filters.projectId
+        && (!filters.resourceId || binding.resourceId === filters.resourceId)
+        && (!filters.resourceType || binding.resourceType === filters.resourceType));
+      return structuredClone({models: models.filter(model => matches(model.projectBinding)), trainingJobs: trainingJobs.filter(job => matches(job.projectBinding))});
+    },
     runtime: async () => modelRuntimeDescriptor(options.runtimeEnv),
     createTrainingJob: async (request, filters) => {
       const now = (options.clock?.() ?? new Date()).toISOString();

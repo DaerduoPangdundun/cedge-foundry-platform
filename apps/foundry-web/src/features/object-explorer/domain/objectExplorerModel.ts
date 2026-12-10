@@ -1,10 +1,12 @@
 import { matchesPlatformObjectSearch, type PlatformObjectRecord } from "#shared/objects";
+import { ontologyScopedResourceKey } from "#shared/ontology";
 import type { ObjectType, OntologyGroup } from "../../../shared/types";
 import { localizedText } from "../../../shared/localized-text";
 
 export type ObjectExplorerView = "overview" | "objects" | "objectTypes" | "artifacts";
 
 export type ObjectTypeCardModel = {
+  key: string;
   id: string;
   label: string;
   description: string;
@@ -33,6 +35,7 @@ function stableColor(id: string): string {
 
 export function objectTypeCard(objectType: ObjectType, locale: string): ObjectTypeCardModel {
   return {
+    key: ontologyScopedResourceKey(objectType),
     id: objectType.id,
     label: localizedText(objectType.label, locale) ?? objectType.name ?? objectType.id,
     description: localizedText(objectType.description, locale) ?? objectType.id,
@@ -52,7 +55,6 @@ export function objectTypeGroups(
   locale: string
 ): ObjectTypeGroupModel[] {
   const cards = objectTypes.map((objectType) => objectTypeCard(objectType, locale));
-  const cardById = new Map(cards.map((card) => [card.id, card]));
   const configured = groups
     .map((group) => {
       const configuredIds = new Set(group.objectTypeIds ?? []);
@@ -65,8 +67,8 @@ export function objectTypeGroups(
       };
     })
     .filter((group) => group.objectTypes.length > 0);
-  const configuredIds = new Set(configured.flatMap((group) => group.objectTypes.map((objectType) => objectType.id)));
-  const ungrouped = cards.filter((card) => !configuredIds.has(card.id));
+  const configuredKeys = new Set(configured.flatMap((group) => group.objectTypes.map((objectType) => objectType.key)));
+  const ungrouped = cards.filter((card) => !configuredKeys.has(card.key));
   if (ungrouped.length) {
     configured.push({ id: "ungrouped", label: "Other", description: "", objectTypes: ungrouped });
   }
@@ -102,7 +104,9 @@ export function filterObjectTypeGroups(
     .filter((group) => group.objectTypes.length > 0);
 }
 
-export function recordColumns(objectType: ObjectType, records: PlatformObjectRecord[], limit = 7): string[] {
+export const OBJECT_EXPLORER_DEFAULT_COLUMN_LIMIT = 7;
+
+export function recordColumns(objectType: ObjectType, records: PlatformObjectRecord[], limit = OBJECT_EXPLORER_DEFAULT_COLUMN_LIMIT): string[] {
   const discovered = new Set<string>();
   if (objectType.displayField) discovered.add(objectType.displayField);
   for (const property of objectType.properties ?? []) discovered.add(property.id);

@@ -1,0 +1,165 @@
+.cad-draft-surface {
+  --cad-draft-background: #f8fafc;
+  --cad-draft-grid-major: #d3dfe8;
+  --cad-draft-grid-minor: #e8edf2;
+  --cad-draft-datum-x: #d8c2c0;
+  --cad-draft-datum-y: #c3d7cb;
+  --cad-draft-axis-x: #af504d;
+  --cad-draft-axis-y: #377c61;
+  --cad-draft-command-bg: #edf2f6;
+  --cad-draft-field: #fff;
+  --cad-draft-border: #cbd6df;
+  --cad-draft-text: #344454;
+  --cad-draft-muted: #5d7082;
+  --cad-draft-dimension: #667b8c;
+  --cad-draft-dimension-text: #40596b;
+  --cad-draft-snap: #13754f;
+  --cad-draft-anchor: #b14e53;
+  --cad-draft-guide: #2379ac;
+  --cad-draft-selected: #d97916;
+  --cad-draft-window: #1d74a8;
+  --cad-draft-crossing: #227753;
+  --cad-draft-warning: #8c570d;
+  --cad-draft-mono: 'Cascadia Mono', Consolas, 'Liberation Mono', monospace;
+  --cad-draft-crosshair: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='35' height='35' viewBox='0 0 35 35'%3E%3Cpath d='M1 17.5H14 M21 17.5H34 M17.5 1V14 M17.5 21V34' fill='none' stroke='white' stroke-width='3'/%3E%3Cpath d='M1 17.5H14 M21 17.5H34 M17.5 1V14 M17.5 21V34' fill='none' stroke='%232a3e50'/%3E%3Ccircle cx='17.5' cy='17.5' r='1' fill='%232a3e50'/%3E%3C/svg%3E") 17 17, crosshair;
+  height: 100%;
+  min-height: 240px;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  overflow: hidden;
+  outline: none;
+  background: var(--cad-draft-background);
+  color: var(--cad-draft-text);
+}
+
+.cad-draft-surface[data-cad-draft-appearance='dark'] {
+  --cad-draft-background: #16232e;
+  --cad-draft-grid-major: #354a5a;
+  --cad-draft-grid-minor: #243744;
+  --cad-draft-datum-x: #684d4d;
+  --cad-draft-datum-y: #3d6054;
+  --cad-draft-axis-x: #ef9693;
+  --cad-draft-axis-y: #92dfb1;
+  --cad-draft-command-bg: #203442;
+  --cad-draft-field: #14242f;
+  --cad-draft-border: #465f72;
+  --cad-draft-text: #e2edf4;
+  --cad-draft-muted: #a8bece;
+  --cad-draft-dimension: #a4bbc9;
+  --cad-draft-dimension-text: #d4e5ed;
+  --cad-draft-snap: #73edbd;
+  --cad-draft-anchor: #ed9395;
+  --cad-draft-guide: #7cc9ef;
+  --cad-draft-selected: #ffbc73;
+  --cad-draft-window: #7cc9ef;
+  --cad-draft-crossing: #85d9b9;
+  --cad-draft-warning: #eabb71;
+}
+
+.cad-draft-plane {
+  display: block;
+  flex: 1;
+  min-height: 100px;
+  touch-action: none;
+}
+
+.cad-draft-plane[data-grid-step] {
+  background-image:
+    linear-gradient(to right, var(--cad-draft-grid-major) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--cad-draft-grid-major) 1px, transparent 1px),
+    linear-gradient(to right, var(--cad-draft-grid-minor) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--cad-draft-grid-minor) 1px, transparent 1px);
+}
+
+.cad-draft-plane [data-draft-locked='true'] { opacity: .58; }
+
+.cad-draft-orientation {
+  font: 600 10px var(--cad-draft-mono);
+  stroke-width: 1px;
+}
+
+.cad-draft-command-bar {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 8px;
+  min-height: 36px;
+  padding: 3px 9px;
+  border-top: 1px solid var(--cad-draft-border);
+  background: var(--cad-draft-command-bg);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.cad-draft-grid-readout {
+  flex-shrink: 0;
+  color: var(--cad-draft-muted);
+  font-family: var(--cad-draft-mono);
+}
+
+.cad-draft-command-entry {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 1 min(44%, 410px);
+  min-width: min(140px, 44%);
+}
+
+.cad-draft-command-name {
+  color: var(--cad-draft-text);
+  font: 600 11px var(--cad-draft-mono);
+}
+
+.cad-draft-command-entry .cad-draft-coordinate {
+  flex: 1;
+  min-width: 0;
+}
+
+.cad-draft-command-bar .cad-draft-coordinate .bp6-input {
+  font-family: var(--cad-draft-mono);
+  font-size: 11px;
+  background: var(--cad-draft-field);
+  color: var(--cad-draft-text);
+  box-shadow: inset 0 0 0 1px var(--cad-draft-border);
+}
+
+.cad-draft-command-bar .cad-draft-coordinate .bp6-input::placeholder {
+  color: var(--cad-draft-muted);
+}
+
+.cad-draft-command-bar .cad-draft-coordinate .bp6-input:focus {
+  box-shadow: inset 0 0 0 1px var(--cad-draft-guide);
+}
+
+.cad-draft-command-bar .cad-draft-coordinate .bp6-input:disabled {
+  opacity: .68;
+}
+
+.cad-draft-surface[data-cad-draft-appearance='dark'] .cad-draft-command-bar :is(.bp6-button, select) {
+  color: var(--cad-draft-text);
+}
+
+.cad-draft-surface[data-cad-draft-appearance='dark'] .cad-draft-command-bar select {
+  background: var(--cad-draft-field);
+  color-scheme: dark;
+}
+
+.cad-draft-layer-swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  flex-shrink: 0;
+  border-radius: 2px;
+  box-shadow: inset 0 0 0 1px #25384844;
+}
+
+@media (max-width: 640px) {
+  .cad-draft-command-bar {
+    gap: 4px;
+    padding-inline: 5px;
+  }
+  .cad-draft-grid-readout {
+    display: none;
+  }
+}

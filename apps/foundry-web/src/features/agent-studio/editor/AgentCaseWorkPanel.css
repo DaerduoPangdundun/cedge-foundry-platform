@@ -1,0 +1,21 @@
+.agent-case-work__controls { display: flex; flex-wrap: wrap; gap: 6px; padding: 12px 0; }
+.agent-case-work__toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin: 10px 0; }
+.agent-case-work__toolbar > p { flex: 1; min-width: 160px; margin: 0; color: #688096; font-size: 11px; }
+.agent-case-work__toolbar h4 { margin: 0; }
+.agent-case-work__subject { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin: 12px 0; }
+.agent-case-work__subject > span { color: #698195; font-size: 11px; }
+.agent-case-work__pin { color: #698195; font-size: 12px; overflow-wrap: anywhere; }
+.agent-case-work__work { margin-top: 14px; padding-top: 12px; border-top: 1px solid #e3eaf0; }
+.agent-case-work__work > summary { cursor: pointer; color: #587b96; font-size: 12px; }
+.agent-case-work__work > .bp6-html-select { margin-top: 12px; }
+.agent-case-work__reports { padding-top: 8px; }
+.agent-case-work__reports .agent-team { margin-top: 14px; }
+.agent-case-work__impact,.agent-case-work__proposal { padding: 16px; border: 1px solid #dfe8ef; border-radius: 9px; margin-top: 14px; overflow-wrap: anywhere; }
+.agent-case-work__impact > article { border-top: 1px solid #e9eef2; margin-top: 12px; padding-top: 12px; }
+.agent-case-work__impact h5,.agent-case-work__proposal h5 { margin: 8px 0; }
+.agent-case-work__proposal > p,.agent-case-work__impact > p { color: #6c8295; font-size: 12px; }
+.agent-case-work__proposal > .bp6-callout { box-sizing: border-box; min-width: 0; max-width: 100%; margin: 14px 0; white-space: normal; }
+.agent-case-work__proposal pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 320px; overflow: auto; font-size: 11px; background: #f4f7fa; padding: 12px; border-radius: 6px; }
+.agent-case-work__execution { margin-top: 16px; padding-top: 12px; border-top: 1px solid #e5ecf2; }
+.agent-case-work__verification code { display: block; overflow-wrap: anywhere; }
+@media(max-width:560px) { .agent-case-work__impact,.agent-case-work__proposal { padding: 12px; } .agent-case-work__controls > .bp6-button { flex: 1 1 auto; } .agent-case-work-dialog .bp6-dialog-footer-actions > .bp6-button { max-width: 100%; white-space: normal; } }

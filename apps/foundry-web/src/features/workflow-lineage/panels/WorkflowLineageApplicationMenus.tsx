@@ -23,6 +23,7 @@ type HotkeyGroup = {
 };
 
 export type WorkflowLineageApplicationMenusProps = {
+  graphReadOnly?: boolean;
   graphSaving: boolean;
   i18n: I18nApi;
   savedGraphAvailable: boolean;
@@ -34,6 +35,7 @@ export type WorkflowLineageApplicationMenusProps = {
 };
 
 export function WorkflowLineageApplicationMenus({
+  graphReadOnly = false,
   graphSaving,
   i18n,
   savedGraphAvailable,
@@ -53,7 +55,7 @@ export function WorkflowLineageApplicationMenus({
         content={(
           <Menu>
             <MenuItem
-              disabled={graphSaving}
+              disabled={graphReadOnly || graphSaving}
               icon="floppy-disk"
               onClick={onSaveLayoutSnapshot}
               text={i18n.t("workflowLineage.graphActions.save")}

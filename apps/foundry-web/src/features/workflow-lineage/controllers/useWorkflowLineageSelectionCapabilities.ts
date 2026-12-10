@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import type { WorkflowLineageNode } from "#shared/workflow-lineage";
+import { objectTypeDeleteBinding, projectBindingFromUnknown } from "../../../shared/project-binding-model";
 import {
   workflowLineageActionCriteriaCandidate,
   workflowLineageActionTypeId,
@@ -30,6 +31,14 @@ export function useWorkflowLineageSelectionCapabilities({
       return actionTypeId ? [actionTypeId] : [];
     }),
     [selectedNodes]
+  );
+  const selectedOntologyObjectTypeBindings = useMemo(
+    () => selectedNodes.flatMap((node) => {
+      const id = workflowLineageOntologyObjectTypeId(node);
+      const binding = id ? objectTypeDeleteBinding(id, node.payload, currentProjectId) : undefined;
+      return binding ? [binding] : [];
+    }),
+    [currentProjectId, selectedNodes]
   );
   const selectedWorkshopPublishCandidates = useMemo(
     () => selectedNodes.flatMap((node) => {
@@ -70,8 +79,12 @@ export function useWorkflowLineageSelectionCapabilities({
   return {
     selectedOntologyObjectTypeIds,
     selectedOntologyActionTypeIds,
-    selectedNodesSupportBulkDelete: selectedNodes.length > 1
-      && selectedOntologyObjectTypeIds.length + selectedOntologyActionTypeIds.length === selectedNodes.length,
+    selectedOntologyObjectTypeBindings,
+    selectedNodesSupportBulkDelete: Boolean(currentProjectId) && selectedNodes.length > 1
+      && selectedOntologyObjectTypeIds.length + selectedOntologyActionTypeIds.length === selectedNodes.length
+      && selectedNodes.every((node) =>
+        (projectBindingFromUnknown(node.payload)?.projectId ?? node.artifact?.projectId ?? currentProjectId) === currentProjectId
+      ),
     selectedWorkshopPublishCandidates,
     selectedNodesSupportBulkPublish: selectedNodes.length > 1
       && selectedWorkshopPublishCandidates.length === selectedNodes.length,

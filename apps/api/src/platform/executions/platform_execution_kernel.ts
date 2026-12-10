@@ -92,7 +92,10 @@ export interface PlatformExecutionListOptions extends PlatformTenantScope {
   correlationId?: string;
   parentExecutionId?: string;
   status?: string;
+  statuses?: readonly string[];
   bodyContains?: Record<string, unknown>;
+  updatedAtOrAfter?: string;
+  order?: "newest" | "oldest";
   limit?: number;
   cursor?: PlatformExecutionCursor;
 }
@@ -100,6 +103,12 @@ export interface PlatformExecutionListOptions extends PlatformTenantScope {
 export interface PlatformExecutionPage<T = unknown> {
   executions: PlatformExecutionRecord<T>[];
   nextCursor?: PlatformExecutionCursor;
+}
+
+/** Finite, ordered fresh reads. No raw persistence client or mutable scope escapes. */
+export interface PlatformExecutionReadPair {
+  readonly readFirst: <T = unknown>() => Promise<PlatformExecutionRecord<T> | null>;
+  readonly readSecond: <T = unknown>(executionId: string) => Promise<PlatformExecutionRecord<T> | null>;
 }
 
 export interface PlatformExecutionKernelPersistence {
@@ -110,12 +119,17 @@ export interface PlatformExecutionKernelPersistence {
     tenant?: PlatformTenantScope
   ): Promise<PlatformExecutionKindDefinition | null>;
   upsertExecution<T>(execution: PlatformExecutionUpsert<T>): Promise<PlatformExecutionRecord<T>>;
+  /** Atomic create (null) or revision-matched update. Never fall back to upsert. */
+  compareAndSetExecution?<T>(execution: PlatformExecutionUpsert<T>, expectedRevision: number | null): Promise<PlatformExecutionRecord<T> | null>;
   upsertExecutions<T>(executions: PlatformExecutionUpsert<T>[]): Promise<void>;
   getExecution<T>(
     namespace: string,
     executionId: string,
     tenant?: PlatformTenantScope
   ): Promise<PlatformExecutionRecord<T> | null>;
+  /** Optional native capability: two autocommit reads sharing only a finite physical client. */
+  withExecutionReadPair?<T>(namespace: string, firstExecutionId: string, tenant: PlatformTenantScope,
+    work: (reader: PlatformExecutionReadPair) => Promise<T>): Promise<T>;
   listExecutions<T>(options: PlatformExecutionListOptions): Promise<PlatformExecutionPage<T>>;
   getAttempt<T>(
     namespace: string,
@@ -126,6 +140,9 @@ export interface PlatformExecutionKernelPersistence {
 }
 
 const EXECUTION_KIND_ID_PATTERN = /^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)+$/;
+export function assertPlatformExecutionExpectedRevision(value: number | null): void {
+  if (value !== null && (!Number.isSafeInteger(value) || value < 1 || value >= Number.MAX_SAFE_INTEGER)) throw new Error("platform execution expected revision must be null or a positive safe integer");
+}
 
 export function assertPlatformExecutionKindDefinition(
   definition: PlatformExecutionKindDefinition

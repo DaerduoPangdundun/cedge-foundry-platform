@@ -26,6 +26,8 @@ export type MachineryConformanceSummary = {
   conforming: number;
   deviating: number;
   deviatingProcessIds: string[];
+  unknown?: number;
+  unknownProcessIds?: string[];
 };
 
 export type MachineryAnalysisPopulation = {
@@ -48,7 +50,11 @@ const MACHINERY_METRIC_COLORS = {
 export function machineryPathSummaries(events: readonly MachineryProcessLogEvent[]): MachineryPathSummary[] {
   const grouped = groupByProcess(events);
   const paths = new Map<string, { states: string[]; processIds: string[] }>();
+  let eligibleProcesses = 0;
   for (const [processId, processEvents] of grouped) {
+    if (processEvents.some(event => event.historyComplete === false)
+      || new Set(processEvents.map(event => event.historySegmentId)).size !== 1) continue;
+    eligibleProcesses += 1;
     const states = ordered(processEvents).map((event) => event.newState);
     const key = states.join("\u0000");
     const current = paths.get(key) ?? { states, processIds: [] };
@@ -56,7 +62,7 @@ export function machineryPathSummaries(events: readonly MachineryProcessLogEvent
     if (rootProcessId) current.processIds.push(rootProcessId);
     paths.set(key, current);
   }
-  const total = Math.max(1, grouped.size);
+  const total = Math.max(1, eligibleProcesses);
   return [...paths.entries()].map(([id, item]) => ({
     id,
     states: item.states,
@@ -105,9 +111,9 @@ type MachineryDurationSample = {
 
 /**
  * Mirrors the Machinery runtime duration contract: every log row contributes
- * its transition duration by default, while a selected state matches the
- * process-log row's oldState (the official durationMillis contract) and a
- * selected transition matches its state pair or action RID. Process ids are
+ * duration configured by the project. State interval bindings use newState;
+ * incoming transition durations use oldState. A selected transition requires
+ * a transition duration binding and matches its state pair or action RID. Process ids are
  * de-duplicated per bucket, matching the server's cardinality aggregation.
  */
 function durationSamples(
@@ -129,17 +135,22 @@ function durationSamples(
   for (const processEvents of groupByProcess(events).values()) {
     const values = ordered(processEvents);
     values.forEach((event, index) => {
-      const previous = values[index - 1];
+      const candidate = values[index - 1];
+      const previous = candidate?.historySegmentId === event.historySegmentId ? candidate : undefined;
       const transitionDuration = finiteDuration(event.transitionDurationMillis)
         ?? inferredDuration(event.timestamp, previous?.timestamp);
+      const stateInterval = !transitionSelection && options.definition?.logBindings.some(binding =>
+        binding.processObjectId === event.processObjectId && Boolean(binding.fields.stateDurationMillis));
       if (!event.rootProcessId) return;
       if (stateSelection && (!stateSelection.processObjectId
         || event.processObjectId !== stateSelection.processObjectId
-        || event.oldState !== stateSelection.stateValue)) return;
+        || (stateInterval ? event.newState : event.oldState) !== stateSelection.stateValue)) return;
       if (transitionSelection && transitionSelection.processObjectId
         && event.processObjectId !== transitionSelection.processObjectId) return;
       if (transitionSelection && !transitionSelection.matches(event)) return;
-      const duration = transitionDuration;
+      if (transitionSelection && options.definition?.logBindings.some(binding =>
+        binding.processObjectId === event.processObjectId && binding.fields.stateDurationMillis && !binding.fields.durationMillis)) return;
+      const duration = stateInterval ? finiteDuration(event.stateDurationMillis) : transitionDuration;
       if (duration === undefined) return;
       samples.push({ processId: event.rootProcessId, duration });
     });
@@ -411,10 +422,32 @@ export function machineryConformance(
     ...events.map((event) => event.rootProcessId),
     ...processObservations.map((observation) => observation.rootProcessId),
   ]);
+  const unknownProcessIds = new Set<string>();
+  if (definition.mining.source !== "process") {
+    const histories = groupByProcess(events);
+    const historyProcessKeys = new Set(events.map(event => processInstanceKey(event.processObjectId, event.processId)));
+    for (const items of histories.values()) {
+      const binding = definition.logBindings.find(item => item.processObjectId === items[0]?.processObjectId);
+      if (items.some(event => binding?.fields.historyComplete ? event.historyComplete !== true : event.historyComplete === false)
+        || new Set(items.map(event => event.historySegmentId)).size !== 1
+        || (binding?.fields.historySegmentId && items.some(event => !event.historySegmentId?.trim()))) {
+        if (items[0]?.rootProcessId) unknownProcessIds.add(items[0].rootProcessId);
+      }
+    }
+    for (const observation of processObservations) {
+      if (definition.logBindings.some(binding => binding.processObjectId === observation.processObjectId && binding.fields.historyComplete)
+        && !historyProcessKeys.has(processInstanceKey(observation.processObjectId, observation.processId))) {
+        unknownProcessIds.add(observation.rootProcessId);
+      }
+    }
+  }
+  for (const processId of deviatingProcessIds) unknownProcessIds.delete(processId);
   return {
-    conforming: allProcessIds.length - deviatingProcessIds.size,
+    conforming: allProcessIds.length - deviatingProcessIds.size - unknownProcessIds.size,
     deviating: deviatingProcessIds.size,
     deviatingProcessIds: [...deviatingProcessIds],
+    unknown: unknownProcessIds.size,
+    unknownProcessIds: [...unknownProcessIds],
   };
 }
 
@@ -429,10 +462,10 @@ export function machineryAnalysisPopulation(
   processObservations: readonly MachineryProcessObservation[] = [],
 ): MachineryAnalysisPopulation {
   const conformance = machineryConformance(definition, events, processObservations);
-  const deviating = new Set(conformance.deviatingProcessIds);
-  const conformingEvents = events.filter((event) => !deviating.has(event.rootProcessId));
+  const excluded = new Set([...conformance.deviatingProcessIds, ...(conformance.unknownProcessIds ?? [])]);
+  const conformingEvents = events.filter((event) => !excluded.has(event.rootProcessId));
   const conformingProcessObservations = processObservations.filter(
-    (observation) => !deviating.has(observation.rootProcessId),
+    (observation) => !excluded.has(observation.rootProcessId),
   );
   const metricEvents = definition.analysis.conformanceFiltering
     ? conformingEvents

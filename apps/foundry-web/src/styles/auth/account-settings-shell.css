@@ -2,6 +2,10 @@
   z-index: 80;
 }
 
+.bp6-overlay:has(.account-center-confirmation) {
+  z-index: 81;
+}
+
 /*
  * Dialog portals live under <body>, outside the themed app shell. The body
  * intentionally carries the dark workspace text color, while this account
@@ -21,8 +25,8 @@
 }
 
 .account-center-dialog.bp6-dialog {
-  width: min(1180px, calc(100vw - 64px));
-  height: min(820px, calc(100vh - 64px));
+  width: min(1000px, calc(100vw - 64px));
+  height: min(740px, calc(100vh - 64px));
   margin: 32px auto;
   border-radius: 6px;
   background: #f6f7f9;
@@ -48,7 +52,7 @@
 .account-center-dialog-body {
   min-height: 0;
   display: grid;
-  grid-template-columns: 260px minmax(0, 1fr);
+  grid-template-columns: 220px minmax(0, 1fr);
   overflow: hidden;
 }
 

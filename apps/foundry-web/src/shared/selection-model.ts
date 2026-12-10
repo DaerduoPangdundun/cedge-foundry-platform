@@ -1,5 +1,7 @@
+import { ontologyLinkTypeCandidates } from "#shared/ontology";
 import type {
   ActionType,
+  LinkType,
   LogicFunctionDefinition,
   ObjectType,
   OntologyResourceCategory,
@@ -47,6 +49,12 @@ export function selectedFunctionForSelection(functions: LogicFunctionDefinition[
     ?? functionDefinitionFromSelection(selection);
 }
 
+export function selectedLinkForSelection(links: LinkType[], selection: Selection): LinkType | null {
+  if (selection?.type !== "link") return null;
+  const candidates = ontologyLinkTypeCandidates(links, selection.id, resourceScopeFromUnknown(selection.payload));
+  return candidates.length === 1 ? candidates[0] ?? null : null;
+}
+
 export function isOntologyResourceCategory(value: string): value is OntologyResourceCategory {
   return [
     "objectTypes",
@@ -85,7 +93,7 @@ export function ontologyResourceCategoryForSelection(selection: Selection): Onto
   return null;
 }
 
-function selectedScopedResourceForSelection<T extends { id: string }>(
+function selectedScopedResourceForSelection<T extends { id: string; localDraft?: boolean }>(
   items: T[],
   selection: Selection,
   selectionType: "actionType" | "function" | "objectType"
@@ -93,13 +101,24 @@ function selectedScopedResourceForSelection<T extends { id: string }>(
   if (selection?.type !== selectionType) return null;
   const selectedScope = resourceScopeFromUnknown(selection.payload);
   const matchingId = items.filter((item) => item.id === selection.id);
-  if (!hasResourceScope(selectedScope)) return matchingId[0] ?? null;
   if (selectionType === "objectType") {
-    return matchingId.find((item) => {
+    const sameProject = matchingId.filter((item) => {
       const candidateScope = resourceScopeFromUnknown(item);
       return !selectedScope.projectId || candidateScope.projectId === selectedScope.projectId;
-    }) ?? null;
+    });
+    if (selectedScope.resourceId || selectedScope.resourceType) {
+      const exact = sameProject.find(item => resourceScopesMatch(resourceScopeFromUnknown(item), selectedScope));
+      if (exact) return exact;
+      const draft = sameProject.length === 1 ? sameProject[0] : undefined;
+      return isRecord(draft) && draft.localDraft === true && !resourceScopeFromUnknown(draft).resourceId ? draft : null;
+    }
+    const unbound = sameProject.find(item => {
+      const scope = resourceScopeFromUnknown(item);
+      return !scope.resourceId && (selectedScope.projectId || !scope.projectId);
+    });
+    return unbound ?? (sameProject.length === 1 ? sameProject[0] ?? null : null);
   }
+  if (!hasResourceScope(selectedScope)) return matchingId[0] ?? null;
   return matchingId.find((item) => resourceScopesMatch(resourceScopeFromUnknown(item), selectedScope)) ?? null;
 }
 

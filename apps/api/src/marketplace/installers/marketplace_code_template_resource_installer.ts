@@ -703,7 +703,6 @@ function codeProjectContext(
   return {
     projectId: project.projectId,
     name: project.name,
-    portfolio: project.portfolio,
     location: folderId ?? "",
     pathSegments: folderId ? [folderId] : []
   };

@@ -113,13 +113,26 @@ export async function pipelineOutputArtifactFile(
   suffix = "",
   formatOverride?: "csv" | "parquet"
 ) {
+  const { content, ...metadata } = await pipelineOutputArtifactBinaryFile(artifact, fallback, suffix, formatOverride);
+  return { ...metadata, contentBase64: content.toString("base64") };
+}
+
+// Internal project-service calls preserve native bytes. Re-encoding these files
+// as external JSON uploads both expands memory and incorrectly applies the 5 MB
+// JSON-upload limit to governed Dataset outputs (binary limit remains bounded).
+export async function pipelineOutputArtifactBinaryFile(
+  artifact: PipelineDeploymentArtifact,
+  fallback: string,
+  suffix = "",
+  formatOverride?: "csv" | "parquet"
+) {
   const format = formatOverride ?? artifact.outputContract?.writeFormat ?? "csv";
   const content = await pipelineOutputArtifactBuffer(artifact, format);
   return {
     fileName: `${safeDatasetName(`${artifact.datasetName}${suffix}`, fallback)}.${format === "parquet" ? "parquet" : "csv"}`,
     mimeType: format === "parquet" ? "application/vnd.apache.parquet" : "text/csv",
     sizeBytes: content.byteLength,
-    contentBase64: content.toString("base64")
+    content
   };
 }
 

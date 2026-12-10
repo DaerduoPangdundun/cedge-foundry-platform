@@ -30,6 +30,7 @@ import { compactLabel, isPipelineMaterializedOutputNode } from "../graph/pipelin
 import type {
   PipelineActionId,
   PipelineCustomTransformDraftRequest,
+  PipelineDeployPanelSession,
   PipelineLocalDeploymentStatus,
   PipelineLocalOutputRecord,
   PipelineLocalTransformRecord,
@@ -139,7 +140,7 @@ export function PipelineOutputsPanel({
   collapsed,
   customTransformDraftRequest,
   deployLoading,
-  deployPanelSessionKey,
+  deployPanelSession,
   deployStarting,
   deploymentArtifacts = [],
   deploymentError,
@@ -208,6 +209,7 @@ export function PipelineOutputsPanel({
   onRunPlan,
   onScheduleMutate,
   onSelectedSyncIdsChange,
+  onConfigureBuildSettings,
   onViewDeploymentHistory,
   onToolAction
 }: {
@@ -221,7 +223,7 @@ export function PipelineOutputsPanel({
   collapsed: boolean;
   customTransformDraftRequest?: PipelineCustomTransformDraftRequest;
   deployLoading: boolean;
-  deployPanelSessionKey: number;
+  deployPanelSession: PipelineDeployPanelSession;
   deployStarting: boolean;
   deploymentArtifacts?: PipelineDeploymentArtifact[];
   deploymentError?: string | null;
@@ -306,6 +308,7 @@ export function PipelineOutputsPanel({
   onRunPlan: () => void;
   onScheduleMutate: (request: PipelineBuildScheduleMutationRequest) => Promise<boolean>;
   onSelectedSyncIdsChange: (syncIds: string[]) => void;
+  onConfigureBuildSettings?: () => void;
   onViewDeploymentHistory: () => void;
   onToolAction: (actionId: PipelineActionId, targetLabel?: string) => void;
 }) {
@@ -451,7 +454,7 @@ export function PipelineOutputsPanel({
           activeOutputNode={activeOutputNode}
           buildSettings={buildSettings}
           deployLoading={deployLoading}
-          deployPanelSessionKey={deployPanelSessionKey}
+          deployPanelSession={deployPanelSession}
           deployStarting={deployStarting}
           deploymentArtifacts={deploymentArtifacts}
           deploymentError={deploymentError}
@@ -470,7 +473,10 @@ export function PipelineOutputsPanel({
           geotemporalSeriesSyncOutputs={geotemporalSeriesSyncOutputs}
           outputNodes={outputNodes}
           selectedSyncIds={selectedSyncIds}
+          onClose={onBackToOutputs}
           onDeploy={onDeploy}
+          onInspectOutput={onInspectOutput}
+          onConfigureBuildSettings={onConfigureBuildSettings}
           onSelectedSyncIdsChange={onSelectedSyncIdsChange}
           onViewDeploymentHistory={onViewDeploymentHistory}
         />

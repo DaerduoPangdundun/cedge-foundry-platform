@@ -1,0 +1,100 @@
+.aip-logic-published-source {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  background: #f3f5f8;
+  color: #26313d;
+}
+
+.aip-logic-published-source__header,
+.aip-logic-published-source__identity,
+.aip-logic-published-source__actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.aip-logic-published-source__header {
+  justify-content: space-between;
+  padding: 10px 16px;
+  background: #fff;
+  border-bottom: 1px solid #d6dce4;
+}
+
+.aip-logic-published-source h1,
+.aip-logic-published-source h2,
+.aip-logic-published-source h3 {
+  margin: 0;
+  font-size: 14px;
+}
+
+.aip-logic-published-source__identity strong { overflow-wrap: anywhere; }
+
+.aip-logic-published-source__body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 360px);
+  min-height: 0;
+  overflow: auto;
+}
+
+.aip-logic-published-source__flow {
+  width: min(100%, 740px);
+  margin-inline: auto;
+  padding: 16px;
+}
+
+.aip-logic-published-source__ports,
+.aip-logic-published-source__inspector {
+  min-width: 0;
+  padding: 12px;
+  background: #fff;
+  overflow-wrap: anywhere;
+}
+
+.aip-logic-published-source__ports {
+  border: 1px solid #d6dce4;
+  border-radius: 4px;
+}
+
+.aip-logic-published-source__ports ul {
+  margin: 6px 0 0;
+  padding-left: 16px;
+}
+
+.aip-logic-published-source__blocks {
+  display: grid;
+  gap: 8px;
+  list-style: none;
+  margin: 8px 0;
+  padding: 0 0 0 12px;
+  border-left: 2px solid #c4d2e2;
+}
+
+.aip-logic-published-source__blocks .bp6-button {
+  min-height: 34px;
+  white-space: normal;
+}
+
+.aip-logic-published-source__blocks .bp6-tag { margin-left: 8px; }
+.aip-logic-published-source__inspector { border-left: 1px solid #d6dce4; }
+.aip-logic-published-source__inspector h3 { margin: 10px 0 6px; }
+
+.aip-logic-published-source__inspector pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  border-radius: 4px;
+  background: #f3f5f8;
+  padding: 8px;
+}
+
+.aip-logic-published-source__notice { padding: 16px; }
+
+@media (max-width: 760px) {
+  .aip-logic-published-source__body { grid-template-columns: minmax(0, 1fr); }
+  .aip-logic-published-source__inspector { border-top: 1px solid #d6dce4; border-left: 0; }
+}

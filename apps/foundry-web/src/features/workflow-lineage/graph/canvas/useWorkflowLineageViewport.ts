@@ -23,6 +23,7 @@ import {
   nodeWidth,
   type CanvasViewport
 } from "../../domain/WorkflowLineageModel";
+import { fitCodeLineageViewport } from "../../integrations/code-lineage/CodeLineageViewport";
 
 export function useWorkflowLineageViewport({
   canvasRef,
@@ -56,7 +57,8 @@ export function useWorkflowLineageViewport({
   visibleNodes: WorkflowLineageNode[];
 }) {
   const initialFitKeyRef = useRef<string | null>(null);
-  const pendingHomeFitRef = useRef(false);
+  const pendingHomeFitRef = useRef<number | null>(null);
+  const homeFitRequestRef = useRef(0);
   const [homeFitVersion, setHomeFitVersion] = useState(0);
 
   const canvasBounds = useMemo(
@@ -66,13 +68,19 @@ export function useWorkflowLineageViewport({
 
   const fitGraphToView = useCallback((nodesOverride?: WorkflowLineageNode[]) => {
     const canvas = canvasRef.current;
+    if (!canvas) return;
+    if (codeLineageActive) {
+      setViewport((current) => fitCodeLineageViewport(canvas, current));
+      return;
+    }
     const targetNodes = nodesOverride ?? visibleNodes;
     const targetRects = [
       ...targetNodes.map((node) => ({ x: node.x, y: node.y, width: nodeWidth, height: nodeHeight })),
       ...(codeLineageActive ? [] : textNodes)
     ];
-    if (!canvas || !targetRects.length) return;
+    if (!targetRects.length) return;
     const canvasRect = canvas.getBoundingClientRect();
+    if (canvasRect.width <= 0 || canvasRect.height <= 0) return;
     const minX = Math.min(...targetRects.map((rect) => rect.x));
     const maxX = Math.max(...targetRects.map((rect) => rect.x + rect.width));
     const minY = Math.min(...targetRects.map((rect) => rect.y));
@@ -97,13 +105,32 @@ export function useWorkflowLineageViewport({
   }, [dataConnectionTableId, layoutResetKey]);
 
   useLayoutEffect(() => {
-    if (homeVisible || !lineageRuntimeId || storedLayoutHasViewport) return;
+    const canvas = canvasRef.current;
+    if (homeVisible || !canvas || typeof ResizeObserver === "undefined") return;
+    let previous = canvas.getBoundingClientRect();
+    let frame = 0;
+    const observer = new ResizeObserver(() => {
+      const next = canvas.getBoundingClientRect();
+      if (Math.abs(next.width - previous.width) < 1 && Math.abs(next.height - previous.height) < 1) return;
+      previous = next;
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => fitGraphToView());
+    });
+    observer.observe(canvas);
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+    };
+  }, [canvasRef, codeLineageActive, fitGraphToView, homeVisible]);
+
+  useLayoutEffect(() => {
+    if (homeVisible || codeLineageActive || !lineageRuntimeId || storedLayoutHasViewport || pendingHomeFitRef.current !== null) return;
     const fitKey = `${lineageRuntimeId}:${nodeCount}`;
     if (initialFitKeyRef.current === fitKey) return;
     initialFitKeyRef.current = fitKey;
-    const frame = requestAnimationFrame(() => fitGraphToView(graphMemberNodes));
-    return () => cancelAnimationFrame(frame);
+    fitGraphToView(graphMemberNodes);
   }, [
+    codeLineageActive,
     fitGraphToView,
     graphMemberNodes,
     homeVisible,
@@ -114,24 +141,21 @@ export function useWorkflowLineageViewport({
 
   useLayoutEffect(() => {
     if (homeVisible || !dataConnectionTableId) return;
-    const frame = requestAnimationFrame(() => fitGraphToView(graphMemberNodes));
-    return () => cancelAnimationFrame(frame);
+    fitGraphToView(graphMemberNodes);
   }, [dataConnectionTableId, fitGraphToView, graphMemberNodes, homeVisible]);
 
   useLayoutEffect(() => {
-    if (homeVisible || !pendingHomeFitRef.current) return;
-    const frame = requestAnimationFrame(() => {
-      if (!canvasRef.current || !graphMemberNodes.length) return;
-      fitGraphToView(graphMemberNodes);
-      pendingHomeFitRef.current = false;
-    });
-    return () => cancelAnimationFrame(frame);
+    // The request and node selection are committed together. Do not fit the
+    // previous render's full catalog before the focused graph is committed.
+    if (homeVisible || pendingHomeFitRef.current !== homeFitVersion) return;
+    if (!canvasRef.current || !graphMemberNodes.length) return;
+    fitGraphToView(graphMemberNodes);
+    pendingHomeFitRef.current = null;
   }, [canvasRef, fitGraphToView, graphMemberNodes, homeFitVersion, homeVisible]);
 
   useLayoutEffect(() => {
-    if (homeVisible || codeLineageActive || !visibleNodes.length) return;
-    const frame = requestAnimationFrame(() => fitGraphToView(visibleNodes));
-    return () => cancelAnimationFrame(frame);
+    if (homeVisible || codeLineageActive || !visibleNodes.length || pendingHomeFitRef.current !== null) return;
+    fitGraphToView(visibleNodes);
     // Scope changes are the explicit user action that should re-fit the graph.
     // Other graph mutations preserve the viewport so editing does not jump.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -171,9 +195,10 @@ export function useWorkflowLineageViewport({
   }, [canvasRef, setViewport]);
 
   const requestHomeGraphFit = useCallback(() => {
-    pendingHomeFitRef.current = true;
+    const version = ++homeFitRequestRef.current;
+    pendingHomeFitRef.current = version;
     setViewport(defaultViewport);
-    setHomeFitVersion((version) => version + 1);
+    setHomeFitVersion(version);
   }, [setViewport]);
 
   return {

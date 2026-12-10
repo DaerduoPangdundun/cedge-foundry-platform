@@ -1,8 +1,12 @@
 import { createHash } from "node:crypto";
-import type {
-  OntologyLinkDefinition,
-  OntologyRegistryResponse
+import {
+  ontologyLinkTypeCandidates,
+  ontologyResourceBinding,
+  type OntologyLinkDefinition,
+  type OntologyRegistryResponse,
+  type OntologyResourceBinding
 } from "#shared/ontology";
+import { isRecord, stringValue } from "../promotion/platform_ontology_payload_primitives.js";
 
 export type OntologyLinkChangeSeverity = "none" | "low" | "medium" | "high" | "critical";
 export type OntologyLinkChangeCategory =
@@ -21,7 +25,7 @@ export interface OntologyLinkFieldChange {
   requiresObjectIndexRematerialization: boolean;
 }
 
-export interface OntologyLinkChangeImpactResponse {
+export interface OntologyLinkChangeImpactResponse extends OntologyResourceBinding {
   ok: boolean;
   kind: "ontology_link_change_impact";
   generatedAt: string;
@@ -81,27 +85,26 @@ export function analyzeOntologyLinkChange(input: {
   registry: OntologyRegistryResponse;
   candidate: unknown;
   generatedAt?: string;
-}): OntologyLinkChangeImpactResponse {
+} & OntologyResourceBinding): OntologyLinkChangeImpactResponse {
   const blockers: string[] = [];
-  const baselineCandidates = input.registry.links.filter((link) => link.id === input.linkTypeId);
+  const baselineCandidates = ontologyLinkTypeCandidates(input.registry.links, input.linkTypeId, input);
   if (baselineCandidates.length !== 1) {
     blockers.push(baselineCandidates.length
-      ? "The active project scope resolves more than one Link Type baseline."
-      : "The active project scope does not contain the Link Type baseline.");
+      ? "The Link Type ID resolves more than one baseline. Select its resource binding."
+      : "The requested scope does not contain the Link Type baseline.");
   }
-  const baseline = baselineCandidates[0];
+  const baseline = baselineCandidates.length === 1 ? baselineCandidates[0] : undefined;
+  const binding = ontologyResourceBinding(baseline ?? input);
   const candidate = linkCandidate(input.candidate);
   if (!candidate) blockers.push("The candidate must contain one Link Type object.");
   if (candidate?.id !== input.linkTypeId) blockers.push("The candidate Link Type id must match the route id.");
-  if (candidate && !candidateMatchesProject(candidate, input.projectId)) {
-    blockers.push("The candidate Link Type project scope does not match the requested project.");
-  }
-  if (baseline && !candidateMatchesProject(baseline, input.projectId)) {
-    blockers.push("The active Link Type baseline is outside the requested project scope.");
+  const scopeMatches = scopeMatchesEdit(input.candidate, input.projectId, binding) && scopeMatchesEdit(candidate, input.projectId, binding);
+  if (!scopeMatches) {
+    blockers.push("The candidate Link Type scope does not match the requested project and resource binding.");
   }
   if (candidate) blockers.push(...candidateContractBlockers(candidate, input.registry));
 
-  const changes = baseline && candidate
+  const changes = baseline && candidate && scopeMatches
     ? FIELD_POLICIES.flatMap((policy) => fieldChange(policy, baseline, candidate))
     : [];
   const breaking = changes.some((change) => change.breaking);
@@ -124,6 +127,7 @@ export function analyzeOntologyLinkChange(input: {
     generatedAt: input.generatedAt ?? new Date().toISOString(),
     projectId: input.projectId,
     linkTypeId: input.linkTypeId,
+    ...binding,
     baselineDigest: baseline ? linkContractDigest(baseline) : "",
     candidateDigest: candidate ? linkContractDigest(candidate) : "",
     status: blockers.length ? "blocked" : changes.length ? "ready" : "no_change",
@@ -191,19 +195,21 @@ function candidateContractBlockers(
 }
 
 function linkCandidate(value: unknown): OntologyLinkDefinition | null {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
-  const record = value as Record<string, unknown>;
-  const candidate = Array.isArray(record.links) ? record.links[0] : record.link ?? value;
-  return candidate && typeof candidate === "object" && !Array.isArray(candidate)
-    ? candidate as OntologyLinkDefinition
-    : null;
+  if (!isRecord(value)) return null;
+  if (Array.isArray(value.links) && value.links.length !== 1) return null;
+  const candidate = Array.isArray(value.links) ? value.links[0] : value.link ?? value;
+  return isRecord(candidate) ? candidate as unknown as OntologyLinkDefinition : null;
 }
 
-function candidateMatchesProject(candidate: OntologyLinkDefinition, projectId: string): boolean {
-  const projectBindingId = candidate.projectBinding?.projectId;
-  const directProjectId = candidate.projectId;
-  return (!projectBindingId || projectBindingId === projectId)
-    && (!directProjectId || directProjectId === projectId);
+function scopeMatchesEdit(value: unknown, projectId: string, binding: OntologyResourceBinding): boolean {
+  if (!isRecord(value)) return true;
+  const expected = { projectId, resourceId: binding.resourceId, resourceType: binding.resourceType };
+  return [value, isRecord(value.projectBinding) ? value.projectBinding : {}].every(scope =>
+    Object.entries(expected).every(([field, expectedValue]) => {
+      const supplied = stringValue(scope[field]);
+      return !supplied || supplied === expectedValue;
+    })
+  );
 }
 
 function valueAtPath(value: unknown, path: string): unknown {

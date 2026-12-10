@@ -1,0 +1,37 @@
+/* Verified publication source: components/DrawingDirectory.css */
+.cad-native-workflow .cad-source-directory{display:flex;flex-direction:column;min-width:0;gap:10px}
+.cad-native-workflow .cad-directory-formats{display:flex;flex-wrap:wrap;gap:6px;min-width:0}
+.cad-native-workflow .cad-directory-formats>button{display:flex;align-items:center;gap:7px;min-height:34px;border:1px solid var(--line,#d8d5df);border-radius:4px;padding:6px 10px;background:#fff;color:#161616;font:inherit;font-size:13px}
+.cad-native-workflow .cad-directory-formats>button[aria-pressed=true]{border-color:var(--purple,#7850b3);background:#f8f4ff;color:var(--purple,#7850b3);font-weight:600}
+.cad-native-workflow .cad-directory-formats>button>span{font-size:12px;font-variant-numeric:tabular-nums}
+.cad-native-workflow .cad-directory-count{margin:0;font-size:12px;line-height:1.6;color:#525252;overflow-wrap:anywhere}
+.cad-native-workflow .cad-directory-items{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr));gap:8px;min-width:0;align-items:start}
+.cad-native-workflow .cad-directory-item{min-width:0;border:1px solid var(--line,#e0e0e0);border-radius:4px;background:#fff;overflow:hidden}
+.cad-native-workflow .cad-directory-item.selected{border-color:#a888df;background:#f8f4ff}
+.cad-native-workflow .cad-directory-item>button{display:flex;align-items:center;gap:9px;width:100%;min-height:72px;min-width:0;padding:10px;border:0;background:transparent;color:#161616;text-align:left;font:inherit}
+.cad-native-workflow .cad-directory-item>button>span{flex:1;min-width:0}
+.cad-native-workflow .cad-directory-item>button>svg{flex-shrink:0}
+.cad-native-workflow .cad-directory-item strong,.cad-native-workflow .cad-directory-item small{display:block;overflow-wrap:anywhere;line-height:1.55}
+.cad-native-workflow .cad-directory-item strong{font-size:13px;font-weight:600}
+.cad-native-workflow .cad-directory-item small{font-size:12px;margin-top:5px}
+.cad-native-workflow .cad-directory-item small>b{font-size:11px;letter-spacing:.03em}
+.cad-native-workflow .cad-directory-item>button:hover:not(:disabled){background:#faf7ff}
+.cad-native-workflow .cad-directory-item>button:disabled{color:#6f6f6f}
+.cad-native-workflow .cad-directory-item button:focus-visible,.cad-native-workflow .cad-directory-formats button:focus-visible{outline:2px solid var(--purple,#7850b3);outline-offset:-3px}
+.cad-native-workflow .cad-directory-opening,.cad-native-workflow .cad-directory-unavailable{margin:0;padding:0 10px 10px;font-size:12px;line-height:1.6;overflow-wrap:anywhere}
+.cad-native-workflow .cad-directory-opening{color:var(--purple,#7850b3)}
+.cad-native-workflow .cad-directory-unavailable{color:#6f6f6f}
+.cad-native-workflow .cad-directory-empty{margin:0;font-size:13px;line-height:1.7;overflow-wrap:anywhere}
+.cad-native-workflow .cad-directory-actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center;min-width:0}
+.cad-native-workflow .cad-source-directory.compact .cad-directory-items{grid-template-columns:minmax(0,1fr)}
+.cad-native-workflow .cad-project-file-panel>.cad-source-directory{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain}
+.cad-native-workflow .cad-project-file-panel>.cad-source-directory>*{flex-shrink:0}
+.cad-native-workflow .cad-project-home>.cad-project-file-panel{height:calc(100dvh - 68px);max-height:calc(100dvh - 68px);width:320px;overflow:hidden}
+.cad-native-workflow .cad-project-file-panel>.cad-project-file-heading,.cad-native-workflow .cad-project-file-panel>.cad-button,.cad-native-workflow .cad-project-file-panel>.cad-help,.cad-native-workflow .cad-project-file-panel>.cad-error,.cad-native-workflow .cad-project-file-panel>.cad-link{flex-shrink:0}
+.cad-native-workflow .cad-project-home .cad-project-context>.cad-link{white-space:normal;text-align:left}
+.cad-native-workflow .cad-project-file-matches>.cad-source-directory{width:100%}
+.cad-native-workflow .cad-project-file-matches .cad-directory-formats>button{font-size:13px;padding:6px 10px}
+.cad-native-workflow .cad-project-file-matches .cad-directory-item>button{max-width:none;padding:10px;border:0;border-radius:0;gap:9px;font-size:13px}
+@media(max-width:600px){.cad-native-workflow .cad-project-home>.cad-project-file-panel{height:calc(100dvh - 58px);max-height:calc(100dvh - 58px);width:320px}.cad-native-workflow .cad-directory-formats>button{min-height:38px}.cad-native-workflow .cad-directory-items{grid-template-columns:minmax(0,1fr)}.cad-native-workflow .cad-project-context>.cad-link{max-width:100%}.cad-native-workflow .cad-project-file-panel>.cad-error{margin:0;padding:10px;overflow-wrap:anywhere}}
+
+

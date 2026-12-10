@@ -1,3 +1,5 @@
+import type { ProjectResourceBinding } from "./types";
+
 export type OntologyAuxiliaryUsageRow = {
   id: string;
   icon: string;
@@ -5,9 +7,11 @@ export type OntologyAuxiliaryUsageRow = {
   label: string;
   detail: string;
   references: string[];
+  href?: string;
   target?: {
-    type: "objectType";
+    type: "objectType" | "link" | "ontologyInterface" | "ontologySharedProperty" | "ontologyValueType" | "ontologyCodeRepository";
     id: string;
+    binding?: ProjectResourceBinding;
   };
 };
 

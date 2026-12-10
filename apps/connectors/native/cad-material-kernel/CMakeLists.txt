@@ -1,0 +1,31 @@
+cmake_minimum_required(VERSION 3.20)
+project(cad_material_kernel LANGUAGES CXX)
+
+add_library(cad_material_kernel STATIC cad_material_kernel.cpp cad_shader_graph.cpp cad_shader_voronoi.cpp)
+target_compile_features(cad_material_kernel PUBLIC cxx_std_17)
+
+add_library(cad_path_tracer STATIC cad_path_tracer.cpp cad_trace_geometry.cpp cad_trace_material.cpp cad_trace_lighting.cpp cad_trace_denoise.cpp
+  cad_trace_volume.cpp)
+target_compile_features(cad_path_tracer PUBLIC cxx_std_17)
+target_link_libraries(cad_path_tracer PUBLIC cad_material_kernel)
+
+add_library(cad_atmosphere STATIC cad_atmosphere.cpp)
+target_compile_features(cad_atmosphere PUBLIC cxx_std_17)
+add_library(cad_world_composer STATIC cad_world_composer.cpp)
+target_compile_features(cad_world_composer PUBLIC cxx_std_17)
+
+include(CTest)
+if(BUILD_TESTING)
+  add_executable(cad_material_kernel_test cad_material_kernel_test.cpp)
+  target_link_libraries(cad_material_kernel_test PRIVATE cad_material_kernel)
+  add_test(NAME cad_material_kernel_test COMMAND cad_material_kernel_test)
+  add_executable(cad_path_tracer_test cad_path_tracer_test.cpp)
+  target_link_libraries(cad_path_tracer_test PRIVATE cad_path_tracer)
+  add_test(NAME cad_path_tracer_test COMMAND cad_path_tracer_test)
+  add_executable(cad_atmosphere_test cad_atmosphere_test.cpp)
+  target_link_libraries(cad_atmosphere_test PRIVATE cad_atmosphere)
+  add_test(NAME cad_atmosphere_test COMMAND cad_atmosphere_test)
+  add_executable(cad_world_composer_test cad_world_composer_test.cpp)
+  target_link_libraries(cad_world_composer_test PRIVATE cad_world_composer)
+  add_test(NAME cad_world_composer_test COMMAND cad_world_composer_test)
+endif()

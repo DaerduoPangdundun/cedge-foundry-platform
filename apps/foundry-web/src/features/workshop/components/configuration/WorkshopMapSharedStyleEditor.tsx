@@ -12,6 +12,7 @@ import {
   InputGroup,
   NumericInput
 } from "@blueprintjs/core";
+import { useI18n } from "../../../../i18n/context";
 import type { ObjectType } from "../../../../shared/types";
 import type { MapRelatedLink } from "../../../map/model/data/mapData";
 import type { MapFunctionStyleCandidate } from "../../../map/model/functions/mapFunctionStyle";
@@ -35,6 +36,7 @@ export function WorkshopMapSharedStyleEditor({
   functionCandidates: readonly MapFunctionStyleCandidate[];
   onChange: (updates: Partial<WorkshopMapObjectLayer>) => void;
 }) {
+  const i18n = useI18n();
   const style = layer.colorStyle ?? { mode: "fixed" };
   const firstPropertyId = objectType?.properties?.[0]?.id;
   const firstNumericPropertyId = objectType?.properties?.find((property) => (
@@ -68,7 +70,7 @@ export function WorkshopMapSharedStyleEditor({
     : continuousDefault;
   return <>
     <WorkshopMapOpacityConfiguration layer={layer} objectType={objectType} onChange={onChange} />
-    <FormGroup label="Color mode">
+    <FormGroup label={i18n.t("workshop.map.sharedStyle.colorMode")}>
       <HTMLSelect
         fill
         value={style.mode}
@@ -80,15 +82,15 @@ export function WorkshopMapSharedStyleEditor({
           )
         })}
       >
-        <option value="fixed">Fixed by geometry</option>
-        <option disabled={!categoricalDefault} value="categorical">Categorical value</option>
-        <option disabled={!continuousDefault} value="continuous">Continuous value</option>
+        <option value="fixed">{i18n.t("workshop.map.sharedStyle.fixedByGeometry")}</option>
+        <option disabled={!categoricalDefault} value="categorical">{i18n.t("workshop.map.sharedStyle.categoricalValue")}</option>
+        <option disabled={!continuousDefault} value="continuous">{i18n.t("workshop.map.sharedStyle.continuousValue")}</option>
       </HTMLSelect>
     </FormGroup>
     {style.mode === "categorical" ? <>
       {categoricalSource ? <WorkshopMapValueSourceEditor
         functionCandidates={functionCandidates}
-        label="Color value"
+        label={i18n.t("workshop.map.sharedStyle.colorValue")}
         objectType={objectType}
         value={categoricalSource}
         variables={variables}
@@ -99,8 +101,8 @@ export function WorkshopMapSharedStyleEditor({
             valueSource
           }
         })}
-      /> : <Callout intent="warning">No compatible categorical value source is available.</Callout>}
-      <FormGroup label="Value mapping">
+      /> : <Callout intent="warning">{i18n.t("workshop.map.sharedStyle.noCategoricalSource")}</Callout>}
+      <FormGroup label={i18n.t("workshop.map.sharedStyle.valueMapping")}>
         <HTMLSelect
           fill
           value={style.mapping ?? "automatic"}
@@ -111,14 +113,14 @@ export function WorkshopMapSharedStyleEditor({
             }
           })}
         >
-          <option value="automatic">Automatic palette</option>
-          <option value="manual">Manual palette</option>
-          <option value="none">No mapping</option>
+          <option value="automatic">{i18n.t("workshop.map.sharedStyle.automaticPalette")}</option>
+          <option value="manual">{i18n.t("workshop.map.sharedStyle.manualPalette")}</option>
+          <option value="none">{i18n.t("workshop.map.sharedStyle.noMapping")}</option>
         </HTMLSelect>
       </FormGroup>
       {style.mapping === "manual" ? <FormGroup
-        helperText="Comma-separated hexadecimal colors, assigned in value order."
-        label="Palette"
+        helperText={i18n.t("workshop.map.sharedStyle.paletteHelp")}
+        label={i18n.t("workshop.map.sharedStyle.palette")}
       >
         <InputGroup
           value={(style.palette ?? []).join(", ")}
@@ -132,7 +134,7 @@ export function WorkshopMapSharedStyleEditor({
       {continuousSource ? <WorkshopMapValueSourceEditor
         allowTimeSeries
         functionCandidates={functionCandidates}
-        label="Color value"
+        label={i18n.t("workshop.map.sharedStyle.colorValue")}
         numericOnly
         objectType={objectType}
         value={continuousSource}
@@ -144,8 +146,8 @@ export function WorkshopMapSharedStyleEditor({
             valueSource
           }
         })}
-      /> : <Callout intent="warning">No compatible numeric value source is available.</Callout>}
-      <FormGroup label="Domain">
+      /> : <Callout intent="warning">{i18n.t("workshop.map.pointDisplay.noNumericSource")}</Callout>}
+      <FormGroup label={i18n.t("workshop.map.sharedStyle.domain")}>
         <HTMLSelect
           fill
           value={style.domainMode ?? "automatic"}
@@ -158,17 +160,17 @@ export function WorkshopMapSharedStyleEditor({
             } });
           }}
         >
-          <option value="automatic">Automatic</option>
-          <option value="manual">Manual</option>
+          <option value="automatic">{i18n.t("workshop.map.pointDisplay.automatic")}</option>
+          <option value="manual">{i18n.t("workshop.map.sharedStyle.manual")}</option>
         </HTMLSelect>
       </FormGroup>
       {style.domainMode === "manual" ? <div className="workshop-canonical__map-style-range">
-        <NumberInput label="Minimum" value={style.min ?? 0} onChange={(min) => onChange({ colorStyle: { ...style, min } })} />
-        <NumberInput label="Maximum" value={style.max ?? 100} onChange={(max) => onChange({ colorStyle: { ...style, max } })} />
+        <NumberInput label={i18n.t("workshop.map.sharedStyle.minimum")} value={style.min ?? 0} onChange={(min) => onChange({ colorStyle: { ...style, min } })} />
+        <NumberInput label={i18n.t("workshop.map.sharedStyle.maximum")} value={style.max ?? 100} onChange={(max) => onChange({ colorStyle: { ...style, max } })} />
       </div> : null}
       <div className="workshop-canonical__map-style-range">
-        <ColorInput label="Low color" value={style.startColor} onChange={(startColor) => onChange({ colorStyle: { ...style, startColor } })} />
-        <ColorInput label="High color" value={style.endColor} onChange={(endColor) => onChange({ colorStyle: { ...style, endColor } })} />
+        <ColorInput label={i18n.t("workshop.map.sharedStyle.lowColor")} value={style.startColor} onChange={(startColor) => onChange({ colorStyle: { ...style, startColor } })} />
+        <ColorInput label={i18n.t("workshop.map.sharedStyle.highColor")} value={style.endColor} onChange={(endColor) => onChange({ colorStyle: { ...style, endColor } })} />
       </div>
     </> : null}
     <WorkshopMapTooltipConfiguration

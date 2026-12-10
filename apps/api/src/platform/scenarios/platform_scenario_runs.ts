@@ -9,7 +9,7 @@ import type { PlatformStorageOptions } from "../../core/persistence/platform_sto
 import {
   projectContextMatches,
   type PlatformProjectContextFilters
-} from "../projects/project_context_filtering.js";
+} from "../projects/access/project_context_filtering.js";
 import { platformTenantScope, type PlatformTenantScope } from "../tenancy/platform_tenant_scope.js";
 
 const AI_AREA = "ai";

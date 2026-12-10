@@ -29,9 +29,9 @@
 
 .pipeline-dataset-output-settings {
   display: grid;
-  border: 1px solid #d4dce5;
+  border: 1px solid var(--pipeline-border, #d4dce5);
   border-radius: 3px;
-  background: #ffffff;
+  background: var(--pipeline-surface, #ffffff);
 }
 
 .pipeline-dataset-output-settings details + details {
@@ -62,7 +62,7 @@
   gap: 8px;
   padding: 8px 10px 10px 35px;
   border-top: 1px solid #e5e9ef;
-  background: #f7f9fb;
+  background: var(--pipeline-muted-surface, #f7f9fb);
 }
 
 .pipeline-dataset-output-settings__body > label {
@@ -94,6 +94,83 @@
 
 .pipeline-dataset-output-settings__error {
   color: #c23030;
+}
+
+.pipeline-dataset-output-settings summary > .pipeline-dataset-expectation-count {
+  color: #475569;
+  font-variant-numeric: tabular-nums;
+}
+
+.pipeline-dataset-expectations {
+  gap: 0;
+  padding: 0 12px;
+}
+
+.pipeline-dataset-expectations__group {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+  padding: 10px 0;
+}
+
+.pipeline-dataset-expectations__group + .pipeline-dataset-expectations__group {
+  border-top: 1px solid #dce3eb;
+}
+
+.pipeline-dataset-expectations__group > small:not(.pipeline-dataset-output-settings__error) {
+  color: #526173;
+  line-height: 1.35;
+}
+
+.pipeline-dataset-expectations__bounds,
+.pipeline-dataset-expectations__add {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  align-items: end;
+  gap: 7px 10px;
+}
+
+.pipeline-dataset-expectations__add {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.pipeline-dataset-expectations__bounds label,
+.pipeline-dataset-expectations__add label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.pipeline-dataset-expectations__add > .bp6-button {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+
+.pipeline-dataset-expectations__keys {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: 4px 10px;
+}
+
+.pipeline-dataset-expectations__keys .bp6-control {
+  margin-bottom: 0;
+  overflow-wrap: anywhere;
+}
+
+.pipeline-dataset-expectation-rule {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px 4px 8px;
+  border: 1px solid #dce3eb;
+  border-radius: 3px;
+  background: #ffffff;
+  overflow-wrap: anywhere;
+}
+
+.pipeline-dataset-expectation-rule small {
+  display: block;
 }
 
 .pipeline-object-type-output-settings__invalid select {

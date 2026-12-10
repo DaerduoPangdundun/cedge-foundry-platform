@@ -10,6 +10,7 @@ import type {
   DataConnectionWriteBackRequest
 } from "#shared/data-connection";
 import type {
+  OntologyInterfaceDefinition,
   OntologyObjectTypeDefinition,
   OntologyRegistryResponse,
   OntologySourceMappingDefinition
@@ -20,6 +21,14 @@ import type {
   PlatformGovernedWriteExecutor,
   PlatformGovernedWriteExecutorReadiness
 } from "../proposals/write_proposal_service.js";
+import {
+  interfaceActionLinkBacking,
+  objectTypeImplementsActionInterface,
+  resolveInterfaceActionLinks,
+  type InterfaceActionLinkReference,
+  type ResolvedInterfaceActionLink
+} from "../validation/action_interface_link_resolution.js";
+import { resolveInterfaceActionPropertyMappings } from "../validation/action_interface_property_resolution.js";
 
 const EXECUTOR_NAME = "interface_data_connection_writeback";
 const PREVIEW_KIND = "action_interface_data_connection_writeback";
@@ -35,6 +44,8 @@ interface InterfaceWritePreview {
     concreteObjectId?: string;
     concreteTargetObjectTypeId?: string;
     concreteTargetObjectId?: string;
+    linkConstraintId?: string;
+    propertyMappings?: ActionInterfaceExecutionResolution["propertyMappings"];
   };
   source?: {
     mappingId: string;
@@ -49,6 +60,7 @@ interface InterfaceWritePreview {
 
 interface InterfaceLinkWritePreview {
   linkTypeId: string;
+  direction?: ResolvedInterfaceActionLink["direction"];
   backingObjectTypeId: string;
   backingObjectId?: string;
   sourcePropertyId: string;
@@ -136,6 +148,8 @@ async function resolveProposalWrite(
   const action = proposal.actions[0]!;
   const ontology = options.ontology.registry({
     scope: "project",
+    organizationId: proposal.organizationId,
+    spaceId: proposal.spaceId,
     projectId: proposal.projectId,
     resourceId: proposal.resourceId,
     resourceType: proposal.resourceType
@@ -186,7 +200,8 @@ async function resolveProposalWrite(
         interfaceId: resolution.interfaceId,
         operation: resolution.operation as "create" | "update" | "delete",
         concreteObjectTypeId: resolution.concreteObjectTypeId!,
-        ...(resolution.concreteObjectId ? { concreteObjectId: resolution.concreteObjectId } : {})
+        ...(resolution.concreteObjectId ? { concreteObjectId: resolution.concreteObjectId } : {}),
+        ...(resolution.operation !== "delete" ? { propertyMappings: structuredClone(resolution.propertyMappings) } : {})
       },
       source: {
         mappingId: bound.mapping.id,
@@ -296,15 +311,12 @@ function resolveLinkWrites(
   const blockers: string[] = [];
   const warnings: string[] = [];
   const linkWrites: InterfaceLinkWritePreview[] = [];
-  for (const backing of resolution.concreteLinkBackings ?? []) {
-    const link = ontology.links.find((candidate) => candidate.id === backing.linkTypeId);
-    if (!link
-      || !link.implemented
-      || link.from !== resolution.concreteObjectTypeId
-      || link.to !== resolution.concreteTargetObjectTypeId
-      || link.backingObject?.objectTypeId !== backing.backingObjectTypeId
-      || link.backingObject.fromProperty !== backing.sourcePropertyId
-      || link.backingObject.toProperty !== backing.targetPropertyId) {
+  const backings = resolution.concreteLinkBackings ?? [];
+  const current = currentInterfaceLinkSelection(ontology, resolution, backings.map((backing) => backing.linkTypeId));
+  if (!current.ok) return { blockers: [current.error], warnings };
+  for (const backing of backings) {
+    const link = current.links.get(backing.linkTypeId);
+    if (!link || !sameInterfaceLinkBacking(link, backing)) {
       blockers.push(`Backing-object mapping for Interface link '${backing.linkTypeId}' changed after submission.`);
       continue;
     }
@@ -354,7 +366,7 @@ function resolveLinkWrites(
     const targetField = candidate.mapping.fields.find((field) =>
       field.targetPropertyId === backing.targetPropertyId
     )?.sourceField;
-    if (!sourceField || !targetField) {
+    if (!sourceField || !targetField || sourceField === targetField) {
       blockers.push(`Backing object type '${objectType.id}' has incomplete endpoint field mappings.`);
       continue;
     }
@@ -364,6 +376,7 @@ function resolveLinkWrites(
     };
     linkWrites.push({
       linkTypeId: backing.linkTypeId,
+      direction: link.direction,
       backingObjectTypeId: backing.backingObjectTypeId,
       ...(backing.backingObjectId ? { backingObjectId: backing.backingObjectId } : {}),
       sourcePropertyId: backing.sourcePropertyId,
@@ -403,7 +416,7 @@ function resolveLinkWrites(
       }
     });
   }
-  if (linkWrites.length !== (resolution.concreteLinkBackings?.length ?? 0)) {
+  if (linkWrites.length !== backings.length) {
     return { blockers, warnings };
   }
   return {
@@ -416,13 +429,47 @@ function resolveLinkWrites(
         concreteObjectTypeId: resolution.concreteObjectTypeId!,
         concreteObjectId: resolution.concreteObjectId,
         concreteTargetObjectTypeId: resolution.concreteTargetObjectTypeId,
-        concreteTargetObjectId: resolution.concreteTargetObjectId
+        concreteTargetObjectId: resolution.concreteTargetObjectId,
+        ...(resolution.linkConstraintId ? { linkConstraintId: resolution.linkConstraintId } : {})
       },
       linkWrites
     },
     blockers,
     warnings
   };
+}
+
+function currentInterfaceLinkSelection(
+  ontology: OntologyRegistryResponse,
+  reference: InterfaceActionLinkReference,
+  expectedIds: string[]
+): { ok: true; links: Map<string, ResolvedInterfaceActionLink> } | { ok: false; error: string } {
+  // Older proposals did not persist a constraint identifier and only resolved forward links.
+  const expected = new Set(expectedIds);
+  const selection = reference.linkConstraintId
+    ? resolveInterfaceActionLinks(ontology, reference)
+    : { ok: true as const, links: ontology.links
+      .filter((link) => expected.has(link.id) && link.implemented
+        && link.from === reference.concreteObjectTypeId && link.to === reference.concreteTargetObjectTypeId)
+      .map((link) => ({ link, direction: "forward" as const })) };
+  const message = "The concrete Interface link selection changed. Submit the action again against the current Ontology.";
+  if (!selection.ok) return { ok: false, error: `${message} ${selection.error}` };
+  const links = new Map(selection.links.map((item) => [item.link.id, item]));
+  if (links.size !== selection.links.length || expected.size !== expectedIds.length
+    || links.size !== expected.size || expectedIds.some((id) => !links.has(id))) {
+    return { ok: false, error: message };
+  }
+  return { ok: true, links };
+}
+
+function sameInterfaceLinkBacking(
+  link: ResolvedInterfaceActionLink,
+  approved: Pick<InterfaceLinkWritePreview, "backingObjectTypeId" | "sourcePropertyId" | "targetPropertyId">
+): boolean {
+  const backing = interfaceActionLinkBacking(link);
+  return backing?.backingObjectTypeId === approved.backingObjectTypeId
+    && backing.sourcePropertyId === approved.sourcePropertyId
+    && backing.targetPropertyId === approved.targetPropertyId;
 }
 
 function resolveCurrentBinding(
@@ -446,8 +493,7 @@ function resolveCurrentBinding(
     candidate.id === resolution.interfaceId
   );
   if (!objectType || !ontologyInterface
-    || !ontologyInterface.implementedBy.includes(objectType.id)
-    || !objectType.interfaces?.includes(ontologyInterface.id)) {
+    || !objectTypeImplementsActionInterface(objectType, ontologyInterface)) {
     return {
       blockers: [
         `Concrete object type '${resolution.concreteObjectTypeId ?? "unresolved"}' is no longer a consistent implementation of '${resolution.interfaceId}'.`
@@ -456,6 +502,10 @@ function resolveCurrentBinding(
   }
   if (objectType.sourceBlueprint?.manualEditsAllowed !== true) {
     blockers.push(`Ontology object type '${objectType.id}' does not allow governed manual edits.`);
+  }
+  if (resolution.operation !== "delete") {
+    const issue = interfacePropertyMappingIssue(ontology, ontologyInterface, objectType, resolution.propertyMappings);
+    if (issue) blockers.push(issue);
   }
   if (resolution.operation !== "delete" && !isRecord(payload)) {
     blockers.push("Interface action payload is not an object.");
@@ -502,6 +552,22 @@ function resolveCurrentBinding(
     sourceTypeId: candidates[0]!.sourceTypeId,
     blockers
   };
+}
+
+function interfacePropertyMappingIssue(
+  ontology: OntologyRegistryResponse,
+  ontologyInterface: OntologyInterfaceDefinition,
+  objectType: OntologyObjectTypeDefinition,
+  expected: ActionInterfaceExecutionResolution["propertyMappings"]
+): string | undefined {
+  const current = resolveInterfaceActionPropertyMappings(
+    ontology, ontologyInterface, objectType, expected.map((mapping) => mapping.interfacePropertyId)
+  );
+  const message = "Interface property mapping changed. Submit the action again against the current Ontology.";
+  if (!current.ok) return `${message} ${current.error}`;
+  return current.mappings.some((mapping, index) => mapping.objectPropertyId !== expected[index]?.objectPropertyId)
+    ? message
+    : undefined;
 }
 
 function sourceFields(
@@ -671,6 +737,8 @@ async function currentPreviewBlockers(
   }
   const ontology = options.ontology.registry({
     scope: "project",
+    organizationId: outbox.organizationId,
+    spaceId: outbox.spaceId,
     projectId: outbox.projectId,
     resourceId: outbox.resourceId,
     resourceType: outbox.resourceType
@@ -684,10 +752,11 @@ async function currentPreviewBlockers(
   const mapping = ontology.sourceMappings.find((candidate) =>
     candidate.id === preview.source?.mappingId
   );
-  if (!objectType || !ontologyInterface
-    || !ontologyInterface.implementedBy.includes(objectType.id)
-    || !objectType.interfaces?.includes(ontologyInterface.id)) {
+  if (!objectType || !ontologyInterface || !objectTypeImplementsActionInterface(objectType, ontologyInterface)) {
     blockers.push("The concrete Interface implementation changed after dry-run.");
+  } else if (preview.resolution.propertyMappings) {
+    const issue = interfacePropertyMappingIssue(ontology, ontologyInterface, objectType, preview.resolution.propertyMappings);
+    if (issue) blockers.push(issue);
   }
   if (!mapping
     || mapping.targetObjectTypeId !== preview.resolution.concreteObjectTypeId
@@ -806,17 +875,18 @@ async function executeLinkWrites(
         backingObjectId: authoritativeId
       });
       if (preview.resolution.operation === "create_link") {
+        const source = {
+          objectTypeId: preview.resolution.concreteObjectTypeId,
+          objectId: preview.resolution.concreteObjectId!
+        };
+        const target = {
+          objectTypeId: preview.resolution.concreteTargetObjectTypeId!,
+          objectId: preview.resolution.concreteTargetObjectId!
+        };
         createdLinks.push({
           effectId: preview.resolution.effectId,
           linkTypeId: linkWrite.linkTypeId,
-          source: {
-            objectTypeId: preview.resolution.concreteObjectTypeId,
-            objectId: preview.resolution.concreteObjectId!
-          },
-          target: {
-            objectTypeId: preview.resolution.concreteTargetObjectTypeId!,
-            objectId: preview.resolution.concreteTargetObjectId!
-          },
+          ...(linkWrite.direction === "reverse" ? { source: target, target: source } : { source, target }),
           backingObjectTypeId: linkWrite.backingObjectTypeId,
           backingObjectId: authoritativeId
         });
@@ -861,10 +931,14 @@ async function currentLinkPreviewBlockers(
   }
   const ontology = options.ontology.registry({
     scope: "project",
+    organizationId: outbox.organizationId,
+    spaceId: outbox.spaceId,
     projectId: outbox.projectId,
     resourceId: outbox.resourceId,
     resourceType: outbox.resourceType
   });
+  const current = currentInterfaceLinkSelection(ontology, preview.resolution, preview.linkWrites.map((write) => write.linkTypeId));
+  if (!current.ok) return [current.error];
   const dataConnection = await options.dataConnection.registry({
     projectId: outbox.projectId,
     resourceId: outbox.resourceId,
@@ -883,14 +957,8 @@ async function currentLinkPreviewBlockers(
     if ((linkWrite.request.branchName ?? "") !== (outbox.branchContext?.branchName ?? "")) {
       blockers.push(`Backing-link branch identity for '${linkWrite.linkTypeId}' changed after dry-run.`);
     }
-    const link = ontology.links.find((candidate) => candidate.id === linkWrite.linkTypeId);
-    if (!link
-      || !link.implemented
-      || link.from !== preview.resolution.concreteObjectTypeId
-      || link.to !== preview.resolution.concreteTargetObjectTypeId
-      || link.backingObject?.objectTypeId !== linkWrite.backingObjectTypeId
-      || link.backingObject.fromProperty !== linkWrite.sourcePropertyId
-      || link.backingObject.toProperty !== linkWrite.targetPropertyId) {
+    const link = current.links.get(linkWrite.linkTypeId);
+    if (!link || link.direction !== (linkWrite.direction ?? "forward") || !sameInterfaceLinkBacking(link, linkWrite)) {
       blockers.push(`The backing-object mapping for link '${linkWrite.linkTypeId}' changed after dry-run.`);
     }
     const mapping = ontology.sourceMappings.find((candidate) =>
@@ -957,6 +1025,7 @@ function parsedPreview(value: unknown): InterfaceWritePreview | null {
     if (!stringValue(value.resolution.concreteObjectId)
       || !stringValue(value.resolution.concreteTargetObjectTypeId)
       || !stringValue(value.resolution.concreteTargetObjectId)
+      || (value.resolution.linkConstraintId !== undefined && !stringValue(value.resolution.linkConstraintId))
       || !Array.isArray(value.linkWrites)
       || !value.linkWrites.length
       || !value.linkWrites.every(validLinkWritePreview)) {
@@ -966,6 +1035,11 @@ function parsedPreview(value: unknown): InterfaceWritePreview | null {
   }
   if (!isRecord(value.source)
     || !isRecord(value.request)
+    || (value.resolution.propertyMappings !== undefined && (
+      !Array.isArray(value.resolution.propertyMappings)
+      || !value.resolution.propertyMappings.every((mapping) => isRecord(mapping)
+        && stringValue(mapping.interfacePropertyId) && stringValue(mapping.objectPropertyId))
+    ))
     || !stringValue(value.source.mappingId)
     || !stringValue(value.source.sourceId)
     || !stringValue(value.source.sourceTypeId)
@@ -985,6 +1059,7 @@ function parsedPreview(value: unknown): InterfaceWritePreview | null {
 function validLinkWritePreview(value: unknown): boolean {
   return isRecord(value)
     && stringValue(value.linkTypeId) !== ""
+    && (value.direction === undefined || value.direction === "forward" || value.direction === "reverse")
     && stringValue(value.backingObjectTypeId) !== ""
     && stringValue(value.sourcePropertyId) !== ""
     && stringValue(value.targetPropertyId) !== ""

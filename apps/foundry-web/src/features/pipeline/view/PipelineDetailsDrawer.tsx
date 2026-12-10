@@ -1,9 +1,11 @@
 import {
   Button,
   Callout,
+  Classes,
   Drawer,
   FormGroup,
   Icon,
+  InputGroup,
   NonIdealState,
   Spinner,
   Tag,
@@ -12,6 +14,7 @@ import {
 import { useEffect, useMemo, useState } from "react";
 import type { I18nApi } from "../../../i18n";
 import { projectCanWriteResources, projectEffectiveRole } from "../../../shared/project-records";
+import type { PipelineWorkspaceResourceVersion } from "../controllers/usePipelineWorkspaceRemote";
 import {
   loadPipelineDetails,
   pipelineGovernedOutputMarkings,
@@ -27,7 +30,8 @@ export function PipelineDetailsDrawer({
   location,
   pipelineId,
   projectId,
-  onClose
+  onClose,
+  onResourceMetadataSaved
 }: {
   i18n: I18nApi;
   isOpen: boolean;
@@ -35,6 +39,7 @@ export function PipelineDetailsDrawer({
   pipelineId: string;
   projectId: string;
   onClose: () => void;
+  onResourceMetadataSaved?: (version: PipelineWorkspaceResourceVersion, previousUpdatedAt: string) => void;
 }) {
   const [record, setRecord] = useState<PipelineDetailsRecord | null>(null);
   const [description, setDescription] = useState("");
@@ -42,6 +47,13 @@ export function PipelineDetailsDrawer({
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [manualCopyUrl, setManualCopyUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!copied) return undefined;
+    const timer = window.setTimeout(() => setCopied(false), 1600);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
 
   useEffect(() => {
     if (!isOpen || !projectId || !pipelineId) return undefined;
@@ -93,6 +105,8 @@ export function PipelineDetailsDrawer({
     setError(null);
     try {
       const next = await savePipelineDescription(record, description);
+      const { projectId, resourceId, updatedAt } = next.resource;
+      onResourceMetadataSaved?.({ projectId, resourceId, updatedAt }, record.resource.updatedAt);
       setRecord(next);
       setDescription(pipelineResourceDescription(next.resource.metadata));
     } catch (reason) {
@@ -103,23 +117,30 @@ export function PipelineDetailsDrawer({
   }
 
   async function handleCopyLink() {
-    if (typeof window === "undefined" || !navigator.clipboard) return;
-    await navigator.clipboard.writeText(window.location.href);
-    setCopied(true);
-    window.setTimeout(() => setCopied(false), 1600);
+    const url = window.location.href;
+    try {
+      await navigator.clipboard.writeText(url);
+      setManualCopyUrl(null);
+      setCopied(true);
+    } catch {
+      setCopied(false);
+      setManualCopyUrl(url);
+    }
   }
 
   return (
     <Drawer
       className="pipeline-details-drawer"
+      hasBackdrop
       icon="info-sign"
       isOpen={isOpen}
       onClose={onClose}
       position="right"
-      size={420}
+      portalClassName="pipeline-details-drawer-portal"
+      size="min(420px, 100vw)"
       title={i18n.t("pipeline.details.title")}
     >
-      <div className="pipeline-details-drawer__body">
+      <div className={`${Classes.DRAWER_BODY} pipeline-details-drawer__body`}>
         {loading ? (
           <div className="pipeline-details-drawer__loading">
             <Spinner size={28} />
@@ -243,6 +264,16 @@ export function PipelineDetailsDrawer({
               <Button icon={copied ? "tick" : "link"} onClick={() => void handleCopyLink()}>
                 {copied ? i18n.t("pipeline.details.linkCopied") : i18n.t("pipeline.details.copyLink")}
               </Button>
+              {manualCopyUrl ? (
+                <FormGroup label={i18n.t("pipeline.details.copyManually")}>
+                  <InputGroup
+                    aria-label={i18n.t("pipeline.details.copyManually")}
+                    onFocus={(event) => event.currentTarget.select()}
+                    readOnly
+                    value={manualCopyUrl}
+                  />
+                </FormGroup>
+              ) : null}
             </section>
           </>
         ) : null}

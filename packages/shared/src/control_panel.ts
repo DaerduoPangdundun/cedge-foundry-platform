@@ -129,6 +129,7 @@ export interface ControlPanelApprovalListCursor {
 }
 
 export interface ControlPanelApprovalListQuery {
+  projectId?: string;
   limit?: number;
   status?: ControlPanelApprovalStatus;
   moduleId?: string;

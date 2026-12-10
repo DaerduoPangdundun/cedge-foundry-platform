@@ -67,19 +67,19 @@ export function WorkshopMapValueSourceEditor({
         if (candidate) onChange(workshopMapFunctionValueSource(candidate));
       }}>
         {selectedValue === "unavailable-function"
-          ? <option disabled value="unavailable-function">Unavailable Function</option>
+          ? <option disabled value="unavailable-function">{i18n.t("workshop.map.valueSource.unavailableFunction")}</option>
           : null}
-        <optgroup label="Properties">
+        <optgroup label={i18n.t("workshop.map.valueSource.properties")}>
           {properties.map((property) => <option key={property.id} value={`property:${property.id}`}>
             {property.name || property.apiName || property.id}
           </option>)}
         </optgroup>
-        {allowTimeSeries && timeSeriesProperties.length ? <optgroup label="Series">
+        {allowTimeSeries && timeSeriesProperties.length ? <optgroup label={i18n.t("workshop.map.valueSource.series")}>
           {timeSeriesProperties.map((property) => <option key={property.propertyId} value={`time-series:${property.propertyId}`}>
             {property.propertyId} · latest at selected map time
           </option>)}
         </optgroup> : null}
-        {candidates.length ? <optgroup label="Functions">
+        {candidates.length ? <optgroup label={i18n.t("workshop.map.valueSource.functions")}>
           {candidates.map((candidate) => {
             const source = workshopMapFunctionValueSource(candidate);
             return <option
@@ -93,7 +93,7 @@ export function WorkshopMapValueSourceEditor({
       </HTMLSelect>
     </FormGroup>
     {value.type === "function" && !selectedCandidate ? <Callout intent="warning">
-      The configured Function is unavailable or its published contract changed.
+      {i18n.t("workshop.map.valueSource.functionUnavailableHelp")}
     </Callout> : null}
     {value.type === "function" && selectedCandidate?.additionalInputs.map((input) => {
       const compatibleVariables = variables.filter((variable) => (
@@ -101,7 +101,7 @@ export function WorkshopMapValueSourceEditor({
       ));
       const binding = value.argumentBindings?.[input.id] ?? "";
       return <FormGroup
-        helperText={input.required && !binding ? "Required Function input" : undefined}
+        helperText={input.required && !binding ? i18n.t("workshop.map.valueSource.requiredFunctionInput") : undefined}
         intent={input.required && !binding ? "danger" : "none"}
         key={input.id}
         label={localizedLogicText(input.label, i18n, input.id)}
@@ -112,7 +112,7 @@ export function WorkshopMapValueSourceEditor({
           else delete argumentBindings[input.id];
           onChange({ ...value, argumentBindings });
         }}>
-          <option value="">Unbound</option>
+          <option value="">{i18n.t("workshop.map.valueSource.unbound")}</option>
           {compatibleVariables.map((variable) => <option key={variable.id} value={variable.id}>
             {variable.name}
           </option>)}

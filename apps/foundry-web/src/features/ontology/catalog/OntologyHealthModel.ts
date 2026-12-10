@@ -1,3 +1,4 @@
+import { ontologyDefinitionScope, ontologyScopedResourceKey, parseOntologyProjectDatasetDataSourceId, type OntologyProjectScope } from "#shared/ontology";
 import type {
   ActionType,
   LinkType,
@@ -17,25 +18,23 @@ export function sourceMappingForHealthIssue(
   return sourceMappings.find((mapping) => mapping.id === issue.resourceId);
 }
 
-export function ontologyDataConnectionSchemaReviewPath(
-  href: string,
-  sourceId: string,
+export function ontologySourceMappingReviewLink(
+  mapping: Pick<OntologySourceMapping, "sourceId" | "dataSourceId" | "mirrorGovernance" | "projectId" | "projectBinding">,
   projectId?: string
-): string | null {
-  const normalizedSourceId = sourceId.trim();
-  if (!normalizedSourceId) return null;
-  try {
-    const url = new URL(href);
-    url.searchParams.set("section", "dataConnection");
-    url.searchParams.set("sourceId", normalizedSourceId);
-    url.searchParams.set("sourceTab", "virtualTables");
-    url.searchParams.delete("sourceCatalog");
-    url.searchParams.delete("syncId");
-    if (projectId?.trim()) url.searchParams.set("projectId", projectId.trim());
-    return `${url.pathname}${url.search}${url.hash}`;
-  } catch {
-    return null;
+): { href: string; section: "datasetPreview" | "dataConnection" } | undefined {
+  const sourceId = mapping.sourceId.trim();
+  if (mapping.mirrorGovernance?.source === "data_connection_mirror" && sourceId) {
+    const section = "dataConnection";
+    const query = new URLSearchParams({ section, sourceId, sourceTab: "virtualTables" });
+    const owner = ontologyDefinitionScope(mapping).projectId ?? projectId;
+    if (owner) query.set("projectId", owner);
+    return { href: `/foundry/?${query}`, section };
   }
+  const dataset = parseOntologyProjectDatasetDataSourceId(mapping.dataSourceId);
+  if (!dataset) return undefined;
+  const section = "datasetPreview";
+  const query = new URLSearchParams({ section, projectId: dataset.projectId, resourceId: dataset.resourceId });
+  return { href: `/foundry/?${query}`, section };
 }
 
 export function orderedOntologySourceMappings(
@@ -67,16 +66,22 @@ export function ontologyHealthIssueResourceSelection({
   links: LinkType[];
   objectTypes: ObjectType[];
 }): Selection {
+  if (issue.code === "duplicate_api_name" || issue.code === "duplicate_semantic_id") return null;
+  function target<T extends OntologyProjectScope & { id: string }>(definitions: readonly T[]): T | undefined {
+    const scopedKey = issue.resourceScope && ontologyScopedResourceKey({ id: issue.resourceId, ...issue.resourceScope });
+    const matches = definitions.filter(item => item.id === issue.resourceId && (!scopedKey || ontologyScopedResourceKey(item) === scopedKey));
+    return matches.length === 1 ? matches[0] : undefined;
+  }
   if (issue.resourceKind === "object_type") {
-    const objectType = objectTypes.find((item) => item.id === issue.resourceId);
+    const objectType = target(objectTypes);
     return objectType ? { type: "objectType", id: objectType.id, payload: objectType } : null;
   }
   if (issue.resourceKind === "link_type") {
-    const link = links.find((item) => item.id === issue.resourceId);
+    const link = target(links);
     return link ? { type: "link", id: link.id, payload: link } : null;
   }
   if (issue.resourceKind === "interface") {
-    const ontologyInterface = interfaces.find((item) => item.id === issue.resourceId);
+    const ontologyInterface = target(interfaces);
     return ontologyInterface
       ? { type: "ontologyInterface", id: ontologyInterface.id, payload: ontologyInterface }
       : null;

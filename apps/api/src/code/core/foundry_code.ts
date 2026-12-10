@@ -4,6 +4,7 @@ import type {
   CodeBranchComparison,
   CodeBuildCreateRequest,
   CodeBuildResponse,
+  CodeFile,
   CodeProposalCommentRequest,
   CodeProposalCreateRequest,
   CodeProposalMergeRequest,
@@ -17,6 +18,7 @@ import type { OntologyRegistryResponse } from "#shared/ontology";
 import type { DataConnectionRegistryResponse } from "#shared/data-connection";
 import type { LogicRegistryResponse } from "#shared/logic";
 import type { PlatformPersistenceService } from "../../core/persistence/platform_persistence_service.js";
+import {createPlatformPersistenceCommitGuard} from "../../core/persistence/platform_execution_batch_commit.js";
 import type { PlatformStorageOptions } from "../../core/persistence/platform_storage.js";
 import type { PlatformTenantScope } from "../../platform/tenancy/platform_tenant_scope.js";
 import {
@@ -27,7 +29,6 @@ import {
   codePersistenceNamespace,
   FoundryCodeError,
   nowIso,
-  previewRowsForDataset,
   unique,
   type FoundryCodeBuildRecord,
   type FoundryCodeChangeFile,
@@ -35,7 +36,6 @@ import {
   type FoundryCodeCheck,
   type FoundryCodeDiagnostic,
   type FoundryCodeLineage,
-  type FoundryCodePreview,
   type FoundryCodeProjectContext,
   type FoundryCodeProposalRecord,
 } from "./foundry_code_model.js";
@@ -51,12 +51,14 @@ import {
   listFoundryCodeAnalysisFiles,
   listFoundryCodeBuildFiles,
   listFoundryCodeBranches,
+  listFoundryCodeFiles,
   listFoundryCodeFileMetadata,
   listFoundryCodeRepos,
   readFoundryCodeFile,
   saveFoundryCodeFile
 } from "../repositories/foundry_code_repositories.js";
 import { publishCodeBuildArtifact } from "../build/code_build_artifact.js";
+import { codeBuildSourceFiles } from "../build/code_source_digest.js";
 import { runCodeBuildTests } from "../runtime/code_build_test_runner.js";
 import type { CodeBuildTestSelection } from "../runtime/code_build_test_runner.js";
 import {
@@ -64,6 +66,7 @@ import {
   readBuildFromPersistence,
   requireCodePersistence
 } from "../repositories/foundry_code_storage.js";
+import { currentCodeBranch } from "../repositories/code_branch_context.js";
 
 export { FoundryCodeError } from "./foundry_code_model.js";
 export {
@@ -71,6 +74,7 @@ export {
   getFoundryCodeTree,
   getFoundryCodeWorkspace,
   listFoundryCodeBranches,
+  listFoundryCodeFiles,
   listFoundryCodeRepos,
   readFoundryCodeFile,
   saveFoundryCodeFile
@@ -175,7 +179,7 @@ export async function listFoundryCodeChecks(
   ];
   const latestBuild = (await listFoundryCodeBuilds(
     appRoot,
-    { repoId, limit: 1 },
+    { repoId, branch: currentCodeBranch(), limit: 1 },
     storage,
     persistence,
     tenant
@@ -187,6 +191,74 @@ export async function listFoundryCodeChecks(
   return checks;
 }
 
+export async function checksForValidationBuild(
+  appRoot: string,
+  storage: PlatformStorageOptions,
+  build: FoundryCodeBuildRecord,
+  selection: CodeBuildTestSelection = {}
+): Promise<FoundryCodeCheck[]> {
+  const updatedAt = build.completedAt;
+  const transformDiagnostics = build.diagnostics.filter((diagnostic) =>
+    diagnostic.path?.endsWith(".py") || diagnostic.path?.endsWith(".json")
+  );
+  const checks: FoundryCodeCheck[] = [
+    {
+      checkId: "repository-scan",
+      name: "Repository scan",
+      status: build.summary.filesChecked ? "passing" : "warning",
+      category: "repository",
+      description: `Scanned ${build.summary.filesChecked} files from commit ${build.sourceCommitHash?.slice(0, 12) ?? "snapshot"}.`,
+      target: build.branch,
+      updatedAt,
+      diagnostics: build.summary.filesChecked ? [] : [{ severity: "warning", message: "repository has no supported text files" }]
+    },
+    {
+      checkId: "transform-contracts",
+      name: "Transform contracts",
+      status: checkStatus(transformDiagnostics),
+      category: "transform",
+      description: `Validated ${build.summary.transforms} transforms, ${build.summary.inputs} inputs and ${build.summary.outputs} outputs.`,
+      target: "transforms",
+      updatedAt,
+      diagnostics: transformDiagnostics
+    },
+    {
+      checkId: "lineage-generation",
+      name: "Lineage generation",
+      status: build.summary.transforms ? "passing" : "warning",
+      category: "lineage",
+      description: build.summary.transforms
+        ? "Input/Output declarations can be converted into a lineage graph."
+        : "No transform declarations were discovered for lineage generation.",
+      target: "lineage",
+      updatedAt,
+      diagnostics: build.summary.transforms ? [] : [{ severity: "warning", message: "lineage graph is empty" }]
+    },
+    {
+      checkId: "preview-contract",
+      name: "Preview contract",
+      status: build.summary.outputs ? "passing" : "warning",
+      category: "preview",
+      description: build.summary.outputs ? "Preview data can be resolved from transform outputs." : "Preview will use a generic workspace dataset.",
+      target: "preview",
+      updatedAt,
+      diagnostics: build.summary.outputs ? [] : [{ severity: "warning", message: "no output dataset is available for preview" }]
+    }
+  ];
+  const functionTests = await runCodeBuildTests(appRoot, storage, build, selection);
+  if (functionTests) checks.push(functionTests);
+  return checks;
+}
+
+export interface CodeBuildSourceSnapshot {
+  /** Trusted server admission only; repository file/HTTP payloads cannot set this. */
+  admission?: {buildId: string; keyDigest: string; requestDigest: string};
+  branch: string;
+  commitHash?: string;
+  sourceDigest: string;
+  files: CodeFile[];
+}
+
 export async function createFoundryCodeBuild(
   appRoot: string,
   repoId: string,
@@ -196,16 +268,23 @@ export async function createFoundryCodeBuild(
   tenant: PlatformTenantScope = {},
   ontology?: OntologyRegistryResponse,
   dataConnections?: DataConnectionRegistryResponse,
-  logic?: LogicRegistryResponse
+  logic?: LogicRegistryResponse,
+  sourceSnapshot?: CodeBuildSourceSnapshot,
+  authority?: {authorize(): Promise<void>}
 ): Promise<CodeBuildResponse> {
   const startedAt = Date.now();
   const actor = requiredCodeActor(request.actor, "code build");
+  await authority?.authorize();
   const metadata = requireCodePersistence(persistence);
   const repo = await getFoundryCodeRepo(appRoot, repoId, undefined, storage, persistence, tenant);
-  const [analysis, buildFiles] = await Promise.all([
-    analyzeFoundryCodeRepository(appRoot, repoId, storage, persistence, tenant),
-    listFoundryCodeBuildFiles(appRoot, repoId, storage, persistence, tenant)
-  ]);
+  const snapshotBuildFiles = sourceSnapshot ? codeBuildSourceFiles(sourceSnapshot.files) : undefined;
+  const buildFiles = snapshotBuildFiles
+    ? { files: snapshotBuildFiles.slice(0, 2_000), truncated: snapshotBuildFiles.length > 2_000 }
+    : await listFoundryCodeBuildFiles(appRoot, repoId, storage, persistence, tenant);
+  const analysis = sourceSnapshot
+    ? analyzeFoundryCodeFiles(sourceSnapshot.files)
+    : await analyzeFoundryCodeRepository(appRoot, repoId, storage, persistence, tenant);
+  const branch = sourceSnapshot?.branch ?? currentCodeBranch() ?? repo.settings?.defaultBranch ?? repo.branch;
   const artifactResult = buildFiles.truncated
     ? {
         diagnostics: [{ severity: "error" as const, message: "Build source exceeds the 2,000-file safety limit." }],
@@ -215,14 +294,18 @@ export async function createFoundryCodeBuild(
       appRoot,
       storage,
       repoId,
-      repo.branch,
+      branch,
       buildFiles.files,
       undefined,
       ontology,
       dataConnections,
-      logic
+      logic,
+      authority?.authorize
     );
   const diagnostics = [...analysis.diagnostics, ...artifactResult.diagnostics];
+  if (sourceSnapshot && artifactResult.artifact && artifactResult.artifact.sourceDigest !== sourceSnapshot.sourceDigest) {
+    throw new FoundryCodeError("committed branch snapshot changed while validation build was created", 409);
+  }
   const lineage = createFoundryCodeLineage(repoId, analysis.transforms, diagnostics);
   const errors = diagnostics.filter((diagnostic) => diagnostic.severity === "error").length;
   const warnings = diagnostics.filter((diagnostic) => diagnostic.severity === "warning").length;
@@ -230,9 +313,11 @@ export async function createFoundryCodeBuild(
   const allOutputs = unique(analysis.transforms.flatMap((transform) => transform.outputs));
   const completedAt = nowIso();
   const build: FoundryCodeBuildRecord = {
-    buildId: randomUUID(),
+    buildId: sourceSnapshot?.admission?.buildId ?? randomUUID(),
+    ...(sourceSnapshot?.admission ? {operationAdmission: {keyDigest: sourceSnapshot.admission.keyDigest, requestDigest: sourceSnapshot.admission.requestDigest}} : {}),
     repoId,
-    branch: repo.branch,
+    branch,
+    ...(sourceSnapshot?.commitHash ? { sourceCommitHash: sourceSnapshot.commitHash } : {}),
     status: errors ? "failed" : "succeeded",
     requestedAt: new Date(startedAt).toISOString(),
     completedAt,
@@ -259,6 +344,7 @@ export async function createFoundryCodeBuild(
     ...(artifactResult.artifact ? { artifact: artifactResult.artifact } : {})
   };
   const namespace = codePersistenceNamespace(storage);
+  await authority?.authorize();
   await metadata.writeBatch([
     {
       kind: "code.build.upsert",
@@ -285,7 +371,8 @@ export async function createFoundryCodeBuild(
         ...tenant
       }
     }
-  ]);
+  ], authority ? {guard: createPlatformPersistenceCommitGuard(authority.authorize)} : undefined);
+  await authority?.authorize();
   return { build };
 }
 
@@ -302,6 +389,7 @@ export async function getFoundryCodeBuild(
 
 export async function listFoundryCodeBuilds(appRoot: string, options: {
   repoId?: string;
+  branch?: string;
   limit?: number;
 } = {}, storage: PlatformStorageOptions = {}, persistence: PlatformPersistenceService, tenant: PlatformTenantScope = {}): Promise<FoundryCodeBuildRecord[]> {
   void appRoot;
@@ -317,7 +405,13 @@ export async function getFoundryCodeChanges(
   tenant: PlatformTenantScope = {}
 ): Promise<FoundryCodeChangeSummary> {
   const repo = await getFoundryCodeRepo(appRoot, repoId, projectContext, storage, persistence, tenant);
-  const latestBuild = (await listFoundryCodeBuilds(appRoot, { repoId, limit: 1 }, storage, persistence, tenant))[0];
+  const latestBuild = (await listFoundryCodeBuilds(
+    appRoot,
+    { repoId, branch: currentCodeBranch(), limit: 1 },
+    storage,
+    persistence,
+    tenant
+  ))[0];
   const baselineAt = latestBuild?.completedAt;
   const files: FoundryCodeChangeFile[] = (await listFoundryCodeFileMetadata(appRoot, repoId, storage, persistence, {}, tenant)).map((file) => ({
     path: file.path,
@@ -331,7 +425,7 @@ export async function getFoundryCodeChanges(
   const checks = await listFoundryCodeChecks(appRoot, repoId, storage, persistence, tenant);
   return {
     repoId,
-    branch: repo.branch,
+    branch: currentCodeBranch() ?? repo.settings?.defaultBranch ?? repo.branch,
     projectContext,
     dirty: changedFiles.length > 0,
     generatedAt: nowIso(),
@@ -354,13 +448,13 @@ export async function createFoundryCodeProposal(
   storage: PlatformStorageOptions = {},
   persistence: PlatformPersistenceService,
   tenant: PlatformTenantScope = {},
-  branchComparison?: CodeBranchComparison
+  branchComparison?: CodeBranchComparison,
+  validationBuild?: FoundryCodeBuildRecord
 ): Promise<CodeProposalResponse> {
   const actor = requiredCodeActor(request.actor, "code proposal");
   const metadata = requireCodePersistence(persistence);
   const repo = await getFoundryCodeRepo(appRoot, repoId, request.projectContext, storage, persistence, tenant);
-  const checks = await listFoundryCodeChecks(appRoot, repoId, storage, persistence, tenant);
-  const sourceBranch = request.sourceBranch?.trim() || repo.branch;
+  const sourceBranch = request.sourceBranch?.trim() || currentCodeBranch() || repo.settings?.defaultBranch || repo.branch;
   const targetBranch = request.targetBranch?.trim() || repo.settings?.defaultBranch || "master";
   if (sourceBranch === targetBranch) {
     throw new FoundryCodeError("pull request source and target branches must be different", 400);
@@ -375,6 +469,25 @@ export async function createFoundryCodeProposal(
   ) {
     throw new FoundryCodeError("pull request branch comparison does not match its source and target", 409);
   }
+  if (branchComparison && (!branchComparison.headCommitHash || !branchComparison.baseCommitHash)) {
+    throw new FoundryCodeError("pull request requires immutable source and target commit snapshots", 409);
+  }
+  if (
+    branchComparison
+    && (
+      !validationBuild
+      || validationBuild.repoId !== repoId
+      || validationBuild.branch !== sourceBranch
+      || validationBuild.sourceCommitHash !== branchComparison.headCommitHash
+      || !validationBuild.artifact
+      || validationBuild.status !== "succeeded"
+    )
+  ) {
+    throw new FoundryCodeError("pull request validation must come from a successful build of its exact source commit", 409);
+  }
+  const checks = validationBuild
+    ? await checksForValidationBuild(appRoot, storage, validationBuild)
+    : await listFoundryCodeChecks(appRoot, repoId, storage, persistence, tenant);
   const changeSummary = branchComparison ? {
     repoId,
     branch: sourceBranch,
@@ -398,7 +511,11 @@ export async function createFoundryCodeProposal(
   );
   const blocked = checks.some((check) => check.status === "failed");
   const namespace = codePersistenceNamespace(storage);
-  const existingProposals = await metadata.code!.listProposals(namespace, 1_000, tenant);
+  const existingProposals = await metadata.code!.listProposals(namespace, 500, {
+    ...tenant,
+    repoIds: [repoId],
+    statuses: ["open", "blocked"]
+  });
   const duplicate = existingProposals.find((candidate) => (
     candidate.repoId === repoId
     && candidate.branch === sourceBranch
@@ -422,6 +539,12 @@ export async function createFoundryCodeProposal(
     status: blocked ? "blocked" : "open",
     createdAt: nowIso(),
     createdBy: actor,
+    ...(branchComparison?.headCommitHash ? { sourceCommitHash: branchComparison.headCommitHash } : {}),
+    ...(branchComparison?.baseCommitHash ? { targetCommitHash: branchComparison.baseCommitHash } : {}),
+    ...(validationBuild?.artifact ? {
+      validationBuildId: validationBuild.buildId,
+      validationSourceDigest: validationBuild.artifact.sourceDigest
+    } : {}),
     changeSummary,
     checks,
     comments: [],
@@ -464,11 +587,33 @@ export async function listFoundryCodeProposals(
   persistence: PlatformPersistenceService,
   tenant: PlatformTenantScope = {}
 ): Promise<FoundryCodeProposalRecord[]> {
+  return listFoundryCodeProposalsForRepositories(
+    appRoot,
+    [repoId],
+    limit,
+    storage,
+    persistence,
+    tenant
+  );
+}
+
+export async function listFoundryCodeProposalsForRepositories(
+  appRoot: string,
+  repoIds: readonly string[],
+  limit = 100,
+  storage: PlatformStorageOptions = {},
+  persistence: PlatformPersistenceService,
+  tenant: PlatformTenantScope = {}
+): Promise<FoundryCodeProposalRecord[]> {
   void appRoot;
   const metadata = requireCodePersistence(persistence);
-  const proposals = await metadata.code!.listProposals(codePersistenceNamespace(storage), limit, tenant);
+  if (!repoIds.length) return [];
+  const proposals = await metadata.code!.listProposals(
+    codePersistenceNamespace(storage),
+    limit,
+    { ...tenant, repoIds }
+  );
   return proposals
-    .filter((proposal) => proposal.repoId === repoId)
     .map(normalizeFoundryCodeProposal);
 }
 
@@ -618,6 +763,12 @@ export function assertFoundryCodeProposalMergeAllowed(
   mode: CodeProposalMergeRequest["mode"]
 ): void {
   requireOpenProposal(proposal);
+  if (!proposal.sourceCommitHash || !proposal.targetCommitHash) {
+    throw new FoundryCodeError("pull request does not pin immutable source and target commits", 409);
+  }
+  if (!proposal.validationBuildId || !proposal.validationSourceDigest) {
+    throw new FoundryCodeError("pull request does not contain commit-bound validation evidence", 409);
+  }
   const mergeMode = mode ?? settings.mergeModes[0];
   if (!mergeMode || !settings.mergeModes.includes(mergeMode)) {
     throw new FoundryCodeError("requested merge mode is not enabled for this repository", 409);
@@ -750,26 +901,4 @@ function requiredCodeActor(actor: unknown, operation: string): string {
     throw new FoundryCodeError(`verified actor is required for ${operation}`, 401);
   }
   return actor.trim();
-}
-
-export async function previewFoundryCodeDataset(
-  appRoot: string,
-  repoId: string,
-  dataset: string | undefined,
-  storage: PlatformStorageOptions = {},
-  persistence: PlatformPersistenceService,
-  tenant: PlatformTenantScope = {}
-): Promise<FoundryCodePreview> {
-  const lineage = await getFoundryCodeLineage(appRoot, repoId, storage, persistence, tenant);
-  const candidateDataset = dataset || lineage.transforms.flatMap((transform) => transform.outputs)[0] || "workspace_preview";
-  const rows = previewRowsForDataset(candidateDataset);
-  const columns = rows[0] ? Object.keys(rows[0]) : [];
-  return {
-    ok: true,
-    repoId,
-    dataset: candidateDataset,
-    source: "mock_preview",
-    columns,
-    rows
-  };
 }

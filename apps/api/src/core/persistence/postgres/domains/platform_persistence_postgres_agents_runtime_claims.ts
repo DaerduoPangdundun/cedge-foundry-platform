@@ -37,7 +37,7 @@ import type {
   PlatformAgentProviderUsageAlertUpsertOperation,
   PlatformAgentRuntimeBudgetPolicyUpsertOperation,
   PlatformAgentRunUpsertOperation
-} from "../../../../platform/agents/platform_agent_persistence.js";
+} from "../../../../platform/agents/support/platform_agent_persistence.js";
 import {
   claimPlatformAgentRuntimeDynamicSubplanLease,
   platformAgentJobRuntimeDynamicNodeQueueItems,
@@ -47,7 +47,7 @@ import {
   platformAgentJobsRuntimeDynamicNodeQueueItems,
   platformAgentRuntimeDynamicNodeQueueItemWithActiveRowLifecycle,
   sortPlatformAgentRuntimeDynamicNodeQueueItems
-} from "../../../../platform/agents/platform_agent_runtime_dynamic_subplan.js";
+} from "../../../../platform/agents/runtime/platform_agent_runtime_dynamic_subplan.js";
 import type { PlatformTenantScope } from "../../../../platform/tenancy/platform_tenant_scope.js";
 import { platformTenantScope } from "../../../../platform/tenancy/platform_tenant_scope.js";
 import { boundedLimit, writeBatchTransactionGuardStatements } from "../platform_persistence_postgres_model.js";

@@ -35,19 +35,36 @@ export function MapWorkspace({
   preferredProjectId?: string;
   selection: Selection;
 }) {
+  const { projectId } = mapProjectScope(window.location.search, preferredProjectId);
+  return (
+    <ProjectMapWorkspace
+      key={projectId ?? ""}
+      applicationRegistry={projectId ? null : applicationRegistry}
+      projectId={projectId}
+    />
+  );
+}
+
+function ProjectMapWorkspace({
+  applicationRegistry,
+  projectId
+}: {
+  applicationRegistry?: PlatformApplicationsResponse | null;
+  projectId?: string;
+}) {
   const i18n = useI18n();
+  const search = window.location.search;
   const [editorBinding, setEditorBinding] = useState<MapLayerEditorBinding | null>(
-    () => mapLayerEditorBinding(null, window.location.search)
+    () => mapLayerEditorBinding(null, search)
   );
   const explicitMapBinding = useMemo(() => {
-    const binding = mapResourceBinding(window.location.search, preferredProjectId);
+    const binding = mapResourceBinding(search, projectId);
     return binding.projectId
       && binding.resourceId
       && [MAP_RESOURCE_TYPE, MAP_TEMPLATE_RESOURCE_TYPE].includes(binding.resourceType ?? "")
       ? binding
       : null;
-  }, [preferredProjectId]);
-  const projectId = mapProjectScope(window.location.search, preferredProjectId).projectId;
+  }, [projectId, search]);
   const [projectApplicationRegistry, setProjectApplicationRegistry] = useState<
     PlatformApplicationsResponse | null
   >(applicationRegistry ?? null);
@@ -74,7 +91,6 @@ export function MapWorkspace({
       return undefined;
     }
     const controller = new AbortController();
-    if (applicationRegistry) setProjectApplicationRegistry(applicationRegistry);
     void apiGet<PlatformApplicationsResponse>(
       withProjectIdQuery("/api/apps?limit=50", projectId),
       { signal: controller.signal }
@@ -166,12 +182,14 @@ export function MapWorkspace({
       </section>
     );
   }
+  const resourceBinding = applicationHome ? undefined : explicitMapBinding ?? resolvedMapBinding ?? undefined;
+  const mapKey = resourceBinding ? `resource:${resourceBinding.resourceId}` : `application-home:${applicationHomeEpoch}`;
   return (
     <MapApp
-      key={applicationHome ? `application-home:${applicationHomeEpoch}` : "resource"}
+      key={mapKey}
       applicationRegistry={projectApplicationRegistry}
-      preferredProjectId={preferredProjectId}
-      resourceBinding={applicationHome ? undefined : explicitMapBinding ?? resolvedMapBinding ?? undefined}
+      preferredProjectId={projectId}
+      resourceBinding={resourceBinding}
     />
   );
 }

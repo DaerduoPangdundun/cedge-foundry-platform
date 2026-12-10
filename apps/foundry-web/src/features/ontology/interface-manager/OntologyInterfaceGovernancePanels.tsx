@@ -5,12 +5,13 @@ import type {
   OntologyWorkingStateHistoryResponse,
   OntologyWorkingStatesResponse
 } from "#shared/ontology";
+import type { PlatformProjectResponse } from "#shared/projects";
 import type {
-  PlatformProjectListResponse,
   PlatformProjectRecord,
   ProjectResourceBinding
 } from "../../../shared/types";
 import { apiGet } from "../../../shared/api";
+import { useI18n } from "../../../i18n/context";
 import {
   interfaceHistoryRows,
   interfacePermissionModel,
@@ -32,7 +33,8 @@ export function InterfacePermissionsPanel({
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!projectBinding?.projectId) {
+    const projectId = projectBinding?.projectId;
+    if (!projectId) {
       setProjects([]);
       setLoading(false);
       setError(null);
@@ -41,10 +43,10 @@ export function InterfacePermissionsPanel({
     const controller = new AbortController();
     setLoading(true);
     setError(null);
-    void apiGet<PlatformProjectListResponse>("/api/projects?limit=100", {
+    void apiGet<PlatformProjectResponse>(`/api/projects/${encodeURIComponent(projectId)}`, {
       signal: controller.signal
     }).then((response) => {
-      if (!controller.signal.aborted) setProjects(response.items);
+      if (!controller.signal.aborted) setProjects(response.project ? [response.project] : []);
     }).catch((reason: unknown) => {
       if (!controller.signal.aborted) {
         setError(reason instanceof Error ? reason.message : String(reason));
@@ -81,7 +83,7 @@ export function InterfacePermissionsPanel({
           </div>
           <dl className="ontology-interface-governance-facts">
             <div><dt>{copy.project}</dt><dd>{model.project?.name ?? model.binding?.projectId}</dd></div>
-            <div><dt>{copy.effectiveRole}</dt><dd><Tag minimal>{roleLabel(copy, model.project?.role)}</Tag></dd></div>
+            <div><dt>{copy.effectiveRole}</dt><dd><Tag minimal>{roleLabel(copy, model.project?.effectiveAccess?.role ?? undefined)}</Tag></dd></div>
             <div><dt>{copy.resource}</dt><dd><code>{model.binding?.resourceId ?? interfaceId}</code></dd></div>
             <div><dt>{copy.resourceType}</dt><dd>{model.binding?.resourceType ?? copy.interfaceType}</dd></div>
           </dl>
@@ -101,6 +103,7 @@ export function InterfaceHistoryPanel({
   interfaceId: string;
   projectBinding?: ProjectResourceBinding;
 }) {
+  const i18n = useI18n();
   const [states, setStates] = useState<OntologyWorkingStatesResponse["workingStates"]>([]);
   const [eventsByState, setEventsByState] = useState<Map<string, OntologyWorkingStateHistoryEvent[]>>(new Map());
   const [loading, setLoading] = useState(Boolean(projectBinding?.projectId));
@@ -170,7 +173,7 @@ export function InterfaceHistoryPanel({
                 </div>
                 <p>{row.title}</p>
                 <small>
-                  {new Date(row.createdAt).toLocaleString()}
+                  {i18n.dateTime(row.createdAt)}
                   {row.actor ? ` · ${row.actor}` : ""}
                   {` · ${copy.revision} ${row.revision}`}
                 </small>

@@ -10,8 +10,8 @@ import type { PlatformAiService, PlatformIdentityService, PlatformObjectService 
 import type { PlatformAuthService } from "../platform/identity/platform_auth.js";
 import { PLATFORM_PERMISSION_PLATFORM_ADMIN } from "../platform/identity/platform_auth.js";
 import type { PlatformProjectService } from "../platform/projects/platform_project_contract.js";
-import { projectContextFiltersFromUrl } from "../platform/projects/project_context_filtering.js";
-import type { PlatformProjectContextFilters } from "../platform/projects/project_context_filtering.js";
+import { projectContextFiltersFromUrl } from "../platform/projects/access/project_context_filtering.js";
+import type { PlatformProjectContextFilters } from "../platform/projects/access/project_context_filtering.js";
 import type { PlatformTenantScope } from "../platform/tenancy/platform_tenant_scope.js";
 import { validateAiScenarioRunTarget } from "../platform/scenarios/scenario_run_target_validation.js";
 import { matchRoutePath, readJsonBodyWithSchema, readPositiveIntegerQueryParam, sendRouteError } from "../http/route_helpers.js";
@@ -24,9 +24,9 @@ import {
   requestUnknownObjectSchema
 } from "../http/request_schema.js";
 import { savedObjectSetTargetPolicy } from "../core/runtime/runtime_env.js";
-import { routeObjectReadAccessRequest, routeObjectSetPrincipal } from "./route_object_set_principal.js";
+import { routeObjectReadAccessRequest, routeObjectSetPrincipal } from "./access/route_object_set_principal.js";
 import { requireRoutePermission } from "./route_auth.js";
-import { requireRouteProjectAccess } from "./route_project_access.js";
+import { requireRouteProjectAccess } from "./access/route_project_access.js";
 
 interface AiRouteContext {
   ai: PlatformAiService;

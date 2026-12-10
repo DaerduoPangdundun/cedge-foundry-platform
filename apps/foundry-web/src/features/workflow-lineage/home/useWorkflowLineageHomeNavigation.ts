@@ -22,11 +22,13 @@ import {
 import { loadWorkflowLineage } from "../client/workflowLineageClient";
 import {
   replaceWorkflowLineageRouteView,
+  replaceWorkflowLineageResourceEntryRoute,
   replaceWorkflowLineageWorkshopLandingRoute,
   type WorkflowLineageGraphEntryMode,
   type WorkflowLineageRouteView
 } from "../persistence/WorkflowLineageDraftSession";
 import { workflowLineageLoadErrorMessage } from "../domain/workflowLineageErrors";
+import { workflowLineageResourceContext } from "../domain/WorkflowLineageImpact";
 
 export function workflowLineageWorkshopLandingGraphSelection(
   response: WorkflowLineageResponse,
@@ -49,6 +51,7 @@ export function workflowLineageWorkshopLandingGraphSelection(
 }
 
 export function useWorkflowLineageHomeNavigation({
+  acceptLineage,
   applyGraphState,
   clearGraphHistory,
   currentProjectId,
@@ -61,17 +64,17 @@ export function useWorkflowLineageHomeNavigation({
   setCustomColorGroups,
   setHiddenNodeIds,
   setHomeVisible,
-  setLineage,
   setLoading,
   setNotice,
   setPresentationFrames,
   setSelectedNodeId,
   setSelectedNodeIds,
   setTextNodes,
-  setWorkflowSettings,
+  setGraphRevisionOverride,
   workflowSettings
 }: {
-  applyGraphState: (graph: WorkflowLineageGraphState, availableNodes?: WorkflowLineageNode[]) => void;
+  acceptLineage: (lineage: WorkflowLineageResponse) => WorkflowLineageResponse | null;
+  applyGraphState: (graph: WorkflowLineageGraphState, availableNodes?: WorkflowLineageNode[], revision?: string) => void;
   clearGraphHistory: () => void;
   currentProjectId: string | null;
   i18n: I18nApi;
@@ -83,20 +86,20 @@ export function useWorkflowLineageHomeNavigation({
   setCustomColorGroups: Dispatch<SetStateAction<WorkflowLineageCustomColorGroup[]>>;
   setHiddenNodeIds: Dispatch<SetStateAction<string[]>>;
   setHomeVisible: Dispatch<SetStateAction<boolean>>;
-  setLineage: Dispatch<SetStateAction<WorkflowLineageResponse | null>>;
   setLoading: Dispatch<SetStateAction<boolean>>;
   setNotice: Dispatch<SetStateAction<string | null>>;
   setPresentationFrames: Dispatch<SetStateAction<WorkflowLineagePresentationFrame[]>>;
   setSelectedNodeId: Dispatch<SetStateAction<string>>;
   setSelectedNodeIds: Dispatch<SetStateAction<string[]>>;
   setTextNodes: Dispatch<SetStateAction<WorkflowLineageTextNode[]>>;
-  setWorkflowSettings: Dispatch<SetStateAction<WorkflowLineageSettings | null>>;
+  setGraphRevisionOverride?: (revision: string | undefined) => void;
   workflowSettings: WorkflowLineageSettings | null;
 }) {
   const graphLoadRequestRef = useRef(0);
 
   useEffect(() => {
     graphLoadRequestRef.current += 1;
+    return () => { graphLoadRequestRef.current += 1; };
   }, [currentProjectId]);
 
   function resetToEmptyGraph() {
@@ -123,17 +126,18 @@ export function useWorkflowLineageHomeNavigation({
       setLoading(true);
       setNotice(null);
       void loadWorkflowLineage(currentProjectId, i18n.locale)
-        .then((response) => {
+        .then((loaded) => {
           if (graphLoadRequestRef.current !== requestId) return;
-          setLineage(response);
-          setWorkflowSettings(response.settings);
+          const response = acceptLineage(loaded);
+          if (!response) return;
           if (response.settings.graph) {
             setRouteView("graph", "saved");
-            applyGraphState(response.settings.graph, response.nodes);
+            applyGraphState(response.settings.graph, response.nodes, response.settings.graphRevision);
             setNotice(i18n.t("workflowLineage.notice.graphOpened"));
             return;
           }
           setRouteView("graph", "blank");
+          setGraphRevisionOverride?.(response.settings.graphRevision);
           setHiddenNodeIds(response.nodes.map((node) => node.id));
         })
         .catch((error: unknown) => {
@@ -150,19 +154,20 @@ export function useWorkflowLineageHomeNavigation({
     setLoading(true);
     setNotice(null);
     try {
-      const response = await loadWorkflowLineage(currentProjectId, i18n.locale);
+      const loaded = await loadWorkflowLineage(currentProjectId, i18n.locale);
       if (graphLoadRequestRef.current !== requestId) return false;
-      setLineage(response);
-      setWorkflowSettings(response.settings);
+      const response = acceptLineage(loaded);
+      if (!response) return false;
       const currentSavedGraph = response.settings.graph;
       if (currentSavedGraph) {
         setRouteView("graph", "saved");
-        applyGraphState(currentSavedGraph, response.nodes);
+        applyGraphState(currentSavedGraph, response.nodes, response.settings.graphRevision);
         setNotice(i18n.t("workflowLineage.notice.graphOpened"));
         return true;
       }
       setRouteView("graph", "blank");
       resetToEmptyGraph();
+      setGraphRevisionOverride?.(response.settings.graphRevision);
       setHiddenNodeIds(response.nodes.map((node) => node.id));
       return true;
     } catch (error) {
@@ -177,25 +182,75 @@ export function useWorkflowLineageHomeNavigation({
     }
   }
 
-  function openWorkshopFromHome(draftId: string) {
-    replaceWorkflowLineageWorkshopLandingRoute(draftId);
-    setHomeVisible(false);
-    setActiveTab("graph");
-    setFilter("all");
+  async function openWorkshopFromHome(draftId: string) {
+    if (!currentProjectId) return;
+    const requestId = ++graphLoadRequestRef.current;
     setLoading(true);
     setNotice(null);
+    try {
+      const loaded = await loadWorkflowLineage(currentProjectId, i18n.locale);
+      if (requestId !== graphLoadRequestRef.current) return;
+      if (!workflowLineageWorkshopLandingGraphSelection(loaded, draftId)) {
+        throw new Error(i18n.t("workflowLineage.home.workshopUnavailable"));
+      }
+      if (!acceptLineage(loaded)) return;
+      resetToEmptyGraph();
+      replaceWorkflowLineageWorkshopLandingRoute(draftId);
+      setActiveTab("graph");
+      setFilter("all");
+      setHomeVisible(false);
+    } catch (error) {
+      if (requestId === graphLoadRequestRef.current) setNotice(i18n.t("workflowLineage.home.loadFailed", {
+        message: workflowLineageLoadErrorMessage(error, i18n)
+      }));
+    } finally {
+      if (requestId === graphLoadRequestRef.current) setLoading(false);
+    }
   }
 
   function openHistoryFromHome() {
+    graphLoadRequestRef.current += 1;
     setRouteView("history");
     setHomeVisible(false);
     setActiveTab("history");
     setFilter("all");
   }
 
+  async function openResourceFromHome(nodeId: string) {
+    if (!currentProjectId) return;
+    const requestId = ++graphLoadRequestRef.current;
+    setLoading(true);
+    setNotice(null);
+    try {
+      const response = await loadWorkflowLineage(currentProjectId, i18n.locale);
+      if (requestId !== graphLoadRequestRef.current) return;
+      const context = workflowLineageResourceContext(response.nodes, response.edges, nodeId);
+      if (!context.size) throw new Error(i18n.t("workflowLineage.noResources"));
+      if (!acceptLineage(response)) return;
+      // Exploring a resource must not replace the project's saved graph.
+      resetToEmptyGraph();
+      setHiddenNodeIds(response.nodes.filter(node => !context.has(node.id)).map(node => node.id));
+      setSelectedNodeId(nodeId);
+      setSelectedNodeIds([nodeId]);
+      setActiveTab("graph");
+      setFilter("all");
+      setHomeVisible(false);
+      setRouteView("graph");
+      replaceWorkflowLineageResourceEntryRoute(nodeId, "workflowLineage");
+      requestHomeGraphFit();
+    } catch (error) {
+      if (requestId === graphLoadRequestRef.current) setNotice(i18n.t("workflowLineage.home.loadFailed", {
+        message: workflowLineageLoadErrorMessage(error, i18n)
+      }));
+    } finally {
+      if (requestId === graphLoadRequestRef.current) setLoading(false);
+    }
+  }
+
   return {
     openGraphFromHome,
     openWorkshopFromHome,
-    openHistoryFromHome
+    openHistoryFromHome,
+    openResourceFromHome
   };
 }

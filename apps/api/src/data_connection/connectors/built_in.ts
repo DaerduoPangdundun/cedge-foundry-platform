@@ -34,6 +34,9 @@ import {
   redisSourceSchemaSnapshot
 } from "./redis/redis_connector_snapshots.js";
 import { s3Health } from "./s3/s3_connector_client.js";
+import {createDataConnectionSourceConfigurationWitness} from "../scope/source_configuration_witness.js";
+import {getCACertificates,DEFAULT_MIN_VERSION,DEFAULT_MAX_VERSION,DEFAULT_CIPHERS} from "node:tls";
+import {resolvePlatformS3TransportPolicy} from "../../core/persistence/platform_s3_client.js";
 import { s3DataConnectionConnectorCatalog } from "./s3/s3_connector_catalog.js";
 import {
   S3_SOURCE_ID,
@@ -46,11 +49,13 @@ import {
 } from "./s3/s3_connector_snapshots.js";
 import { createCreoConnectorAdapter } from "./creo/adapter.js";
 import { createMatlabConnectorAdapter } from "./matlab/adapter.js";
+import { createWebKnowledgeConnectorAdapter } from "./web_knowledge/adapter.js";
 import { platformDataConnectionSourceTypes } from "../catalog/source_type_catalog.js";
 import { CONFIGURED_SOURCE_RUNTIME_PROFILES } from "./configured_source_runtime.js";
 
 export interface BuiltInDataConnectionConnectorOptions {
   appRoot: string;
+  namespace?: string;
 }
 
 export function builtInDataConnectionConnectorAdapters(
@@ -60,8 +65,9 @@ export function builtInDataConnectionConnectorAdapters(
     createPlatformSourceTypeCatalogConnectorAdapter(),
     createPostgresConnectorAdapter(),
     createRedisConnectorAdapter(),
-    createS3ConnectorAdapter(),
+    createS3ConnectorAdapter(options.namespace?{appRoot:options.appRoot,namespace:options.namespace}:undefined),
     createRestApiConnectorAdapter(),
+    createWebKnowledgeConnectorAdapter(),
     createCreoConnectorAdapter(),
     createMatlabConnectorAdapter()
   ];
@@ -241,7 +247,11 @@ export function createRedisConnectorAdapter(): DataConnectionConnectorAdapter {
   };
 }
 
-export function createS3ConnectorAdapter(): DataConnectionConnectorAdapter {
+export function createS3ConnectorAdapter(options?:{appRoot:string;namespace:string}): DataConnectionConnectorAdapter {
+  const sign=options?createDataConnectionSourceConfigurationWitness(options):undefined;
+  const witness=(config:ReturnType<typeof s3SourceConfig>)=>sign?.({connector:"platform.s3",configuration:config,transport:{...resolvePlatformS3TransportPolicy({}),retryMode:"standard"},
+    networkEnvironment:Object.fromEntries(["NODE_USE_ENV_PROXY","HTTP_PROXY","HTTPS_PROXY","NO_PROXY","http_proxy","https_proxy","no_proxy"].map(key=>[key,process.env[key]])),
+    tls:{rejectUnauthorized:process.env.NODE_TLS_REJECT_UNAUTHORIZED!=="0",minVersion:DEFAULT_MIN_VERSION,maxVersion:DEFAULT_MAX_VERSION,ciphers:DEFAULT_CIPHERS,defaultCaCertificates:getCACertificates("default")}});
   return {
     manifest: connectorManifest({
       id: "platform.s3",
@@ -278,11 +288,12 @@ export function createS3ConnectorAdapter(): DataConnectionConnectorAdapter {
     catalog: (generatedAt) => {
       const state = s3SourceConfigState();
       const config = state.config;
-      return s3DataConnectionConnectorCatalog(generatedAt, config, connectorRegistryConfigurationHealth({
+      const catalog=s3DataConnectionConnectorCatalog(generatedAt, config, connectorRegistryConfigurationHealth({
         configured: state.configured,
         connectorName: "S3-compatible object storage",
         notConfiguredDiagnostic: state.diagnostic
       }));
+      return {...catalog,sources:catalog.sources.map(source=>({...source,health:{...source.health,configurationWitness:witness(config)??"unavailable"}}))};
     },
     discoverSources: async (request) => {
       const state = s3SourceConfigState();
@@ -305,6 +316,7 @@ export function createS3ConnectorAdapter(): DataConnectionConnectorAdapter {
     },
     testConnection: async (request) => {
       const state = s3SourceConfigState();
+      const configurationWitness=witness(state.config);
       const health = state.configured
         ? await s3Health(state.config)
         : {
@@ -313,7 +325,10 @@ export function createS3ConnectorAdapter(): DataConnectionConnectorAdapter {
             summary: "S3-compatible object storage is not configured.",
             diagnostics: [state.diagnostic ?? "Configure the S3 connector before testing."]
           };
-      return connectorTestConnectionResponse(request, health.status, health.summary, health.diagnostics);
+      if(configurationWitness!==witness(s3SourceConfigState().config))return connectorTestConnectionResponse(request,"blocked","S3 Source configuration changed while the connection was checked.",["Recheck the current native Source configuration."]);
+      const response=connectorTestConnectionResponse(request, health.status, health.summary, health.diagnostics);
+      return {...response,...(configurationWitness?{healthEvidence:{configurationWitness,checkedAt:response.generatedAt,sourceTypeId:request.sourceTypeId,connectorSourceId:request.sourceId??S3_SOURCE_ID,
+        source:{status:health.status,configured:state.configured,summary:health.summary,diagnostics:[...health.diagnostics]},syncs:[],agents:[]}}:{})};
     },
     sourceSchema: (sourceId) => sourceId === S3_SOURCE_ID
       ? configuredS3Snapshot((config) => s3SourceSchemaSnapshot(new Date().toISOString(), config))

@@ -1,5 +1,5 @@
-import type { ActionType, AipControlSettingsResponse, DataSource, LinkType, ObjectDetailTab, ObjectType, OntologyActionTypeCreateRequest, OntologyRegistryResponse, OntologySourceMapping, PlatformRuntimeResponse, QueryPattern, SectionId, Selection } from "../../../shared/types";
-import type { OntologyDiscoverPreferences, OntologyWorkingState } from "#shared/ontology";
+import type { ActionType, AipControlSettingsResponse, DataSource, LinkType, ObjectDetailTab, ObjectType, OntologyActionTypeCreateRequest, OntologyRegistryResponse, OntologySourceMapping, PlatformRuntimeResponse, QueryPattern, SaveObjectTypeConfig, SectionId, Selection } from "../../../shared/types";
+import { ontologyObjectTypeReference, ontologyResourceBinding, ontologyScopedResourceKey, type OntologyDiscoverPreferences, type OntologyWorkingState } from "#shared/ontology";
 import type { OntologyAuxiliaryResourceDraft } from "../../../shared/ontology-auxiliary-resource-model";
 import { useEffect, useState } from "react";
 import { ObjectActionsTab } from "./ObjectActionsTab";
@@ -17,30 +17,34 @@ import { ObjectViewsTab } from "./ObjectViewsTab";
 import { ObjectInterfacesTab } from "./ObjectInterfacesTab";
 import { ObjectHistoryTab } from "./ObjectHistoryTab";
 import { ProjectOntologyResourceAccessManager } from "../../files/project/ProjectOntologyResourceAccessManager";
+import { projectBindingFromUnknown } from "../../../shared/project-binding-model";
 import "./ObjectTypeDetail.css";
 import { useObjectTypeDetailState } from "./useObjectTypeDetailState";
 import { OntologyResourceIconDialog } from "../resource-icon/OntologyResourceIconDialog";
-import { apiPost } from "../../../shared/api";
+import { defaultObjectTypeIconColor } from "../create-object-type/CreateObjectTypeModel";
 import {
   actionInlineEditEligibility,
   type ActionTypeDefinition
 } from "#shared/actions";
-import { objectTypeDetailCapabilities } from "./ObjectTypeDetailCapabilities";
+import { objectTypeDetailCapabilities, objectTypeSecurityContext } from "./ObjectTypeDetailCapabilities";
 import {
   ontologyObjectTypeExplorerPath,
   ontologyObjectTypePermalink
 } from "./ObjectTypeDetailNavigation";
 import {
   loadOntologyDiscoverPreferences,
-  saveOntologyDiscoverPreferences
+  rememberOntologyDiscoverObject,
+  setOntologyDiscoverFavorite
 } from "../overview/OntologyDiscoverClient";
 import { useObjectUsageTelemetry } from "./useObjectUsageTelemetry";
 
 export function ObjectTypeDetail({
+  branchId,
   canEdit,
   canManageDefinitionAccess = false,
   canManageObjectSecurity,
   objectType,
+  publishedObjectTypes,
   projectId,
   aipControl,
   links,
@@ -58,14 +62,17 @@ export function ObjectTypeDetail({
   onCreateActionType,
   onSaveConfig,
   onSaveInterfaceDraft,
+  onRefreshDrafts,
   onOpenReviewDraft,
   onSelect,
   onNavigate
 }: {
+  branchId: string;
   canEdit: boolean;
   canManageDefinitionAccess?: boolean;
   canManageObjectSecurity: boolean;
   objectType: ObjectType;
+  publishedObjectTypes: readonly ObjectType[];
   projectId: string | null;
   aipControl: AipControlSettingsResponse | null;
   links: LinkType[];
@@ -81,28 +88,41 @@ export function ObjectTypeDetail({
   onTabChange: (tab: ObjectDetailTab) => void;
   onDelete: (objectType: ObjectType) => void;
   onCreateActionType: (request: OntologyActionTypeCreateRequest) => void;
-  onSaveConfig: (objectType: ObjectType) => Promise<void>;
+  onSaveConfig: SaveObjectTypeConfig;
   onSaveInterfaceDraft: (draft: OntologyAuxiliaryResourceDraft) => Promise<void>;
+  onRefreshDrafts: () => Promise<void>;
   onOpenReviewDraft: (draftId: string) => void;
   onSelect: (selection: Selection) => void;
   onNavigate: (section: SectionId) => void;
 }) {
   const [iconDialogOpen, setIconDialogOpen] = useState(false);
-  const [securityTesterOpen, setSecurityTesterOpen] = useState(false);
-  const [securityEditorOpen, setSecurityEditorOpen] = useState(false);
+  const [securityDialog, setSecurityDialog] = useState<{ mode: "edit" | "test"; scope: string } | null>(null);
   const [propertyCreateRequested, setPropertyCreateRequested] = useState(false);
   const [discoverPreferences, setDiscoverPreferences] = useState<OntologyDiscoverPreferences | null>(null);
   const [favoriteSaving, setFavoriteSaving] = useState(false);
   const [favoriteError, setFavoriteError] = useState<string | null>(null);
-  const capabilities = objectTypeDetailCapabilities(objectType);
-  const objectUsage = useObjectUsageTelemetry({ objectTypeId: objectType.id, projectId });
+  const capabilities = objectTypeDetailCapabilities(objectType, publishedObjectTypes);
+  const discoverReference = ontologyObjectTypeReference(objectType);
+  const objectUsage = useObjectUsageTelemetry({ objectType: discoverReference, projectId, branchId });
   const configurationLocked = capabilities.configurationLocked || !canEdit;
-  const favorite = discoverPreferences?.favoriteObjectTypeIds.includes(objectType.id) ?? false;
+  const configurationLockReasonKey = capabilities.configurationLocked ? "detail.inReviewConfigLocked" : undefined;
+  const definitionBinding = objectType.projectBinding ?? projectBindingFromUnknown(objectType);
+  const objectScopeKey = JSON.stringify([
+    projectId, branchId, definitionBinding?.projectId, definitionBinding?.resourceId, definitionBinding?.resourceType, objectType.id
+  ]);
+  const securityContext = objectTypeSecurityContext(objectType, projectId, registry.objectTypes);
+  const securityScope = JSON.stringify([securityContext?.projectId, securityContext?.resourceId, securityContext?.resourceType, branchId, objectType.id]);
+  const canEditObjectSecurity = Boolean(securityContext && !configurationLocked && canManageObjectSecurity);
+  const canTestObjectSecurity = Boolean(securityContext?.canTestPublishedPolicies && canManageObjectSecurity);
+  const activeSecurityDialog = securityDialog?.scope === securityScope ? securityDialog.mode : null;
+  const discoverKey = ontologyScopedResourceKey(discoverReference);
+  const preferencesInProject = discoverPreferences?.projectId === projectId ? discoverPreferences : null;
+  const favorite = preferencesInProject?.favoriteObjectTypes?.some(ref => ontologyScopedResourceKey(ref) === discoverKey) ?? false;
   const managerPermalink = typeof window === "undefined"
     ? ""
-    : ontologyObjectTypePermalink(window.location.href, objectType.id, projectId);
+    : ontologyObjectTypePermalink(window.location.href, objectType.id, projectId, branchId, definitionBinding);
   const openCreatePropertyDialog = () => {
-    if (!canEdit) return;
+    if (configurationLocked) return;
     setPropertyCreateRequested(true);
     onTabChange("properties");
   };
@@ -122,7 +142,8 @@ export function ObjectTypeDetail({
       payload: {
         kind: "linkType",
         source: "objectOverview",
-        initialObjectTypeId: objectType.id
+        initialObjectTypeId: objectType.id,
+        projectBinding: projectBindingFromUnknown(objectType)
       }
     });
   };
@@ -140,22 +161,22 @@ export function ObjectTypeDetail({
       : [];
   });
   useEffect(() => {
-    if (!projectId) return;
-    void apiPost(
-      `/api/ontology/discover/recent?projectId=${encodeURIComponent(projectId)}`,
-      { projectId, objectTypeId: objectType.id }
-    ).catch(() => undefined);
-  }, [objectType.id, projectId]);
+    if (!projectId || !capabilities.canOpenObjectExplorer) return;
+    void rememberOntologyDiscoverObject(projectId, discoverReference).catch(() => undefined);
+  }, [capabilities.canOpenObjectExplorer, discoverKey, projectId]);
   useEffect(() => {
-    if (!canEdit) {
+    if (configurationLocked) {
       setIconDialogOpen(false);
       setPropertyCreateRequested(false);
     }
-    if (!canManageObjectSecurity) {
-      setSecurityEditorOpen(false);
-      setSecurityTesterOpen(false);
-    }
-  }, [canEdit, canManageObjectSecurity]);
+  }, [configurationLocked]);
+  useEffect(() => {
+    setSecurityDialog((current) => {
+      if (current?.scope !== securityScope) return null;
+      if (current.mode === "edit" ? canEditObjectSecurity : canTestObjectSecurity) return current;
+      return null;
+    });
+  }, [canEditObjectSecurity, canTestObjectSecurity, securityScope]);
   useEffect(() => {
     let cancelled = false;
     setDiscoverPreferences(null);
@@ -173,21 +194,15 @@ export function ObjectTypeDetail({
     return () => {
       cancelled = true;
     };
-  }, [objectType.id, projectId]);
+  }, [projectId]);
 
   async function toggleFavorite() {
-    if (!discoverPreferences || favoriteSaving) return;
-    const next: OntologyDiscoverPreferences = {
-      ...discoverPreferences,
-      favoriteObjectTypeIds: favorite
-        ? discoverPreferences.favoriteObjectTypeIds.filter((id) => id !== objectType.id)
-        : [...discoverPreferences.favoriteObjectTypeIds, objectType.id]
-    };
+    if (!projectId || !preferencesInProject || !capabilities.canOpenObjectExplorer || favoriteSaving) return;
     setFavoriteSaving(true);
     setFavoriteError(null);
     try {
-      const response = await saveOntologyDiscoverPreferences(next);
-      setDiscoverPreferences(response.preferences);
+      const response = await setOntologyDiscoverFavorite(projectId, discoverReference, !favorite);
+      setDiscoverPreferences(current => current?.projectId === response.preferences.projectId ? response.preferences : current);
     } catch (error) {
       setFavoriteError(error instanceof Error ? error.message : "Failed to save favorite");
     } finally {
@@ -200,9 +215,10 @@ export function ObjectTypeDetail({
     const path = ontologyObjectTypeExplorerPath(
       window.location.href,
       objectType.id,
-      projectId
+      projectId ?? definitionBinding?.projectId,
+      ontologyResourceBinding(objectType)
     );
-    window.history.replaceState(window.history.state, "", path);
+    window.history.pushState(window.history.state, "", path);
     onNavigate("objectExplorer");
   }
   const {
@@ -237,11 +253,15 @@ export function ObjectTypeDetail({
     openPropertyEditor,
     resetConfigForm,
     saveConfigDraft,
+    setAppearanceDraft,
     selectProperty,
     updateProperty,
     updateConfigForm
   } = useObjectTypeDetailState({
     objectType,
+    objectScopeKey,
+    projectId,
+    objectTypes: registry.objectTypes,
     links,
     actionTypes,
     dataSources,
@@ -261,26 +281,26 @@ export function ObjectTypeDetail({
           apiName={objectType.id}
           changed={configChanged}
           displayName={displayName}
-          icon={objectType.icon}
-          iconColor={objectType.iconColor}
+          icon={editableObjectType.icon}
+          iconColor={editableObjectType.iconColor}
           i18n={i18n}
           objectCountLabel={objectCountLabel}
           saving={saving}
           deleteDisabled={!canEdit || capabilities.deleteMode === "unavailable"}
           deleteLabel={i18n.t(capabilities.deleteLabelKey)}
           favorite={favorite}
-          favoriteDisabled={!projectId || !discoverPreferences}
+          favoriteDisabled={!preferencesInProject || !capabilities.canOpenObjectExplorer}
           favoriteError={favoriteError}
           favoriteSaving={favoriteSaving}
           managerPermalink={managerPermalink}
           objectExplorerDisabled={!capabilities.canOpenObjectExplorer}
           saveDisabled={configSaveDisabled}
-          saveDisabledReason={configurationLocked
-            ? i18n.t("detail.inReviewConfigLocked")
+          saveDisabledReason={configurationLockReasonKey
+            ? i18n.t(configurationLockReasonKey)
             : undefined}
           validationStatus={validationStatus}
           onDelete={() => onDelete(objectType)}
-          onEditIcon={() => { if (canEdit) setIconDialogOpen(true); }}
+          onEditIcon={configurationLocked ? undefined : () => setIconDialogOpen(true)}
           onOpenObjectExplorer={openInObjectExplorer}
           onReset={resetConfigForm}
           onSave={saveConfigDraft}
@@ -298,8 +318,8 @@ export function ObjectTypeDetail({
           properties={configuredProperties}
           saving={saving}
           locked={configurationLocked}
-          lockedReason={configurationLocked
-            ? i18n.t("detail.inReviewConfigLocked")
+          lockedReason={configurationLockReasonKey
+            ? i18n.t(configurationLockReasonKey)
             : undefined}
           saveDisabled={configSaveDisabled}
           validationItems={validationItems}
@@ -331,7 +351,7 @@ export function ObjectTypeDetail({
           validationStatus={validationStatus}
           onCreateAction={createAction}
           onCreateLinkType={createLinkType}
-          onCreateProperty={openCreatePropertyDialog}
+          onCreateProperty={configurationLocked ? undefined : openCreatePropertyDialog}
           onOpenProperty={(propertyId) => {
             selectProperty(propertyId);
             openPropertyEditor();
@@ -344,6 +364,8 @@ export function ObjectTypeDetail({
 
       {activeTab === "properties" ? (
         <ObjectPropertiesTab
+          key={objectScopeKey}
+          canEdit={!configurationLocked}
           changed={configChanged}
           configForm={configForm}
           configuredPropertyCount={configuredProperties.length}
@@ -380,6 +402,7 @@ export function ObjectTypeDetail({
 
       {activeTab === "objectViews" ? (
         <ObjectViewsTab
+          canEdit={!configurationLocked}
           form={configForm}
           i18n={i18n}
           properties={configuredProperties}
@@ -413,6 +436,7 @@ export function ObjectTypeDetail({
       {activeTab === "interfaces" ? (
         <ObjectInterfacesTab
           actionTypes={actionTypes}
+          canEdit={!configurationLocked}
           objectType={editableObjectType}
           projectBinding={projectId ? { projectId } : undefined}
           registry={registry}
@@ -424,9 +448,11 @@ export function ObjectTypeDetail({
       {activeTab === "data" ? (
         <ObjectDataTab
           backingDatasources={backingDatasources}
+          branchId={branchId}
+          canEdit={!configurationLocked}
           dataSources={dataSources}
           displayName={displayName}
-          editsAllowed={canEdit && editableObjectType.sourceBlueprint?.manualEditsAllowed !== false}
+          editsAllowed={editableObjectType.sourceBlueprint?.manualEditsAllowed !== false}
           i18n={i18n}
           objectIndex={registry.objectIndex}
           objectType={editableObjectType}
@@ -455,7 +481,7 @@ export function ObjectTypeDetail({
 
       {activeTab === "security" ? (
         <ObjectSecurityTab
-          definitionAccess={canManageDefinitionAccess && projectId ? (
+          definitionAccess={canManageDefinitionAccess && projectId && securityContext?.projectId === projectId ? (
               <ProjectOntologyResourceAccessManager
                 projectId={projectId}
                 resourceId={objectType.id}
@@ -465,49 +491,74 @@ export function ObjectTypeDetail({
           ) : undefined}
           i18n={i18n}
           objectType={editableObjectType}
-          onEditPolicies={!configurationLocked && canManageObjectSecurity ? () => setSecurityEditorOpen(true) : undefined}
-          onTestPolicies={canManageObjectSecurity ? () => setSecurityTesterOpen(true) : undefined}
+          onEditPolicies={canEditObjectSecurity ? () => setSecurityDialog({ mode: "edit", scope: securityScope }) : undefined}
+          onTestPolicies={canTestObjectSecurity ? () => setSecurityDialog({ mode: "test", scope: securityScope }) : undefined}
         />
       ) : null}
 
       {activeTab === "history" ? (
         <ObjectHistoryTab
+          key={`${projectId ?? ""}:${branchId}:${objectType.id}`}
+          branchId={branchId}
           canEdit={canEdit}
           objectType={editableObjectType}
           projectId={projectId}
           workingStates={workingStates}
+          onRefreshDrafts={onRefreshDrafts}
           onOpenReviewDraft={onOpenReviewDraft}
         />
       ) : null}
 
-      <ObjectSecurityPolicyEditorDialog
-        busy={saving}
-        i18n={i18n}
-        isOpen={canManageObjectSecurity && securityEditorOpen}
-        objectType={editableObjectType}
-        onClose={() => setSecurityEditorOpen(false)}
-        onSave={(security) => {
-          setSecurityEditorOpen(false);
-          onSaveConfig({ ...editableObjectType, security });
-        }}
-      />
+      {activeSecurityDialog === "edit" && canEditObjectSecurity && securityContext ? (
+        <ObjectSecurityPolicyEditorDialog
+          key={securityScope}
+          busy={saving}
+          i18n={i18n}
+          objectType={editableObjectType}
+          projectId={securityContext.projectId}
+          onClose={() => setSecurityDialog(null)}
+          onSave={(security) => onSaveConfig({ ...editableObjectType, security }, { retainLocalOnFailure: false })}
+        />
+      ) : null}
 
-      <ObjectSecurityPolicyTesterDialog
-        i18n={i18n}
-        isOpen={canManageObjectSecurity && securityTesterOpen}
-        objectTypeId={editableObjectType.id}
-        projectId={projectId ?? undefined}
-        onClose={() => setSecurityTesterOpen(false)}
-      />
+      {activeSecurityDialog === "test" && canTestObjectSecurity && securityContext ? (
+        <ObjectSecurityPolicyTesterDialog
+          key={securityScope}
+          i18n={i18n}
+          objectTypeId={editableObjectType.id}
+          projectId={securityContext.projectId}
+          resourceId={securityContext.resourceId}
+          resourceType={securityContext.resourceType}
+          onClose={() => setSecurityDialog(null)}
+        />
+      ) : null}
 
       <OntologyResourceIconDialog
         defaultIcon="cube"
-        defaultIconColor="#2d72d2"
-        icon={objectType.icon}
-        iconColor={objectType.iconColor}
-        isOpen={canEdit && iconDialogOpen}
+        defaultIconColor={defaultObjectTypeIconColor}
+        icon={editableObjectType.icon}
+        iconColor={editableObjectType.iconColor}
+        isOpen={!configurationLocked && iconDialogOpen}
         onClose={() => setIconDialogOpen(false)}
-        onSave={(icon, iconColor) => onSaveConfig({ ...editableObjectType, icon, iconColor })}
+        saveText={configChanged ? i18n.t("common.done") : undefined}
+        onSave={async (icon, iconColor) => {
+          const previousIcon = objectType.icon?.trim() || "cube";
+          const previousColor = objectType.iconColor?.trim() || defaultObjectTypeIconColor;
+          const iconChanged = icon !== previousIcon;
+          const colorChanged = iconColor.toLowerCase() !== previousColor.toLowerCase();
+          const appearance = iconChanged || colorChanged ? {
+            ...(iconChanged ? { icon } : {}),
+            ...(colorChanged ? { iconColor } : {})
+          } : undefined;
+          if (configChanged) {
+            setAppearanceDraft(appearance);
+            return;
+          }
+          if (!appearance) return;
+          const result = await onSaveConfig({ ...objectType, ...appearance }, { retainLocalOnFailure: false });
+          if (result.status === "failed") throw new Error(result.message);
+          if (result.status === "scopeChanged") throw new Error(i18n.t("workspace.objectConfigSaveFailed"));
+        }}
       />
     </section>
   );

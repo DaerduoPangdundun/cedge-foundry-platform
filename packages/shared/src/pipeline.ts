@@ -6,19 +6,50 @@ import type {
   DataConnectionSync
 } from "./data_connection.js";
 import type { ModelStudioSchemaField } from "./models.js";
-import type { ControlPanelApprovalRecord } from "./control_panel.js";
+import type {
+  PipelineEventReplaySourceDeclaration,
+  PipelineEventReplaySourceGovernanceItem,
+  PipelineEventReplaySourceRegistration
+} from "./domains/pipeline/pipeline_event_replay.js";
+export type {
+  PipelineEventReplaySourceApprovalRequest,
+  PipelineEventReplaySourceApprovalResponse,
+  PipelineEventReplaySourceDeclaration,
+  PipelineEventReplaySourceGovernanceItem,
+  PipelineEventReplaySourceGovernanceStatus,
+  PipelineEventReplaySourceLifecycleAction,
+  PipelineEventReplaySourceOnboardRequest,
+  PipelineEventReplaySourceRegistration
+} from "./domains/pipeline/pipeline_event_replay.js";
 import type { CalculationExpression } from "./calculation.js";
-import type { PipelinePythonFunctionUdfTransform } from "./pipeline_python_function_udf.js";
+import type { OntologyObjectSecurityMetadata } from "./ontology.js";
+import type { PipelinePythonFunctionUdfTransform } from "./domains/pipeline/pipeline_python_function_udf.js";
 export type {
   PipelinePythonFunctionUdf,
   PipelinePythonFunctionUdfInputBinding,
   PipelinePythonFunctionUdfParameter,
   PipelinePythonFunctionUdfPreview,
   PipelinePythonFunctionUdfTransform
-} from "./pipeline_python_function_udf.js";
-export { DATA_PIPELINE_RESOURCE_TYPE } from "./pipeline_resource.js";
-export type { PipelineResourceType } from "./pipeline_resource.js";
-import type { PipelineResourceType } from "./pipeline_resource.js";
+} from "./domains/pipeline/pipeline_python_function_udf.js";
+export { DATA_PIPELINE_RESOURCE_TYPE } from "./domains/pipeline/pipeline_resource.js";
+export { parsePipelineDelimitedInput, PipelineDelimitedInputError } from "./domains/pipeline/pipeline_delimited_input.js";
+export {
+  pipelineDefaultRightJoinColumnKeys,
+  pipelineRelationalJoinKeyIndexes,
+  pipelineRelationalJoinRows
+} from "./domains/pipeline/pipeline_relational_join.js";
+export {
+  isPipelineJsonInputFile,
+  parsePipelineJsonInput,
+  pipelineJsonInputCell
+} from "./domains/pipeline/pipeline_json_input.js";
+export {
+  applyPipelineTabularCleaningStep,
+  normalizePipelineFieldKey,
+  pipelineCastCell
+} from "./domains/pipeline/pipeline_tabular_cleaning.js";
+export type { PipelineResourceType } from "./domains/pipeline/pipeline_resource.js";
+import type { PipelineResourceType } from "./domains/pipeline/pipeline_resource.js";
 
 export type PipelinePreviewNodeKind = "source" | "sync" | "output" | "join" | "union" | "trainedModel" | "pythonFunction";
 
@@ -576,6 +607,8 @@ export interface PipelineOntologyOutputDefinition {
   objectTypeId?: string;
   icon?: string;
   color?: string;
+  /** Project-owned Object and property policies, published in the same governed contract. */
+  security?: OntologyObjectSecurityMetadata;
   primaryKeyColumnKey?: string;
   /** Explicit opt-in for governed Action writes against the materialized Dataset. */ manualEditsAllowed?: boolean;
   /** Mutable is required for update/delete Actions; append-only supports create Actions only. */ writeMode?: "mutable" | "append_only_governed";
@@ -771,11 +804,16 @@ export interface PipelineLocalOutputRecord {
   ontologyOutput?: PipelineOntologyOutputDefinition;
   /** Canonical Machinery state-changelog projection computed during each governed build. */
   processLogOutput?: {
+    kind?: "external_changelog";
     processIdColumnKey: string;
     stateColumnKey: string;
     timestampColumnKey: string;
     isDeletedColumnKey?: string;
     owningRid?: string;
+  } | {
+    kind: "object_edit_history";
+    objectTypeId: string;
+    statePropertyId: string;
   };
   mediaSetOutput?: PipelineMediaSetOutputDefinition;
   virtualTableOutput?: PipelineVirtualTableOutputDefinition;
@@ -909,89 +947,6 @@ export interface PipelineDefaultWriteModeEvidence {
   reasons: string[];
 }
 
-export interface PipelineEventReplaySourceDeclaration {
-  mode: "append_events" | "change_log";
-  payloadMode: "full_object_state" | "domain_event";
-  eventTimeColumnKey: string;
-  completenessWatermarkColumnKey: string;
-  objectIdentityColumnKeys: string[];
-  sequenceColumnKey?: string;
-  operationColumnKey?: string;
-  allowedUse: "operational_replay" | "analytics_only" | "prohibited";
-  sourceContract: {
-    version: 1;
-    licence: {
-      policyId: string;
-      grantId: string;
-      validFrom: string;
-      validityMode?: "fixed_term" | "perpetual";
-      validUntil: string;
-    };
-    retention: {
-      policyId: string;
-      mode: "append_only" | "compacted_with_replay_guarantee";
-      retentionStartColumnKey: string;
-      minimumRetentionDays: number;
-    };
-  };
-}
-
-export interface PipelineEventReplaySourceRegistration {
-  version: 1;
-  projectId: string;
-  resourceId: string;
-  outputId: string;
-  outputCreatedAt: string;
-  declarationDigest: string;
-  contractDigest: string;
-  registeredAt: string;
-  registeredBy: string;
-  lifecycleAction?: PipelineEventReplaySourceLifecycleAction;
-  lifecycleStatus?: "active" | "revoked";
-  approvalId?: string;
-  approvedAt?: string;
-  approvedBy?: string;
-  predecessorContractDigest?: string;
-}
-
-export type PipelineEventReplaySourceLifecycleAction = "onboard" | "renew" | "supersede" | "revoke";
-
-export interface PipelineEventReplaySourceApprovalRequest {
-  action: PipelineEventReplaySourceLifecycleAction;
-  outputId: string;
-  expectedOutputCreatedAt: string;
-  declaration: PipelineEventReplaySourceDeclaration;
-  requestedBy?: string;
-}
-
-export interface PipelineEventReplaySourceApprovalResponse {
-  ok: true;
-  kind: "pipeline_event_replay_source_approval";
-  generatedAt: string;
-  approval: ControlPanelApprovalRecord;
-}
-
-export type PipelineEventReplaySourceGovernanceStatus =
-  | "active"
-  | "expiring"
-  | "expired"
-  | "revoked"
-  | "invalid";
-
-export interface PipelineEventReplaySourceGovernanceItem {
-  outputId: string;
-  outputName: string;
-  status: PipelineEventReplaySourceGovernanceStatus;
-  severity: "info" | "warning" | "critical";
-  evaluatedAt: string;
-  licenceValidUntil: string;
-  licenceValidityMode?: "fixed_term" | "perpetual";
-  daysUntilExpiry?: number;
-  approvalId?: string;
-  approvalConsumption: "consumed" | "not_consumed" | "legacy" | "unavailable";
-  blockers: string[];
-}
-
 export interface PipelineEventReplaySourceGovernanceResponse {
   ok: true;
   kind: "pipeline_event_replay_source_governance";
@@ -1007,15 +962,6 @@ export interface PipelineEventReplaySourceGovernanceResponse {
     invalid: number;
     unconsumedApprovals: number;
   };
-}
-
-export interface PipelineEventReplaySourceOnboardRequest {
-  action?: PipelineEventReplaySourceLifecycleAction;
-  approvalId?: string;
-  outputId: string;
-  expectedOutputCreatedAt: string;
-  declaration: PipelineEventReplaySourceDeclaration;
-  registeredBy?: string;
 }
 
 export interface PipelineMappingBlueprintDraft {
@@ -1210,6 +1156,8 @@ export interface PipelineBuildScheduleMutationResponse extends Omit<PipelineBuil
 }
 
 export interface PipelineDeploymentArtifact {
+  /** Server-validated dataset-only simulation identity; never a production publication. */
+  simulation?: { schemaVersion: 1; simulationId: string; dataClass: "synthetic" };
   targetId: string;
   nodeKind: "output" | "join" | "union" | "localOutput" | "checkpoint";
   datasetResourceId?: string;
@@ -1223,6 +1171,22 @@ export interface PipelineDeploymentArtifact {
   rowCount: number;
   columns: PipelinePreviewColumn[];
   rows: string[][];
+  /** Server-computed evidence from the native Object edit journal; never inferred from preview rows. */
+  objectEditHistoryCoverage?: {
+    source: "governed_object_edits";
+    objectTypeId: string;
+    statePropertyId: string;
+    datasetResourceId: string;
+    resourceUpdatedAt: string;
+    transactionCount: number;
+    gapCount: number;
+    completeProcessCount: number;
+    incompleteProcessCount: number;
+    deletedProcessCount: number;
+    firstSequence: number | null;
+    lastSequence: number | null;
+    headTransactionId: string;
+  };
   outputContract?: PipelineDatasetOutputContractEvidence;
   defaultWriteModeEvidence?: PipelineDefaultWriteModeEvidence;
   datasetTarget?: {
@@ -1246,6 +1210,8 @@ export interface PipelineDeploymentArtifact {
     syncIds: string[];
     security: DataConnectionSecurityMarkings;
     diagnostics: string[];
+    /** File versions read by the server from authorized Project resources in this build. */
+    inputDatasetFiles?: Array<{ resourceId: string; fileId: string; sha256: string }>;
   };
 }
 
@@ -1300,6 +1266,7 @@ export interface PipelineWorkspaceSaveRequest {
 }
 
 export interface PipelineWorkspaceDeployRequest {
+  deploymentRequestId?: string;
   expectedResourceUpdatedAt?: string;
   expectedBranchHeadRevisionId?: string;
   branchName?: string;
@@ -1483,6 +1450,7 @@ export interface PipelineVersionControlMutationResponse extends Omit<PipelineVer
 export interface PipelineWorkspaceDeployResponse {
   ok: true;
   kind: "pipeline_workspace_deploy";
+  deploymentRequestId?: string;
   generatedAt: string;
   persisted: true;
   projectBinding: PipelineProjectBinding;

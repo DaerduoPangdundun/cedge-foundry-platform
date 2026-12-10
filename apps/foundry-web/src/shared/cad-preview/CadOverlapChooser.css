@@ -1,0 +1,29 @@
+.cad-overlap-chooser {
+  position: absolute;
+  z-index: 8;
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+  border: 1px solid #b9c6d2;
+  border-radius: 5px;
+  background: #fff;
+  color: #213346;
+  box-shadow: 0 5px 18px #22374f29;
+}
+.cad-overlap-chooser__title {
+  padding: 5px 8px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.cad-overlap-chooser__options { overflow-y: auto; }
+.cad-overlap-chooser__option {
+  display: flex;
+  width: 100%;
+  min-height: 32px;
+}
+.cad-overlap-chooser__option > span { flex: 1; min-width: 0; }
+.cad-overlap-chooser__row { display: flex; align-items: baseline; gap: 12px; }
+.cad-overlap-chooser__row > span,
+.cad-overlap-chooser__row > small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cad-overlap-chooser__row > span { flex: 1; }
+.cad-overlap-chooser__row > small { max-width: 52%; color: #516476; }

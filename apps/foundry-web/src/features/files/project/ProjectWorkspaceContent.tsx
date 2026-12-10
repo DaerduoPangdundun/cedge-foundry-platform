@@ -15,6 +15,7 @@ import type {
   ProjectRenameTarget
 } from "../catalog/filesExplorerCatalog";
 import { projectFileNameClassName } from "../catalog/filesExplorerCatalog";
+import { ProjectFolderIcon } from "./ProjectFolderIcon";
 import {
   canRestoreProjectResource,
   projectResourceFromWorkspaceFile,
@@ -24,7 +25,8 @@ import {
 import {
   PROJECT_FILE_RENDER_BATCH_SIZE,
   ProjectFilesFilterToolbar,
-  ProjectWorkspaceFileIcon
+  ProjectWorkspaceFileIcon,
+  ProjectWorkspaceFileName
 } from "./ProjectWorkspaceFileTableShared";
 
 export type ProjectWorkspaceContentText = {
@@ -206,7 +208,7 @@ export function ProjectWorkspaceContent({
               <button key={file.id} onClick={() => onFileOpen(file)} type="button">
                 <ProjectWorkspaceFileIcon file={file} />
                 <span>
-                  <strong>{file.name}</strong>
+                  <ProjectWorkspaceFileName file={file} strong />
                   <small>{usesExactProjectFileTimestamps ? file.lastUpdated : formatDate(file.lastUpdated)}</small>
                 </span>
                 <Icon icon="chevron-right" />
@@ -273,7 +275,7 @@ export function ProjectWorkspaceContent({
             <tr>
               <th>{text.name}</th>
               <th className="project-file-updated-cell">{text.lastUpdated}</th>
-              <th>{text.tags}</th>
+              <th className="project-file-tags-cell">{text.tags}</th>
               <th aria-label={i18n.t("files.actions")}></th>
             </tr>
           </thead>
@@ -292,7 +294,7 @@ export function ProjectWorkspaceContent({
                 <td>
                   <div className={projectFileNameClassName(file)}>
                     <ProjectWorkspaceFileIcon file={file} />
-                    <span>{file.name}</span>
+                    <ProjectWorkspaceFileName file={file} />
                     {file.pinned ? <Icon className="project-file-row-pin" icon="pin" /> : null}
                     {isSqlStudioProject && file.id === "analytics_tables" ? (
                       <Icon className="sql-studio-project-row-star" icon="star-empty" />
@@ -302,7 +304,7 @@ export function ProjectWorkspaceContent({
                 <td className="project-file-updated-cell">
                   {usesExactProjectFileTimestamps ? file.lastUpdated : formatDate(file.lastUpdated)}
                 </td>
-                <td>
+                <td className="project-file-tags-cell">
                   <div className="project-tags-cell">
                     {file.tags?.slice(0, 2).map((tag) => (
                       <Tag key={tag} minimal title={tag}>{tag}</Tag>
@@ -349,7 +351,7 @@ export function ProjectWorkspaceContent({
         {!resourcesLoading && !projectFiles.length ? (
           <div className="project-folder-empty-state" aria-live="polite">
             <div className="project-folder-empty-state__content">
-              <Icon icon="folder-close" />
+              <ProjectFolderIcon className="project-folder-empty-state__icon" size={56} />
               <strong>{query.trim() ? i18n.t("files.noItems") : emptyTitle ?? text.emptyFolder}</strong>
               {allowCreateResource ? <div className="project-create-anchor project-create-anchor--empty">
                 <Button
@@ -436,7 +438,7 @@ export function ProjectTrashContent({
         "project-files-table-shell",
         projectFiles.length ? "" : "project-files-table-shell--empty"
       ].filter(Boolean).join(" ")}>
-        <HTMLTable className="project-files-table" striped={false}>
+        <HTMLTable className="project-files-table project-files-table--trash" striped={false}>
           <thead>
             <tr>
               <th>{text.name}</th>
@@ -461,7 +463,7 @@ export function ProjectTrashContent({
                   <td>
                     <div className={projectFileNameClassName(file)}>
                       <ProjectWorkspaceFileIcon file={file} />
-                      <span>{file.name}</span>
+                      <ProjectWorkspaceFileName file={file} />
                     </div>
                   </td>
                   <td className="project-file-updated-cell">{formatDate(file.lastUpdated)}</td>

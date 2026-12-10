@@ -1,5 +1,9 @@
 import type { FileExplorerRecord, PlatformProjectRecord } from "./types";
 
+export function projectDisplayName(project: Pick<FileExplorerRecord, "name"> | null | undefined, fallback: string): string {
+  return project?.name.trim() || fallback;
+}
+
 export function projectEffectiveRole(project: PlatformProjectRecord): PlatformProjectRecord["role"] {
   return project.effectiveAccess?.role ?? "viewer";
 }
@@ -37,7 +41,6 @@ export function projectRecordToFileRecord(project: PlatformProjectRecord): FileE
     kind: "project",
     name: project.name,
     description: project.description,
-    portfolio: project.portfolio,
     role: projectEffectiveRole(project),
     lastViewed: project.updatedAt,
     icon: project.icon || "folder-close",
@@ -48,15 +51,13 @@ export function projectRecordToFileRecord(project: PlatformProjectRecord): FileE
 }
 
 export function projectReferenceMatchesFileRecord(
-  project: Pick<FileExplorerRecord, "id" | "name" | "portfolio">,
+  project: Pick<FileExplorerRecord, "id" | "name">,
   reference: string | null | undefined
 ): boolean {
   const normalizedReference = reference?.trim();
   if (!normalizedReference) return false;
   return project.id === normalizedReference
-    || project.name === normalizedReference
-    || `${project.portfolio} / ${project.name}` === normalizedReference
-    || `${project.portfolio}/${project.name}` === normalizedReference;
+    || project.name === normalizedReference;
 }
 
 export function projectRecordFromFileRecord(record: FileExplorerRecord | null | undefined): PlatformProjectRecord | null {
@@ -68,7 +69,11 @@ export function projectRecordFromFileRecord(record: FileExplorerRecord | null | 
 }
 
 export function isUserVisibleProjectRecord(project: PlatformProjectRecord): boolean {
-  return project.status !== "archived" && project.metadata?.kind !== "system";
+  // Internal application dependencies remain active and authorized through the
+  // project service, but do not appear as separate customer-facing projects.
+  return project.status !== "archived"
+    && project.metadata?.kind !== "system"
+    && project.metadata?.directoryVisibility !== "internal";
 }
 
 export function dedupeFileExplorerRecordsById(records: FileExplorerRecord[]): FileExplorerRecord[] {

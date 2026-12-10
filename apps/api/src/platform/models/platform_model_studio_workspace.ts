@@ -3,7 +3,7 @@ import type {
   ModelStudioTrainingJobRecord,
   ModelStudioWorkspaceResponse
 } from "#shared";
-import type { PlatformProjectContextFilters } from "../projects/project_context_filtering.js";
+import type { PlatformProjectContextFilters } from "../projects/access/project_context_filtering.js";
 import { modelRuntimeDescriptor } from "./platform_model_studio_runtime.js";
 
 export function modelStudioWorkspaceResponse(

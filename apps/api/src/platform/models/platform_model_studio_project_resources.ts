@@ -6,7 +6,7 @@ import type {
   PlatformProjectResourceUpdateRequest,
   PlatformProjectService
 } from "../projects/platform_project_contract.js";
-import { propagatedProjectAccessElevation } from "../projects/platform_project_access_elevation.js";
+import { propagatedProjectAccessElevation } from "../projects/access/platform_project_access_elevation.js";
 
 export interface ModelStudioProjectResourceSyncOptions extends PlatformProjectAccessOptions {
   projects?: PlatformProjectService;

@@ -124,7 +124,7 @@ function projectBindingFromRecord(record: Record<string, unknown>, fallback?: Fo
   const projectId = stringField(record, "projectId") ?? stringField(nested, "projectId") ?? fallback?.projectId;
   if (!projectId) return undefined;
   const resourceId = stringField(record, "resourceId") ?? stringField(nested, "resourceId") ?? fallback?.resourceId;
-  const resourceType = stringField(record, "resourceType") ?? stringField(nested, "resourceType");
+  const resourceType = stringField(record, "resourceType") ?? stringField(nested, "resourceType") ?? fallback?.resourceType;
   const resourceName = stringField(record, "resourceName") ?? stringField(nested, "resourceName") ?? fallback?.resourceName;
   const source = stringField(record, "source") ?? stringField(nested, "source");
   return {
@@ -149,6 +149,7 @@ export function actionTypeFromFoundryDraft(draft: FoundryConfigDraftRecord): Act
   const id = stringField(payload, "id") ?? draft.draftId;
   const title = localizedStringField(payload, "title", "name", "label") ?? draft.title ?? id;
   if (!id || !title) return null;
+  const projectBinding = projectBindingFromRecord(payload, draft);
 
   const parameters = actionTypeParametersFromPayload(payload.parameters);
   const effects = actionTypeEffectsFromPayload(payload.effects);
@@ -215,6 +216,8 @@ export function actionTypeFromFoundryDraft(draft: FoundryConfigDraftRecord): Act
     validationRules: recordArray(payload.validationRules) as unknown as ActionType["validationRules"],
     effects,
     requiredToolboxes,
+    preflight: isDraftRecord(payload.preflight) ? payload.preflight as unknown as ActionType["preflight"] : undefined,
+    modelBinding: isDraftRecord(payload.modelBinding) ? payload.modelBinding as unknown as ActionType["modelBinding"] : undefined,
     authorization: isDraftRecord(payload.authorization) ? payload.authorization as ActionType["authorization"] : undefined,
     executor: actionTypeExecutorFromPayload(payload.executor),
     guardrails: stringArrayField(payload, "guardrails"),
@@ -222,7 +225,11 @@ export function actionTypeFromFoundryDraft(draft: FoundryConfigDraftRecord): Act
     source: stringField(payload, "source"),
     requiredContext: objectTypes.length ? objectTypes : parameters.map((parameter) => parameter.id),
     toolboxes: requiredToolboxes,
-    projectBinding: projectBindingFromRecord(payload, draft),
+    projectId: projectBinding?.projectId,
+    resourceId: projectBinding?.resourceId,
+    resourceType: projectBinding?.resourceType,
+    resourceName: projectBinding?.resourceName,
+    projectBinding,
     localDraft: draft.status !== "published",
     editedAt: draft.updatedAt,
     draftId: draft.draftId,
@@ -309,6 +316,12 @@ function actionTypeEffectsFromPayload(value: unknown): ActionType["effects"] {
         ...(stringField(effect, "objectParameterId") ? { objectParameterId: stringField(effect, "objectParameterId") } : {}),
         ...(Array.isArray(effect.propertyMappings)
           ? { propertyMappings: effect.propertyMappings as NonNullable<ActionType["effects"][number]["propertyMappings"]> }
+          : {}),
+        ...(isDraftRecord(effect.link)
+          ? { link: effect.link as unknown as NonNullable<ActionType["effects"][number]["link"]> }
+          : {}),
+        ...(isDraftRecord(effect.interface)
+          ? { interface: effect.interface as unknown as NonNullable<ActionType["effects"][number]["interface"]> }
           : {}),
         ...(isDraftRecord(effect.function)
           ? { function: effect.function as unknown as NonNullable<ActionType["effects"][number]["function"]> }

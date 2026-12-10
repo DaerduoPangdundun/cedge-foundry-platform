@@ -22,12 +22,12 @@ import type {
 import {
   platformDatasetKernelApplicationStorageMetadata as platformApplicationStorageMetadata
 } from "#shared/platform-dataset-kernel";
-import { projectContextFilters, projectContextMatches, type PlatformProjectContextFilters } from "../projects/project_context_filtering.js";
-import { propagatedProjectAccessElevation } from "../projects/platform_project_access_elevation.js";
+import { projectContextFilters, projectContextMatches, type PlatformProjectContextFilters } from "../projects/access/project_context_filtering.js";
+import { propagatedProjectAccessElevation } from "../projects/access/platform_project_access_elevation.js";
 import type { PlatformProjectAccessOptions } from "../projects/platform_project_contract.js";
 import { platformTenantScope, type PlatformTenantScope } from "../tenancy/platform_tenant_scope.js";
 import { buildWorkshopPublishedAppResponse, buildWorkshopPublishedAppsResponse } from "../../workshop/workshop_apps.js";
-import type { PlatformApplicationWorkbenchService } from "./platform_application_workbench.js";
+import type { PlatformApplicationWorkbenchService } from "./workbench/platform_application_workbench.js";
 
 export interface PlatformApplicationProducerAdapter {
   producer: PlatformApplicationProducer;

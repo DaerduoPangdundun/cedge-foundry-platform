@@ -1,5 +1,6 @@
 .pipeline-outputs-panel.deploy-panel {
   position: relative;
+  width: var(--pipeline-deploy-width, 440px);
 }
 
 .pipeline-deploy-resize-handle {
@@ -230,10 +231,17 @@
   color: #4d5a66;
 }
 
-.pipeline-outputs-panel.deploy-panel.running header {
+.pipeline-deploy-panel-heading {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+.pipeline-deploy-panel-heading > .bp6-button {
+  margin-inline-start: auto;
+}
+
+.pipeline-outputs-panel.deploy-panel.running .pipeline-deploy-panel-heading {
   font-size: 16px;
 }
 

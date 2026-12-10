@@ -19,7 +19,7 @@ import {
   savedObjectSetTargetLabel,
   textValue,
   unavailableSavedObjectSetExecutionTarget
-} from "../../platform/objects/object_set_target_validation.js";
+} from "../../platform/objects/access/object_set_target_validation.js";
 
 interface ActionTargetValidationOptions {
   objects?: PlatformObjectService;
@@ -111,12 +111,24 @@ export async function validateActionTarget(
     }
 
     const { objectSet: saved, records } = loaded;
-    if (saved.objectTypeId && !actionAcceptsObjectType(actionType, saved.objectTypeId)) {
+    const declaredTypes = new Set([saved.objectTypeId, saved.query.objectTypeId, saved.derivation?.targetObjectTypeId]
+      .filter((type): type is string => Boolean(type)));
+    const observedTypes = new Set(records.map(record => record.objectTypeId));
+    if (declaredTypes.size && (declaredTypes.size !== 1 || [...observedTypes].some(type => !declaredTypes.has(type)))) {
+      pushIssue(issues, "error", "objectType", "Saved ObjectSet members conflict with its declared object type.", saved.objectSetId);
+    } else if (!declaredTypes.size && (records.length === 0 || saved.objectIdsHasMore || saved.nextObjectIdsCursor
+        || saved.objectIdsCursor || saved.objectIdsTotalMode === "lower_bound"
+        || (saved.objectIdsTotal ?? saved.total) !== saved.total
+        || new Set(records.map(record => JSON.stringify([record.objectTypeId, record.objectId]))).size !== saved.total)) {
+      pushIssue(issues, "error", "objectType", "Action validation requires a declared object type or complete typed membership for the saved ObjectSet.", saved.objectSetId);
+    }
+    for (const objectTypeId of new Set([...declaredTypes, ...observedTypes])) {
+      if (actionAcceptsObjectType(actionType, objectTypeId)) continue;
       pushIssue(
         issues,
         "error",
         "objectType",
-        `Saved ObjectSet object type '${saved.objectTypeId}' is not declared by action type '${actionType.id}'.`,
+        `Saved ObjectSet object type '${objectTypeId}' is not declared by action type '${actionType.id}'.`,
         saved.objectSetId
       );
     }
@@ -126,6 +138,23 @@ export async function validateActionTarget(
   }
 
   const target = requestedTarget || actionType.ontology.primaryObjectType || actionType.id;
+  // A Dataset create writes a new object, so there are no existing members to
+  // select. Keep saved-set enforcement for updates, deletes, mixed effects,
+  // custom executors and any explicitly supplied saved-set reference above.
+  const createsNewDatasetObject = actionType.executionMode === "executor_v0"
+    && actionType.executor?.supported === true
+    && actionType.executor.name === "project_dataset_object_create"
+    && actionType.effects.length === 1
+    && actionType.effects[0]?.kind === "create"
+    && !actionType.effects[0]?.interface
+    && Boolean(actionType.ontology.primaryObjectType)
+    && actionType.effects[0]?.target === actionType.ontology.primaryObjectType;
+  if (createsNewDatasetObject) {
+    if (requestedTarget && requestedTarget !== actionType.ontology.primaryObjectType) {
+      pushIssue(issues, "error", "target", "Create target must match the declared object type.", actionType.id);
+    }
+    return result(target, freeTextExecutionTarget(target), issues);
+  }
   if (actionType.ontology.primaryObjectType) {
     pushIssue(
       issues,

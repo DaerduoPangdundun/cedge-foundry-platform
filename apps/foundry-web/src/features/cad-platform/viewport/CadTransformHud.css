@@ -1,0 +1,21 @@
+.cad-transform-hud { position:absolute; z-index:9; top:calc(var(--cad-viewport-chrome-bottom,34px) + 8px); left:50%; transform:translateX(-50%); display:grid; justify-items:center; gap:5px; max-width:calc(100% - 110px); padding:10px 16px; color:#263442; background:#ffffffed; border:1px solid #e3a35d; border-radius:5px; box-shadow:0 3px 16px #0002; pointer-events:none; font-size:12px; }
+.cad-transform-hud strong { color:#a45b13; }
+.cad-transform-hud > span { font-family:Consolas,monospace; }
+.cad-transform-components { display:flex; flex-wrap:wrap; justify-content:center; align-items:baseline; gap:4px 10px; max-width:100%; }
+.cad-transform-component { padding:2px 4px; border:1px solid transparent; border-radius:3px; white-space:nowrap; }
+.cad-transform-component.is-active { border-color:currentColor; color:#8c4c0c; background:#f8e5cc; font-weight:600; }
+.cad-transform-hud small { color:#627182; font-size:10px; text-align:center; line-height:1.5; }
+.cad-transform-hud.is-invalid { border-color:#c63d3d; }
+.cad-transform-hud.is-invalid strong { color:#b52f2f; }
+[data-cad-appearance="dark"] .cad-transform-hud { color:#e6e9ec; background:#292d32ed; border-color:#cc8b48; }
+[data-cad-appearance="dark"] .cad-transform-hud small { color:#b2bac3; }
+[data-cad-appearance="dark"] .cad-transform-hud strong { color:#efb76f; }
+[data-cad-appearance="dark"] .cad-transform-component.is-active { color:#ffd69c; background:#4b3c29; }
+[data-cad-appearance="dark"] .cad-transform-hud.is-invalid strong { color:#ff9d96; }
+
+@container cad-viewport-stage (max-width:600px) {
+  .cad-transform-hud { left:54px; transform:none; width:max-content; max-width:calc(100% - 172px); box-sizing:border-box; padding:8px 10px; gap:4px; }
+  .cad-transform-hud .cad-transform-hud-help { display:none; }
+  .cad-transform-hud > strong,.cad-transform-hud > span,.cad-transform-hud > small { min-width:0; max-width:100%; overflow-wrap:anywhere; }
+  .cad-transform-hud .cad-transform-component { max-width:100%; white-space:normal; overflow-wrap:anywhere; }
+}

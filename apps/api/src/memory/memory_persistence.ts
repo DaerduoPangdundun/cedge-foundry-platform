@@ -5,7 +5,7 @@ import type {
   PlatformMemorySkillRecord,
   PlatformLongTurnMemoryIngestJobStatus
 } from "#shared/memory";
-import type { PlatformTenantScope } from "../platform/tenancy/platform_tenant_scope.js";
+import type { PlatformTenantScope, ResolvedPlatformTenantScope } from "../platform/tenancy/platform_tenant_scope.js";
 import type {
   PlatformPersistenceEvent,
   PlatformPersistenceRecordWriteExpectation
@@ -80,15 +80,6 @@ export interface PlatformMemoryLongTurnIngestJobRecord<TJob = unknown> extends P
   updatedAt: string;
 }
 
-export interface PlatformMemoryLongTurnIngestJobQueuePointer<TPointer = unknown> extends PlatformTenantScope {
-  namespace: string;
-  jobId: string;
-  pointer: TPointer;
-  status: PlatformLongTurnMemoryIngestJobStatus;
-  createdAt: string;
-  updatedAt: string;
-}
-
 export interface PlatformMemoryLongTurnIngestJobCursor {
   updatedAt: string;
   jobId: string;
@@ -104,14 +95,16 @@ export interface PlatformMemoryLongTurnIngestJobPage<TJob = unknown> {
   nextCursor?: PlatformMemoryLongTurnIngestJobCursor;
 }
 
-export interface PlatformMemoryLongTurnIngestJobQueuePointerPageOptions extends PlatformTenantScope {
+export interface PlatformMemoryLongTurnIngestJobQueueCursor extends PlatformMemoryLongTurnIngestJobCursor, ResolvedPlatformTenantScope {}
+
+export interface PlatformMemoryLongTurnIngestJobQueuePointerPageOptions {
   limit?: number;
-  cursor?: PlatformMemoryLongTurnIngestJobCursor;
+  cursor?: PlatformMemoryLongTurnIngestJobQueueCursor;
 }
 
 export interface PlatformMemoryLongTurnIngestJobQueuePointerPage<TPointer = unknown> {
   pointers: TPointer[];
-  nextCursor?: PlatformMemoryLongTurnIngestJobCursor;
+  nextCursor?: PlatformMemoryLongTurnIngestJobQueueCursor;
 }
 
 export interface PlatformMemoryPersistence {
@@ -123,9 +116,8 @@ export interface PlatformMemoryPersistence {
   getSkill(namespace: string, name: string, tenant?: PlatformTenantScope): Promise<PlatformMemorySkillRecord | null>;
   listSkills(namespace: string, limit?: number, tenant?: PlatformTenantScope): Promise<PlatformMemorySkillRecord[]>;
   listSkillsPage(namespace: string, options?: PlatformMemorySkillPageOptions): Promise<PlatformMemorySkillPage>;
-  upsertLongTurnIngestJob<TJob, TPointer>(
+  upsertLongTurnIngestJob<TJob>(
     job: PlatformMemoryLongTurnIngestJobRecord<TJob>,
-    queuePointer: PlatformMemoryLongTurnIngestJobQueuePointer<TPointer>,
     event: PlatformPersistenceEvent,
     expected?: PlatformPersistenceRecordWriteExpectation
   ): Promise<void>;
@@ -143,10 +135,6 @@ export interface PlatformMemoryPersistence {
     namespace: string,
     options?: PlatformMemoryLongTurnIngestJobPageOptions
   ): Promise<PlatformMemoryLongTurnIngestJobPage<TJob>>;
-  listLongTurnIngestJobQueuePointers<TPointer>(
-    namespace: string,
-    limit: number
-  ): Promise<TPointer[]>;
   listLongTurnIngestJobQueuePointersPage<TPointer>(
     namespace: string,
     options?: PlatformMemoryLongTurnIngestJobQueuePointerPageOptions

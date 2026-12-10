@@ -1,3 +1,4 @@
+import { AgentAttentionPanel } from "./AgentAttentionPanel";
 import { Button, Icon, Intent, Tag } from "@blueprintjs/core";
 import { useState } from "react";
 import type { PlatformAgentApplicationVariable } from "#shared/agents";
@@ -522,6 +523,7 @@ export function AgentDetailsPanel({
                 ? i18n.t("agentStudio.operatorDiagnosticsIssueSummary", { count: i18n.number(operatorDiagnosticsIssueCount(diagnostics)) })
                 : i18n.t("agentStudio.operatorDiagnosticsOkSummary")}
             </small>
+            {diagnostics.cards.filter(card => card.id === "attention-required").map(card => <AgentAttentionPanel key={card.id} card={card} />)}
           </div>
         ) : (
           <p className="agent-studio-editor__operator-empty">{loadingDiagnostics ? i18n.t("agentStudio.loadingDiagnostics") : i18n.t("agentStudio.noOperatorDiagnostics")}</p>

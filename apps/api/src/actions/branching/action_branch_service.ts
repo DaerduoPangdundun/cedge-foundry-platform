@@ -3,6 +3,7 @@ import type {
   ActionTypeDefinition,
   WriteProposalRequest
 } from "#shared/actions";
+import type { OntologyBranchObjectIndexEntry } from "#shared/ontology";
 
 export interface PlatformActionBranchCatalogRecord {
   source: "global_branching";
@@ -14,6 +15,8 @@ export interface PlatformActionBranchCatalogRecord {
   authorizedActorId: string;
   status: "active" | "closed";
   indexedObjectTypeIds: string[];
+  /** Index status for the exact object type binding in this catalog revision. */
+  objectTypeIndexStates?: OntologyBranchObjectIndexEntry[];
   catalogRevision: string;
 }
 

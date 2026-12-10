@@ -7,7 +7,7 @@ import type {
   ObjectType,
   Selection
 } from "../../../shared/types";
-import { actionTypeCreateRequestFromSelection } from "../../../shared/ontology-action-type-model";
+import { actionTypeCreateRequestFromSelection, interfaceActionPropertyParameterType } from "../../../shared/ontology-action-type-model";
 
 export const actionTypeWizardTabs = ["object", "link", "function", "interface"] as const;
 
@@ -455,7 +455,7 @@ function interfaceActionRuleConfiguration(input: InterfaceActionRuleInput) {
   const propertyParameters = propertyIds.map((propertyId) => ({
     id: actionTypeDraftId(propertyId),
     label: propertyId,
-    type: actionParameterType(input.propertyTypes?.[propertyId] ?? "string"),
+    type: interfaceActionPropertyParameterType(input.propertyTypes?.[propertyId]),
     required: operation === "create" && requiredPropertyIds.has(propertyId),
     inputMode: "user_input",
     visibility: "visible"

@@ -58,12 +58,17 @@ export function OntologyInterfacesWorkspace({
   const [query, setQuery] = useState("");
   const [implementationOpen, setImplementationOpen] = useState(false);
   const [section, setSection] = useState<InterfaceSection>("overview");
-  useEffect(() => setSection("overview"), [selected?.id]);
+  useEffect(() => {
+    setSection("overview");
+    setImplementationOpen(false);
+  }, [selected?.id, canEdit]);
 
   if (selected) {
     return (
       <>
         <InterfaceDetail
+          key={selected.id}
+          canEdit={canEdit}
           actionTypes={actionTypes}
           copy={copy}
           ontologyInterface={selected}
@@ -81,7 +86,7 @@ export function OntologyInterfacesWorkspace({
           actionTypes={actionTypes}
           copy={copy}
           ontologyInterface={selected}
-          open={implementationOpen}
+          open={canEdit && implementationOpen}
           projectBinding={projectBinding}
           registry={registry}
           saving={saving}
@@ -145,8 +150,8 @@ export function OntologyInterfacesWorkspace({
       ) : (
         <div className="ontology-interfaces__empty">
           <InterfaceIcon />
-          <h2>{copy.noInterfaces}</h2>
-          <p>{copy.noInterfacesDescription}</p>
+          <h2>{query.trim() ? i18n.t("ontology.catalog.noSearchResults") : copy.noInterfaces}</h2>
+          <p>{query.trim() ? i18n.t("ontology.catalog.noSearchResultsDescription") : copy.noInterfacesDescription}</p>
         </div>
       )}
       <InterfaceWizard

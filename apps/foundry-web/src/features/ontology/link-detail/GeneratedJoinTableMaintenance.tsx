@@ -30,11 +30,12 @@ export function GeneratedJoinTableMaintenance({ projectId, resourceId }: { proje
   const [notice, setNotice] = useState<string | null>(null);
   const [evidence, setEvidence] = useState<GeneratedJoinTableActivationEvidenceResponse | null>(null);
 
-  const load = useCallback(async (cursor?: string) => {
+  const load = useCallback(async (cursors: Array<string | undefined> = [undefined], index = 0) => {
     setLoading(true);
     setNotice(null);
     try {
       const query = new URLSearchParams({ limit: "200" });
+      const cursor = cursors[index];
       if (cursor) query.set("cursor", cursor);
       const [page, candidateResponse] = await Promise.all([
         apiGet<GeneratedJoinTableMaintenanceResponse>(`${endpoint}?${query}`),
@@ -42,6 +43,8 @@ export function GeneratedJoinTableMaintenance({ projectId, resourceId }: { proje
       ]);
       setSnapshot(page);
       setCandidates(candidateResponse.candidates);
+      setCursorHistory(cursors);
+      setPageIndex(index);
       setEvidence(null);
     } catch (error) {
       setNotice(error instanceof Error ? error.message : i18n.t("ontology.joinMaintenance.loadFailed"));
@@ -114,10 +117,13 @@ export function GeneratedJoinTableMaintenance({ projectId, resourceId }: { proje
       setCursorHistory([undefined]);
       setPageIndex(0);
       setMutations([]);
-      setCandidates((await apiGet<GeneratedJoinTableCandidatesResponse>(`${endpoint}/candidates`)).candidates);
+      setCandidates((current) => current.map((item) => item.candidateId === response.candidate.candidateId
+        ? response.candidate : item));
       setNotice(response.materializationStatus === "refresh_pending"
-        ? response.warnings?.join(" ") ?? "Object Index refresh is pending."
+        ? response.warnings?.join(" ") || i18n.t("ontology.joinMaintenance.activatedIndexPending")
         : i18n.t("ontology.joinMaintenance.activated"));
+      const refreshed = await apiGet<GeneratedJoinTableCandidatesResponse>(`${endpoint}/candidates`).catch(() => null);
+      if (refreshed) setCandidates(refreshed.candidates);
     } catch (error) {
       setNotice(error instanceof ApiError && error.status === 409
         ? i18n.t("ontology.joinMaintenance.conflict")
@@ -142,16 +148,12 @@ export function GeneratedJoinTableMaintenance({ projectId, resourceId }: { proje
     const cursor = snapshot?.page.nextCursor;
     if (!cursor) return;
     const nextIndex = pageIndex + 1;
-    setCursorHistory((current) => [...current.slice(0, nextIndex), cursor]);
-    setPageIndex(nextIndex);
-    await load(cursor);
+    await load([...cursorHistory.slice(0, nextIndex), cursor], nextIndex);
   }
 
   async function previousPage() {
     if (pageIndex === 0) return;
-    const previousIndex = pageIndex - 1;
-    setPageIndex(previousIndex);
-    await load(cursorHistory[previousIndex]);
+    await load(cursorHistory, pageIndex - 1);
   }
 
   if (loading && !snapshot) return <section className="generated-join-maintenance link-detail-tab-card"><Spinner size={24} /></section>;
@@ -163,6 +165,7 @@ export function GeneratedJoinTableMaintenance({ projectId, resourceId }: { proje
   );
 
   const [fromColumn, toColumn] = snapshot.contract.columns;
+  const busy = loading || saving || activating !== null;
   return (
     <section aria-label={i18n.t("ontology.joinMaintenance.title")} className="generated-join-maintenance link-detail-tab-card">
       <header>
@@ -196,19 +199,20 @@ export function GeneratedJoinTableMaintenance({ projectId, resourceId }: { proje
         </table>
       </div>
       <div className="generated-join-maintenance__toolbar">
-        <Button disabled={pageIndex === 0 || loading} icon="chevron-left" onClick={() => void previousPage()} />
+        <Button aria-label={i18n.t("ontology.linkWizard.previous")} disabled={pageIndex === 0 || busy} icon="chevron-left" onClick={() => void previousPage()} />
         <Tag minimal>{pageIndex + 1}</Tag>
-        <Button disabled={!snapshot.page.nextCursor || loading} icon="chevron-right" onClick={() => void nextPage()} />
+        <Button aria-label={i18n.t("ontology.linkWizard.next")} disabled={!snapshot.page.nextCursor || busy} icon="chevron-right" onClick={() => void nextPage()} />
+        <Button disabled={busy} icon="refresh" text={i18n.t("ontology.joinMaintenance.reload")} onClick={() => void load()} />
         <Button icon="add-row-bottom" text={i18n.t("ontology.joinMaintenance.addRow")} onClick={() => addMutation()} />
       </div>
 
       {mutations.length ? (
         <section className="generated-join-maintenance__history">
-          <h3>Pending mutations ({i18n.number(mutations.length)})</h3>
+          <h3>{i18n.t("ontology.link.generated.pendingMutations", { count: mutations.length })}</h3>
           {mutationIssues.length ? <Callout intent="danger">{mutationIssues.map((issue) => issue.message).join(" ")}</Callout> : null}
           <div className="generated-join-maintenance__table-wrap">
             <table className="generated-join-maintenance__table">
-              <thead><tr><th>Operation</th><th>{fromColumn}</th><th>{toColumn}</th><th /></tr></thead>
+              <thead><tr><th>{i18n.t("ontology.link.generated.operation")}</th><th>{fromColumn}</th><th>{toColumn}</th><th /></tr></thead>
               <tbody>{mutations.map((mutation, index) => (
                 <tr key={index}>
                   <td><HTMLSelect value={mutation.operation} onChange={(event) => patchMutation(index, { operation: event.currentTarget.value as GeneratedJoinTableMutation["operation"] })} options={["upsert", "delete"]} /></td>
@@ -219,7 +223,7 @@ export function GeneratedJoinTableMaintenance({ projectId, resourceId }: { proje
               ))}</tbody>
             </table>
           </div>
-          <Button intent="primary" loading={saving} disabled={Boolean(mutationIssues.length)} text={i18n.t("ontology.joinMaintenance.requestApproval")} onClick={() => void requestApproval()} />
+          <Button intent="primary" loading={saving} disabled={busy || Boolean(mutationIssues.length)} text={i18n.t("ontology.joinMaintenance.requestApproval")} onClick={() => void requestApproval()} />
         </section>
       ) : null}
 
@@ -229,14 +233,17 @@ export function GeneratedJoinTableMaintenance({ projectId, resourceId }: { proje
           <li key={candidate.candidateId}>
             <Icon icon={candidate.activationStatus === "activated" ? "tick-circle" : "endorsed"} />
             <span><strong>{candidate.activationStatus}</strong><small>{candidate.candidateId}</small></span>
-            <span>{i18n.number(candidate.mutationCount)} mutations</span>
-            {candidate.activationStatus === "ready" ? <Button intent="primary" minimal small loading={activating === candidate.approvalId} text={i18n.t("ontology.joinMaintenance.activate")} onClick={() => void activate(candidate)} /> : null}
+            <span>{i18n.t("ontology.joinMaintenance.candidateRows", { count: i18n.number(candidate.mutationCount) })}</span>
+            {candidate.activationStatus === "ready" ? <Button disabled={busy} intent="primary" minimal small loading={activating === candidate.approvalId} text={i18n.t("ontology.joinMaintenance.activate")} onClick={() => void activate(candidate)} /> : null}
             {["activated", "superseded"].includes(candidate.activationStatus) ? <Button minimal small text={i18n.t("ontology.joinMaintenance.viewEvidence")} onClick={() => void loadEvidence(candidate)} /> : null}
           </li>
         ))}</ul>
       </section>
       {evidence ? (
-        <Callout intent={evidence.status === "invalid" ? "danger" : "success"} title={evidence.status}>
+        <Callout intent={evidence.status === "invalid" ? "danger" : "success"} title={i18n.t(
+          evidence.status === "invalid" ? "ontology.joinMaintenance.evidence.invalid"
+            : evidence.current ? "ontology.joinMaintenance.evidence.verified" : "ontology.joinMaintenance.evidence.superseded"
+        )}>
           {evidence.checks.map((check) => <div key={check.code}>{check.status}: {check.message}</div>)}
         </Callout>
       ) : null}

@@ -54,6 +54,8 @@ export function buildDatasetObjectCreateRequest({
       name: title,
       kind: "uploaded-dataset",
       status: "ready",
+      objectBackingMode: "dataset",
+      objectStorageVersion: "osv2",
       description,
       evidence: [
         `${columnCount} columns`,

@@ -352,6 +352,7 @@ export function saveMachineryWorkspace(
   projectId: string,
   resourceId: string,
   definition: MachineryProcessDefinition,
+  rootObjectSetIds?: Readonly<Record<string, string>>,
 ): Promise<PlatformProjectResourceFileWriteResponse> {
   assertValidMachineryDefinition(definition);
   const files = [
@@ -360,10 +361,35 @@ export function saveMachineryWorkspace(
       machineryDefinitionEnvelope(definition),
     ),
   ];
+  if (rootObjectSetIds !== undefined) {
+    files.push(jsonFile("machinery-runtime-inputs.json", {
+      kind: "machinery_runtime_inputs", rootObjectSetIds,
+    }));
+  }
   return apiPost<PlatformProjectResourceFileWriteResponse>(
     `/api/projects/${encodeURIComponent(projectId)}/resources/${encodeURIComponent(resourceId)}/files`,
     { files },
   );
+}
+
+export async function loadMachineryRuntimeInputs(
+  projectId: string, resourceId: string, signal?: AbortSignal,
+): Promise<Record<string, string>> {
+  const result = await apiGet<PlatformProjectResourceFileListResponse>(
+    `/api/projects/${encodeURIComponent(projectId)}/resources/${encodeURIComponent(resourceId)}/files?limit=200`,
+    { signal },
+  );
+  const file = latestFile(result.items, "machinery-runtime-inputs.json");
+  if (!file) return {};
+  const value = await loadJsonFile(projectId, resourceId, file.fileId, signal) as {
+    kind?: string; rootObjectSetIds?: Record<string, unknown>;
+  } | null;
+  if (value?.kind !== "machinery_runtime_inputs" || !value.rootObjectSetIds
+    || Array.isArray(value.rootObjectSetIds) || typeof value.rootObjectSetIds !== "object"
+    || Object.entries(value.rootObjectSetIds).some(([key, id]) => !key.trim() || typeof id !== "string" || !id.trim())) {
+    throw new Error("The Machinery resource contains invalid runtime inputs.");
+  }
+  return value.rootObjectSetIds as Record<string, string>;
 }
 
 export function machineryChangelogFromObjectRecords(
@@ -387,12 +413,13 @@ export function machineryChangelogFromObjectRecords(
       const oldState = propertyText(record, fields.oldState);
       const state = propertyText(record, fields.newState);
       const timestamp = propertyText(record, fields.timestamp);
+      const historySegmentId = fields.historySegmentId ? propertyText(record, fields.historySegmentId) : undefined;
       if (
         !eventId ||
         !processId ||
         !state ||
         !timestamp ||
-        !Number.isFinite(Date.parse(timestamp))
+        !Number.isFinite(Date.parse(timestamp)) || (fields.historySegmentId && !historySegmentId?.trim())
       ) {
         throw new Error(
           `Machinery process-log object ${record.objectId} does not satisfy its published log binding.`,
@@ -427,6 +454,9 @@ export function machineryChangelogFromObjectRecords(
         ...(transitionDurationMillis !== undefined
           ? { transitionDurationMillis }
           : {}),
+        ...(fields.stateDurationMillis ? { stateDurationMillis: propertyOptionalNonNegativeNumber(record, fields.stateDurationMillis) } : {}),
+        ...(fields.historyComplete ? { historyComplete: propertyOptionalBoolean(record, fields.historyComplete) === true } : {}),
+        ...(fields.historySegmentId ? { historySegmentId } : {}),
         ...(path !== undefined
           ? { path }
           : {}),

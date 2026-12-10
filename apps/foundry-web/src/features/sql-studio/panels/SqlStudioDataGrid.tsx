@@ -117,8 +117,8 @@ export function DataGrid({
         <span>
           <Icon icon="eye-open" size={13} />
           {i18n.t("sqlStudio.result.filteredRows", {
-            shown: rows.length.toLocaleString(),
-            total: table.rows.length.toLocaleString()
+            shown: i18n.number(rows.length),
+            total: i18n.number(table.rows.length)
           })}
         </span>
         {activeSortColumn ? (

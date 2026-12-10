@@ -19,7 +19,7 @@ import type {
   PlatformOntologyService,
   PlatformWriteExecutionOptions
 } from "../../core/runtime/platform_runtime_services.js";
-import { authorizePlatformObjectRecord } from "../../platform/objects/platform_object_security.js";
+import { authorizePlatformObjectRecord } from "../../platform/objects/access/platform_object_security.js";
 import type { DataConnectionService } from "../../data_connection/service_contract.js";
 import type {
   LogicFunctionOntologyEditExecutionContext,

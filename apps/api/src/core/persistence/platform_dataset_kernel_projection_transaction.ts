@@ -1,20 +1,6 @@
-import type {
-  PlatformDatasetKernelActiveView,
-  PlatformDatasetKernelLineageContract,
-  PlatformDatasetKernelSchemaGovernance,
-  PlatformDatasetKernelTransaction,
-  PlatformDatasetKernelTransactionOperation,
-  PlatformDatasetKernelTransactionProjectionReadModel,
-  PlatformDatasetKernelStreamingTransactionProjectionReadModel
-} from "#shared/platform-dataset-kernel";
-import type {
-  PlatformDatasetKernelLedgerActiveViewProof,
-  PlatformDatasetKernelLedgerLineageReference,
-  PlatformDatasetKernelLedgerSchemaGovernanceReference,
-  PlatformDatasetKernelLedgerTransactionProof,
-  PlatformDatasetKernelProjectionLedgerOptions,
-  PlatformDatasetKernelProjectionLedgerPayload
-} from "./platform_dataset_kernel_projection_model.js";
+import { platformDatasetKernelLedgerTransactionProof, platformDatasetKernelLedgerActiveViewProof, platformDatasetKernelLedgerSchemaGovernanceReference, platformDatasetKernelLedgerLineageReference } from "./platform_dataset_kernel_projection_transaction_proof.js";
+import type { PlatformDatasetKernelTransactionOperation, PlatformDatasetKernelTransactionProjectionReadModel, PlatformDatasetKernelStreamingTransactionProjectionReadModel } from "#shared/platform-dataset-kernel";
+import type { PlatformDatasetKernelProjectionLedgerOptions, PlatformDatasetKernelProjectionLedgerPayload } from "./platform_dataset_kernel_projection_model.js";
 import {
   PLATFORM_DATASET_KERNEL_PROJECTION_AREA,
   PLATFORM_DATASET_KERNEL_PROJECTION_STREAM
@@ -66,57 +52,6 @@ export function platformDatasetKernelProjectionLedgerTransaction(
         : writeProjection.rowEventSummary.count,
       commitContract: writeProjection.projectionPlan.commitContract
     }
-  };
-}
-
-function platformDatasetKernelLedgerTransactionProof(
-  transaction: PlatformDatasetKernelTransaction
-): PlatformDatasetKernelLedgerTransactionProof {
-  return {
-    ...(transaction.tableId ? { tableId: transaction.tableId } : {}),
-    ...(transaction.recordId ? { recordId: transaction.recordId } : {}),
-    transactionId: transaction.transactionId,
-    dataset: transaction.dataset,
-    operation: transaction.operation,
-    status: transaction.status,
-    committedAt: transaction.committedAt,
-    source: transaction.source
-  };
-}
-
-function platformDatasetKernelLedgerActiveViewProof(
-  activeView: PlatformDatasetKernelActiveView
-): PlatformDatasetKernelLedgerActiveViewProof {
-  return {
-    ...(activeView.tableId ? { tableId: activeView.tableId } : {}),
-    ...(activeView.recordId ? { recordId: activeView.recordId } : {}),
-    dataset: activeView.dataset,
-    viewId: activeView.viewId,
-    ...(activeView.transactionId ? { transactionId: activeView.transactionId } : {}),
-    ...(activeView.transactionCommittedAt ? { transactionCommittedAt: activeView.transactionCommittedAt } : {}),
-    ...(activeView.rowCount !== undefined ? { rowCount: activeView.rowCount } : {}),
-    ...(activeView.contentDigest ? { contentDigest: activeView.contentDigest } : {}),
-    ...(activeView.schemaDigest ? { schemaDigest: activeView.schemaDigest } : {}),
-    generatedAt: activeView.generatedAt
-  };
-}
-
-function platformDatasetKernelLedgerSchemaGovernanceReference(
-  schemaGovernance: PlatformDatasetKernelSchemaGovernance
-): PlatformDatasetKernelLedgerSchemaGovernanceReference {
-  return {
-    ...(schemaGovernance.tableId ? { tableId: schemaGovernance.tableId } : {}),
-    ...(schemaGovernance.recordId ? { recordId: schemaGovernance.recordId } : {}),
-    ...(schemaGovernance.schemaDigest ? { schemaDigest: schemaGovernance.schemaDigest } : {})
-  };
-}
-
-function platformDatasetKernelLedgerLineageReference(
-  lineage: PlatformDatasetKernelLineageContract
-): PlatformDatasetKernelLedgerLineageReference {
-  return {
-    ...(lineage.tableId ? { tableId: lineage.tableId } : {}),
-    ...(lineage.recordId ? { recordId: lineage.recordId } : {})
   };
 }
 

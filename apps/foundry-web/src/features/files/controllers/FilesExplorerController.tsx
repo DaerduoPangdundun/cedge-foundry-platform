@@ -104,7 +104,6 @@ export function FilesExplorer({
     projectFilter: catalog.projectFilter,
     query,
     repos: explorerData.repos,
-    spaceFilter: catalog.spaceFilter,
     sortMode: catalog.sortMode,
     tagFilter: catalog.tagFilter
   });
@@ -117,7 +116,6 @@ export function FilesExplorer({
     browserVisibleRows,
     isProjectsBrowseCatalog,
     isTrashBrowseCatalog,
-    portfolioOptions,
     tagOptions,
     tabs,
     visibleRows
@@ -456,7 +454,6 @@ export function FilesExplorer({
         newResourceAnchor={createMenu.newResourceAnchor}
         newResourceOpen={createMenu.newResourceOpen}
         pipelineCreateDialog={overlays.pipelineCreateDialog}
-        portfolioLabel={presentation.projectPortfolioLabel}
         projectDetailsVisible={workspace.projectDetailsVisible}
         projectFileBulkActionDialog={overlays.projectFileBulkActionDialog}
         projectFileContextMenu={overlays.projectFileContextMenu}
@@ -554,7 +551,6 @@ export function FilesExplorer({
       <FilesCatalogView
         activeTab={catalog.activeTab}
         activeTabLabel={activeTabLabel}
-        browsePortfolioLabel={presentation.browsePortfolioLabel}
         browserSkeletonRowCount={browserSkeletonRowCount}
         browserVisibleRows={browserVisibleRows}
         catalogMode={catalog.catalogMode}
@@ -568,12 +564,8 @@ export function FilesExplorer({
         newProjectDescription={catalog.newProjectDescription}
         newProjectName={catalog.newProjectName}
         newProjectOpen={catalog.newProjectOpen}
-        newProjectPortfolio={catalog.newProjectPortfolio}
         notice={explorerData.notice}
-        portfolioDescription={i18n.t("files.projectAdvancedDescription", { portfolio: presentation.projectPortfolioLabel(catalog.newProjectPortfolio) })}
-        portfolioOptions={portfolioOptions}
         projectFilter={catalog.projectFilter}
-        projectPortfolioLabel={presentation.projectPortfolioLabel}
         renderRepositoryActions={(repo) => (
           <ProjectRepositoryRowActions repo={repo} onOpenAction={fileActions.openRepositoryAction} />
         )}
@@ -604,7 +596,6 @@ export function FilesExplorer({
           project.description || i18n.t("files.noDescription"),
           "files-project-description-edit"
         )}
-        spaceFilter={catalog.spaceFilter}
         sortMode={catalog.sortMode}
         tagFilter={catalog.tagFilter}
         tagOptions={tagOptions}
@@ -614,13 +605,11 @@ export function FilesExplorer({
         onLocalQueryChange={catalog.setLocalQuery}
         onNewProjectDescriptionChange={catalog.setNewProjectDescription}
         onNewProjectNameChange={catalog.setNewProjectName}
-        onNewProjectPortfolioChange={catalog.setNewProjectPortfolio}
         onOpenCatalogTab={catalog.openCatalogTab}
         onOpenExploreCatalog={catalog.openExploreCatalog}
         onOpenNewProjectDialog={catalog.openNewProjectDialog}
         onOpenRecord={catalog.handleOpen}
         onProjectFilterChange={catalog.setProjectFilter}
-        onSpaceFilterChange={catalog.setSpaceFilter}
         onSortModeChange={catalog.setSortMode}
         onSubmitNewProject={catalog.handleNewProject}
         onTagFilterChange={catalog.setTagFilter}

@@ -1,12 +1,22 @@
+import { platformBuiltInContent } from "../../core/runtime/platform_builtin_content.js";
+import { createAgentSupervisionScheduler } from "../../platform/agent-supervision/platform_agent_supervision.js";
+import { createOperationalApplicationMonitorReader } from "../../platform/applications/operational/platform_operational_application_monitor_reader.js";
+import {createPlatformActionReminderPersistence} from "../../core/persistence/platform_action_reminder_persistence.js";
+import {createOntologyNativeObjectSourceScope, withOntologyNativeObjectSourceService} from "../../ontology/sources/ontology_native_object_source_service.js";
+import {hasOntologyNativeObjectSourceProvider, ontologyNativeObjectSourceProvider} from "../../ontology/sources/ontology_native_object_source_provider.js";
+import {createPlatformCoreProjectionRuntime} from './platform_core_runtime_projection_workers.js';
+import {ActionReminderService} from "../../actions/notifications/action_reminder_service.js";
+import {PlatformAgentJobReviewService} from "../../platform/agents/jobs/platform_agent_job_review.js";
+import {PostgresPlatformResourceKernelPersistence} from "../../core/persistence/postgres/domains/platform_persistence_postgres_resource_kernel.js";
+import {PostgresPlatformActionReminderPersistence} from "../../core/persistence/postgres/domains/platform_persistence_postgres_action_reminders.js";
+import {ActionPrincipalAssignmentService} from "../../actions/validation/action_principal_assignment_service.js";
 ﻿import {
   createFoundryConfigService,
-  createMarketplaceService,
-  rebuildMarketplaceCatalogProjection
-} from "../../core/runtime/control_plane_services.js";
+  createMarketplaceService
+} from "../../core/runtime/services/control_plane_services.js";
 import type { FoundryConfigValidationContext } from "../../platform/foundry-config/foundry_config.js";
 import { marketplaceProductPublicationPolicy } from "../../marketplace/stores/marketplace_store_settings.js";
 import { MarketplaceInstallationReconciliationScheduler } from "../../marketplace/installation/marketplace_installation_reconciliation_scheduler.js";
-import type { SimulationProjectScope } from "#shared/simulation";
 import { createAipControlService, defaultAipControlSettings, resolveAipDefaultModelId } from "../../aip_control/aip_control.js";
 import { createControlPanelService } from "../../control_panel/control_panel.js";
 import { createDataConnectionRetentionRequestProvider } from "../../control_panel/data_connection_retention_requests.js";
@@ -20,137 +30,63 @@ import {
   createConfiguredRedisStreamUrlResolver
 } from "../../data_connection/streaming/configured_redis_stream_runtime.js";
 import {
-  createDataConnectionStreamAlertProjectionWorker
-} from "../../data_connection/streaming/stream_alert_worker.js";
-import {
-  createDataConnectionStreamArchiveProjectionWorker
-} from "../../data_connection/streaming/stream_archive_worker.js";
-import {
   createDataConnectionActionSideEffectDispatcher,
   createLogicActionSideEffectFunctionResolver,
   createPlatformInboxActionNotificationSender
 } from "../../actions/execution/action_side_effect_dispatcher.js";
-import { actionRegistryForScopeWithOverlays } from "../../actions/registry/service.js";
+import { actionDefinitionRegistryForAuthoring, actionRegistryForScopeWithOverlays, actionTypeForScopeWithOverlays } from "../../actions/registry/service.js";
+import type { ProposalActionDefinitionLookup } from "../../actions/registry/action_runtime_authority.js";
+import { requiredActionWriteTenantScope } from "../../actions/proposals/write_proposal_lifecycle.js";
 import { createDataConnectionSyncScheduleScheduler } from "../../data_connection/sync/sync_schedule_scheduler.js";
+import { dataConnectionBackgroundScopeReader } from "../../data_connection/sync/background_scope_batches.js";
 import {
   createCodeService,
   createMemoryService,
   createProjectService,
   createWorkshopService
-} from "../../core/runtime/platform_core_services.js";
-import { convergeBuiltInProjectCatalog } from "../../platform/projects/platform_projects.js";
+} from "../../core/runtime/services/platform_core_services.js";
 import { createPlatformAgentStudioService } from "../../platform/agents/platform_agents.js";
-import { createPlatformAgentAwarenessProvider } from "../../platform/agents/platform_agent_awareness_context.js";
+import {createActionResponsePreparationPort} from "../../actions/proposals/action_response_preparation.js";
+import {createSituationImpactReadPort} from "../../platform/agent-supervision/platform_agent_supervision.js";
+import {createCadSituationSource} from "../../platform/cad/cad_situation_source.js";
+import {createCadInventorySituationSource} from "../../platform/cad/cad_inventory_situation_source.js";
+import {agentMemorySourceAuthority} from "../../platform/agents/access/platform_agent_memory_access.js";
+import { createPlatformAgentAwarenessProvider } from "../../platform/agents/awareness/platform_agent_awareness_context.js";
 import {
   createPlatformAgentJobScheduler,
   createPlatformAgentPersistenceJobSchedulerFairnessStore
-} from "../../platform/agents/platform_agent_job_scheduler.js";
+} from "../../platform/agents/jobs/platform_agent_job_scheduler.js";
 import {
   createPlatformAgentSessionCleanupScheduler
-} from "../../platform/agents/platform_agent_session_cleanup_scheduler.js";
-import { createRedisPlatformAgentJobProgressBus } from "../../platform/agents/platform_agent_progress_redis.js";
-import { createPlatformAnalysisService } from "../../platform/analysis/platform_analysis.js";
-import { createPlatformApplicationWorkbenchService } from "../../platform/applications/platform_application_workbench.js";
+} from "../../platform/agents/sessions/platform_agent_session_cleanup_scheduler.js";
+import { createRedisPlatformAgentJobProgressBus } from "../../platform/agents/jobs/platform_agent_progress_redis.js";
+import {createPlatformCoreProjectReadServices} from "./platform_core_runtime_project_read_services.js";
+import { createPlatformApplicationWorkbenchService } from "../../platform/applications/workbench/platform_application_workbench.js";
 import { createPlatformApplicationRegistryService } from "../../platform/applications/platform_applications.js";
 import { createDeveloperApplicationService } from "../../platform/developer-applications/developer_application_service.js";
+import { createDeveloperApplicationOperationResolver } from "../../platform/developer-applications/developer_application_operation_authority.js";
 import { createConfiguredPlatformIdentityService } from "../../platform/identity/platform_identity.js";
 import { createStaticLogicService } from "../../platform/logic/platform_logic.js";
-import { createLogicActionProposalPersistenceRuntime } from "../../platform/logic/platform_logic_action_proposal_persistence.js";
+import { createLogicActionProposalPersistenceRuntime } from "../../platform/logic/support/platform_logic_action_proposal_persistence.js";
 import {
   createHttpLogicFunctionDeploymentRuntimeFromEnvironment
-} from "../../platform/logic/http_logic_function_deployment_runtime.js";
-import { createPlatformLogicMonitorScheduler } from "../../platform/logic/platform_logic_monitor_scheduler.js";
-import { createOtlpHttpLogicTelemetryExporterFromEnvironment } from "../../platform/logic/platform_logic_otlp_exporter.js";
-import { createLogicFunctionMonitorScopeResolver } from "../../platform/logic/platform_logic_monitor_scopes.js";
+} from "../../platform/logic/workers/http_logic_function_deployment_runtime.js";
+import { createPlatformLogicMonitorScheduler } from "../../platform/logic/monitoring/platform_logic_monitor_scheduler.js";
+import { createOtlpHttpLogicTelemetryExporterFromEnvironment } from "../../platform/logic/monitoring/platform_logic_otlp_exporter.js";
+import { createLogicFunctionMonitorScopeResolver } from "../../platform/logic/monitoring/platform_logic_monitor_scopes.js";
 import { createPlatformModelStudioService } from "../../platform/models/platform_model_studio.js";
 import { createPlatformModelResourceRegistryService } from "../../platform/model-resources/platform_model_resource_registry.js";
 import { createPlatformMcpSurfaceService } from "../../platform/mcp/platform_mcp_projection.js";
-import { createPlatformResourceManagementService } from "../../platform/resource-management/platform_resource_management.js";
-import { createPlatformSimulationService } from "../../platform/simulation/platform_simulation.js";
-import { createConfiguredPostgresSimulationServiceFromPersistence } from "../../platform/simulation/postgres_simulation_runtime.js";
-import { createPlatformDefaultSimulationProfileRuntime } from "../simulation/platform_default_simulation_profiles.js";
-import {
-  createMemorySimulationStore,
-  type SimulationStore
-} from "../../platform/simulation/simulation_store.js";
-import { createPostgresSimulationStore } from "../../platform/simulation/postgres_simulation_store.js";
-import { createMemorySimulationWorkerStores } from "../../platform/simulation/memory_simulation_worker_store.js";
-import {
-  createMemorySimulationWorkerOutputReplaySource
-} from "../../platform/simulation/memory_simulation_worker_output_replay_source.js";
-import {
-  createPostgresSimulationWorkerStores
-} from "../../platform/simulation/postgres_simulation_worker_store.js";
-import type { SimulationWorkerStores } from "../../platform/simulation/simulation_worker_store.js";
-import {
-  createMemorySimulationWorkerPendingRecoveryRetryStateProvider,
-  type SimulationWorkerPendingRecoveryRetryStateProvider
-} from "../../platform/simulation/simulation_worker_pending_commit_retry_state.js";
-import {
-  createPostgresSimulationWorkerPendingRecoveryRetryStateProvider
-} from "../../platform/simulation/postgres_simulation_retry_state_provider.js";
-import {
-  createPostgresSimulationWorkerOutputReplaySource
-} from "../../platform/simulation/postgres_simulation_output_replay_source.js";
-import {
-  createSimulationWorkerCallbackRuntimeHandler
-} from "../../platform/simulation/simulation_worker_callback_runtime_handler.js";
-import {
-  createSimulationWorkerClaimRuntimeHandler
-} from "../../platform/simulation/simulation_worker_claim_runtime_handler.js";
-import { createSimulationWorkerOperationsService } from "../../platform/simulation/simulation_worker_operations_service.js";
-import { createSimulationWorkerTelemetryService } from "../../platform/simulation/simulation_worker_telemetry_service.js";
-import { createSimulationWorkerFleetSamplerCoordinationService } from "../../platform/simulation/simulation_worker_fleet_sampler_coordination_service.js";
-import { createSimulationWorkerFleetScalingService } from "../../platform/simulation/simulation_worker_fleet_scaling_service.js";
-import { createMemorySimulationWorkerFleetSamplerCoordinator } from "../../platform/simulation/simulation_worker_fleet_sampler_coordinator.js";
-import { createPostgresSimulationWorkerFleetSamplerCoordinator } from "../../platform/simulation/postgres_simulation_worker_fleet_sampler_coordinator.js";
-import {
-  createSimulationWorkerJobEnqueueService
-} from "../../platform/simulation/simulation_worker_job_enqueue_service.js";
-import {
-  createSimulationWorkerJobEnqueueRuntimeHandler
-} from "../../platform/simulation/simulation_worker_job_enqueue_runtime_handler.js";
-import {
-  createSimulationWorkerJobQueryService
-} from "../../platform/simulation/simulation_worker_job_query_service.js";
-import {
-  createSimulationWorkerJobQueryRuntimeHandler
-} from "../../platform/simulation/simulation_worker_job_query_runtime_handler.js";
-import {
-  createSimulationWorkerResultQueryService
-} from "../../platform/simulation/simulation_worker_result_query_service.js";
-import {
-  createSimulationWorkerResultQueryRuntimeHandler
-} from "../../platform/simulation/simulation_worker_result_query_runtime_handler.js";
-import {
-  createSimulationWorkerOutputReplayQueryRuntimeHandler
-} from "../../platform/simulation/simulation_worker_output_replay_query_runtime_handler.js";
-import {
-  createMemorySimulationWorkerPendingRecoverySchedulerStateStore,
-  type SimulationWorkerPendingRecoverySchedulerStateStore
-} from "../../platform/simulation/simulation_worker_pending_commit_recovery_scheduler_state.js";
-import {
-  createPostgresSimulationPendingRecoverySchedulerStateStore
-} from "../../platform/simulation/postgres_simulation_scheduler_state_store.js";
-import {
-  createNodeSimulationWorkerPendingRecoverySchedulerTimerDriver
-} from "../../platform/simulation/simulation_worker_pending_commit_recovery_scheduler_timer_node.js";
-import {
-  createSimulationWorkerPendingRecoveryRuntimeFromEnv
-} from "../../platform/simulation/simulation_worker_pending_commit_recovery_scheduler_runtime_invocation.js";
-import type {
-  SimulationWorkerOutputReplaySource
-} from "../../platform/simulation/simulation_worker_output_replay_source.js";
-import { DEFAULT_SIMULATION_LIMITS } from "../../platform/simulation/simulation_limits.js";
-import { createPlatformCoreSimulationSnapshotMaterializer } from "./platform_core_simulation_snapshot_materializer.js";
 import { createPlatformVectorStoreService } from "../../platform/vector-store/platform_vector_store.js";
 import { createSqlStudioService } from "../../platform/sql-studio/platform_sql_studio.js";
+import { platformRuntimeModelCredentialResolver, platformRuntimeModelPrincipalResolver } from "../../core/runtime/security/platform_runtime_model_authority.js";
 import { createPipelineService } from "../../pipeline/core/service.js";
 import { createPipelineEventReplayGovernanceScheduler } from "../../pipeline/scheduling/event_replay_governance_scheduler.js";
 import { createPipelineBuildScheduleScheduler } from "../../pipeline/scheduling/build_schedule_scheduler.js";
 import { persistPipelineBuildScheduleRuntime } from "../../pipeline/scheduling/schedule_runtime_persistence.js";
 import { createPlatformAssetGraphService } from "../../asset_graph/platform_asset_graph_service.js";
 import { createWorkflowLineageService } from "../../workflow_lineage/workflow_lineage_service.js";
+import {createCodeBuildDependencyResolver} from "../../code/build/code_build_dependency_resolver.js";
 import type { PlatformRuntimeServices } from "../../core/runtime/platform_runtime_services.js";
 import { createPlatformCacheService } from "../../core/cache/platform_cache.js";
 import { createPlatformRateLimitService } from "../../core/limits/platform_rate_limit.js";
@@ -159,28 +95,25 @@ import {
   requireConfiguredPlatformPersistence
 } from "../../core/persistence/postgres/platform_persistence_postgres.js";
 import { createMemoryPlatformPersistence } from "../../core/persistence/platform_persistence_memory.js";
-import {
-  createPlatformProjectionWorkerService,
-  requirePlatformProjectionWorkerPersistence
-} from "../../core/persistence/platform_projection_workers.js";
 import { createPlatformMaterializationWorkerScheduler } from "../../core/persistence/platform_materialization_worker_scheduler.js";
 import { createGovernedExternalTaskService } from "../../platform/governed-tasks/governed_external_task_service.js";
-import { validateSimulationWorkerFleetCapacityCompletion } from "../../platform/simulation/simulation_worker_fleet_capacity_provider.js";
+import { validateSimulationWorkerFleetCapacityCompletion } from "../../platform/simulation/workers/fleet/simulation_worker_fleet_capacity_provider.js";
 import { SIMULATION_WORKER_FLEET_CAPACITY_CHANGE_GOVERNED_TASK_ID } from "#shared/simulation";
 import {
   loadGovernedExternalTaskAlertThresholds,
   loadGovernedExternalTaskSchedulingPolicies
 } from "../../platform/governed-tasks/governed_external_task_registry.js";
-import { createPlatformProjectionScheduler } from "../../core/persistence/platform_projection_scheduler.js";
 import { persistenceNamespace } from "../../core/persistence/platform_persistence_helpers.js";
+import { PostgresWorkflowCatalog } from "../../workflow_orchestration/workflow_catalog_persistence.js";
+import { WorkflowCatalogService } from "../../workflow_orchestration/workflow_catalog_service.js";
+import { attachPlatformCoreWorkflowRuntime } from "./platform_core_runtime_workflow_operations.js";
 import { createPlatformRedisService } from "../../core/redis/platform_redis.js";
 import { createRuntimeOntologyRegistryProvider } from "../../ontology/registry/platform_ontology_registry.js";
+import { createTenantOntologyRegistryProvider } from "../../ontology/registry/platform_tenant_ontology_registry.js";
 import { createFoundryConfigOntologyOverlayStore } from "../../ontology/storage/platform_ontology_overlays.js";
 import { createIndexedObjectService } from "../../platform/objects/platform_object_service.js";
-import {
-  readActiveOntologyObjectIndex,
-  reconcileActiveOntologyObjectIndex
-} from "../../platform/objects/platform_object_index_lifecycle.js";
+import { withSourceEvidenceObjectService } from "../../platform/objects/evidence/platform_object_source_evidence_service.js";
+import { readActiveOntologyObjectIndex } from "../../platform/objects/index/platform_object_index_lifecycle.js";
 import type { PlatformStorageOptions } from "../../core/persistence/platform_storage.js";
 import {
   DEFAULT_PLATFORM_CORE_SERVICE_OPTIONS,
@@ -197,6 +130,7 @@ import { createPlatformCoreOntologyRegistry } from "./platform_core_runtime_regi
 import { createPlatformCoreAiService } from "./platform_core_runtime_ai.js";
 import { createPlatformCoreToolService } from "./platform_core_runtime_tools.js";
 import { createStructuredDocumentTextExtraction } from "./platform_core_runtime_project_resource_tools.js";
+import { extractSessionCad } from "./platform_core_runtime_session_cad.js";
 import { createPlatformCoreSystemService } from "./platform_core_runtime_system.js";
 import {
   createPlatformCoreObjectProviderRegistrySource,
@@ -206,18 +140,16 @@ import {
 import { createPlatformCoreActionService } from "./platform_core_runtime_actions.js";
 import { createPlatformCoreAssistantService } from "./platform_core_runtime_assistant.js";
 import {
-  attachPostgresPlatformCoreSimulationRuntime,
   attachSimulationWorkerRuntime,
-  createPlatformCoreSimulationPendingRecoveryScheduler,
-  platformSimulationPersistenceMode
+  createMemoryPlatformCoreSimulationRuntime
 } from "./platform_core_runtime_simulation.js";
 import {
   loadPlatformPluginRegistrySnapshot
-} from "../../core/runtime/platform_runtime_plugins.js";
-import { buildRuntimePluginsResponse } from "../../core/runtime/platform_runtime_plugin_summary.js";
-import { createFoundryConfigOntologyDefinitionProjectionWorker } from "../../platform/foundry-config/foundry_config_ontology_projection_runner.js";
+} from "../../core/runtime/plugins/platform_runtime_plugins.js";
+import { buildRuntimePluginsResponse } from "../../core/runtime/plugins/platform_runtime_plugin_summary.js";
 import {
   platformAgentJobSchedulerConfig,
+  platformAgentSupervisionConfig,
   platformAgentSessionCleanupSchedulerConfig,
   platformActionAttachmentCleanupSchedulerConfig,
   platformAgentProgressPubSubConfig,
@@ -229,20 +161,21 @@ import {
   platformMaterializationWorkerSchedulerConfig,
   platformNotepadAiJobSchedulerConfig,
   platformPipelineBuildSchedulerConfig,
-  platformPipelineEventReplayGovernanceSchedulerConfig,
-  platformProjectionSchedulerConfig
+  platformPipelineEventReplayGovernanceSchedulerConfig
 } from "../../core/runtime/runtime_env.js";
-import { createLongTurnMemoryIngestProjectionWorker } from "../../memory/memory.js";
 import { createPlatformNotepadAiRuntimeJobWorker } from "../../notepad_ai/jobs/platform_notepad_ai_job_runtime.js";
 import { createPlatformNotepadAiJobScheduler } from "../../notepad_ai/jobs/platform_notepad_ai_job_scheduler.js";
 import { platformTenantScope, type PlatformTenantScope } from "../../platform/tenancy/platform_tenant_scope.js";
-import { createDataConnectionSourceMirrorProjectionWorker } from "../../data_connection/sync/source_mirror_worker.js";
-import { createDataConnectionWriteBackProposalProjectionWorker } from "../../data_connection/writeback/writeback_proposal_projection_worker.js";
 import { createPlatformWriteProposalServices } from "../../actions/proposals/write_proposal_service.js";
+import {createActionNativeSourceAuthority} from "../../actions/authority/action_native_source_authority.js";
+import { createActionLogicEvidenceVerifier } from "../../actions/evidence/action_logic_evidence.js";
+import { publishedAutomaticIntakePolicy } from "../../actions/proposals/automatic_intake_policy.js";
 import { createDataConnectionOntologyEditExecutor } from "../../actions/execution/data_connection_ontology_edit_executor.js";
 import { createInterfaceDataConnectionActionExecutor } from "../../actions/execution/interface_data_connection_action_executor.js";
 import { createDataConnectionFunctionEditPlanApplier } from "../../actions/execution/data_connection_function_edit_plan_applier.js";
 import { createProjectDatasetFunctionEditPlanApplier } from "../../actions/execution/project_dataset_function_edit_plan_applier.js";
+import { createProjectDatasetIndexRefresh } from "../../actions/execution/project_dataset_index_refresh.js";
+import { createProjectDatasetObjectCreateExecutor, createProjectDatasetObjectUpdateExecutor } from "../../actions/execution/project_dataset_object_create_executor.js";
 import { createRoutedFunctionEditPlanApplier } from "../../actions/execution/routed_function_edit_plan_applier.js";
 import { createPlatformActionObjectWriteAuthorizer } from "../../actions/execution/platform_action_object_write_authorizer.js";
 import { createLogicFunctionActionExecutor } from "../../actions/execution/logic_function_action_executor.js";
@@ -267,12 +200,29 @@ export {
   platformSimulationPersistenceMode
 } from "./platform_core_runtime_simulation.js";
 export type { PlatformSimulationPersistenceMode } from "./platform_core_runtime_simulation.js";
+import { attachPlatformCoreApplicationOperations } from "./platform_core_runtime_applications.js";
+import { attachPlatformCorePublishedOperations } from "./platform_core_runtime_published_operations.js";
+import { attachPlatformCoreFoundationOperations } from "./platform_core_runtime_foundation_operations.js";
+import { attachPlatformCoreExecutionOperations } from "./platform_core_runtime_execution_operations.js";
+import { pipelineBuildWorkerTenants } from "../../core/runtime/config/pipeline_build_worker_config.js";
+import {nativeApplicationWorkerTenants} from "../../core/runtime/config/native_application_worker_config.js";
+import { initializePlatformCoreRuntimeServices } from "./platform_core_runtime_initialization.js";
+import { initializeCoreRuntimeWithReadyPersistence } from "./platform_core_runtime_persistence_startup.js";
+import { attachPlatformCoreRuntimePluginOperations } from "./platform_core_runtime_plugin_operations.js";
+import { runtimePluginOperationLifecycle } from "../../core/runtime/plugins/platform_runtime_plugin_operations.js";
 
 export function createPlatformCoreRuntimeServices(
   appRoot: string,
   options: PlatformCoreRuntimeServiceOptions = DEFAULT_PLATFORM_CORE_SERVICE_OPTIONS
 ): PlatformRuntimeServices {
-  const persistence = platformCorePersistence(appRoot);
+  return createPlatformCoreRuntimeServicesWithPersistence(appRoot, options, platformCorePersistence(appRoot));
+}
+
+function createPlatformCoreRuntimeServicesWithPersistence(
+  appRoot: string,
+  options: PlatformCoreRuntimeServiceOptions,
+  persistence: ReturnType<typeof platformCorePersistence>
+): PlatformRuntimeServices {
   const redis = createPlatformRedisService({ namespace: options.runtimeId });
   const cache = createPlatformCacheService(redis);
   const rateLimits = createPlatformRateLimitService(redis);
@@ -288,18 +238,35 @@ export function createPlatformCoreRuntimeServices(
         ...(options.defaultSpaceId ? { spaceId: options.defaultSpaceId } : {})
       })
     : undefined;
-  const ontologyProvider = createRuntimeOntologyRegistryProvider(
+  const defaultOntologyProvider = createRuntimeOntologyRegistryProvider(
     (scope) => options.ontologyRegistry?.(scope) ?? createPlatformCoreOntologyRegistry(options, scope),
     ontologyOverlays
   );
-  const ontologyService = createPlatformCoreOntologyService(ontologyProvider);
+  const ontologyProvider = createTenantOntologyRegistryProvider({
+    defaultTenant: platformTenantScope({ organizationId: options.organizationId, spaceId: options.defaultSpaceId }),
+    defaultProvider: defaultOntologyProvider,
+    createProvider: (tenant) => createRuntimeOntologyRegistryProvider(
+      (scope) => options.ontologyRegistry?.(scope) ?? createPlatformCoreOntologyRegistry(options, scope),
+      options.enableFoundryCoreServices
+        ? createFoundryConfigOntologyOverlayStore(appRoot, runtimeStorage, persistence, tenant)
+        : undefined
+    )
+  });
+  let ontologyObjectOwner: PlatformRuntimeServices["objects"] | undefined;
+  const ontologyService = createPlatformCoreOntologyService(ontologyProvider, type => {
+    if (!ontologyObjectOwner) return undefined;
+    if (!hasOntologyNativeObjectSourceProvider(ontologyObjectOwner, type.id)) return false;
+    try {return Boolean(ontologyNativeObjectSourceProvider(ontologyObjectOwner, type));}
+    catch (error) {
+      // A same-ID contract that differs from its native owner is unresolved,
+      // never a disposable placeholder or authority for another type.
+      if ((error as {status?: number}).status === 404) return undefined;
+      throw error;
+    }
+  },{projects:()=>projectService,objects:()=>ontologyObjectOwner});
   const projectService = options.enableFoundryCoreServices
     ? createProjectService(appRoot, runtimeStorage, persistence)
     : undefined;
-  const resourceManagementService = createPlatformResourceManagementService({
-    storage: runtimeStorage,
-    persistence
-  });
   const modelResourceService = createPlatformModelResourceRegistryService({
     appRoot,
     storage: runtimeStorage,
@@ -315,6 +282,7 @@ export function createPlatformCoreRuntimeServices(
   });
   const dataConnectionService = createDataConnectionServiceFromConnectors({
     appRoot,
+    resolveSourceRuntimeAuthority: options.dataConnectionSourceRuntimeAuthority,
     storage: runtimeStorage,
     adapters: platformCoreDataConnectionConnectorAdapters(appRoot, options),
     version: `${options.runtimeId}-data-connection-v1`,
@@ -359,7 +327,8 @@ export function createPlatformCoreRuntimeServices(
     persistence
   );
   const objectProviderRegistry = createPlatformCoreObjectProviderRegistrySource(ontologyProvider, options);
-  const objectService = createIndexedObjectService(
+  const nativeObjectSourceScope = createOntologyNativeObjectSourceScope();
+  const indexedObjectService = createIndexedObjectService(
     objectRecords,
     runtimeStorage,
     persistence,
@@ -369,48 +338,31 @@ export function createPlatformCoreRuntimeServices(
       ...(options.defaultSpaceId ? { spaceId: options.defaultSpaceId } : {})
     },
     cache,
-    (scope) => ontologyProvider.registry(scope)
+    (scope) => nativeObjectSourceScope.registry(ontologyService.registry(scope))
   );
+  const sourceEvidenceObjects = withSourceEvidenceObjectService(indexedObjectService, { projects: projectService, ontology: ontologyService });
+  const objectService = withOntologyNativeObjectSourceService(sourceEvidenceObjects, ontologyService, nativeObjectSourceScope,
+    (options.ontologyObjectSourceProviders ?? []).map(factory => factory({dataConnection: dataConnectionService, projects: projectService})));
+  ontologyObjectOwner = objectService;
   const aiService = createPlatformCoreAiService(appRoot, runtimeStorage, persistence, options);
-  const analysisService = createPlatformAnalysisService({
+  const {analysis: analysisService, resourceManagement: resourceManagementService, documentContent: documentContentService} = createPlatformCoreProjectReadServices({
+    storage: runtimeStorage,
+    persistence,
     ontology: ontologyService,
     objects: objectService,
-    ai: aiService
+    ai: aiService,
+    projects: projectService
   });
-  const simulationStore = createMemorySimulationStore();
-  const simulationTenantScope = {
-    ...(options.organizationId ? { organizationId: options.organizationId } : {}),
-    ...(options.defaultSpaceId ? { spaceId: options.defaultSpaceId } : {})
-  };
-  const simulationWorkerStores = createMemorySimulationWorkerStores(simulationTenantScope);
-  const outputReplaySource = createMemorySimulationWorkerOutputReplaySource(
-    "memory-worker-output-replay",
-    simulationTenantScope
-  );
-  const simulationProfiles = createPlatformDefaultSimulationProfileRuntime();
-  const simulationService = createPlatformSimulationService({
-    adapters: {
-      snapshotMaterializer: createPlatformCoreSimulationSnapshotMaterializer({
-        objects: objectService
-      }),
-      tickRunner: simulationProfiles.tickRunner
-    },
-    profileRegistry: simulationProfiles.registry,
-    store: simulationStore,
-    storePersistence: "memory"
+  const simulationRuntime = createMemoryPlatformCoreSimulationRuntime(options, {
+    appRoot, namespace: runtimeStorage.namespace,
+    projects: () => projectService, objects: () => objectService, ontology: () => ontologyService
   });
-  let simulationPendingRecoveryScheduler: PlatformRuntimeServices["simulationPendingRecoveryScheduler"] =
-    createPlatformCoreSimulationPendingRecoveryScheduler({
-      runtimeId: options.runtimeId,
-      retryStates: createMemorySimulationWorkerPendingRecoveryRetryStateProvider([], simulationTenantScope),
-      scope: simulationTenantScope,
-      simulationStore,
-      sources: [],
-      stateStore: createMemorySimulationWorkerPendingRecoverySchedulerStateStore(),
-      workerStores: simulationWorkerStores
-    });
+  const simulationService = simulationRuntime.simulation;
+  let simulationPendingRecoveryScheduler: PlatformRuntimeServices["simulationPendingRecoveryScheduler"] = simulationRuntime.pendingRecoveryScheduler;
   const sqlStudioService = createSqlStudioService({
     appRoot,
+    dataConnection: () => services.dataConnection,
+    resolveModelPrincipal: platformRuntimeModelPrincipalResolver(projectService),
     modelResources: modelResourceService,
     objects: objectService,
     ontology: ontologyService,
@@ -430,6 +382,21 @@ export function createPlatformCoreRuntimeServices(
   let assetGraphService: PlatformRuntimeServices["assetGraph"];
   let pipelineService: PlatformRuntimeServices["pipeline"];
   let foundryConfigService: PlatformRuntimeServices["foundryConfig"];
+  const writeActionScope = (scope: { projectId?: string; organizationId?: string; spaceId?: string; actor?: string; requestedBy?: string }) => ({
+    ...requiredActionWriteTenantScope(scope),
+    actor: scope.actor ?? scope.requestedBy,
+    scope: scope.projectId ? "project" as const : "global" as const
+  });
+  const publishedWriteActions = async (scope?: Parameters<typeof writeActionScope>[0]) => {
+    if (!scope) return actionService.registry().actionTypes;
+    const { registry } = await actionRegistryForScopeWithOverlays(
+      { actions: actionService, foundryConfig: foundryConfigService },
+      writeActionScope(scope)
+    );
+    return registry.actionTypes;
+  };
+  const publishedWriteAction: NonNullable<ProposalActionDefinitionLookup["currentActionType"]> = (id, scope) =>
+    actionTypeForScopeWithOverlays({ actions: actionService, foundryConfig: foundryConfigService }, id, writeActionScope(scope));
   let writeProposalServices: ReturnType<typeof createPlatformWriteProposalServices> | undefined;
   let codeService: PlatformRuntimeServices["code"];
   let applicationService: PlatformRuntimeServices["applications"];
@@ -440,6 +407,7 @@ export function createPlatformCoreRuntimeServices(
   let dataConnectionSyncScheduleScheduler: PlatformRuntimeServices["dataConnectionSyncScheduleScheduler"];
   let logicMonitorScheduler: PlatformRuntimeServices["logicMonitorScheduler"];
   let notepadAiJobScheduler: PlatformRuntimeServices["notepadAiJobScheduler"];
+  let agentSupervisionScheduler: PlatformRuntimeServices["agentSupervisionScheduler"];
   let agentJobScheduler: PlatformRuntimeServices["agentJobScheduler"];
   let agentSessionCleanupScheduler: PlatformRuntimeServices["agentSessionCleanupScheduler"];
   let pipelineEventReplayGovernanceScheduler: PlatformRuntimeServices["pipelineEventReplayGovernanceScheduler"];
@@ -475,6 +443,7 @@ export function createPlatformCoreRuntimeServices(
     createHttpLogicFunctionDeploymentRuntimeFromEnvironment();
   logicService = createStaticLogicService({
     appRoot,
+    resolveModelPrincipal: platformRuntimeModelPrincipalResolver(projectService),
     storage: runtimeStorage,
     persistence,
     tools: toolService,
@@ -482,9 +451,10 @@ export function createPlatformCoreRuntimeServices(
     ontology: ontologyService,
     vectorStore: vectorStoreService,
     projects: projectService,
+    code: () => codeService,
     modelResources: modelResourceService,
     version: options.logicVersion,
-    functions: PLATFORM_CORE_LOGIC_FUNCTIONS,
+    functions: [...(platformBuiltInContent().logicFunctions ?? []), ...PLATFORM_CORE_LOGIC_FUNCTIONS],
     evalSuites: PLATFORM_CORE_LOGIC_EVAL_SUITES,
     dynamicFunctions: async (filters) => {
       const [agentRegistry, modelFunctions] = await Promise.all([
@@ -517,7 +487,11 @@ export function createPlatformCoreRuntimeServices(
         dryRun: runOptions.preview ? true : request.dryRun
       }, {
         objects: runOptions.objects ?? objectService,
-        tools: toolService
+        tools: toolService,
+        objectAccess: runOptions.objectAccess,
+        modelAccess: runOptions.modelAccess,
+        modelPrincipal: runOptions.modelAccess?.principal
+          ?? (runOptions.objectAccess?.principal && runOptions.objectAccess.principal.id === request.actor ? runOptions.objectAccess.principal : null)
       })).run;
     },
     isolatedArtifactExecutor: (tenant) => codeService?.forTenant(tenant).builds,
@@ -573,6 +547,8 @@ export function createPlatformCoreRuntimeServices(
     projects: projectService,
     redis,
     schedulerStatus: () => ({
+      ...(services.nativeApplicationJobScheduler ? {nativeApplications:services.nativeApplicationJobScheduler.status()} : {}),
+      ...(services.pipelineBuildWorkerScheduler ? { pipelineBuildWorker: services.pipelineBuildWorkerScheduler.status() } : {}),
       ...(projectionScheduler ? { projection: projectionScheduler.status() } : {}),
       ...(materializationWorkerScheduler ? { materializationWorker: materializationWorkerScheduler.status() } : {}),
       ...(dataConnectionSyncScheduleScheduler ? { dataConnectionSyncSchedule: dataConnectionSyncScheduleScheduler.status() } : {}),
@@ -581,6 +557,7 @@ export function createPlatformCoreRuntimeServices(
         ? { marketplaceInstallationReconciliation: marketplaceInstallationReconciliationScheduler.status() }
         : {}),
       ...(agentJobScheduler ? { agentJob: agentJobScheduler.status() } : {}),
+      ...(agentSupervisionScheduler ? { agentSupervision: agentSupervisionScheduler.status() } : {}),
       ...(agentSessionCleanupScheduler ? { agentSessionCleanup: agentSessionCleanupScheduler.status() } : {}),
       ...(simulationPendingRecoveryScheduler
         ? { simulationPendingRecovery: simulationPendingRecoveryScheduler.status() }
@@ -618,6 +595,7 @@ export function createPlatformCoreRuntimeServices(
       })
     });
   const pipelineRuntimeService = createPipelineService({
+    ontology: ontologyService,
     code: () => codeService,
     controlPanel: controlPanelService,
     dataConnection: dataConnectionService,
@@ -626,6 +604,7 @@ export function createPlatformCoreRuntimeServices(
     modelStudio: modelStudioService,
     objects: objectService,
     projects: projectService,
+    resourceQueues: resourceManagementService,
     persistence,
     storage: runtimeStorage
   });
@@ -694,18 +673,30 @@ export function createPlatformCoreRuntimeServices(
     objects: objectService,
     dataConnection: dataConnectionService
   });
-  const functionEditPlanApplier = projectService
+  const projectDatasetEditPlanApplier = projectService
+    ? createProjectDatasetFunctionEditPlanApplier({ ontology: ontologyService, objects: objectService, projects: projectService,
+        afterWrite: (context, transactionId) => createProjectDatasetIndexRefresh(foundryPersistence.materializations, options.runtimeId)(context, transactionId) })
+    : undefined;
+  const functionEditPlanApplier = projectDatasetEditPlanApplier
     ? createRoutedFunctionEditPlanApplier({
         ontology: ontologyService,
         dataConnection: dataConnectionFunctionEditPlanApplier,
-        projectDataset: createProjectDatasetFunctionEditPlanApplier({
-          ontology: ontologyService,
-          objects: objectService,
-          projects: projectService
-        })
+        projectDataset: projectDatasetEditPlanApplier
       })
     : dataConnectionFunctionEditPlanApplier;
+  const actionPrincipals = new ActionPrincipalAssignmentService(publishedWriteActions, objectService);
   const governedActionExecutor = createRoutedGovernedWriteExecutor([
+    ...(projectDatasetEditPlanApplier ? [createProjectDatasetObjectCreateExecutor({
+      ontology: ontologyService,
+      actionTypes: publishedWriteActions,
+      applier: projectDatasetEditPlanApplier,
+      validateCurrentPlan: context => actionPrincipals.validatePlan(context)
+    }), createProjectDatasetObjectUpdateExecutor({
+      ontology: ontologyService,
+      actionTypes: publishedWriteActions,
+      applier: projectDatasetEditPlanApplier,
+      validateCurrentPlan: context => actionPrincipals.validatePlan(context)
+    })] : []),
     createDataConnectionOntologyEditExecutor(dataConnectionService),
     createInterfaceDataConnectionActionExecutor({
       ontology: ontologyService,
@@ -713,28 +704,58 @@ export function createPlatformCoreRuntimeServices(
     }),
     createLogicFunctionActionExecutor({
       logic: logicService,
-      actionTypes: () => actionService.registry().actionTypes,
+      actionTypes: async (proposal) => {
+        const action = await publishedWriteAction(proposal.actionTypeId ?? proposal.operation, proposal);
+        return action ? [action] : [];
+      },
       applier: functionEditPlanApplier
     })
   ]);
+  const reminderPersistence = persistence instanceof PostgresPlatformPersistenceService
+    ? new PostgresPlatformActionReminderPersistence(persistence.postgresPoolForInternalAdapters(),() => persistence.ready(),
+      (key,task) => persistence.withAdvisoryLock(key,task)) : persistence;
+  const actionReminders = reminderPersistence ? new ActionReminderService(createPlatformActionReminderPersistence(reminderPersistence), objectService, options.runtimeId) : undefined;
+  const agentJobReviews = persistence instanceof PostgresPlatformPersistenceService
+    ? new PlatformAgentJobReviewService(new PostgresPlatformResourceKernelPersistence(persistence.postgresPoolForInternalAdapters(),()=>persistence.ready()),
+      (key,task)=>persistence.withAdvisoryLock(key,task),options.runtimeId) : undefined;
   const actionSideEffectDispatcher = options.actionSideEffectDispatcher
     ?? createDataConnectionActionSideEffectDispatcher({
       dataConnection: dataConnectionService,
       schedules: options.actionScheduleService,
       functions: createLogicActionSideEffectFunctionResolver(logicService),
       notifications: createPlatformInboxActionNotificationSender({
+        reminders: actionReminders,
         functions: createLogicActionSideEffectFunctionResolver(logicService)
       })
     });
+  const actionNativeSourceAuthority=createActionNativeSourceAuthority({appRoot,namespace:options.runtimeId,auth:()=>({resolveModelAuthorityCredential:async reference=>{const credential=await platformRuntimeModelCredentialResolver(projectService)(reference);if(!credential)throw new Error("Original Action credential is unavailable");return credential;}}),objects:objectService,ontology:ontologyService});
   writeProposalServices = createPlatformWriteProposalServices({
-    actionTypes: () => actionService.registry().actionTypes,
+    nativeSourceAuthority:actionNativeSourceAuthority,
+    evidenceOriginAuthority:{authorizeResponseIntent:async(reference,record)=>{
+      const authority=agentService?.supervision?.actionEvidenceOrigin;
+      if(!authority?.authorizeResponseIntent)throw Object.assign(new Error("Situation response intent authority is unavailable"),{status:503});
+      await authority.authorizeResponseIntent(reference,record);
+    },authorize:async(reference,access,mode)=>{
+      const authority=agentService?.supervision?.actionEvidenceOrigin;
+      if(!authority)throw Object.assign(new Error("Situation Action evidence authority is unavailable"),{status:503});
+      await authority.authorize(reference,access,mode);
+    }},
+    actionRuntimeAuthority: options.actionRuntimeAuthority,
+    logicEvidenceVerifier: createActionLogicEvidenceVerifier({logic: logicService, projects: projectService}),
+    actionTypes: publishedWriteActions,
+    currentActionType: publishedWriteAction,
+    resolveAutomaticIntakePolicy: async (policyId, scope) => {
+      const matches = (await publishedWriteActions(scope)).filter(action => action.automaticIntakePolicy?.policyId === policyId);
+      return matches.length === 1 ? publishedAutomaticIntakePolicy(matches[0]!, scope) : null;
+    },
     persistence: persistence?.writeProposals,
     kernelPersistence: persistence,
     namespace: options.runtimeId,
     executor: governedActionExecutor,
     executorBindings: options.governedWriteExecutorBindings,
     objectWriteAuthorizer: createPlatformActionObjectWriteAuthorizer({
-      actionTypes: () => actionService.registry().actionTypes,
+      nativeSourceAuthority:actionNativeSourceAuthority,
+      actionTypes: publishedWriteActions,
       ontology: ontologyService,
       objects: objectService,
       projects: projectService
@@ -755,6 +776,9 @@ export function createPlatformCoreRuntimeServices(
       : undefined,
     createActionTestRunWritebackExecutor(actionSideEffectDispatcher)
   );
+  const workflowCatalog = persistence instanceof PostgresPlatformPersistenceService ? new WorkflowCatalogService(
+    new PostgresWorkflowCatalog(persistence.postgresPoolForInternalAdapters(), undefined, () => persistence.ready()), persistenceNamespace(options.runtimeId)
+  ) : undefined;
   const services: PlatformRuntimeServices = {
     system: systemService,
     redis,
@@ -786,7 +810,9 @@ export function createPlatformCoreRuntimeServices(
     ...(pipelineEventReplayGovernanceScheduler ? { pipelineEventReplayGovernanceScheduler } : {}),
     ...(options.runtime ? { assetGraph: createPlatformAssetGraphService(options.runtime) } : {}),
     ...(options.runtime ? { workflowLineage: createWorkflowLineageService(options.runtime, persistence) } : {}),
+    ...(workflowCatalog ? { workflowCatalog } : {}),
     analysis: analysisService,
+    documentContent: documentContentService,
     simulation: simulationService,
     get simulationPendingRecoveryScheduler() {
       return simulationPendingRecoveryScheduler;
@@ -801,12 +827,17 @@ export function createPlatformCoreRuntimeServices(
     tools: toolService,
     mcp: createPlatformMcpSurfaceService({
       ontology: ontologyService,
+      objects: objectService,
+      projects: projectService,
       actions: actionService,
       logic: logicService,
       tools: toolService
     }),
     actions: actionService,
     actionTestRuns: actionTestRunService,
+    actionPrincipals,
+    actionReminders,
+    agentJobReviews,
     ...(options.actionScheduleService ? { actionSchedules: options.actionScheduleService } : {}),
     ...(options.actionBranchService ? { actionBranches: options.actionBranchService } : {}),
     ...(actionAttachmentCleanupScheduler ? { actionAttachmentCleanupScheduler } : {}),
@@ -815,13 +846,7 @@ export function createPlatformCoreRuntimeServices(
     resourceManagement: resourceManagementService,
     ...writeProposalServices
   };
-  attachSimulationWorkerRuntime(services, {
-    coordinator: createMemorySimulationWorkerFleetSamplerCoordinator(),
-    ledger: simulationStore,
-    outputReplaySource,
-    profileRegistry: simulationProfiles.registry,
-    workerStores: simulationWorkerStores
-  });
+  attachSimulationWorkerRuntime(services, simulationRuntime.workerRuntime);
   workflowLineageService = services.workflowLineage;
   mcpService = services.mcp;
   assetGraphService = services.assetGraph;
@@ -833,69 +858,22 @@ export function createPlatformCoreRuntimeServices(
     throw new Error("PostgreSQL persistence is required before composing Foundry core services.");
   }
   const foundryPersistence = persistence;
-  memoryService = createMemoryService(appRoot, runtimeStorage, foundryPersistence, vectorStoreService, modelResourceService);
-  const projectionPersistence = requirePlatformProjectionWorkerPersistence(foundryPersistence);
+  const memoryRuntimeAuthority = {
+    projects: () => projectService,
+    resolveCredential: platformRuntimeModelCredentialResolver(projectService),
+    ...agentMemorySourceAuthority(() => agentService)
+  };
+  memoryService = createMemoryService(appRoot, runtimeStorage, foundryPersistence, vectorStoreService, modelResourceService, memoryRuntimeAuthority);
   const projectionTenant = platformTenantScope({
     organizationId: options.organizationId,
     spaceId: options.defaultSpaceId
   });
-  const projectionWorkers = createPlatformProjectionWorkerService([
-    createFoundryConfigOntologyDefinitionProjectionWorker({
-      persistence: projectionPersistence,
-      storage: runtimeStorage,
-      workerId: `${options.runtimeId}:foundry-config-ontology-definitions`,
-      leaseMs: 30000,
-      limit: 100,
-      ...projectionTenant
-    }),
-    createLongTurnMemoryIngestProjectionWorker({
-      appRoot,
-      storage: runtimeStorage,
-      persistence: foundryPersistence,
-      vectorStore: vectorStoreService,
-      modelResources: modelResourceService,
-      workerId: `${options.runtimeId}:long-turn-memory-ingest-jobs`,
-      limit: 10
-    }),
-    createDataConnectionSourceMirrorProjectionWorker({
-      dataConnection: dataConnectionService,
-      storage: runtimeStorage,
-      workerId: `${options.runtimeId}:data-connection-source-mirror-checkpoints`,
-      limit: 10,
-      scope: projectionTenant
-    }),
-    ...(dataConnectionStreamWorkers
-      ? [
-          createDataConnectionStreamAlertProjectionWorker({
-            streamWorkers: dataConnectionStreamWorkers,
-            storage: runtimeStorage,
-            workerId: `${options.runtimeId}:data-connection-stream-health-alerts`,
-            scope: projectionTenant
-          }),
-          createDataConnectionStreamArchiveProjectionWorker({
-            persistence: foundryPersistence,
-            kernel: dataConnectionStreamKernel!,
-            storage: runtimeStorage,
-            workerId: `${options.runtimeId}:data-connection-stream-cold-storage`,
-            scope: projectionTenant
-          })
-        ]
-      : []),
-    createDataConnectionWriteBackProposalProjectionWorker({
-      dataConnection: dataConnectionService,
-      persistence: projectionPersistence,
-      storage: runtimeStorage,
-      workerId: `${options.runtimeId}:data-connection-writeback-proposals`,
-      limit: 10,
-      scope: projectionTenant
-    })
-  ]);
-  const projectionSchedulerConfig = platformProjectionSchedulerConfig();
-  projectionScheduler = createPlatformProjectionScheduler({
-    workers: projectionWorkers,
-    intervalMs: projectionSchedulerConfig.intervalMs,
-    maxBatchesPerWorker: projectionSchedulerConfig.maxBatchesPerWorker
+  const projectionRuntime = createPlatformCoreProjectionRuntime({
+    appRoot, runtimeId: options.runtimeId, runtimeStorage, foundryPersistence,
+    projectionTenant, vectorStoreService, modelResourceService, memoryRuntimeAuthority,
+    dataConnectionService, dataConnectionStreamWorkers, dataConnectionStreamKernel
   });
+  projectionScheduler = projectionRuntime.scheduler;
   const materializationWorkerSchedulerConfig = platformMaterializationWorkerSchedulerConfig();
   const materializationWorker = createPlatformCoreMaterializationWorkerService({
     appRoot,
@@ -927,11 +905,13 @@ export function createPlatformCoreRuntimeServices(
   });
   const dataConnectionSyncSchedulerConfig = platformDataConnectionSyncSchedulerConfig();
   dataConnectionSyncScheduleScheduler = createDataConnectionSyncScheduleScheduler({
-    dataConnection: dataConnectionService,
-    scope: platformTenantScope({
-      organizationId: options.organizationId,
-      spaceId: options.defaultSpaceId
-    }),
+    dataConnection: {
+      drainSyncSchedules: dataConnectionService.drainSyncSchedules!,
+      listSyncSchedules: dataConnectionService.listSyncSchedules!,
+      reconcileSyncScheduleHealth: dataConnectionService.reconcileSyncScheduleHealth!
+    },
+    scope: projectionTenant,
+    listBackgroundScopes: dataConnectionBackgroundScopeReader(foundryPersistence.dataConnectionAudit, runtimeStorage.namespace, "sync-schedules"),
     intervalMs: dataConnectionSyncSchedulerConfig.intervalMs,
     limit: dataConnectionSyncSchedulerConfig.limit,
     requestedBy: `${options.runtimeId}:data-connection-sync-scheduler`
@@ -949,6 +929,13 @@ export function createPlatformCoreRuntimeServices(
         storage: runtimeStorage,
         projects: projectService,
         vectorStore: vectorStoreService,
+        operations: () => toolService?.operations,
+        resolveObjectSecurityPrincipal: async (actor, tenant) => await platformRuntimeModelPrincipalResolver(projectService)(actor, tenant) ?? null,
+        resolveModelAuthorityCredential: async reference => {
+          const value = await platformRuntimeModelCredentialResolver(projectService)(reference);
+          if (!value) throw new Error("Original Notepad credential is unavailable");
+          return value;
+        },
         tenant
       }),
       scope: { namespace: options.runtimeId, ...tenant },
@@ -963,13 +950,24 @@ export function createPlatformCoreRuntimeServices(
     foundryPersistence,
     projectService,
     vectorStoreService,
-    modelResourceService
+    modelResourceService,
+    platformRuntimeModelPrincipalResolver(projectService)
   );
   const agentProgressPubSubConfig = platformAgentProgressPubSubConfig();
   const agentProgressBus = agentProgressPubSubConfig.enabled
     ? createRedisPlatformAgentJobProgressBus(redis)
     : undefined;
+  const agentSupervisionConfig = platformAgentSupervisionConfig();
   agentService = createPlatformAgentStudioService(runtimeStorage, foundryPersistence, {
+    supervisionEnabled: agentSupervisionConfig.enabled,
+    cadSituationSource: createCadSituationSource(() => services.cad),
+    situationEvidenceSources: [createCadInventorySituationSource(() => services.cad)],
+    situationImpactReader:createSituationImpactReadPort({tools:()=>toolService}),
+    situationResponsePreparation:createActionResponsePreparationPort({actions:()=>actionService,projects:()=>projectService,objects:()=>objectService,ontology:()=>ontologyService,
+      foundryConfig:()=>foundryConfigService,proposals:()=>writeProposalServices?.writeProposals,dryRuns:()=>writeProposalServices?.writeDryRuns,executions:()=>writeProposalServices?.writeExecutions,persistence:()=>persistence}),
+    resolveModelAuthorityCredential: platformRuntimeModelCredentialResolver(projectService),
+    readBusinessSituation: createOperationalApplicationMonitorReader({ applications: () => applicationService,
+      objects: objectService, ontology: ontologyService, foundryConfig: () => foundryConfigService, persistence: foundryPersistence }),
     runtimeId: options.runtimeId,
     appRoot,
     defaultProjectId: `project-${options.runtimeId}-workspace`,
@@ -983,7 +981,7 @@ export function createPlatformCoreRuntimeServices(
     memory: memoryService,
     projects: projectService,
     dataConnectionStreamKernel,
-    sessionFileTextExtractor: (input) => createStructuredDocumentTextExtraction(input.content, {
+    sessionFileTextExtractor: (input) => /\.(dwg|dxf)$/i.test(input.fileName) ? extractSessionCad(input) : createStructuredDocumentTextExtraction(input.content, {
       fileName: input.fileName,
       ...(input.mimeType ? { mimeType: input.mimeType } : {})
     }, input.maxBytes),
@@ -1046,11 +1044,13 @@ export function createPlatformCoreRuntimeServices(
   agentJobScheduler = createPlatformAgentJobScheduler({
     agents: agentService,
     workerId: `${options.runtimeId}:agent-jobs`,
+    supervisionAdditionalProjectIds: agentSupervisionConfig.additionalProjectIds,
     intervalMs: agentJobSchedulerConfig.intervalMs,
     leaseMs: agentJobSchedulerConfig.leaseMs,
     maxJobsPerTick: agentJobSchedulerConfig.maxJobsPerTick,
     maxConcurrency: agentJobSchedulerConfig.maxConcurrency,
-    filters: agentJobTenant,
+    filters: { ...agentJobTenant, ...(agentJobSchedulerConfig.projectId
+      ? { projectId: agentJobSchedulerConfig.projectId } : {}) },
     ...(agentJobSchedulerFairnessStore ? { fairnessStore: agentJobSchedulerFairnessStore } : {}),
     context: {
       objects: objectService,
@@ -1059,6 +1059,16 @@ export function createPlatformCoreRuntimeServices(
       logic: logicService
     }
   });
+  if (agentService.supervision && agentSupervisionConfig.enabled) {
+    agentSupervisionScheduler = createAgentSupervisionScheduler({
+      supervision: agentService.supervision,
+      jobs: agentJobScheduler,
+      additionalProjectIds: agentSupervisionConfig.additionalProjectIds,
+      filters: { ...agentJobTenant, ...(agentJobSchedulerConfig.projectId
+        ? { projectId: agentJobSchedulerConfig.projectId } : {}) },
+      intervalMs: agentSupervisionConfig.intervalMs
+    });
+  }
   const agentSessionCleanupSchedulerConfig = platformAgentSessionCleanupSchedulerConfig();
   agentSessionCleanupScheduler = createPlatformAgentSessionCleanupScheduler({
     agents: {
@@ -1079,8 +1089,12 @@ export function createPlatformCoreRuntimeServices(
       ...(options.organizationId ? { organizationId: options.organizationId } : {}),
       ...(options.defaultSpaceId ? { spaceId: options.defaultSpaceId } : {})
     },
-    ontology: () => ontologyService.registry(),
+    ontology: (scope) => ontologyService.registryForAuthoring ? ontologyService.registryForAuthoring(scope) : ontologyService.registry(scope),
+    ...(ontologyProvider.readRegistryForAuthoring ? { readOntologyForAuthoring: ontologyProvider.readRegistryForAuthoring.bind(ontologyProvider) } : {}),
     actions: () => actionService.registry(),
+    readActionsForAuthoring: (scope) => actionDefinitionRegistryForAuthoring(
+      { actions: actionService, foundryConfig: foundryConfigService }, scope
+    ),
     actionTestRunEvidence: (query) => actionTestRunService.listEvidence(query),
     projects: projectService,
     ontologyOverlays: ontologyProvider,
@@ -1105,7 +1119,9 @@ export function createPlatformCoreRuntimeServices(
     dataConnectionService,
     modelResourceService,
     objectService,
-    logicService
+    logicService,
+    createCodeBuildDependencyResolver({projects: () => projectService, ontology: () => ontologyService,
+      dataConnection: () => dataConnectionService, logic: () => logicService, code: () => codeService})
   );
   developerApplicationService = createDeveloperApplicationService({
     appRoot,
@@ -1113,7 +1129,9 @@ export function createPlatformCoreRuntimeServices(
     persistence: foundryPersistence,
     ontology: ontologyService,
     actions: actionService,
-    logic: logicService
+    agents: agentService,
+    logic: logicService,
+    resolveOperationBinding: createDeveloperApplicationOperationResolver({ tools: toolService, projects: projectService, agents: agentService })
   });
   const applicationWorkbenchService = createPlatformApplicationWorkbenchService(
     appRoot,
@@ -1133,7 +1151,7 @@ export function createPlatformCoreRuntimeServices(
       workshopProjects: projectService,
       dataConnection: dataConnectionService,
       dataConnectionProjects: projectService,
-      simulation: simulationService,
+      get simulation() { return services.simulation; },
       scenarioProjects: projectService,
       projectResources: projectService,
       pipelineBuilds: pipelineRuntimeService,
@@ -1148,6 +1166,7 @@ export function createPlatformCoreRuntimeServices(
       logicProjects: projectService,
       tools: toolService,
       developerApplications: developerApplicationService,
+      runtimePluginOperations: () => runtimePluginOperationLifecycle(toolService),
       productTransferSigningKey: process.env.FOUNDRY_MARKETPLACE_TRANSFER_SIGNING_KEY,
       productTransferSigningKeyId:
         process.env.FOUNDRY_MARKETPLACE_TRANSFER_SIGNING_KEY_ID,
@@ -1213,12 +1232,13 @@ export function createPlatformCoreRuntimeServices(
       : undefined;
   Object.assign(services, {
     persistence: foundryPersistence,
-    projections: projectionWorkers,
+    projections: projectionRuntime.workers,
     projectionScheduler,
     materializationWorkerScheduler,
     dataConnectionSyncScheduleScheduler,
     notepadAiJobScheduler,
     agentJobScheduler,
+    agentSupervisionScheduler,
     agentSessionCleanupScheduler,
     marketplaceInstallationReconciliationScheduler,
     foundryConfig: foundryConfigService,
@@ -1242,6 +1262,14 @@ export function createPlatformCoreRuntimeServices(
     }),
     agents: agentService
   });
+  attachPlatformCoreApplicationOperations(services, {appRoot, persistenceNamespace: persistenceNamespace(runtimeStorage.namespace)});
+  attachPlatformCoreExecutionOperations(services, undefined, { appRoot, storage: runtimeStorage, namespace: persistenceNamespace(runtimeStorage.namespace),
+    nativeApplicationTenants: nativeApplicationWorkerTenants(platformTenantScope({organizationId:options.organizationId,spaceId:options.defaultSpaceId})),
+    tenants: pipelineBuildWorkerTenants(platformTenantScope({ organizationId: options.organizationId, spaceId: options.defaultSpaceId })) });
+  attachPlatformCorePublishedOperations(services);
+  attachPlatformCoreFoundationOperations(services);
+  attachPlatformCoreRuntimePluginOperations(services, { appRoot, persistence: foundryPersistence, namespace: persistenceNamespace(runtimeStorage.namespace) });
+  attachPlatformCoreWorkflowRuntime(services, options, {appRoot, namespace:persistenceNamespace(runtimeStorage.namespace)});
   return services;
 }
 
@@ -1249,47 +1277,11 @@ export async function createPlatformCoreRuntimeServicesAsync(
   appRoot: string,
   options: PlatformCoreRuntimeServiceOptions = DEFAULT_PLATFORM_CORE_SERVICE_OPTIONS
 ): Promise<PlatformRuntimeServices> {
-  const services = createPlatformCoreRuntimeServices(appRoot, options);
-  if (services.projects && services.persistence) {
-    await convergeBuiltInProjectCatalog(
-      services.persistence,
-      { namespace: options.runtimeId },
-      platformTenantScope({
-        organizationId: options.organizationId,
-        spaceId: options.defaultSpaceId
-      })
-    );
-  }
-  if (services.objects && services.persistence) {
-    await reconcileActiveOntologyObjectIndex(services.persistence, {
-      namespace: options.runtimeId,
-      tenant: platformTenantScope({
-        organizationId: options.organizationId,
-        spaceId: options.defaultSpaceId
-      }),
-      actor: `${options.runtimeId}:object-index-reconciler`
-    });
-  }
-  if (services.persistence && services.foundryConfig) {
-    try {
-      await rebuildMarketplaceCatalogProjection(
-        services.persistence,
-        services.foundryConfig,
-        options.runtimeId,
-        platformTenantScope({
-          organizationId: options.organizationId,
-          spaceId: options.defaultSpaceId
-        })
-      );
-    } catch {
-      // Catalog reads remain on publication history until the projection can
-      // be rebuilt successfully; startup must not hide the source data.
-    }
-  }
-  if (platformSimulationPersistenceMode() === "postgres") {
-    await attachPostgresPlatformCoreSimulationRuntime(services, options);
-  }
-  return services;
+  return initializeCoreRuntimeWithReadyPersistence(
+    () => platformCorePersistence(appRoot),
+    persistence => createPlatformCoreRuntimeServicesWithPersistence(appRoot, options, persistence),
+    services => initializePlatformCoreRuntimeServices(services, options, appRoot)
+  );
 }
 
 function platformCorePersistence(appRoot: string) {

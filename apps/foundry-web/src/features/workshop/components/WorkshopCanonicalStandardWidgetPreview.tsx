@@ -1,4 +1,4 @@
-import { Button, Callout, Checkbox, HTMLTable, Icon, InputGroup, Spinner, Tag, TextArea } from "@blueprintjs/core";
+import { Button, Callout, Checkbox, HTMLSelect, HTMLTable, Icon, InputGroup, Spinner, Tag, TextArea } from "@blueprintjs/core";
 import type { LogicFunctionMonitoringResponse } from "#shared/logic";
 import type { WorkshopDocumentSearchResponse, WorkshopWidgetInstance } from "#shared/workshop";
 import { useEffect, useMemo, useState } from "react";
@@ -168,6 +168,7 @@ function CanonicalFilterList({ onEvent, onValueOutput, records, widget }: {
   const i18n = useI18n();
   const properties = configuredProperties(widget, records, 6);
   const [selected, setSelected] = useState<string[]>(properties);
+  const [values, setValues] = useState<Record<string, string>>({});
   useEffect(() => setSelected((current) => current.filter((property) => properties.includes(property))), [properties.join("|")]);
   const toggle = (property: string, checked: boolean) => {
     const next = checked ? [...new Set([...selected, property])] : selected.filter((candidate) => candidate !== property);
@@ -175,6 +176,21 @@ function CanonicalFilterList({ onEvent, onValueOutput, records, widget }: {
     onValueOutput("filter", { kind: "property_presence", propertyIds: next });
     onEvent("filter_change");
   };
+  if (widget.configuration.filterMode === "values") return <div className="workshop-canonical__standard-widget">
+    <strong>{widget.name}</strong>
+    <div className="workshop-filter-list-preview">{properties.map(property => <label key={property} className="workshop-filter-list-item">
+      <span>{propertyLabel(property)}</span>
+      <HTMLSelect value={values[property] ?? ""} onChange={event => {
+        const next = { ...values, [property]: event.target.value };
+        setValues(next);
+        onValueOutput("filter", { predicates: Object.entries(next).filter(([, value]) => value !== "").map(([propertyId, value]) => ({ propertyId, operator: "equals", value })) });
+        onEvent("filter_change");
+      }}>
+        <option value="">{i18n.t("workshop.home.all")}</option>
+        {[...new Set(records.map(record => record.properties[property]).filter(value => value !== undefined && value !== ""))].sort().map(value => <option key={String(value)} value={String(value)}>{String(value)}</option>)}
+      </HTMLSelect>
+    </label>)}</div>
+  </div>;
   return <div className="workshop-canonical__standard-widget">
     <div className="workshop-canonical__widget-heading"><strong>{widget.name}</strong><Tag minimal>{i18n.t("workshop.preview.activeCount", { count: selected.length })}</Tag></div>
     {properties.length ? <div className="workshop-filter-list-preview">
@@ -189,6 +205,7 @@ function CanonicalFilterList({ onEvent, onValueOutput, records, widget }: {
 function CanonicalChart({ records, widget }: { records: WorkshopRuntimeObject[]; widget: WorkshopWidgetInstance }): JSX.Element {
   const i18n = useI18n();
   const property = configurationString(widget.configuration.valueProperty);
+  const valueLabel = configurationString(widget.configuration.valueLabel);
   const maxBars = configurationNumber(widget.configuration.maxBars, 1, 50) ?? 12;
   const values = records.flatMap((record) => {
     if (property) return [Number(record.properties[property])];
@@ -196,7 +213,7 @@ function CanonicalChart({ records, widget }: { records: WorkshopRuntimeObject[];
   }).filter(Number.isFinite).slice(0, maxBars);
   const maximum = Math.max(1, ...values.map((value) => Math.abs(value)));
   return <div className="workshop-canonical__standard-widget">
-    <div className="workshop-canonical__widget-heading"><strong>{widget.name}</strong><Tag minimal>{property ?? i18n.t("workshop.preview.automatic")}</Tag></div>
+    <div className="workshop-canonical__widget-heading"><strong>{widget.name}</strong><Tag minimal>{valueLabel ?? property ?? i18n.t("workshop.preview.automatic")}</Tag></div>
     {values.length ? <div className={widget.kind === "vegaChart" ? "workshop-vega-chart-preview" : "workshop-chart-preview"}>
       {values.map((value, index) => <span key={index} title={String(value)} style={{ height: Math.max(4, Math.round((Math.abs(value) / maximum) * 88)) }} />)}
   </div> : <CanonicalEmpty icon="chart" message={emptyMessage(widget, i18n.t("workshop.preview.noNumericValues"))} />}
@@ -255,7 +272,7 @@ function CanonicalActionTimeline({ records, widget }: { records: WorkshopRuntime
   const sorted = [...records].sort((left, right) => timestampValue(right, timestampProperty) - timestampValue(left, timestampProperty)).slice(0, maxItems);
   return <div className="workshop-canonical__standard-widget">
     <div className="workshop-canonical__widget-heading"><strong>{widget.name}</strong><Tag minimal>{i18n.t("workshop.preview.events", { count: sorted.length })}</Tag></div>
-    {sorted.length ? <ol className="workshop-canonical__timeline">{sorted.map((record) => <li key={`${record.objectTypeId}:${record.id}`}><span /><div><strong>{titleProperty ? scalarText(record.properties[titleProperty]) || record.title : record.title}</strong><small>{timestampLabel(record, timestampProperty)}</small></div></li>)}</ol> : <CanonicalEmpty icon="history" message={emptyMessage(widget, i18n.t("workshop.preview.noActionEvents"))} />}
+    {sorted.length ? <ol className="workshop-canonical__timeline">{sorted.map((record) => <li key={`${record.objectTypeId}:${record.id}`}><span /><div><strong>{titleProperty ? scalarText(record.properties[titleProperty]) || record.title : record.title}</strong><small>{timestampLabel(record, timestampProperty, i18n)}</small></div></li>)}</ol> : <CanonicalEmpty icon="history" message={emptyMessage(widget, i18n.t("workshop.preview.noActionEvents"))} />}
   </div>;
 }
 
@@ -300,9 +317,9 @@ function timestampValue(record: WorkshopRuntimeObject, property?: string): numbe
   return Number.isFinite(value) ? value : 0;
 }
 
-function timestampLabel(record: WorkshopRuntimeObject, property?: string): string {
+function timestampLabel(record: WorkshopRuntimeObject, property: string | undefined, i18n: ReturnType<typeof useI18n>): string {
   const value = timestampValue(record, property);
-  return value ? new Date(value).toLocaleString() : record.objectTypeId;
+  return value ? i18n.dateTime(value) : record.objectTypeId;
 }
 
 function propertyLabel(value: string): string {

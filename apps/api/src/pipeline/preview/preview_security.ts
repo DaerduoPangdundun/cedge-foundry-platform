@@ -15,9 +15,20 @@ export function pipelineSourceSecurity(
 export function mergePipelineSecurity(
   ...values: Array<DataConnectionSecurityMarkings | undefined>
 ): DataConnectionSecurityMarkings {
-  const policyIds = Array.from(new Set(values.map((value) => value?.policyId).filter((value): value is string => Boolean(value))));
+  return mergePipelineSecurityValues(values);
+}
+
+export function mergePipelineSecurityValues(
+  values: Iterable<DataConnectionSecurityMarkings | undefined>
+): DataConnectionSecurityMarkings {
+  const policyIds = new Set<string>();
+  const markings = new Set<string>();
+  for (const value of values) {
+    if (value?.policyId) policyIds.add(value.policyId);
+    for (const marking of value?.markings ?? []) markings.add(marking);
+  }
   return {
-    ...(policyIds.length === 1 ? { policyId: policyIds[0] } : {}),
-    markings: Array.from(new Set(values.flatMap((value) => value?.markings ?? []))).sort(),
+    ...(policyIds.size === 1 ? { policyId: [...policyIds][0] } : {}),
+    markings: [...markings].sort(),
   };
 }

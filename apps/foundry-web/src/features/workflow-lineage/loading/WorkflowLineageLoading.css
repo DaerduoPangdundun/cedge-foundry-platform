@@ -1,0 +1,17 @@
+.workflow-lineage-loading { position: relative; min-height: 260px; height: 100%; width: 100%; overflow: hidden; background: #fbfcfe; color: #637184; }
+#root > .workflow-lineage-loading { min-height: 100vh; min-height: 100dvh; }
+.workflow-lineage-loading.workflow-lineage-loading-workspace { min-height: max(320px, calc(100dvh - 180px)); height: auto; }
+.workflow-lineage-loading-toolbar { display: flex; gap: 8px; padding: 16px; }
+.workflow-lineage-loading-toolbar span { width: 30px; height: 30px; border: 1px solid #e0e6ee; border-radius: 4px; background: #f0f3f7; }
+.workflow-lineage-loading-graph { position: absolute; inset: 50% auto auto 50%; width: min(480px, 80%); height: 200px; transform: translate(-50%, -50%); }
+.workflow-lineage-loading-graph span { position: absolute; width: 38%; height: 64px; background: #f0f3f7; border: 1px solid #e0e6ee; border-radius: 4px; z-index: 1; }
+.workflow-lineage-loading-graph span:nth-child(1) { top: 0; left: 0; }
+.workflow-lineage-loading-graph span:nth-child(2) { bottom: 0; left: 0; }
+.workflow-lineage-loading-graph span:nth-child(3) { top: 68px; right: 0; }
+.workflow-lineage-loading-graph i { position: absolute; inset: 32px 30% 32px 30%; border: 1px solid #e0e6ee; border-left: 0; border-radius: 0 16px 16px 0; }
+.workflow-lineage-loading-label { position: absolute; top: calc(50% + 120px); left: 0; width: 100%; text-align: center; font-size: 12px; }
+.workflow-lineage-app.is-loading > .workflow-lineage-shell { visibility: hidden; pointer-events: none; }
+.workflow-lineage-app.is-loading > .workflow-lineage-loading { position: absolute; inset: 0; z-index: 10; }
+.app-shell[data-theme="dark"] .workflow-lineage-loading { background: #18222e; color: #a7b6c9; }
+.app-shell[data-theme="dark"] .workflow-lineage-loading span:not(.workflow-lineage-loading-label),
+.app-shell[data-theme="dark"] .workflow-lineage-loading i { background-color: #253140; border-color: #354458; }

@@ -32,7 +32,8 @@ export async function dataConnectionSourceSchemaSnapshotFromConnectors(
 export async function dataConnectionObjectSchemaSnapshotFromConnectors(
   adapters: DataConnectionConnectorAdapter[],
   objectRef: string,
-  sourceTypeId?: string
+  sourceTypeId?: string,
+  requestedSourceId = objectRef
 ): Promise<DataConnectionSourceSchemaResponse | null> {
   for (const adapter of adapters) {
     if (sourceTypeId && adapter.manifest.sourceTypeId !== sourceTypeId) continue;
@@ -43,7 +44,7 @@ export async function dataConnectionObjectSchemaSnapshotFromConnectors(
       sourceTypeId: adapter.manifest.sourceTypeId,
       objectRef
     });
-    if (response.ok) return schemaSnapshotFromConnectorResponse(objectRef, response);
+    if (response.ok) return schemaSnapshotFromConnectorResponse(requestedSourceId, response);
   }
   return null;
 }
@@ -62,7 +63,10 @@ export async function dataConnectionSourcePreviewSnapshotFromConnectors(
         sourceTypeId: adapter.manifest.sourceTypeId,
         objectRef: connectorSourceId,
         ...(request.fieldNames ? { fieldNames: request.fieldNames } : {}),
-        ...(typeof request.limit === "number" ? { limit: request.limit } : {})
+        ...(request.offset !== undefined ? { offset: request.offset } : {}),
+        ...(request.expectedSnapshotId ? { expectedSnapshotId: request.expectedSnapshotId } : {}),
+        ...(typeof request.limit === "number" ? { limit: request.limit } : {}),
+        ...(request.filters ? { filters: request.filters } : {})
       });
       if (response.ok) return previewSnapshotFromConnectorResponse(sourceId, response);
     }
@@ -108,8 +112,10 @@ export async function dataConnectionObjectPreviewSnapshotFromConnectors(
   adapters: DataConnectionConnectorAdapter[],
   objectRef: string,
   request: DataConnectionSourcePreviewRequest,
-  sourceTypeId?: string
+  sourceTypeId?: string,
+  requestedSourceId = objectRef
 ): Promise<DataConnectionSourcePreviewResponse | null> {
+  let lastFailure: DataConnectionConnectorPreviewRecordsResponse | undefined;
   for (const adapter of adapters) {
     if (sourceTypeId && adapter.manifest.sourceTypeId !== sourceTypeId) continue;
     if (!adapter.previewRecords) continue;
@@ -119,11 +125,18 @@ export async function dataConnectionObjectPreviewSnapshotFromConnectors(
       sourceTypeId: adapter.manifest.sourceTypeId,
       objectRef,
       ...(request.fieldNames ? { fieldNames: request.fieldNames } : {}),
-      ...(typeof request.limit === "number" ? { limit: request.limit } : {})
+      ...(request.offset !== undefined ? { offset: request.offset } : {}),
+      ...(request.expectedSnapshotId ? { expectedSnapshotId: request.expectedSnapshotId } : {}),
+      ...(typeof request.limit === "number" ? { limit: request.limit } : {}),
+      ...(request.filters ? { filters: request.filters } : {})
     });
-    if (response.ok) return previewSnapshotFromConnectorResponse(objectRef, response);
+    if (response.ok) return previewSnapshotFromConnectorResponse(requestedSourceId, response);
+    lastFailure = response;
   }
-  return null;
+  // A connector rejection is materially different from a missing source. Keep
+  // its diagnostics so the HTTP boundary can report an upstream failure rather
+  // than folding authentication, transport, and parser errors into a false 404.
+  return lastFailure ? previewSnapshotFromConnectorResponse(requestedSourceId, lastFailure) : null;
 }
 
 function schemaSnapshotFromConnectorResponse(
@@ -164,6 +177,8 @@ function previewSnapshotFromConnectorResponse(
     sampledAt: response.generatedAt,
     fields: response.fields,
     rows: response.rows,
+    ...(response.page ? { page: response.page } : {}),
+    ...(response.cadNativeMetadata!==undefined?{cadNativeMetadata:response.cadNativeMetadata}:{}),
     rowCount: response.rowCount,
     masked: response.masked,
     provenance: {
@@ -173,7 +188,8 @@ function previewSnapshotFromConnectorResponse(
       snapshotId: `${sourceId}:previewRecords:${response.generatedAt}`,
       syncIds: [],
       ontologyDataSources: [],
-      diagnostics: response.diagnostics.map((diagnostic) => diagnostic.message)
+      diagnostics: response.diagnostics.map((diagnostic) => diagnostic.message),
+      diagnosticCodes: [...new Set(response.diagnostics.map(diagnostic=>diagnostic.code))]
     }
   };
 }

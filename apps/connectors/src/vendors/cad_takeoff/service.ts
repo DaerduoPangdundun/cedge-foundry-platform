@@ -1,9 +1,11 @@
+import {readSpaceSourceMemberPreview} from "./service_source_member_preview.js";
+import {validateSourceHatchRequest,readSourceHatchDiagnostics} from "./source_hatch_diagnostics.js";
+import {cadExecutionRequest} from "./bridge_execution.js";
 import { createHash, randomUUID } from "node:crypto";
-import { createReadStream, existsSync } from "node:fs";
-import { readdir, stat } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { basename, extname, relative, resolve, sep } from "node:path";
-import { fileURLToPath } from "node:url";
+import { createReadStream } from "node:fs";
+import {cadPreviewOffset,cadPreviewSnapshot,cadPreviewPage,cadSourcePreviewSnapshot} from "./service_preview_paging.js";
+import { stat } from "node:fs/promises";
+import { basename, extname, resolve } from "node:path";
 import type {
   DataConnectionConnectorDiagnostic,
   DataConnectionConnectorDiscoverSourcesRequest,
@@ -11,7 +13,6 @@ import type {
   DataConnectionConnectorHealthEvidence,
   DataConnectionConnectorInspectSchemaRequest,
   DataConnectionConnectorInspectSchemaResponse,
-  DataConnectionConnectorManifest,
   DataConnectionConnectorObjectRef,
   DataConnectionConnectorPlanSyncRequest,
   DataConnectionConnectorPlanSyncResponse,
@@ -31,321 +32,147 @@ import type {
   DataConnectionConnectorRuntime
 } from "../../connector_runtime.js";
 import {
-  createCadBridgeProcessDispatch,
+  createCadNativeDwgDispatch,
+  createCadNativeProductionDispatch,
+  createCadNativeRuntimeProcessDispatch,
   type CadBridgeArtifact,
   type CadBridgeDispatch,
   type CadBridgeRequest,
   type CadBridgeResponse,
   type CadBridgeSchemaField
 } from "./bridge.js";
+import {
+  CAD_TABLES,
+  CAD_TAKEOFF_AGENT_ID,
+  CAD_TAKEOFF_CONNECTOR_ID,
+  CAD_TAKEOFF_SOURCE_ID,
+  CAD_TAKEOFF_SOURCE_TYPE_ID,
+  CAD_TAKEOFF_SUMMARY_SYNC_ID,
+  CAD_TAKEOFF_SYNC_ID,
+  cadTakeoffConnectorManifest,
+  type CadTableName
+} from "./service_manifest.js";
+import {
+  DEFAULT_MAX_CONCURRENT_BRIDGES,
+  cadServiceConfigGaps as configGaps,
+  cadTakeoffServiceConfigFromEnv,
+  normalizeCadProducerConfig,
+  type CadTakeoffConnectorServiceConfig
+} from "./service_config.js";
+import {
+  createAgentInspectPreviewBundle,
+  projectAgentInspectPreview
+} from "./service_agent_preview.js";
+import { bridgeRequest } from "./service_request.js";
+import { createScenePayloadPreview, type CadScenePayloadRuntime, type CadSourceOpacityIndexRuntime } from "./service_scene_payload.js";
+export type { CadSourceOpacityIndexRuntime, SourceOpacityIndexMetadata, SourceOpacityIndexConsumer } from "./service_scene_payload.js";
+import { createCadPreviewIdentity } from "./service_preview_cache.js";
+import { cadPreviewFailure } from "./service_preview_failure.js";
+import { cadWallSnapshotPreview, canReadDrawingMetadataDirectly } from "./service_drawing_projection.js";
+import { withCadProjectUnitRuntimes } from "./service_project_units.js";
+import {createCadPreviewCachePorts} from "./service_preview_projection.js";
+import {createCompleteQuantityExporter,createCompleteQuantityIdentityReader,type CadCompleteQuantityRuntime} from "./service_complete_quantity.js";
+import {createCompleteAreaExporter,createCompleteAreaIdentityReader,type CadCompleteAreaRuntime} from "./service_complete_area.js";
+import {createCompleteProjectionIdentityReader} from "./service_complete_quantity.js";
+import {createSourceLayoutViewCandidateReader,type CadSourceLayoutViewRuntime} from "./service_source_view_candidates.js";
+export type {CadSourceLayoutViewRuntime,CadSourceLayoutViewRuntimeRequest,CadSourceLayoutViewResult} from "./service_source_view_candidates.js";
+export type {CadCompleteAreaRuntime,CadCompleteAreaIdentityRequest,CadCompleteAreaExportRequest,CadCompleteAreaExportMetadata,CadCompleteAreaExportOutput} from "./service_complete_area.js";
+export type {CadCompleteQuantityRuntime,CadCompleteQuantityExportRequest,CadCompleteQuantityIdentityRequest,CadCompleteQuantityIdentity,CadCompleteQuantityExportMetadata,CadCompleteQuantityExportOutput,CadCompleteQuantityConsumer} from "./service_complete_quantity.js";
+import {
+  assertSourceAllowed,
+  cadParser,
+  cadSourceType,
+  discoverCadFiles,
+  drawingObjectRef,
+  isInsideGovernedRoot,
+  objectRefFor,
+  parseObjectRef,
+  walkCadFiles,
+  type ParsedObjectRef
+} from "./service_sources.js";
 
-export const CAD_TAKEOFF_CONNECTOR_ID = "platform.cad-takeoff-open-source";
-export const CAD_TAKEOFF_SOURCE_TYPE_ID = "cad-drawing-open-source";
-export const CAD_TAKEOFF_SOURCE_ID = "source-cad-takeoff-open-source";
-export const CAD_TAKEOFF_SYNC_ID = "sync-cad-takeoff-extraction";
-export const CAD_TAKEOFF_SUMMARY_SYNC_ID = "sync-cad-takeoff-summary";
-export const CAD_TAKEOFF_AGENT_ID = "agent-cad-takeoff-connector-service";
-export const CAD_TABLES = [
-  "drawings",
-  "layers",
-  "blocks",
-  "entities",
-  "native_entity_index",
-  "proxy_entities",
-  "exchange_entities",
-  "exchange_entity_references",
-  "mesh_vertices",
-  "mesh_facets",
-  "texts",
-  "dimensions",
-  "inserts",
-  "xrefs",
-  "spaces",
-  "title_blocks",
-  "annotation_specs",
-  "leader_associations",
-  "walls",
-  "spec_takeoff",
-  "raster_references",
-  "raster_texts",
-  "grid_axes",
-  "material_regions",
-  "text_grids",
-  "dimension_audit",
-  "openings",
-  "opening_types",
-  "scene_manifest",
-  "scene_chunks",
-  "semantic_profile",
-  "spatial_evidence",
-  "topology_evidence",
-  "symbol_candidates",
-  "quantity_coverage",
-  "quantity_primitives",
-  "takeoff_summary"
-] as const;
-export type CadTableName = typeof CAD_TABLES[number];
+export {
+  CAD_TABLES,
+  CAD_TAKEOFF_AGENT_ID,
+  CAD_TAKEOFF_CONNECTOR_ID,
+  CAD_TAKEOFF_SOURCE_ID,
+  CAD_TAKEOFF_SOURCE_TYPE_ID,
+  CAD_TAKEOFF_SUMMARY_SYNC_ID,
+  CAD_TAKEOFF_SYNC_ID,
+  cadTakeoffConnectorManifest,
+  type CadTableName
+} from "./service_manifest.js";
+export {
+  cadTakeoffServiceConfigFromEnv,
+  type CadTakeoffConnectorServiceConfig
+} from "./service_config.js";
+export { objectRefFor, parseObjectRef } from "./service_sources.js";
 
-const CAD_EXTENSIONS = new Set([".dwg", ".dxf", ".ifc", ".step", ".stp", ".stl", ".obj", ".ply", ".gltf", ".glb"]);
-const DEFAULT_PREVIEW_LIMIT = 25;
-const DEFAULT_MAX_FILES = 2_000;
-const DEFAULT_MAX_SOURCE_BYTES = 512 * 1024 * 1024;
-const DEFAULT_TIMEOUT_MS = 120_000;
-const DEFAULT_MAX_CONCURRENT_BRIDGES = 3;
-const MAX_STREAM_ROW_BYTES = 8 * 1024 * 1024;
-const AGENT_INSPECT_PREVIEW_TABLES = [
-  "drawings",
-  "layers",
-  "scene_manifest",
-  "xrefs",
-  "semantic_profile",
-  "opening_types",
-  "quantity_coverage",
-  "takeoff_summary"
-] as const satisfies readonly CadTableName[];
-const AGENT_INSPECT_PREVIEW_TABLE_SET = new Set<CadTableName>(AGENT_INSPECT_PREVIEW_TABLES);
-const AGENT_INSPECT_PREVIEW_GROUPS = [
-  ["drawings", "scene_manifest", "layers", "xrefs"],
-  ["semantic_profile", "opening_types"],
-  ["quantity_coverage", "takeoff_summary"]
-] as const satisfies readonly (readonly CadTableName[])[];
-const AGENT_INSPECT_BUNDLE_TTL_MS = 5 * 60_000;
-const AGENT_INSPECT_BUNDLE_MAX_ENTRIES = 4;
-
-function cadSourceType(extension: string): string {
-  if (extension === ".dwg") return "cad_dwg";
-  if (extension === ".dxf") return "cad_dxf";
-  if (extension === ".ifc") return "cad_ifc";
-  if (extension === ".stl") return "cad_stl";
-  if (extension === ".obj") return "cad_obj";
-  if (extension === ".ply") return "cad_ply";
-  if (extension === ".gltf") return "cad_gltf";
-  if (extension === ".glb") return "cad_glb";
-  return "cad_step";
-}
-
-function cadParser(extension: string): string {
-  if (extension === ".dwg") return "libredwg+native-dxf+ezdxf";
-  if (extension === ".dxf") return "native-dxf+ezdxf";
-  if (extension === ".stl") return "native-stl";
-  if (extension === ".obj") return "native-obj";
-  if (extension === ".ply") return "native-ply";
-  if (extension === ".gltf" || extension === ".glb") return "native-gltf2";
-  return "native-step-spf";
-}
-
-export interface CadTakeoffConnectorServiceConfig {
-  sourceRoot?: string;
-  artifactRoot: string;
-  bridgePath: string;
-  pythonPath: string;
-  pythonArgs: string[];
-  dwgreadPath?: string;
-  previewLimit: number;
-  maxFiles: number;
-  maxSourceBytes: number;
-  timeoutMs: number;
-  /** Optional; defaults to DEFAULT_MAX_CONCURRENT_BRIDGES when omitted. */
-  maxConcurrentBridges?: number;
-}
-
+const MAX_STREAM_ROW_BYTES = 12 * 1024 * 1024;
 export interface CadTakeoffConnectorRuntimeOptions {
   bridge?: CadBridgeDispatch;
-}
-
-interface ParsedObjectRef {
-  relativePath: string;
-  table: CadTableName;
-}
-
-export function cadTakeoffConnectorManifest(): DataConnectionConnectorManifest {
-  return {
-    id: CAD_TAKEOFF_CONNECTOR_ID,
-    sourceTypeId: CAD_TAKEOFF_SOURCE_TYPE_ID,
-    name: "Open-source CAD drawings",
-    vendor: "Foundry Platform / native C++ / ezdxf / GNU LibreDWG",
-    family: "CAD / Engineering Cost",
-    protocol: "Local filesystem + native C++/isolated Python bridge",
-    version: "0.10.0",
-    status: "experimental",
-    capabilities: [
-      "test_connection",
-      "discover_sources",
-      "inspect_schema",
-      "preview_records",
-      "plan_sync",
-      "run_sync",
-      "batch_sync",
-      "media_sync",
-      "source_exploration",
-      "virtual_media",
-      "open_source_cad_parse",
-      "native_dxf_header_evidence_v3",
-      "native_dxf_entity_index",
-      "native_proxy_entity_evidence",
-      "native_step_spf_structural_scan",
-      "native_step_spf_entity_index",
-      "ifc_exchange_entity_extraction",
-      "ifc_entity_reference_graph",
-      "native_stl_structural_scan",
-      "native_stl_facet_index",
-      "native_obj_structural_scan",
-      "native_obj_triangle_index",
-      "obj_polygon_triangulation",
-      "native_ply_structural_scan",
-      "native_ply_mesh_index",
-      "ply_ascii_and_binary_endianness",
-      "point_cloud_vertex_extraction",
-      "native_gltf2_structural_scan",
-      "native_gltf2_geometry_index_v2",
-      "glb_container_validation",
-      "gltf_resource_boundary_validation",
-      "gltf_scene_graph_validation",
-      "gltf_accessor_geometry_decode",
-      "gltf_world_transform_materialization",
-      "gltf_triangle_strip_and_fan",
-      "gltf_sparse_accessor_decode",
-      "gltf_mesh_quantization",
-      "gltf_external_resource_content_binding",
-      "mesh_facet_extraction",
-      "binary_dxf_canonicalization",
-      "native_modular_geometry_kernel",
-      "parser_contract_bound_cache",
-      "reference_backed_artifacts",
-      "complete_drawing_semantic_profile",
-      "normalized_spatial_evidence",
-      "geometry_calibrated_annotation_relations",
-      "endpoint_connectivity_topology",
-      "endpoint_to_segment_topology",
-      "block_anchor_topology",
-      "block_footprint_contact_candidates",
-      "interior_segment_intersection_candidates",
-      "curve_intersection_candidates",
-      "curve_curve_intersection_candidates",
-      "polyline_bulge_arc_topology",
-      "collinear_overlap_candidates",
-      "symbol_candidate_extraction",
-      "rotation_and_container_aware_symbol_grouping",
-      "bilingual_layer_role_classification",
-      "closed_outline_space_detection",
-      "title_block_metadata_extraction",
-      "structured_annotation_spec_extraction",
-      "leader_arrow_annotation_associations",
-      "multileader_arrow_support",
-      "parallel_pair_wall_detection",
-      "spec_linked_quantity_rollup",
-      "raster_underlay_references",
-      "optional_rapidocr_raster_text_extraction",
-      "structural_grid_axis_detection",
-      "hatch_pattern_material_semantics",
-      "aligned_text_schedule_detection",
-      "dimension_override_discrepancy_audit",
-      "door_window_opening_schedule",
-      "parallel_drawing_extraction",
-      "canonical_cad_scene_protocol",
-      "scene_integrity_gate",
-      "quantity_primitive_extraction",
-      "placed_entity_quantity_scope",
-      "block_definition_quantity_exclusion",
-      "container_scoped_takeoff",
-      "insert_definition_quantity_expansion",
-      "anisotropic_insert_length_evaluation",
-      "quantity_coverage_evidence",
-      "drawing_unit_normalization"
-    ],
-    operations: ["testConnection", "discoverSources", "inspectSchema", "previewRecords", "planSync", "runSync"],
-    auth: {
-      mode: "local_runtime",
-      secretRefRequired: false,
-      fields: []
-    },
-    runtime: {
-      placement: "connector_service",
-      adapterId: CAD_TAKEOFF_CONNECTOR_ID,
-      serviceName: "cad-takeoff-connector-service",
-      artifactTransport: "platform_blob_ndjson_v1",
-      worker: { type: "local_runtime", isolation: "service_process" },
-      network: { egress: ["direct_egress"], defaultEgress: "direct_egress" },
-      notes: [
-        "The connector service owns the Foundry protocol and invokes an isolated Python bridge.",
-        "DXF is parsed by ezdxf; DWG is converted by the separate GNU LibreDWG dwgread process.",
-        "IFC/STEP/STP are structurally validated and indexed by the bounded streaming C++ STEP-SPF module.",
-        "Binary and ASCII STL meshes are structurally validated and facet-indexed by the C++ mesh module.",
-        "Wavefront OBJ meshes are structurally validated, semantic groups retained, and polygon faces deterministically triangulated and indexed by the C++ mesh module.",
-        "PLY scan meshes and point clouds support ASCII plus little/big-endian binary bodies, governed vertex properties, and deterministic face triangulation.",
-        "glTF 2.0 and GLB use an independent C++ module for strict JSON/container, local resource, sparse and quantized accessor, primitive, acyclic scene-graph validation, world-transformed vertex materialization, and triangle/strip/fan indexing.",
-        "External glTF buffers and images participate in the content identity used by native indexes, drawing IDs, extraction reuse, and preview caches.",
-        "Source drawings are read-only. Complete results are JSONL artifacts; HTTP responses carry bounded previews and manifests only.",
-        "C++ DXF v3, STEP-SPF index, topology, protocol, and stream modules are independently linked; parser-contract versions invalidate stale extraction caches.",
-        "LibreDWG is GPL-3.0-or-later and remains an optional external process boundary requiring deployment compliance review.",
-        "Drawing extraction runs with bounded parallelism; tune with CAD_SYNC_CONCURRENCY (1-16, default 4)."
-      ]
-    },
-    tags: ["cad", "dwg", "dxf", "ifc", "step", "stl", "obj", "ply", "gltf", "glb", "mesh", "point-cloud", "3d-scene", "takeoff", "engineering-cost", "open-source"],
-    configSchema: {
-      version: "1",
-      fields: [
-        { name: "sourceRoot", type: "string", required: true, label: "Approved CAD source root" },
-        { name: "artifactRoot", type: "string", required: true, label: "CAD artifact output root" },
-        { name: "pythonPath", type: "string", required: true, label: "Python runtime path" },
-        { name: "dwgreadPath", type: "string", required: false, label: "GNU LibreDWG dwgread path" }
-      ]
-    },
-    governance: {
-      dataClassification: ["engineering", "cad", "construction-cost"],
-      networkPolicy: "The read-only parser runs on an approved workstation or LAN service. Source and artifact paths are constrained to configured roots.",
-      writebackPolicy: "No CAD writeback is exposed. Derived annotations must be introduced later as new governed artifacts and must never overwrite source drawings.",
-      auditEvents: [
-        "connector.testConnection",
-        "connector.discoverSources",
-        "connector.inspectSchema",
-        "connector.previewRecords",
-        "connector.planSync",
-        "connector.runSync"
-      ]
-    }
-  };
-}
-
-export function cadTakeoffServiceConfigFromEnv(env: NodeJS.ProcessEnv = process.env): CadTakeoffConnectorServiceConfig {
-  const sourceRoot = firstEnv(env, "CAD_CONNECTOR_SOURCE_ROOT", "PLATFORM_CAD_CONNECTOR_SOURCE_ROOT");
-  const artifactRoot = firstEnv(env, "CAD_CONNECTOR_ARTIFACT_ROOT", "PLATFORM_CAD_CONNECTOR_ARTIFACT_ROOT")
-    ?? resolve(tmpdir(), "foundry-platform", "cad-artifacts");
-  return {
-    sourceRoot,
-    artifactRoot: resolve(artifactRoot),
-    bridgePath: resolveBridgePath(firstEnv(env, "CAD_CONNECTOR_BRIDGE_PATH", "PLATFORM_CAD_CONNECTOR_BRIDGE_PATH")),
-    pythonPath: firstEnv(env, "CAD_CONNECTOR_PYTHON_PATH", "PLATFORM_CAD_CONNECTOR_PYTHON_PATH") ?? "python",
-    pythonArgs: commaSeparated(firstEnv(env, "CAD_CONNECTOR_PYTHON_ARGS", "PLATFORM_CAD_CONNECTOR_PYTHON_ARGS")),
-    dwgreadPath: firstEnv(env, "CAD_CONNECTOR_DWGREAD_PATH", "PLATFORM_CAD_CONNECTOR_DWGREAD_PATH"),
-    previewLimit: positiveInt(firstEnv(env, "CAD_CONNECTOR_PREVIEW_LIMIT"), DEFAULT_PREVIEW_LIMIT, 1, 200),
-    maxFiles: positiveInt(firstEnv(env, "CAD_CONNECTOR_MAX_FILES"), DEFAULT_MAX_FILES, 1, 100_000),
-    maxSourceBytes: positiveInt(firstEnv(env, "CAD_CONNECTOR_MAX_SOURCE_BYTES"), DEFAULT_MAX_SOURCE_BYTES, 1, 4 * 1024 * 1024 * 1024),
-    timeoutMs: positiveInt(firstEnv(env, "CAD_CONNECTOR_TIMEOUT_MS"), DEFAULT_TIMEOUT_MS, 1_000, 15 * 60_000),
-    maxConcurrentBridges: positiveInt(
-      firstEnv(env, "CAD_CONNECTOR_MAX_CONCURRENT_BRIDGES", "PLATFORM_CAD_CONNECTOR_MAX_CONCURRENT_BRIDGES"),
-      DEFAULT_MAX_CONCURRENT_BRIDGES,
-      1,
-      16
-    )
-  };
+  /** Internal: the parent has already selected and validated this immutable policy. */
+  projectUnitPolicyScoped?: boolean;
 }
 
 export function createCadTakeoffConnectorServiceRuntime(
   config: CadTakeoffConnectorServiceConfig = cadTakeoffServiceConfigFromEnv(),
   options: CadTakeoffConnectorRuntimeOptions = {}
-): DataConnectionConnectorRuntime {
+): CadCompleteQuantityRuntime & CadCompleteAreaRuntime & CadSourceLayoutViewRuntime & CadSourceOpacityIndexRuntime & CadScenePayloadRuntime {
+  config = normalizeCadProducerConfig(config);
   const manifest = cadTakeoffConnectorManifest();
-  const bridge = options.bridge ?? createCadBridgeProcessDispatch({
-    pythonPath: config.pythonPath,
-    pythonArgs: config.pythonArgs,
-    bridgePath: config.bridgePath,
+  const native = createCadNativeRuntimeProcessDispatch({
+    executablePath: config.nativeRuntimePath,
     timeoutMs: config.timeoutMs,
+    maxQueuedRequests: config.maxQueuedRequests,
     maxConcurrentProcesses: config.maxConcurrentBridges ?? DEFAULT_MAX_CONCURRENT_BRIDGES
   });
-  const agentInspectPreview = createAgentInspectPreviewBundle(config, bridge);
-  return {
+  const bridge = options.bridge ?? createCadNativeProductionDispatch({
+    native,
+    nativeDwg: createCadNativeDwgDispatch({
+      ac1018InlineProducer: config.ac1018InlineProducer,
+      native,
+      nativeExecutablePath: config.nativeRuntimePath,
+      timeoutMs: config.timeoutMs,
+      maxQueuedRequests: config.maxQueuedRequests,
+      maxConcurrentConversions: config.maxConcurrentBridges ?? DEFAULT_MAX_CONCURRENT_BRIDGES
+    })
+  });
+  const previewIdentity = createCadPreviewIdentity(config);
+  const agentInspectPreview = createAgentInspectPreviewBundle(config, bridge, previewIdentity);
+  const previewPorts = createCadPreviewCachePorts(config, bridge, previewIdentity, {previewCacheEncoding:"gzip-members-v2"});
+  const genericPreview = previewPorts.read;
+  const scenePreview = createScenePayloadPreview(config, bridge, previewIdentity);
+  const cachedPreview = (drawing: ParsedObjectRef, request: Pick<CadBridgeRequest, "fieldNames" | "filters" | "limit" | "offset">) =>
+    drawing.table === "scene_payload_chunks" ? scenePreview(drawing.relativePath, request) : genericPreview(drawing, request);
+  const preparedRecords = (request:DataConnectionConnectorPreviewRecordsRequest) => previewRecords(request,config,bridge,undefined,async(drawing,query)=>{
+    const result=await previewPorts.readPrepared(drawing,query);
+    if(!result)throw new Error("Explicit CAD complete quantity preparation is unavailable for this exact scope");
+    return result;
+  },previewIdentity);
+  const sourceLayoutViews=createSourceLayoutViewCandidateReader(config,
+    async request=>await previewRecords(request,config,bridge,undefined,genericPreview,previewIdentity),bridge);
+  const runtime: CadCompleteQuantityRuntime & CadCompleteAreaRuntime & CadSourceLayoutViewRuntime & CadSourceOpacityIndexRuntime & CadScenePayloadRuntime = {
     manifest,
+    readScenePayloadRows: config.projectUnitPolicy ? undefined : async (request, consume) => {
+      const drawing = parseObjectRef(request.objectRef);
+      if (drawing.table !== "scene_payload_chunks") throw new Error("Indexed delivery requires a scene payload reference.");
+      await assertSourceAllowed(config, drawing.relativePath);
+      return scenePreview.readScenePayloadRows(drawing.relativePath, request.sourceSha256, consume);
+    },
+    readSourceOpacityIndex: async (request, consume) => {
+      const drawing = parseObjectRef(request.objectRef);
+      if (drawing.table !== "scene_payload_chunks") throw new Error("Source opacity index requires a scene payload reference.");
+      await assertSourceAllowed(config, drawing.relativePath);
+      await scenePreview.readSourceOpacityIndex(drawing.relativePath, request.sourceSha256, request.proofIndexSha256, consume);
+    },
+    readSourceLayoutViewIdentity:createCompleteProjectionIdentityReader(config,'entities'),
+    readSourceLayoutViewCandidates:({config:_requestConfig,...request},authorize)=>sourceLayoutViews(request,authorize),
+    readCompleteQuantityIdentity:createCompleteQuantityIdentityReader(config),
+    exportCompleteQuantity:createCompleteQuantityExporter(config,previewPorts,preparedRecords,previewIdentity,bridge),
+    readCompleteAreaIdentity:createCompleteAreaIdentityReader(config),
+    exportCompleteArea:createCompleteAreaExporter(config,previewPorts,
+      request=>previewRecords(request,config,bridge,undefined,genericPreview,previewIdentity),previewIdentity),
     testConnection: async (request) => await testConnection(request, config, bridge),
     discoverSources: async (request) => await discoverSources(request, config),
     inspectSchema: async (request) => await inspectSchema(request, config, bridge),
@@ -353,70 +180,21 @@ export function createCadTakeoffConnectorServiceRuntime(
       request,
       config,
       bridge,
-      agentInspectPreview
+      agentInspectPreview,
+      cachedPreview,
+      previewIdentity,
+      request.config&&Object.getOwnPropertyDescriptor(request.config,cadWallSnapshotPreview)?.value===true?previewPorts.readWallSnapshot:undefined
     ),
     planSync: async (request) => await planSync(request, config),
     runSyncStream: async (request) => await runSyncStream(request, config, bridge)
   };
-}
-
-function createAgentInspectPreviewBundle(
-  config: CadTakeoffConnectorServiceConfig,
-  bridge: CadBridgeDispatch
-): (drawing: ParsedObjectRef) => Promise<CadBridgeResponse | undefined> {
-  const cache = new Map<string, { expiresAt: number; promise: Promise<CadBridgeResponse> }>();
-  return async (drawing) => {
-    if (!AGENT_INSPECT_PREVIEW_TABLE_SET.has(drawing.table) || !config.sourceRoot) return undefined;
-    const source = await stat(resolve(config.sourceRoot, drawing.relativePath));
-    const key = `${drawing.relativePath}:${source.size}:${source.mtimeMs}`;
-    const now = Date.now();
-    for (const [cachedKey, entry] of cache) {
-      if (entry.expiresAt <= now) cache.delete(cachedKey);
-    }
-    let entry = cache.get(key);
-    if (!entry) {
-      // Three independent analysis families run concurrently. Each family
-      // opens the drawing once and shares its in-memory analyses; this avoids
-      // seven process launches without serializing scene, semantic and
-      // quantity work behind one another.
-      const promise = Promise.all(AGENT_INSPECT_PREVIEW_GROUPS.map(async (tables) => {
-        const result = await bridge(bridgeRequest(config, {
-          operation: "preview_bundle",
-          file: drawing.relativePath,
-          tables: [...tables],
-          tableLimits: Object.fromEntries(tables.map((table) => [table, 200]))
-        }));
-        if (!result.ok || !result.previews) {
-          throw new Error(result.error?.message ?? "CAD Agent bundled preview failed.");
-        }
-        return result;
-      })).then((results): CadBridgeResponse => {
-        const current = cache.get(key);
-        if (current) current.expiresAt = Date.now() + AGENT_INSPECT_BUNDLE_TTL_MS;
-        return {
-          ok: true,
-          operation: "preview_bundle",
-          drawingId: results.find((result) => result.drawingId)?.drawingId,
-          sourceSha256: results.find((result) => result.sourceSha256)?.sourceSha256,
-          diagnostics: results.flatMap((result) => result.diagnostics ?? []),
-          previews: Object.assign({}, ...results.map((result) => result.previews))
-        };
-      }).catch((error) => {
-        cache.delete(key);
-        throw error;
-      });
-      // In-flight work never expires. The TTL starts only after the complete,
-      // source-signature-bound evidence pack has been produced.
-      entry = { expiresAt: Number.POSITIVE_INFINITY, promise };
-      cache.set(key, entry);
-      while (cache.size > AGENT_INSPECT_BUNDLE_MAX_ENTRIES) {
-        const oldestKey = cache.keys().next().value as string | undefined;
-        if (!oldestKey) break;
-        cache.delete(oldestKey);
-      }
-    }
-    return await entry.promise;
-  };
+  if (options.projectUnitPolicyScoped) return runtime;
+  return Object.assign(withCadProjectUnitRuntimes(runtime, config, policy =>
+    createCadTakeoffConnectorServiceRuntime({ ...config, projectUnitPolicy: policy },
+      { bridge, projectUnitPolicyScoped: true })), {
+    readScenePayloadRows: runtime.readScenePayloadRows,
+    readSourceOpacityIndex: runtime.readSourceOpacityIndex
+  });
 }
 
 async function testConnection(
@@ -440,17 +218,18 @@ async function testConnection(
   }
   try {
     const probe = await bridge(bridgeRequest(config, { operation: "probe" }));
-    const ok = probe.ok && probe.ezdxfReady === true;
+    const nativeBackendReady = probe.runtimeLanguage === "C++20" && probe.nativeGeometryReady === true;
+    const ok = probe.ok && nativeBackendReady;
     const dwgStatus = probe.dwgreadReady ? "DWG and DXF" : "DXF";
     const nativeScaleReady = probe.nativeGeometryReady === true;
     const status = ok ? (probe.dwgreadReady && nativeScaleReady ? "ready" : "partial") : "blocked";
     const summary = ok
-      ? `CAD bridge is ready for ${dwgStatus}${nativeScaleReady ? ", IFC, STEP, STL, OBJ, PLY, glTF and GLB" : ""}; ezdxf ${probe.ezdxfVersion ?? "unknown"}; native C++ kernel ${nativeScaleReady ? "ready" : "not configured"}.`
-      : probe.error?.message ?? "Open-source CAD bridge is unavailable.";
+      ? `Native C++ CAD runtime is ready for ${dwgStatus}, IFC, STEP, STL, OBJ, PLY, glTF and GLB; production routing is native-only and fail-closed.`
+      : probe.error?.message ?? "Native C++ CAD runtime is unavailable.";
     const diagnosticMessages = [
       ...bridgeDiagnostics(probe).map((item) => item.message),
       ...(probe.dwgreadReady ? [] : ["GNU LibreDWG dwgread is not configured; DWG sources will be blocked."]),
-      ...(nativeScaleReady ? [] : ["C++ CAD scale kernel is not configured; large topology and LibreDWG stream normalization use bounded Python fallbacks."])
+      ...(nativeScaleReady ? [] : ["C++ CAD runtime is not configured; production CAD operations are blocked."])
     ];
     return {
       ...base,
@@ -527,10 +306,36 @@ async function discoverSources(
   }
   try {
     const { files, warnings } = await walkCadFiles(config);
-    const query = request.query?.trim().toLowerCase();
+    // Keep the original query because drawing object refs are case-sensitive
+    // base64url tokens. A lower-cased object ref can no longer be decoded.
+    const rawQuery = request.query?.trim();
+    const query = rawQuery?.toLowerCase();
+    const objectRefPath = rawQuery && /^drawing:[A-Za-z0-9_-]+:table:drawings$/u.test(rawQuery)
+      ? parseObjectRef(rawQuery).relativePath.replaceAll("\\", "/")
+      : undefined;
+    const nativeDrawingId = query && /^cad-drawing:[0-9a-f]{32}$/u.test(query) ? query : undefined;
+    const matchedNativeIds = new Map<string, string>();
+    if (nativeDrawingId) {
+      const signal = AbortSignal.timeout(config.timeoutMs);
+      for (const file of files) {
+        signal.throwIfAborted();
+        await assertSourceAllowed(config, file.relativePath);
+        const hash = createHash("sha256");
+        for await (const chunk of createReadStream(resolve(config.sourceRoot, file.relativePath), { signal })) hash.update(chunk);
+        const drawingId = `cad-drawing:${hash.digest("hex").slice(0, 32)}`;
+        if (drawingId === nativeDrawingId) matchedNativeIds.set(file.relativePath, drawingId);
+      }
+    }
     const limit = Math.max(1, Math.min(Math.floor(request.limit ?? 100), 500));
     const sources = files
-      .filter((file) => !query || file.relativePath.toLowerCase().includes(query))
+      .filter((file) => {
+        if (nativeDrawingId) return matchedNativeIds.has(file.relativePath);
+        if (objectRefPath !== undefined) {
+          const filePath = file.relativePath.replaceAll("\\", "/");
+          return filePath === objectRefPath || filePath.toLowerCase() === objectRefPath.toLowerCase();
+        }
+        return !query || file.relativePath.toLowerCase().includes(query);
+      })
       .slice(0, limit)
       .map((file): DataConnectionConnectorObjectRef => ({
         objectRef: objectRefFor(file.relativePath),
@@ -545,7 +350,8 @@ async function discoverSources(
           extension: file.extension,
           bytes: String(file.bytes),
           modifiedAt: file.modifiedAt,
-          parser: cadParser(file.extension)
+          parser: cadParser(file.extension),
+          ...(nativeDrawingId ? { drawingId: matchedNativeIds.get(file.relativePath)! } : {})
         }
       }));
     return {
@@ -608,27 +414,89 @@ async function previewRecords(
   request: DataConnectionConnectorPreviewRecordsRequest,
   config: CadTakeoffConnectorServiceConfig,
   bridge: CadBridgeDispatch,
-  agentInspectPreview?: (drawing: ParsedObjectRef) => Promise<CadBridgeResponse | undefined>
+  agentInspectPreview?: ReturnType<typeof createAgentInspectPreviewBundle>,
+  cachedPreview?: (
+    drawing: ParsedObjectRef,
+    request: Pick<CadBridgeRequest, "fieldNames" | "filters" | "limit" | "offset" | "cacheProjectionArtifact">
+  ) => Promise<CadBridgeResponse>,
+  runtimeIdentity?:ReturnType<typeof createCadPreviewIdentity>,
+  wallSnapshotPreview?:ReturnType<typeof createCadPreviewCachePorts>["readWallSnapshot"]
 ): Promise<DataConnectionConnectorPreviewRecordsResponse> {
   const base = responseBase(request);
   try {
     const parsed = parseObjectRef(request.objectRef);
     await assertSourceAllowed(config, parsed.relativePath);
+    if(parsed.table==="source_hatch_failures")validateSourceHatchRequest(request,Boolean(config.sourceRoot));
     const limit = Math.max(1, Math.min(Math.floor(request.limit ?? config.previewLimit), 200));
-    const bundle = request.fieldNames?.length ? undefined : await agentInspectPreview?.(parsed);
-    const bundledPreview = bundle?.previews?.[parsed.table];
-    const result = bundledPreview ?? await bridge(bridgeRequest(config, {
+    const paging = Object.hasOwn(request.filters??{},"sourceMemberLayer") || parsed.table === "source_hatch_failures" || request.offset !== undefined || request.expectedSnapshotId !== undefined;
+    const offset = cadPreviewOffset(request.offset,request.expectedSnapshotId);
+    if(paging && !config.sourceRoot) throw new Error("CAD paging requires a configured source root");
+    const snapshotInput={sourcePath:resolve(config.sourceRoot??"",parsed.relativePath),kernelPath:config.nativeRuntimePath,
+      objectRef:request.objectRef,filters:request.filters,fieldNames:request.fieldNames,projectUnitPolicy:config.projectUnitPolicy};
+    const readSnapshot=async()=>{
+      if(!paging)return undefined;
+      if(extname(parsed.relativePath).toLowerCase()!==".dwg")return cadPreviewSnapshot(snapshotInput);
+      if(!runtimeIdentity)throw new Error("CAD DWG paging requires a trusted runtime identity reader");
+      const execution=cadExecutionRequest(bridgeRequest(config,{operation:"preview",file:parsed.relativePath,table:parsed.table}),config.timeoutMs);
+      const actual=await runtimeIdentity(parsed.relativePath,execution);
+      return cadSourcePreviewSnapshot(config,snapshotInput,actual);
+    };
+    const before=await readSnapshot();
+    if(request.expectedSnapshotId && request.expectedSnapshotId!==before?.snapshotId) throw new Error("CAD page snapshot changed; restart from offset 0");
+    const sourceMemberPreview=await readSpaceSourceMemberPreview(config,bridge,parsed,{fieldNames:request.fieldNames,filters:request.filters,limit,offset},runtimeIdentity);
+    const wallPreview=await wallSnapshotPreview?.(parsed,{fieldNames:request.fieldNames,filters:request.filters,limit,offset});
+    // A narrow read can reuse a completed inventory. Avoid starting an
+    // unfiltered summary whose first page cannot establish filtered results.
+    const exactSummary = parsed.table === "takeoff_summary" && Object.keys(request.filters ?? {}).length > 0;
+    const bundle = wallPreview!==undefined||sourceMemberPreview!==undefined?undefined:await agentInspectPreview?.(parsed,
+      canReadDrawingMetadataDirectly(parsed,request)||exactSummary?"completed-only":undefined);
+    const projectedBundlePreview = projectAgentInspectPreview(bundle?.previews?.[parsed.table], {
+      limit,
+      offset,
+      fieldNames: request.fieldNames,
+      filters: request.filters
+    });
+    // Preserve bundle-level conversion evidence (for example, the native
+    // single-decode DWG path) when projecting one table from the Agent bundle.
+    // Persistent-cache diagnostics can exist at both levels, so de-duplicate
+    // without changing their first-observed order.
+    const bundledPreview = projectedBundlePreview ? {
+      ...projectedBundlePreview,
+      diagnostics: [...new Set([
+        ...(bundle?.diagnostics ?? []),
+        ...(projectedBundlePreview.diagnostics ?? [])
+      ])]
+    } : undefined;
+    // Exact pages retain their snapshot checks and can share bounded native work.
+    // Negotiated chunk pages retain their verified extraction and capability-bound cache.
+    const result = sourceMemberPreview ?? wallPreview ?? bundledPreview ?? await (cachedPreview?.(parsed, {
+      fieldNames: request.fieldNames,
+      filters: request.filters,
+      limit,offset,cacheProjectionArtifact:paging
+    }) ?? bridge(bridgeRequest(config, {
       operation: "preview",
       file: parsed.relativePath,
       table: parsed.table,
       fieldNames: request.fieldNames,
-      limit
-    }));
-    if (!result.ok) throw new Error(result.error?.message ?? "CAD preview failed.");
+      filters: request.filters,
+      limit,offset
+    })));
+    if (!result.ok) return cadPreviewFailure(base,result,request.objectRef);
+    if(before){
+      const after=await readSnapshot();
+      if(after?.snapshotId!==before.snapshotId || result.sourceSha256!==before.sourceSha256)
+        throw new Error("CAD page source changed during query; restart from offset 0");
+    }
     return {
       ...base,
       operation: "previewRecords",
       fields: dataConnectionFields(result.schema),
+      ...(before?{cadNativeMetadata:{schemaVersion:"cad-native-preview-metadata.v1",sourceSha256:before.sourceSha256,kernelSha256:before.kernelSha256,snapshotId:before.snapshotId,table:parsed.table,
+        ...(parsed.table==="source_hatch_failures"?{sourceDiagnostics:readSourceHatchDiagnostics(result,before.sourceSha256,offset,limit,request.filters)}:{}),
+        ...(result.spaceAssemblyCoverage!==undefined?{spaceAssemblyCoverage:result.spaceAssemblyCoverage}:{}),
+        ...(parsed.table==="walls"&&result.wallCandidateCoverage!==undefined?{wallCandidateCoverage:result.wallCandidateCoverage}:{}),
+      }}:{}),
+      ...(before?{page:{...cadPreviewPage(offset,(result.rows??[]).slice(0,limit).length,result.rowCount??0,before.snapshotId),sourceSha256:before.sourceSha256}}:{}),
       rows: (result.rows ?? []).slice(0, limit),
       rowCount: result.rowCount ?? 0,
       masked: false,
@@ -692,7 +560,7 @@ async function planSync(
   };
 }
 
-// Conservative LibreDWG+ezdxf throughput budget: conversion and parsing of a
+// Conservative LibreDWG+C++ throughput budget: conversion and parsing of a
 // large DWG is dominated by disk/CPU, not drawing complexity.
 const TIMEOUT_PREDICTION_BASE_MS = 15_000;
 const TIMEOUT_PREDICTION_BYTES_PER_SECOND = 256 * 1024;
@@ -770,6 +638,15 @@ async function runSyncStream(
         return { ok: false as const, value: blockedCadRun(request, config, objectRef, syncId, error) };
       }
     });
+    if (syncId === CAD_TAKEOFF_SUMMARY_SYNC_ID && projected.length > 1 && projected.every((item) => item.ok)) {
+      const batch = aggregateTakeoffSummaryRuns(
+        request,
+        projected.map((item) => item.value)
+      );
+      runs.push(batch.run);
+      artifacts.push(...batch.artifacts);
+      continue;
+    }
     for (const item of projected) {
       if (item.ok) {
         runs.push(item.value.run);
@@ -845,6 +722,39 @@ function blockedCadRun(
   };
 }
 
+function aggregateTakeoffSummaryRuns(
+  request: DataConnectionConnectorRunSyncRequest,
+  items: Array<{ run: DataConnectionSyncRunRecord; artifacts: DataConnectionConnectorRunSyncStreamArtifact[] }>
+): { run: DataConnectionSyncRunRecord; artifacts: DataConnectionConnectorRunSyncStreamArtifact[] } {
+  const individualRuns = items.map((item) => item.run);
+  const runId = `cad-batch-${createHash("sha256")
+    .update(individualRuns.map((run) => `${run.runId}:${run.sourceCursor ?? ""}`).join("\n"))
+    .digest("hex").slice(0, 24)}`;
+  const first = individualRuns[0]!;
+  const sourceCursor = createHash("sha256")
+    .update(individualRuns.map((run) => run.sourceCursor ?? "").join("\n"))
+    .digest("hex");
+  const objectRefs = individualRuns.flatMap((run) => run.objectRefs ?? []);
+  const run: DataConnectionSyncRunRecord = {
+    ...first,
+    runId,
+    objectRefs,
+    sourceCursor,
+    checkpointAfter: sourceCursor,
+    rows: individualRuns.reduce((total, candidate) => total + (candidate.rows ?? 0), 0),
+    startedAt: individualRuns.map((candidate) => candidate.startedAt).sort()[0]!,
+    finishedAt: individualRuns.map((candidate) => candidate.finishedAt).sort().at(-1)!,
+    detail: request.dryRun
+      ? `Validated ${individualRuns.length} CAD drawings through the open-source CAD bridge.`
+      : `Materialized one project CAD takeoff snapshot from ${individualRuns.length} drawings.`,
+    artifacts: individualRuns.flatMap((candidate) => candidate.artifacts ?? [])
+  };
+  return {
+    run,
+    artifacts: items.flatMap((item) => item.artifacts.map((artifact) => ({ ...artifact, runId })))
+  };
+}
+
 async function runDrawingSync(
   request: DataConnectionConnectorRunSyncRequest,
   config: CadTakeoffConnectorServiceConfig,
@@ -863,7 +773,7 @@ async function runDrawingSync(
   } : {
     operation: "extract",
     file: relativePath,
-    tables: summarySync ? ["takeoff_summary"] : [...CAD_TABLES]
+    tables: summarySync ? ["takeoff_summary"] : CAD_TABLES.filter(table=>table!=="source_hatch_failures")
   }));
   if (!result.ok) throw new Error(result.error?.message ?? "CAD extraction failed.");
   const totalRows = result.artifacts?.reduce((total, artifact) => total + (artifact.rowCount ?? 0), 0)
@@ -925,7 +835,7 @@ async function runDrawingSync(
         ? `Materialized the bounded CAD takeoff summary for ${relativePath}.`
         : `Extracted ${relativePath} into ${result.artifacts?.length ?? 0} reference-backed JSONL artifacts.`,
     blockers: [],
-    toolNames: ["cad.ezdxf.parse", ...(extname(relativePath).toLowerCase() === ".dwg" ? ["cad.libredwg.convert"] : [])],
+    toolNames: ["cad.native_cpp.extract", ...(extname(relativePath).toLowerCase() === ".dwg" ? ["cad.libredwg.convert"] : [])],
     artifacts: [projected.artifact]
   };
   return {
@@ -934,20 +844,6 @@ async function runDrawingSync(
       ? [{ runId, artifactId: projected.artifact.artifactId, rows: projected.rows }]
       : []
   };
-}
-
-function isInsideGovernedRoot(root: string, candidate: string): boolean {
-  // Python canonicalizes path casing via Path.resolve(); Node does not. On
-  // Windows the containment check must be case-insensitive or a legitimate
-  // artifact (e.g. C:\WINDOWS\TEMP vs C:\Windows\Temp) is rejected as escaped.
-  const resolvedRoot = resolve(root);
-  const resolvedPath = resolve(candidate);
-  if (process.platform !== "win32") {
-    return resolvedPath === resolvedRoot || resolvedPath.startsWith(`${resolvedRoot}${sep}`);
-  }
-  const rootKey = resolvedRoot.toLowerCase();
-  const pathKey = resolvedPath.toLowerCase();
-  return pathKey === rootKey || pathKey.startsWith(`${rootKey}${sep}`);
 }
 
 function takeoffSummaryStreamArtifact(
@@ -975,6 +871,7 @@ function takeoffSummaryStreamArtifact(
     generatedAt,
     metadata: {
       syncId: CAD_TAKEOFF_SUMMARY_SYNC_ID,
+      bridge: "native-cpp",
       objectRef,
       identityMode: "configured_primary_key",
       primaryKeyPaths: "summaryId",
@@ -1085,7 +982,7 @@ function dryRunArtifact(result: CadBridgeResponse, objectRef: string, generatedA
     truncated: true,
     generatedAt,
     metadata: {
-      bridge: "python-ezdxf-libredwg",
+      bridge: "native-cpp",
       sourceSha256: result.sourceSha256 ?? "unknown",
       completeArtifactWritten: "false"
     }
@@ -1113,7 +1010,7 @@ function manifestArtifact(result: CadBridgeResponse, objectRef: string, generate
     truncated: false,
     generatedAt,
     metadata: {
-      bridge: "python-ezdxf-libredwg",
+      bridge: "native-cpp",
       drawingObjectRef: objectRef,
       sourceSha256: result.sourceSha256 ?? "unknown",
       manifestUri: result.manifestUri ?? "",
@@ -1121,7 +1018,7 @@ function manifestArtifact(result: CadBridgeResponse, objectRef: string, generate
       manifestSha256: result.manifestSha256 ?? "",
       externalArtifactCount: String(result.artifacts?.length ?? 0),
       completeArtifactWritten: "true",
-      licenseBoundary: "ezdxf:MIT;libredwg:GPL-3.0-or-later:external-process"
+      licenseBoundary: `foundryCadGeometryKernel:proprietary${result.normalizedArtifact ? ";libredwg:GPL-3.0-or-later:external-process" : ""}`
     }
   };
 }
@@ -1130,22 +1027,8 @@ function dataConnectionFields(fields: CadBridgeSchemaField[] | undefined): DataC
   return (fields ?? []).map((field) => schemaField(field.name, field.type, field.origin, field.sourceField));
 }
 
-function schemaField(name: string, type: string, origin = "Open-source CAD bridge", sourceField = name): DataConnectionSchemaField {
+function schemaField(name: string, type: string, origin = "Native C++ CAD runtime", sourceField = name): DataConnectionSchemaField {
   return { name, type, origin, linked: 0, sourceField };
-}
-
-function bridgeRequest(config: CadTakeoffConnectorServiceConfig, request: Omit<CadBridgeRequest, "sourceRoot" | "artifactRoot" | "dwgreadPath" | "timeoutSeconds">): CadBridgeRequest {
-  if (!config.sourceRoot) throw new Error("CAD_CONNECTOR_SOURCE_ROOT is required.");
-  return {
-    ...request,
-    sourceRoot: config.sourceRoot,
-    artifactRoot: config.artifactRoot,
-    ...(config.dwgreadPath ? { dwgreadPath: config.dwgreadPath } : {}),
-    // The python-side dwgread timeout must fire BEFORE the TS kill switch so
-    // LibreDWG subprocesses terminate gracefully and clean their temp files
-    // instead of being orphaned by a hard interpreter kill.
-    timeoutSeconds: Math.max(5, Math.ceil(config.timeoutMs / 1_000) - 5)
-  };
 }
 
 function bridgeDiagnostics(result: CadBridgeResponse): DataConnectionConnectorDiagnostic[] {
@@ -1166,119 +1049,6 @@ function responseBase(request: { connectorId: string; sourceTypeId: string }) {
   };
 }
 
-function configGaps(config: CadTakeoffConnectorServiceConfig): string[] {
-  return [
-    ...(!config.sourceRoot ? ["CAD_CONNECTOR_SOURCE_ROOT is required."] : []),
-    ...(config.sourceRoot && !existsSync(config.sourceRoot) ? [`CAD source root does not exist: ${config.sourceRoot}`] : []),
-    ...(!existsSync(config.bridgePath) ? [`CAD bridge script does not exist: ${config.bridgePath}`] : [])
-  ];
-}
-
-interface DiscoveredCadFile {
-  relativePath: string;
-  extension: string;
-  bytes: number;
-  modifiedAt: string;
-}
-
-interface CadDiscoveryWalkResult {
-  files: DiscoveredCadFile[];
-  warnings: string[];
-}
-
-const MAX_DISCOVERY_DEPTH = 32;
-
-function utf8Order(left: string, right: string): number {
-  return Buffer.compare(Buffer.from(left, "utf8"), Buffer.from(right, "utf8"));
-}
-
-async function walkCadFiles(config: CadTakeoffConnectorServiceConfig): Promise<CadDiscoveryWalkResult> {
-  const root = resolve(config.sourceRoot ?? ".");
-  const files: DiscoveredCadFile[] = [];
-  const warnings: string[] = [];
-  const directories: Array<{ path: string; depth: number }> = [{ path: root, depth: 0 }];
-  while (directories.length && files.length < config.maxFiles) {
-    const directory = directories.shift();
-    if (!directory) break;
-    let entries;
-    try {
-      entries = await readdir(directory.path, { withFileTypes: true });
-    } catch (error) {
-      // One unreadable subtree must not blind the whole discovery walk.
-      warnings.push(`Directory unreadable, skipped: ${directory.path} (${errorMessage(error)})`);
-      continue;
-    }
-    for (const entry of [...entries].sort((left, right) => utf8Order(left.name, right.name))) {
-      const absolute = resolve(directory.path, entry.name);
-      if (entry.isSymbolicLink()) continue;
-      if (entry.isDirectory()) {
-        if (directory.depth + 1 <= MAX_DISCOVERY_DEPTH) {
-          directories.push({ path: absolute, depth: directory.depth + 1 });
-        } else {
-          warnings.push(`Discovery depth limit (${MAX_DISCOVERY_DEPTH}) reached, skipped: ${absolute}`);
-        }
-        continue;
-      }
-      if (!entry.isFile()) continue;
-      const extension = extname(entry.name).toLowerCase();
-      if (!CAD_EXTENSIONS.has(extension)) continue;
-      try {
-        const info = await stat(absolute);
-        if (info.size <= 0 || info.size > config.maxSourceBytes) continue;
-        files.push({
-          relativePath: relative(root, absolute).split(sep).join("/"),
-          extension,
-          bytes: info.size,
-          modifiedAt: info.mtime.toISOString()
-        });
-      } catch (error) {
-        warnings.push(`Drawing stat failed, skipped: ${absolute} (${errorMessage(error)})`);
-      }
-      if (files.length >= config.maxFiles) break;
-    }
-  }
-  files.sort((left, right) => utf8Order(left.relativePath, right.relativePath));
-  return { files, warnings };
-}
-
-async function discoverCadFiles(config: CadTakeoffConnectorServiceConfig): Promise<DiscoveredCadFile[]> {
-  if (!config.sourceRoot) throw new Error("CAD_CONNECTOR_SOURCE_ROOT is required.");
-  return (await walkCadFiles(config)).files;
-}
-
-async function assertSourceAllowed(config: CadTakeoffConnectorServiceConfig, relativePath: string): Promise<void> {
-  if (!config.sourceRoot) throw new Error("CAD_CONNECTOR_SOURCE_ROOT is required.");
-  const root = resolve(config.sourceRoot);
-  const absolute = resolve(root, relativePath);
-  if (!isInsideGovernedRoot(root, absolute)) throw new Error("CAD object ref escapes the configured source root.");
-  const extension = extname(absolute).toLowerCase();
-  if (!CAD_EXTENSIONS.has(extension)) throw new Error(`Unsupported CAD extension: ${extension || "none"}.`);
-  const info = await stat(absolute);
-  if (!info.isFile() || info.size <= 0) throw new Error("CAD object ref does not resolve to a readable file.");
-  if (info.size > config.maxSourceBytes) throw new Error(`CAD source exceeds ${config.maxSourceBytes} bytes.`);
-}
-
-export function objectRefFor(relativePath: string, table: CadTableName = "drawings"): string {
-  const normalized = relativePath.replaceAll("\\", "/").replace(/^\/+/, "");
-  const token = Buffer.from(normalized, "utf8").toString("base64url");
-  return `drawing:${token}:table:${table}`;
-}
-
-export function parseObjectRef(objectRef: string): ParsedObjectRef {
-  const match = /^drawing:([A-Za-z0-9_-]+)(?::table:([a-z_]+))?$/.exec(objectRef.trim());
-  if (!match?.[1]) throw new Error(`Invalid CAD drawing object ref: ${objectRef}`);
-  const relativePath = Buffer.from(match[1], "base64url").toString("utf8");
-  const tableValue = match[2] ?? "drawings";
-  if (!CAD_TABLES.includes(tableValue as CadTableName)) throw new Error(`Unsupported CAD table in object ref: ${tableValue}`);
-  if (!relativePath || relativePath.includes("\0")) throw new Error("CAD object ref contains an invalid path.");
-  return { relativePath, table: tableValue as CadTableName };
-}
-
-function drawingObjectRef(value: string): string {
-  const parsed = parseObjectRef(value);
-  return objectRefFor(parsed.relativePath, "drawings");
-}
-
 function diagnostic(
   severity: DataConnectionConnectorDiagnostic["severity"],
   code: string,
@@ -1286,30 +1056,6 @@ function diagnostic(
   target?: string
 ): DataConnectionConnectorDiagnostic {
   return { severity, code, message, ...(target ? { target } : {}) };
-}
-
-function firstEnv(env: NodeJS.ProcessEnv, ...names: string[]): string | undefined {
-  for (const name of names) {
-    const value = env[name]?.trim();
-    if (value) return value;
-  }
-  return undefined;
-}
-
-function commaSeparated(value: string | undefined): string[] {
-  return value?.split(",").map((part) => part.trim()).filter(Boolean) ?? [];
-}
-
-function positiveInt(value: string | undefined, fallback: number, minimum: number, maximum: number): number {
-  const parsed = Number.parseInt(value ?? "", 10);
-  return Number.isFinite(parsed) && parsed >= minimum && parsed <= maximum ? parsed : fallback;
-}
-
-function resolveBridgePath(configured: string | undefined): string {
-  if (configured) return resolve(configured);
-  const fromCwd = resolve(process.cwd(), "apps", "connectors", "python", "cad_bridge", "bridge.py");
-  if (existsSync(fromCwd)) return fromCwd;
-  return fileURLToPath(new URL("../../../python/cad_bridge/bridge.py", import.meta.url));
 }
 
 function errorMessage(error: unknown): string {

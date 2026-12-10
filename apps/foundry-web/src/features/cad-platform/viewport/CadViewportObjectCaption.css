@@ -1,0 +1,40 @@
+.cad-viewport-state .cad-viewport-selection-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 4px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.cad-viewport-active-object {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.cad-viewport-active-object > :first-child {
+  flex-shrink: 0;
+}
+
+.cad-viewport-object-caption {
+  display: inline-block;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+
+.cad-viewport-state .cad-viewport-object-caption {
+  pointer-events: auto;
+}
+
+.cad-viewport-properties .cad-viewport-object-value {
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+}

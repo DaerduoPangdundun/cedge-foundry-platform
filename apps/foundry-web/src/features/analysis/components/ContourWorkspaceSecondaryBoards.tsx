@@ -44,6 +44,8 @@ export function ContourWorkspaceSecondaryBoards({
   filterBoardRef,
   filterColumnMenuOpen,
   filterConfig,
+  filterInputTable,
+  joinAvailable = false,
   filterDataOpen,
   filterDataTable,
   filterDataTitle,
@@ -130,6 +132,8 @@ export function ContourWorkspaceSecondaryBoards({
   filterBoardRef: Ref<HTMLElement>;
   filterColumnMenuOpen: boolean;
   filterConfig: ContourFilterConfig;
+  filterInputTable?: DatasetPreviewTable;
+  joinAvailable?: boolean;
   filterDataOpen: boolean;
   filterDataTable: DatasetPreviewTable;
   filterDataTitle: string;
@@ -439,6 +443,13 @@ export function ContourWorkspaceSecondaryBoards({
 
       {hasFilterBoard ? (
         <>
+          <label>{i18n.t("contourAnalysis.filterInput.label")}
+            <select disabled={!canEdit} value={filterConfig.inputStage ?? "source"}
+              onChange={event=>updateFilterConfig({inputStage:event.target.value as "source" | "join",rules:DEFAULT_CONTOUR_FILTER_CONFIG.rules.map(rule=>({...rule}))})}>
+              <option value="source">{i18n.t("contourAnalysis.filterInput.source")}</option>
+              <option value="join" disabled={!joinAvailable}>{i18n.t("contourAnalysis.filterInput.join")}</option>
+            </select>
+          </label>
           <ContourFilterBoard
             addFilterLabel={i18n.t("contourAnalysis.addFilter")}
             addParameterLabel={i18n.t("contourAnalysis.addParameterOrTerm")}
@@ -478,7 +489,7 @@ export function ContourWorkspaceSecondaryBoards({
             savedLabel={i18n.t("logic.saved")}
             selectColumnLabel={i18n.t("contourAnalysis.selectColumn")}
             showDataLabel={i18n.t("contourAnalysis.showData")}
-            table={convertTypesDataTable}
+            table={filterInputTable ?? convertTypesDataTable}
             title={filterDataTitle}
             previousMonthLabel={i18n.t("contourAnalysis.previousMonth")}
             weekdayLabels={contourFilterWeekdayLabels}
@@ -489,7 +500,7 @@ export function ContourWorkspaceSecondaryBoards({
             }}
             onColumnSelect={(ruleIndex, columnId) => {
               const currentRule = filterConfig.rules[ruleIndex] ?? DEFAULT_CONTOUR_FILTER_CONFIG.rules[0];
-              const column = convertTypesDataTable.columns.find((candidate) => candidate.id === columnId);
+              const column = (filterInputTable ?? convertTypesDataTable).columns.find((candidate) => candidate.id === columnId);
               updateFilterRule(ruleIndex, contourFilterRuleForColumn(currentRule, column));
               setFilterColumnMenuOpen(false);
             }}

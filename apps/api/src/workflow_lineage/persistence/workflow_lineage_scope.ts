@@ -1,7 +1,7 @@
 import {
   projectContextFilters,
   type PlatformProjectContextFilters
-} from "../../platform/projects/project_context_filtering.js";
+} from "../../platform/projects/access/project_context_filtering.js";
 import {
   platformTenantScope,
   type PlatformTenantScope

@@ -194,6 +194,9 @@ export function useAgentRunInspector({
         `/api/agents/${encodeURIComponent(activeAgent.agentId)}/conversations/${encodeURIComponent(conversationId)}?${agentScopeQuery(binding.projectId, binding)}`
       );
       if (!requestScopeStillCurrent(binding.projectId, binding.resourceId)) return false;
+      // In-flight history reads started before deletion must not repopulate the list.
+      runHistoryRequestRef.current += 1;
+      setLoadingRunHistory(false);
       const deleted = new Set(result.deletedRunIds);
       setRunHistory((runs) => runs.filter((run) => !deleted.has(run.runId)));
       return true;

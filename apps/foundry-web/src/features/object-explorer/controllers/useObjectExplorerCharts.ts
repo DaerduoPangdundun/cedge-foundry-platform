@@ -1,6 +1,7 @@
 import type {
   PlatformObjectFilterExpression,
 } from "#shared/objects";
+import type { OntologyResourceBinding } from "#shared/ontology";
 import { useEffect, useState } from "react";
 import { mapWithConcurrency } from "../../../shared/mapWithConcurrency";
 import { aggregateObjectExplorerObjects } from "../client/objectExplorerClient";
@@ -21,14 +22,16 @@ export function useObjectExplorerCharts(options: {
   objectTypeId: string;
   propertyIds: string[];
   projectId?: string;
+  query: string;
   filterExpression?: PlatformObjectFilterExpression;
-}): Record<string, ObjectExplorerChartState> {
+} & OntologyResourceBinding): Record<string, ObjectExplorerChartState> {
   const [states, setStates] = useState<Record<string, ObjectExplorerChartState>>({});
   const propertyIdsKey = options.propertyIds.join("\u0000");
   const filterExpressionKey = JSON.stringify(options.filterExpression);
+  const query = options.query.trim();
 
   useEffect(() => {
-    let active = true;
+    const controller = new AbortController();
     setStates(Object.fromEntries(options.propertyIds.map((propertyId) => [
       propertyId,
       { data: [], loading: true, error: null }
@@ -37,6 +40,7 @@ export function useObjectExplorerCharts(options: {
       options.propertyIds,
       OBJECT_EXPLORER_CHART_QUERY_CONCURRENCY,
       async (propertyId) => {
+        if (controller.signal.aborted) return;
         try {
           const response = await aggregateObjectExplorerObjects(
             {
@@ -44,18 +48,21 @@ export function useObjectExplorerCharts(options: {
               groupBy: { kind: "values", propertyId, selection: "top" },
               metric: { operation: "count" },
               limit: 20,
-              ...(options.projectId ? { projectId: options.projectId } : {}),
+              projectId: options.projectId,
+              resourceId: options.resourceId,
+              resourceType: options.resourceType,
+              ...(query ? { query } : {}),
               ...(options.filterExpression ? { filterExpression: options.filterExpression } : {})
             },
-            options.projectId
+            controller.signal
           );
-          if (!active) return;
+          if (controller.signal.aborted) return;
           setStates((current) => ({
             ...current,
             [propertyId]: { data: objectExplorerChartData(response), loading: false, error: null }
           }));
         } catch (error) {
-          if (!active) return;
+          if (controller.signal.aborted) return;
           setStates((current) => ({
             ...current,
             [propertyId]: {
@@ -67,15 +74,16 @@ export function useObjectExplorerCharts(options: {
         }
       }
     );
-    return () => {
-      active = false;
-    };
+    return () => controller.abort();
   }, [
     filterExpressionKey,
     options.filterExpression,
     options.objectTypeId,
     options.projectId,
-    propertyIdsKey
+    options.resourceId,
+    options.resourceType,
+    propertyIdsKey,
+    query
   ]);
 
   return states;

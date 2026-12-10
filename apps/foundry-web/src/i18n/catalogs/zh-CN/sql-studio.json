@@ -1,4 +1,10 @@
 {
+  "sqlStudio.publishedSource.changedBeforePublish": "工作表已更新。请刷新工作表并核对保存的 SQL 后再发布。",
+  "sqlStudio.publishedSource.detailDescription": "SQL 查询会打开所选发布版本的源码。",
+  "sqlStudio.publishedSource.openWorksheet": "打开工作表",
+  "sqlStudio.publishedSource.title": "已发布的 SQL 源码",
+  "sqlStudio.publishedSource.unavailable": "此版本的已发布 SQL 源码不可用。",
+  "sqlStudio.publishedSource.worksheetVersion": "工作表 v{version}",
   "sqlStudio.actions": "操作",
   "sqlStudio.ai.append": "追加",
   "sqlStudio.ai.apply": "应用",
@@ -523,6 +529,7 @@
   "sqlStudio.result.visibleRowsSelectedForCopy": "已选中可见行",
   "sqlStudio.result.visibleRowsSelectionLabel": "可见结果行 CSV",
   "sqlStudio.routeTableUnavailable": "SQL 表 {table} 在当前项目中不可用。",
+  "sqlStudio.routeWorksheetUnavailable": "SQL 工作表 {worksheet} 在当前项目中不可用。",
   "sqlStudio.rowNumber": "行号",
   "sqlStudio.run": "运行",
   "sqlStudio.runMenu": "运行选项",

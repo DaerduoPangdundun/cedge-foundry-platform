@@ -1,5 +1,6 @@
 import { type FormEvent, useState } from "react";
-import { apiDelete, apiPatch } from "../../../shared/api";
+import { apiDelete, apiPatch, apiPost } from "../../../shared/api";
+import type { PlatformAgentDeleteResponse, PlatformAgentDraftResponse } from "#shared/agents";
 import type { I18nApi } from "../../../i18n";
 import type {
   FoundryCodeRepo,
@@ -70,6 +71,24 @@ export function useProjectFileActions({
   const [projectResourceMoveBusy, setProjectResourceMoveBusy] = useState(false);
   const [projectFileBulkAction, setProjectFileBulkAction] = useState<ProjectFileBulkAction | null>(null);
   const [projectFileBulkActionBusy, setProjectFileBulkActionBusy] = useState(false);
+
+  async function permanentlyDeleteProjectResource(resource: PlatformProjectResourceRecord): Promise<PlatformProjectResourceRecord> {
+    if (resource.resourceType === "runtime-agent") {
+      const agentId = typeof resource.metadata?.agentId === "string" ? resource.metadata.agentId.trim() : "";
+      if (!agentId) throw new Error("runtime-agent resource is missing its lifecycle Agent ID");
+      const query = new URLSearchParams({
+        projectId: resource.projectId,
+        resourceId: resource.resourceId,
+        resourceType: "runtime-agent"
+      });
+      await apiDelete<PlatformAgentDeleteResponse>(`/api/agents/${encodeURIComponent(agentId)}/draft?${query}`, {});
+      return { ...resource, status: "deleted" };
+    }
+    return (await apiDelete<PlatformProjectResourceResponse>(
+      `/api/projects/${encodeURIComponent(resource.projectId)}/resources/${encodeURIComponent(resource.resourceId)}`,
+      undefined
+    )).resource;
+  }
 
   function projectFileBulkActionLabel(files: ProjectWorkspaceFile[]): string {
     return files.length === 1 ? files[0].name : i18n.t("files.fileCount", { count: files.length });
@@ -208,11 +227,7 @@ export function useProjectFileActions({
     onProjectContextMenuChange(null);
     onNoticeChange(null);
     try {
-      const result = await apiDelete<PlatformProjectResourceResponse>(
-        `/api/projects/${encodeURIComponent(resource.projectId)}/resources/${encodeURIComponent(resource.resourceId)}`,
-        undefined
-      );
-      onProjectResourceDeleted(result.resource);
+      onProjectResourceDeleted(await permanentlyDeleteProjectResource(resource));
       onNoticeChange(i18n.t("files.references.removed", { name: resource.name }));
     } catch (err) {
       onNoticeChange(err instanceof Error ? err.message : i18n.t("files.references.removeFailed"));
@@ -252,11 +267,7 @@ export function useProjectFileActions({
             );
             onProjectResourceChanged(result.resource);
           } else {
-            const result = await apiDelete<PlatformProjectResourceResponse>(
-              `/api/projects/${encodeURIComponent(resource.projectId)}/resources/${encodeURIComponent(resource.resourceId)}`,
-              undefined
-            );
-            onProjectResourceDeleted(result.resource);
+            onProjectResourceDeleted(await permanentlyDeleteProjectResource(resource));
           }
           actedFileIds.push(file.id);
           continue;
@@ -308,6 +319,18 @@ export function useProjectFileActions({
     setProjectResourceActionBusy(true);
     onNoticeChange(null);
     try {
+      if (resource.resourceType === "runtime-agent") {
+        const agentId = typeof resource.metadata?.agentId === "string" ? resource.metadata.agentId.trim() : "";
+        if (!agentId) throw new Error("runtime-agent resource is missing its lifecycle Agent ID");
+        const query = new URLSearchParams({ projectId: resource.projectId, resourceId: resource.resourceId, resourceType: "runtime-agent" });
+        await apiPost<PlatformAgentDraftResponse>(`/api/agents/${encodeURIComponent(agentId)}/draft?${query}`, { name });
+        const renamed = { ...resource, name };
+        onProjectResourceChanged(renamed);
+        onNoticeChange(i18n.t("files.projectResourceRenamed", { name }));
+        setProjectResourceAction(null);
+        setProjectResourceActionName("");
+        return;
+      }
       const result = await apiPatch<PlatformProjectResourceResponse>(
         `/api/projects/${encodeURIComponent(resource.projectId)}/resources/${encodeURIComponent(resource.resourceId)}`,
         { name }
@@ -352,12 +375,9 @@ export function useProjectFileActions({
     setProjectResourceActionBusy(true);
     onNoticeChange(null);
     try {
-      const result = await apiDelete<PlatformProjectResourceResponse>(
-        `/api/projects/${encodeURIComponent(resource.projectId)}/resources/${encodeURIComponent(resource.resourceId)}`,
-        undefined
-      );
-      onProjectResourceDeleted(result.resource);
-      onNoticeChange(i18n.t("files.projectResourceDeleted", { name: result.resource.name }));
+      const deleted = await permanentlyDeleteProjectResource(resource);
+      onProjectResourceDeleted(deleted);
+      onNoticeChange(i18n.t("files.projectResourceDeleted", { name: deleted.name }));
       setProjectResourceAction(null);
       setProjectResourceActionName("");
     } catch (err) {

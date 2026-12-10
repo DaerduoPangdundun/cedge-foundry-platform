@@ -505,8 +505,11 @@ export function enrichMachineryChangelog(events: readonly MachineryChangelogEven
     processEvents.sort((left, right) => Date.parse(left.timestamp) - Date.parse(right.timestamp) || left.eventId.localeCompare(right.eventId));
     const path: string[] = [];
     processEvents.forEach((event, index) => {
-      const previous = processEvents[index - 1];
-      const next = processEvents[index + 1];
+      const previousCandidate = processEvents[index - 1];
+      const nextCandidate = processEvents[index + 1];
+      const previous = previousCandidate?.historySegmentId === event.historySegmentId ? previousCandidate : undefined;
+      const next = nextCandidate?.historySegmentId === event.historySegmentId ? nextCandidate : undefined;
+      if (!previous) path.length = 0;
       path.push(event.state);
       output.push({
         eventId: event.eventId,
@@ -517,7 +520,7 @@ export function enrichMachineryChangelog(events: readonly MachineryChangelogEven
         newState: event.state,
         timestamp: event.timestamp,
         latest: event.latest ?? index === processEvents.length - 1,
-        ...(next ? {
+        ...(event.stateDurationMillis !== undefined ? { stateDurationMillis: event.stateDurationMillis } : next ? {
           stateDurationMillis: next.transitionDurationMillis
             ?? Math.max(0, Date.parse(next.timestamp) - Date.parse(event.timestamp)),
         } : {}),
@@ -528,7 +531,9 @@ export function enrichMachineryChangelog(events: readonly MachineryChangelogEven
             : {}),
         path: event.path?.slice() ?? path.slice(),
         ...(event.actionTypeRid ? { actionTypeRid: event.actionTypeRid } : {}),
-        ...(event.owningRid ? { owningRid: event.owningRid } : {})
+        ...(event.owningRid ? { owningRid: event.owningRid } : {}),
+        ...(event.historyComplete !== undefined ? { historyComplete: event.historyComplete } : {}),
+        ...(event.historySegmentId !== undefined ? { historySegmentId: event.historySegmentId } : {})
       });
     });
   }
@@ -918,7 +923,12 @@ export function machineryMonitorSummary(
     const last = processEvents.at(-1);
     if (last && terminalValues.has(stateKey(last.processObjectId, last.newState))) {
       completedCases += 1;
-      cycleTimes.push(Math.max(0, Date.parse(last.timestamp) - Date.parse(processEvents[0]!.timestamp)));
+      const binding = definition.logBindings.find(item => item.processObjectId === last.processObjectId);
+      if (processEvents.every(event => binding?.fields.historyComplete ? event.historyComplete === true : event.historyComplete !== false)
+        && new Set(processEvents.map(event => event.historySegmentId)).size === 1
+        && (!binding?.fields.historySegmentId || processEvents.every(event => Boolean(event.historySegmentId?.trim())))) {
+        cycleTimes.push(Math.max(0, Date.parse(last.timestamp) - Date.parse(processEvents[0]!.timestamp)));
+      }
     } else {
       activeCases += 1;
     }
@@ -1015,7 +1025,7 @@ export function machineryRuntimeMonitorSummary(
 }
 
 export function autoLayoutMachineryDefinition(definition: MachineryProcessDefinition): MachineryProcessDefinition {
-  const horizontalLayerGap = 460;
+  const horizontalLayerGap = 360;
   const rootRowGap = 160;
   const subprocessRowGap = 140;
   const stateIds = definition.states.map((state) => state.id);
@@ -1144,10 +1154,8 @@ export function autoLayoutMachineryDefinition(definition: MachineryProcessDefini
     return {
       ...state,
       position: {
-        // Keep the graph deliberately spacious: a 460px layer leaves roughly
-        // 50px of clear connector on both sides of the widest transition pill.
-        // This matches Machinery's editing canvas better than packing state
-        // and transition nodes almost edge-to-edge.
+        // Keep overview labels readable without forcing a very wide canvas.
+        // Collision handling places wide transition pills on a separate row.
         x: (isSubprocess ? 650 : 140) + level * horizontalLayerGap,
         y: (baseYByContainer.get(state.containerId) ?? 150)
           + row * (isSubprocess ? subprocessRowGap : rootRowGap),
@@ -1163,7 +1171,8 @@ export function autoLayoutMachineryDefinition(definition: MachineryProcessDefini
     if (!points.length) return transition;
     const centered = {
       x: points.reduce((total, point) => total + point.x, 0) / points.length,
-      y: points.reduce((total, point) => total + point.y, 0) / points.length,
+      y: points.reduce((total, point) => total + point.y, 0) / points.length
+        + (points.length > 2 ? 100 : 0),
     };
     const position = avoidMachineryNodeCollision(
       centered,

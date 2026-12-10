@@ -4,6 +4,7 @@ import type {
   PipelinePreviewColumn,
   PipelineTransformExpressionValue
 } from "#shared/pipeline";
+import { applyPipelineTabularCleaningStep } from "#shared/pipeline";
 import {
   materializePipelineCustomTransformSteps,
   normalizePipelineCustomFunctions
@@ -25,7 +26,6 @@ import {
 } from "./pipelineTransformJsonModel";
 import {
   formatPipelineNumericCell,
-  pipelineCastCell,
   pipelineGroupKeyForRow,
   pipelineNumericCell
 } from "./pipelineTransformValueModel";
@@ -53,31 +53,6 @@ function embeddingVectorForMedia(value: string, dimensions = 8): number[] {
 
 function compactVector(vector: number[]): string {
   return `[${vector.map((item) => Number(item.toFixed(4))).join(", ")}]`;
-}
-
-function normalizedColumnIdentifier(value: string | undefined): string {
-  return normalizePipelineFieldKey(value ?? "").toLowerCase();
-}
-
-function columnMatchesIdentifier(column: PipelinePreviewColumn, identifier: string): boolean {
-  const normalizedIdentifier = normalizedColumnIdentifier(identifier);
-  return column.key === identifier
-    || column.label === identifier
-    || column.key.toLowerCase() === identifier.toLowerCase()
-    || column.label.toLowerCase() === identifier.toLowerCase()
-    || normalizedColumnIdentifier(column.key) === normalizedIdentifier
-    || normalizedColumnIdentifier(column.label) === normalizedIdentifier;
-}
-
-function resolvedColumnIndex(columns: PipelinePreviewColumn[], identifier: string): number {
-  return columns.findIndex((column) => columnMatchesIdentifier(column, identifier));
-}
-
-function resolvedColumnIndexSet(columns: PipelinePreviewColumn[], identifiers: string[]): Set<number> {
-  return new Set(identifiers.flatMap((identifier) => {
-    const index = resolvedColumnIndex(columns, identifier);
-    return index >= 0 ? [index] : [];
-  }));
 }
 
 function mediaRid(value: string): string {
@@ -213,6 +188,29 @@ export function applyPipelineTransformSteps(
   }
 
   steps.forEach((step) => {
+    const cleaned = applyPipelineTabularCleaningStep({ columns: outputColumns, rows: outputRows }, step, {
+      matchRegex: matchesRegex,
+      replaceRegex: regexReplaceValue,
+      matchCustomFilter: (condition, row) => {
+        const definition = customFunctionById.get(condition.customFunctionId ?? "");
+        if (!definition || definition.kind !== "expression") return false;
+        const argumentValues = condition.customFunctionArguments ?? {};
+        const inputs = Object.fromEntries(definition.arguments.map((argument) => {
+          const raw = expressionCellValue(
+            argumentValues[argument.id] ?? { kind: "literal", value: "" },
+            row
+          );
+          return [argument.name, customFunctionInputValue(raw, argument.valueType)];
+        }));
+        const evaluated = evaluateCalculation(definition.definition.expression, inputs);
+        return evaluated.ok && evaluated.value === true;
+      }
+    });
+    if (cleaned) {
+      outputColumns = cleaned.columns;
+      outputRows = cleaned.rows;
+      return;
+    }
     if (step.kind === "batchInference") return;
     if (step.kind === "constructOntologyGeoPoint") {
       const latitudeColumnKey = step.latitudeColumnKey || step.columnKey;
@@ -564,107 +562,8 @@ export function applyPipelineTransformSteps(
       ]);
       return;
     }
-    if (step.kind === "dropColumns") {
-      const dropColumnIndexes = resolvedColumnIndexSet(outputColumns, step.dropColumnKeys?.length ? step.dropColumnKeys : [step.columnKey]);
-      if (!dropColumnIndexes.size) return;
-      const keptColumnIndexes = outputColumns
-        .map((column, index) => ({ column, index }))
-        .filter(({ index }) => !dropColumnIndexes.has(index));
-      if (keptColumnIndexes.length === outputColumns.length) return;
-      outputColumns = keptColumnIndexes.map(({ column }) => column);
-      outputRows = outputRows.map((row) => keptColumnIndexes.map(({ index }) => row[index] ?? ""));
-      return;
-    }
-    if (step.kind === "selectColumns") {
-      const selectedColumnKeys = step.dropColumnKeys?.length ? step.dropColumnKeys : [step.columnKey];
-      const selectedColumnIndexes = selectedColumnKeys
-        .map((columnKey) => {
-          const index = resolvedColumnIndex(outputColumns, columnKey);
-          return index >= 0 ? { column: outputColumns[index], index } : null;
-        })
-        .filter((item): item is { column: PipelinePreviewColumn; index: number } => Boolean(item));
-      if (!selectedColumnIndexes.length) return;
-      outputColumns = selectedColumnIndexes.map(({ column }) => column);
-      outputRows = outputRows.map((row) => selectedColumnIndexes.map(({ index }) => row[index] ?? ""));
-      return;
-    }
-    if (step.kind === "applyToMultipleColumns") {
-      const targetIndexSet = resolvedColumnIndexSet(outputColumns, step.multiColumnKeys?.length ? step.multiColumnKeys : [step.columnKey]);
-      if (!targetIndexSet.size || step.multiColumnFunction !== "cast") return;
-      const castType = step.multiColumnCastType ?? step.castType ?? "String";
-      const hasRegexCleanup = Boolean(step.multiColumnRegexPattern);
-      outputColumns = outputColumns.map((column, index) => targetIndexSet.has(index)
-        ? { ...column, type: castType === "String" ? "String" : castType }
-        : column);
-      outputRows = outputRows.map((row) => row.map((cell, index) => {
-        if (!targetIndexSet.has(index)) return cell;
-        const cleanedCell = hasRegexCleanup
-          ? regexReplaceValue(cell, step.multiColumnRegexPattern ?? "", step.multiColumnRegexReplacement ?? "")
-          : cell;
-        return pipelineCastCell(cleanedCell, castType);
-      }));
-      if (step.keepUnmatchedColumns === false) {
-        const keptColumnIndexes = outputColumns
-          .map((column, index) => ({ column, index }))
-          .filter(({ index }) => targetIndexSet.has(index));
-        outputColumns = keptColumnIndexes.map(({ column }) => column);
-        outputRows = outputRows.map((row) => keptColumnIndexes.map(({ index }) => row[index] ?? ""));
-      }
-      return;
-    }
     const columnIndex = outputColumns.findIndex((column) => column.key === step.columnKey);
     if (columnIndex < 0) return;
-    if (step.kind === "trimWhitespace") {
-      outputRows = outputRows.map((row) => row.map((cell, index) => index === columnIndex ? cell.trim() : cell));
-      return;
-    }
-    if (step.kind === "filterRows") {
-      const conditions = step.conditions?.length
-        ? step.conditions
-        : [{ columnKey: step.columnKey, operator: step.operator ?? "equals", value: step.value, treatEmptyAsNull: true }];
-      const matchesCondition = (row: string[], condition: NonNullable<PipelineTransformStep["conditions"]>[number]) => {
-        if (condition.customFunctionId) {
-          const definition = customFunctionById.get(condition.customFunctionId);
-          if (!definition || definition.kind !== "expression") return false;
-          const argumentValues = condition.customFunctionArguments ?? {};
-          const inputs = Object.fromEntries(definition.arguments.map((argument) => {
-            const raw = expressionCellValue(
-              argumentValues[argument.id] ?? { kind: "literal", value: "" },
-              row
-            );
-            return [argument.name, customFunctionInputValue(raw, argument.valueType)];
-          }));
-          const evaluated = evaluateCalculation(definition.definition.expression, inputs);
-          return evaluated.ok && evaluated.value === true;
-        }
-        const conditionColumnIndex = outputColumns.findIndex((column) => column.key === condition.columnKey);
-        if (conditionColumnIndex < 0) return false;
-        const value = row[conditionColumnIndex] ?? "";
-        const isNullish = value.toLowerCase() === "null" || (condition.treatEmptyAsNull !== false && value.trim() === "");
-        if (condition.operator === "isNull") {
-          return isNullish;
-        }
-        if (condition.operator === "isNotNull") return !isNullish;
-        const expected = condition.value ?? "";
-        if (!expected) return true;
-        const normalizedValue = value.toLowerCase();
-        const normalizedExpected = expected.toLowerCase();
-        if (condition.operator === "notEquals") return value !== expected;
-        if (condition.operator === "contains") return normalizedValue.includes(normalizedExpected);
-        if (condition.operator === "startsWith") return normalizedValue.startsWith(normalizedExpected);
-        if (condition.operator === "endsWith") return normalizedValue.endsWith(normalizedExpected);
-        if (condition.operator === "regexFind") return matchesRegex(value, expected, false);
-        if (condition.operator === "regexMatch") return matchesRegex(value, expected, true);
-        return value === expected;
-      };
-      outputRows = outputRows.filter((row) => {
-        const matches = step.conditionMode === "any"
-          ? conditions.some((condition) => matchesCondition(row, condition))
-          : conditions.every((condition) => matchesCondition(row, condition));
-        return step.filterMode === "remove" ? !matches : matches;
-      });
-      return;
-    }
     if (step.kind === "flattenStruct") {
       const jsonColumnIndex = outputColumns.findIndex((column) => column.key === (step.jsonInputColumnKey ?? step.columnKey));
       if (jsonColumnIndex < 0) return;
@@ -843,19 +742,7 @@ export function applyPipelineTransformSteps(
       });
       return;
     }
-    const castType = step.castType ?? "String";
-    outputColumns = outputColumns.map((column, index) => index === columnIndex
-      ? { ...column, type: castType === "String" ? "String" : castType }
-      : column);
-    outputRows = outputRows.map((row) => row.map((cell, index) => index === columnIndex ? pipelineCastCell(cell, castType) : cell));
-    const [castColumn] = outputColumns.splice(columnIndex, 1);
-    outputColumns.unshift(castColumn);
-    outputRows = outputRows.map((row) => {
-      const next = [...row];
-      const [castValue] = next.splice(columnIndex, 1);
-      next.unshift(castValue ?? "");
-      return next;
-    });
+
   });
 
   return { columns: outputColumns, rows: outputRows };

@@ -3,7 +3,7 @@ import type { PlatformAgentHarnessRunRecord, PlatformAgentRunRecord } from "#sha
 import type {
   PlatformAgentHarnessRunUpsertOperation,
   PlatformAgentRunUpsertOperation
-} from "../../../../platform/agents/platform_agent_persistence.js";
+} from "../../../../platform/agents/support/platform_agent_persistence.js";
 import type { PlatformExecutionUpsert } from "../../../../platform/executions/platform_execution_kernel.js";
 import type { PlatformTenantScope } from "../../../../platform/tenancy/platform_tenant_scope.js";
 import { platformTenantScope } from "../../../../platform/tenancy/platform_tenant_scope.js";

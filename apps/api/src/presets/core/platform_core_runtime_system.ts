@@ -8,8 +8,9 @@ import type {
 } from "../../core/runtime/platform_runtime_services.js";
 import type { PlatformPersistenceService } from "../../core/persistence/platform_persistence_service.js";
 import {
-  readDatasetKernelGovernedActiveView
-} from "../../core/persistence/platform_dataset_kernel_governed_active_view_reads.js";
+  planPlatformDatasetKernelGovernedActiveViewRead,
+  executePlatformDatasetKernelReadPlan
+} from "../../core/persistence/platform_dataset_kernel_read_planner.js";
 import {
   emptyPlatformDatasetKernelGovernedPrimitiveRuntimeInventory,
   type PlatformDatasetKernelPrimitiveRuntimeInventory,
@@ -26,7 +27,9 @@ import type {
   SearchStorageKernelMetadata
 } from "#shared/evidence";
 import {
+  GLOBAL_SEARCH_SCOPED_DEFINITIONS_SNAPSHOT_PREFIX,
   globalSearchDocumentId,
+  isOntologyDefinitionSearchKind,
   type PlatformGlobalSearchDocument
 } from "../../platform/search/platform_global_search_persistence.js";
 import type {
@@ -46,7 +49,7 @@ import {
   platformStorageKernelReadSurfaceRuntimeSummary
 } from "#shared/platform-storage-kernel";
 import type { LogicRegistryResponse } from "#shared/logic";
-import type { OntologyRegistryResponse } from "#shared/ontology";
+import { ontologyResourceBinding, type OntologyProjectScope, type OntologyRegistryResponse } from "#shared/ontology";
 import type {
   PlatformProjectAccessOptions,
   PlatformProjectRecord,
@@ -55,8 +58,8 @@ import type {
 import {
   projectAccessIsElevated,
   propagatedProjectAccessElevation
-} from "../../platform/projects/platform_project_access_elevation.js";
-import type { PlatformProjectContextFilters } from "../../platform/projects/project_context_filtering.js";
+} from "../../platform/projects/access/platform_project_access_elevation.js";
+import type { PlatformProjectContextFilters } from "../../platform/projects/access/project_context_filtering.js";
 import {
   platformTenantScope,
   type ResolvedPlatformTenantScope,
@@ -551,7 +554,7 @@ async function dataConnectionMirroredDatasetCandidates(
       page.nextCursor
     );
     if (page.nextCursor) {
-      const cursorKey = `${page.nextCursor.updatedAt}\u0000${page.nextCursor.rowId}`;
+      const cursorKey = JSON.stringify([page.nextCursor.updatedAt, page.nextCursor.rowId, page.nextCursor.mirrorId]);
       if (seenCursors.has(cursorKey)) {
         throw new Error("data connection mirrored row pagination cursor did not advance");
       }
@@ -686,13 +689,21 @@ function applicationCandidates(): SearchCandidate[] {
   }));
 }
 
+function ontologySearchScope(definition: OntologyProjectScope) {
+  const projectId = definition.projectId?.trim() || definition.projectBinding?.projectId?.trim();
+  return { ...(projectId ? { projectId } : {}), ...ontologyResourceBinding(definition) };
+}
+
 function ontologyCandidates(registry: OntologyRegistryResponse): SearchCandidate[] {
   const candidates: SearchCandidate[] = [];
   const registryRecord = registry as unknown as Record<string, unknown>;
   for (const objectType of registry.objectTypes) {
     const title = localizedText(objectType.label, objectType.id);
+    const scope = ontologySearchScope(objectType);
+    const source = objectType.resourceName || objectType.projectBinding?.resourceName || scope.resourceId;
     candidates.push({
-      context: "Ontology / Object type",
+      ...scope,
+      context: ["Ontology / Object type", source].filter(Boolean).join(" / "),
       id: objectType.id,
       kind: "ontology_object_type",
       raw: objectType,
@@ -700,6 +711,7 @@ function ontologyCandidates(registry: OntologyRegistryResponse): SearchCandidate
       text: [
         title,
         objectType.id,
+        source,
         localizedText(objectType.description),
         objectType.category,
         objectType.primaryKey,
@@ -712,8 +724,11 @@ function ontologyCandidates(registry: OntologyRegistryResponse): SearchCandidate
   }
   for (const link of registry.links) {
     const title = localizedText(link.label, link.id);
+    const scope = ontologySearchScope(link);
+    const source = link.resourceName || link.projectBinding?.resourceName || scope.resourceId;
     candidates.push({
-      context: `Ontology / Link type / ${link.from} -> ${link.to}`,
+      ...scope,
+      context: [`Ontology / Link type / ${link.from} -> ${link.to}`, source].filter(Boolean).join(" / "),
       id: link.id,
       kind: "ontology_link_type",
       raw: link,
@@ -721,6 +736,7 @@ function ontologyCandidates(registry: OntologyRegistryResponse): SearchCandidate
       text: [
         title,
         link.id,
+        source,
         localizedText(link.description),
         link.from,
         link.to,
@@ -1008,7 +1024,7 @@ export async function buildGlobalSearchProjectionDocuments(
   for (const candidate of candidates) {
     const result = toSearchResult(candidate, []);
     const document = {
-      documentId: globalSearchDocumentId(result),
+      documentId: globalSearchDocumentId(candidate),
       id: result.id,
       kind: result.kind,
       title: result.title,
@@ -1186,8 +1202,27 @@ async function persistedSearchResults(
   });
   if (!result.latestSnapshotId) return null;
   const terms = normalizeSearchTerms(query);
-  const results = result.documents
-    .map(globalSearchDocumentToCandidate)
+  const diagnostics: string[] = [];
+  let candidates = result.documents.map(globalSearchDocumentToCandidate);
+  if (sources.ontology && (!kind || isOntologyDefinitionSearchKind(kind))
+    && !result.latestSnapshotId.startsWith(GLOBAL_SEARCH_SCOPED_DEFINITIONS_SNAPSHOT_PREFIX)) {
+    // Older snapshots collapsed definitions that shared an API name into one document.
+    const visibleProjects = projectIds && new Set(projectIds);
+    candidates = candidates.filter(candidate => !isOntologyDefinitionSearchKind(candidate.kind));
+    try {
+      const registry = await (sources.ontology.readRegistry?.(scope) ?? sources.ontology.registry(scope));
+      candidates.push(...ontologyCandidates(registry).filter(candidate =>
+        isOntologyDefinitionSearchKind(candidate.kind)
+        && (!candidate.projectId || (scope.projectId ? candidate.projectId === scope.projectId : !visibleProjects || visibleProjects.has(candidate.projectId)))
+        && (!scope.resourceId || !candidate.resourceId || candidate.resourceId === scope.resourceId)
+        && (!scope.resourceType || !candidate.resourceType || candidate.resourceType === scope.resourceType)
+      ));
+      diagnostics.push("ontology definitions read from the current registry pending global search snapshot rebuild");
+    } catch (error) {
+      diagnostics.push(`ontology definition search unavailable: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+  const results = candidates
     .filter((candidate) => !kind || candidate.kind === kind)
     .filter((candidate) => matchesTerms(candidate, terms))
     .map((candidate) => toSearchResult(candidate, terms))
@@ -1204,7 +1239,8 @@ async function persistedSearchResults(
   return {
     diagnostics: [
       `global search projection ${result.latestSnapshotId} served ${results.length} results`,
-      ...(activeViewDiagnostic ? [activeViewDiagnostic] : [])
+      ...(activeViewDiagnostic ? [activeViewDiagnostic] : []),
+      ...diagnostics
     ],
     results,
     ...(kernel ? { kernel } : {}),
@@ -1223,16 +1259,18 @@ async function globalSearchDatasetKernelActiveViewDiagnostic(
   tenant: PlatformTenantScope
 ): Promise<string | undefined> {
   const resolvedTenant = platformTenantScope(tenant);
-  const activeView = await readDatasetKernelGovernedActiveView(
-    persistence,
+  const readPlan = planPlatformDatasetKernelGovernedActiveViewRead(
     { datasetId: "global-search" },
     {
       namespace,
       ...resolvedTenant,
       transactionId: snapshotId,
       limit: 1
-    }
+    },
+    { proofMode: "projection_head" }
   );
+  const readResult = await executePlatformDatasetKernelReadPlan(persistence, readPlan);
+  const activeView = readResult.read.status === "ready" ? readResult.read.activeView : undefined;
   if (!activeView) return undefined;
   const rowCount = activeView.rowCount ?? 0;
   const snapshotStatus = activeView.transactionId === snapshotId ? "matched" : "mismatched";

@@ -127,6 +127,10 @@ function dataSourceFromUnknown(value: unknown): DataSource | undefined {
     name: textValue(value.name) ?? textValue(value.label) ?? id,
     kind: textValue(value.kind) ?? "uploaded-dataset",
     status,
+    ...(value.objectBackingMode === "dataset" || value.objectBackingMode === "restricted_view" || value.objectBackingMode === "streaming"
+      ? { objectBackingMode: value.objectBackingMode }
+      : {}),
+    ...(value.objectStorageVersion === "osv2" ? { objectStorageVersion: value.objectStorageVersion } : {}),
     description: textValue(value.description) ?? "",
     evidence: stringArrayValue(value.evidence),
     coverage: stringArrayValue(value.coverage),

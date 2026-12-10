@@ -1,5 +1,6 @@
-import { activeRuntimePluginDescriptors, resolveRuntimePluginContext, runtimePluginRouteContributionEnabled } from "../core/runtime/platform_runtime_composition.js";
+import { activeRuntimePluginDescriptors, resolveRuntimePluginContext, runtimePluginRouteContributionEnabled } from "../core/runtime/composition/platform_runtime_composition.js";
 import { runtimeCapabilityService } from "../core/runtime/runtime_capabilities.js";
+import { runtimePluginOperationLifecycle } from "../core/runtime/plugins/platform_runtime_plugin_operations.js";
 import { handleAuthRoutes } from "../routes/auth.js";
 import { handleSupportRoutes } from "../routes/support.js";
 import { createPlatformSupportService } from "../platform/support/platform_support_service.js";
@@ -15,12 +16,14 @@ import {
 } from "../core/runtime/runtime_env.js";
 import { handleMobileUploadRoutes } from "../routes/mobile_upload.js";
 import type { PlatformPersistenceService } from "../core/persistence/platform_persistence_service.js";
+import { bindPlatformCoreOperationAuth } from "../presets/core/platform_core_runtime_operation_auth.js";
 import { createPlatformMobileMutationService } from "../platform/mobile/platform_mobile_mutation_service.js";
 import { handleMobileMutationRoutes } from "../routes/mobile_mutations.js";
 import { createPlatformMobileWorkspaceProvisioningService } from "../platform/mobile/platform_mobile_workspace_provisioning_service.js";
 import { handleMobileWorkspaceProvisioningRoutes } from "../routes/mobile_workspace_provisioning.js";
 import type { PlatformAuthService } from "../platform/identity/platform_auth.js";
-import { handlePlatformOpenApiRoute } from "./platform_openapi.js";
+import { handlePlatformOpenApiRoute, preparePlatformOpenApi } from "./platform_openapi.js";
+import { createPlatformRouteAuthentication } from "./platform_route_authentication.js";
 import {
   PLATFORM_SERVICE_ROUTES_AFTER_PLUGINS,
   PLATFORM_SERVICE_ROUTES_BEFORE_PLUGINS,
@@ -42,15 +45,25 @@ export type {
   PlatformServiceRouteContribution
 } from "./platform_route_types.js";
 
+export function buildPlatformRouteAuthentication(context: PlatformApiRouterContext) {
+  return createPlatformRouteAuthentication({
+    auth: context.auth,
+    oauth: () => runtimeCapabilityService(context.runtime, "core.mcp-oauth", "mcpOAuth")
+  });
+}
+
 export function buildPlatformRouteEntries(context: PlatformApiRouterContext): ApiRouteEntry[] {
+  bindPlatformCoreOperationAuth(context.runtime, context.appRoot, context.auth);
   const persistence = runtimeCapabilityService(context.runtime, "core.persistence", "persistence");
   const mobileRoutes = context.auth && persistence ? platformMobileRouteEntries(context, persistence) : [];
+  const openApi = preparePlatformOpenApi(context.openApiExtension);
   return [
-    route("openapi", (request, response, url) => handlePlatformOpenApiRoute(request, response, url, context.auth), ["/api/openapi.json"]),
-    ...(context.auth ? [route("auth", (request, response, url) => handleAuthRoutes(request, response, url, {
+    route("openapi", (request, response, url) => handlePlatformOpenApiRoute(request, response, url, context.auth, openApi), ["/api/openapi.json"]),
+    ...(context.auth ? [route("auth", async (request, response, url) => await handleAuthRoutes(request, response, url, {
       auth: context.auth as PlatformAuthService,
-      persistence
-    }), ["/api/auth"])] : []),
+      persistence,
+      accountUsageReadPermissions: context.accountUsageReadPermissions
+    }) || (await context.authExtension?.(request, response, url) ?? false), ["/api/auth"])] : []),
     ...mobileRoutes,
     route("support", (request, response, url) => handleSupportRoutes(request, response, url, {
       auth: context.auth,
@@ -62,6 +75,10 @@ export function buildPlatformRouteEntries(context: PlatformApiRouterContext): Ap
     ...PLATFORM_SERVICE_ROUTES_AFTER_PLUGINS.map((contribution) => contribution.buildRouteEntry(context)),
     ...dynamicPluginRouteEntries(context)
   ];
+}
+
+export async function refreshPlatformRuntimePluginOperations(context: PlatformApiRouterContext): Promise<void> {
+  await runtimePluginOperationLifecycle(runtimeCapabilityService(context.runtime, "core.tools", "tools"))?.refresh();
 }
 
 function platformMobileRouteEntries(

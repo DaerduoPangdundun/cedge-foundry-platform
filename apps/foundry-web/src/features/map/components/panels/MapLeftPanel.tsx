@@ -23,6 +23,8 @@ import type {
   MapSearchAroundOverlay
 } from "../../model/shared/mapTypes";
 import type { MapOverlayState } from "../../model/overlays/mapOverlays";
+import type { UnavailableMapOverlay } from "../../runtime/overlays/mapOverlayRestoration";
+import type { UnavailableSavedMapLayer } from "../../model/resource/mapResource";
 import type { MapBasemap } from "../../model/settings/mapSettings";
 import { MapOverlayLayerPanel } from "./layers/MapOverlayLayerPanel";
 import type { MapFunctionStyleCandidate } from "../../model/functions/mapFunctionStyle";
@@ -84,6 +86,7 @@ export type MapLeftPanelProps = {
   propertyDomainResolver: MapPropertyDomainResolver;
   propertyDomainsLoading: boolean;
   overlays: MapOverlayState[];
+  unavailableOverlays: readonly UnavailableMapOverlay[];
   mapResource: PlatformProjectResourceRecord | null;
   mapTitle: string;
   basemap: MapBasemap;
@@ -91,6 +94,7 @@ export type MapLeftPanelProps = {
   showBasemapPicker: boolean;
   projectId?: string;
   resourceError: string | null;
+  unavailableLayers: readonly UnavailableSavedMapLayer[];
   searchAroundOverlay: MapSearchAroundOverlay | null;
   onActivePanelChange: (panel: string) => void;
   onAddLayer: () => void;
@@ -125,7 +129,7 @@ export type MapLeftPanelProps = {
   ) => void;
   onLayerToggle: (layerId: string) => void;
   onOverlayOpacityChange: (resourceId: string, opacity: number) => void;
-  onOverlayRemove: (resourceId: string) => void;
+  onOverlayRemove: (resourceId: string, overlayProjectId?: string) => void;
   onOverlayToggle: (resourceId: string) => void;
   onRelatedResultFocus: (result: MapFindResult, additive: boolean) => void;
   onBasemapChange: (basemap: MapBasemap) => void;
@@ -134,6 +138,7 @@ export type MapLeftPanelProps = {
 
 export function MapLeftPanel(props: MapLeftPanelProps) {
   const i18n = useI18n();
+  const hasUnavailableLayers = props.unavailableLayers.length > 0 || props.unavailableOverlays.length > 0;
   const [editingAnnotationShape, setEditingAnnotationShape] =
     useState<MapAnnotationShape | null>(null);
   const editingAnnotationLayer = props.annotationLayers.find(
@@ -174,6 +179,27 @@ export function MapLeftPanel(props: MapLeftPanelProps) {
         <>
           <div className="map-application__left-panel-actions">
             {props.resourceError ? <Callout intent="danger">{props.resourceError}</Callout> : null}
+            {hasUnavailableLayers ? (
+              <Callout compact intent="warning" title={i18n.t("map.layerLoadFailed")}>
+                <ul>
+                  {props.unavailableLayers.map(({ layer, index }) => (
+                    <li key={`${layer.id}:${index}`}>{layer.name ?? layer.objectTypeId}</li>
+                  ))}
+                  {props.unavailableOverlays.map((overlay, index) => (
+                    <li key={`${overlay.projectId}:${overlay.resourceId}:${index}`} title={overlay.error}>
+                      {overlay.name ?? overlay.resourceId}
+                      <Button
+                        aria-label={`${i18n.t("map.removeLayer")} ${overlay.name ?? overlay.resourceId}`}
+                        icon="trash"
+                        minimal
+                        small
+                        onClick={() => props.onOverlayRemove(overlay.resourceId, overlay.projectId)}
+                      />
+                    </li>
+                  ))}
+                </ul>
+              </Callout>
+            ) : null}
             <Button
               disabled={props.catalogLoading}
               fill
@@ -292,13 +318,13 @@ export function MapLeftPanel(props: MapLeftPanelProps) {
               </MapLayerPanel>
               )}
             </div>
-          ) : (
+          ) : !hasUnavailableLayers ? (
             <div className="map-application__empty-layers">
               <Icon icon="layers" size={28} />
               <strong>{i18n.t("map.noLayersTitle")}</strong>
               <p>{i18n.t("map.noLayersDescription")}</p>
             </div>
-          )}
+          ) : null}
         </>
       ) : props.activePanel === "find" ? (
         <MapFindPanel

@@ -1,8 +1,12 @@
 import { Alignment, Button, ButtonGroup, Card, HTMLSelect, Icon, InputGroup, Menu, MenuItem, Navbar, NavbarDivider, NavbarGroup, Popover, Spinner, Tag } from "@blueprintjs/core";
 import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
+import type { OntologyHealthState } from "../../../shared/use-ontology-health";
+import type { OntologyWorkingCatalogState } from "../../../shared/use-ontology-working-catalog";
 import "../../../styles/vendor/blueprint-deferred-forms.scss";
 import { EmptyState, Panel } from "../../../components/common";
 import { useI18n } from "../../../i18n/context";
+import { ontologyLinkReturnTargetForRoute } from "../../../shared/ontology-route";
+import { projectBindingFromUnknown } from "../../../shared/project-binding-model";
 import type {
   ActionDetailTab,
   ActionType,
@@ -10,6 +14,7 @@ import type {
   FileExplorerRecord,
   FoundryConfigWorkspaceResponse,
   FunctionDetailTab,
+  LinkDetailTab,
   LinkType,
   LogicFunctionDefinition,
   ObjectDetailTab,
@@ -25,6 +30,7 @@ import type {
   OntologyResourceCategory,
   OntologySourceMapping,
   PlatformRuntimeResponse,
+  SaveObjectTypeConfig,
   PlatformAuthSessionResponse,
   SectionId,
   Selection,
@@ -32,12 +38,11 @@ import type {
   ValueType
 } from "../../../shared/types";
 import { matchesQuery, statusIntent } from "../../../shared/utils";
-import type { OntologyWorkingState } from "#shared/ontology";
+import type { OntologyAuxiliaryUsageRow } from "../../../shared/ontology-usage-model";
+import { ontologyScopedResourceKey, resolveOntologyLinkObjectType, type OntologyWorkingState } from "#shared/ontology";
+import { ontologyCatalogObjectDefinitions, ontologyDefinitionCandidates, ontologyPropertyDefinitionCandidates } from "../../../shared/ontology-definition-selection";
 import { OntologyHealthPanel, OntologySourceMappingsPanel } from "../catalog/OntologyCatalogGovernancePanels";
-import {
-  ontologyDataConnectionSchemaReviewPath,
-  ontologyHealthIssueResourceSelection
-} from "../catalog/OntologyHealthModel";
+import { ontologyHealthIssueResourceSelection } from "../catalog/OntologyHealthModel";
 import { actionPreflightTargetFromSelection } from "../action-detail/actionPreflightClient";
 import type { PlatformApplicationsResponse } from "#shared/applications";
 import { ActionTypeRegistryPanel } from "../action-registry/ActionTypeRegistryPanel";
@@ -47,7 +52,7 @@ import {
   ontologyAuxiliaryResourceCreateKindFromSelection,
   ontologyAuxiliaryResourceKindFromCategory
 } from "../auxiliary-resource-editor/OntologyAuxiliaryResourceModel";
-import type { OntologyAuxiliaryResourceDraft, OntologyAuxiliaryResourceEditorKind } from "../../../shared/ontology-auxiliary-resource-model";
+import type { OntologyAuxiliaryResourceDraft, OntologyAuxiliaryResourceEditorKind, OntologyLinkEditorJoinMethod } from "../../../shared/ontology-auxiliary-resource-model";
 import {
   actionTypeCreateBackdropSelection,
   actionTypeDraftNameFromRequest
@@ -58,15 +63,19 @@ import {
   isOntologyResourceCategory,
   ontologyResourceCategoryForSelection,
   selectedActionTypeForSelection,
-  selectedFunctionForSelection
+  selectedFunctionForSelection,
+  selectedLinkForSelection,
+  selectedObjectTypeForSelection
 } from "../../../shared/selection-model";
 import { buildFunctionCatalogRowModel } from "../../../shared/ontology-function-model";
 import {
   buildOntologyAuxiliaryUsageModel,
   buildOntologyCatalogRowModel,
   buildOntologyViewState,
+  contextualAuxiliaryCreateObjectTypeId,
   filterOntologyObjectTypes,
-  ontologyAuxiliaryResourceIsEditable
+  ontologyAuxiliaryResourceIsEditable,
+  pendingOntologyCatalogResources
 } from "./OntologyModel";
 import {
   categoryTitle,
@@ -111,6 +120,7 @@ function OntologyAsyncBoundary({ children }: { children: ReactNode }) {
 export function Ontology({
   authSession = null,
   data,
+  publishedOntology,
   catalog,
   aipControl,
   actionTypes,
@@ -118,6 +128,7 @@ export function Ontology({
   applicationRegistry,
   actionDetailTab,
   functionDetailTab,
+  linkDetailTab,
   foundryConfig,
   logicFunctions,
   objectDetailTab,
@@ -135,13 +146,16 @@ export function Ontology({
   onObjectDetailTabChange,
   onActionDetailTabChange,
   onFunctionDetailTabChange,
+  onLinkDetailTabChange,
   onRefresh,
-  onHealthChange,
+  healthState,
+  workingOntologyCatalog,
   onDeleteObjectType,
   onCreateActionType,
   onCreateActionTypeDraft,
   onSaveAuxiliaryResourceDraft,
   onImportOntologyBlueprint,
+  onRefreshDrafts,
   onOpenReviewDraft,
   onOpenWorkflowLineage,
   onSaveObjectConfig,
@@ -151,6 +165,7 @@ export function Ontology({
 }: {
   authSession?: PlatformAuthSessionResponse | null;
   data: OntologyRegistryResponse | null;
+  publishedOntology?: OntologyRegistryResponse | null;
   catalog: OntologyCatalogResponse | null;
   aipControl: AipControlSettingsResponse | null;
   actionTypes: ActionType[];
@@ -158,6 +173,7 @@ export function Ontology({
   applicationRegistry: PlatformApplicationsResponse | null;
   actionDetailTab: ActionDetailTab;
   functionDetailTab: FunctionDetailTab;
+  linkDetailTab: LinkDetailTab;
   foundryConfig: FoundryConfigWorkspaceResponse | null;
   logicFunctions: LogicFunctionDefinition[];
   objectDetailTab: ObjectDetailTab;
@@ -175,16 +191,19 @@ export function Ontology({
   onObjectDetailTabChange: (tab: ObjectDetailTab) => void;
   onActionDetailTabChange: (tab: ActionDetailTab) => void;
   onFunctionDetailTabChange: (tab: FunctionDetailTab) => void;
+  onLinkDetailTabChange: (tab: LinkDetailTab) => void;
   onRefresh: () => void;
-  onHealthChange: (health: import("../../../shared/types").OntologyHealthResponse) => void;
+  healthState: OntologyHealthState;
+  workingOntologyCatalog?: OntologyWorkingCatalogState;
   onDeleteObjectType: (objectType: ObjectType) => void;
   onCreateActionType: (request: OntologyActionTypeCreateRequest) => void;
   onCreateActionTypeDraft: (payload: Record<string, unknown>) => Promise<void>;
   onSaveAuxiliaryResourceDraft: (draft: OntologyAuxiliaryResourceDraft) => Promise<void>;
   onImportOntologyBlueprint: (draft: OntologyBlueprintDraft, fileName: string) => Promise<void>;
+  onRefreshDrafts: () => Promise<void>;
   onOpenReviewDraft: (draftId: string) => void;
   onOpenWorkflowLineage?: (resourceId: string) => void;
-  onSaveObjectConfig: (objectType: ObjectType) => Promise<void>;
+  onSaveObjectConfig: SaveObjectTypeConfig;
   onSelect: (selection: Selection) => void;
   onNavigate: (section: SectionId) => void;
   onViewChange: (view: OntologyManagerView) => void;
@@ -197,20 +216,20 @@ export function Ontology({
     ...(catalog?.canonicalObjectTypes ?? [])
   ]);
   const auxiliaryCreateObjectTypeId = contextualAuxiliaryCreateObjectTypeId(selection);
+  const auxiliaryCreateBinding = auxiliaryCreateObjectTypeId ? projectBindingFromUnknown(selection?.payload) : undefined;
   const auxiliaryCreateBackdropObject = auxiliaryCreateObjectTypeId
-    ? ([...(catalog?.draftObjectTypes ?? []), ...(catalog?.canonicalObjectTypes ?? [])].find((objectType) => objectType.id === auxiliaryCreateObjectTypeId) ??
-      null)
+    ? selectedObjectTypeForSelection([
+        ...(catalog?.draftObjectTypes ?? []),
+        ...(data?.objectTypes ?? catalog?.canonicalObjectTypes ?? [])
+      ], { type: "objectType", id: auxiliaryCreateObjectTypeId, payload: auxiliaryCreateBinding })
     : null;
   const auxiliaryCreateBackdrop: Selection = auxiliaryCreateBackdropObject
-    ? {
-        type: "objectType",
-        id: auxiliaryCreateBackdropObject.id,
-        payload: auxiliaryCreateBackdropObject
-      }
+    ? { type: "objectType", id: auxiliaryCreateBackdropObject.id, payload: auxiliaryCreateBackdropObject }
     : null;
   const viewSelection = actionTypeCreateBackdrop ?? auxiliaryCreateBackdrop ?? selection;
   const { allLinks, allObjectTypes, draftObjectTypes, healthIssues, objectTypes, selectedObjectType, sourceMappings, visibleLinks } = buildOntologyViewState({
     catalog,
+    registryObjectTypes: data?.objectTypes,
     query,
     selection: viewSelection
   });
@@ -240,17 +259,12 @@ export function Ontology({
     </div>
   ) : null, [i18n, onOpenWorkflowLineage, workflowLineageResourceId]);
   useProductContextMenu(workflowLineageMenu);
-  const selectedLinkType = selection?.type === "link" ? (allLinks.find((link) => link.id === selection.id) ?? null) : null;
+  const selectedLinkType = selectedLinkForSelection(allLinks, selection);
   const focusedSourceMappingId = selection?.type === "sourceMapping" ? selection.id : null;
   const selectedResourceCategory = ontologyResourceCategoryForSelection(selection);
   const preferredResourceCategory = selection?.type === "ontologyResourcePriority" && isOntologyResourceCategory(selection.id) ? selection.id : null;
-  const pendingOntologyDrafts = (foundryConfig?.drafts ?? []).filter((draft) => draft.status !== "published" && draft.status !== "rejected");
-  const pendingObjectTypeIds = pendingOntologyDrafts.flatMap((draft) => [
-    ...(draft.kind === "ontology_object_type" ? ontologyPayloadId(draft.payload) : []),
-    ...ontologyPayloadIds(draft.payload.objectTypes)
-  ]);
-  const pendingLinkTypeIds = pendingOntologyDrafts.flatMap((draft) => ontologyPayloadIds(draft.payload.links));
-  const selectedAuxiliaryEntry = data ? selectedOntologyCatalogEntry({ data, i18n, links: allLinks, selection }) : null;
+  const { pendingOntologyDrafts, pendingObjectTypeIds, pendingLinkTypeIds } = pendingOntologyCatalogResources(foundryConfig?.drafts);
+  const selectedAuxiliaryEntry = data ? selectedOntologyCatalogEntry({ data, i18n, links: allLinks, projectId: projectContext?.id, selection }) : null;
   const selectedAuxiliaryKind = selectedAuxiliaryEntry ? ontologyAuxiliaryResourceKindFromCategory(selectedAuxiliaryEntry.category) : null;
   const selectedAuxiliaryEditable = selectedAuxiliaryEntry
     ? ontologyAuxiliaryResourceIsEditable({
@@ -260,7 +274,8 @@ export function Ontology({
     : false;
   const createAuxiliaryResourceKind = ontologyAuxiliaryResourceCreateKindFromSelection(selection);
   const interfaceCreateOpen = createAuxiliaryResourceKind === "interface";
-  const [editingAuxiliaryEntry, setEditingAuxiliaryEntry] = useState<OntologyCatalogEntry | null>(null);
+  const [auxiliaryEdit, setAuxiliaryEdit] = useState<{ entry: OntologyCatalogEntry; linkJoinMethod?: OntologyLinkEditorJoinMethod } | null>(null);
+  const editingAuxiliaryEntry = auxiliaryEdit?.entry;
   const [blueprintImportOpen, setBlueprintImportOpen] = useState(false);
   const editingAuxiliaryKind = editingAuxiliaryEntry ? ontologyAuxiliaryResourceKindFromCategory(editingAuxiliaryEntry.category) : null;
   const auxiliaryEditorKind =
@@ -274,7 +289,10 @@ export function Ontology({
       }
     : undefined;
   const auxiliaryEditorProjectBinding = ontologyAuxiliaryResourceProjectBinding(
-    projectBinding,
+    !editingAuxiliaryEntry && projectBinding && auxiliaryCreateBinding?.projectId === projectBinding.projectId
+      ? { ...projectBinding, ...auxiliaryCreateBinding,
+        ...(auxiliaryCreateBinding.resourceId ? { resourceName: auxiliaryCreateBinding.resourceName ?? auxiliaryCreateBinding.resourceId } : {}) }
+      : projectBinding,
     auxiliaryEditorResource as LinkType | SharedProperty | OntologyGroup | OntologyInterface | ValueType | OntologyCodeRepository | null
   );
   const actionTypeCreateKey = actionTypeCreateRequest
@@ -316,17 +334,20 @@ export function Ontology({
   const auxiliaryResourceEditor =
     authorization.edit && data && auxiliaryEditorKind ? (
     <OntologyAsyncBoundary><OntologyAuxiliaryResourceEditor
+      branchId={ontologyBranchId}
       initialObjectTypeId={auxiliaryCreateObjectTypeId ?? undefined}
+      initialLinkJoinMethod={auxiliaryEdit?.linkJoinMethod}
       kind={auxiliaryEditorKind}
       open={auxiliaryEditorOpen}
       projectBinding={auxiliaryEditorProjectBinding}
-        projectOptions={projectOptions}
+      projectOptions={auxiliaryEditorKind === "linkType" && ontologyBranchId !== "main"
+        ? projectOptions?.filter((project) => project.id === projectContext?.id) : projectOptions}
       registry={{ ...data, objectTypes: allObjectTypes }}
       resource={auxiliaryEditorResource as LinkType | SharedProperty | OntologyGroup | OntologyInterface | ValueType | OntologyCodeRepository | null}
       saving={saving}
         spaceId={spaceId}
       onClose={() => {
-        setEditingAuxiliaryEntry(null);
+        setAuxiliaryEdit(null);
         if (createAuxiliaryResourceKind) {
           if (auxiliaryCreateBackdrop) {
             onSelect(auxiliaryCreateBackdrop);
@@ -342,21 +363,64 @@ export function Ontology({
       }}
       onSubmit={async (draft) => {
         await onSaveAuxiliaryResourceDraft(draft);
-        setEditingAuxiliaryEntry(null);
+        setAuxiliaryEdit(null);
       }}
     /></OntologyAsyncBoundary>
   ) : null;
+
+  if (view === "configuration") {
+    return (
+      <OntologyAsyncBoundary><OntologyAdvancedSettings authSession={authSession}
+        branchId={ontologyBranchId}
+        canEdit={authorization.edit}
+        drafts={pendingOntologyDrafts}
+        links={allLinks}
+        projectId={projectContext?.id ?? null}
+        onOpenLink={(link) => {
+          onSelect({ type: "link", id: link.id, payload: link });
+          onViewChange("resources");
+        }}
+        onOpenReviewDraft={onOpenReviewDraft}
+        onRefresh={onRefresh}
+      /></OntologyAsyncBoundary>
+    );
+  }
 
   if (!data) {
     if (refreshing) return <div className="ontology-route-loading"><Spinner size={24} /></div>;
     return (
       <EmptyState
         action={<Button icon="refresh" intent="primary" onClick={onRefresh}>{i18n.t("ontology.retryLoad")}</Button>}
-        description={i18n.t("ontology.unavailableDescription")}
+        description={workingOntologyCatalog?.error ?? i18n.t("ontology.unavailableDescription")}
         icon="offline"
         title={i18n.t("ontology.unavailable")}
       />
     );
+  }
+
+  function openUsageTarget(row: OntologyAuxiliaryUsageRow) {
+    const destination = row.target;
+    if (!destination || !data) return;
+    const resources = {
+      objectType: data.objectTypes,
+      link: allLinks,
+      ontologyInterface: data.interfaces,
+      ontologySharedProperty: data.sharedProperties,
+      ontologyValueType: data.valueTypes,
+      ontologyCodeRepository: data.ontologyCodeRepositories
+    };
+    const matches = resources[destination.type]?.filter((item) => item.id === destination.id) ?? [];
+    const scoped = destination.type === "objectType" || destination.type === "link";
+    const candidates = scoped ? ontologyDefinitionCandidates(matches, destination.binding ?? { projectId: projectContext?.id }) : matches;
+    if (scoped && candidates.length > 1) {
+      const category = destination.type === "link" ? "linkTypes" : "objectTypes";
+      onSelect({ type: "ontologyResourceCategory", id: category, payload: { category } });
+      return;
+    }
+    const resource = candidates[0];
+    if (!resource) return;
+    if (destination.type === "objectType") onObjectDetailTabChange("overview");
+    onSelect({ type: destination.type, id: resource.id, payload: resource });
   }
 
   if (actionTypeCreateRequest && !actionTypeCreateBackdrop) {
@@ -375,6 +439,7 @@ export function Ontology({
     return (
       <>
         <OntologyAsyncBoundary><OntologyDiscover
+          key={projectContext?.id}
           actionTypes={actionTypes}
           foundryConfig={foundryConfig}
           generatedAt={data.generatedAt}
@@ -382,6 +447,8 @@ export function Ontology({
           links={visibleLinks}
           logicFunctions={logicFunctions}
           objectTypes={[...draftObjectTypes, ...objectTypes]}
+          registryObjectTypes={data.objectTypes.filter(objectType => matchesQuery(query, objectType))}
+          publishedObjectTypes={publishedOntology?.objectTypes ?? []}
           projectId={projectContext?.id ?? null}
           refreshing={refreshing}
           onConfigure={() => {
@@ -440,6 +507,8 @@ export function Ontology({
     return (
       <>
         <OntologyAsyncBoundary><OntologyHistory
+          key={`${projectContext?.id ?? ""}:${ontologyBranchId}`}
+          branchId={ontologyBranchId}
           canEdit={authorization.edit}
           foundryConfig={foundryConfig}
           objectTypes={data.objectTypes ?? []}
@@ -448,6 +517,7 @@ export function Ontology({
             onSelect(null);
             onViewChange("resources");
           }}
+          onRefreshDrafts={onRefreshDrafts}
           onOpenReviewDraft={onOpenReviewDraft}
           onSelect={onSelect}
         /></OntologyAsyncBoundary>
@@ -464,10 +534,9 @@ export function Ontology({
   if (view === "cleanup" || view === "cleanupFlags") {
     return (
     <OntologyAsyncBoundary><OntologyCleanup
+      key={`${projectContext?.id ?? ""}:${ontologyBranchId}`}
       canEdit={authorization.edit}
-      data={data}
-      healthIssues={healthIssues}
-      objectTypes={objectTypes}
+      objectTypes={catalog?.canonicalObjectTypes ?? data.objectTypes}
       branchId={ontologyBranchId}
       projectId={projectContext?.id ?? null}
       settingsMode={view === "cleanupFlags"}
@@ -478,28 +547,12 @@ export function Ontology({
     );
   }
 
-  if (view === "configuration") {
-    return (
-      <OntologyAsyncBoundary><OntologyAdvancedSettings
-        canEdit={authorization.edit}
-        drafts={pendingOntologyDrafts}
-        links={allLinks}
-        projectId={projectContext?.id ?? null}
-        onOpenLink={(link) => {
-          onSelect({ type: "link", id: link.id, payload: link });
-          onViewChange("resources");
-        }}
-        onOpenReviewDraft={onOpenReviewDraft}
-        onRefresh={onRefresh}
-      /></OntologyAsyncBoundary>
-    );
-  }
-
   if (selectedActionType) {
     return (
       <>
         <OntologyAsyncBoundary><ActionTypeDetail actionType={selectedActionType}
           activeTab={actionDetailTab}
+          branchId={ontologyBranchId}
           applicationRegistry={applicationRegistry}
           canEdit={authorization.edit} canManageDefinitionAccess={authorization.manageDefinitionAccess}
           functions={logicFunctions}
@@ -551,11 +604,20 @@ export function Ontology({
     const linkEntry = selectedAuxiliaryEntry;
     const linkCategory = linkEntry?.category ?? "linkTypes";
     const linkKind = linkEntry ? ontologyAuxiliaryResourceKindFromCategory(linkEntry.category) : null;
-    const returnObjectTypeId = typeof window === "undefined" ? null : new URL(window.location.href).searchParams.get("fromObjectType")?.trim() || null;
-    const returnObjectType = returnObjectTypeId ? ([...draftObjectTypes, ...objectTypes].find((item) => item.id === returnObjectTypeId) ?? null) : null;
+    const returnTarget = typeof window === "undefined" ? null : ontologyLinkReturnTargetForRoute(window.location.href);
+    const returnBinding = returnTarget?.binding;
+    const returnProjectId = projectContext?.id;
+    const returnCandidates = returnTarget ? ontologyDefinitionCandidates(
+      data.objectTypes.filter(item => item.id === returnTarget.objectTypeId), { projectId: returnProjectId, ...returnBinding }
+    ) : [];
+    const returnObjectType = returnCandidates.length === 1 ? returnCandidates[0]
+      : returnTarget && !returnBinding ? resolveOntologyLinkObjectType(data.objectTypes, selectedLinkType, returnTarget.objectTypeId, returnProjectId)
+        : undefined;
     return (
       <>
         <OntologyAsyncBoundary><LinkTypeDetail
+          activeTab={linkDetailTab}
+          backToObjectType={Boolean(returnObjectType)}
           canManageDefinitionAccess={authorization.manageDefinitionAccess}
           dataSources={data.dataSources ?? []}
           governanceRefreshKey={foundryConfig?.generatedAt}
@@ -563,6 +625,7 @@ export function Ontology({
           objectTypes={data.objectTypes ?? []}
           projectId={projectContext?.id ?? null}
           saving={saving}
+          workingStates={workingStates}
           usage={buildOntologyAuxiliaryUsageModel({
             category: linkCategory,
             id: selectedLinkType.id,
@@ -570,21 +633,15 @@ export function Ontology({
             payload: selectedLinkType,
             registry: data
           })}
-          onBack={() =>
-            onSelect(
-              returnObjectType
-                ? {
-                    type: "objectType",
-                    id: returnObjectType.id,
-                    payload: returnObjectType
-                  }
-                : {
-                    type: "ontologyResourceCategory",
-                    id: linkCategory,
-                    payload: { category: linkCategory }
-                  }
-              )
-          }
+          onBack={() => {
+            if (returnTarget && returnObjectType) {
+              onObjectDetailTabChange(returnTarget.tab);
+              onSelect({ type: "objectType", id: returnObjectType.id, payload: returnObjectType });
+              return;
+            }
+            onSelect({ type: "ontologyResourceCategory", id: linkCategory, payload: { category: linkCategory } });
+          }}
+          onTabChange={onLinkDetailTabChange}
           onDelete={authorization.edit && linkKind
             ? async () => {
                 await onSaveAuxiliaryResourceDraft(ontologyAuxiliaryResourceDeleteDraftFromResource({
@@ -594,7 +651,7 @@ export function Ontology({
                 }));
               }
             : undefined}
-          onEdit={authorization.edit && linkKind ? () => setEditingAuxiliaryEntry(linkEntry) : undefined}
+          onEdit={authorization.edit && linkEntry && linkKind ? (linkJoinMethod) => setAuxiliaryEdit({ entry: linkEntry, linkJoinMethod }) : undefined}
           onOpenObjectType={(objectType) => {
             onObjectDetailTabChange("overview");
             onSelect({
@@ -603,6 +660,7 @@ export function Ontology({
               payload: objectType
             });
           }}
+          onOpenUsageTarget={openUsageTarget}
           onOpenReviewDraft={onOpenReviewDraft}
         /></OntologyAsyncBoundary>
         {actionTypeCreateDialog}
@@ -665,16 +723,11 @@ export function Ontology({
   }
 
   if (selectedAuxiliaryEntry) {
-    const selectedPropertyOwnerId = selectedAuxiliaryEntry.category === "properties"
-      && selectedAuxiliaryEntry.payload
-      && typeof selectedAuxiliaryEntry.payload === "object"
-      && !Array.isArray(selectedAuxiliaryEntry.payload)
-      && typeof (selectedAuxiliaryEntry.payload as Record<string, unknown>).objectTypeId === "string"
-      ? String((selectedAuxiliaryEntry.payload as Record<string, unknown>).objectTypeId)
-      : null;
-    const selectedPropertyOwner = selectedPropertyOwnerId
-      ? objectTypes.find((objectType) => objectType.id === selectedPropertyOwnerId) ?? null
-      : null;
+    const propertyDefinitions = selectedAuxiliaryEntry.category === "properties"
+      ? ontologyPropertyDefinitionCandidates(data.objectTypes, selectedAuxiliaryEntry.id,
+        projectBindingFromUnknown(selectedAuxiliaryEntry.payload) ?? { projectId: projectContext?.id })
+      : [];
+    const selectedPropertyOwner = propertyDefinitions.length === 1 ? propertyDefinitions[0]?.objectType : undefined;
     return (
       <>
         <OntologyAuxiliaryResourceDetail
@@ -712,7 +765,7 @@ export function Ontology({
               }
               : undefined
           }
-          onEdit={authorization.edit && selectedAuxiliaryKind && selectedAuxiliaryEditable ? () => setEditingAuxiliaryEntry(selectedAuxiliaryEntry) : undefined}
+          onEdit={authorization.edit && selectedAuxiliaryKind && selectedAuxiliaryEditable ? () => setAuxiliaryEdit({ entry: selectedAuxiliaryEntry }) : undefined}
           onOpenOwner={selectedPropertyOwner
             ? () => {
                 onObjectDetailTabChange("properties");
@@ -723,17 +776,7 @@ export function Ontology({
                 });
               }
             : undefined}
-          onOpenUsageTarget={(row) => {
-            if (row.target?.type !== "objectType") return;
-            const target = allObjectTypes.find((objectType) => objectType.id === row.target?.id);
-            if (!target) return;
-            onObjectDetailTabChange("overview");
-            onSelect({
-              type: "objectType",
-              id: target.id,
-              payload: target
-            });
-          }}
+          onOpenUsageTarget={openUsageTarget}
         />
         {actionTypeCreateDialog}
         {auxiliaryResourceEditor}
@@ -746,29 +789,20 @@ export function Ontology({
       <>
         <OntologyObjectTypeCatalog
           canEdit={authorization.edit}
+          actionRegistryLoaded={Boolean(actionTypesGeneratedAt)}
           actionTypes={actionTypes}
           data={data}
-          links={visibleLinks}
           allLinks={allLinks}
           logicFunctions={logicFunctions}
-          objectTypes={objectTypes}
           sourceMappings={sourceMappings}
+          onRefreshWorkingCatalog={workingOntologyCatalog?.refresh}
           focusedSourceMappingId={focusedSourceMappingId}
           healthIssues={healthIssues}
-          onHealthChange={onHealthChange}
-          onOpenDataConnectionSchemaReview={(mapping) => {
-            if (typeof window === "undefined") return;
-            const route = ontologyDataConnectionSchemaReviewPath(
-              window.location.href,
-              mapping.sourceId,
-              projectContext?.id
-            );
-            if (!route) return;
-            window.history.replaceState(window.history.state, "", route);
-            onNavigate("dataConnection");
-          }}
+          healthState={healthState}
           projectId={projectContext?.id}
+          branchId={ontologyBranchId}
           query={query}
+          refreshing={refreshing}
           preferredResourceCategory={preferredResourceCategory}
           resourceCategory={selectedResourceCategory}
           onCreateResource={(kind) =>
@@ -809,6 +843,7 @@ export function Ontology({
               payload: mapping
             })
           }
+          onOpenSourcePromotion={onOpenReviewDraft}
           onSelectHealthResource={(target) => onSelect(target)}
           onSelect={(objectType) =>
             onSelect({
@@ -823,8 +858,8 @@ export function Ontology({
         {authorization.edit && blueprintImportOpen && projectContext?.id ? (
           <OntologyAsyncBoundary><OntologyBlueprintImportDialog
             existingLinkTypes={allLinks}
-            existingObjectTypes={objectTypes}
-            existingSourceMappings={sourceMappings}
+            existingObjectTypes={catalog?.canonicalObjectTypes ?? []}
+            existingSourceMappings={catalog?.sourceMappings ?? []}
             pendingLinkTypeIds={pendingLinkTypeIds}
             pendingObjectTypeIds={pendingObjectTypeIds}
             projectId={projectContext.id}
@@ -842,10 +877,12 @@ export function Ontology({
   return (
     <>
         <OntologyAsyncBoundary><ObjectTypeDetail
+          branchId={ontologyBranchId}
           canEdit={authorization.edit}
           canManageDefinitionAccess={authorization.manageDefinitionAccess}
           canManageObjectSecurity={authorization.manageObjectSecurity}
           objectType={selectedObjectType}
+          publishedObjectTypes={publishedOntology?.objectTypes ?? []}
           projectId={projectContext?.id ?? selectedObjectType.projectId ?? null}
         aipControl={aipControl}
         links={data.links ?? []}
@@ -863,6 +900,7 @@ export function Ontology({
         onCreateActionType={onCreateActionType}
         onSaveConfig={onSaveObjectConfig}
         onSaveInterfaceDraft={onSaveAuxiliaryResourceDraft}
+        onRefreshDrafts={onRefreshDrafts}
         onOpenReviewDraft={onOpenReviewDraft}
         onSelect={onSelect}
         onNavigate={onNavigate}
@@ -872,39 +910,22 @@ export function Ontology({
     </>
   );
 }
-function ontologyPayloadId(value: unknown): string[] {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return [];
-  const id = (value as Record<string, unknown>).id;
-  return typeof id === "string" && id.trim() ? [id.trim()] : [];
-}
-
-function contextualAuxiliaryCreateObjectTypeId(selection: Selection): string | null {
-  if (selection?.type !== "ontologyCreateRequest") return null;
-  if (!selection.payload || typeof selection.payload !== "object" || Array.isArray(selection.payload)) return null;
-  const payload = selection.payload as Record<string, unknown>;
-  if (payload.kind !== "linkType") return null;
-  return typeof payload.initialObjectTypeId === "string" && payload.initialObjectTypeId.trim() ? payload.initialObjectTypeId.trim() : null;
-}
-
-function ontologyPayloadIds(value: unknown): string[] {
-  return Array.isArray(value) ? value.flatMap(ontologyPayloadId) : [];
-}
-
 function OntologyObjectTypeCatalog({
   canEdit,
+  actionRegistryLoaded,
   actionTypes,
   allLinks,
   data,
-  links,
   logicFunctions,
-  objectTypes,
   sourceMappings,
+  onRefreshWorkingCatalog,
   focusedSourceMappingId,
   healthIssues,
-  onHealthChange,
-  onOpenDataConnectionSchemaReview,
+  healthState,
   projectId,
+  branchId,
   query,
+  refreshing,
   preferredResourceCategory,
   resourceCategory,
   onCreateResource,
@@ -912,25 +933,27 @@ function OntologyObjectTypeCatalog({
   onSelectFunction,
   onSelectResource,
   onFocusSourceMapping,
+  onOpenSourcePromotion,
   onSelectHealthResource,
   onSelect,
   onRefresh,
   onOpenBlueprintImport
 }: {
   canEdit: boolean;
+  actionRegistryLoaded: boolean;
   actionTypes: ActionType[];
   allLinks: NonNullable<OntologyRegistryResponse["links"]>;
   data: OntologyRegistryResponse;
-  links: NonNullable<OntologyRegistryResponse["links"]>;
   logicFunctions: LogicFunctionDefinition[];
-  objectTypes: ObjectType[];
   sourceMappings: OntologySourceMapping[];
+  onRefreshWorkingCatalog?: () => void;
   focusedSourceMappingId: string | null;
   healthIssues: OntologyCatalogHealthIssue[];
-  onHealthChange: (health: import("../../../shared/types").OntologyHealthResponse) => void;
-  onOpenDataConnectionSchemaReview: (mapping: OntologySourceMapping) => void;
+  healthState: OntologyHealthState;
   projectId?: string;
+  branchId: string;
   query: string;
+  refreshing: boolean;
   preferredResourceCategory: OntologyResourceCategory | null;
   resourceCategory: OntologyResourceCategory | null;
   onCreateResource: (kind: OntologyAuxiliaryResourceEditorKind) => void;
@@ -938,6 +961,7 @@ function OntologyObjectTypeCatalog({
   onSelectFunction: (definition: LogicFunctionDefinition) => void;
   onSelectResource: (entry: OntologyCatalogEntry) => void;
   onFocusSourceMapping: (mapping: OntologySourceMapping) => void;
+  onOpenSourcePromotion: (workingStateId: string) => void;
   onSelectHealthResource: (selection: NonNullable<Selection>) => void;
   onSelect: (objectType: ObjectType) => void;
   onRefresh: () => void;
@@ -954,11 +978,23 @@ function OntologyObjectTypeCatalog({
     setCatalogSearchQuery("");
   }, [resourceCategory]);
   const effectiveCatalogQuery = [query.trim(), catalogSearchQuery.trim()].filter(Boolean).join(" ");
+  const isSearching = Boolean(effectiveCatalogQuery);
+  const { objectTypes, definitionsById } = useMemo(() => {
+    const definitions = ontologyCatalogObjectDefinitions(data.objectTypes, projectId);
+    const byId = new Map<string, ObjectType[]>();
+    for (const definition of definitions) {
+      const siblings = byId.get(definition.id);
+      if (siblings) siblings.push(definition);
+      else byId.set(definition.id, [definition]);
+    }
+    return { objectTypes: definitions, definitionsById: byId };
+  }, [data.objectTypes, projectId]);
   const visibleObjectTypes = filterOntologyObjectTypes(
     objectTypes.filter((objectType) => matchesQuery(effectiveCatalogQuery, objectType)),
     { backing: objectBackingFilter, index: objectIndexFilter, status: objectStatusFilter }
   );
-  const visibleSourceMappings = sourceMappings.filter((mapping) => matchesQuery(effectiveCatalogQuery, mapping));
+  const visibleSourceMappings = sourceMappings.filter((mapping) =>
+    mapping.id === focusedSourceMappingId || matchesQuery(effectiveCatalogQuery, mapping));
   const propertyEntries = ontologyPropertyEntries(objectTypes, i18n).filter((entry) => matchesQuery(effectiveCatalogQuery, entry));
   const linkEntries = ontologyLinkEntries(allLinks, i18n).filter((entry) => matchesQuery(effectiveCatalogQuery, entry));
   const sharedPropertyEntries = ontologySharedPropertyEntries(data.sharedProperties ?? [], i18n).filter((entry) => matchesQuery(effectiveCatalogQuery, entry));
@@ -969,69 +1005,81 @@ function OntologyObjectTypeCatalog({
     matchesQuery(effectiveCatalogQuery, entry)
   );
   const visibleFunctions = logicFunctions.filter((definition) => matchesQuery(effectiveCatalogQuery, definition));
-  const hasObjects = visibleObjectTypes.length > 0;
-  const hasSourceMappings = visibleSourceMappings.length > 0;
-  const hasProperties = propertyEntries.length > 0;
-  const hasLinks = linkEntries.length > 0;
-  const hasSharedProperties = sharedPropertyEntries.length > 0;
-  const hasGroups = groupEntries.length > 0;
-  const hasInterfaces = interfaceEntries.length > 0;
-  const hasValueTypes = valueTypeEntries.length > 0;
-  const hasOntologyCode = ontologyCodeEntries.length > 0;
-  const hasActions = actionTypes.length > 0;
-  const hasFunctions = visibleFunctions.length > 0;
-  const showObjects = (!resourceCategory && hasObjects) || resourceCategory === "objectTypes";
-  const showSourceMappings = hasSourceMappings && resourceCategory === "sourceMappings";
+  const showCategory = (category: OntologyResourceCategory, count: number) =>
+    resourceCategory === category || (resourceCategory === null && count > 0);
+  const showObjects = showCategory("objectTypes", visibleObjectTypes.length);
+  const showSourceMappings = resourceCategory === "sourceMappings";
   const showHealth = resourceCategory === "health";
-  const showProperties = hasProperties && (!resourceCategory || resourceCategory === "properties");
-  const showLinks = hasLinks && (!resourceCategory || resourceCategory === "linkTypes");
-  const showSharedProperties = hasSharedProperties && (!resourceCategory || resourceCategory === "sharedProperties");
-  const showActions = hasActions && (!resourceCategory || resourceCategory === "actionTypes");
-  const showGroups = hasGroups && (!resourceCategory || resourceCategory === "groups");
-  const showInterfaces = hasInterfaces && (!resourceCategory || resourceCategory === "interfaces");
-  const showFunctions = hasFunctions && (!resourceCategory || resourceCategory === "functions");
-  const showValueTypes = hasValueTypes && (!resourceCategory || resourceCategory === "valueTypes");
-  const showOntologyCode = hasOntologyCode && (!resourceCategory || resourceCategory === "ontologyCode");
+  const findHealthResource = (issue: OntologyCatalogHealthIssue) => ontologyHealthIssueResourceSelection({
+    actionTypes,
+    functions: logicFunctions,
+    interfaces: data.interfaces ?? [],
+    issue,
+    links: allLinks,
+    objectTypes: data.objectTypes
+  });
+  const showProperties = showCategory("properties", propertyEntries.length);
+  const showLinks = showCategory("linkTypes", linkEntries.length);
+  const showSharedProperties = showCategory("sharedProperties", sharedPropertyEntries.length);
+  const showActions = showCategory("actionTypes", actionTypes.length);
+  const showGroups = showCategory("groups", groupEntries.length);
+  const showInterfaces = showCategory("interfaces", interfaceEntries.length);
+  const showFunctions = showCategory("functions", visibleFunctions.length);
+  const showValueTypes = showCategory("valueTypes", valueTypeEntries.length);
+  const showOntologyCode = showCategory("ontologyCode", ontologyCodeEntries.length);
+  const isObjectFiltered = isSearching || objectStatusFilter !== "all" || objectBackingFilter !== "all" || objectIndexFilter !== "all";
   const objectRows = visibleObjectTypes.map((objectType) => ({
     objectType,
-    row: buildOntologyCatalogRowModel({ i18n, links, objectType })
+    row: buildOntologyCatalogRowModel({ i18n, links: allLinks, objectType, objectTypes: definitionsById.get(objectType.id), projectId })
   }));
   const readyObjectCount = objectRows.filter(({ row }) => row.status === "ready").length;
-  const backedObjectCount = visibleObjectTypes.filter((objectType) => objectType.dataSources.length > 0).length;
-  const linkedObjectCount = visibleObjectTypes.filter((objectType) => links.some((link) => link.from === objectType.id || link.to === objectType.id)).length;
+  const backingSourceCount = new Set(visibleObjectTypes.flatMap(({ dataSources }) => dataSources ?? [])).size;
+  const linkTypeCount = new Set(objectRows.flatMap(({ row }) => row.relatedLinkKeys)).size;
   const catalogHeaderActions = (
     <div className="ontology-discover__actions">
       {!resourceCategory || resourceCategory === "objectTypes" ? (
-        <span className="ontology-object-catalog__filters">
-          <HTMLSelect
-            aria-label={i18n.t("table.status")}
-            value={objectStatusFilter}
-            onChange={(event) => setObjectStatusFilter(event.currentTarget.value as typeof objectStatusFilter)}
-          >
-            <option value="all">{i18n.t("marketplace.filterAllStatuses")}</option>
-            {(["ready", "planned", "draft", "in_review"] as const).map((status) => <option key={status} value={status}>{i18n.status(status)}</option>)}
-          </HTMLSelect>
-          <HTMLSelect
-            aria-label={i18n.t("detail.backingDatasource")}
-            value={objectBackingFilter}
-            onChange={(event) => setObjectBackingFilter(event.currentTarget.value as typeof objectBackingFilter)}
-          >
-            <option value="all">{i18n.t("common.all")}</option>
-            <option value="backed">{i18n.t("detail.backingDatasource")}</option>
-            <option value="multi">{i18n.t("ontology.datasources")}: 2+</option>
-            <option value="unbacked">{i18n.t("common.none")}</option>
-          </HTMLSelect>
-          <HTMLSelect
-            aria-label={i18n.t("detail.indexStatus")}
-            value={objectIndexFilter}
-            onChange={(event) => setObjectIndexFilter(event.currentTarget.value as typeof objectIndexFilter)}
-          >
-            <option value="all">{i18n.t("common.all")}</option>
-            {(["ready", "indexing", "stale", "unavailable"] as const).map((status) => (
-              <option key={status} value={status}>{i18n.t(`ontology.objectIndex.${status}`)}</option>
-            ))}
-          </HTMLSelect>
-        </span>
+        <div className="ontology-object-catalog__filters">
+          <div className="ontology-object-catalog__filter">
+            <span aria-hidden="true">{i18n.t("table.status")}</span>
+            <HTMLSelect
+              aria-label={i18n.t("table.status")}
+              fill
+              value={objectStatusFilter}
+              onChange={(event) => setObjectStatusFilter(event.currentTarget.value as typeof objectStatusFilter)}
+            >
+              <option value="all">{i18n.t("common.all")}</option>
+              {(["ready", "planned", "draft", "in_review"] as const).map((status) => <option key={status} value={status}>{i18n.status(status)}</option>)}
+            </HTMLSelect>
+          </div>
+          <div className="ontology-object-catalog__filter">
+            <span aria-hidden="true">{i18n.t("detail.backingDatasource")}</span>
+            <HTMLSelect
+              aria-label={i18n.t("detail.backingDatasource")}
+              fill
+              value={objectBackingFilter}
+              onChange={(event) => setObjectBackingFilter(event.currentTarget.value as typeof objectBackingFilter)}
+            >
+              <option value="all">{i18n.t("common.all")}</option>
+              <option value="backed">{i18n.t("detail.backingDatasource")}</option>
+              <option value="multi">{i18n.t("ontology.datasources")}: 2+</option>
+              <option value="unbacked">{i18n.t("common.none")}</option>
+            </HTMLSelect>
+          </div>
+          <div className="ontology-object-catalog__filter">
+            <span aria-hidden="true">{i18n.t("detail.indexStatus")}</span>
+            <HTMLSelect
+              aria-label={i18n.t("detail.indexStatus")}
+              fill
+              value={objectIndexFilter}
+              onChange={(event) => setObjectIndexFilter(event.currentTarget.value as typeof objectIndexFilter)}
+            >
+              <option value="all">{i18n.t("common.all")}</option>
+              {(["ready", "indexing", "stale", "unavailable"] as const).map((status) => (
+                <option key={status} value={status}>{i18n.t(`ontology.objectIndex.${status}`)}</option>
+              ))}
+            </HTMLSelect>
+          </div>
+        </div>
       ) : null}
       {catalogSearchOpen ? (
         <InputGroup
@@ -1076,43 +1124,36 @@ function OntologyObjectTypeCatalog({
       ) : null}
       {showSourceMappings ? (
         <OntologySourceMappingsPanel
+          key={JSON.stringify([projectId, branchId])}
+          branchId={branchId}
           canEdit={canEdit}
+          dataSources={data.dataSources}
           sourceMappings={visibleSourceMappings}
+          isSearching={isSearching}
           focusedMappingId={focusedSourceMappingId}
-          objectTypes={objectTypes}
+          objectTypes={data.objectTypes}
           projectId={projectId}
           headerActions={catalogHeaderActions}
-          onPromotionCreated={onRefresh}
+          onPromotionCreated={workingStateId => {
+            if (branchId !== "main") onRefreshWorkingCatalog?.();
+            onOpenSourcePromotion(workingStateId);
+          }}
         />
       ) : null}
       {showHealth ? (
         <OntologyHealthPanel
+          key={JSON.stringify([projectId, branchId])}
           canEdit={canEdit}
           healthIssues={healthIssues}
-          onHealthChange={onHealthChange}
+          healthState={healthState}
           sourceMappings={sourceMappings}
           projectId={projectId}
           query={effectiveCatalogQuery}
           headerActions={resourceCategory === "health" ? catalogHeaderActions : undefined}
           onOpenSourceMapping={onFocusSourceMapping}
-          onOpenDataConnectionSchemaReview={onOpenDataConnectionSchemaReview}
-          canOpenResource={(issue) => Boolean(ontologyHealthIssueResourceSelection({
-            actionTypes,
-            functions: logicFunctions,
-            interfaces: data.interfaces ?? [],
-            issue,
-            links: allLinks,
-            objectTypes
-          }))}
+          canOpenResource={(issue) => Boolean(findHealthResource(issue))}
           onOpenResource={(issue) => {
-            const target = ontologyHealthIssueResourceSelection({
-              actionTypes,
-              functions: logicFunctions,
-              interfaces: data.interfaces ?? [],
-              issue,
-              links: allLinks,
-              objectTypes
-            });
+            const target = findHealthResource(issue);
             if (target) onSelectHealthResource(target);
           }}
         />
@@ -1142,11 +1183,11 @@ function OntologyObjectTypeCatalog({
                 <small>{i18n.status("ready")}</small>
               </div>
               <div>
-                <strong>{i18n.number(backedObjectCount)}</strong>
+                <strong>{i18n.number(backingSourceCount)}</strong>
                 <small>{i18n.t("detail.backingDatasource")}</small>
               </div>
               <div>
-                <strong>{i18n.number(linkedObjectCount)}</strong>
+                <strong>{i18n.number(linkTypeCount)}</strong>
                 <small>{i18n.t("managerNav.linkTypes")}</small>
               </div>
             </div>
@@ -1154,7 +1195,7 @@ function OntologyObjectTypeCatalog({
           <div className="ontology-object-catalog__grid">
             {objectRows.map(({ objectType, row }) => {
               return (
-                <button className="ontology-object-row" key={objectType.id} onClick={() => onSelect(objectType)} type="button">
+                <button className="ontology-object-row" key={ontologyScopedResourceKey(objectType)} onClick={() => onSelect(objectType)} type="button">
                   <span className="ontology-object-row__identity">
                     <span className="ontology-object-row__icon">
                       <Icon icon="cube" />
@@ -1163,6 +1204,7 @@ function OntologyObjectTypeCatalog({
                   <span className="ontology-object-row__description">
                     <strong>{row.displayName}</strong>
                     <code>{objectType.id}</code>
+                    {row.sourceLabel ? <small className="ontology-object-row__source" title={row.sourceLabel}>{row.sourceLabel}</small> : null}
                     <small>{row.description}</small>
                   </span>
                   <Tag minimal intent={statusIntent(row.status)}>
@@ -1178,7 +1220,10 @@ function OntologyObjectTypeCatalog({
             })}
           </div>
           {!objectRows.length ? (
-            <EmptyState title={i18n.t("launch.noResults")} description={i18n.t("ontology.noObjectsDescription")} />
+            <EmptyState
+              title={i18n.t(isObjectFiltered ? "ontology.catalog.noSearchResults" : "ontology.noObjects")}
+              description={i18n.t(isObjectFiltered ? "ontology.catalog.noSearchResultsDescription" : "ontology.noObjectsDescription")}
+            />
           ) : null}
         </div>
       ) : null}
@@ -1186,6 +1231,7 @@ function OntologyObjectTypeCatalog({
         <OntologyCatalogEntrySection
           entries={propertyEntries}
           icon="properties"
+          isSearching={isSearching}
           title={i18n.t("managerNav.properties")}
           headerActions={resourceCategory === "properties" ? catalogHeaderActions : undefined}
           onSelect={onSelectResource}
@@ -1201,6 +1247,7 @@ function OntologyObjectTypeCatalog({
           <OntologyCatalogEntrySection
             entries={linkEntries}
             icon="link"
+            isSearching={isSearching}
             title={i18n.t("managerNav.linkTypes")}
             headerActions={resourceCategory === "linkTypes" ? catalogHeaderActions : undefined}
             createLabel={i18n.t("ontology.linkWizard.title")}
@@ -1213,6 +1260,7 @@ function OntologyObjectTypeCatalog({
         <OntologyCatalogEntrySection
           entries={sharedPropertyEntries}
           icon="globe-network"
+          isSearching={isSearching}
           title={i18n.t("managerNav.sharedProperties")}
           headerActions={resourceCategory === "sharedProperties" ? catalogHeaderActions : undefined}
           createLabel={`${i18n.t("common.new")} ${i18n.t("managerNav.sharedProperties")}`}
@@ -1231,6 +1279,9 @@ function OntologyObjectTypeCatalog({
             actionTypes={actionTypes}
             query={effectiveCatalogQuery}
             headerActions={resourceCategory === "actionTypes" ? catalogHeaderActions : undefined}
+            registryLoaded={actionRegistryLoaded}
+            refreshing={refreshing}
+            onRefresh={onRefresh}
             onSelectAction={onSelectAction}
           />
         </div>
@@ -1239,6 +1290,7 @@ function OntologyObjectTypeCatalog({
         <OntologyCatalogEntrySection
           entries={groupEntries}
           icon="folder-close"
+          isSearching={isSearching}
           title={i18n.t("managerNav.groups")}
           headerActions={resourceCategory === "groups" ? catalogHeaderActions : undefined}
           createLabel={`${i18n.t("common.new")} ${i18n.t("managerNav.groups")}`}
@@ -1250,6 +1302,7 @@ function OntologyObjectTypeCatalog({
         <OntologyCatalogEntrySection
           entries={interfaceEntries}
           icon="diagram-tree"
+          isSearching={isSearching}
           title={i18n.t("managerNav.interfaces")}
           headerActions={resourceCategory === "interfaces" ? catalogHeaderActions : undefined}
           createLabel={`${i18n.t("common.new")} ${i18n.t("managerNav.interfaces")}`}
@@ -1309,13 +1362,17 @@ function OntologyObjectTypeCatalog({
           </section>
         </div>
       ) : null}
-      {resourceCategory === "functions" && logicFunctions.length > 0 && visibleFunctions.length === 0 ? (
-        <EmptyState title={i18n.t("ontology.functionSearchNoResults")} description={i18n.t("ontology.functionSearchNoResultsDescription")} />
+      {resourceCategory === "functions" && visibleFunctions.length === 0 ? (
+        <EmptyState
+          title={i18n.t(isSearching ? "ontology.functionSearchNoResults" : "ontology.functions")}
+          description={i18n.t(isSearching ? "ontology.functionSearchNoResultsDescription" : "ontology.auxEditor.emptyCategory")}
+        />
       ) : null}
       {showValueTypes ? (
         <OntologyCatalogEntrySection
           entries={valueTypeEntries}
           icon="numbered-list"
+          isSearching={isSearching}
           title={i18n.t("managerNav.valueTypes")}
           headerActions={resourceCategory === "valueTypes" ? catalogHeaderActions : undefined}
           createLabel={`${i18n.t("common.new")} ${i18n.t("managerNav.valueTypes")}`}
@@ -1327,6 +1384,7 @@ function OntologyObjectTypeCatalog({
         <OntologyCatalogEntrySection
           entries={ontologyCodeEntries}
           icon="code"
+          isSearching={isSearching}
           title={i18n.t("createMenu.ontologyCode.title")}
           headerActions={resourceCategory === "ontologyCode" ? catalogHeaderActions : undefined}
           createLabel={`${i18n.t("common.new")} ${i18n.t("createMenu.ontologyCode.title")}`}
@@ -1334,10 +1392,8 @@ function OntologyObjectTypeCatalog({
           onSelect={onSelectResource}
         />
       ) : null}
-      {resourceCategory !== "functions" &&
+      {!resourceCategory &&
       !showObjects &&
-      !showSourceMappings &&
-      !showHealth &&
       !showProperties &&
       !showLinks &&
       !showSharedProperties &&
@@ -1347,48 +1403,9 @@ function OntologyObjectTypeCatalog({
       !showFunctions &&
       !showValueTypes &&
       !showOntologyCode ? (
-        <EmptyState title={i18n.t("ontology.noObjects")} description={i18n.t("ontology.noObjectsDescription")} />
-      ) : null}
-      {resourceCategory === "sharedProperties" && !showSharedProperties ? (
-        <OntologyAuxiliaryResourceEmptyState
-          headerActions={catalogHeaderActions}
-          title={i18n.t("managerNav.sharedProperties")}
-          onCreate={canEdit ? () => onCreateResource("sharedProperty") : undefined}
-        />
-      ) : null}
-      {resourceCategory === "linkTypes" && !showLinks ? (
-        <OntologyAuxiliaryResourceEmptyState
-          headerActions={catalogHeaderActions}
-          title={i18n.t("managerNav.linkTypes")}
-          onCreate={canEdit ? () => onCreateResource("linkType") : undefined}
-        />
-      ) : null}
-      {resourceCategory === "groups" && !showGroups ? (
-        <OntologyAuxiliaryResourceEmptyState
-          headerActions={catalogHeaderActions}
-          title={i18n.t("managerNav.groups")}
-          onCreate={canEdit ? () => onCreateResource("group") : undefined}
-        />
-      ) : null}
-      {resourceCategory === "interfaces" && !showInterfaces ? (
-        <OntologyAuxiliaryResourceEmptyState
-          headerActions={catalogHeaderActions}
-          title={i18n.t("managerNav.interfaces")}
-          onCreate={canEdit ? () => onCreateResource("interface") : undefined}
-        />
-      ) : null}
-      {resourceCategory === "valueTypes" && !showValueTypes ? (
-        <OntologyAuxiliaryResourceEmptyState
-          headerActions={catalogHeaderActions}
-          title={i18n.t("managerNav.valueTypes")}
-          onCreate={canEdit ? () => onCreateResource("valueType") : undefined}
-        />
-      ) : null}
-      {resourceCategory === "ontologyCode" && !showOntologyCode ? (
-        <OntologyAuxiliaryResourceEmptyState
-          headerActions={catalogHeaderActions}
-          title={i18n.t("createMenu.ontologyCode.title")}
-          onCreate={canEdit ? () => onCreateResource("ontologyCode") : undefined}
+        <EmptyState
+          title={i18n.t(isSearching ? "ontology.catalog.noSearchResults" : "ontology.noObjects")}
+          description={i18n.t(isSearching ? "ontology.catalog.noSearchResultsDescription" : "ontology.noObjectsDescription")}
         />
       ) : null}
     </div>
@@ -1402,35 +1419,10 @@ function ontologyCatalogSectionOrder(category: "objectTypes" | "actionTypes" | "
   return index < 0 ? 10 : index + 1;
 }
 
-function OntologyAuxiliaryResourceEmptyState({ title, headerActions, onCreate }: { title: string; headerActions?: ReactNode; onCreate?: () => void }) {
-  const i18n = useI18n();
-  return (
-    <section className="ontology-object-catalog__resources" aria-label={title}>
-      <Panel
-        className="ontology-resource-header-bar"
-        icon="folder-open"
-        title={
-          <span className="ontology-resource-panel-title">
-            {title}
-          <Tag minimal>{i18n.number(0)}</Tag>
-        </span>
-        }
-        headingAccessory={
-          <span className="ontology-resource-header-actions">
-            {headerActions}
-            <Button icon="plus" intent="primary" small text={i18n.t("ontology.auxEditor.createDraft")} onClick={onCreate} />
-          </span>
-        }
-      >
-        {null}
-      </Panel>
-      <EmptyState title={title} description={i18n.t("ontology.auxEditor.emptyCategory")} />
-    </section>
-  );
-}
 function OntologyCatalogEntrySection({
   entries,
   icon,
+  isSearching,
   title,
   headerActions,
   createLabel,
@@ -1439,6 +1431,7 @@ function OntologyCatalogEntrySection({
 }: {
   entries: OntologyCatalogEntry[];
   icon: string;
+  isSearching: boolean;
   title: string;
   headerActions?: ReactNode;
   createLabel?: string;
@@ -1470,11 +1463,17 @@ function OntologyCatalogEntrySection({
       >
         {null}
       </Panel>
+      {!entries.length ? (
+        <EmptyState
+          title={isSearching ? i18n.t("ontology.catalog.noSearchResults") : title}
+          description={i18n.t(isSearching ? "ontology.catalog.noSearchResultsDescription" : "ontology.auxEditor.emptyCategory")}
+        />
+      ) : null}
       <div className="ontology-object-catalog__grid">
         {entries.map((entry) => (
           <button
             className="ontology-object-row ontology-resource-row"
-            key={`${entry.selectionType}:${entry.id}`}
+            key={entry.key ?? `${entry.selectionType}:${entry.id}`}
             onClick={() => onSelect(entry)}
             type="button"
           >

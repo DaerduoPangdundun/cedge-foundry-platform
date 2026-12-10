@@ -1,3 +1,55 @@
+@media (max-width: 980px) {
+  .pipeline-context-menu__items {
+    justify-content: space-between;
+    gap: 4px;
+  }
+
+  .pipeline-context-menu .bp6-button.bp6-small {
+    justify-content: center;
+    min-width: 28px;
+    height: 32px;
+  }
+
+  .pipeline-context-branch-button .bp6-button-text,
+  .pipeline-context-branch-button .bp6-icon-caret-down {
+    display: none;
+  }
+
+  .pipeline-context-actions > .pipeline-context-actions__wide {
+    display: none;
+  }
+
+  .pipeline-context-actions > .pipeline-context-actions__compact {
+    display: inline-flex;
+  }
+
+  .pipeline-context-actions .bp6-button.bp6-small {
+    justify-content: center;
+    min-width: 32px;
+    height: 32px;
+  }
+}
+
+@media (max-width: 360px) {
+  .pipeline-context-menu__items {
+    gap: 0;
+  }
+
+  .pipeline-context-menu .bp6-button.bp6-small {
+    min-width: 26px;
+  }
+
+  .pipeline-context-actions {
+    gap: 3px;
+  }
+
+  .pipeline-context-actions .bp6-button.bp6-small {
+    min-width: 28px;
+    width: 28px;
+    padding: 0;
+  }
+}
+
 @media (max-width: 1280px) {
   .pipeline-context-actions .bp6-button-text,
   .pipeline-tool-group > span {
@@ -69,13 +121,62 @@
   }
 
   .pipeline-builder-grid.output-config-open,
+  .pipeline-builder-grid.output-config-open.deploy-open,
   .pipeline-builder-grid.outputs-collapsed,
   .pipeline-builder-grid.outputs-collapsed.output-config-open {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .pipeline-outputs-panel {
+  .pipeline-builder-grid:not(.pre-create) {
+    grid-template-rows: minmax(0, 1fr) clamp(112px, 24dvh, 192px);
+  }
+
+  .pipeline-builder-grid.outputs-collapsed:not(.pre-create) {
+    grid-template-rows: minmax(0, 1fr) 34px;
+  }
+
+  .pipeline-builder-grid.output-details-open:not(.pre-create) {
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .pipeline-builder-grid.output-details-open > .pipeline-graph-region {
     display: none;
+  }
+
+  .pipeline-builder-grid > .pipeline-outputs-panel {
+    border-top: 1px solid #c7d1dc;
+  }
+
+  .pipeline-outputs-panel > header {
+    overflow-x: auto;
+    white-space: nowrap;
+  }
+
+  .pipeline-outputs-panel > header > .bp6-button {
+    flex-shrink: 0;
+  }
+
+  .pipeline-builder-grid > .pipeline-outputs-panel.deploy-panel {
+    width: 100%;
+  }
+
+  .pipeline-deploy-resize-handle,
+  .pipeline-output-mini-graph {
+    display: none;
+  }
+
+  .pipeline-output-content {
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .pipeline-output-rail {
+    display: flex;
+    align-items: stretch;
+    overflow-x: auto;
+  }
+
+  .pipeline-output-rail button {
+    width: auto;
   }
 }
 

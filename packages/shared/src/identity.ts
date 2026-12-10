@@ -6,6 +6,7 @@ export const PLATFORM_AUTH_PASSWORD_MIN_LENGTH = 10;
 export type PlatformPrincipalSource =
   | "system"
   | "api_key"
+  | "mcp_oauth"
   | "function_runtime"
   | "verified_session"
   | "unknown";
@@ -129,6 +130,13 @@ export interface PlatformAuthIdentitySource {
   entityId?: string;
   x509Certificate?: string;
   x509CertificateFingerprint?: string;
+}
+
+/** Account-level management access policy; does not upgrade session authentication assurance. */
+export function platformAccountMeetsAccessPolicy(session: Pick<PlatformAuthSessionResponse, "authenticated" | "principal" | "user" | "session"> | null | undefined): boolean {
+  if (!session?.authenticated || session.principal?.source !== "verified_session" || session.user?.status !== "active") return false;
+  return Boolean(session.user.mfa?.passkeys?.length)
+    || (session.session?.authenticationMethods?.includes("password") === true && !session.user.passwordRisk?.changeRequired);
 }
 
 export interface PlatformAuthUser {
@@ -291,6 +299,41 @@ export interface PlatformAuthSessionUserSummary {
   username: string;
   displayName: string;
   status: PlatformAuthUserStatus;
+}
+
+export {
+  createPlatformAccountActivityObserver,
+  PLATFORM_ACCOUNT_USAGE_HEARTBEAT_INTERVAL_MS,
+  type PlatformAccountActivityObserver,
+  type PlatformAccountUsageHeartbeatRequest,
+  type PlatformAccountUsageHeartbeatResponse
+} from "./identity_activity.js";
+
+export interface PlatformAccountUsageSummary {
+  ok: true;
+  kind: "platform_account_usage_summary";
+  month: string;
+  timeZone: "UTC";
+  activeMilliseconds: number;
+  days: Array<{ date: string; activeMilliseconds: number }>;
+}
+
+export interface PlatformAccountUsageReportEntry {
+  userId: string;
+  activeMilliseconds: number;
+  activeDays: number;
+}
+
+export interface PlatformAccountUsageMonthReport {
+  ok: true;
+  kind: "platform_account_usage_month_report";
+  organizationId: string;
+  spaceId: string;
+  month: string;
+  timeZone: "UTC";
+  generatedAt: string;
+  accounts: PlatformAccountUsageReportEntry[];
+  nextAfterUserId?: string;
 }
 
 export interface PlatformAuthSessionRecord extends PlatformAuthSession {
@@ -667,13 +710,22 @@ export interface PlatformAuthPasswordRecoveryResetRequest extends PlatformAuthLo
   usernameOrEmail?: string;
   username?: string;
   email?: string;
-  answer?: string;
+  recoveryCode: string;
   newPassword?: string;
 }
 
 export interface PlatformAuthPasswordRecoveryResetResponse {
   ok: true;
   revokedSessions: number;
+}
+
+export interface PlatformAuthPasswordRecoveryCodeRequest {
+  currentPassword: string;
+}
+
+export interface PlatformAuthPasswordRecoveryCodeResponse {
+  ok: true;
+  recoveryCode: string;
 }
 
 export interface PlatformAuthMfaStatusResponse {
@@ -770,6 +822,10 @@ export interface PlatformAuthSessionStartResponse {
   session: PlatformAuthSession;
   access?: PlatformAuthEffectiveAccess;
   expiresAt: string;
+}
+
+export interface PlatformAuthRegistrationResponse extends PlatformAuthSessionStartResponse {
+  recoveryCode: string;
 }
 
 export interface PlatformAuthLogoutResponse {

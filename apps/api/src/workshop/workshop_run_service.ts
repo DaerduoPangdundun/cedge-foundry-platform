@@ -4,7 +4,9 @@ import type {
   WriteProposalRecord
 } from "#shared/actions";
 import type { LogicFunctionId } from "#shared/logic";
+import { workshopActionSavedObjectSetId } from "./workshop_action_object_set.js";
 import type {
+  WorkshopDraftRecord,
   WorkshopRuntimeObjectRecord,
   WorkshopVariable,
   WorkshopWidgetInstance,
@@ -30,8 +32,8 @@ import type { PlatformPersistenceService } from "../core/persistence/platform_pe
 import type { ActionAttachmentService } from "../actions/attachments/action_attachment_service.js";
 import type { ActionMediaService } from "../actions/attachments/action_media_service.js";
 import type { SavedObjectSetTargetPolicy } from "../core/runtime/runtime_env.js";
-import type { PlatformProjectContextFilters } from "../platform/projects/project_context_filtering.js";
-import { projectContextMatches } from "../platform/projects/project_context_filtering.js";
+import type { PlatformProjectContextFilters } from "../platform/projects/access/project_context_filtering.js";
+import { projectContextMatches } from "../platform/projects/access/project_context_filtering.js";
 
 type LogicFunctionExecutor = {
   function?: {
@@ -80,51 +82,19 @@ export async function runWorkshopWidget(
     throw new WorkshopRunError("workshop draft not found in requested project scope", 404);
   }
 
-  const widgetId = requiredString(request.widgetId, "widgetId");
-  const widget = draft.payload.widgets.find((item) => item.id === widgetId);
-  if (!widget) throw new WorkshopRunError("workshop widget not found", 404);
-  if (!isRunnableActionWidget(widget.kind)) throw new WorkshopRunError("workshop widget is not an action output widget", 400);
+  return runResolvedWorkshopWidget(draft, request, filters, dependencies);
+}
 
-  const configuredActionId = optionalString(widget.configuration.actionTypeId);
-  const actionId = optionalString(request.actionId) ?? configuredActionId;
-  if (!actionId) throw new WorkshopRunError("workshop action widget is missing actionId", 400);
-  if (configuredActionId && configuredActionId !== actionId) {
-    throw new WorkshopRunError("workshop action does not match widget binding", 409);
-  }
-
-  const outputVariable = outputVariableForWidget(widget, draft.payload.variables);
-  const action = actionDefinition(actionId, dependencies.actions);
-
-  const currentObject = await verifiedCurrentObject(
-    request.currentObject,
-    action,
-    widget,
-    draft.payload.variables,
-    dependencies
-  );
-  const input = normalizedActionInput(action, widget, recordValue(request.input), currentObject);
-  const criteriaParameters = await authoritativeActionSubmissionParameters(input, action, {
-    objects: dependencies.objects,
-    access: dependencies.objectAccess
-  });
-  if (!criteriaParameters.ok) {
-    throw new WorkshopRunError(criteriaParameters.error, criteriaParameters.status);
-  }
-  const submission = evaluateActionSubmissionCriteria({
-    criteria: action.submissionCriteria,
-    parameters: criteriaParameters.parameters,
-    principal: dependencies.principal,
-    organizationId: dependencies.organizationId,
-    executionContext: { ontologyScenario: false }
-  });
-  if (!submission.ok) {
-    throw new WorkshopRunError(
-      submission.message ?? "Action submission criteria were not met.",
-      422
-    );
-  }
-  const actor = optionalString(request.actor);
-  if (!actor) throw new WorkshopRunError("verified actor is required for workshop widget runs", 401);
+/** Server-only payload entry. The public draft route remains a separate authorization path. */
+export async function runResolvedWorkshopWidget(
+  draft: Pick<WorkshopDraftRecord, "draftId" | "projectId" | "resourceId" | "resourceType" | "projectBinding" | "payload">,
+  request: WorkshopWidgetRunRequest,
+  filters: PlatformProjectContextFilters,
+  dependencies: WorkshopRunDependencies,
+  binding?: { action: ActionTypeDefinition; beforeExecute: () => Promise<void>; idempotencyKey?: string; idempotencyRequestDigest?: string }
+): Promise<WorkshopWidgetRunResponse> {
+  const draftId = draft.draftId;
+  const { widget, action, outputVariable, projectObjectAccess, currentObject, input, criteriaParameters, actor } = await prepareWorkshopWidgetInput(draft, request, dependencies, binding?.action);
   if (request.mode === "submit") {
     if (!dependencies.proposals) {
       throw new WorkshopRunError("governed Action proposal service is unavailable for Workshop submissions", 503);
@@ -143,8 +113,8 @@ export async function runWorkshopWidget(
       target: currentObject
         ? `${currentObject.objectTypeId}/${currentObject.objectId}`
         : action.ontology.primaryObjectType,
-      ...(workshopInputSavedObjectSetId(widget, draft.payload.variables)
-        ? { savedObjectSetId: workshopInputSavedObjectSetId(widget, draft.payload.variables) }
+      ...(workshopActionSavedObjectSetId(widget, draft.payload.variables, draft.payload.widgets)
+        ? { savedObjectSetId: workshopActionSavedObjectSetId(widget, draft.payload.variables, draft.payload.widgets) }
         : {}),
       parameters: criteriaParameters.parameters ?? input,
       rationale: action.description || `Submit ${action.title || action.id} from Workshop`,
@@ -154,7 +124,7 @@ export async function runWorkshopWidget(
       actions: dependencies.actions,
       objects: dependencies.objects,
       principal: dependencies.principal,
-      access: dependencies.objectAccess,
+      access: projectObjectAccess,
       actionType: action,
       attachments: dependencies.attachments,
       media: dependencies.media,
@@ -167,8 +137,12 @@ export async function runWorkshopWidget(
         prepared.status
       );
     }
+    await binding?.beforeExecute();
+    if (binding && !evaluateActionSubmissionCriteria({ criteria: action.submissionCriteria, parameters: criteriaParameters.parameters ?? input,
+      principal: dependencies.principal, organizationId: dependencies.organizationId, executionContext: { ontologyScenario: false } }).ok) throw new WorkshopRunError("Action submission criteria changed before dispatch", 422);
     const proposalResponse = await dependencies.proposals.create({
       ...prepared.request,
+      ...(binding?.idempotencyKey ? { idempotencyKey: binding.idempotencyKey, idempotencyRequestDigest: binding.idempotencyRequestDigest, expectedActionTypeVersion: action.version } : {}),
       actor,
       ...(dependencies.organizationId ? { organizationId: dependencies.organizationId } : {}),
       ...(dependencies.spaceId ? { spaceId: dependencies.spaceId } : {})
@@ -218,11 +192,14 @@ export async function runWorkshopWidget(
   if (!functionId) throw new WorkshopRunError("workshop Action preview is not bound to a Logic function", 400);
   const functionVersion = actionLogicFunctionVersion(action);
   if (!dependencies.logic) throw new WorkshopRunError("logic service is unavailable for workshop previews", 503);
-  const definition = await dependencies.logic.getFunction(functionId as LogicFunctionId);
+  const definition = await dependencies.logic.getFunction(functionId as LogicFunctionId, binding ? { ...filters, organizationId: dependencies.organizationId, spaceId: dependencies.spaceId } : undefined);
   if (!definition) throw new WorkshopRunError("workshop Action preview Logic function was not found", 404);
   if (filters.projectId && definition.projectBinding?.projectId && definition.projectBinding.projectId !== filters.projectId) {
     throw new WorkshopRunError("workshop Action preview Logic function is outside project scope", 403);
   }
+  await binding?.beforeExecute();
+  if (binding && !evaluateActionSubmissionCriteria({ criteria: action.submissionCriteria, parameters: criteriaParameters.parameters ?? input,
+    principal: dependencies.principal, organizationId: dependencies.organizationId, executionContext: { ontologyScenario: false } }).ok) throw new WorkshopRunError("Action submission criteria changed before dispatch", 422);
   const runResponse = await dependencies.logic.runFunction({
     functionId: functionId as LogicFunctionId,
     ...(functionVersion?.range
@@ -255,14 +232,68 @@ export async function runWorkshopWidget(
   };
 }
 
-function workshopInputSavedObjectSetId(
-  widget: WorkshopWidgetInstance,
-  variables: WorkshopVariable[]
-): string | undefined {
-  const variableId = primaryInputVariableId(widget);
-  if (!variableId) return undefined;
-  const definition = variables.find((variable) => variable.id === variableId)?.definition;
-  return definition?.kind === "ontology_object_set" ? definition.savedObjectSetId : undefined;
+async function prepareWorkshopWidgetInput(
+  draft: Pick<WorkshopDraftRecord, "payload" | "projectId">, request: WorkshopWidgetRunRequest,
+  dependencies: WorkshopRunDependencies, boundAction?: ActionTypeDefinition
+) {
+  const widgetId = requiredString(request.widgetId, "widgetId");
+  const widget = draft.payload.widgets.find((item) => item.id === widgetId);
+  if (!widget) throw new WorkshopRunError("workshop widget not found", 404);
+  if (!isRunnableActionWidget(widget.kind)) throw new WorkshopRunError("workshop widget is not an action output widget", 400);
+
+  const configuredActionId = optionalString(widget.configuration.actionTypeId);
+  const actionId = optionalString(request.actionId) ?? configuredActionId;
+  if (!actionId) throw new WorkshopRunError("workshop action widget is missing actionId", 400);
+  if (configuredActionId && configuredActionId !== actionId) {
+    throw new WorkshopRunError("workshop action does not match widget binding", 409);
+  }
+
+  const outputVariable = outputVariableForWidget(widget, draft.payload.variables);
+  const action = boundAction ?? actionDefinition(actionId, dependencies.actions);
+  const projectObjectAccess = dependencies.objectAccess
+    ? projectScopedObjectAccess(dependencies.objectAccess)
+    : undefined;
+
+  const currentObject = await verifiedCurrentObject(
+    request.currentObject,
+    action,
+    widget,
+    draft.payload.variables,
+    dependencies
+  );
+  const input = normalizedActionInput(action, widget, recordValue(request.input), currentObject);
+  const criteriaParameters = await authoritativeActionSubmissionParameters(input, action, {
+    objects: dependencies.objects,
+    access: projectObjectAccess
+  });
+  if (!criteriaParameters.ok) {
+    throw new WorkshopRunError(criteriaParameters.error, criteriaParameters.status);
+  }
+  const submission = evaluateActionSubmissionCriteria({
+    criteria: action.submissionCriteria,
+    parameters: criteriaParameters.parameters,
+    principal: dependencies.principal,
+    organizationId: dependencies.organizationId,
+    executionContext: { ontologyScenario: false }
+  });
+  if (!submission.ok) {
+    throw new WorkshopRunError(
+      submission.message ?? "Action submission criteria were not met.",
+      422
+    );
+  }
+  const actor = optionalString(request.actor);
+  if (!actor) throw new WorkshopRunError("verified actor is required for workshop widget runs", 401);
+  return { widget, action, outputVariable, projectObjectAccess, currentObject, input, criteriaParameters, actor };
+}
+
+/** Shares Action parameter/default/ObjectSet/submission checks with actual execution. */
+export async function validateResolvedWorkshopWidget(
+  draft: Pick<WorkshopDraftRecord, "payload" | "projectId">, request: WorkshopWidgetRunRequest,
+  dependencies: WorkshopRunDependencies, action: ActionTypeDefinition
+): Promise<{ valid: true }> {
+  await prepareWorkshopWidgetInput(draft, request, dependencies, action);
+  return { valid: true };
 }
 
 function proposalRuntimeObjectRecord(
@@ -292,11 +323,11 @@ function normalizedActionInput(
   action: ActionTypeDefinition,
   widget: WorkshopWidgetInstance,
   submitted: Record<string, unknown>,
-  currentObject?: { objectId: string; objectTypeId: string }
+  currentObject?: VerifiedWorkshopObject
 ): Record<string, unknown> {
   const input: Record<string, unknown> = {};
   for (const parameter of action.parameters ?? []) {
-    const value = actionParameterValue(parameter, widget, submitted, currentObject);
+    const value = actionParameterValue(parameter, widget, submitted, currentObject, action.parameters);
     if (parameter.required && isMissingParameterValue(value)) {
       throw new WorkshopRunError(`action parameter ${parameter.id} is required`, 422);
     }
@@ -316,14 +347,24 @@ function actionParameterValue(
   parameter: ActionParameterDefinition,
   widget: WorkshopWidgetInstance,
   submitted: Record<string, unknown>,
-  currentObject?: { objectId: string; objectTypeId: string }
+  currentObject?: VerifiedWorkshopObject,
+  parameters: ActionParameterDefinition[] = []
 ): unknown {
+  const definition = parameter.defaultValue;
+  if (definition?.kind === "object_property") {
+    const source = parameters.find(item => item.id === definition.objectParameterId);
+    // Only the authoritative lookup supplies current-object properties. Widget
+    // defaults and visitor-submitted properties cannot override the revision.
+    if (source?.defaultValue?.kind === "current_object" && definition.propertyId) {
+      return currentObject?.properties[definition.propertyId];
+    }
+  }
   const parameterDefaults = recordValue(widget.configuration.parameterDefaults);
   const localDefault = parameterDefaults[parameter.id];
   const globalDefault = parameter.defaultValue?.kind === "static"
     ? parameter.defaultValue.value
     : parameter.defaultValue?.kind === "current_object"
-      ? currentObject
+      ? currentObject && { objectId: currentObject.objectId, objectTypeId: currentObject.objectTypeId }
     : undefined;
   if (parameter.visibility === "hidden" || parameter.inputMode === "read_only") {
     return localDefault ?? globalDefault;
@@ -333,13 +374,15 @@ function actionParameterValue(
     : localDefault ?? globalDefault;
 }
 
+interface VerifiedWorkshopObject { objectId: string; objectTypeId: string; properties: Record<string, unknown> }
+
 async function verifiedCurrentObject(
   candidate: unknown,
   action: ActionTypeDefinition,
   widget: WorkshopWidgetInstance,
   variables: WorkshopVariable[],
   dependencies: WorkshopRunDependencies
-): Promise<{ objectId: string; objectTypeId: string } | undefined> {
+): Promise<VerifiedWorkshopObject | undefined> {
   const currentObjectParameters = action.parameters.filter((parameter) =>
     parameter.defaultValue?.kind === "current_object"
   );
@@ -368,13 +411,22 @@ async function verifiedCurrentObject(
   const authoritative = await dependencies.objects.get(
     objectTypeId,
     objectId,
-    dependencies.objectAccess,
+    projectScopedObjectAccess(dependencies.objectAccess),
     { scope: "project" }
   );
   if (!authoritative || authoritative.objectTypeId !== objectTypeId || authoritative.objectId !== objectId) {
     throw new WorkshopRunError("workshop current object is unavailable in the verified project scope", 422);
   }
-  return { objectId, objectTypeId };
+  return { objectId, objectTypeId, properties: recordValue(authoritative.properties) };
+}
+
+function projectScopedObjectAccess(access: PlatformObjectSetAccessRequest): PlatformObjectSetAccessRequest {
+  const {
+    resourceId: _workshopResourceId,
+    resourceType: _workshopResourceType,
+    ...projectAccess
+  } = access;
+  return { ...projectAccess, scope: "project" };
 }
 
 function isMissingParameterValue(value: unknown): boolean {

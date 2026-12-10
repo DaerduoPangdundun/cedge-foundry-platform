@@ -4,7 +4,8 @@ import type { NotepadAiEvidence, NotepadAiRequest } from "#shared/notepad-ai";
 import type { PlatformVectorStoreRecord } from "#shared/vector-store";
 import {
   createAipEmbeddingProviderConfig,
-  requestAipEmbedding
+  requestAipEmbedding,
+  type AipModelAccessContext
 } from "../../aip_control/aip_control.js";
 import type { PlatformPersistenceService } from "../../core/persistence/platform_persistence_service.js";
 import type { PlatformStorageOptions } from "../../core/persistence/platform_storage.js";
@@ -38,6 +39,7 @@ export interface PlatformNotepadAiReferenceRetrievalPort {
 export interface PlatformNotepadAiReferenceRetrievalOptions {
   appRoot: string;
   access: PlatformProjectAccessOptions;
+  modelAccess?: AipModelAccessContext;
   organizationId: string;
   spaceId: string;
   projects: PlatformProjectService;
@@ -103,10 +105,8 @@ export function createPlatformNotepadAiReferenceRetrieval(
         }
         const embeddingConfig = await (embeddingConfigPromise ??= createAipEmbeddingProviderConfig({
           appRoot: options.appRoot,
-          // Knowledge indexing is a platform-managed Notepad capability. The
-          // request actor still governs project-resource authorization through
-          // `access`, while the embedding model and credential resolve only
-          // from the governed platform default.
+          modelAccess: options.modelAccess,
+          actor: options.modelAccess ? {userId: options.modelAccess.actorId} : undefined,
           persistence: options.persistence,
           storage: options.storage,
           tenant: {

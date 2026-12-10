@@ -16,12 +16,14 @@ import type {
   CodeBranchCreateRequest,
   CodeBranchDeleteRequest,
   CodeBranchDeleteResult,
-  CodeBranchMergeRequest,
   CodeBranchMergeResult,
   CodeChangeSummary,
   CodeCommit,
   CodeCommitRequest,
   CodeDiff,
+  CodeDirectoryRenameRequest,
+  CodeDirectoryDeleteRequest,
+  CodeDirectoryMutationResult,
   CodeFile,
   CodeFileDeleteRequest,
   CodeFileDeleteResult,
@@ -33,7 +35,6 @@ import type {
   CodeFileSaveResult,
   CodeFileSearchResult,
   CodeProjectContext,
-  CodeRequiredReviewer,
   CodeRepository,
   CodeRepositorySettings,
   CodeRepositoryCreateRequest,
@@ -52,10 +53,20 @@ import type {
 import { CodeServiceError, requireCodeActor } from "../core/domain.js";
 import type {
   AuthorizedCodeRepositoryCreateRequest,
+  AuthorizedCodeBranchMergeRequest,
   AuthorizedCodeRepositoryDeleteRequest,
   AuthorizedCodeRepositoryUpdateRequest,
+  CodeCommittedBranchSnapshot,
   RepositoryProvider
 } from "../repositories/repository_provider.js";
+import {
+  codeCommittedSnapshot,
+  compareCommittedCodeBranchFiles,
+  loadCommittedCodeBranchSnapshot,
+  renderCodeBranchDiff
+} from "./postgres_code_branch_snapshot.js";
+import {planCodeRepositoryResourceProjection, type CodeProjectResourceSyncResult} from "./postgres_code_resource_projection.js";
+import { currentCodeBranch, runWithCodeBranch } from "../repositories/code_branch_context.js";
 import {
   findCodeRepositoryTemplate,
   listCodeRepositoryTemplates,
@@ -75,7 +86,7 @@ import type {
   PlatformProjectResourceRecord,
   PlatformProjectService
 } from "../../platform/projects/platform_project_contract.js";
-import { projectAccessIsElevated } from "../../platform/projects/platform_project_access_elevation.js";
+import { projectAccessIsElevated } from "../../platform/projects/access/platform_project_access_elevation.js";
 import { platformTenantScope, type PlatformTenantScope } from "../../platform/tenancy/platform_tenant_scope.js";
 import type {
   PlatformCodeFileListOptions,
@@ -95,189 +106,31 @@ import {
   nowIso,
   slugifyIdentifier
 } from "./postgres_code_model.js";
+import {
+  defaultRepositorySettings,
+  isStableSemanticVersion,
+  normalizedRepositorySettings,
+  resolveCodeRepositoryFallbackBranches
+} from "./postgres_code_repository_settings.js";
+import { compareCodeWorkingTree } from "./postgres_code_working_tree.js";
+import { planCodeDirectoryMutation } from "./postgres_code_directory.js";
+import {codeRepositoryRevision, rememberCodeRepositoryRevision} from "./code_repository_revision.js";
+import {captureNativeCodeCommit,captureNativeWorkingCode,validateNativeCodeCapture,requireNativeCodeCommit,type NativeCodeSourceCapture,type PreparedCodeCommit} from "./code_commit_preparation.js";
+import type {CodeBuildSourceSnapshot} from "../core/foundry_code.js";
+import {isDeepStrictEqual} from "node:util";
+import {createPlatformPersistenceCommitGuard} from "../../core/persistence/platform_execution_batch_commit.js";
+
+export { resolveCodeRepositoryFallbackBranches } from "./postgres_code_repository_settings.js";
 
 const CODE_AREA = "code";
 const CODE_RESOURCE_TYPE = CODE_REPOSITORY_RESOURCE_TYPE;
-const CODE_RESOURCE_SECTION = "code";
-const CODE_RESOURCE_ICON = "code";
 const CODE_TREE_FILE_METADATA_LIMIT = 2000;
+const CODE_REPOSITORY_EXPORT_FILE_LIMIT = 5000;
 const CODE_REPOSITORY_LIST_PAGE_SIZE = 500;
-const CODE_BRANCH_DIFF_MAX_BYTES = 200_000;
 export const POSTGRES_CODE_BRANCH_COMMIT_READ_CONCURRENCY = 8;
 
-function defaultRepositorySettings(defaultBranch = "master"): CodeRepositorySettings {
-  return {
-    defaultBranch,
-    mergeModes: ["squash", "merge", "fast-forward"],
-    autoGenerateCommitMessages: true,
-    protectedBranches: [{
-      branch: defaultBranch,
-      requireSuccessfulChecks: true,
-      requireApproval: true,
-      requireNoRejections: true
-    }],
-    fallbackBranches: []
-  };
-}
-
-function normalizedRepositorySettings(
-  settings: CodeRepositorySettings | undefined,
-  fallbackBranch: string
-): CodeRepositorySettings {
-  if (!settings) return defaultRepositorySettings(fallbackBranch);
-  const defaultBranch = settings.defaultBranch?.trim();
-  if (!defaultBranch) throw new CodeServiceError("default branch is required", { status: 400 });
-  assertBranchName(defaultBranch);
-  const requestedMergeModes = [...new Set(settings.mergeModes ?? [])];
-  if (
-    !requestedMergeModes.length
-    || requestedMergeModes.some((mode) => !["squash", "merge", "fast-forward"].includes(mode))
-  ) {
-    throw new CodeServiceError("at least one valid merge mode is required", { status: 400 });
-  }
-  const mergeModes = (["squash", "merge", "fast-forward"] as const)
-    .filter((mode) => requestedMergeModes.includes(mode));
-  const protectedBranches = (settings.protectedBranches ?? []).map((rule) => {
-    const branch = rule.branch?.trim();
-    if (!branch) throw new CodeServiceError("protected branch name is required", { status: 400 });
-    assertBranchName(branch);
-    const requiredReviewers = normalizeRequiredReviewers(rule.requiredReviewers ?? [], branch);
-    const advancedApprovalPolicy = rule.advancedApprovalPolicy
-      ? {
-        operator: normalizeApprovalOperator(rule.advancedApprovalPolicy.operator, branch),
-        rules: (() => {
-          if (!rule.advancedApprovalPolicy.rules.length) {
-            throw new CodeServiceError(`advanced approval policy requires at least one rule for ${branch}`, {
-              status: 400
-            });
-          }
-          return rule.advancedApprovalPolicy.rules.map((approvalRule, index) => {
-          const ruleId = approvalRule.ruleId?.trim();
-          const name = approvalRule.name?.trim();
-          if (!ruleId || !name) {
-            throw new CodeServiceError(`advanced approval rule ${index + 1} requires an id and name for ${branch}`, {
-              status: 400
-            });
-          }
-          const filePathRegexes = [...new Set(
-            (approvalRule.filePathRegexes ?? []).map((pattern) => pattern.trim()).filter(Boolean)
-          )];
-          for (const pattern of filePathRegexes) {
-            try {
-              new RegExp(pattern);
-            } catch {
-              throw new CodeServiceError(`advanced approval rule has an invalid file regex: ${pattern}`, {
-                status: 400
-              });
-            }
-          }
-          const advancedReviewers = normalizeRequiredReviewers(
-            approvalRule.requiredReviewers ?? [],
-            `${branch}/${name}`
-          );
-          if (!advancedReviewers.length) {
-            throw new CodeServiceError(`advanced approval rule requires at least one reviewer: ${name}`, {
-              status: 400
-            });
-          }
-          return {
-            ruleId,
-            name,
-            ...(approvalRule.description?.trim() ? { description: approvalRule.description.trim() } : {}),
-            operator: normalizeApprovalOperator(approvalRule.operator, `${branch}/${name}`),
-            requiredReviewers: advancedReviewers,
-            ...(filePathRegexes.length ? { filePathRegexes } : {})
-          };
-          });
-        })()
-      }
-      : undefined;
-    return {
-      branch,
-      requireSuccessfulChecks: Boolean(rule.requireSuccessfulChecks),
-      requireApproval: Boolean(rule.requireApproval),
-      requireNoRejections: Boolean(rule.requireNoRejections),
-      ...(requiredReviewers.length ? { requiredReviewers } : {}),
-      ...(advancedApprovalPolicy ? { advancedApprovalPolicy } : {})
-    };
-  });
-  const seenFallbackBranches = new Set<string>();
-  const fallbackBranches = (settings.fallbackBranches ?? []).map((rule) => {
-    const branch = rule.branch?.trim();
-    if (!branch) throw new CodeServiceError("fallback branch source is required", { status: 400 });
-    assertBranchName(branch);
-    if (seenFallbackBranches.has(branch)) {
-      throw new CodeServiceError(`fallback branches are configured more than once for ${branch}`, { status: 400 });
-    }
-    seenFallbackBranches.add(branch);
-    const fallbacks = [...new Set((rule.fallbackBranches ?? []).map((candidate) => candidate.trim()))];
-    for (const fallback of fallbacks) {
-      assertBranchName(fallback);
-      if (fallback === branch) {
-        throw new CodeServiceError(`branch cannot use itself as a fallback: ${branch}`, { status: 400 });
-      }
-    }
-    return { branch, fallbackBranches: fallbacks };
-  });
-  return {
-    defaultBranch,
-    mergeModes,
-    autoGenerateCommitMessages: settings.autoGenerateCommitMessages !== false,
-    protectedBranches,
-    fallbackBranches,
-    ...(settings.restrictStableVersionTagsToProtectedBranches
-      ? { restrictStableVersionTagsToProtectedBranches: true }
-      : {})
-  };
-}
-
-function normalizeApprovalOperator(operator: unknown, scope: string): "ALL" | "ANY" {
-  if (operator !== "ALL" && operator !== "ANY") {
-    throw new CodeServiceError(`approval policy operator is invalid for ${scope}`, { status: 400 });
-  }
-  return operator;
-}
-
-function isStableSemanticVersion(value: string): boolean {
-  return /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/u.test(value);
-}
-
-function normalizeRequiredReviewers(
-  reviewers: CodeRequiredReviewer[],
-  scope: string
-): CodeRequiredReviewer[] {
-  const seenReviewers = new Set<string>();
-  return reviewers.map((reviewer) => {
-    const principalId = reviewer.principalId?.trim();
-    if (!principalId) {
-      throw new CodeServiceError(`required reviewer principal is missing for ${scope}`, { status: 400 });
-    }
-    if (reviewer.principalType !== "user" && reviewer.principalType !== "group") {
-      throw new CodeServiceError(`required reviewer type is invalid for ${scope}`, { status: 400 });
-    }
-    const key = `${reviewer.principalType}:${principalId}`;
-    if (seenReviewers.has(key)) {
-      throw new CodeServiceError(`required reviewer is configured more than once for ${scope}: ${principalId}`, {
-        status: 400
-      });
-    }
-    seenReviewers.add(key);
-    return { principalId, principalType: reviewer.principalType };
-  });
-}
-
-export function resolveCodeRepositoryFallbackBranches(
-  settings: CodeRepositorySettings,
-  branch: string
-): string[] {
-  const explicit = settings.fallbackBranches?.find((rule) => rule.branch === branch);
-  if (explicit) return [...explicit.fallbackBranches];
-  return branch === settings.defaultBranch ? [] : [settings.defaultBranch];
-}
-
-interface CodeProjectResourceSyncResult {
-  repo: CodeRepository;
-  operations: PlatformPersistenceWriteOperation[];
+function workspaceBranchName(repo: CodeRepository): string {
+  return currentCodeBranch() ?? repo.settings?.defaultBranch ?? repo.branch;
 }
 
 function nextIsoAfter(...timestamps: Array<string | undefined>): string {
@@ -311,6 +164,12 @@ export class PostgresCodeRepositoryProvider implements RepositoryProvider {
       throw new CodeServiceError("PostgreSQL dedicated Code persistence is required", { status: 500 });
     }
     return this.persistence.code;
+  }
+
+  private withFileMutationLock<T>(repoId: string, task: () => Promise<T>): Promise<T> {
+    const key = JSON.stringify(["code-working-tree", this.namespace, this.tenant.organizationId, this.tenant.spaceId, repoId]);
+    if (!this.persistence.withAdvisoryLock) throw new CodeServiceError("repository mutation locking is unavailable", { status: 503 });
+    return this.persistence.withAdvisoryLock(key, task);
   }
 
   async getWorkspace(): Promise<CodeWorkspace> {
@@ -397,6 +256,9 @@ export class PostgresCodeRepositoryProvider implements RepositoryProvider {
     const synced = projectResourceSync.repo;
     const fileRecords = template.files({ repoId, repoName: name, projectContext: request.projectContext })
       .map((file): PostgresCodeFileRecord => this.buildFileRecord(repoId, file.path, file.content, createdAt, actor));
+    const initialCommit = this.syntheticCommit("Initial repository scaffold", actor, createdAt);
+    const initialSnapshotRepoId = `${repoId}::commit::${initialCommit.hash}`;
+    const persistedInitialCommit: CodeCommit = { ...initialCommit, snapshotRepoId: initialSnapshotRepoId };
     const writeProjection = await this.codeRepositoryWriteProjection({
       operation: "append",
       transactionId: `code-repository:create:${repoId}:${createdAt}`,
@@ -406,9 +268,17 @@ export class PostgresCodeRepositoryProvider implements RepositoryProvider {
     });
     const projectionLedger = await commitPlatformDatasetKernelProjectionWriteBatch(this.persistence, [
       ...projectResourceSync.operations,
-      this.repositoryUpsert(synced, createdAt, createdAt),
+      this.repositoryUpsert(synced, createdAt, createdAt, null),
       this.branchUpsert({ repoId, name: "master", createdAt, createdBy: actor, storageRepoId: repoId }),
       ...fileRecords.map((file) => this.fileUpsert(file, createdAt, createdAt)),
+      ...fileRecords.map((file) => this.fileUpsert({ ...file, repoId: initialSnapshotRepoId }, createdAt, createdAt)),
+      {
+        kind: "code.commit.upsert",
+        namespace: this.namespace,
+        repoId,
+        commit: persistedInitialCommit,
+        ...this.tenant
+      },
       this.event("code.repo.created", repoId, {
         repoId,
         templateId: template.templateId,
@@ -417,6 +287,7 @@ export class PostgresCodeRepositoryProvider implements RepositoryProvider {
       })
     ], writeProjection, {
       namespace: this.namespace,
+      ...this.tenant,
       actor,
       createdAt
     });
@@ -528,10 +399,11 @@ export class PostgresCodeRepositoryProvider implements RepositoryProvider {
     });
     const projectionLedger = await commitPlatformDatasetKernelProjectionWriteBatch(this.persistence, [
       ...projectResourceSync.operations,
-      this.repositoryUpsert(synced, repo.updatedAt, updatedAt),
+      this.repositoryUpsert(synced, repo.updatedAt, updatedAt, repo),
       this.event("code.repo.updated", repoId, { repoId, actor, changed })
     ], writeProjection, {
       namespace: this.namespace,
+      ...this.tenant,
       actor,
       createdAt: updatedAt
     });
@@ -568,10 +440,11 @@ export class PostgresCodeRepositoryProvider implements RepositoryProvider {
     });
     const projectionLedger = await commitPlatformDatasetKernelProjectionWriteBatch(this.persistence, [
       ...projectResourceSync.operations,
-      this.repositoryUpsert(archivedRepo, repo.updatedAt, deletedAt),
+      this.repositoryUpsert(archivedRepo, repo.updatedAt, deletedAt, repo),
       this.event("code.repo.deleted", repoId, { repoId, name: repo.name, actor })
     ], writeProjection, {
       namespace: this.namespace,
+      ...this.tenant,
       actor,
       createdAt: deletedAt
     });
@@ -642,6 +515,20 @@ export class PostgresCodeRepositoryProvider implements RepositoryProvider {
     return this.publicFile(file, repoId);
   }
 
+  async listFiles(repoId: string): Promise<CodeFile[]> {
+    const candidates = await this.listFileMetadata(repoId, {
+      includeDeleted: false,
+      limit: CODE_REPOSITORY_EXPORT_FILE_LIMIT + 1
+    });
+    if (candidates.length > CODE_REPOSITORY_EXPORT_FILE_LIMIT) {
+      throw new CodeServiceError(
+        `repository export exceeds ${CODE_REPOSITORY_EXPORT_FILE_LIMIT} files`,
+        { status: 413 }
+      );
+    }
+    return mapWithConcurrency(candidates, 16, (file) => this.readFile(repoId, file.path));
+  }
+
   async listFileMetadata(
     repoId: string,
     options: PlatformCodeFileListOptions = {}
@@ -657,6 +544,9 @@ export class PostgresCodeRepositoryProvider implements RepositoryProvider {
   }
 
   async saveFile(repoId: string, request: CodeFileSaveRequest): Promise<CodeFileSaveResult> {
+    return this.withFileMutationLock(repoId, () => this.saveFileUnlocked(repoId, request));
+  }
+  private async saveFileUnlocked(repoId: string, request: CodeFileSaveRequest): Promise<CodeFileSaveResult> {
     const actor = requireCodeActor(request.actor, "code file save");
     const repo = await this.getRepository(repoId);
     const storageRepoId = await this.currentBranchStorageRepoId(repo);
@@ -681,41 +571,86 @@ export class PostgresCodeRepositoryProvider implements RepositoryProvider {
     const file = this.buildFileRecord(storageRepoId, relativePath, request.content, savedAt, actor);
     await this.persistence.writeBatch([
       this.fileUpsert(file, savedAt, savedAt),
-      this.repositoryUpsert(this.repoWithUpdatedLanguages(repo, file.language, savedAt), repo.updatedAt, savedAt),
+      this.repositoryUpsert(this.repoWithUpdatedLanguages(repo, file.language, savedAt), repo.updatedAt, savedAt, repo),
       this.event("code.file.saved", repoId, { repoId, path: relativePath, actor })
     ]);
     return { ok: true, file: this.publicFile(file, repoId), savedAt };
   }
 
   async discardFile(repoId: string, request: CodeFileDiscardRequest): Promise<CodeFileDiscardResult> {
+    return this.withFileMutationLock(repoId, () => this.discardFileUnlocked(repoId, request));
+  }
+  private async discardFileUnlocked(repoId: string, request: CodeFileDiscardRequest): Promise<CodeFileDiscardResult> {
     const actor = requireCodeActor(request.actor, "code file discard");
     const repo = await this.getRepository(repoId);
     const storageRepoId = await this.currentBranchStorageRepoId(repo);
     const relativePath = normalizeRepoPath(request.path || "");
     if (!relativePath) throw new CodeServiceError("file path is required", { status: 400 });
-    const existing = await this.readActiveFile(storageRepoId, relativePath);
-    if (!existing) {
+    const changes = await this.getChanges(repoId);
+    if (!changes.files.some((file) => file.path === relativePath)) {
+      const existing = await this.readActiveFile(storageRepoId, relativePath);
       return {
         ok: true,
         repoId,
         path: relativePath,
-        deleted: true,
+        deleted: !existing,
         discardedAt: nowIso(),
+        ...(existing ? { file: this.publicFile(existing, repoId) } : {}),
         changes: await this.getChanges(repoId)
       };
     }
+    const latestCommit = (await this.persistenceStore().listCommits(
+      this.namespace,
+      storageRepoId,
+      1,
+      this.tenant
+    )).sort((left, right) => right.committedAt.localeCompare(left.committedAt))[0];
+    if (!latestCommit?.snapshotRepoId) {
+      throw new CodeServiceError("cannot discard a changed file without a committed baseline", { status: 409 });
+    }
+    const baseline = await this.persistenceStore().getFile(
+      this.namespace,
+      latestCommit.snapshotRepoId,
+      relativePath,
+      this.tenant
+    );
+    const current = await this.persistenceStore().getFile(this.namespace, storageRepoId, relativePath, this.tenant);
+    const discardedAt = nextIsoAfter(repo.updatedAt);
+    const restored = baseline && !baseline.deleted
+      ? { ...baseline, repoId: storageRepoId, modifiedAt: discardedAt, updatedBy: actor }
+      : undefined;
+    const operations: PlatformPersistenceWriteOperation[] = [];
+    if (restored) {
+      operations.push(this.fileUpsert(restored, current?.modifiedAt ?? discardedAt, discardedAt));
+    } else if (current && !current.deleted) {
+      operations.push(this.fileUpsert({
+        ...current,
+        deleted: true,
+        deletedAt: discardedAt,
+        deletedBy: actor,
+        modifiedAt: discardedAt
+      }, current.modifiedAt, discardedAt));
+    }
+    operations.push(
+      this.repositoryUpsert({ ...repo, updatedAt: discardedAt }, repo.updatedAt, discardedAt, repo),
+      this.event("code.file.discarded", repoId, { repoId, path: relativePath, actor, baselineCommit: latestCommit.hash })
+    );
+    await this.persistence.writeBatch(operations);
     return {
       ok: true,
       repoId,
       path: relativePath,
-      deleted: false,
-      discardedAt: nowIso(),
-      file: this.publicFile(existing, repoId),
+      deleted: !restored,
+      discardedAt,
+      ...(restored ? { file: this.publicFile(restored, repoId) } : {}),
       changes: await this.getChanges(repoId)
     };
   }
 
   async renameFile(repoId: string, request: CodeFileRenameRequest): Promise<CodeFileRenameResult> {
+    return this.withFileMutationLock(repoId, () => this.renameFileUnlocked(repoId, request));
+  }
+  private async renameFileUnlocked(repoId: string, request: CodeFileRenameRequest): Promise<CodeFileRenameResult> {
     const actor = requireCodeActor(request.actor, "code file rename");
     const repo = await this.getRepository(repoId);
     const storageRepoId = await this.currentBranchStorageRepoId(repo);
@@ -734,7 +669,7 @@ export class PostgresCodeRepositoryProvider implements RepositoryProvider {
     await this.persistence.writeBatch([
       this.fileUpsert(tombstone, existing.modifiedAt, renamedAt),
       this.fileUpsert(nextFile, renamedAt, renamedAt),
-      this.repositoryUpsert(this.repoWithUpdatedLanguages(repo, nextFile.language, renamedAt), repo.updatedAt, renamedAt),
+      this.repositoryUpsert(this.repoWithUpdatedLanguages(repo, nextFile.language, renamedAt), repo.updatedAt, renamedAt, repo),
       this.event("code.file.renamed", repoId, { repoId, path: relativePath, newPath: nextPath, actor })
     ]);
     return {
@@ -749,6 +684,9 @@ export class PostgresCodeRepositoryProvider implements RepositoryProvider {
   }
 
   async deleteFile(repoId: string, request: CodeFileDeleteRequest): Promise<CodeFileDeleteResult> {
+    return this.withFileMutationLock(repoId, () => this.deleteFileUnlocked(repoId, request));
+  }
+  private async deleteFileUnlocked(repoId: string, request: CodeFileDeleteRequest): Promise<CodeFileDeleteResult> {
     const actor = requireCodeActor(request.actor, "code file deletion");
     const repo = await this.getRepository(repoId);
     const storageRepoId = await this.currentBranchStorageRepoId(repo);
@@ -759,10 +697,39 @@ export class PostgresCodeRepositoryProvider implements RepositoryProvider {
     const deletedAt = nextIsoAfter(repo.updatedAt);
     await this.persistence.writeBatch([
       this.fileUpsert({ ...existing, deleted: true, deletedAt, deletedBy: actor, modifiedAt: deletedAt }, existing.modifiedAt, deletedAt),
-      this.repositoryUpsert({ ...repo, updatedAt: deletedAt }, repo.updatedAt, deletedAt),
+      this.repositoryUpsert({ ...repo, updatedAt: deletedAt }, repo.updatedAt, deletedAt, repo),
       this.event("code.file.deleted", repoId, { repoId, path: relativePath, actor })
     ]);
     return { ok: true, repoId, path: relativePath, deletedAt, changes: await this.getChanges(repoId) };
+  }
+
+  renameDirectory(repoId: string, request: CodeDirectoryRenameRequest): Promise<CodeDirectoryMutationResult> {
+    return this.withFileMutationLock(repoId, () => this.mutateDirectory(repoId, request));
+  }
+  deleteDirectory(repoId: string, request: CodeDirectoryDeleteRequest): Promise<CodeDirectoryMutationResult> {
+    return this.withFileMutationLock(repoId, () => this.mutateDirectory(repoId, request));
+  }
+  private async mutateDirectory(repoId: string, request: CodeDirectoryRenameRequest | CodeDirectoryDeleteRequest): Promise<CodeDirectoryMutationResult> {
+    const actor = requireCodeActor(request.actor, "code directory mutation");
+    const repo = await this.getRepository(repoId);
+    if (!request.expectedUpdatedAt || request.expectedUpdatedAt !== repo.updatedAt) throw new CodeServiceError("repository changed; reload before changing a directory", { status: 409 });
+    const storageRepoId = await this.currentBranchStorageRepoId(repo);
+    const metadata = await this.listFileMetadata(repoId, { includeDeleted: false, limit: CODE_REPOSITORY_EXPORT_FILE_LIMIT + 1 });
+    if (metadata.length > CODE_REPOSITORY_EXPORT_FILE_LIMIT) throw new CodeServiceError("directory operation exceeds the repository file limit", { status: 413 });
+    const plan = planCodeDirectoryMutation(metadata, request.path, "newPath" in request ? request.newPath : undefined);
+    const changedAt = nextIsoAfter(repo.updatedAt);
+    const operations: PlatformPersistenceWriteOperation[] = [];
+    for (const item of plan.moving) {
+      const file = await this.readActiveFile(storageRepoId, item.path);
+      if (!file) throw new CodeServiceError("directory changed while loading", { status: 409 });
+      operations.push(this.fileUpsert({ ...file, deleted: true, deletedAt: changedAt, deletedBy: actor, modifiedAt: changedAt }, file.modifiedAt, changedAt));
+      if (plan.target !== undefined) operations.push(this.fileUpsert(this.buildFileRecord(storageRepoId, plan.destination(file.path), file.content, changedAt, actor), changedAt, changedAt));
+    }
+    operations.push(this.repositoryUpsert({ ...repo, updatedAt: changedAt }, repo.updatedAt, changedAt, repo),
+      this.event(plan.target === undefined ? "code.directory.deleted" : "code.directory.renamed", repoId,
+        { repoId, path: plan.source, ...(plan.target ? { newPath: plan.target } : {}), affectedFiles: plan.moving.length, actor }));
+    await this.persistence.writeBatch(operations);
+    return { ok: true, repoId, path: plan.source, ...(plan.target ? { newPath: plan.target } : {}), affectedFiles: plan.moving.length, changedAt, changes: await this.getChanges(repoId) };
   }
 
   async searchFiles(repoId: string, query: string, limit = 50): Promise<CodeFileSearchResult> {
@@ -794,6 +761,7 @@ export class PostgresCodeRepositoryProvider implements RepositoryProvider {
       )
       : [];
     const settings = normalizedRepositorySettings(repo.settings, repo.branch);
+    const defaultCommitHashes = new Set(defaultCommits.map((commit) => commit.hash));
     const rows = await mapWithConcurrency(
       branches,
       POSTGRES_CODE_BRANCH_COMMIT_READ_CONCURRENCY,
@@ -807,19 +775,20 @@ export class PostgresCodeRepositoryProvider implements RepositoryProvider {
             this.tenant
           );
         const latestCommit = commits.sort((left, right) => right.committedAt.localeCompare(left.committedAt))[0];
+        const branchCommitHashes = new Set(commits.map((commit) => commit.hash));
         return {
           name: branch.name,
-          current: branch.name === repo.branch,
+          current: branch.name === workspaceBranchName(repo),
           protected: settings.protectedBranches
             .some((rule) => rule.branch === branch.name),
           lastCommitAt: latestCommit?.committedAt ?? branch.createdAt,
           lastCommitBy: latestCommit?.authorName ?? branch.createdBy,
           ahead: branch.name === defaultBranchName
             ? 0
-            : commits.filter((commit) => commit.committedAt > branch.createdAt).length,
+            : commits.filter((commit) => !defaultCommitHashes.has(commit.hash)).length,
           behind: branch.name === defaultBranchName
             ? 0
-            : defaultCommits.filter((commit) => commit.committedAt > branch.createdAt).length,
+            : defaultCommits.filter((commit) => !branchCommitHashes.has(commit.hash)).length,
           description: projectContext ? `${projectContext.name} working branch` : "PostgreSQL-backed branch metadata"
         };
       }
@@ -840,7 +809,7 @@ export class PostgresCodeRepositoryProvider implements RepositoryProvider {
     if (branchRecords.some((branch) => branch.name === name)) {
       throw new CodeServiceError("branch already exists", { status: 409 });
     }
-    const startPoint = request.startPoint?.trim() || repo.branch;
+    const startPoint = request.startPoint?.trim() || workspaceBranchName(repo);
     assertBranchName(startPoint);
     const sourceBranch = branchRecords.find((branch) => branch.name === startPoint);
     if (!sourceBranch) {
@@ -858,7 +827,9 @@ export class PostgresCodeRepositoryProvider implements RepositoryProvider {
       ...file,
       repoId: storageRepoId
     }));
+    const changedAt = nextIsoAfter(repo.updatedAt, createdAt);
     await this.persistence.writeBatch([
+      this.repositoryUpsert({...repo, updatedAt: changedAt}, repo.updatedAt, changedAt, repo),
       ...snapshotFiles.map((file) => this.fileUpsert(file, createdAt, createdAt)),
       ...sourceCommits.map((commit) => ({
         kind: "code.commit.upsert" as const,
@@ -875,9 +846,6 @@ export class PostgresCodeRepositoryProvider implements RepositoryProvider {
         storageRepoId,
         startPoint
       }),
-      ...(request.checkout
-        ? [this.repositoryUpsert({ ...repo, branch: name, updatedAt: createdAt }, repo.updatedAt, createdAt)]
-        : []),
       this.event("code.branch.created", repoId, {
         repoId,
         branch: name,
@@ -887,7 +855,7 @@ export class PostgresCodeRepositoryProvider implements RepositoryProvider {
         actor
       })
     ]);
-    const branches = await this.listBranches(repoId);
+    const branches = await runWithCodeBranch(request.checkout ? name : currentCodeBranch(), () => this.listBranches(repoId));
     const branch = branches.find((item) => item.name === name);
     if (!branch) throw new CodeServiceError("branch was not created", { status: 500 });
     return { ok: true, branch, branches };
@@ -900,7 +868,7 @@ export class PostgresCodeRepositoryProvider implements RepositoryProvider {
     assertBranchName(name);
     const branch = (await this.listBranchRecords(repoId)).find((candidate) => candidate.name === name);
     if (!branch) throw new CodeServiceError(`branch not found: ${name}`, { status: 404 });
-    if (repo.branch === name) {
+    if (currentCodeBranch() === name) {
       throw new CodeServiceError("current branch cannot be deleted", { status: 409 });
     }
     if ((repo.settings?.defaultBranch || "master") === name) {
@@ -910,7 +878,9 @@ export class PostgresCodeRepositoryProvider implements RepositoryProvider {
       throw new CodeServiceError("protected branch cannot be deleted", { status: 409 });
     }
     const deletedAt = nowIso();
+    const changedAt = nextIsoAfter(repo.updatedAt, deletedAt);
     await this.persistence.writeBatch([
+      this.repositoryUpsert({...repo, updatedAt: changedAt}, repo.updatedAt, changedAt, repo),
       this.branchUpsert({ ...branch, deletedAt, deletedBy: actor }),
       this.event("code.branch.deleted", repoId, { repoId, branch: name, actor })
     ]);
@@ -945,7 +915,7 @@ export class PostgresCodeRepositoryProvider implements RepositoryProvider {
     if ((await this.listTagRecords(repoId)).some((record) => record.tagName === name)) {
       throw new CodeServiceError(`tag already exists: ${name}`, { status: 409 });
     }
-    const sourceBranch = (request.sourceBranch || repo.branch).trim();
+    const sourceBranch = (request.sourceBranch || workspaceBranchName(repo)).trim();
     assertBranchName(sourceBranch);
     const source = (await this.listBranchRecords(repoId)).find((branch) => branch.name === sourceBranch);
     if (!source) throw new CodeServiceError(`branch not found: ${sourceBranch}`, { status: 404 });
@@ -1000,7 +970,9 @@ export class PostgresCodeRepositoryProvider implements RepositoryProvider {
       createdAt,
       createdBy: actor
     };
+    const changedAt = nextIsoAfter(repo.updatedAt, createdAt);
     await this.persistence.writeBatch([
+      this.repositoryUpsert({...repo, updatedAt: changedAt}, repo.updatedAt, changedAt, repo),
       ...files.map((file) => this.fileUpsert({ ...file, repoId: storageRepoId }, createdAt, createdAt)),
       this.branchUpsert(record),
       this.event("code.tag.created", repoId, { repoId, tag: name, sourceBranch, commitHash, actor })
@@ -1015,12 +987,15 @@ export class PostgresCodeRepositoryProvider implements RepositoryProvider {
     request: CodeTagDeleteRequest
   ): Promise<{ ok: true; repoId: string; tag: string; tags: CodeTag[] }> {
     const actor = requireCodeActor(request.actor, "code tag deletion");
+    const repo = await this.getRepository(repoId);
     const name = (request.name || "").trim();
     assertTagName(name);
     const record = (await this.listTagRecords(repoId)).find((candidate) => candidate.tagName === name);
     if (!record) throw new CodeServiceError(`tag not found: ${name}`, { status: 404 });
     const deletedAt = nowIso();
+    const changedAt = nextIsoAfter(repo.updatedAt, deletedAt);
     await this.persistence.writeBatch([
+      this.repositoryUpsert({...repo, updatedAt: changedAt}, repo.updatedAt, changedAt, repo),
       this.branchUpsert({ ...record, deletedAt, deletedBy: actor }),
       this.event("code.tag.deleted", repoId, { repoId, tag: name, actor })
     ]);
@@ -1028,18 +1003,13 @@ export class PostgresCodeRepositoryProvider implements RepositoryProvider {
   }
 
   async checkoutBranch(repoId: string, request: CodeBranchCheckoutRequest): Promise<{ ok: true; branch: CodeBranch; branches: CodeBranch[] }> {
-    const repo = await this.getRepository(repoId);
+    await this.getRepository(repoId);
     const name = (request.name || "").trim();
     assertBranchName(name);
     if (!(await this.listBranchRecords(repoId)).some((branch) => branch.name === name)) {
       throw new CodeServiceError(`branch not found: ${name}`, { status: 404 });
     }
-    const updatedAt = nowIso();
-    await this.persistence.writeBatch([
-      this.repositoryUpsert({ ...repo, branch: name, updatedAt }, repo.updatedAt, updatedAt),
-      this.event("code.branch.checked_out", repoId, { repoId, branch: name })
-    ]);
-    const branches = await this.listBranches(repoId);
+    const branches = await runWithCodeBranch(name, () => this.listBranches(repoId));
     const branch = branches.find((item) => item.current);
     if (!branch) throw new CodeServiceError("branch checkout failed", { status: 500 });
     return { ok: true, branch, branches };
@@ -1059,49 +1029,68 @@ export class PostgresCodeRepositoryProvider implements RepositoryProvider {
     const headRecord = branches.find((branch) => branch.name === headBranch);
     if (!baseRecord) throw new CodeServiceError(`branch not found: ${baseBranch}`, { status: 404 });
     if (!headRecord) throw new CodeServiceError(`branch not found: ${headBranch}`, { status: 404 });
-    const [baseFiles, headFiles, baseCommits, headCommits] = await Promise.all([
-      this.activeBranchFiles(baseRecord),
-      this.activeBranchFiles(headRecord),
+    const [baseCommits, headCommits] = await Promise.all([
       this.persistenceStore().listCommits(this.namespace, this.branchStorageRepoId(baseRecord), 100, this.tenant),
       this.persistenceStore().listCommits(this.namespace, this.branchStorageRepoId(headRecord), 100, this.tenant)
     ]);
-    const baseByPath = new Map(baseFiles.map((file) => [file.path, file]));
-    const headByPath = new Map(headFiles.map((file) => [file.path, file]));
-    const paths = [...new Set([...baseByPath.keys(), ...headByPath.keys()])].sort();
-    const files = paths.flatMap((path) => {
-      const baseFile = baseByPath.get(path);
-      const headFile = headByPath.get(path);
-      if (baseFile?.content === headFile?.content) return [];
-      return [{
-        path,
-        status: !baseFile ? "added" as const : !headFile ? "deleted" as const : "modified" as const,
-        language: headFile?.language ?? baseFile?.language ?? "text",
-        modifiedAt: headFile?.modifiedAt ?? baseFile?.modifiedAt
-      }];
-    });
-    const diffResult = this.branchDiff(baseBranch, headBranch, files, baseByPath, headByPath);
-    const commits = headCommits
-      .filter((commit) => commit.committedAt > headRecord.createdAt)
-      .sort((left, right) => right.committedAt.localeCompare(left.committedAt));
+    const sortedBaseCommits = baseCommits.sort((left, right) => right.committedAt.localeCompare(left.committedAt));
+    const sortedHeadCommits = headCommits.sort((left, right) => right.committedAt.localeCompare(left.committedAt));
+    const baseCommit = sortedBaseCommits[0];
+    const headCommit = sortedHeadCommits[0];
+    const [baseFiles, headFiles] = await Promise.all([
+      this.committedBranchFiles(baseRecord, baseCommit),
+      this.committedBranchFiles(headRecord, headCommit)
+    ]);
+    const { files, diff, diffTruncated } = compareCommittedCodeBranchFiles(baseBranch, headBranch, baseFiles, headFiles);
+    const baseCommitHashes = new Set(sortedBaseCommits.map((commit) => commit.hash));
+    const headCommitHashes = new Set(sortedHeadCommits.map((commit) => commit.hash));
+    const commits = sortedHeadCommits.filter((commit) => !baseCommitHashes.has(commit.hash));
     return {
       repoId,
       base: baseBranch,
       head: headBranch,
       generatedAt: nowIso(),
+      baseCommitHash: baseCommit?.hash,
+      headCommitHash: headCommit?.hash,
       ahead: commits.length,
-      behind: baseCommits.filter((commit) => commit.committedAt > headRecord.createdAt).length,
+      behind: sortedBaseCommits.filter((commit) => !headCommitHashes.has(commit.hash)).length,
       files,
       commits,
-      diff: diffResult.diff,
-      diffTruncated: diffResult.truncated || undefined
+      diff,
+      diffTruncated
     };
   }
 
-  async mergeBranch(repoId: string, request: CodeBranchMergeRequest): Promise<CodeBranchMergeResult> {
+  async getCommittedBranchSnapshot(
+    repoId: string,
+    branchName: string,
+    expectedCommitHash?: string
+  ): Promise<CodeCommittedBranchSnapshot> {
+    await this.getRepository(repoId);
+    return loadCommittedCodeBranchSnapshot({
+      repoId, branchName, expectedCommitHash, branches: await this.listBranchRecords(repoId),
+      listCommits: (branch) => this.persistenceStore().listCommits(
+        this.namespace, this.branchStorageRepoId(branch), 100, this.tenant
+      ),
+      listFiles: (branch, commit) => this.committedBranchFiles(branch, commit)
+    });
+  }
+
+  async readArchivedCommitSnapshot(repoId: string, branch: string, commitHash: string): Promise<CodeCommittedBranchSnapshot> {
+    await this.getRepository(repoId);
+    assertBranchName(branch);
+    const store = this.persistenceStore();
+    const commit = await store.findArchivedCommit(this.namespace, repoId, this.branchStorageRepoIdPrefix(repoId, branch), commitHash, this.tenant);
+    if (!commit?.snapshotRepoId) throw new CodeServiceError("Committed source snapshot is unavailable", { status: 404 });
+    const files = (await store.listFiles(this.namespace, commit.snapshotRepoId, this.tenant)).filter(file => !file.deleted);
+    return codeCommittedSnapshot(repoId, branch, commit.hash, files);
+  }
+
+  async mergeBranch(repoId: string, request: AuthorizedCodeBranchMergeRequest): Promise<CodeBranchMergeResult> {
     const actor = requireCodeActor(request.actor, "code branch merge");
     const repo = await this.getRepository(repoId);
     const source = (request.source || "").trim();
-    const target = (request.target || repo.branch).trim();
+    const target = (request.target || workspaceBranchName(repo)).trim();
     assertBranchName(source);
     assertBranchName(target);
     if (source === target) {
@@ -1114,17 +1103,52 @@ export class PostgresCodeRepositoryProvider implements RepositoryProvider {
     if (!targetBranch) throw new CodeServiceError(`branch not found: ${target}`, { status: 404 });
     const targetIsProtected = normalizedRepositorySettings(repo.settings, repo.branch).protectedBranches
       .some((rule) => rule.branch === target);
-    if (targetIsProtected && !request.proposalId) {
+    const proposalAuthorization = request.proposalAuthorization;
+    if (
+      proposalAuthorization
+      && (
+        proposalAuthorization.source !== source
+        || proposalAuthorization.target !== target
+        || !proposalAuthorization.proposalId.trim()
+        || !proposalAuthorization.sourceCommitHash.trim()
+        || !proposalAuthorization.targetCommitHash.trim()
+      )
+    ) {
+      throw new CodeServiceError("pull request authorization does not match the merge branches", { status: 409 });
+    }
+    if (targetIsProtected && !proposalAuthorization) {
       throw new CodeServiceError("protected branch can only be changed through a pull request", { status: 409 });
+    }
+    const [sourceCommits, targetCommits] = await Promise.all([
+      this.persistenceStore().listCommits(this.namespace, this.branchStorageRepoId(sourceBranch), 1, this.tenant),
+      this.persistenceStore().listCommits(this.namespace, this.branchStorageRepoId(targetBranch), 1, this.tenant)
+    ]);
+    const sourceCommit = sourceCommits.sort((left, right) => right.committedAt.localeCompare(left.committedAt))[0];
+    const targetCommit = targetCommits.sort((left, right) => right.committedAt.localeCompare(left.committedAt))[0];
+    if (!sourceCommit?.snapshotRepoId || !targetCommit?.snapshotRepoId) {
+      throw new CodeServiceError("branch merge requires immutable source and target commit snapshots", { status: 409 });
+    }
+    if (
+      proposalAuthorization
+      && (
+        proposalAuthorization.sourceCommitHash !== sourceCommit.hash
+        || proposalAuthorization.targetCommitHash !== targetCommit.hash
+      )
+    ) {
+      throw new CodeServiceError("pull request authorization is stale for the current branch commits", { status: 409 });
+    }
+    const [sourceFiles, targetFiles, activeTargetFiles] = await Promise.all([
+      this.committedBranchFiles(sourceBranch, sourceCommit),
+      this.committedBranchFiles(targetBranch, targetCommit),
+      this.activeBranchFiles(targetBranch)
+    ]);
+    if (compareCodeWorkingTree(activeTargetFiles, targetFiles).length) {
+      throw new CodeServiceError(`target branch ${target} has uncommitted changes`, { status: 409 });
     }
     const dryRun = Boolean(request.dryRun);
     const generatedAt = nextIsoAfter(repo.updatedAt);
-    const commit = dryRun ? undefined : this.syntheticCommit(request.message || `Merge ${source} into ${target}`, actor, generatedAt);
+    let commit = dryRun ? undefined : this.syntheticCommit(request.message || `Merge ${source} into ${target}`, actor, generatedAt);
     if (commit) {
-      const [sourceFiles, targetFiles] = await Promise.all([
-        this.activeBranchFiles(sourceBranch),
-        this.activeBranchFiles(targetBranch)
-      ]);
       const targetStorageRepoId = this.branchStorageRepoId(targetBranch);
       const sourcePaths = new Set(sourceFiles.map((file) => file.path));
       const mergedFiles = sourceFiles.map((file): PostgresCodeFileRecord => ({
@@ -1140,32 +1164,37 @@ export class PostgresCodeRepositoryProvider implements RepositoryProvider {
         .filter((file) => !sourcePaths.has(file.path))
         .map((file): PostgresCodeFileRecord => ({
           ...file,
+          repoId: targetStorageRepoId,
           modifiedAt: generatedAt,
           deleted: true,
           deletedAt: generatedAt,
           deletedBy: actor
         }));
+      const snapshotRepoId = `${targetStorageRepoId}::commit::${commit.hash}`;
+      const persistedCommit: CodeCommit = { ...commit, snapshotRepoId };
       await this.persistence.writeBatch([
         ...mergedFiles.map((file) => this.fileUpsert(file, generatedAt, generatedAt)),
         ...removedFiles.map((file) => this.fileUpsert(file, file.modifiedAt, generatedAt)),
+        ...mergedFiles.map((file) => this.fileUpsert({ ...file, repoId: snapshotRepoId }, generatedAt, generatedAt)),
         {
           kind: "code.commit.upsert",
           namespace: this.namespace,
           repoId: targetStorageRepoId,
-          commit,
+          commit: persistedCommit,
           ...this.tenant
         },
-        this.repositoryUpsert({ ...repo, updatedAt: generatedAt }, repo.updatedAt, generatedAt),
+        this.repositoryUpsert({ ...repo, updatedAt: generatedAt }, repo.updatedAt, generatedAt, repo),
         this.event("code.branch.merged", repoId, {
           repoId,
           source,
           target,
-          proposalId: request.proposalId,
+          proposalId: proposalAuthorization?.proposalId,
           commit: commit.hash,
           files: mergedFiles.length,
           actor
         })
       ]);
+      commit = persistedCommit;
     }
     return {
       ok: true,
@@ -1184,32 +1213,35 @@ export class PostgresCodeRepositoryProvider implements RepositoryProvider {
 
   async getChanges(repoId: string, projectContext?: CodeProjectContext): Promise<CodeChangeSummary> {
     const repo = await this.getRepository(repoId, projectContext);
+    const branchName = workspaceBranchName(repo);
     const branches = await this.listBranchRecords(repoId);
-    const currentBranch = branches.find((branch) => branch.name === repo.branch);
-    if (!currentBranch) throw new CodeServiceError(`current branch not found: ${repo.branch}`, { status: 409 });
+    const currentBranch = branches.find((branch) => branch.name === branchName);
+    if (!currentBranch) throw new CodeServiceError(`workspace branch not found: ${branchName}`, { status: 409 });
     const storageRepoId = this.branchStorageRepoId(currentBranch);
-    const [fileMetadata, commits] = await Promise.all([
-      this.persistenceStore().listFileMetadata(this.namespace, storageRepoId, {
-        ...this.tenant,
-        includeDeleted: true,
-        limit: CODE_TREE_FILE_METADATA_LIMIT + 1
-      }),
+    const [workingFiles, commits] = await Promise.all([
+      this.persistenceStore().listFiles(this.namespace, storageRepoId, this.tenant),
       this.persistenceStore().listCommits(this.namespace, storageRepoId, 1, this.tenant)
     ]);
     const latestCommit = commits.sort((left, right) => right.committedAt.localeCompare(left.committedAt))[0];
     const baselineAt = latestCommit?.committedAt ?? currentBranch?.createdAt ?? repo.updatedAt;
-    const files = fileMetadata
-      .filter((file) => file.modifiedAt > baselineAt)
-      .map((file) => ({
-        path: file.path,
-        status: file.deleted ? "deleted" as const : "modified" as const,
-        language: file.language,
-        modifiedAt: file.modifiedAt
-      }))
-      .sort((left, right) => left.path.localeCompare(right.path));
+    const baselineFiles = latestCommit?.snapshotRepoId
+      ? (await this.persistenceStore().listFiles(this.namespace, latestCommit.snapshotRepoId, this.tenant))
+        .filter((file) => !file.deleted)
+      : [];
+    const files = latestCommit?.snapshotRepoId
+      ? compareCodeWorkingTree(workingFiles, baselineFiles)
+      : workingFiles
+        .filter((file) => file.modifiedAt > baselineAt)
+        .map((file) => ({
+          path: file.path,
+          status: file.deleted ? "deleted" as const : "modified" as const,
+          language: file.language,
+          modifiedAt: file.modifiedAt
+        }))
+        .sort((left, right) => left.path.localeCompare(right.path));
     return {
       repoId,
-      branch: repo.branch,
+      branch: branchName,
       projectContext: repo.projectContext,
       dirty: files.length > 0,
       generatedAt: nowIso(),
@@ -1219,20 +1251,43 @@ export class PostgresCodeRepositoryProvider implements RepositoryProvider {
         changedFiles: files.length,
         stagedFiles: 0,
         unstagedFiles: files.length,
-        untrackedFiles: 0
+        untrackedFiles: files.filter((file) => file.status === "added").length
       }
     };
   }
 
   async getDiff(repoId: string, path?: string): Promise<CodeDiff> {
     const repo = await this.getRepository(repoId);
+    const branchName = workspaceBranchName(repo);
+    const storageRepoId = await this.currentBranchStorageRepoId(repo);
+    const [changes, workingFiles, commits] = await Promise.all([
+      this.getChanges(repoId),
+      this.persistenceStore().listFiles(this.namespace, storageRepoId, this.tenant),
+      this.persistenceStore().listCommits(this.namespace, storageRepoId, 1, this.tenant)
+    ]);
+    const latestCommit = commits.sort((left, right) => right.committedAt.localeCompare(left.committedAt))[0];
+    const baselineFiles = latestCommit?.snapshotRepoId
+      ? (await this.persistenceStore().listFiles(this.namespace, latestCommit.snapshotRepoId, this.tenant))
+        .filter((file) => !file.deleted)
+      : [];
+    const relativePath = path ? normalizeRepoPath(path) : undefined;
+    const files = relativePath ? changes.files.filter((file) => file.path === relativePath) : changes.files;
+    const baselineByPath = new Map(baselineFiles.map((file) => [file.path, file]));
+    const workingByPath = new Map(workingFiles.filter((file) => !file.deleted).map((file) => [file.path, file]));
+    const rendered = renderCodeBranchDiff(
+      latestCommit?.shortHash ?? "baseline",
+      branchName,
+      files,
+      baselineByPath,
+      workingByPath
+    );
     return {
       repoId,
-      branch: repo.branch,
-      path: path ? normalizeRepoPath(path) : undefined,
+      branch: branchName,
+      path: relativePath,
       generatedAt: nowIso(),
-      diff: "",
-      truncated: false
+      diff: rendered.diff,
+      truncated: rendered.truncated
     };
   }
 
@@ -1244,22 +1299,47 @@ export class PostgresCodeRepositoryProvider implements RepositoryProvider {
       .slice(0, Math.max(1, Math.min(limit, 100)));
   }
 
-  async createCommit(repoId: string, request: CodeCommitRequest): Promise<{ ok: true; commit: CodeCommit; changes: CodeChangeSummary }> {
+  private sourceCapture(): NativeCodeSourceCapture {
+    return {owner:this,repository:id=>this.getRepository(id),branch:workspaceBranchName,
+      storage:repo=>this.currentBranchStorageRepoId(repo),files:id=>this.persistenceStore().listFiles(this.namespace,id,this.tenant),
+      commits:(id,limit)=>this.persistenceStore().listCommits(this.namespace,id,limit,this.tenant),changes:id=>this.getChanges(id),
+      assertRevision:repo=>this.assertRepositoryRevision(repo),committed:(id,branch,hash)=>this.getCommittedBranchSnapshot(id,branch,hash)};
+  }
+  async prepareCommit(repoId: string, request: CodeCommitRequest): Promise<PreparedCodeCommit> {
+    return captureNativeCodeCommit(this.sourceCapture(),repoId,request);
+  }
+  async getWorkingBranchSnapshot(repoId: string) {
+    return captureNativeWorkingCode(this.sourceCapture(),repoId);
+  }
+
+  private async assertRepositoryRevision(repo: CodeRepository): Promise<void> {
+    if (!isDeepStrictEqual(await this.readRepositoryRecord(repo.repoId), codeRepositoryRevision(repo)))
+      throw new CodeServiceError("Repository changed during native source capture", {status: 409});
+  }
+
+  async validateBuildSourceSnapshot(repoId: string, snapshot: CodeBuildSourceSnapshot): Promise<void> {
+    return validateNativeCodeCapture(this.sourceCapture(),repoId,snapshot);
+  }
+
+  async createCommit(repoId: string, request: CodeCommitRequest, prepared?: PreparedCodeCommit,
+    authority?: {authorize(): Promise<void>; authorizeAfterCommit?(commit: CodeCommit): Promise<void>}): Promise<{ ok: true; commit: CodeCommit; changes: CodeChangeSummary }> {
     const actor = requireCodeActor(request.actor, "code commit");
-    const repo = await this.getRepository(repoId);
-    if (repo.settings?.protectedBranches?.some((protection) => protection.branch === repo.branch)) {
-      throw new CodeServiceError(
-        `protected branch ${repo.branch} can only be modified through a pull request`,
-        { status: 409 }
-      );
-    }
-    const storageRepoId = await this.currentBranchStorageRepoId(repo);
+    const snapshot = prepared ?? await this.prepareCommit(repoId, request);
+    const preparation = requireNativeCodeCommit(snapshot, this, request);
+    const {repo, storageRepoId, records: snapshotFiles} = preparation;
+    if (repo.repoId !== repoId || snapshot.branch !== workspaceBranchName(repo))
+      throw new CodeServiceError("The checked native commit targets another repository or branch", {status: 409});
+    await this.validateBuildSourceSnapshot(repoId, snapshot);
+    await authority?.authorize();
     const committedAt = nextIsoAfter(repo.updatedAt);
     const commit = await this.writeCommit(
       repo,
       this.syntheticCommit(request.message || `Runtime code checkpoint ${randomUUID().slice(0, 8)}`, actor, committedAt),
-      storageRepoId
+      storageRepoId,
+      snapshotFiles,
+      authority?.authorize
     );
+    await authority?.authorizeAfterCommit?.(commit);
     return { ok: true, commit, changes: await this.getChanges(repoId) };
   }
 
@@ -1320,7 +1400,7 @@ export class PostgresCodeRepositoryProvider implements RepositoryProvider {
       }, null, 2)}\n`, createdAt, "postgres-code-service")
     ];
     await this.persistence.writeBatch([
-      this.repositoryUpsert(repo, createdAt, createdAt),
+      this.repositoryUpsert(repo, createdAt, createdAt, null),
       this.branchUpsert({
         repoId: DEFAULT_REPO_ID,
         name: "master",
@@ -1354,18 +1434,16 @@ export class PostgresCodeRepositoryProvider implements RepositoryProvider {
   }
 
   private normalizeRepository(repo: CodeRepository): CodeRepository {
-    return {
+    const settings = normalizedRepositorySettings(repo.settings, repo.branch);
+    return rememberCodeRepositoryRevision({
       ...repo,
+      branch: settings.defaultBranch,
       root: repo.root || this.repositoryRoot(repo.repoId),
       managed: true,
       provider: this.kind,
       status: repo.status ?? "active",
-      settings: normalizedRepositorySettings(repo.settings, repo.branch)
-    };
-  }
-
-  private writeRepository(repo: CodeRepository, createdAt?: string) {
-    return this.persistence.writeBatch([this.repositoryUpsert(repo, createdAt ?? repo.updatedAt, repo.updatedAt)]);
+      settings
+    }, repo);
   }
 
   private async codeRepositoryWriteProjection(options: {
@@ -1397,7 +1475,6 @@ export class PostgresCodeRepositoryProvider implements RepositoryProvider {
       if (projectId && !this.matchesProjectContext(record, {
         projectId,
         name: projectId,
-        portfolio: "Runtime Workspace",
         location: "",
         pathSegments: []
       })) continue;
@@ -1454,13 +1531,14 @@ export class PostgresCodeRepositoryProvider implements RepositoryProvider {
     };
   }
 
-  private repositoryUpsert(repo: CodeRepository, createdAt: string, updatedAt: string) {
+  private repositoryUpsert(repo: CodeRepository, createdAt: string, updatedAt: string, expected: CodeRepository | null) {
     return {
       kind: "code.repository.upsert" as const,
       namespace: this.namespace,
       repository: repo,
       createdAt,
       updatedAt,
+      expected: expected === null ? {absent: true as const} : {payload: codeRepositoryRevision(expected)},
       ...this.tenant
     };
   }
@@ -1605,6 +1683,7 @@ export class PostgresCodeRepositoryProvider implements RepositoryProvider {
   }
 
   private async listBranchRecords(repoId: string): Promise<PostgresCodeBranchRecord[]> {
+    const repository = await this.getRepository(repoId);
     const branches = (await this.persistenceStore().listBranches(this.namespace, repoId, this.tenant))
       .filter((branch) => branch.kind !== "tag" && !branch.deletedAt);
     if (branches.length) {
@@ -1621,7 +1700,10 @@ export class PostgresCodeRepositoryProvider implements RepositoryProvider {
           ? repoId
           : this.newBranchStorageRepoId(repoId, branch.name, branch.createdAt)
       }));
-      await this.persistence.writeBatch(migrated.flatMap((branch) => {
+      const changedAt = nextIsoAfter(repository.updatedAt);
+      await this.persistence.writeBatch([
+        this.repositoryUpsert({...repository, updatedAt: changedAt}, repository.updatedAt, changedAt, repository),
+        ...migrated.flatMap((branch) => {
         const legacy = legacyBranches.some((candidate) => candidate.name === branch.name);
         if (!legacy) return [];
         const storageRepoId = this.branchStorageRepoId(branch);
@@ -1639,7 +1721,7 @@ export class PostgresCodeRepositoryProvider implements RepositoryProvider {
           }))),
           this.branchUpsert(branch)
         ];
-      }));
+      })]);
       return migrated;
     }
     const createdAt = nowIso();
@@ -1650,7 +1732,11 @@ export class PostgresCodeRepositoryProvider implements RepositoryProvider {
       createdBy: "postgres-code-service",
       storageRepoId: repoId
     };
-    await this.persistence.writeBatch([this.branchUpsert(branch)]);
+    const changedAt = nextIsoAfter(repository.updatedAt, createdAt);
+    await this.persistence.writeBatch([
+      this.repositoryUpsert({...repository, updatedAt: changedAt}, repository.updatedAt, changedAt, repository),
+      this.branchUpsert(branch)
+    ]);
     return [branch];
   }
 
@@ -1700,14 +1786,19 @@ export class PostgresCodeRepositoryProvider implements RepositoryProvider {
   }
 
   private newBranchStorageRepoId(repoId: string, branchName: string, createdAt: string): string {
-    return `${repoId}::branch::${Buffer.from(branchName, "utf8").toString("base64url")}::${Date.parse(createdAt).toString(36)}`;
+    return `${this.branchStorageRepoIdPrefix(repoId, branchName)}${Date.parse(createdAt).toString(36)}`;
+  }
+
+  private branchStorageRepoIdPrefix(repoId: string, branchName: string): string {
+    return `${repoId}::branch::${Buffer.from(branchName, "utf8").toString("base64url")}::`;
   }
 
   private async currentBranchStorageRepoId(repo: CodeRepository): Promise<string> {
+    const branchName = workspaceBranchName(repo);
     const branch = (await this.listBranchRecords(repo.repoId))
-      .find((candidate) => candidate.name === repo.branch);
+      .find((candidate) => candidate.name === branchName);
     if (!branch) {
-      throw new CodeServiceError(`current branch not found: ${repo.branch}`, { status: 409 });
+      throw new CodeServiceError(`workspace branch not found: ${branchName}`, { status: 409 });
     }
     return this.branchStorageRepoId(branch);
   }
@@ -1720,35 +1811,16 @@ export class PostgresCodeRepositoryProvider implements RepositoryProvider {
     )).filter((file) => !file.deleted);
   }
 
-  private branchDiff(
-    base: string,
-    head: string,
-    files: CodeBranchComparison["files"],
-    baseByPath: Map<string, PostgresCodeFileRecord>,
-    headByPath: Map<string, PostgresCodeFileRecord>
-  ): { diff: string; truncated: boolean } {
-    const sections: string[] = [];
-    let bytes = 0;
-    let truncated = false;
-    for (const file of files) {
-      const baseContent = baseByPath.get(file.path)?.content ?? "";
-      const headContent = headByPath.get(file.path)?.content ?? "";
-      const section = [
-        `diff --foundry a/${file.path} b/${file.path}`,
-        `--- ${baseByPath.has(file.path) ? `${base}/${file.path}` : "/dev/null"}`,
-        `+++ ${headByPath.has(file.path) ? `${head}/${file.path}` : "/dev/null"}`,
-        ...baseContent.split("\n").map((line) => `-${line}`),
-        ...headContent.split("\n").map((line) => `+${line}`)
-      ].join("\n");
-      const sectionBytes = Buffer.byteLength(section, "utf8");
-      if (bytes + sectionBytes > CODE_BRANCH_DIFF_MAX_BYTES) {
-        truncated = true;
-        break;
-      }
-      sections.push(section);
-      bytes += sectionBytes;
-    }
-    return { diff: sections.join("\n\n"), truncated };
+  private async committedBranchFiles(
+    branch: PostgresCodeBranchRecord,
+    commit: CodeCommit | undefined
+  ): Promise<PostgresCodeFileRecord[]> {
+    if (!commit?.snapshotRepoId) return this.activeBranchFiles(branch);
+    return (await this.persistenceStore().listFiles(
+      this.namespace,
+      commit.snapshotRepoId,
+      this.tenant
+    )).filter((file) => !file.deleted);
   }
 
   private syntheticCommit(message: string, actor: string, committedAt: string): CodeCommit {
@@ -1763,13 +1835,19 @@ export class PostgresCodeRepositoryProvider implements RepositoryProvider {
     };
   }
 
-  private async writeCommit(repo: CodeRepository, commit: CodeCommit, storageRepoId: string): Promise<CodeCommit> {
+  private async writeCommit(
+    repo: CodeRepository,
+    commit: CodeCommit,
+    storageRepoId: string,
+    snapshotFiles?: PostgresCodeFileRecord[],
+    authorize?: () => Promise<void>
+  ): Promise<CodeCommit> {
     const snapshotRepoId = `${storageRepoId}::commit::${commit.hash}`;
-    const snapshotFiles = (await this.persistenceStore().listFiles(this.namespace, storageRepoId, this.tenant))
+    const files = snapshotFiles ?? (await this.persistenceStore().listFiles(this.namespace, storageRepoId, this.tenant))
       .filter((file) => !file.deleted);
     const persistedCommit = { ...commit, snapshotRepoId };
     await this.persistence.writeBatch([
-      ...snapshotFiles.map((file) => this.fileUpsert({
+      ...files.map((file) => this.fileUpsert({
         ...file,
         repoId: snapshotRepoId
       }, commit.committedAt, commit.committedAt)),
@@ -1780,9 +1858,9 @@ export class PostgresCodeRepositoryProvider implements RepositoryProvider {
         commit: persistedCommit,
         ...this.tenant
       },
-      this.repositoryUpsert({ ...repo, updatedAt: commit.committedAt }, repo.updatedAt, commit.committedAt),
+      this.repositoryUpsert({ ...repo, updatedAt: commit.committedAt }, repo.updatedAt, commit.committedAt, repo),
       this.event("code.commit.created", repo.repoId, { repoId: repo.repoId, commit: commit.hash, message: commit.message })
-    ]);
+    ], authorize ? {guard: createPlatformPersistenceCommitGuard(authorize)} : undefined);
     return persistedCommit;
   }
 
@@ -1804,50 +1882,13 @@ export class PostgresCodeRepositoryProvider implements RepositoryProvider {
     actor: string,
     projectAccess?: PlatformProjectAccessOptions
   ): Promise<CodeProjectResourceSyncResult> {
-    const projectId = repo.projectId ?? repo.projectBinding?.projectId ?? repo.projectContext?.projectId;
-    if (!this.projects || !projectId) return { repo, operations: [] };
-    const access = this.authorizedProjectAccess(actor, projectAccess, projectId, repo.resourceId);
-    const existing = await this.findRepositoryResource(projectId, repo.resourceId, repo.repoId, access);
-    const request = {
-      name: repo.name,
-      kind: "repository" as const,
-      resourceType: CODE_RESOURCE_TYPE,
-      status: repo.status === "archived" ? "archived" as const : "draft" as const,
-      icon: CODE_RESOURCE_ICON,
-      section: CODE_RESOURCE_SECTION,
-      ...access,
-      tags: ["code", CODE_RESOURCE_TYPE, repo.kind ?? "repository", `project:${projectId}`, `repo:${repo.repoId}`],
-      metadata: {
-        ...(existing?.metadata ?? {}),
-        artifactType: "code-repository",
-        repoId: repo.repoId,
-        provider: repo.provider,
-        kind: repo.kind,
-        templateId: repo.templateId,
-        branch: repo.branch,
-        resourceType: CODE_RESOURCE_TYPE,
-        updatedAt: repo.updatedAt
-      }
-    };
-    const planned = existing
-      ? await this.requireProjectResourceUpdateOperations().call(this.projects, projectId, existing.resourceId, request)
-      : await this.requireProjectResourceCreateOperations().call(this.projects, projectId, request);
-    const resource = planned.resource;
-    const projectBinding = {
-      projectId,
-      resourceId: resource.resourceId,
-      resourceType: CODE_RESOURCE_TYPE
-    };
-    return {
-      repo: {
-        ...repo,
-        projectId,
-        resourceId: resource.resourceId,
-        resourceType: CODE_RESOURCE_TYPE,
-        projectBinding
-      },
-      operations: planned.operations
-    };
+    return planCodeRepositoryResourceProjection(repo, actor, projectAccess, {
+      enabled: Boolean(this.projects),
+      authorizeAccess: (verifiedActor, access, projectId, resourceId) => this.authorizedProjectAccess(verifiedActor, access, projectId, resourceId),
+      findResource: (projectId, resourceId, repoId, access) => this.findRepositoryResource(projectId, resourceId, repoId, access),
+      createResource: (projectId, request) => this.requireProjectResourceCreateOperations().call(this.projects, projectId, request),
+      updateResource: (projectId, resourceId, request) => this.requireProjectResourceUpdateOperations().call(this.projects, projectId, resourceId, request)
+    });
   }
 
   private requireProjectResourceCreateOperations(): NonNullable<PlatformProjectService["getResourceCreateOperations"]> {

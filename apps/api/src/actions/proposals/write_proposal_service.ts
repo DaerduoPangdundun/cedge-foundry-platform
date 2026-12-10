@@ -1,5 +1,12 @@
+import {actionRuntimeResultFence} from "./write_proposal_runtime_result_fence.js";
+import type {ActionNativeSourceAuthority} from "../authority/action_native_source_authority.js";
+import {captureActionEvidenceOrigin,assertSameActionEvidenceOrigin,actionEvidenceOrigin,type ActionEvidenceOriginAuthority} from "../authority/action_evidence_origin.js";
+import {authorizeProposalActionRuntime, actionRuntimeUnavailable, runtimeAuthorityOwnsAction, type ActionRuntimeAuthority,
+  type InternalWriteProposalRecord, type ProposalActionDefinitionLookup} from "../registry/action_runtime_authority.js";
+import { actionOperationDigest } from "../registry/action_definition_pin.js";
 import type {
   ActionEffectDefinition,
+  ActionNotificationInboxResponse,
   ActionSideEffectDispatchResult,
   ActionSideEffectExecutionPhase,
   ActionTypeDefinition,
@@ -29,9 +36,12 @@ import {
   buildOutcomeObservationRecord,
   buildShadowExecutionRecord,
   requiredActionWriteTenantScope,
+  samePrincipal,
   verifiedOutcomeSource
 } from "./write_proposal_lifecycle.js";
 import { createProposalRecord } from "./write_proposal_builder.js";
+import { automaticIntakePolicyBlockers, type AutomaticIntakePolicy } from "./automatic_intake_policy.js";
+import { assertProposalReplay } from "./write_proposal_idempotency.js";
 import {
   governedWriteExecutorFor,
   validateGovernedWriteExecutorBindings
@@ -45,10 +55,16 @@ import {
   dryRunBlockedReason,
   proposalExecutorReadiness,
   retryExecutionOutbox,
-  revertExecutionOutbox,
-  runExecutorDryRun,
-  samePrincipal
+  runExecutorDryRun
 } from "./write_proposal_execution.js";
+import { withProposalCreationLock, withProposalMutationLock } from "./write_proposal_locks.js";
+import { revertExecutionOutbox } from "./write_proposal_revert.js";
+import {
+  decodePersistenceRecordCursor,
+  encodePersistenceRecordCursor,
+} from "../../core/persistence/platform_persistence_helpers.js";
+import { actionNotificationInboxPage } from "../notifications/action_notification_inbox.js";
+import { revalidateProposalLogicEvidence, verifyNewProposalLogicEvidence, type ActionLogicEvidenceVerifier } from "../evidence/action_logic_evidence.js";
 import {
   actionWriteCacheKey,
   cacheAndPersistExecutionOutbox,
@@ -56,9 +72,11 @@ import {
   getVisibleOutbox,
   getVisibleProposal,
   isNotFoundError,
+  listIntakePage,
   listVisibleOutbox,
   listVisibleOutboxAlerts,
   listVisibleProposals,
+  hasPendingIntakeCandidates,
   proposalNamespace,
   proposalVisibleForScope
 } from "./write_proposal_repository.js";
@@ -67,8 +85,12 @@ export {
   actionExecutionSideEffectPlan
 } from "./write_proposal_side_effects.js";
 
-export interface PlatformWriteProposalServicesOptions {
-  actionTypes?: () => ActionTypeDefinition[];
+export interface PlatformWriteProposalServicesOptions extends ProposalActionDefinitionLookup {
+  nativeSourceAuthority?: ActionNativeSourceAuthority;
+  evidenceOriginAuthority?: ActionEvidenceOriginAuthority;
+  actionRuntimeAuthority?: ActionRuntimeAuthority;
+  logicEvidenceVerifier?: ActionLogicEvidenceVerifier;
+  resolveAutomaticIntakePolicy?: (policyId: string, scope: Pick<WriteProposalRecord, "projectId" | "organizationId" | "spaceId">) => Promise<AutomaticIntakePolicy | null>;
   persistence?: PlatformWriteProposalPersistence;
   kernelPersistence?: PlatformPersistenceService;
   namespace?: string;
@@ -108,7 +130,7 @@ export type PlatformOutcomeEvidenceVerifier = (
 export interface PlatformGovernedWriteExecutor {
   name: string;
   parameterValue?(proposal: WriteProposalRecord, parameterId: string): unknown;
-  readiness?(proposal: WriteProposalRecord): PlatformGovernedWriteExecutorReadiness;
+  readiness?(proposal: WriteProposalRecord): PlatformGovernedWriteExecutorReadiness | Promise<PlatformGovernedWriteExecutorReadiness>;
   dryRun(
     proposal: WriteProposalRecord,
     options?: PlatformWriteExecutionOptions
@@ -158,16 +180,84 @@ export function createPlatformWriteProposalServices(
   options: PlatformWriteProposalServicesOptions = {}
 ): Pick<PlatformRuntimeServices, "writeProposals" | "writeDryRuns" | "writeExecutions"> {
   validateGovernedWriteExecutorBindings(options.executorBindings ?? []);
+  if (!options.persistence && options.kernelPersistence?.writeProposals) {
+    options = { ...options, persistence: options.kernelPersistence.writeProposals };
+  }
+  const objectWriteAuthorizer = options.objectWriteAuthorizer;
+  if (objectWriteAuthorizer) options = {
+    ...options,
+    objectWriteAuthorizer: async (proposal, outbox, principal) => {
+      try {
+        await revalidateProposalLogicEvidence(proposal, options, {
+          projectId: proposal.projectId, organizationId: proposal.organizationId, spaceId: proposal.spaceId,
+          actor: principal.id, actorGroups: principal.groups,
+          actorPermissions: principal.permissions, actorMarkingIds: principal.markingIds
+        });
+      } catch (error) {
+        // A temporary source outage must retain the existing outbox retry path;
+        // an expired/revoked/mismatched proof is a terminal validation blocker.
+        if (!(error instanceof HttpRouteError) || error.status >= 500) throw error;
+        return {blockers: [error instanceof Error ? error.message : "Action Logic evidence revalidation failed"]};
+      }
+      return objectWriteAuthorizer(proposal, outbox, principal);
+    }
+  };
   const records = new Map<string, WriteProposalRecord>();
   const outboxRecords = new Map<string, WriteExecutionOutboxRecord>();
-  const proposalScopeLocks = new Map<string, Promise<void>>();
   const proposals: PlatformWriteProposalService = {
+    hasPendingIntakeCandidates: scope => hasPendingIntakeCandidates(records, options, scope),
+    approveByPolicy: async (proposalId, policyId, filters) => withProposalMutationLock(records, options, proposalId, filters, async () => {
+      const proposal = await getVisibleProposal(records, options, proposalId, filters);
+      await authorizeProposalActionRuntime(proposal, options);
+      const policy = await options.resolveAutomaticIntakePolicy?.(policyId, proposal);
+      if (!policy || policy.policyId !== policyId) throw new HttpRouteError("Enabled automatic intake policy is unavailable", 409);
+      const action = (await options.actionTypes?.(proposal) ?? []).find(candidate => candidate.id === proposal.actionTypeId);
+      const replay = proposal.status === "approved" && proposal.approvalPolicy?.policyId === policyId
+        && proposal.approvalPolicy.actionDigest === policy.actionDigest;
+      const blockers = automaticIntakePolicyBlockers(policy, replay ? { ...proposal, status: "draft" } : proposal, action);
+      if (blockers.length) throw new HttpRouteError(blockers.join("; "), 409);
+      if (replay) return { proposal, audit: { written: false } };
+      const updated: WriteProposalRecord = {
+        ...proposal, status: "approved", approvedAt: new Date().toISOString(), approvedBy: `policy:${policy.policyId}`,
+        approvalComment: "Automatically authorized by the configured intake policy; no human review was performed.",
+        approvalPolicy: { kind: "validated_intake", policyId: policy.policyId, actionDigest: policy.actionDigest, submitterPrincipalId: policy.submitterPrincipalId },
+      };
+      await authorizeProposalActionRuntime(updated, options);
+      await cacheAndPersistProposal(records, options, updated, "governed_write.proposal.policy_approved", {
+        status: updated.status, approvalPolicy: updated.approvalPolicy, approvedBy: updated.approvedBy,
+      });
+      return { proposal: updated, audit: { written: true } };
+    }),
     list: async (limit, filters) => listVisibleProposals(records, options, limit, filters),
-    create: async (request, actionType) => withProposalScopeLock(proposalScopeLocks, options, request, async () => {
-      const proposal = createProposalRecord(request, actionType
-        ? [actionType, ...(options.actionTypes?.() ?? []).filter((candidate) => candidate.id !== actionType.id)]
-        : options.actionTypes?.() ?? []);
-      if (request.simulationEvidence) {
+    listIntakePage: async (limit, filters) => listIntakePage(records, options, limit, filters),
+    create: async (request, actionType, nativeAccess, evidenceOrigin) => withProposalCreationLock(records, options, request, async () => {
+      if (request.idempotencyKey && (options.persistence || options.kernelPersistence) && !options.kernelPersistence?.withAdvisoryLock)
+        throw new HttpRouteError("persisted idempotent proposals require the platform advisory lock service", 503);
+      const availableActions = actionType
+        ? [actionType, ...(await options.actionTypes?.(request) ?? []).filter((candidate) => candidate.id !== actionType.id)]
+        : await options.actionTypes?.(request) ?? [];
+      const resolvedAction = availableActions.find(candidate => candidate.id === (request.actionTypeId ?? request.operation));
+      if (request.expectedActionTypeVersion !== undefined && request.expectedActionTypeVersion !== resolvedAction?.version) {
+        throw new HttpRouteError("Action definition version changed; reload before submitting a new proposal", 409);
+      }
+      const logicEvidence = await verifyNewProposalLogicEvidence({request, actionType: resolvedAction, scope: request, verifier: options.logicEvidenceVerifier});
+      const proposal: InternalWriteProposalRecord = createProposalRecord(request, availableActions, logicEvidence);
+      if (resolvedAction && (options.currentActionType || options.actionTypes)) {
+        proposal.actionDefinitionSha256 = actionOperationDigest(resolvedAction);
+      }
+      if (options.actionRuntimeAuthority && resolvedAction && runtimeAuthorityOwnsAction(options.actionRuntimeAuthority, resolvedAction)) {
+        const proof = await options.actionRuntimeAuthority.resolve(resolvedAction, {...request, actor: request.requestedBy});
+        if (!proof?.provider || !proof.revision) throw actionRuntimeUnavailable();
+        proposal.pluginRuntimeAuthority = {...proof};
+      } else if (options.actionRuntimeAuthority?.owns(request.actionTypeId ?? "")) {
+        throw actionRuntimeUnavailable();
+      }
+      if(evidenceOrigin)proposal.evidenceOriginAdmission=await captureActionEvidenceOrigin(proposal,evidenceOrigin,options.evidenceOriginAuthority,nativeAccess);
+      if (options.nativeSourceAuthority?.requires(proposal, resolvedAction)) {
+        if (!nativeAccess) throw Object.assign(new Error("Original native Action requester access is required"), {status:403});
+        proposal.nativeSourceAdmission = await options.nativeSourceAuthority.capture(proposal,nativeAccess,resolvedAction);
+      }
+      if (request.simulationEvidence || request.idempotencyKey) {
         let existing: WriteProposalRecord | null = null;
         try {
           const persistence = options.persistence ?? options.kernelPersistence?.writeProposals;
@@ -178,30 +268,38 @@ export function createPlatformWriteProposalServices(
           if (!isNotFoundError(error)) throw error;
         }
         if (existing && proposalVisibleForScope(existing, request)) {
+          await authorizeProposalActionRuntime(existing, options);
+          assertSameActionEvidenceOrigin(existing,proposal);
+          if (request.idempotencyKey) assertProposalReplay(existing, request);
           records.set(actionWriteCacheKey(existing.proposalId, existing), existing);
           return { proposal: existing, audit: { written: false } };
         }
       }
+      await authorizeProposalActionRuntime(proposal, options);
       await cacheAndPersistProposal(records, options, proposal, "governed_write.proposal.created", {
         status: proposal.status,
         operation: proposal.operation,
-        actionTypeId: proposal.actionTypeId
+        actionTypeId: proposal.actionTypeId,
+        ...(proposal.logicEvidence ? {logicEvidence: proposal.logicEvidence} : {})
       });
       return {
         proposal,
         audit: { written: true }
       };
     }),
-    get: async (proposalId, filters) => getVisibleProposal(records, options, proposalId, filters),
-    approve: async (proposalId, request, filters) => withProposalScopeLock(proposalScopeLocks, options, filters, async () => {
+    get: async (proposalId, filters) => getVisibleProposal(records, options, proposalId, filters,"read"),
+    approve: async (proposalId, request, filters) => withProposalMutationLock(records, options, proposalId, filters, async () => {
       if (request.attestation !== "decide_as_current_principal") {
         throw new HttpRouteError("verified principal decision attestation is required", 400);
       }
       const proposal = await getVisibleProposal(records, options, proposalId, filters);
+      await authorizeProposalActionRuntime(proposal, options);
       const reviewer = filters?.actor?.trim();
-      const comment = request.comment?.trim();
+      const administratorSelfReview = samePrincipal(reviewer, proposal.requestedBy)
+        && filters?.actorPermissions?.includes("platform.admin") === true;
+      const comment = request.comment?.trim() || (administratorSelfReview ? "Platform administrator self approval" : undefined);
       if (!reviewer) throw new HttpRouteError("verified reviewer identity is required", 403);
-      if (samePrincipal(reviewer, proposal.requestedBy)) {
+      if (samePrincipal(reviewer, proposal.requestedBy) && (!administratorSelfReview || proposal.logicEvidence || actionEvidenceOrigin(proposal)?.reference.responseId)) {
         throw new HttpRouteError("proposal requester cannot approve the same governed write", 403);
       }
       if (proposal.status === "approved") {
@@ -213,6 +311,7 @@ export function createPlatformWriteProposalServices(
       if (proposal.status !== "draft") {
         throw new HttpRouteError(`${proposal.status} proposal cannot be approved`, 409);
       }
+      await revalidateProposalLogicEvidence(proposal, options, filters ?? {});
       const updated: WriteProposalRecord = {
         ...proposal,
         status: "approved",
@@ -220,30 +319,36 @@ export function createPlatformWriteProposalServices(
         approvedBy: reviewer,
         ...(comment ? { approvalComment: comment } : {})
       };
+      await authorizeProposalActionRuntime(updated, options);
       await cacheAndPersistProposal(records, options, updated, "governed_write.proposal.approved", {
         status: updated.status,
         approvedBy: updated.approvedBy,
-        approvalComment: comment
+        approvalComment: comment,
+        ...(administratorSelfReview ? { reviewException: { kind: "platform_admin_self_approval", actor: reviewer, reason: comment } } : {})
       });
       return {
         proposal: updated,
         audit: { written: true }
       };
     }),
-    reject: async (proposalId, request, filters) => withProposalScopeLock(proposalScopeLocks, options, filters, async () => {
+    reject: async (proposalId, request, filters) => withProposalMutationLock(records, options, proposalId, filters, async () => {
       if (request.attestation !== "decide_as_current_principal") {
         throw new HttpRouteError("verified principal decision attestation is required", 400);
       }
       const reason = request.reason?.trim();
       if (!reason) throw new HttpRouteError("rejection reason is required", 400);
-      const proposal = await getVisibleProposal(records, options, proposalId, filters);
+      const proposal = await getVisibleProposal(records, options, proposalId, filters,"read");
+      await authorizeProposalActionRuntime(proposal, options,"read");
       const reviewer = filters?.actor?.trim();
       if (!reviewer) throw new HttpRouteError("verified reviewer identity is required", 403);
-      if (samePrincipal(reviewer, proposal.requestedBy)) {
+      const administratorSelfReview = samePrincipal(reviewer, proposal.requestedBy)
+        && filters?.actorPermissions?.includes("platform.admin") === true;
+      if (samePrincipal(reviewer, proposal.requestedBy) && (!administratorSelfReview || proposal.logicEvidence)) {
         throw new HttpRouteError("proposal requester cannot reject the same governed write", 403);
       }
       if (proposal.status === "rejected") {
         if (samePrincipal(reviewer, proposal.rejectedBy) && proposal.rejectionReason === reason) {
+          await options.payloadCommitter?.discard?.(proposal, "rejected");
           return { proposal, audit: { written: false } };
         }
         throw new HttpRouteError("rejected proposal is immutable", 409);
@@ -258,10 +363,12 @@ export function createPlatformWriteProposalServices(
         rejectedBy: reviewer,
         rejectionReason: reason
       };
+      await authorizeProposalActionRuntime(updated, options,"read");
       await cacheAndPersistProposal(records, options, updated, "governed_write.proposal.rejected", {
         status: updated.status,
         rejectedBy: updated.rejectedBy,
-        rejectionReason: reason
+        rejectionReason: reason,
+        ...(administratorSelfReview ? { reviewException: { kind: "platform_admin_self_rejection", actor: reviewer, reason } } : {})
       });
       await options.payloadCommitter?.discard?.(updated, "rejected");
       return {
@@ -269,13 +376,14 @@ export function createPlatformWriteProposalServices(
         audit: { written: true }
       };
     }),
-    withdraw: async (proposalId, request, filters) => withProposalScopeLock(proposalScopeLocks, options, filters, async () => {
+    withdraw: async (proposalId, request, filters) => withProposalMutationLock(records, options, proposalId, filters, async () => {
       if (request.attestation !== "withdraw_as_current_principal") {
         throw new HttpRouteError("verified principal withdrawal attestation is required", 400);
       }
       const reason = request.reason?.trim();
       if (!reason) throw new HttpRouteError("withdrawal reason is required", 400);
-      const proposal = await getVisibleProposal(records, options, proposalId, filters);
+      const proposal = await getVisibleProposal(records, options, proposalId, filters,"read");
+      await authorizeProposalActionRuntime(proposal, options,"read");
       const requester = filters?.actor?.trim();
       if (!requester) throw new HttpRouteError("verified proposal requester identity is required", 403);
       if (!proposal.requestedBy || !samePrincipal(requester, proposal.requestedBy)) {
@@ -283,6 +391,7 @@ export function createPlatformWriteProposalServices(
       }
       if (proposal.status === "withdrawn") {
         if (samePrincipal(requester, proposal.withdrawnBy) && proposal.withdrawalReason === reason) {
+          await options.payloadCommitter?.discard?.(proposal, "withdrawn");
           return { proposal, audit: { written: false } };
         }
         throw new HttpRouteError("withdrawn proposal is immutable", 409);
@@ -297,6 +406,7 @@ export function createPlatformWriteProposalServices(
         withdrawnBy: requester,
         withdrawalReason: reason
       };
+      await authorizeProposalActionRuntime(updated, options,"read");
       await cacheAndPersistProposal(records, options, updated, "governed_write.proposal.withdrawn", {
         status: updated.status,
         withdrawnBy: updated.withdrawnBy,
@@ -305,8 +415,9 @@ export function createPlatformWriteProposalServices(
       await options.payloadCommitter?.discard?.(updated, "withdrawn");
       return { proposal: updated, audit: { written: true } };
     }),
-    shadowExecute: async (proposalId, request, filters) => withProposalScopeLock(proposalScopeLocks, options, filters, async () => {
+    shadowExecute: async (proposalId, request, filters) => withProposalMutationLock(records, options, proposalId, filters, async () => {
       const proposal = await getVisibleProposal(records, options, proposalId, filters);
+      await authorizeProposalActionRuntime(proposal, options);
       const actor = filters?.actor?.trim();
       if (!actor) {
         throw new HttpRouteError("verified shadow execution actor is required", 403);
@@ -322,6 +433,7 @@ export function createPlatformWriteProposalServices(
         return { proposal, shadowExecution: proposal.shadowExecution, audit: { written: false } };
       }
       const updated: WriteProposalRecord = { ...proposal, shadowExecution };
+      await authorizeProposalActionRuntime(updated, options);
       await cacheAndPersistProposal(records, options, updated, "governed_write.proposal.shadow_execution_recorded", {
         shadowExecutionId: shadowExecution.shadowExecutionId,
         inputDigest: shadowExecution.inputDigest,
@@ -332,8 +444,9 @@ export function createPlatformWriteProposalServices(
       });
       return { proposal: updated, shadowExecution, audit: { written: true } };
     }),
-    observeOutcome: async (proposalId, request, filters) => withProposalScopeLock(proposalScopeLocks, options, filters, async () => {
-      const proposal = await getVisibleProposal(records, options, proposalId, filters);
+    observeOutcome: async (proposalId, request, filters) => withProposalMutationLock(records, options, proposalId, filters, async () => {
+      const proposal = await getVisibleProposal(records, options, proposalId, filters,"read");
+      await authorizeProposalActionRuntime(proposal, options,"read");
       const actor = filters?.actor?.trim();
       if (!actor) throw new HttpRouteError("verified outcome observation signer is required", 403);
       if (!proposal.shadowExecution) {
@@ -352,6 +465,7 @@ export function createPlatformWriteProposalServices(
         ...proposal,
         outcomeObservations: [...(proposal.outcomeObservations ?? []), observation]
       };
+      await authorizeProposalActionRuntime(updated, options,"read");
       await cacheAndPersistProposal(records, options, updated, "governed_write.proposal.outcome_observed", {
         observationId: observation.observationId,
         shadowExecutionId: observation.shadowExecutionId,
@@ -370,8 +484,9 @@ export function createPlatformWriteProposalServices(
       });
       return { proposal: updated, observation, audit: { written: true } };
     }),
-    reviewDecision: async (proposalId, request, filters) => withProposalScopeLock(proposalScopeLocks, options, filters, async () => {
-      const proposal = await getVisibleProposal(records, options, proposalId, filters);
+    reviewDecision: async (proposalId, request, filters) => withProposalMutationLock(records, options, proposalId, filters, async () => {
+      const proposal = await getVisibleProposal(records, options, proposalId, filters,"read");
+      await authorizeProposalActionRuntime(proposal, options,"read");
       const actor = filters?.actor?.trim();
       if (!actor) throw new HttpRouteError("verified decision reviewer is required", 403);
       if (!proposal.shadowExecution) {
@@ -387,6 +502,7 @@ export function createPlatformWriteProposalServices(
         ...proposal,
         decisionReviews: [...(proposal.decisionReviews ?? []), review]
       };
+      await authorizeProposalActionRuntime(updated, options,"read");
       await cacheAndPersistProposal(records, options, updated, "governed_write.proposal.decision_reviewed", {
         reviewId: review.reviewId,
         shadowExecutionId: review.shadowExecutionId,
@@ -403,14 +519,17 @@ export function createPlatformWriteProposalServices(
   };
 
   const dryRuns: PlatformWriteDryRunService = {
-    dryRun: async (proposalId, filters) => withProposalScopeLock(proposalScopeLocks, options, filters, async () => {
+    dryRun: async (proposalId, filters) => withProposalMutationLock(records, options, proposalId, filters, async () => {
       const proposal = await getVisibleProposal(records, options, proposalId, filters);
+      await authorizeProposalActionRuntime(proposal, options);
+      await revalidateProposalLogicEvidence(proposal, options, filters ?? {});
       const executor = governedWriteExecutorFor(options, proposal)?.executor;
-      const readiness = proposalExecutorReadiness(proposal, options.actionTypes?.() ?? [], executor);
+      const readiness = await proposalExecutorReadiness(proposal, await options.actionTypes?.(proposal) ?? [], executor);
       const updated: WriteProposalRecord = {
         ...proposal,
         dryRunAt: new Date().toISOString()
       };
+      await authorizeProposalActionRuntime(updated, options);
       await cacheAndPersistProposal(records, options, updated, "governed_write.proposal.dry_run", {
         status: updated.status,
         ok: readiness.ok,
@@ -418,21 +537,32 @@ export function createPlatformWriteProposalServices(
         warnings: readiness.warnings,
         blockedReason: dryRunBlockedReason(readiness)
       });
+      await authorizeProposalActionRuntime(updated, options);
       return buildDryRunResponse(updated, readiness);
     })
   };
 
   const executions: PlatformWriteExecutionService = {
-    execute: async (proposalId, request, filters, executionOptions = {}) => withProposalScopeLock(proposalScopeLocks, options, filters, async () => {
+    execute: async (proposalId, request, filters, executionOptions = {}) => withProposalMutationLock(records, options, proposalId, filters, async () => {
+      if (request.attestation === "execute_as_current_principal") {
+        const principal = executionOptions.currentPrincipal;
+        if (!filters?.actor || principal?.source !== "verified_session" || principal.id !== filters.actor)
+          throw new HttpRouteError("execution attestation requires the verified current principal", 403);
+        if (request.confirmRealWrite !== true)
+          throw new HttpRouteError("execution attestation requires explicit real-write confirmation", 400);
+      }
       const proposal = await getVisibleProposal(records, options, proposalId, filters);
+      await authorizeProposalActionRuntime(proposal, options);
       const executor = governedWriteExecutorFor(options, proposal)?.executor;
-      const readiness = proposalExecutorReadiness(proposal, options.actionTypes?.() ?? [], executor);
+      const readiness = await proposalExecutorReadiness(proposal, await options.actionTypes?.(proposal) ?? [], executor);
       const outboxId = actionExecutionOutboxId(proposal);
       const existing = await getVisibleOutbox(outboxRecords, options, outboxId, filters);
       if (existing) return buildExecutionResponse(proposal, readiness, existing);
+      await revalidateProposalLogicEvidence(proposal, options, filters ?? {});
       const executorDryRun = await runExecutorDryRun(options, proposal, readiness, executionOptions);
-      const outbox = buildExecutionOutboxRecord(proposal, request, readiness, options, executorDryRun, outboxId);
+      const outbox = await buildExecutionOutboxRecord(proposal, request, readiness, options, executorDryRun, outboxId);
       const execution = buildExecutionResponse(proposal, readiness, outbox);
+      await authorizeProposalActionRuntime(proposal, options);
       await cacheAndPersistExecutionOutbox(outboxRecords, options, outbox, "governed_write.proposal.execution_outbox_recorded", {
         status: proposal.status,
         ok: execution.ok,
@@ -452,8 +582,68 @@ export function createPlatformWriteProposalServices(
       return execution;
     }),
     listOutbox: async (limit, filters) => listVisibleOutbox(outboxRecords, options, limit, filters),
+    listNotifications: async (limit, principal, cursor, filters): Promise<ActionNotificationInboxResponse> => {
+      const generatedAt = new Date().toISOString();
+      const principalId = principal.id?.trim();
+      if (!principalId) {
+        return {
+          ok: true,
+          kind: "action_notification_inbox",
+          generatedAt,
+          notifications: [],
+          page: { limit: 0, nextCursor: null }
+        };
+      }
+      let decodedCursor;
+      try {
+        decodedCursor = decodePersistenceRecordCursor(cursor);
+      } catch {
+        throw new HttpRouteError("notification cursor is invalid", 400);
+      }
+      const tenantFilters = requiredActionWriteTenantScope(filters);
+      const bounded = Math.max(1, Math.min(100, Math.floor(Number.isFinite(limit) ? limit : 20)));
+      if (options.persistence?.listActionNotificationInbox) {
+        const persisted = await options.persistence.listActionNotificationInbox(
+          proposalNamespace(options),
+          bounded,
+          {
+            ...tenantFilters,
+            ...(filters?.projectId ? { projectId: filters.projectId } : {}),
+            userId: principalId,
+            groupIds: (principal.groups ?? []).map((groupId) => groupId.trim()).filter(Boolean),
+            ...(decodedCursor ? { cursor: decodedCursor } : {})
+          }
+        );
+        return {
+          ok: true,
+          kind: "action_notification_inbox",
+          generatedAt,
+          notifications: persisted.notifications,
+          page: {
+            limit: bounded,
+            nextCursor: persisted.nextCursor ? encodePersistenceRecordCursor(persisted.nextCursor) : null
+          }
+        };
+      }
+      const page = actionNotificationInboxPage(
+        Array.from(outboxRecords.values()),
+        principal,
+        bounded,
+        decodedCursor
+      );
+      return {
+        ok: true,
+        kind: "action_notification_inbox",
+        generatedAt,
+        notifications: page.notifications,
+        page: {
+          limit: bounded,
+          nextCursor: page.nextCursor ? encodePersistenceRecordCursor(page.nextCursor) : null
+        }
+      };
+    },
     listOutboxAlerts: async (limit, filters) => listVisibleOutboxAlerts(outboxRecords, options, limit, filters),
-    getOutbox: async (outboxId, filters) => getVisibleOutbox(outboxRecords, options, outboxId, filters),
+    getOutbox: async (outboxId, filters) => getVisibleOutbox(outboxRecords, options, outboxId, filters,"read"),
     drainOutbox: async (request, filters, executionOptions = {}) =>
       drainExecutionOutbox(records, outboxRecords, options, request, filters, executionOptions),
     retryOutbox: async (outboxId, request, filters) => retryExecutionOutbox(outboxRecords, options, outboxId, request, filters),
@@ -462,46 +652,8 @@ export function createPlatformWriteProposalServices(
   };
 
   return {
-    writeProposals: proposals,
-    writeDryRuns: dryRuns,
-    writeExecutions: executions
+    writeProposals: actionRuntimeResultFence(proposals, options),
+    writeDryRuns: actionRuntimeResultFence(dryRuns,options),
+    writeExecutions: actionRuntimeResultFence(executions, options, ["drainOutbox"])
   };
-}
-
-async function withProposalScopeLock<T>(
-  locks: Map<string, Promise<void>>,
-  options: PlatformWriteProposalServicesOptions,
-  scope: {
-    projectId?: string;
-    organizationId?: string;
-    spaceId?: string;
-  } | undefined,
-  task: () => Promise<T>
-): Promise<T> {
-  const tenantScope = requiredActionWriteTenantScope(scope);
-  const lockKey = [
-    proposalNamespace(options),
-    tenantScope.organizationId,
-    tenantScope.spaceId,
-    scope?.projectId ?? "global"
-  ].map((part) => encodeURIComponent(part)).join(":");
-  const previous = locks.get(lockKey) ?? Promise.resolve();
-  let release!: () => void;
-  const gate = new Promise<void>((resolve) => { release = resolve; });
-  const tail = previous.catch(() => undefined).then(() => gate);
-  locks.set(lockKey, tail);
-  await previous.catch(() => undefined);
-  try {
-    if (options.kernelPersistence?.withAdvisoryLock) {
-      return await options.kernelPersistence.withAdvisoryLock(
-        `governed-write:proposal-scope:${lockKey}`,
-        task,
-        { timeoutMs: 10_000 }
-      );
-    }
-    return await task();
-  } finally {
-    release();
-    if (locks.get(lockKey) === tail) locks.delete(lockKey);
-  }
 }

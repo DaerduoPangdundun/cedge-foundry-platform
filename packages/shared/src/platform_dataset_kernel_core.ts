@@ -177,6 +177,8 @@ export interface PlatformDatasetKernelActiveView {
   transactionId?: string;
   transactionCommittedAt?: string;
   branchName?: string;
+  /** Scope of the row count and content digest. Older views can omit this field. */
+  coverage?: "full_snapshot" | "change_batch";
   rowCount?: number;
   fileCount?: number;
   contentDigest?: string;

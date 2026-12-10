@@ -8,6 +8,7 @@ import { WebSocketServer, type RawData } from "ws";
 import * as Y from "yjs";
 import type { NotepadCollaborationAccess } from "#shared/notepad";
 import type { PlatformNotepadCollaborationStore } from "./persistence/platform_notepad_collaboration_store.js";
+import { createNotepadCollaborationWriteQueue } from "./persistence/platform_notepad_collaboration_writes.js";
 
 export interface PlatformNotepadCollaborationContext {
   principalId: string;
@@ -37,10 +38,7 @@ export interface CreatePlatformNotepadCollaborationServerOptions {
   initializeDocument?(
     context: PlatformNotepadCollaborationContext
   ): Promise<Uint8Array | null>;
-  projectDocument?(
-    context: PlatformNotepadCollaborationContext,
-    update: Uint8Array
-  ): Promise<void>;
+  projectDocument?(context: PlatformNotepadCollaborationContext): Promise<void>;
 }
 
 export interface PlatformNotepadCollaborationServer {
@@ -51,6 +49,11 @@ export interface PlatformNotepadCollaborationServer {
 export function createPlatformNotepadCollaborationServer(
   options: CreatePlatformNotepadCollaborationServerOptions
 ): PlatformNotepadCollaborationServer {
+  const durableWrites = options.store.backend === "postgres" || options.store.backend === "file"
+    ? createNotepadCollaborationWriteQueue(options.store)
+    : undefined;
+  const loadProjections = new Set<Promise<void>>();
+  let shutdown: Promise<void> | undefined;
   const hocuspocus = new Hocuspocus<PlatformNotepadCollaborationContext>({
     quiet: true,
     debounce: 750,
@@ -72,23 +75,53 @@ export function createPlatformNotepadCollaborationServer(
       if (stored) return stored;
       const initialized = await options.initializeDocument?.(context);
       const update = initialized ?? emptyYjsUpdate();
+      if (options.store.initialize) return options.store.initialize(room, update);
       await options.store.store(room, update);
       return update;
+    },
+    async beforeSync({ context, connection, type, payload }) {
+      if (!durableWrites || connection.readOnly || context.access !== "write") return;
+      if (type !== YJS_SYNC_STEP_TWO && type !== YJS_INCREMENTAL_UPDATE) return;
+      if (payload.length === 2 && payload[0] === 0 && payload[1] === 0) return;
+      // Hocuspocus acknowledges the update after this hook and its local apply.
+      await durableWrites(collaborationRoom(context), payload);
+    },
+    async afterLoadDocument({ context }) {
+      const { projectDocument } = options;
+      if (!durableWrites || !projectDocument || shutdown || context.access !== "write") return;
+      const projection = Promise.resolve().then(() => projectDocument(context)).catch((error) => {
+        console.warn("[notepad-collaboration] Could not refresh project content after loading", error);
+      });
+      loadProjections.add(projection);
+      void projection.then(() => { loadProjections.delete(projection); });
     },
     async onStoreDocument({ document, lastContext }) {
       const update = Y.encodeStateAsUpdate(document);
       await options.store.store(collaborationRoom(lastContext), update);
-      await options.projectDocument?.(lastContext, update);
+      await options.projectDocument?.(lastContext);
     }
   });
   const webSockets = new WebSocketServer({ noServer: true, maxPayload: 32 * 1024 * 1024 });
   let attachedServer: HttpServer | undefined;
   let upgradeHandler: ((request: IncomingMessage, socket: Duplex, head: Buffer) => void) | undefined;
-  let destroyed = false;
+
+  async function close(): Promise<void> {
+    if (attachedServer && upgradeHandler) attachedServer.off("upgrade", upgradeHandler);
+    attachedServer = undefined;
+    upgradeHandler = undefined;
+    for (const client of webSockets.clients) client.close(1001, "Platform shutdown.");
+    try {
+      await closeHocuspocus(hocuspocus);
+    } finally {
+      await new Promise<void>(resolve => webSockets.close(() => resolve()));
+      // These load-time repairs run outside the Hocuspocus store hooks.
+      await Promise.all(loadProjections);
+    }
+  }
 
   return {
     attach(server, path) {
-      if (destroyed) throw new Error("Notepad collaboration server has been destroyed");
+      if (shutdown) throw new Error("Notepad collaboration server has been destroyed");
       if (attachedServer) throw new Error("Notepad collaboration server is already attached");
       const normalizedPath = normalizeCollaborationPath(path);
       upgradeHandler = (request, socket, head) => {
@@ -104,18 +137,16 @@ export function createPlatformNotepadCollaborationServer(
       attachedServer = server;
       server.on("upgrade", upgradeHandler);
     },
-    async destroy() {
-      if (destroyed) return;
-      destroyed = true;
-      if (attachedServer && upgradeHandler) attachedServer.off("upgrade", upgradeHandler);
-      attachedServer = undefined;
-      upgradeHandler = undefined;
-      for (const client of webSockets.clients) client.close(1001, "Platform shutdown.");
-      await closeHocuspocus(hocuspocus);
-      await new Promise<void>((resolve) => webSockets.close(() => resolve()));
+    destroy() {
+      shutdown ??= close();
+      return shutdown;
     }
   };
 }
+
+// Yjs sync subtypes carried by the Hocuspocus beforeSync hook.
+const YJS_SYNC_STEP_TWO = 1;
+const YJS_INCREMENTAL_UPDATE = 2;
 
 export function platformNotepadWebSocketOriginAllowed(
   originHeader: string | undefined,

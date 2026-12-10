@@ -1,6 +1,7 @@
-import { useMemo, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Button, Callout, Checkbox, HTMLSelect, Icon, InputGroup, Tag } from "@blueprintjs/core";
 import {
+  normalizedOntologyPhysicalType,
   ontologyCanonicalPropertyTypes,
   ontologyStructFieldTypes,
   type OntologyArrayItemType,
@@ -8,14 +9,16 @@ import {
 } from "#shared/ontology";
 import type { I18nApi } from "../../../i18n";
 import type { CreateObjectTypeProperty } from "../../../shared/types";
-import type {
-  ObjectPropertyAutomapResult,
-  ObjectPropertyRow,
-  ObjectSourceColumn
+import {
+  objectSourceColumnAvailable,
+  type ObjectPropertyAutomapResult,
+  type ObjectPropertyRow,
+  type ObjectSourceColumn
 } from "./ObjectTypeDetailModel";
 import { objectPropertyIcon } from "./ObjectPropertyIcon";
 
 export function ObjectPropertyMappingWorkbench({
+  canEdit = true,
   displayName,
   i18n,
   mappedColumnCount,
@@ -28,6 +31,7 @@ export function ObjectPropertyMappingWorkbench({
   onMapProperty,
   onSelectProperty
 }: {
+  canEdit?: boolean;
   displayName: string;
   i18n: I18nApi;
   mappedColumnCount: number;
@@ -47,8 +51,10 @@ export function ObjectPropertyMappingWorkbench({
   const [sourceSearchOpen, setSourceSearchOpen] = useState(false);
   const [propertySearch, setPropertySearch] = useState("");
   const [automapResult, setAutomapResult] = useState<ObjectPropertyAutomapResult | null>(null);
-  const [sourceScrollTop, setSourceScrollTop] = useState(0);
-  const [propertyScrollTop, setPropertyScrollTop] = useState(0);
+  const sourceList = useRef<HTMLDivElement>(null);
+  const propertyList = useRef<HTMLDivElement>(null);
+  const linesOverlay = useRef<HTMLDivElement>(null);
+  const [connectors, setConnectors] = useState<MappingConnector[]>([]);
   const effectiveSourceColumns = useMemo<ObjectSourceColumn[]>(
     () => sourceColumns.length ? sourceColumns : properties
       .filter((property) => property.isMapped)
@@ -72,7 +78,11 @@ export function ObjectPropertyMappingWorkbench({
     || ((draft.type === "struct" || (draft.type === "array" && draft.arrayItemType === "struct"))
       && !draft.structFields?.length)
     || (draft.type === "media_reference" && !draft.mediaSourceRid?.trim());
-  const createDisabled = !normalizedId || !draft.label?.trim() || propertyAlreadyExists || propertyConfigurationMissing;
+  const draftColumn = effectiveSourceColumns.find((column) => column.sourceField === draft.sourceField);
+  const unavailableDraftColumn = Boolean(draft.sourceField
+    && (!draftColumn || !objectSourceColumnAvailable(draftColumn, { id: normalizedId, type: draft.type }, properties)));
+  const createDisabled = !normalizedId || !draft.label?.trim() || propertyAlreadyExists
+    || propertyConfigurationMissing || unavailableDraftColumn;
   const visibleSourceColumns = useMemo(
     () => filterSourceColumns(effectiveSourceColumns, sourceSearch),
     [effectiveSourceColumns, sourceSearch]
@@ -81,11 +91,26 @@ export function ObjectPropertyMappingWorkbench({
     () => filterProperties(properties, propertySearch),
     [properties, propertySearch]
   );
-  const propertyIndexBySource = new Map(
-    visibleProperties
-      .filter((property) => property.isMapped)
-      .map((property, index) => [property.source, index])
-  );
+  const mappedSources = new Set(properties.filter((property) => property.isMapped && !property.derived)
+    .map((property) => property.source));
+  const measureConnectors = useCallback(() => {
+    if (!sourceList.current || !propertyList.current || !linesOverlay.current) return;
+    const next = mappingConnectors(sourceList.current, propertyList.current, linesOverlay.current);
+    setConnectors((current) => current.length === next.length && current.every((line, index) => {
+      const target = next[index]!;
+      return line.source === target.source && line.x1 === target.x1 && line.x2 === target.x2
+        && line.y1 === target.y1 && line.y2 === target.y2;
+    }) ? current : next);
+  }, []);
+  useLayoutEffect(measureConnectors, [measureConnectors, visibleSourceColumns, visibleProperties, sourceSearchOpen]);
+  useLayoutEffect(() => {
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measureConnectors);
+    for (const element of [sourceList.current, propertyList.current, linesOverlay.current]) {
+      if (element) observer.observe(element);
+    }
+    return () => observer.disconnect();
+  }, [measureConnectors]);
   function closeComposer() {
     setComposerOpen(false);
     setDraft(emptyPropertyDraft());
@@ -118,6 +143,7 @@ export function ObjectPropertyMappingWorkbench({
       label: draft.label?.trim(),
       sourceField: draft.sourceField?.trim()
     });
+    setAutomapResult(null);
     closeComposer();
   }
 
@@ -155,15 +181,17 @@ export function ObjectPropertyMappingWorkbench({
             <span className="property-mapping-datasource-actions">
               <Button
                 aria-label={i18n.t("detail.automapAll")}
-                disabled={!effectiveSourceColumns.length}
+                disabled={!canEdit || !sourceColumns.length}
                 icon="edit"
                 minimal
                 onClick={() => setAutomapResult(onAutomapProperties())}
                 small
+                title={i18n.t("detail.automapAll")}
               />
               <Button
                 active={sourceSearchOpen}
                 aria-label={i18n.t("common.search")}
+                aria-pressed={sourceSearchOpen}
                 icon={sourceSearchOpen ? "cross" : "search"}
                 minimal
                 onClick={() => {
@@ -176,11 +204,11 @@ export function ObjectPropertyMappingWorkbench({
           </header>
           <div
             className="property-mapping-list property-mapping-list--source"
-            onScroll={(event) => setSourceScrollTop(event.currentTarget.scrollTop)}
+            onScroll={measureConnectors}
+            ref={sourceList}
           >
             {visibleSourceColumns.map((column) => {
-              const mapped = Boolean(column.mappedPropertyId)
-                || properties.some((property) => property.isMapped && property.source === column.sourceField);
+              const mapped = mappedSources.has(column.sourceField);
               return (
                 <div className={mapped ? "property-mapping-row mapped" : "property-mapping-row"} key={column.sourceField}>
                   <span>
@@ -190,11 +218,13 @@ export function ObjectPropertyMappingWorkbench({
                     </small>
                   </span>
                   {mapped ? (
-                    <span className="property-mapping-anchor mapped" aria-hidden="true"><i /></span>
+                    <span className="property-mapping-anchor mapped" aria-hidden="true">
+                      <i data-mapping-anchor={column.ambiguous ? undefined : column.sourceField} />
+                    </span>
                   ) : (
                     <Button
                       aria-label={`${i18n.t("detail.createProperty")}: ${column.sourceField}`}
-                      disabled={column.ambiguous}
+                      disabled={!canEdit || column.ambiguous || Boolean(column.mappedPropertyId)}
                       icon="add"
                       minimal
                       onClick={() => openComposer(column)}
@@ -207,24 +237,11 @@ export function ObjectPropertyMappingWorkbench({
           </div>
         </section>
 
-        <div className="property-mapping-lines" aria-hidden="true">
-          <svg preserveAspectRatio="none" viewBox={`0 0 100 ${MAPPING_CANVAS_HEIGHT}`}>
-            {visibleSourceColumns.map((column, sourceIndex) => {
-              const propertyIndex = propertyIndexBySource.get(column.sourceField);
-              if (propertyIndex === undefined) return null;
-              const y1 = MAPPING_SOURCE_FIRST_ROW_Y + sourceIndex * MAPPING_ROW_HEIGHT - sourceScrollTop;
-              const y2 = MAPPING_PROPERTY_FIRST_ROW_Y + propertyIndex * MAPPING_ROW_HEIGHT - propertyScrollTop;
-              if (y1 < 0 || y2 < 0 || y1 > MAPPING_CANVAS_HEIGHT || y2 > MAPPING_CANVAS_HEIGHT) return null;
-              return (
-                <line
-                  key={column.sourceField}
-                  x1="0"
-                  x2="100"
-                  y1={y1}
-                  y2={y2}
-                />
-              );
-            })}
+        <div className="property-mapping-lines" aria-hidden="true" ref={linesOverlay}>
+          <svg>
+            {connectors.map(({ source, x1, x2, y1, y2 }) => (
+              <line key={source} data-source={source} x1={x1} x2={x2} y1={y1} y2={y2} />
+            ))}
           </svg>
         </div>
 
@@ -238,7 +255,7 @@ export function ObjectPropertyMappingWorkbench({
           </header>
           <div className="property-mapping-properties-toolbar">
             <span><Icon icon="properties" /><strong>{i18n.t("detail.properties")}</strong><Tag minimal>{properties.length}</Tag></span>
-            <Button icon="add" minimal onClick={() => openComposer()} small text={i18n.t("detail.addProperty")} />
+            {canEdit ? <Button icon="add" minimal onClick={() => openComposer()} small text={i18n.t("detail.addProperty")} /> : null}
           </div>
           <InputGroup
             aria-label={i18n.t("common.search")}
@@ -249,7 +266,7 @@ export function ObjectPropertyMappingWorkbench({
             value={propertySearch}
           />
 
-          {composerOpen ? (
+          {canEdit && composerOpen ? (
             <div className="property-mapping-property-composer" aria-label={i18n.t("detail.createProperty")}>
               <header>
                 <strong>{i18n.t("detail.createProperty")}</strong>
@@ -268,7 +285,7 @@ export function ObjectPropertyMappingWorkbench({
                       id: apiNameTouched ? current.id : inferPropertyApiName(label)
                     }));
                   }}
-                  placeholder="Wind speed knots"
+                  placeholder={i18n.t("ontology.propertyMapping.labelPlaceholder")}
                   value={draft.label ?? ""}
                 />
               </label>
@@ -412,7 +429,7 @@ export function ObjectPropertyMappingWorkbench({
                   <option value="">{i18n.t("detail.unmappedColumn")}</option>
                   {effectiveSourceColumns.map((column) => (
                     <option
-                      disabled={Boolean(column.mappedPropertyId) || column.ambiguous}
+                      disabled={!objectSourceColumnAvailable(column, { id: normalizedId, type: draft.type }, properties)}
                       key={column.sourceField}
                       value={column.sourceField}
                     >
@@ -421,6 +438,11 @@ export function ObjectPropertyMappingWorkbench({
                   ))}
                 </HTMLSelect>
               </label>
+              {unavailableDraftColumn ? (
+                <Callout intent="warning">
+                  {draft.sourceField} · {i18n.t("detail.columnUnavailable")}
+                </Callout>
+              ) : null}
               <Checkbox
                 checked={draft.required}
                 label={i18n.t("objectWizard.required")}
@@ -444,26 +466,33 @@ export function ObjectPropertyMappingWorkbench({
 
           <div
             className="property-mapping-list property-mapping-list--properties"
-            onScroll={(event) => setPropertyScrollTop(event.currentTarget.scrollTop)}
+            onScroll={measureConnectors}
+            ref={propertyList}
           >
             {visibleProperties.map((property) => (
               <div
                 aria-selected={selectedProperty?.id === property.id}
                 className={selectedProperty?.id === property.id ? "property-mapping-row selected" : "property-mapping-row"}
-                key={property.id}
+                key={`${property.derived ? "signal" : "property"}:${property.id}`}
               >
                 <span className={property.isMapped ? "property-mapping-status mapped" : "property-mapping-status"}>
-                  <i aria-hidden="true" />
+                  <i aria-hidden="true" data-mapping-anchor={property.isMapped && !property.derived ? property.source : undefined} />
                   {!property.derived ? (
                     <HTMLSelect
                       aria-label={i18n.t("detail.mapPropertyToColumn", { property: property.name })}
-                      onChange={(event) => onMapProperty(property.id, event.currentTarget.value || undefined)}
+                      disabled={!canEdit}
+                      onChange={(event) => {
+                        if (onMapProperty(property.id, event.currentTarget.value || undefined)) setAutomapResult(null);
+                      }}
                       value={property.isMapped ? property.source : ""}
                     >
                       <option value="">{i18n.t("detail.unmappedColumn")}</option>
+                      {property.isMapped && !effectiveSourceColumns.some((column) => column.sourceField === property.source)
+                        ? <option value={property.source} disabled>{property.source}</option>
+                        : null}
                       {effectiveSourceColumns.map((column) => (
                         <option
-                          disabled={sourceColumnUnavailable(column, property, properties)}
+                          disabled={!objectSourceColumnAvailable(column, property, properties)}
                           key={column.sourceField}
                           value={column.sourceField}
                         >
@@ -474,13 +503,14 @@ export function ObjectPropertyMappingWorkbench({
                   ) : null}
                 </span>
                 <Button
+                  minimal
                   onClick={() => onSelectProperty(property.id)}
                   type="button"
                 >
                   <Icon icon={objectPropertyIcon(property)} />
                   <span>
                     <strong>{property.name}</strong>
-                    <small>{property.apiName} · {property.type}</small>
+                    <small title={property.columnLabel}>{property.columnLabel}</small>
                   </span>
                   {property.title ? <Icon icon="bookmark" title={i18n.t("objectWizard.titleProperty")} /> : null}
                 </Button>
@@ -501,10 +531,47 @@ export function ObjectPropertyMappingWorkbench({
   );
 }
 
-const MAPPING_ROW_HEIGHT = 28;
-const MAPPING_SOURCE_FIRST_ROW_Y = 67;
-const MAPPING_PROPERTY_FIRST_ROW_Y = 152;
-const MAPPING_CANVAS_HEIGHT = 720;
+type MappingConnector = { source: string; x1: number; x2: number; y1: number; y2: number };
+
+function visibleMappingAnchors(list: HTMLDivElement): Map<string, DOMRect> {
+  const viewport = list.getBoundingClientRect();
+  const anchors = new Map<string, DOMRect>();
+  const seen = new Set<string>();
+  for (const anchor of list.querySelectorAll<HTMLElement>("[data-mapping-anchor]")) {
+    const source = anchor.dataset.mappingAnchor!;
+    if (seen.has(source)) {
+      anchors.delete(source);
+      continue;
+    }
+    seen.add(source);
+    const box = anchor.getBoundingClientRect();
+    const centerY = box.top + box.height / 2;
+    if (box.height > 0 && centerY >= viewport.top && centerY <= viewport.bottom) anchors.set(source, box);
+  }
+  return anchors;
+}
+
+function mappingConnectors(
+  sourceList: HTMLDivElement,
+  propertyList: HTMLDivElement,
+  overlay: HTMLDivElement
+): MappingConnector[] {
+  const bounds = overlay.getBoundingClientRect();
+  if (!bounds.width || !bounds.height) return [];
+  const propertyAnchors = visibleMappingAnchors(propertyList);
+  const connectors: MappingConnector[] = [];
+  for (const [source, start] of visibleMappingAnchors(sourceList)) {
+    const end = propertyAnchors.get(source);
+    if (end) connectors.push({
+      source,
+      x1: start.right - bounds.left,
+      x2: end.left - bounds.left,
+      y1: start.top + start.height / 2 - bounds.top,
+      y2: end.top + end.height / 2 - bounds.top
+    });
+  }
+  return connectors;
+}
 
 function emptyPropertyDraft(): CreateObjectTypeProperty {
   return { id: "", label: "", type: "string", required: false, sourceField: "" };
@@ -561,22 +628,8 @@ function displayNameFromSourceField(value: string): string {
 }
 
 function canonicalSourceType(sourceType?: string): string {
-  const normalized = sourceType?.trim().toLocaleLowerCase();
+  const normalized = normalizedOntologyPhysicalType(sourceType ?? "");
   return normalized && (ontologyCanonicalPropertyTypes as readonly string[]).includes(normalized)
     ? normalized
     : "string";
-}
-
-function sourceColumnUnavailable(
-  column: ObjectSourceColumn,
-  property: ObjectPropertyRow,
-  properties: readonly ObjectPropertyRow[]
-): boolean {
-  return column.ambiguous
-    || Boolean(column.mappedPropertyId && column.mappedPropertyId !== property.id)
-    || properties.some((candidate) =>
-      candidate.id !== property.id
-      && candidate.isMapped
-      && candidate.source === column.sourceField
-    );
 }

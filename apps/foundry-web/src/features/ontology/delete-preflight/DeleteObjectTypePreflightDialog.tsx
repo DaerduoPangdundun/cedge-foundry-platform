@@ -36,10 +36,11 @@ export function DeleteObjectTypePreflightDialog({
   if (!open || !objectType) return null;
 
   const summary = buildDeleteObjectTypePreflightSummary(preflight);
+  const validationErrors = summary.blockers.length ? [] : preflight?.validation?.errors ?? [];
 
   return (
-    <div className="delete-preflight-backdrop" role="presentation" onMouseDown={onClose}>
-      <section className="delete-preflight-dialog" aria-modal="true" role="dialog" onMouseDown={(event) => event.stopPropagation()}>
+    <div className="delete-preflight-backdrop" role="presentation" onMouseDown={saving ? undefined : onClose}>
+      <section className="delete-preflight-dialog" aria-label={i18n.t("deletePreflight.title")} aria-modal="true" role="dialog" onMouseDown={(event) => event.stopPropagation()}>
         <header className="delete-preflight-header">
           <span className="delete-preflight-header__icon">
             <Icon icon="trash" />
@@ -48,18 +49,23 @@ export function DeleteObjectTypePreflightDialog({
             <h2>{i18n.t("deletePreflight.title")}</h2>
             <p>{objectTypeName(objectType)}</p>
           </div>
-          <Button aria-label={i18n.t("common.cancel")} icon="cross" minimal onClick={onClose} />
+          <Button aria-label={i18n.t("common.cancel")} disabled={saving} icon="cross" minimal onClick={onClose} />
         </header>
 
         <div className="delete-preflight-body">
-          {error ? <Callout intent="danger" icon="error">{error}</Callout> : null}
+          {error ? <Callout intent="danger" icon="error" role="alert">{error}</Callout> : null}
           {loading ? (
             <div className="delete-preflight-loading">
               <Spinner size={20} />
               <span>{i18n.t("status.loading")}</span>
             </div>
-          ) : (
+          ) : preflight ? (
             <>
+              {validationErrors.length ? (
+                <Callout intent="danger" icon="error" role="alert">
+                  <ul>{validationErrors.map((message) => <li key={message}>{message}</li>)}</ul>
+                </Callout>
+              ) : null}
               <div className="delete-preflight-summary">
                 <Metric icon="error" intent={summary.counts.blockers ? Intent.DANGER : Intent.SUCCESS} label={i18n.t("deletePreflight.blockers")} value={i18n.number(summary.counts.blockers)} />
                 <Metric icon="warning-sign" intent={summary.counts.transitions ? Intent.WARNING : Intent.NONE} label={i18n.t("deletePreflight.transitions")} value={i18n.number(summary.counts.transitions)} />
@@ -92,7 +98,7 @@ export function DeleteObjectTypePreflightDialog({
                 </div>
               </section>
             </>
-          )}
+          ) : null}
         </div>
 
         <footer className="delete-preflight-footer">

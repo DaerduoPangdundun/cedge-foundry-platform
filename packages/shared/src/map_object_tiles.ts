@@ -10,6 +10,13 @@ export interface PlatformMapObjectTileProviderRequest {
   bindingIds: string[];
 }
 
+/** Reads an already materialized snapshot; never triggers materialization. */
+export interface PlatformMapExistingObjectTileProviderRequest {
+  objectSetId:string;
+  objectSetGeneratedAt:string;
+  bindingIds:string[];
+}
+
 export interface PlatformMapObjectTileCoverage {
   objectSetMembers: number;
   indexedObjects: number;

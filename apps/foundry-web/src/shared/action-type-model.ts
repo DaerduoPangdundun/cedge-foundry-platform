@@ -29,8 +29,9 @@ export type ActionTypeSourcePresentation = {
 };
 
 export function actionTypeSourceKind(actionType: ActionType): ActionTypeSourceKind {
-  if (!actionType.draftId) return "runtime_registry";
-  return actionType.draftStatus === "published" ? "foundry_config_published_overlay" : "foundry_config_draft";
+  if (actionType.localDraft) return "foundry_config_draft";
+  if (actionType.draftStatus === "published") return "foundry_config_published_overlay";
+  return actionType.draftId ? "foundry_config_draft" : "runtime_registry";
 }
 
 export function actionTypeSourcePresentation(actionType: ActionType): ActionTypeSourcePresentation {

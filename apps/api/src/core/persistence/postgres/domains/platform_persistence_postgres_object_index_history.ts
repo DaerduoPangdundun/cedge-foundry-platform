@@ -6,12 +6,16 @@ import type {
   PlatformObjectSetHistoryWindowOptions,
   PlatformObjectSetHistoryWindowResult,
   PlatformObjectSetMemberCollectionKind
-} from "../../../../platform/objects/platform_object_index_persistence.js";
+} from "../../../../platform/objects/index/platform_object_index_persistence.js";
 import {
-  decodePlatformObjectSetMemberCursor,
   encodePlatformObjectSetMemberCursor,
   platformObjectSetHistoryCoverageSummary
-} from "../../../../platform/objects/platform_object_index_persistence.js";
+} from "../../../../platform/objects/index/platform_object_index_persistence.js";
+import { assertObjectIndexPageSnapshot } from "../../../../platform/objects/index/platform_object_index_pagination.js";
+import {
+  assertSavedObjectSetMembershipVersion,
+  objectSetMemberPageRequest
+} from "../../../../platform/objects/index/platform_object_set_member_pagination.js";
 import type { PlatformTenantScope } from "../../../../platform/tenancy/platform_tenant_scope.js";
 import { platformTenantScope } from "../../../../platform/tenancy/platform_tenant_scope.js";
 import type { PlatformObjectRecord } from "../../../runtime/platform_runtime_services.js";
@@ -20,8 +24,28 @@ import { boundedLimit, iso } from "../platform_persistence_postgres_model.js";
 import { postgresObjectSecurityPredicate } from "../platform_object_security_sql.js";
 import {
   queryPostgresTenant,
-  queryPostgresTenantWithTimeout
+  withPostgresTenantReadSnapshot
 } from "../platform_persistence_postgres_tenant.js";
+import { postgresSavedObjectSetMembershipVersionSql } from "./platform_persistence_postgres_object_index_query.js";
+
+const selectObjectIndexHistoryFrame = `select snapshots.payload, snapshots.snapshot_id, snapshots.indexed_at
+  from platform_object_index_snapshots snapshots
+  where snapshots.organization_id = $1
+    and snapshots.space_id = $2
+    and snapshots.namespace = $3
+    and snapshots.is_storage_segment = false
+    and snapshots.indexed_at <= $4::timestamptz
+    and (snapshots.indexed_at, snapshots.snapshot_id) <= (
+      select latest.indexed_at, latest.snapshot_id
+      from platform_object_index_snapshots latest
+      where latest.organization_id = $1
+        and latest.space_id = $2
+        and latest.namespace = $3
+        and latest.is_latest = true
+      limit 1
+    )
+  order by snapshots.indexed_at desc, snapshots.snapshot_id desc
+  limit 1`;
 
 export async function queryPostgresObjectSetHistoryWindow(
   pool: pg.Pool,
@@ -32,31 +56,34 @@ export async function queryPostgresObjectSetHistoryWindow(
 ): Promise<PlatformObjectSetHistoryWindowResult> {
   const startedAt = Date.now();
   const spatialQueryTimeoutMs = objectIndexSpatialQueryTimeoutMs();
+  return withPostgresTenantReadSnapshot(pool, options, spatialQueryTimeoutMs, (client) =>
+    readPostgresObjectSetHistoryWindow(client, namespace, collectionKind, objectSetId, options, startedAt, spatialQueryTimeoutMs)
+  );
+}
+
+async function readPostgresObjectSetHistoryWindow(
+  client: pg.PoolClient,
+  namespace: string,
+  collectionKind: PlatformObjectSetMemberCollectionKind,
+  objectSetId: string,
+  options: PlatformObjectSetHistoryWindowOptions,
+  startedAt: number,
+  spatialQueryTimeoutMs: number
+): Promise<PlatformObjectSetHistoryWindowResult> {
   const tenant = platformTenantScope(options);
-  const snapshotResult = await queryPostgresTenant(
-    pool,
-    { ...tenant, security: options.security },
-    `select snapshots.payload, snapshots.snapshot_id, snapshots.indexed_at
-     from platform_object_index_snapshots snapshots
-     where snapshots.organization_id = $1
-       and snapshots.space_id = $2
-       and snapshots.namespace = $3
-       and snapshots.is_storage_segment = false
-       and snapshots.indexed_at <= $4::timestamptz
-       and (snapshots.indexed_at, snapshots.snapshot_id) <= (
-         select latest.indexed_at, latest.snapshot_id
-         from platform_object_index_snapshots latest
-         where latest.organization_id = $1
-           and latest.space_id = $2
-           and latest.namespace = $3
-           and latest.is_latest = true
-         limit 1
-       )
-     order by snapshots.indexed_at desc, snapshots.snapshot_id desc
-     limit 1`,
+  const { cursor, scopeKey, expectedMembershipVersion } = objectSetMemberPageRequest(namespace, collectionKind, objectSetId, options);
+  const membershipVersion = scopeKey ? (await client.query<{ membership_version: string }>(
+    postgresSavedObjectSetMembershipVersionSql(4),
+    [tenant.organizationId, tenant.spaceId, namespace, objectSetId]
+  )).rows[0]?.membership_version : undefined;
+  assertSavedObjectSetMembershipVersion(expectedMembershipVersion, membershipVersion);
+  const missingSavedSet = scopeKey !== undefined && membershipVersion === undefined;
+  const snapshotResult = await client.query(
+    selectObjectIndexHistoryFrame,
     [tenant.organizationId, tenant.spaceId, namespace, options.at]
   );
   const snapshotRow = snapshotResult.rows[0];
+  if (scopeKey) assertObjectIndexPageSnapshot(cursor?.snapshotId, snapshotRow && String(snapshotRow.snapshot_id));
   const coverageParams: unknown[] = [
     tenant.organizationId,
     tenant.spaceId,
@@ -78,15 +105,13 @@ export async function queryPostgresObjectSetHistoryWindow(
     coverageParams.push(options.objectTypeId);
     coverageWhere.push(`members.object_type_id = $${coverageParams.length}`);
   }
+  if (missingSavedSet) coverageWhere.push("false");
   coverageWhere.push(postgresObjectSecurityPredicate(options.security, coverageParams, "objects"));
-  const coverageResult = await queryPostgresTenantWithTimeout<{
+  const coverageResult = await client.query<{
     membership_members: number;
     snapshot_objects: number;
     spatially_eligible_objects: number;
   }>(
-    pool,
-    { ...tenant, security: options.security },
-    spatialQueryTimeoutMs,
     `select count(*)::integer as membership_members,
             count(objects.object_key)::integer as snapshot_objects,
             count(spatial.object_key)::integer as spatially_eligible_objects
@@ -141,7 +166,6 @@ export async function queryPostgresObjectSetHistoryWindow(
     indexedAt: iso(snapshotRow.indexed_at)
   };
   const limit = boundedLimit(options.limit ?? 100, 100, 100);
-  const cursor = decodePlatformObjectSetMemberCursor(options.cursor);
   const params: unknown[] = [
     tenant.organizationId,
     tenant.spaceId,
@@ -165,6 +189,7 @@ export async function queryPostgresObjectSetHistoryWindow(
     params.push(options.objectTypeId);
     where.push(`members.object_type_id = $${params.length}`);
   }
+  if (missingSavedSet) where.push("false");
   params.push(options.spatialWindow.longitudePropertyId);
   const longitudePropertyParam = params.length;
   params.push(options.spatialWindow.latitudePropertyId);
@@ -187,10 +212,7 @@ export async function queryPostgresObjectSetHistoryWindow(
   const filterParams = [...params];
   const targetFeatures = Math.max(1, Math.min(options.spatialWindow.targetFeatures ?? limit, 10_000));
   params.push(Math.max(limit, targetFeatures) + 1);
-  const result = await queryPostgresTenantWithTimeout(
-    pool,
-    { ...tenant, security: options.security },
-    spatialQueryTimeoutMs,
+  const result = await client.query(
     `select members.collection_kind, members.object_set_id, members.object_type_id,
             members.object_id, members.ordinal, objects.payload
      from platform_object_set_members members
@@ -228,10 +250,7 @@ export async function queryPostgresObjectSetHistoryWindow(
     const longitudeFraction = options.spatialWindow.bounds.west <= options.spatialWindow.bounds.east
       ? `(spatial_longitude - $${westParam}) / nullif($${eastParam} - $${westParam}, 0)`
       : `(case when spatial_longitude >= $${westParam} then spatial_longitude - $${westParam} else spatial_longitude + 360 - $${westParam} end) / nullif($${eastParam} + 360 - $${westParam}, 0)`;
-    const aggregateResult = await queryPostgresTenantWithTimeout(
-      pool,
-      { ...tenant, security: options.security },
-      spatialQueryTimeoutMs,
+    const aggregateResult = await client.query(
       `with candidates as (
          select members.collection_kind, members.object_set_id, members.object_type_id,
                 members.object_id, members.ordinal, objects.payload,
@@ -280,7 +299,7 @@ export async function queryPostgresObjectSetHistoryWindow(
     return {
       snapshot,
       spatialDensity: {
-        matchedObjects,
+        matchedObjects: aggregateRows.reduce((total, row) => total + Number(row.cluster_count), 0),
         targetFeatures,
         aggregationRequired: true,
         mode: "grid_representatives",
@@ -341,7 +360,11 @@ export async function queryPostgresObjectSetHistoryWindow(
       hasMore,
       limit,
       ...(options.cursor ? { cursor: options.cursor } : {}),
-      ...(last ? { nextCursor: encodePlatformObjectSetMemberCursor({ ordinal: Number(last.ordinal) }) } : {}),
+      ...(last ? {
+        nextCursor: encodePlatformObjectSetMemberCursor({
+          ordinal: Number(last.ordinal), scopeKey, membershipVersion, ...(scopeKey ? { snapshotId: snapshot.snapshotId } : {})
+        })
+      } : {}),
       members: rows.map((row) => ({
         collectionKind: row.collection_kind as PlatformObjectSetMemberCollectionKind,
         objectSetId: String(row.object_set_id),
@@ -359,55 +382,47 @@ export async function readPostgresObjectIndexFrame(
   namespace: string,
   refs: PlatformObjectIndexObjectRef[],
   at: string,
-  options: PlatformTenantScope & { security: import("../../../../platform/objects/platform_object_index_persistence.js").PlatformObjectIndexSecurityPlan }
+  options: PlatformTenantScope & { security: import("../../../../platform/objects/index/platform_object_index_persistence.js").PlatformObjectIndexSecurityPlan }
 ): Promise<PlatformObjectIndexFrame> {
   const tenant = platformTenantScope(options);
-  const snapshotResult = await queryPostgresTenant(
-    pool,
-    { ...tenant, security: options.security },
-    `select snapshots.payload, snapshots.snapshot_id, snapshots.indexed_at
-     from platform_object_index_snapshots snapshots
-     where snapshots.organization_id = $1
-       and snapshots.space_id = $2
-       and snapshots.namespace = $3
-       and snapshots.is_storage_segment = false
-       and snapshots.indexed_at <= $4::timestamptz
-       and (snapshots.indexed_at, snapshots.snapshot_id) <= (
-         select latest.indexed_at, latest.snapshot_id
-         from platform_object_index_snapshots latest
-         where latest.organization_id = $1
-           and latest.space_id = $2
-           and latest.namespace = $3
-           and latest.is_latest = true
-         limit 1
-       )
-     order by snapshots.indexed_at desc, snapshots.snapshot_id desc
-     limit 1`,
-    [tenant.organizationId, tenant.spaceId, namespace, at]
-  );
-  const snapshotRow = snapshotResult.rows[0];
-  if (!snapshotRow) return { snapshot: null, records: [] };
-  const snapshot: PlatformObjectIndexSnapshot = {
-    ...(snapshotRow.payload as PlatformObjectIndexSnapshot),
-    snapshotId: String(snapshotRow.snapshot_id),
-    indexedAt: iso(snapshotRow.indexed_at)
-  };
+  const recordParams: unknown[] = [tenant.organizationId, tenant.spaceId, namespace, at];
   const objectKeys = Array.from(new Set(refs.map((ref) => `${ref.objectTypeId}:${ref.objectId}`)));
-  if (!objectKeys.length) return { snapshot, records: [] };
-  const recordParams: unknown[] = [tenant.organizationId, tenant.spaceId, namespace, snapshot.snapshotId, objectKeys];
-  const securityPredicate = postgresObjectSecurityPredicate(options.security, recordParams, "objects");
-  const recordsResult = await queryPostgresTenant(
+  let recordRows = "";
+  if (objectKeys.length) {
+    recordParams.push(objectKeys);
+    const securityPredicate = postgresObjectSecurityPredicate(options.security, recordParams, "objects");
+    recordRows = `union all
+      select 1, objects.object_key, null, null, null, objects.payload
+      from frame
+      cross join lateral platform_effective_indexed_objects_by_keys($1, $2, $3, frame.snapshot_id, $5::text[]) objects
+      where ${securityPredicate}`;
+  }
+  // The frame header and effective objects must share one MVCC view during retention or compaction.
+  const result = await queryPostgresTenant<{
+    snapshot_id: string;
+    indexed_at: string | Date;
+    snapshot_payload: PlatformObjectIndexSnapshot;
+    record_payload: PlatformObjectRecord;
+  }>(
     pool,
     { ...tenant, security: options.security },
-    `select objects.payload
-     from platform_effective_indexed_objects_by_keys($1, $2, $3, $4, $5::text[]) objects
-     where ${securityPredicate}
-     order by object_key asc`,
+    `with frame as materialized (${selectObjectIndexHistoryFrame})
+     select 0 as row_order, null::text as object_key, frame.snapshot_id, frame.indexed_at,
+            frame.payload as snapshot_payload, null::jsonb as record_payload
+     from frame
+     ${recordRows}
+     order by row_order, object_key`,
     recordParams
   );
+  const [snapshotRow, ...records] = result.rows;
+  if (!snapshotRow) return { snapshot: null, records: [] };
   return {
-    snapshot,
-    records: recordsResult.rows.map((row) => row.payload as PlatformObjectRecord)
+    snapshot: {
+      ...snapshotRow.snapshot_payload,
+      snapshotId: snapshotRow.snapshot_id,
+      indexedAt: iso(snapshotRow.indexed_at)
+    },
+    records: records.map((row) => row.record_payload)
   };
 }
 

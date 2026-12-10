@@ -7,7 +7,7 @@ import type {
   PipelineTrainedModelReference
 } from "#shared/pipeline";
 import type { PlatformModelStudioService } from "../../core/runtime/platform_runtime_services.js";
-import type { PlatformProjectContextFilters } from "../../platform/projects/project_context_filtering.js";
+import type { PlatformProjectContextFilters } from "../../platform/projects/access/project_context_filtering.js";
 
 export interface PipelineResolvedModelReference {
   model: PipelineTrainedModelReference;

@@ -1,5 +1,7 @@
-import type { SearchResult } from "#shared/evidence";
+import { ontologyScopedResourceKey } from "#shared/ontology";
 import type { PlatformTenantScope } from "../tenancy/platform_tenant_scope.js";
+
+export const GLOBAL_SEARCH_SCOPED_DEFINITIONS_SNAPSHOT_PREFIX = "global-search:scoped-definitions:";
 
 export interface PlatformGlobalSearchDocument {
   documentId: string;
@@ -80,6 +82,11 @@ export interface PlatformGlobalSearchPersistence {
   ): Promise<PlatformGlobalSearchSnapshotCompactionResult>;
 }
 
-export function globalSearchDocumentId(result: SearchResult): string {
+export function isOntologyDefinitionSearchKind(kind: string): boolean {
+  return kind === "ontology_object_type" || kind === "ontology_link_type";
+}
+
+export function globalSearchDocumentId(result: Pick<PlatformGlobalSearchDocument, "kind" | "id" | "projectId" | "resourceId" | "resourceType">): string {
+  if (isOntologyDefinitionSearchKind(result.kind)) return ontologyScopedResourceKey(result);
   return `${result.kind}:${result.id}`;
 }

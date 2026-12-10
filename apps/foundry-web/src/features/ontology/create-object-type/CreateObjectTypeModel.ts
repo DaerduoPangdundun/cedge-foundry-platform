@@ -199,8 +199,8 @@ export type CreateObjectTypeBackingDatasetSaveUpdate = {
   permissionDatasetLocation: string;
 };
 
-export function projectBackingDatasetBase(projectContext: Pick<FileExplorerRecord, "name" | "portfolio"> | null | undefined): string | null {
-  const segments = [projectContext?.portfolio, projectContext?.name]
+export function projectBackingDatasetBase(projectContext: Pick<FileExplorerRecord, "name"> | null | undefined): string | null {
+  const segments = [projectContext?.name]
     .map((segment) => segment?.trim().replace(/^\/+|\/+$/g, ""))
     .filter((segment): segment is string => Boolean(segment));
   return segments.length ? `/${segments.join("/")}` : null;
@@ -208,7 +208,7 @@ export function projectBackingDatasetBase(projectContext: Pick<FileExplorerRecor
 
 export function qualifyProjectBackingDatasetLocation(
   location: string | undefined,
-  projectContext: Pick<FileExplorerRecord, "name" | "portfolio"> | null | undefined
+  projectContext: Pick<FileExplorerRecord, "name"> | null | undefined
 ): string {
   const defaultLocation = defaultBackingDatasetLocations[0] ?? "data";
   const trimmed = location?.trim() || defaultLocation;
@@ -221,7 +221,7 @@ export function qualifyProjectBackingDatasetLocation(
 
 export function buildProjectBackingDatasetLocations(
   locations: string[],
-  projectContext: Pick<FileExplorerRecord, "name" | "portfolio"> | null | undefined
+  projectContext: Pick<FileExplorerRecord, "name"> | null | undefined
 ): string[] {
   const sourceLocations = locations.length ? locations : defaultBackingDatasetLocations;
   return Array.from(new Set(sourceLocations.map((location) => qualifyProjectBackingDatasetLocation(location, projectContext))));
@@ -229,7 +229,7 @@ export function buildProjectBackingDatasetLocations(
 
 export function normalizeBackingDatasetSaveUpdateForProject(
   update: CreateObjectTypeBackingDatasetSaveUpdate,
-  projectContext: Pick<FileExplorerRecord, "name" | "portfolio"> | null | undefined
+  projectContext: Pick<FileExplorerRecord, "name"> | null | undefined
 ): CreateObjectTypeBackingDatasetSaveUpdate {
   const rawLocation = update.backingDatasetLocation.trim();
   const backingDatasetLocation = qualifyProjectBackingDatasetLocation(rawLocation, projectContext);

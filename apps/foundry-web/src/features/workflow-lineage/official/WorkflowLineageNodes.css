@@ -283,22 +283,22 @@
   right: -8px;
 }
 
-.workflow-lineage-official .workflow-lineage-edge path {
+.workflow-lineage-official .workflow-lineage-edge path:not(.workflow-lineage-edge-flow) {
   stroke: #b8c2cc;
   stroke-width: 1.5;
 }
 
-.workflow-lineage-official .workflow-lineage-edge.selected path {
+.workflow-lineage-official .workflow-lineage-edge.selected path:not(.workflow-lineage-edge-flow) {
   stroke: #689fce;
   stroke-width: 2.5;
 }
 
-.workflow-lineage-official .workflow-lineage-edge.changed path {
+.workflow-lineage-official .workflow-lineage-edge.changed path:not(.workflow-lineage-edge-flow) {
   stroke: #b8c2cc;
   stroke-dasharray: none;
 }
 
-.workflow-lineage-official .workflow-lineage-edge.onBranch path {
+.workflow-lineage-official .workflow-lineage-edge.onBranch path:not(.workflow-lineage-edge-flow) {
   stroke: #b8c2cc;
   stroke-dasharray: none;
 }

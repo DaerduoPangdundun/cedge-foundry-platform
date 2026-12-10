@@ -1,5 +1,5 @@
 import pg from "pg";
-import type { FoundryConfigPublishedDraftUpsertOperation } from "../../../../platform/foundry-config/foundry_config_persistence.js";
+import type { FoundryConfigPublishedDraftUpsertOperation } from "../../../../platform/foundry-config/persistence/foundry_config_persistence.js";
 import {
   MARKETPLACE_CATALOG_PROJECTION_ENTRY_KINDS,
   MARKETPLACE_CATALOG_PROJECTION_MAX_ENTRIES,

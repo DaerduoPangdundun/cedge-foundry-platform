@@ -446,9 +446,11 @@
 
 .code-explorer-add-menu,
 .code-tree-context-menu {
-  z-index: 12;
+  z-index: 1200;
   display: grid;
-  min-width: 148px;
+  min-width: 190px;
+  max-height: calc(100vh - 8px);
+  overflow-y: auto;
   border: 1px solid #c8d3df;
   border-radius: 3px;
   background: #ffffff;
@@ -457,14 +459,17 @@
 }
 
 .code-explorer-add-menu {
-  position: absolute;
-  top: 31px;
-  right: 0;
+  position: fixed;
+  right: auto;
 }
 
 .code-tree-context-menu {
   position: fixed;
 }
+.code-tree-row.selected { outline: 1px solid #4589ff; outline-offset: -1px; }
+.code-tree-row:focus-visible { outline: 2px solid #0f62fe; outline-offset: -2px; }
+.code-explorer-add-menu button:focus-visible,
+.code-tree-context-menu button:focus-visible { outline: 2px solid #0f62fe; outline-offset: -2px; background: #edf5ff; }
 
 .code-explorer-add-menu button,
 .code-tree-context-menu button {

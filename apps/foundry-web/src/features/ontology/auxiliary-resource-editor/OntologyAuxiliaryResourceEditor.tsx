@@ -1,5 +1,5 @@
 import { Button, Callout, Checkbox, FormGroup, HTMLSelect, Icon, InputGroup, Tag, TextArea } from "@blueprintjs/core";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import {
   normalizedOntologyPhysicalType,
   ontologyPropertyRenderHints,
@@ -16,6 +16,7 @@ import {
   createOntologyAuxiliaryResourceForm,
   ontologyAuxiliaryResourceDraftFromForm,
   ontologyAuxiliaryResourceFormCanSubmit,
+  ontologyLinkJoinMethodPatch,
   type OntologyAuxiliaryResourceForm
 } from "./OntologyAuxiliaryResourceModel";
 import { LinkTypeEditorWizard } from "./OntologyLinkEditorWizard";
@@ -26,33 +27,27 @@ import {
   WizardHeading
 } from "./OntologyAuxiliaryResourceEditorParts";
 import { isValueTypeResource, OntologyValueTypeFields } from "./OntologyValueTypeFields";
+import { valueTypeBaseTypePatch } from "./OntologyValueTypeEditorModel";
 import { LinkTypeChangeImpactPanel } from "./LinkTypeChangeImpactPanel";
 import type {
   OntologyAuxiliaryResourceDraft,
-  OntologyAuxiliaryResourceEditorKind
+  OntologyAuxiliaryResourceEditorKind,
+  OntologyLinkEditorJoinMethod
 } from "../../../shared/ontology-auxiliary-resource-model";
 import "../create-action-type/CreateActionTypeDialog.css";
 import "./OntologyAuxiliaryResourceEditor.css";
+import { projectBindingFromUnknown } from "../../../shared/project-binding-model";
+import type { OntologyLinkResourceScope } from "./OntologyLinkEditorModel";
 
 const propertyTypeOptions = [...ontologyWritablePropertyTypes];
 const visibilityOptions = ["public", "project", "private"];
 const statusOptions = ["ready", "partial", "blocked", "planned"];
 const ontologyCodeSourceOptions = ["code_repository", "foundry_config", "generated"];
 
-export function OntologyAuxiliaryResourceEditor({
-  initialObjectTypeId,
-  kind,
-  open,
-  projectBinding,
-  projectOptions = [],
-  registry,
-  resource,
-  saving,
-  spaceId = "",
-  onClose,
-  onSubmit
-}: {
+type OntologyAuxiliaryResourceEditorProps = {
+  branchId?: string;
   initialObjectTypeId?: string;
+  initialLinkJoinMethod?: OntologyLinkEditorJoinMethod;
   kind: OntologyAuxiliaryResourceEditorKind;
   open: boolean;
   projectBinding?: ProjectResourceBinding;
@@ -63,29 +58,56 @@ export function OntologyAuxiliaryResourceEditor({
   spaceId?: string;
   onClose: () => void;
   onSubmit: (draft: OntologyAuxiliaryResourceDraft) => Promise<void>;
-}) {
+};
+
+export function OntologyAuxiliaryResourceEditor(props: OntologyAuxiliaryResourceEditorProps) {
+  if (!props.open) return null;
+  const { branchId, initialObjectTypeId, kind, projectBinding, resource, spaceId } = props;
+  const scope = resource?.projectBinding;
+  const key = JSON.stringify([
+    kind, resource?.id, initialObjectTypeId, spaceId, branchId,
+    scope?.projectId ?? resource?.projectId ?? projectBinding?.projectId,
+    scope?.resourceId ?? resource?.resourceId ?? projectBinding?.resourceId,
+    scope?.resourceType ?? resource?.resourceType ?? projectBinding?.resourceType
+  ]);
+  return <OntologyAuxiliaryResourceEditorSession key={key} {...props} />;
+}
+
+function OntologyAuxiliaryResourceEditorSession({
+  branchId,
+  initialObjectTypeId,
+  initialLinkJoinMethod,
+  kind,
+  projectBinding,
+  projectOptions = [],
+  registry,
+  resource,
+  saving,
+  spaceId = "",
+  onClose,
+  onSubmit
+}: Omit<OntologyAuxiliaryResourceEditorProps, "open">) {
   const i18n = useI18n();
-  const [form, setForm] = useState<OntologyAuxiliaryResourceForm>(() =>
-    createOntologyAuxiliaryResourceForm({ initialObjectTypeId, kind, registry, resource, spaceId })
-  );
+  const initialBinding = useMemo(() => kind === "linkType"
+    ? projectBindingFromUnknown(resource) ?? projectBinding
+    : projectBinding, [kind, projectBinding, resource]);
+  const [form, setForm] = useState<OntologyAuxiliaryResourceForm>(() => {
+    const initialForm = createOntologyAuxiliaryResourceForm({ initialObjectTypeId, kind, projectBinding: initialBinding, registry, resource, spaceId });
+    return kind === "linkType" && initialLinkJoinMethod
+      ? { ...initialForm, ...ontologyLinkJoinMethodPatch(initialForm, initialLinkJoinMethod, registry, initialBinding) }
+      : initialForm;
+  });
   const [selectedProjectId, setSelectedProjectId] = useState(
     resource?.projectBinding?.projectId ?? resource?.projectId ?? projectBinding?.projectId ?? ""
   );
+  const [linkResourceScope, setLinkResourceScope] = useState<OntologyLinkResourceScope>();
   const [submitError, setSubmitError] = useState<string | null>(null);
   const title = i18n.t(auxiliaryTitleKey(kind));
   const selectedProject = projectOptions.find((project) => project.id === selectedProjectId);
   const effectiveProjectBinding = useMemo<ProjectResourceBinding | undefined>(() => {
     if (!selectedProjectId) return undefined;
-    if (selectedProjectId === projectBinding?.projectId) {
-      return {
-        ...projectBinding,
-        projectId: selectedProjectId,
-        ...(selectedProject?.name ? { resourceName: selectedProject.name } : {})
-      };
-    }
-    return {
+    const project = initialBinding && selectedProjectId === initialBinding.projectId ? initialBinding : {
       projectId: selectedProjectId,
-      ...(selectedProject?.name ? { resourceName: selectedProject.name } : {}),
       source: kind === "linkType"
         ? "ontology-link-wizard"
         : kind === "sharedProperty"
@@ -96,19 +118,18 @@ export function OntologyAuxiliaryResourceEditor({
               ? "ontology-code-wizard"
           : "ontology-auxiliary-resource-editor"
     };
-  }, [kind, projectBinding, selectedProject?.name, selectedProjectId]);
+    const scope = linkResourceScope === undefined ? project : {
+      projectId: selectedProjectId,
+      ...(project.source ? { source: project.source } : {}),
+      ...linkResourceScope
+    };
+    return { ...scope, ...(!scope.resourceId && selectedProject?.name ? { resourceName: selectedProject.name } : {}) };
+  }, [initialBinding, kind, linkResourceScope, selectedProject?.name, selectedProjectId]);
   const draftPreview = useMemo(
     () => ontologyAuxiliaryResourceDraftFromForm(form, effectiveProjectBinding),
     [effectiveProjectBinding, form]
   );
   const canSubmit = ontologyAuxiliaryResourceFormCanSubmit(form, registry, effectiveProjectBinding);
-
-  useEffect(() => {
-    if (!open) return;
-    setForm(createOntologyAuxiliaryResourceForm({ initialObjectTypeId, kind, registry, resource, spaceId }));
-    setSelectedProjectId(resource?.projectBinding?.projectId ?? resource?.projectId ?? projectBinding?.projectId ?? "");
-    setSubmitError(null);
-  }, [initialObjectTypeId, kind, open, projectBinding?.projectId, registry, resource, spaceId]);
 
   function update(field: keyof OntologyAuxiliaryResourceForm, value: string | boolean) {
     setForm((current) => ({ ...current, [field]: value }));
@@ -127,11 +148,10 @@ export function OntologyAuxiliaryResourceEditor({
     }
   }
 
-  if (!open) return null;
-
   if (kind === "linkType") {
     return (
       <LinkTypeEditorWizard
+        branchId={branchId}
         draftPreview={draftPreview}
         editing={Boolean(resource)}
         form={form}
@@ -142,7 +162,11 @@ export function OntologyAuxiliaryResourceEditor({
         submitError={submitError}
         onClose={onClose}
         onPatch={patch}
-        onProjectChange={setSelectedProjectId}
+        onProjectChange={(projectId) => {
+          setSelectedProjectId(projectId);
+          setLinkResourceScope(undefined);
+        }}
+        onResourceScopeChange={setLinkResourceScope}
         onSubmit={() => void submit()}
       />
     );
@@ -374,7 +398,7 @@ function SharedPropertyEditorWizard({
   const projectOptionsForSelect = [
     { label: i18n.t("ontology.linkGovernance.projectRequired"), value: "" },
     ...projectOptions.map((project) => ({
-      label: project.portfolio ? `${project.portfolio} / ${project.name}` : project.name,
+      label: project.name,
       value: project.id
     }))
   ];
@@ -676,7 +700,7 @@ function GroupEditorWizard({
   const projectOptionsForSelect = [
     { label: i18n.t("ontology.linkGovernance.projectRequired"), value: "" },
     ...projectOptions.map((project) => ({
-      label: project.portfolio ? `${project.portfolio} / ${project.name}` : project.name,
+      label: project.name,
       value: project.id
     }))
   ];
@@ -949,12 +973,7 @@ function ValueTypeEditorWizard({
   }
 
   function changeBaseType(nextType: string) {
-    onPatch({
-      propertyType: nextType,
-      ...(nextType !== "string" ? { ridConstraintEnabled: false, uuidConstraintEnabled: false } : {}),
-      ...(nextType !== "array" ? { arrayUniqueConstraintEnabled: false, nestedValueTypeId: "" } : {}),
-      ...(nextType !== "struct" ? { structFieldValueTypes: "" } : {})
-    });
+    onPatch(valueTypeBaseTypePatch(form, nextType));
   }
 
   return (
@@ -1116,7 +1135,7 @@ function OntologyCodeEditorWizard({
   const projectOptionsForSelect = [
     { label: i18n.t("ontology.linkGovernance.projectRequired"), value: "" },
     ...projectOptions.map((project) => ({
-      label: project.portfolio ? `${project.portfolio} / ${project.name}` : project.name,
+      label: project.name,
       value: project.id
     }))
   ];

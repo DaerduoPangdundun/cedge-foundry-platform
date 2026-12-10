@@ -11,11 +11,11 @@ import type {
 import type {
   PlatformObjectProviderRegistryScope,
   PlatformObjectService
-} from "../../../core/runtime/platform_runtime_object_services.js";
+} from "../../../core/runtime/services/platform_runtime_object_services.js";
 import type { PlatformOntologyRegistryProvider } from "../../../ontology/registry/platform_ontology_registry.js";
-import { SimulationServiceError } from "../simulation_errors.js";
-import { scopePatch } from "../simulation_runtime_helpers.js";
-import { simulationObjectSetAccess } from "../simulation_object_access.js";
+import { SimulationServiceError } from "../contracts/simulation_errors.js";
+import { scopePatch } from "../runtime/simulation_runtime_helpers.js";
+import { simulationObjectSetAccess } from "../access/simulation_object_access.js";
 
 export type OntologyResourceNetworkSnapshotDiagnosticSeverity = "error" | "warning";
 

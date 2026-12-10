@@ -10,6 +10,10 @@
   ToolRunRequest,
   ToolRunResponse
 } from "#shared";
+// CEDGE-RL-PROVENANCE: FP-SDK-91C4E7B3 | Powered by Cedge Research Lab.
+import { createProjectContext, type PlatformProjectContextOptions } from "./project_context.js";
+import type { DeveloperApplicationRuntimeBindingResponse } from "#shared/developer-applications";
+export type { PlatformProjectContext, PlatformProjectContextOptions } from "./project_context.js";
 import type {
   AiDesignResponse,
   AiScenarioResponse,
@@ -43,6 +47,7 @@ import type {
   WriteExecutionResponse,
   WriteProposalApprovalRequest,
   WriteProposalRecord,
+  WriteProposalListQuery,
   WriteProposalRejectRequest,
   WriteProposalRequest,
   WriteProposalResponse,
@@ -91,6 +96,13 @@ export type {
   PlatformNativeTokenStorage
 } from "./native_auth.js";
 import type { OntologyRegistryResponse } from "#shared/ontology";
+import { PlatformAgentSessions } from "./agent_sessions.js";
+import type { PlatformAgentRunRequest, PlatformAgentRunResponse } from "#shared/agents";
+export { PlatformAgentSessions } from "./agent_sessions.js";
+import type {
+  DeveloperApplicationAuthorizationClientTokenRequest,
+  DeveloperApplicationTokenResponse
+} from "#shared/developer-applications";
 import type {
   PlatformObjectQueryRequest,
   PlatformObjectQueryResponse,
@@ -349,15 +361,11 @@ export function appendQuery(path: string, values: Record<string, string | number
   return query ? `${path}?${query}` : path;
 }
 
-export const PLATFORM_API_EXTERNAL_PREFIX = "/api/v1";
-
 export function platformApiPath(path: string): string {
-  if (path === "/api/health" || path === "/api/ready") return path;
-  if (path === PLATFORM_API_EXTERNAL_PREFIX || path.startsWith(`${PLATFORM_API_EXTERNAL_PREFIX}/`)) return path;
   if (!path.startsWith("/api/")) {
     throw new Error("Platform API paths must start with /api/");
   }
-  return `${PLATFORM_API_EXTERNAL_PREFIX}${path.slice(4)}`;
+  return path;
 }
 
 export class PlatformClient {
@@ -376,6 +384,52 @@ export class PlatformClient {
     this.applicationTokenProvider = options.applicationTokenProvider
       ?? (options.applicationToken ? () => options.applicationToken! : undefined);
     this.approvalSecret = options.approvalSecret;
+  }
+
+  project(projectId: string, options: PlatformProjectContextOptions = {}) {
+    return createProjectContext(this, projectId, options);
+  }
+
+  async resolveApplicationBinding(applicationId: string, semver?: string): Promise<DeveloperApplicationRuntimeBindingResponse["binding"]> {
+    if (!applicationId.trim() || (semver !== undefined && !semver.trim()))
+      throw new Error("Application and optional version must be non-empty");
+    const response = await this.request<DeveloperApplicationRuntimeBindingResponse>(appendQuery(
+      `/api/developer-applications/${encodeURIComponent(applicationId)}/runtime-binding`, { semver }
+    ));
+    const binding = response?.binding;
+    if (response?.ok !== true || response.kind !== "developer_application_runtime_binding"
+      || !binding || binding.applicationId !== applicationId || (semver && binding.semver !== semver)
+      || !binding.projectId || !binding.organizationId || !binding.spaceId
+      || !binding.semver || !binding.snapshotSha256 || binding.selection?.scope !== "project")
+      throw new Error("Foundry returned an invalid application binding");
+    return structuredClone(binding);
+  }
+
+  async application(applicationId: string, options: { semver?: string } = {}) {
+    const binding = await this.resolveApplicationBinding(applicationId, options.semver);
+    for (const alias of binding.selection.resourceAliases ?? []) Object.freeze(alias);
+    for (const value of Object.values(binding.selection)) {
+      if (Array.isArray(value)) Object.freeze(value);
+    }
+    Object.freeze(binding.selection);
+    Object.freeze(binding);
+    const project = this.project(binding.projectId, {
+      organizationId: binding.organizationId, spaceId: binding.spaceId,
+    });
+    return Object.freeze({ ...project, applicationBinding: binding,
+      agentBinding(name: string) {
+        const alias = binding.selection.resourceAliases?.find(item => item.name === name && item.kind === "agent");
+        if (!alias?.agentId) throw new Error(`Published application Agent alias not found: ${name}`);
+        const projectBinding = Object.freeze({ projectId: binding.projectId, resourceId: alias.resourceId, resourceType: "runtime-agent" as const });
+        return Object.freeze({ ...projectBinding, projectBinding, agentId: alias.agentId,
+          organizationId: binding.organizationId, spaceId: binding.spaceId });
+      },
+      resourceId(name: string, kind: "object_type" | "action_type" | "logic_function") {
+        const matches = binding.selection.resourceAliases?.filter(alias => alias.name === name && alias.kind === kind) ?? [];
+        if (matches.length !== 1) throw new Error(`Published application resource alias not found: ${name}`);
+        return matches[0]!.resourceId;
+      },
+    });
   }
 
   async health(): Promise<PlatformHealthResponse> {
@@ -609,6 +663,21 @@ export class PlatformClient {
     }), { method: "POST", body: request });
   }
 
+  async exchangeApplicationClientToken(
+    applicationId: string,
+    clientId: string,
+    projectId: string,
+    request: DeveloperApplicationAuthorizationClientTokenRequest
+  ): Promise<DeveloperApplicationTokenResponse> {
+    if (!applicationId.trim() || !clientId.trim() || !projectId.trim()) {
+      throw new Error("Application, client and project identifiers are required");
+    }
+    return this.request(appendQuery(
+      `/api/developer-applications/${encodeURIComponent(applicationId)}/authorization-clients/${encodeURIComponent(clientId)}/tokens`,
+      { projectId }
+    ), { method: "POST", body: request });
+  }
+
   async getObject(
     objectTypeId: string,
     objectId: string,
@@ -628,6 +697,18 @@ export class PlatformClient {
     return this.request("/api/action-types");
   }
 
+  /** Session persistence and execution remain owned by Foundry. */
+  async runPublishedAgent(agentId: string, request: PlatformAgentRunRequest): Promise<PlatformAgentRunResponse> {
+    return this.request(appendQuery(`/api/agents/${encodeURIComponent(agentId)}/runs`, {
+      projectId: request.projectId, resourceId: request.resourceId, resourceType: request.resourceType,
+      organizationId: request.organizationId, spaceId: request.spaceId
+    }), { method: "POST", body: request });
+  }
+
+  readonly agentSessions = new PlatformAgentSessions(<T>(path: string, options?: { method?: string; body?: unknown }) =>
+    this.request<T>(path, options)
+  );
+
   async actionTypeConfig(): Promise<PlatformActionTypeConfigResponse> {
     return this.request("/api/action-types/config");
   }
@@ -636,8 +717,8 @@ export class PlatformClient {
     return this.request("/api/action-types/validation");
   }
 
-  async getActionType(actionTypeId: ActionTypeId | string): Promise<PlatformActionTypeResponse> {
-    return this.request(`/api/action-types/${encodeURIComponent(actionTypeId)}`);
+  async getActionType(actionTypeId: ActionTypeId | string, scope: Pick<PlatformObjectQueryRequest, "projectId" | "resourceId" | "resourceType"> = {}): Promise<PlatformActionTypeResponse> {
+    return this.request(appendQuery(`/api/action-types/${encodeURIComponent(actionTypeId)}`, scope));
   }
 
   async validateActionType(
@@ -764,8 +845,8 @@ export class PlatformClient {
     });
   }
 
-  async listWriteProposals(limit = 20): Promise<PlatformWriteProposalsResponse> {
-    return this.request(appendQuery("/api/proposals", { limit }));
+  async listWriteProposals(limit = 20, scope: Pick<WriteProposalRequest, "projectId" | "resourceId" | "resourceType" | "organizationId" | "spaceId"> = {}, query?: WriteProposalListQuery): Promise<PlatformWriteProposalsResponse> {
+    return this.request(appendQuery("/api/proposals", { limit, ...scope, ...(query ? { query: JSON.stringify(query) } : {}) }));
   }
 
   async createWriteProposal(request: WriteProposalRequest): Promise<WriteProposalResponse> {
@@ -776,8 +857,8 @@ export class PlatformClient {
     }), { method: "POST", body: request });
   }
 
-  async getWriteProposal(proposalId: string): Promise<PlatformWriteProposalResponse> {
-    return this.request(`/api/proposals/${encodeURIComponent(proposalId)}`);
+  async getWriteProposal(proposalId: string, scope: Pick<WriteProposalRequest, "projectId" | "resourceId" | "resourceType" | "organizationId" | "spaceId"> = {}): Promise<PlatformWriteProposalResponse> {
+    return this.request(appendQuery(`/api/proposals/${encodeURIComponent(proposalId)}`, scope));
   }
 
   async approveWriteProposal(
@@ -812,7 +893,8 @@ export class PlatformClient {
       method: "POST",
       body: {
         approvalSecret: request.approvalSecret ?? this.approvalSecret,
-        confirmRealWrite: request.confirmRealWrite
+        confirmRealWrite: request.confirmRealWrite,
+        attestation: request.attestation
       }
     });
   }

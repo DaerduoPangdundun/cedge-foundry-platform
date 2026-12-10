@@ -3,16 +3,31 @@ import type {
   WriteExecutionOutboxRecord
 } from "#shared/actions";
 import type { PlatformPrincipal } from "#shared/identity";
+import type { PlatformPersistenceRecordCursor } from "../../core/persistence/platform_persistence_primitives.js";
+
+export interface ActionNotificationInboxPage {
+  notifications: ActionNotificationInboxRecord[];
+  nextCursor: PlatformPersistenceRecordCursor | null;
+}
 
 export function actionNotificationInbox(
   outboxes: readonly WriteExecutionOutboxRecord[],
   principal: PlatformPrincipal,
   limit: number
 ): ActionNotificationInboxRecord[] {
+  return actionNotificationInboxPage(outboxes, principal, limit).notifications;
+}
+
+export function actionNotificationInboxPage(
+  outboxes: readonly WriteExecutionOutboxRecord[],
+  principal: PlatformPrincipal,
+  limit: number,
+  cursor?: PlatformPersistenceRecordCursor | null
+): ActionNotificationInboxPage {
   const principalId = principal.id?.trim();
-  if (!principalId) return [];
+  if (!principalId) return { notifications: [], nextCursor: null };
   const groups = new Set((principal.groups ?? []).map(normalizeId).filter(Boolean));
-  return outboxes.flatMap((outbox) =>
+  const matching = outboxes.flatMap((outbox) =>
     (outbox.sideEffectExecutions ?? []).flatMap((execution) => {
       if (!execution.ok || execution.effectKind !== "notify") return [];
       const delivery = notificationDelivery(execution.outputPreview);
@@ -37,7 +52,20 @@ export function actionNotificationInbox(
   ).sort((left, right) =>
     right.deliveredAt.localeCompare(left.deliveredAt)
     || right.notificationId.localeCompare(left.notificationId)
-  ).slice(0, Math.max(1, Math.min(100, Math.floor(limit))));
+  );
+  const afterCursor = cursor
+    ? matching.filter((record) => record.deliveredAt < cursor.updatedAt
+      || (record.deliveredAt === cursor.updatedAt && record.notificationId < cursor.recordId))
+    : matching;
+  const bounded = Math.max(1, Math.min(100, Math.floor(Number.isFinite(limit) ? limit : 20)));
+  const notifications = afterCursor.slice(0, bounded);
+  const last = notifications.at(-1);
+  return {
+    notifications,
+    nextCursor: last && afterCursor.length > notifications.length
+      ? { updatedAt: last.deliveredAt, recordId: last.notificationId }
+      : null
+  };
 }
 
 function notificationDelivery(value: unknown): {

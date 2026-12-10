@@ -1,8 +1,8 @@
-import { Button, Callout, Icon, ProgressBar, Spinner, Tag } from "@blueprintjs/core";
+import { Button, Callout, Icon, Spinner, Tag } from "@blueprintjs/core";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { ResourceManagementProjectQueueSummary } from "#shared/resource-management";
 import { useI18n } from "../../../i18n/context";
 import { apiGet } from "../../../shared/api";
-import type { ResourceManagementSummaryResponse } from "../../../shared/types";
 import { projectResourceQueueAssignments } from "./projectResourceQueuesModel";
 
 type ProjectResourceQueuesDetailsPanelProps = {
@@ -11,6 +11,10 @@ type ProjectResourceQueuesDetailsPanelProps = {
   onClose: () => void;
 };
 
+type QueueLoad = { projectId: string } & (
+  { status: "loading" | "error" } | { status: "ready"; summary: ResourceManagementProjectQueueSummary }
+);
+
 export function ProjectResourceQueuesDetailsPanel({
   projectId,
   projectName,
@@ -18,23 +22,23 @@ export function ProjectResourceQueuesDetailsPanel({
 }: ProjectResourceQueuesDetailsPanelProps) {
   const i18n = useI18n();
   const requestSequence = useRef(0);
-  const [summary, setSummary] = useState<ResourceManagementSummaryResponse | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(false);
+  const [load, setLoad] = useState<QueueLoad | null>(null);
 
   const refresh = useCallback(async () => {
     const sequence = ++requestSequence.current;
-    setLoading(true);
-    setError(false);
-    try {
-      const response = await apiGet<ResourceManagementSummaryResponse>("/api/resource-management/summary");
-      if (sequence === requestSequence.current) setSummary(response);
-    } catch {
-      if (sequence === requestSequence.current) setError(true);
-    } finally {
-      if (sequence === requestSequence.current) setLoading(false);
+    if (!projectId.trim()) {
+      setLoad({ projectId, status: "error" });
+      return;
     }
-  }, []);
+    setLoad({ projectId, status: "loading" });
+    try {
+      const query = new URLSearchParams({ projectId });
+      const summary = await apiGet<ResourceManagementProjectQueueSummary>(`/api/resource-management/resource-queues?${query}`);
+      if (sequence === requestSequence.current) setLoad({ projectId, status: "ready", summary });
+    } catch {
+      if (sequence === requestSequence.current) setLoad({ projectId, status: "error" });
+    }
+  }, [projectId]);
 
   useEffect(() => {
     void refresh();
@@ -43,11 +47,10 @@ export function ProjectResourceQueuesDetailsPanel({
     };
   }, [refresh]);
 
-  const assignments = useMemo(
-    () => projectResourceQueueAssignments(summary, projectId),
-    [projectId, summary]
-  );
-  const connected = summary?.resourceQueues.status === "connected";
+  const currentLoad = load?.projectId === projectId ? load : null;
+  const loading = currentLoad === null || currentLoad.status === "loading";
+  const summary = currentLoad?.status === "ready" ? currentLoad.summary : null;
+  const assignments = useMemo(() => projectResourceQueueAssignments(summary), [summary]);
 
   return (
     <>
@@ -74,46 +77,36 @@ export function ProjectResourceQueuesDetailsPanel({
       </div>
       <section className="project-resource-queue-section">
         <p>{i18n.t("files.resourceQueues.description")}</p>
-        {loading && !summary ? (
+        {loading ? (
           <div className="project-resource-queue-loading">
             <Spinner size={18} />
             <span>{i18n.t("common.loading")}</span>
           </div>
-        ) : error ? (
+        ) : currentLoad?.status === "error" ? (
           <Callout icon="error" intent="danger">
             {i18n.t("files.resourceQueues.loadFailed")}
             <Button minimal small onClick={() => void refresh()}>{i18n.t("files.activity.retry")}</Button>
           </Callout>
-        ) : !connected ? (
+        ) : summary?.status !== "connected" ? (
           <Callout icon="offline">{i18n.t("resourceManagement.resourceQueuesMissingDescription")}</Callout>
         ) : assignments.length ? (
           <div className="project-resource-queue-list">
-            {assignments.map(({ assignment, queue }) => (
+            {assignments.map(({ assignment, isDefaultFallback, queue }) => (
               <article className="project-resource-queue-card" key={queue.queueId}>
                 <div className="project-resource-queue-card__title">
                   <strong>{queue.name}</strong>
-                  <Tag minimal>{queue.type.toUpperCase()}</Tag>
-                  {assignment === "default" ? <Tag intent="primary" minimal>{i18n.t("files.resourceQueues.defaultAssignment")}</Tag> : null}
+                  <Tag minimal>{queue.type === "vcpu" ? "vCPU" : "vGPU"}</Tag>
+                  {assignment && <Tag minimal>{i18n.t(assignment === "branch-only"
+                    ? "files.resourceQueues.branchOnlyAssignment"
+                    : "files.resourceQueues.explicitAssignment")}</Tag>}
+                  {isDefaultFallback && <Tag intent="primary" minimal>{i18n.t("files.resourceQueues.defaultAssignment")}</Tag>}
                 </div>
                 <dl>
                   <div>
-                    <dt>{i18n.t("files.resourceQueues.computeGroup")}</dt>
-                    <dd>{queue.computeGroup || i18n.t("common.notReported")}</dd>
-                  </div>
-                  <div>
                     <dt>{i18n.t("files.resourceQueues.capacity")}</dt>
-                    <dd>{queue.used} / {queue.limit}</dd>
-                  </div>
-                  <div>
-                    <dt>{i18n.t("files.resourceQueues.queued")}</dt>
-                    <dd>{queue.queued}</dd>
+                    <dd>{i18n.number(queue.limit)}</dd>
                   </div>
                 </dl>
-                <ProgressBar
-                  aria-label={i18n.t("files.resourceQueues.utilization")}
-                  intent={queue.utilization >= 0.9 ? "danger" : queue.utilization >= 0.7 ? "warning" : "primary"}
-                  value={Math.max(0, Math.min(1, queue.utilization))}
-                />
               </article>
             ))}
           </div>

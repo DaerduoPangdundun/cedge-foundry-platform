@@ -1,4 +1,5 @@
 import { validatePlatformObjectFilterExpression } from "#shared/objects";
+import type { OntologyResourceBinding } from "#shared/ontology";
 import {
   objectExplorerApiFilterExpression,
   objectExplorerEmptyFilterGroup,
@@ -12,6 +13,7 @@ const STORAGE_KEY_PREFIX = "foundry.object-explorer.exploration.v1";
 export type ObjectExplorerExplorationSession = {
   projectId?: string;
   selectedObjectTypeId: string | null;
+  selectedObjectTypeBinding?: OntologyResourceBinding;
   recordQuery: string;
   filterRoot: ObjectExplorerFilterGroup;
   perspective: ObjectExplorerPerspective;
@@ -41,6 +43,7 @@ export function readObjectExplorerExplorationSession(
     return {
       ...(projectId ? { projectId } : {}),
       selectedObjectTypeId: value.selectedObjectTypeId,
+      ...(value.selectedObjectTypeId ? readBinding(value.selectedObjectTypeBinding) : {}),
       recordQuery: value.recordQuery,
       filterRoot,
       perspective: value.perspective,
@@ -49,6 +52,14 @@ export function readObjectExplorerExplorationSession(
   } catch {
     return empty;
   }
+}
+
+function readBinding(value: unknown): Pick<ObjectExplorerExplorationSession, "selectedObjectTypeBinding"> {
+  if (!isRecord(value) || typeof value.resourceId !== "string") return {};
+  const resourceId = value.resourceId.trim();
+  if (!resourceId || resourceId.length > 2_048) return {};
+  const resourceType = typeof value.resourceType === "string" ? value.resourceType.trim() : "";
+  return { selectedObjectTypeBinding: { resourceId, ...(resourceType && resourceType.length <= 2_048 ? { resourceType } : {}) } };
 }
 
 export function writeObjectExplorerExplorationSession(

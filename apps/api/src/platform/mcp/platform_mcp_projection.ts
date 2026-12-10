@@ -5,6 +5,9 @@ import type {
   McpToolSurfaceRecord,
   McpToolSurfaceResponse
 } from "#shared/mcp";
+import { isReadOnlyPlatformOperation, isSupportedPlatformMcpComputeOperation, platformOperationPermission } from "#shared/platform-operations";
+import type {PlatformOperationDefinition,PlatformOperationIdentity} from "#shared/platform-operations";
+import type {PlatformObjectSetAccessRequest} from "#shared/objects";
 import {
   mcpParameterFromActionParameter,
   mcpParameterFromLogicParameter
@@ -18,6 +21,9 @@ import type {
   LogicRegistryResponse
 } from "#shared/logic";
 import { MCP_LOGIC_PUBLICATION_SURFACE } from "#shared/logic";
+import { uniqueMcpToolNames } from "./platform_mcp_tool_names.js";
+import { logicFunctionResourceScope } from "../logic/access/platform_logic_project_binding_model.js";
+import { isCoreMcpOperation } from "./platform_mcp_catalog_priority.js";
 import type {
   LocalizedText,
   OntologyObjectTypeDefinition,
@@ -29,48 +35,74 @@ import type {
   PlatformMcpService,
   PlatformMcpSurfaceOptions,
   PlatformOntologyService,
+  PlatformObjectService,
   PlatformToolService
 } from "../../core/runtime/platform_runtime_services.js";
 import {
   projectContextMatches,
   type PlatformProjectContextFilters
-} from "../projects/project_context_filtering.js";
+} from "../projects/access/project_context_filtering.js";
 import {
   scopeOntologyRegistryForGlobalDefinitions,
   scopeOntologyRegistryForProject
 } from "../../ontology/registry/registry_route_model.js";
+import type {PlatformProjectService} from "../projects/platform_project_contract.js";
+import {resolveOntologyReadMetadata} from "../../ontology/sources/ontology_read_metadata.js";
+import {OntologySourceAuthorityError} from "../../ontology/sources/ontology_source_errors.js";
 
 export interface PlatformMcpProjectionServices {
   ontology?: PlatformOntologyService;
   actions?: PlatformActionService;
   logic?: PlatformLogicService;
   tools?: PlatformToolService;
+  objects?: PlatformObjectService;
+  projects?: PlatformProjectService;
 }
 
 export function createPlatformMcpSurfaceService(services: PlatformMcpProjectionServices): PlatformMcpService {
   return {
-    toolSurface: (options = {}) => buildPlatformMcpToolSurface(services, options)
+    toolSurface: (options = {}) => buildPlatformMcpToolSurface(services, options),
+    toolSurfaceForCall: (name, options = {}) => buildPlatformMcpCallToolSurface(services, name, options)
   };
+}
+
+/** Canonical platform.* operations cannot overlap generated Ontology/Logic/Agent names.
+ * Runtime tools can use native names, so their explicit mode retains the complete projection. */
+export async function buildPlatformMcpCallToolSurface(
+  services: PlatformMcpProjectionServices,
+  name: string,
+  options: PlatformMcpSurfaceOptions = {}
+): Promise<McpToolSurfaceResponse> {
+  const native = !options.includeRuntimeTools && name.length <= 128 && /^platform\.[a-z0-9_.-]+$/u.test(name);
+  const full = native ? surfaceResponse(services, options, uniqueMcpToolNames(operationSurfaces(services.tools, options)))
+    : await buildPlatformMcpToolSurface(services, options);
+  const tools = full.tools.filter(tool => tool.name === name || tool.aliases?.includes(name));
+  return {...full, tools, summary: summarizeMcpToolSurfaces(tools)};
 }
 
 export async function buildPlatformMcpToolSurface(
   services: PlatformMcpProjectionServices,
   options: PlatformMcpSurfaceOptions = {}
 ): Promise<McpToolSurfaceResponse> {
-  const tools: McpToolSurfaceRecord[] = [
-    ...await ontologyObjectQuerySurfaces(services.ontology, options),
+  const tools = uniqueMcpToolNames([
+    ...await ontologyObjectQuerySurfaces(services, options),
     ...actionSurfaces(services.actions, options),
-    ...await logicFunctionSurfaces(services.logic, options),
-    ...(options.includeRuntimeTools ? runtimeToolSurfaces(services.tools) : [])
-  ];
+    ...(options.coreToolsOnly ? [] : await logicFunctionSurfaces(services.logic, options)),
+    ...operationSurfaces(services.tools, options),
+    ...(options.includeRuntimeTools && !options.coreToolsOnly ? runtimeToolSurfaces(services.tools) : [])
+  ]);
+  return surfaceResponse(services, options, tools);
+}
+
+function surfaceResponse(services: PlatformMcpProjectionServices, options: PlatformMcpSurfaceOptions, tools: McpToolSurfaceRecord[]): McpToolSurfaceResponse {
   const gaps = projectionGaps(services, options);
   return {
     ok: true,
     kind: "mcp_tool_surface",
     generatedAt: new Date().toISOString(),
-    version: "mcp-tool-surface-v1",
+    version: "mcp-tool-surface-v2",
     ...projectFields(options),
-    summary: summarizeSurfaces(tools),
+    summary: summarizeMcpToolSurfaces(tools),
     tools: tools.sort((a, b) => a.name.localeCompare(b.name)),
     gaps,
     nextActions: projectionNextActions(services, options)
@@ -78,12 +110,36 @@ export async function buildPlatformMcpToolSurface(
 }
 
 async function ontologyObjectQuerySurfaces(
-  ontology: PlatformOntologyService | undefined,
+  services: PlatformMcpProjectionServices,
   options: PlatformMcpSurfaceOptions
 ): Promise<McpToolSurfaceRecord[]> {
+  const ontology = services.ontology;
   if (!ontology) return [];
-  const registry = scopedOntologyRegistry(ontology.registry(), options);
-  return registry.objectTypes.map((objectType) => ontologyObjectQuerySurface(objectType));
+  // Dynamic ontology queries depend on an exact project/source authority.
+  // Account discovery keeps workspace and native scope-selecting operations;
+  // selecting a project exposes only that project's verified query sources.
+  if (services.objects && !options.projectId) return [];
+  const scope = {
+    ...projectFields(options), ...(options.scope ? { scope: options.scope } : !options.projectId ? {scope: "global" as const} : {}),
+    ...(options.organizationId ? { organizationId: options.organizationId } : {}),
+    ...(options.spaceId ? { spaceId: options.spaceId } : {})
+  };
+  const registry = scopedOntologyRegistry(ontology.readRegistry ? await ontology.readRegistry(scope) : ontology.registry(scope), options);
+  if (!services.objects) return registry.objectTypes.map(ontologyObjectQuerySurface);
+  // Authoring schemas are not evidence of a currently usable data source.
+  // Keep the original reader and the native source-authority checks; metadata
+  // discovery neither acquires records nor substitutes a privileged identity.
+  const access = options.objectAccess;
+  if (!access?.principal?.id) return [];
+  if (!services.projects) throw new OntologySourceAuthorityError("ontology_projects_unavailable", "Object source resource authority is unavailable.", 503);
+  const principal = access.principal;
+  const metadata = await resolveOntologyReadMetadata(services.objects,
+    {...ontology, registry: () => registry, readRegistry: async () => registry}, access, {
+      projects: services.projects, includeLinks: false,
+      projectAccess: {actor: principal.id, organizationId: access.organizationId, spaceId: access.spaceId,
+        actorGroups: principal.groups, actorPermissions: principal.permissions, actorMarkingIds: principal.markingIds}
+    });
+  return [...metadata.types.values()].map(ontologyObjectQuerySurface);
 }
 
 function scopedOntologyRegistry(
@@ -96,7 +152,7 @@ function scopedOntologyRegistry(
 }
 
 function ontologyObjectQuerySurface(objectType: OntologyObjectTypeDefinition): McpToolSurfaceRecord {
-  const binding = projectBindingFrom(objectType);
+  const binding = projectBindingFrom(objectType.projectBinding ?? objectType);
   const objectTypeLabel = localizedTextDefault(objectType.label);
   return {
     id: `mcp.ontology.object-query.${objectType.id}`,
@@ -124,7 +180,7 @@ function ontologyObjectQuerySurface(objectType: OntologyObjectTypeDefinition): M
         properties: {
           query: { type: "string" },
           filters: { type: "object" },
-          limit: { type: "number", minimum: 1, maximum: 500 }
+          limit: { type: "integer", minimum: 1, maximum: 100 }
         }
       },
       outputHint: `Objects of type ${objectType.id}`
@@ -152,7 +208,7 @@ function actionSurfaces(
   options: PlatformMcpSurfaceOptions
 ): McpToolSurfaceRecord[] {
   if (!actions) return [];
-  const registry = actions.registryForScope(actionScope(options));
+  const registry = actions.registryForScope(actionScope(options), options.objectAccess);
   return registry.actionTypes.map((action) => actionSurface(action, registry));
 }
 
@@ -216,7 +272,18 @@ async function logicFunctionSurfaces(
   options: PlatformMcpSurfaceOptions
 ): Promise<McpToolSurfaceRecord[]> {
   if (!logic) return [];
-  const registry = await logic.registry();
+  const principal = options.objectAccess?.principal;
+  const registry = await logic.registry({
+    ...projectFields(options),
+    ...(options.organizationId ? { organizationId: options.organizationId } : {}),
+    ...(options.spaceId ? { spaceId: options.spaceId } : {}),
+    ...(principal ? {
+      actor: principal.id,
+      actorGroups: principal.groups,
+      actorPermissions: principal.permissions,
+      actorMarkingIds: principal.markingIds
+    } : {})
+  });
   return registry.functions
     .filter((definition) => logicFunctionVisible(definition, options))
     .filter(logicFunctionPublishedForToolSurface)
@@ -227,12 +294,15 @@ function logicFunctionVisible(
   definition: LogicFunctionDefinition,
   options: PlatformProjectContextFilters & { scope?: "all" | "global" | "project" }
 ): boolean {
-  if (options.scope === "all") return true;
+  const resourceScope = logicFunctionResourceScope(definition);
+  if (!resourceScope) return false;
+  if (resourceScope === "project" && (!definition.projectBinding?.projectId || !definition.projectBinding.resourceId)) return false;
   if (options.projectId) {
-    if (!definition.projectBinding?.projectId) return true;
-    return projectContextMatches(definition.projectBinding, options);
+    if (resourceScope === "system" || resourceScope === "tenant") return true;
+    return Boolean(definition.projectBinding && projectContextMatches(definition.projectBinding, options));
   }
-  return !definition.projectBinding?.projectId;
+  if (options.scope === "all") return true;
+  return resourceScope === "system" || resourceScope === "tenant";
 }
 
 function logicFunctionPublishedForToolSurface(definition: LogicFunctionDefinition): boolean {
@@ -256,6 +326,7 @@ function logicFunctionSurface(
       kind: agentFunction ? "agent_studio" : "logic_registry",
       id: definition.id,
       functionId: definition.id,
+      resourceScope: logicFunctionResourceScope(definition),
       ...(binding ? { projectBinding: binding } : {})
     },
     schema: {
@@ -285,8 +356,9 @@ function logicFunctionSurface(
 
 function runtimeToolSurfaces(tools: PlatformToolService | undefined): McpToolSurfaceRecord[] {
   if (!tools) return [];
+  const operations = new Set(tools.operations?.snapshot().definitions.map((definition) => definition.apiName));
   return tools.listToolboxes().flatMap((toolbox) =>
-    (tools.listByToolbox(toolbox.id)?.tools ?? []).map((tool) => ({
+    (tools.listByToolbox(toolbox.id)?.tools ?? []).filter((tool) => !operations.has(tool.name)).map((tool) => ({
       id: `mcp.runtime-tool.${tool.name}`,
       name: tool.name,
       title: tool.name,
@@ -310,13 +382,55 @@ function runtimeToolSurfaces(tools: PlatformToolService | undefined): McpToolSur
         approvalRequired: tool.permission === "write",
         destructive: tool.permission === "write"
       },
-      endpoints: [{ method: "POST" as const, path: "/api/tools/run", description: "Run an internal runtime tool." }],
+      endpoints: [{ method: "POST" as const, path: "/api/tools/run", description: "Run a governed runtime tool." }],
       tags: uniqueStrings(["runtime-tool", toolbox.id, tool.category])
     }))
   );
 }
 
-function summarizeSurfaces(tools: McpToolSurfaceRecord[]): McpToolSurfaceResponse["summary"] {
+function operationSurfaces(tools: PlatformToolService | undefined, options: PlatformMcpSurfaceOptions): McpToolSurfaceRecord[] {
+  if (!options.objectAccess || (options.projectId && options.objectAccess.projectId !== options.projectId)
+    || (options.organizationId && options.objectAccess.organizationId !== options.organizationId)
+    || (options.spaceId && options.objectAccess.spaceId !== options.spaceId)) return [];
+  const entries = tools?.operations?.list(options.objectAccess, "mcp") ?? [];
+  return (options.coreToolsOnly ? entries.filter(entry => isCoreMcpOperation(entry.definition.apiName)) : entries)
+    .map(entry => platformMcpOperationSurface(entry, options.objectAccess!));
+}
+
+/** Same wire contract for ordinary discovery and a trusted native Task recovery catalog. */
+export function platformMcpOperationSurface({definition,identity}: {definition:PlatformOperationDefinition;identity:PlatformOperationIdentity},
+  access:PlatformObjectSetAccessRequest):McpToolSurfaceRecord {
+  return {
+    id: `mcp.operation.${definition.operationId}`, name: definition.apiName, title: definition.title, description: definition.description,
+    kind: "platform_operation", source: {
+      kind: "operation_registry", id: definition.apiName,
+      operationIdentity: { operationId: identity.operationId, apiName: identity.apiName, version: identity.version,
+        owner: { kind: identity.owner.kind, id: identity.owner.id, ...(identity.owner.version ? { version: identity.owner.version } : {}) },
+        contractDigest: identity.contractDigest },
+      ...(definition.sdk ? { operationSdkTarget: definition.sdk.target } : {}),
+      ...(definition.resultRetention ? {operationResultRetention: definition.resultRetention} : {}),
+      ...(definition.externalInteraction !== undefined ? {operationExternalInteraction: definition.externalInteraction} : {}),
+      ...(isSupportedPlatformMcpComputeOperation(definition) ? {operationBoundedCompute: true} : {}),
+      operationVersion: identity.version, registryGeneration: identity.generation,
+      operationExecution: definition.execution, ...(definition.job ? { operationJobAction: definition.job.action } : {}),
+      ...(definition.governance ? { operationGovernanceAction: definition.governance.action } : {}),
+      ...(definition.nativeCommand ? { operationNativeCommandAction: definition.nativeCommand.action } : {})
+    },
+    ...(definition.scope === "project" ? { projectBinding: {
+      projectId: access.projectId!,
+      ...(access.resourceId ? { resourceId: access.resourceId } : {}),
+      ...(access.resourceType ? { resourceType: access.resourceType } : {})
+    } } : {}),
+    schema: { inputs: [], outputs: [], inputSchema: definition.inputSchema, outputSchema: definition.outputSchema },
+    governance: { permission: platformOperationPermission(definition), ...(isReadOnlyPlatformOperation(definition) ? { executionMode: "read_only" as const } : {}),
+      readPolicy: "current_user", auditLevel: "summary", approvalRequired: definition.governance?.action === "execute",
+      destructive: definition.governance?.action === "execute" || Boolean(definition.nativeCommand) },
+    endpoints: [{ method: "POST", path: "/api/tools/run", description: "Run a registered business operation." }],
+    tags: ["business-operation", definition.owner.kind, definition.owner.id, definition.effect, `version:${definition.version}`]
+  };
+}
+
+export function summarizeMcpToolSurfaces(tools: McpToolSurfaceRecord[]): McpToolSurfaceResponse["summary"] {
   return {
     total: tools.length,
     ontologyObjectQueries: countKind(tools, "ontology_object_query"),
@@ -324,6 +438,7 @@ function summarizeSurfaces(tools: McpToolSurfaceRecord[]): McpToolSurfaceRespons
     logicFunctions: countKind(tools, "logic_function"),
     agentFunctions: countKind(tools, "agent_function"),
     runtimeTools: countKind(tools, "runtime_tool"),
+    ...(tools.some((tool) => tool.kind === "platform_operation") ? { platformOperations: countKind(tools, "platform_operation") } : {}),
     readOnly: tools.filter((tool) => tool.governance.permission === "read").length,
     writeCapable: tools.filter((tool) => tool.governance.permission === "write").length
   };
@@ -348,8 +463,8 @@ function projectionNextActions(
   return [
     "Use this catalog as the single discovery source for MCP/Agent-tool UI instead of reading runtime toolboxes directly.",
     ...(options.includeRuntimeTools
-      ? ["Runtime tools are included only for diagnostics; keep user-facing MCP tooling on ontology/action/function surfaces."]
-      : ["Pass includeRuntimeTools=true only when debugging internal runtime tool availability."]),
+      ? ["Read-only runtime tools can be called by platform administrators through the shared authorized tool runner; write-capable runtime tools remain unavailable through MCP."]
+      : ["Platform administrators can opt in to internal read-only runtime tools with includeRuntimeTools=true."]),
     ...(!services.tools ? ["Attach runtime tools only behind an explicit internal-tools flag."] : [])
   ];
 }

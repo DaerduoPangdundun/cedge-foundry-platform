@@ -10,13 +10,13 @@ import {
   InputGroup,
   TextArea
 } from "@blueprintjs/core";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { OntologyObjectSecurityMetadata, OntologyOperationalStatus } from "#shared/ontology";
 import type { PlatformProjectPrincipalDirectoryResponse, PlatformProjectPrincipalRecord } from "#shared/projects";
 import type { I18nApi } from "../../../i18n";
 import { apiGet } from "../../../shared/api";
 import { localizedText } from "../../../shared/localized-text";
-import type { ObjectType } from "../../../shared/types";
+import type { ObjectType, ObjectTypeConfigSaveResult } from "../../../shared/types";
 import {
   buildObjectSecurityMetadata,
   createObjectSecurityEditorDraft,
@@ -54,73 +54,64 @@ const emptyReferenceDirectory: ObjectSecurityReferenceDirectory = {
 };
 
 export function ObjectSecurityPolicyEditorDialog({
-  busy,
+  busy: workspaceSaving,
   i18n,
-  isOpen,
   objectType,
+  projectId,
   onClose,
   onSave
 }: {
   busy: boolean;
   i18n: I18nApi;
-  isOpen: boolean;
   objectType: ObjectType;
+  projectId?: string | null;
   onClose: () => void;
-  onSave: (security: OntologyObjectSecurityMetadata) => void;
+  onSave: (security: OntologyObjectSecurityMetadata) => Promise<ObjectTypeConfigSaveResult>;
 }) {
   const [draft, setDraft] = useState(() => createObjectSecurityEditorDraft(objectType.security));
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ title?: string; message: string } | null>(null);
+  const [savingPolicy, setSavingPolicy] = useState(false);
+  const saveInFlight = useRef(false);
   const [referenceDirectory, setReferenceDirectory] = useState(emptyReferenceDirectory);
-  const [principalOptions, setPrincipalOptions] = useState<PlatformProjectPrincipalRecord[]>([]);
   const [referenceSearch, setReferenceSearch] = useState("");
-  const [principalsLoading, setPrincipalsLoading] = useState(false);
+  const [referenceLoading, setReferenceLoading] = useState(false);
   const [referenceError, setReferenceError] = useState<string | null>(null);
-  const projectId = objectType.projectBinding?.projectId ?? objectType.projectId;
-  const referenceLoading = principalsLoading;
+  const principalProjectId = projectId ?? objectType.projectBinding?.projectId ?? objectType.projectId;
+  const principalSearch = referenceSearch.trim();
+  const busy = workspaceSaving || savingPolicy;
+  const referenceUnavailable = referenceLoading || Boolean(referenceError) || !principalProjectId;
+
+  useEffect(() => () => { saveInFlight.current = false; }, []);
 
   useEffect(() => {
-    if (!isOpen) return;
-    setDraft(createObjectSecurityEditorDraft(objectType.security));
-    setError(null);
-    setReferenceSearch("");
-  }, [isOpen, objectType.id, objectType.security]);
-
-  useEffect(() => {
-    if (!isOpen || !projectId) {
-      setPrincipalOptions([]);
-      return;
-    }
+    setReferenceDirectory(emptyReferenceDirectory);
+    setReferenceError(null);
+    setReferenceLoading(Boolean(principalProjectId));
+    if (!principalProjectId) return;
     const controller = new AbortController();
     const timeout = window.setTimeout(() => {
-      const params = new URLSearchParams({ projectId, limit: "100", status: "active" });
-      if (referenceSearch.trim()) params.set("search", referenceSearch.trim());
-      setPrincipalsLoading(true);
-      setReferenceError(null);
+      const params = new URLSearchParams({ projectId: principalProjectId, limit: "100", status: "active" });
+      if (principalSearch) params.set("search", principalSearch);
       void apiGet<PlatformProjectPrincipalDirectoryResponse>(
         `/api/projects/principals?${params.toString()}`,
         { signal: controller.signal, retry: false }
-      ).then((directory) => setPrincipalOptions(directory.items))
-        .catch((cause: unknown) => {
-          if (!controller.signal.aborted) setReferenceError(cause instanceof Error ? cause.message : String(cause));
-        }).finally(() => {
-          if (!controller.signal.aborted) setPrincipalsLoading(false);
+      ).then(({ items }) => {
+        if (controller.signal.aborted) return;
+        setReferenceDirectory({
+          users: items.filter((principal) => principal.principalType === "user").map(principalReferenceOption),
+          groups: items.filter((principal) => principal.principalType === "group").map(principalReferenceOption)
         });
-    }, referenceSearch ? 250 : 0);
+      }).catch((cause: unknown) => {
+        if (!controller.signal.aborted) setReferenceError(cause instanceof Error ? cause.message : String(cause));
+      }).finally(() => {
+        if (!controller.signal.aborted) setReferenceLoading(false);
+      });
+    }, principalSearch ? 250 : 0);
     return () => {
       window.clearTimeout(timeout);
       controller.abort();
     };
-  }, [isOpen, projectId, referenceSearch]);
-
-  useEffect(() => {
-    setReferenceDirectory((current) => ({
-      ...current,
-      users: principalOptions.filter((principal) => principal.principalType === "user")
-        .map(principalReferenceOption),
-      groups: principalOptions.filter((principal) => principal.principalType === "group")
-        .map(principalReferenceOption)
-    }));
-  }, [principalOptions]);
+  }, [principalProjectId, principalSearch]);
 
   function addPolicy(kind: ObjectSecurityPolicyKind) {
     const key = policyKey(kind);
@@ -150,20 +141,41 @@ export function ObjectSecurityPolicyEditorDialog({
     }));
   }
 
-  function save() {
-    const result = buildObjectSecurityMetadata(draft, objectType.primaryKey);
-    if (!result.metadata) {
-      setError(result.error ?? i18n.t("detail.securityPolicyEditorInvalid"));
+  async function save() {
+    if (workspaceSaving || saveInFlight.current) return;
+    const { metadata, error: validationError } = buildObjectSecurityMetadata(draft, objectType.primaryKey);
+    if (!metadata) {
+      const title = i18n.t("detail.securityPolicyEditorInvalid");
+      setError(validationError ? { title, message: validationError } : { message: title });
       return;
     }
     setError(null);
-    onSave(result.metadata);
+    saveInFlight.current = true;
+    setSavingPolicy(true);
+    try {
+      const result = await onSave(metadata);
+      if (!saveInFlight.current) return;
+      if (result.status === "failed") {
+        setError({ message: result.message });
+      } else {
+        onClose();
+      }
+    } catch (cause) {
+      if (!saveInFlight.current) return;
+      setError({ message: cause instanceof Error ? cause.message : i18n.t("workspace.objectConfigSaveFailed") });
+    } finally {
+      if (saveInFlight.current) {
+        saveInFlight.current = false;
+        setSavingPolicy(false);
+      }
+    }
   }
 
   return (
     <Dialog
       className="object-security-policy-editor"
-      isOpen={isOpen}
+      isCloseButtonShown={!busy}
+      isOpen
       title={i18n.t("detail.securityPolicyEditorTitle")}
       onClose={busy ? undefined : onClose}
     >
@@ -194,7 +206,7 @@ export function ObjectSecurityPolicyEditorDialog({
               helperText={i18n.t("detail.securityPolicyDirectorySearchHelp")}
             >
               <InputGroup
-                disabled={busy || !projectId}
+                disabled={busy || !principalProjectId}
                 leftIcon="search"
                 placeholder={i18n.t("detail.securityPolicyDirectorySearchPlaceholder")}
                 value={referenceSearch}
@@ -205,7 +217,7 @@ export function ObjectSecurityPolicyEditorDialog({
             {referenceError ? (
               <Callout intent="danger" title={i18n.t("detail.securityPolicyDirectoryFailed")}>{referenceError}</Callout>
             ) : null}
-            {!projectId ? (
+            {!principalProjectId ? (
               <Callout intent="warning">{i18n.t("detail.securityPolicyDirectoryProjectRequired")}</Callout>
             ) : null}
             <PolicySection
@@ -215,7 +227,7 @@ export function ObjectSecurityPolicyEditorDialog({
               kind="object"
               objectType={objectType}
               referenceDirectory={referenceDirectory}
-              referenceUnavailable={referenceLoading || Boolean(referenceError) || !projectId}
+              referenceUnavailable={referenceUnavailable}
               onAdd={() => addPolicy("object")}
               onRemove={(index) => removePolicy("object", index)}
               onUpdate={(index, update) => updatePolicy("object", index, update)}
@@ -227,7 +239,7 @@ export function ObjectSecurityPolicyEditorDialog({
               kind="property"
               objectType={objectType}
               referenceDirectory={referenceDirectory}
-              referenceUnavailable={referenceLoading || Boolean(referenceError) || !projectId}
+              referenceUnavailable={referenceUnavailable}
               onAdd={() => addPolicy("property")}
               onRemove={(index) => removePolicy("property", index)}
               onUpdate={(index, update) => updatePolicy("property", index, update)}
@@ -236,18 +248,19 @@ export function ObjectSecurityPolicyEditorDialog({
         ) : (
           <Callout icon="database">{i18n.t("detail.securityPolicyDatasourceDescription")}</Callout>
         )}
-        {error ? <Callout intent="danger" title={i18n.t("detail.securityPolicyEditorInvalid")}>{error}</Callout> : null}
+        {error ? <Callout intent="danger" role="alert" title={error.title}>{error.message}</Callout> : null}
       </DialogBody>
       <DialogFooter actions={(
         <>
           <Button disabled={busy} text={i18n.t("common.cancel")} onClick={onClose} />
           <Button
+            aria-label={i18n.t("detail.securityPolicySaveDraft")}
             disabled={busy}
             icon="floppy-disk"
             intent="primary"
             loading={busy}
             text={i18n.t("detail.securityPolicySaveDraft")}
-            onClick={save}
+            onClick={() => void save()}
           />
         </>
       )} />

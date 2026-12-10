@@ -7,6 +7,7 @@ import type {
 } from "#shared/objects";
 import type { LogicBlockDefinition, LogicParameterDefinition } from "../../../../../shared/types";
 import type { OntologyRegistryResponse } from "../../../../../shared/types";
+import { useI18n } from "../../../../../i18n/context";
 
 export function QueryObjectsConfigurationEditor({
   block,
@@ -23,6 +24,7 @@ export function QueryObjectsConfigurationEditor({
     outputPatch?: Partial<LogicParameterDefinition>
   ) => void;
 }) {
+  const i18n = useI18n();
   const query = block.objectQuery;
   const [filterDraft, setFilterDraft] = useState(() =>
     query?.filterExpression ? JSON.stringify(query.filterExpression, null, 2) : "");
@@ -70,21 +72,21 @@ export function QueryObjectsConfigurationEditor({
     try {
       const parsed = JSON.parse(filterDraft) as unknown;
       if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-        setFilterError("Filter expression must be a JSON object.");
+        setFilterError(i18n.t("logic.queryObjectsConfig.filterMustBeObject"));
         return;
       }
       setFilterError("");
       update({ filterExpression: parsed as typeof query.filterExpression });
     } catch (error) {
-      setFilterError(error instanceof Error ? error.message : "Invalid JSON filter expression.");
+      setFilterError(error instanceof Error ? error.message : i18n.t("logic.queryObjectsConfig.invalidFilter"));
     }
   };
 
   return (
     <div className="logic-builder-query-objects-configuration">
-      <FormGroup label="Ontology object type">
+      <FormGroup label={i18n.t("logic.queryObjectsConfig.objectType")}>
         <HTMLSelect
-          aria-label="Query objects object type"
+          aria-label={i18n.t("logic.queryObjectsConfig.objectType")}
           disabled={disabled}
           fill
           value={query.objectTypeId}
@@ -93,8 +95,8 @@ export function QueryObjectsConfigurationEditor({
             { objectTypeId: event.currentTarget.value }
           )}
         >
-          <option value="">Select a published object type</option>
-          {unknownOption(query.objectTypeId, ontology?.objectTypes.map((candidate) => candidate.id) ?? [])}
+          <option value="">{i18n.t("logic.queryObjectsConfig.selectObjectType")}</option>
+          {unknownOption(query.objectTypeId, ontology?.objectTypes.map((candidate) => candidate.id) ?? [], i18n.t("logic.queryObjectsConfig.unavailable"))}
           {(ontology?.objectTypes ?? []).map((candidate) => (
             <option key={candidate.id} value={candidate.id}>{ontologyLabel(candidate.label, candidate.id)}</option>
           ))}
@@ -104,7 +106,7 @@ export function QueryObjectsConfigurationEditor({
         <Switch
           checked={Boolean(query.searchAround)}
           disabled={disabled}
-          label="Search Around an input ObjectSet"
+          label={i18n.t("logic.queryObjectsConfig.searchAround")}
           onChange={(event) => update({
             searchAround: event.currentTarget.checked
               ? {
@@ -119,11 +121,11 @@ export function QueryObjectsConfigurationEditor({
       ) : null}
       {query.searchAround ? (
         <div className="logic-builder-query-objects-search-around">
-          <FormGroup label="Source object or ObjectSet">
+          <FormGroup label={i18n.t("logic.queryObjectsConfig.sourceObjectSet")}>
             <InputGroup
-              aria-label="Query objects Search Around source"
+          aria-label={i18n.t("logic.queryObjectsConfig.sourceObjectSet")}
               disabled={disabled}
-              placeholder="Input or prior block output"
+              placeholder={i18n.t("logic.queryObjectsConfig.sourcePlaceholder")}
               value={query.searchAround.sourceRef}
               onChange={(event) => update({
                 searchAround: {
@@ -133,9 +135,9 @@ export function QueryObjectsConfigurationEditor({
               })}
             />
           </FormGroup>
-          <FormGroup label="Ontology link type">
+          <FormGroup label={i18n.t("logic.queryObjectsConfig.linkType")}>
             <HTMLSelect
-              aria-label="Query objects Search Around link type"
+              aria-label={i18n.t("logic.queryObjectsConfig.linkType")}
               disabled={disabled}
               fill
               value={query.searchAround.linkTypeId}
@@ -146,16 +148,16 @@ export function QueryObjectsConfigurationEditor({
                 }
               })}
             >
-              <option value="">Select an implemented link</option>
-              {unknownOption(query.searchAround.linkTypeId, linkOptions.map((link) => link.id))}
+              <option value="">{i18n.t("logic.queryObjectsConfig.selectLink")}</option>
+              {unknownOption(query.searchAround.linkTypeId, linkOptions.map((link) => link.id), i18n.t("logic.queryObjectsConfig.unavailable"))}
               {linkOptions.map((link) => (
                 <option key={link.id} value={link.id}>{ontologyLabel(link.label, link.id)}</option>
               ))}
             </HTMLSelect>
           </FormGroup>
-          <FormGroup label="Direction">
+          <FormGroup label={i18n.t("logic.queryObjectsConfig.direction")}>
             <HTMLSelect
-              aria-label="Query objects Search Around direction"
+              aria-label={i18n.t("logic.queryObjectsConfig.direction")}
               disabled={disabled}
               fill
               value={query.searchAround.direction}
@@ -166,13 +168,13 @@ export function QueryObjectsConfigurationEditor({
                 }
               })}
             >
-              <option value="outgoing">Outgoing</option>
-              <option value="incoming">Incoming</option>
+              <option value="outgoing">{i18n.t("logic.queryObjectsConfig.outgoing")}</option>
+              <option value="incoming">{i18n.t("logic.queryObjectsConfig.incoming")}</option>
             </HTMLSelect>
           </FormGroup>
-          <FormGroup helperText="Execution fails closed if the source exceeds this bound." label="Source object limit">
+          <FormGroup helperText={i18n.t("logic.queryObjectsConfig.sourceLimitHelp")} label={i18n.t("logic.queryObjectsConfig.sourceLimit")}>
             <NumericInput
-              aria-label="Query objects Search Around source limit"
+              aria-label={i18n.t("logic.queryObjectsConfig.sourceLimit")}
               disabled={disabled}
               fill
               min={1}
@@ -185,9 +187,9 @@ export function QueryObjectsConfigurationEditor({
           </FormGroup>
         </div>
       ) : null}
-      <FormGroup label="Result">
+      <FormGroup label={i18n.t("logic.queryObjectsConfig.result")}>
         <HTMLSelect
-          aria-label="Query objects result mode"
+          aria-label={i18n.t("logic.queryObjectsConfig.result")}
           disabled={disabled}
           fill
           value={query.resultMode}
@@ -202,16 +204,16 @@ export function QueryObjectsConfigurationEditor({
             }, { type: resultMode === "records" ? "object_set" : "object" });
           }}
         >
-          <option value="records">ObjectSet records</option>
-          <option value="first">First object</option>
-          <option value="aggregation">Indexed aggregation</option>
+          <option value="records">{i18n.t("logic.queryObjectsConfig.resultRecords")}</option>
+          <option value="first">{i18n.t("logic.queryObjectsConfig.resultFirst")}</option>
+          <option value="aggregation">{i18n.t("logic.queryObjectsConfig.resultAggregation")}</option>
         </HTMLSelect>
       </FormGroup>
       {query.resultMode === "aggregation" ? (
         <div className="logic-builder-query-objects-aggregation">
-          <FormGroup label="Group mode">
+          <FormGroup label={i18n.t("logic.queryObjectsConfig.groupMode")}>
             <HTMLSelect
-              aria-label="Query objects aggregation group mode"
+              aria-label={i18n.t("logic.queryObjectsConfig.groupMode")}
               disabled={disabled}
               fill
               value={groupBy?.kind ?? "scalar"}
@@ -235,17 +237,17 @@ export function QueryObjectsConfigurationEditor({
                 });
               }}
             >
-              <option value="scalar">Scalar metric</option>
-              <option value="values">Values</option>
-              <option value="ranges">Numeric ranges</option>
-              <option value="fixed_width">Numeric fixed width</option>
-              <option value="temporal">Date or timestamp</option>
+              <option value="scalar">{i18n.t("logic.queryObjectsConfig.scalarMetric")}</option>
+              <option value="values">{i18n.t("logic.queryObjectsConfig.values")}</option>
+              <option value="ranges">{i18n.t("logic.queryObjectsConfig.numericRanges")}</option>
+              <option value="fixed_width">{i18n.t("logic.queryObjectsConfig.numericFixedWidth")}</option>
+              <option value="temporal">{i18n.t("logic.queryObjectsConfig.dateOrTimestamp")}</option>
             </HTMLSelect>
           </FormGroup>
           {groupBy ? (
-            <FormGroup helperText="The grouping property must be searchable in the Ontology." label="Group by property">
+            <FormGroup helperText={i18n.t("logic.queryObjectsConfig.groupPropertyHelp")} label={i18n.t("logic.queryObjectsConfig.groupProperty")}>
               <OntologyPropertySelect
-                aria-label="Query objects aggregation group property"
+                aria-label={i18n.t("logic.queryObjectsConfig.groupProperty")}
                 disabled={disabled}
                 properties={propertyOptions}
                 value={groupBy.propertyId}
@@ -260,11 +262,11 @@ export function QueryObjectsConfigurationEditor({
           ) : null}
           {valueGroupBy ? (
             <FormGroup
-              helperText="Top values is capped at 1,000 buckets; exact values supports up to 10,000."
-              label="Value selection"
+              helperText={i18n.t("logic.queryObjectsConfig.valueSelectionHelp")}
+              label={i18n.t("logic.queryObjectsConfig.valueSelection")}
             >
               <HTMLSelect
-                aria-label="Query objects aggregation value selection"
+                aria-label={i18n.t("logic.queryObjectsConfig.valueSelection")}
                 disabled={disabled}
                 fill
                 value={valueGroupBy.selection}
@@ -278,18 +280,18 @@ export function QueryObjectsConfigurationEditor({
                   }
                 })}
               >
-                <option value="top">Top values</option>
-                <option value="exact">Exact values</option>
+                <option value="top">{i18n.t("logic.queryObjectsConfig.topValues")}</option>
+                <option value="exact">{i18n.t("logic.queryObjectsConfig.exactValues")}</option>
               </HTMLSelect>
             </FormGroup>
           ) : null}
           {rangeGroupBy ? (
-            <FormGroup helperText="Ranges use inclusive min and exclusive max boundaries." label="Ranges">
+            <FormGroup helperText={i18n.t("logic.queryObjectsConfig.rangesHelp")} label={i18n.t("logic.queryObjectsConfig.ranges")}>
               <div className="logic-builder-query-objects-ranges">
                 {rangeGroupBy.ranges.map((range, index) => (
                   <div className="logic-builder-query-objects-range-row" key={index}>
                     <NumericInput
-                      aria-label={`Query objects aggregation range ${index + 1} minimum`}
+                      aria-label={i18n.t("logic.queryObjectsConfig.rangeMinimum", { index: index + 1 })}
                       disabled={disabled}
                       fill
                       value={range.min}
@@ -305,7 +307,7 @@ export function QueryObjectsConfigurationEditor({
                       })}
                     />
                     <NumericInput
-                      aria-label={`Query objects aggregation range ${index + 1} maximum`}
+                      aria-label={i18n.t("logic.queryObjectsConfig.rangeMaximum", { index: index + 1 })}
                       disabled={disabled}
                       fill
                       value={range.max}
@@ -321,9 +323,9 @@ export function QueryObjectsConfigurationEditor({
                       })}
                     />
                     <InputGroup
-                      aria-label={`Query objects aggregation range ${index + 1} label`}
+                      aria-label={i18n.t("logic.queryObjectsConfig.rangeLabel", { index: index + 1 })}
                       disabled={disabled}
-                      placeholder="Optional label"
+                      placeholder={i18n.t("logic.queryObjectsConfig.optionalLabel")}
                       value={range.label ?? ""}
                       onChange={(event) => update({
                         aggregation: {
@@ -339,7 +341,7 @@ export function QueryObjectsConfigurationEditor({
                       })}
                     />
                     <Button
-                      aria-label={`Remove Query objects aggregation range ${index + 1}`}
+                      aria-label={i18n.t("logic.queryObjectsConfig.removeRange", { index: index + 1 })}
                       disabled={disabled || rangeGroupBy.ranges.length === 1}
                       icon="trash"
                       minimal
@@ -359,7 +361,7 @@ export function QueryObjectsConfigurationEditor({
                   disabled={disabled || rangeGroupBy.ranges.length >= 100}
                   icon="add"
                   minimal
-                  text="Add range"
+                  text={i18n.t("logic.queryObjectsConfig.addRange")}
                   onClick={() => {
                     const last = rangeGroupBy.ranges.at(-1);
                     const min = last?.max ?? 0;
@@ -387,9 +389,9 @@ export function QueryObjectsConfigurationEditor({
               })}
             />
           ) : null}
-          <FormGroup label="Metric">
+          <FormGroup label={i18n.t("logic.queryObjectsConfig.metric")}>
             <HTMLSelect
-              aria-label="Query objects aggregation metric"
+              aria-label={i18n.t("logic.queryObjectsConfig.metric")}
               disabled={disabled}
               fill
               value={aggregation.metric.operation}
@@ -418,18 +420,18 @@ export function QueryObjectsConfigurationEditor({
                 }, groupBy ? undefined : { type: objectAggregationScalarOutputType(metric) });
               }}
             >
-              <option value="count">Count</option>
-              <option value="sum">Sum</option>
-              <option value="average">Average</option>
-              <option value="min">Minimum</option>
-              <option value="max">Maximum</option>
-              <option value="cardinality">Cardinality</option>
+              <option value="count">{i18n.t("logic.queryObjectsConfig.count")}</option>
+              <option value="sum">{i18n.t("logic.queryObjectsConfig.sum")}</option>
+              <option value="average">{i18n.t("logic.queryObjectsConfig.average")}</option>
+              <option value="min">{i18n.t("logic.queryObjectsConfig.minimum")}</option>
+              <option value="max">{i18n.t("logic.queryObjectsConfig.maximum")}</option>
+              <option value="cardinality">{i18n.t("logic.queryObjectsConfig.cardinality")}</option>
             </HTMLSelect>
           </FormGroup>
           {aggregation.metric.operation !== "count" ? (
-            <FormGroup label="Metric property">
+            <FormGroup label={i18n.t("logic.queryObjectsConfig.metricProperty")}>
               <OntologyPropertySelect
-                aria-label="Query objects aggregation metric property"
+                aria-label={i18n.t("logic.queryObjectsConfig.metricProperty")}
                 disabled={disabled}
                 properties={propertyOptions}
                 value={aggregation.metric.propertyId ?? ""}
@@ -444,11 +446,11 @@ export function QueryObjectsConfigurationEditor({
           ) : null}
           {["average", "min", "max"].includes(aggregation.metric.operation) ? (
             <FormGroup
-              helperText="Date and timestamp reducers return the same Ontology value type."
-              label="Metric value type"
+              helperText={i18n.t("logic.queryObjectsConfig.metricValueTypeHelp")}
+              label={i18n.t("logic.queryObjectsConfig.metricValueType")}
             >
               <HTMLSelect
-                aria-label="Query objects aggregation metric value type"
+                aria-label={i18n.t("logic.queryObjectsConfig.metricValueType")}
                 disabled={disabled}
                 fill
                 value={aggregation.metric.valueType ?? "number"}
@@ -460,9 +462,9 @@ export function QueryObjectsConfigurationEditor({
                   }, groupBy ? undefined : { type: objectAggregationScalarOutputType(metric) });
                 }}
               >
-                <option value="number">Number</option>
-                <option value="date">Date</option>
-                <option value="timestamp">Timestamp</option>
+                <option value="number">{i18n.t("logic.queryObjectsConfig.number")}</option>
+                <option value="date">{i18n.t("logic.queryObjectsConfig.date")}</option>
+                <option value="timestamp">{i18n.t("logic.queryObjectsConfig.timestamp")}</option>
               </HTMLSelect>
             </FormGroup>
           ) : null}
@@ -471,7 +473,7 @@ export function QueryObjectsConfigurationEditor({
               <Switch
                 checked={Boolean(aggregation.segmentBy)}
                 disabled={disabled}
-                label="Segment by a second property"
+                label={i18n.t("logic.queryObjectsConfig.segmentBySecondProperty")}
                 onChange={(event) => update({
                   aggregation: {
                     ...aggregation,
@@ -496,9 +498,9 @@ export function QueryObjectsConfigurationEditor({
         </div>
       ) : null}
       {query.resultMode !== "aggregation" || groupBy ? (
-        <FormGroup label={query.resultMode === "aggregation" ? "Bucket limit" : "Result limit"}>
+        <FormGroup label={i18n.t(query.resultMode === "aggregation" ? "logic.queryObjectsConfig.bucketLimit" : "logic.queryObjectsConfig.resultLimit")}>
           <NumericInput
-            aria-label="Query objects result limit"
+            aria-label={i18n.t(query.resultMode === "aggregation" ? "logic.queryObjectsConfig.bucketLimit" : "logic.queryObjectsConfig.resultLimit")}
             disabled={disabled}
             fill
             min={query.resultMode === "aggregation" ? 0 : 1}
@@ -509,9 +511,9 @@ export function QueryObjectsConfigurationEditor({
         </FormGroup>
       ) : null}
       {query.resultMode !== "aggregation" ? (
-        <FormGroup label="Governed scan limit">
+        <FormGroup label={i18n.t("logic.queryObjectsConfig.scanLimit")}>
           <NumericInput
-            aria-label="Query objects scan limit"
+            aria-label={i18n.t("logic.queryObjectsConfig.scanLimit")}
             disabled={disabled}
             fill
             min={query.limit}
@@ -522,12 +524,12 @@ export function QueryObjectsConfigurationEditor({
         </FormGroup>
       ) : null}
       {query.resultMode !== "aggregation" ? (
-        <FormGroup helperText="Applied after Search Around and before the result limit." label="Order by">
+        <FormGroup helperText={i18n.t("logic.queryObjectsConfig.orderHelp")} label={i18n.t("logic.queryObjectsConfig.orderBy")}>
         <div className="logic-builder-query-objects-order">
           {(query.orderBy ?? []).map((order, index) => (
             <div className="logic-builder-query-objects-order-row" key={`${index}-${order.propertyPath}`}>
               <OntologyPropertySelect
-                aria-label={`Query objects order property ${index + 1}`}
+                aria-label={i18n.t("logic.queryObjectsConfig.orderProperty", { index: index + 1 })}
                 disabled={disabled}
                 includeRecordFields
                 properties={propertyOptions}
@@ -535,29 +537,29 @@ export function QueryObjectsConfigurationEditor({
                 onChange={(event) => updateOrder(index, { propertyPath: event.currentTarget.value })}
               />
               <HTMLSelect
-                aria-label={`Query objects order direction ${index + 1}`}
+                aria-label={i18n.t("logic.queryObjectsConfig.orderDirection", { index: index + 1 })}
                 disabled={disabled}
                 value={order.direction}
                 onChange={(event) => updateOrder(index, {
                   direction: event.currentTarget.value as "ascending" | "descending"
                 })}
               >
-                <option value="ascending">Ascending</option>
-                <option value="descending">Descending</option>
+                <option value="ascending">{i18n.t("logic.queryObjectsConfig.ascending")}</option>
+                <option value="descending">{i18n.t("logic.queryObjectsConfig.descending")}</option>
               </HTMLSelect>
               <HTMLSelect
-                aria-label={`Query objects order nulls ${index + 1}`}
+                aria-label={i18n.t("logic.queryObjectsConfig.orderNulls", { index: index + 1 })}
                 disabled={disabled}
                 value={order.nulls ?? "last"}
                 onChange={(event) => updateOrder(index, {
                   nulls: event.currentTarget.value as "first" | "last"
                 })}
               >
-                <option value="first">Nulls first</option>
-                <option value="last">Nulls last</option>
+                <option value="first">{i18n.t("logic.queryObjectsConfig.nullsFirst")}</option>
+                <option value="last">{i18n.t("logic.queryObjectsConfig.nullsLast")}</option>
               </HTMLSelect>
               <Button
-                aria-label={`Remove Query objects order ${index + 1}`}
+                aria-label={i18n.t("logic.queryObjectsConfig.removeOrder", { index: index + 1 })}
                 disabled={disabled}
                 icon="trash"
                 minimal
@@ -577,18 +579,18 @@ export function QueryObjectsConfigurationEditor({
                 { propertyPath: "", direction: "ascending", nulls: "last" }
               ]
             })}
-            text="Add order"
+            text={i18n.t("logic.queryObjectsConfig.addOrder")}
           />
         </div>
         </FormGroup>
       ) : null}
       <FormGroup
-        helperText={filterError || "Use the system ObjectSet filter-expression contract, including spatial_point filters."}
+        helperText={filterError || i18n.t("logic.queryObjectsConfig.filterHelp")}
         intent={filterError ? "danger" : "none"}
-        label="Filter expression"
+        label={i18n.t("logic.queryObjectsConfig.filterExpression")}
       >
         <TextArea
-          aria-label="Query objects filter expression"
+          aria-label={i18n.t("logic.queryObjectsConfig.filterExpression")}
           className="logic-builder-query-objects-filter-expression"
           disabled={disabled}
           fill
@@ -621,14 +623,15 @@ function AggregationSegmentEditor({
   properties: OntologyRegistryResponse["objectTypes"][number]["properties"];
   onChange: (grouping: PlatformObjectAggregationGroupBy) => void;
 }) {
+  const i18n = useI18n();
   const valueGrouping = grouping.kind === "values" ? grouping : undefined;
   const rangeGrouping = grouping.kind === "ranges" ? grouping : undefined;
   const ranges = rangeGrouping?.ranges;
   return (
     <div className="logic-builder-query-objects-segment">
-      <FormGroup label="Segment mode">
+      <FormGroup label={i18n.t("logic.queryObjectsConfig.segmentMode")}>
         <HTMLSelect
-          aria-label="Query objects aggregation segment mode"
+          aria-label={i18n.t("logic.queryObjectsConfig.segmentMode")}
           disabled={disabled}
           fill
           value={grouping.kind}
@@ -638,15 +641,15 @@ function AggregationSegmentEditor({
             grouping.kind === "values" ? grouping.selection : undefined
           ))}
         >
-          <option value="values">Values</option>
-          <option value="ranges">Numeric ranges</option>
-          <option value="fixed_width">Numeric fixed width</option>
-          <option value="temporal">Date or timestamp</option>
+          <option value="values">{i18n.t("logic.queryObjectsConfig.values")}</option>
+          <option value="ranges">{i18n.t("logic.queryObjectsConfig.numericRanges")}</option>
+          <option value="fixed_width">{i18n.t("logic.queryObjectsConfig.numericFixedWidth")}</option>
+          <option value="temporal">{i18n.t("logic.queryObjectsConfig.dateOrTimestamp")}</option>
         </HTMLSelect>
       </FormGroup>
-      <FormGroup label="Segment property">
+      <FormGroup label={i18n.t("logic.queryObjectsConfig.segmentProperty")}>
         <OntologyPropertySelect
-          aria-label="Query objects aggregation segment property"
+          aria-label={i18n.t("logic.queryObjectsConfig.segmentProperty")}
           disabled={disabled}
           properties={properties}
           value={grouping.propertyId}
@@ -654,9 +657,9 @@ function AggregationSegmentEditor({
         />
       </FormGroup>
       {valueGrouping ? (
-        <FormGroup label="Segment value selection">
+        <FormGroup label={i18n.t("logic.queryObjectsConfig.segmentValueSelection")}>
           <HTMLSelect
-            aria-label="Query objects aggregation segment value selection"
+            aria-label={i18n.t("logic.queryObjectsConfig.segmentValueSelection")}
             disabled={disabled}
             fill
             value={valueGrouping.selection}
@@ -665,18 +668,18 @@ function AggregationSegmentEditor({
               selection: event.currentTarget.value as "top" | "exact"
             })}
           >
-            <option value="top">Top values</option>
-            <option value="exact">Exact values</option>
+            <option value="top">{i18n.t("logic.queryObjectsConfig.topValues")}</option>
+            <option value="exact">{i18n.t("logic.queryObjectsConfig.exactValues")}</option>
           </HTMLSelect>
         </FormGroup>
       ) : null}
       {ranges ? (
-        <FormGroup label="Segment ranges">
+        <FormGroup label={i18n.t("logic.queryObjectsConfig.segmentRanges")}>
           <div className="logic-builder-query-objects-ranges">
             {ranges.map((range, index) => (
               <div className="logic-builder-query-objects-range-row" key={index}>
                 <NumericInput
-                  aria-label={`Query objects aggregation segment range ${index + 1} minimum`}
+                  aria-label={i18n.t("logic.queryObjectsConfig.segmentRangeMinimum", { index: index + 1 })}
                   disabled={disabled}
                   fill
                   value={range.min}
@@ -687,7 +690,7 @@ function AggregationSegmentEditor({
                   })}
                 />
                 <NumericInput
-                  aria-label={`Query objects aggregation segment range ${index + 1} maximum`}
+                  aria-label={i18n.t("logic.queryObjectsConfig.segmentRangeMaximum", { index: index + 1 })}
                   disabled={disabled}
                   fill
                   value={range.max}
@@ -698,9 +701,9 @@ function AggregationSegmentEditor({
                   })}
                 />
                 <InputGroup
-                  aria-label={`Query objects aggregation segment range ${index + 1} label`}
+                  aria-label={i18n.t("logic.queryObjectsConfig.segmentRangeLabel", { index: index + 1 })}
                   disabled={disabled}
-                  placeholder="Optional label"
+                  placeholder={i18n.t("logic.queryObjectsConfig.optionalLabel")}
                   value={range.label ?? ""}
                   onChange={(event) => onChange({
                     ...rangeGrouping!,
@@ -711,7 +714,7 @@ function AggregationSegmentEditor({
                   })}
                 />
                 <Button
-                  aria-label={`Remove Query objects aggregation segment range ${index + 1}`}
+                  aria-label={i18n.t("logic.queryObjectsConfig.removeSegmentRange", { index: index + 1 })}
                   disabled={disabled || ranges.length === 1}
                   icon="trash"
                   minimal
@@ -726,7 +729,7 @@ function AggregationSegmentEditor({
               disabled={disabled || ranges.length >= 100}
               icon="add"
               minimal
-              text="Add segment range"
+              text={i18n.t("logic.queryObjectsConfig.addSegmentRange")}
               onClick={() => {
                 const min = ranges.at(-1)?.max ?? 0;
                 onChange({ ...rangeGrouping!, ranges: [...ranges, { min, max: min + 1 }] });
@@ -762,22 +765,23 @@ function OntologyPropertySelect({
   value: string;
   onChange: (event: ChangeEvent<HTMLSelectElement>) => void;
 }) {
+  const i18n = useI18n();
   const values = [
     ...(includeRecordFields ? ["objectId", "displayName", "updatedAt"] : []),
     ...properties.map((property) => property.id)
   ];
   return (
     <HTMLSelect aria-label={ariaLabel} disabled={disabled} fill value={value} onChange={onChange}>
-      <option value="">Select a published property</option>
-      {unknownOption(value, values)}
+      <option value="">{i18n.t("logic.queryObjectsConfig.selectProperty")}</option>
+      {unknownOption(value, values, i18n.t("logic.queryObjectsConfig.unavailable"))}
       {includeRecordFields ? (
-        <optgroup label="Object record fields">
-          <option value="objectId">Object ID</option>
-          <option value="displayName">Display name</option>
-          <option value="updatedAt">Updated at</option>
+        <optgroup label={i18n.t("logic.queryObjectsConfig.recordFields")}>
+          <option value="objectId">{i18n.t("logic.queryObjectsConfig.objectId")}</option>
+          <option value="displayName">{i18n.t("logic.queryObjectsConfig.displayName")}</option>
+          <option value="updatedAt">{i18n.t("logic.queryObjectsConfig.updatedAt")}</option>
         </optgroup>
       ) : null}
-      <optgroup label="Ontology properties">
+      <optgroup label={i18n.t("logic.queryObjectsConfig.ontologyProperties")}>
         {properties.map((property) => (
           <option key={property.id} value={property.id}>{ontologyLabel(property.label, property.id)}</option>
         ))}
@@ -786,9 +790,9 @@ function OntologyPropertySelect({
   );
 }
 
-function unknownOption(value: string, available: readonly string[]) {
+function unknownOption(value: string, available: readonly string[], unavailable: string) {
   return value && !available.includes(value)
-    ? <option value={value}>{value} (unavailable)</option>
+    ? <option value={value}>{value} ({unavailable})</option>
     : null;
 }
 
@@ -828,14 +832,15 @@ function ComputedAggregationGroupingFields({
   labelPrefix: "Group" | "Segment";
   onChange: (grouping: PlatformObjectAggregationGroupBy) => void;
 }) {
+  const i18n = useI18n();
   if (grouping.kind === "fixed_width") {
     return (
       <FormGroup
-        helperText="Buckets are anchored at zero and use inclusive min, exclusive max."
-        label={`${labelPrefix} width`}
+        helperText={i18n.t("logic.queryObjectsConfig.widthHelp")}
+        label={i18n.t(labelPrefix === "Group" ? "logic.queryObjectsConfig.groupWidth" : "logic.queryObjectsConfig.segmentWidth")}
       >
         <NumericInput
-          aria-label={`Query objects aggregation ${labelPrefix.toLowerCase()} fixed width`}
+          aria-label={i18n.t(labelPrefix === "Group" ? "logic.queryObjectsConfig.groupWidth" : "logic.queryObjectsConfig.segmentWidth")}
           disabled={disabled}
           fill
           min={Number.EPSILON}
@@ -851,9 +856,9 @@ function ComputedAggregationGroupingFields({
   const supportsSize = ["day", "hour", "minute", "second"].includes(grouping.unit);
   return (
     <>
-      <FormGroup label={`${labelPrefix} temporal type`}>
+      <FormGroup label={i18n.t(labelPrefix === "Group" ? "logic.queryObjectsConfig.groupTemporalType" : "logic.queryObjectsConfig.segmentTemporalType")}>
         <HTMLSelect
-          aria-label={`Query objects aggregation ${labelPrefix.toLowerCase()} temporal type`}
+          aria-label={i18n.t(labelPrefix === "Group" ? "logic.queryObjectsConfig.groupTemporalType" : "logic.queryObjectsConfig.segmentTemporalType")}
           disabled={disabled}
           fill
           value={grouping.valueType}
@@ -866,13 +871,13 @@ function ComputedAggregationGroupingFields({
             onChange({ ...grouping, valueType, unit });
           }}
         >
-          <option value="date">Date</option>
-          <option value="timestamp">Timestamp</option>
+          <option value="date">{i18n.t("logic.queryObjectsConfig.date")}</option>
+          <option value="timestamp">{i18n.t("logic.queryObjectsConfig.timestamp")}</option>
         </HTMLSelect>
       </FormGroup>
-      <FormGroup label={`${labelPrefix} temporal unit`}>
+      <FormGroup label={i18n.t(labelPrefix === "Group" ? "logic.queryObjectsConfig.groupTemporalUnit" : "logic.queryObjectsConfig.segmentTemporalUnit")}>
         <HTMLSelect
-          aria-label={`Query objects aggregation ${labelPrefix.toLowerCase()} temporal unit`}
+          aria-label={i18n.t(labelPrefix === "Group" ? "logic.queryObjectsConfig.groupTemporalUnit" : "logic.queryObjectsConfig.segmentTemporalUnit")}
           disabled={disabled}
           fill
           value={grouping.unit}
@@ -882,13 +887,13 @@ function ComputedAggregationGroupingFields({
             size: undefined
           })}
         >
-          {units.map((unit) => <option key={unit} value={unit}>{unit}</option>)}
+          {units.map((unit) => <option key={unit} value={unit}>{i18n.t(`logic.queryObjectsConfig.unit.${unit}`)}</option>)}
         </HTMLSelect>
       </FormGroup>
       {supportsSize ? (
-        <FormGroup helperText="Optional bucket width; defaults to one unit." label={`${labelPrefix} bucket size`}>
+        <FormGroup helperText={i18n.t("logic.queryObjectsConfig.bucketSizeHelp")} label={i18n.t(labelPrefix === "Group" ? "logic.queryObjectsConfig.groupBucketSize" : "logic.queryObjectsConfig.segmentBucketSize")}>
           <NumericInput
-            aria-label={`Query objects aggregation ${labelPrefix.toLowerCase()} temporal size`}
+            aria-label={i18n.t(labelPrefix === "Group" ? "logic.queryObjectsConfig.groupBucketSize" : "logic.queryObjectsConfig.segmentBucketSize")}
             disabled={disabled}
             fill
             min={1}

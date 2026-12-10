@@ -13,12 +13,12 @@ import {
   postgresCopyTextField
 } from "../platform_persistence_postgres_copy.js";
 import { serializedPostgresJsonbValue } from "../platform_persistence_postgres_jsonb_batches.js";
+import { compactPostgresObjectIndexRecord } from "./platform_persistence_postgres_object_index_record.js";
 
 type Tenant = { organizationId: string; spaceId: string };
 
 interface ObjectIndexCopyProjection {
   searchText(record: PlatformObjectRecord): string;
-  propertyText(record: PlatformObjectRecord): Record<string, string>;
 }
 
 export { postgresCopyTextField } from "../platform_persistence_postgres_copy.js";
@@ -50,9 +50,10 @@ export async function copyPostgresObjectIndexObjects(
        data_source_id text,
        provider_id text,
        search_text text not null,
-       property_text jsonb not null,
        updated_at timestamptz not null,
-       payload jsonb not null
+       record_data jsonb not null,
+       source_context jsonb,
+       record_flags smallint not null
      ) on commit drop`
   );
   const batches = boundedPostgresCopyTextBatches(
@@ -68,20 +69,20 @@ export async function copyPostgresObjectIndexObjects(
     const copyStream = client.query(copyFrom(
       `copy platform_object_index_object_stage
         (ordinal, object_key, object_type_id, object_id, display_name, data_source_id, provider_id,
-         search_text, property_text, updated_at, payload)
+         search_text, updated_at, record_data, source_context, record_flags)
        from stdin with (format text)`
     ));
     await pipeline(Readable.from(batch.lines), copyStream);
     await client.query(
       `insert into platform_indexed_objects
         (organization_id, space_id, namespace, snapshot_id, object_key, object_type_id, object_id,
-         display_name, data_source_id, provider_id, search_text, property_text, updated_at, payload)
+         display_name, data_source_id, provider_id, search_text, updated_at, record_data, source_context, record_flags)
        select $1, $2, $3, $4, object_key, object_type_id, object_id,
-              display_name, data_source_id, provider_id, search_text, property_text, updated_at, payload
+              display_name, data_source_id, provider_id, search_text, updated_at, record_data, source_context, record_flags
        from (
          select distinct on (object_key)
                 object_key, object_type_id, object_id, display_name, data_source_id, provider_id,
-                search_text, property_text, updated_at, payload
+                search_text, updated_at, record_data, source_context, record_flags
          from platform_object_index_object_stage
          order by object_key, ordinal desc
        ) latest_rows
@@ -92,9 +93,10 @@ export async function copyPostgresObjectIndexObjects(
                      data_source_id = excluded.data_source_id,
                      provider_id = excluded.provider_id,
                      search_text = excluded.search_text,
-                     property_text = excluded.property_text,
                      updated_at = excluded.updated_at,
-                     payload = excluded.payload`,
+                     record_data = excluded.record_data,
+                     source_context = excluded.source_context,
+                     record_flags = excluded.record_flags`,
       [tenant.organizationId, tenant.spaceId, namespace, snapshotId]
     );
   }
@@ -109,6 +111,7 @@ function objectIndexCopyLine(
   maxRowBytes: number
 ): string {
   const objectKey = `${record.objectTypeId}:${record.objectId}`;
+  const compact = compactPostgresObjectIndexRecord(record);
   return boundedPostgresCopyTextLine([
     index,
     objectKey,
@@ -118,14 +121,15 @@ function objectIndexCopyLine(
     record.source?.dataSourceId ?? null,
     record.source?.providerId ?? null,
     projection.searchText(record),
-    serializedPostgresJsonbValue(projection.propertyText(record), {
-      maxBytes: maxRowBytes,
-      valueLabel: `Object Index COPY property text ${objectKey}`
-    }).json,
     record.updatedAt ?? indexedAt,
-    serializedPostgresJsonbValue(record, {
+    serializedPostgresJsonbValue(compact.record_data, {
       maxBytes: maxRowBytes,
-      valueLabel: `Object Index COPY payload ${objectKey}`
-    }).json
+      valueLabel: `Object Index COPY record data ${objectKey}`
+    }).json,
+    serializedPostgresJsonbValue(compact.source_context, {
+      maxBytes: maxRowBytes,
+      valueLabel: `Object Index COPY source context ${objectKey}`
+    }).json,
+    compact.record_flags
   ], `Object Index ${objectKey}`, maxRowBytes);
 }

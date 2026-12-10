@@ -11,16 +11,32 @@ import type {
   WorkflowLineageSettingsSaveRequest
 } from "#shared/workflow-lineage";
 import type { LogicFunctionRunResponse } from "#shared/logic";
-import type { PlatformProjectPrincipalDirectoryResponse } from "#shared/projects";
+import type { PlatformProjectPrincipalDirectoryResponse, PlatformProjectResourceListResponse } from "#shared/projects";
 import { apiDelete, apiGet, apiPut } from "../../../shared/api";
 import { withProjectIdQuery } from "../../../shared/project-query";
 
 export function loadWorkflowLineage(
   projectId: string | null,
-  locale: string
+  locale: string,
+  artifactResourceId?: string
 ): Promise<WorkflowLineageResponse> {
+  const params = new URLSearchParams({ locale });
+  if (artifactResourceId) params.set("artifactResourceId", artifactResourceId);
   return apiGet<WorkflowLineageResponse>(
-    withProjectIdQuery(`/api/workflow-lineage?locale=${encodeURIComponent(locale)}`, projectId)
+    withProjectIdQuery(`/api/workflow-lineage?${params}`, projectId)
+  );
+}
+
+export function searchWorkflowLineageDatasets(
+  projectId: string,
+  query: string,
+  signal: AbortSignal
+): Promise<PlatformProjectResourceListResponse> {
+  const params = new URLSearchParams({ limit: "6", resourceType: "dataset", status: "active", view: "directory" });
+  if (query) params.set("query", query);
+  return apiGet<PlatformProjectResourceListResponse>(
+    `/api/projects/${encodeURIComponent(projectId)}/resources?${params}`,
+    { retry: false, signal }
   );
 }
 
@@ -94,10 +110,12 @@ export function loadWorkflowLineageSecurityAnalysis(
 
 export function saveWorkflowLineageSettings(
   projectId: string | null,
-  request: WorkflowLineageSettingsSaveRequest
+  request: WorkflowLineageSettingsSaveRequest,
+  locale?: string
 ): Promise<WorkflowLineageSettingsResponse> {
+  const path = "/api/workflow-lineage/workflow";
   return apiPut<WorkflowLineageSettingsResponse>(
-    withProjectIdQuery("/api/workflow-lineage/workflow", projectId),
+    withProjectIdQuery(locale ? `${path}?${new URLSearchParams({ locale })}` : path, projectId),
     request
   );
 }

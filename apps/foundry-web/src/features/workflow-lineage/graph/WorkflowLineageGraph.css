@@ -97,10 +97,10 @@
   min-height: 0;
   overflow: hidden;
   overflow: clip;
-  background-color: #edf4fa;
+  background-color: #edf2f6;
   background-image:
-    linear-gradient(#d9e6f0 1px, transparent 1px),
-    linear-gradient(90deg, #d9e6f0 1px, transparent 1px);
+    linear-gradient(#dce4ec 1px, transparent 1px),
+    linear-gradient(90deg, #dce4ec 1px, transparent 1px);
   cursor: grab;
   touch-action: none;
   user-select: none;
@@ -169,7 +169,7 @@
   pointer-events: none;
 }
 
-.workflow-lineage-edge path {
+.workflow-lineage-edge path:not(.workflow-lineage-edge-flow) {
   fill: none;
   stroke: #8ea4b8;
   stroke-width: 2;
@@ -178,18 +178,45 @@
   vector-effect: non-scaling-stroke;
 }
 
-.workflow-lineage-edge.changed path {
+.workflow-lineage-edge.changed path:not(.workflow-lineage-edge-flow) {
   stroke: #8ea4b8;
   stroke-dasharray: none;
 }
 
-.workflow-lineage-edge.onBranch path {
+.workflow-lineage-edge.onBranch path:not(.workflow-lineage-edge-flow) {
   stroke: #8ea4b8;
   stroke-dasharray: none;
 }
 
-.workflow-lineage-edge.selected path {
+.workflow-lineage-edge.selected path:not(.workflow-lineage-edge-flow) {
   stroke-width: 3.5;
+}
+
+:is(.workflow-lineage-edges .workflow-lineage-edge, .workflow-lineage-code-merge-edges) > .workflow-lineage-edge-flow {
+  fill: none;
+  stroke: var(--workflow-lineage-flow-color, #12829e);
+  stroke-dasharray: 1px 20px;
+  stroke-dashoffset: 0;
+  stroke-linecap: round;
+  stroke-width: 4;
+  vector-effect: non-scaling-stroke;
+  animation: workflow-lineage-flow 940ms linear infinite;
+  pointer-events: none;
+}
+
+.bp6-dark .workflow-lineage-app {
+  --workflow-lineage-flow-color: #7ee0ec;
+}
+
+@keyframes workflow-lineage-flow {
+  to { stroke-dashoffset: -21px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is(.workflow-lineage-edges .workflow-lineage-edge, .workflow-lineage-code-merge-edges) > .workflow-lineage-edge-flow {
+    animation: none;
+    visibility: hidden;
+  }
 }
 
 .workflow-lineage-edge text {

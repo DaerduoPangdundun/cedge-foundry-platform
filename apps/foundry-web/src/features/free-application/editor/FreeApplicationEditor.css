@@ -1,0 +1,14 @@
+.free-application-publication { display: flex; flex-direction: column; min-width: 0; min-height: 0; height: 100%; background: #f8fafc; color: #202b33; }
+.free-application-publication > header { display: flex; align-items: center; min-height: 39px; padding: 0 12px; gap: 8px; border-bottom: 1px solid #d8dde3; }
+.free-application-publication > header strong { flex: 1; font-size: 12px; font-weight: 600; }
+.free-application-publication__fields { overflow: auto; padding: 14px 12px; }
+.free-application-publication__fields .bp6-form-group { margin-bottom: 12px; }
+.free-application-publication__fields .bp6-label { font-size: 12px; }
+.free-application-publication__help { color: #5f6d7a; font-size: 11px; line-height: 1.6; }
+.free-application-publication__version { display: flex; gap: 6px; align-items: center; color: #5f6d7a; font-size: 11px; }
+.free-application-publication__capabilities { height: 230px; margin-top: 8px; border: 1px solid #d8dde3; }
+.free-application-publication__capabilities > .code-editor-shell { height: 100%; }
+.code-app[data-theme="dark"] .free-application-publication { background: #252e38; color: #e1e8ee; }
+.code-app[data-theme="dark"] .free-application-publication > header { border-color: #3e4b59; }
+.code-app[data-theme="dark"] .free-application-publication__help,
+.code-app[data-theme="dark"] .free-application-publication__version { color: #a5b1be; }

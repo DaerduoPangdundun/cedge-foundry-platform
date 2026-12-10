@@ -6,7 +6,7 @@ import {
   mergeCodeProposal,
   reviewCodeProposal
 } from "../../clients/version-control/codeProposalClient";
-import { loadCodePreview, runCodeBuild } from "../../clients/delivery/codeBuildClient";
+import { runCodeBuild, runCodePreview } from "../../clients/delivery/codeBuildClient";
 import { loadCodeFileLineage } from "../../clients/codeFileClient";
 import type { UseCodeBuildActionsOptions } from "./codeBuildActionTypes";
 
@@ -14,7 +14,6 @@ export function useCodeBuildDeliveryActions({
   activeFile,
   codeProjectContext,
   currentBranch,
-  defaultPortfolio,
   i18n,
   projectContext,
   repo,
@@ -37,7 +36,7 @@ export function useCodeBuildDeliveryActions({
     setBuilding(true);
     setNotice(null);
     try {
-      const result = await runCodeBuild(repoId, { defaultPortfolio, projectContext });
+      const result = await runCodeBuild(repoId, { projectContext });
       setBuilds((current) => [result.build, ...current.filter((build) => build.buildId !== result.build.buildId)]);
       setLineage(result.build.lineage);
       await refreshChecksAndChanges(repoId);
@@ -50,18 +49,30 @@ export function useCodeBuildDeliveryActions({
     }
   }
 
-  async function handlePreview(dataset?: string) {
+  async function handlePreview(_dataset?: string) {
     if (!repoId) return;
-    const result = await loadCodePreview(repoId, { defaultPortfolio, projectContext }, dataset);
-    setPreview(result);
-    onSelect({ type: "foundryCodePreview", id: result.dataset, payload: result });
+    setNotice(null);
+    try {
+      const built = await runCodeBuild(repoId, { projectContext });
+      setBuilds((current) => [built.build, ...current.filter((build) => build.buildId !== built.build.buildId)]);
+      setLineage(built.build.lineage);
+      const result = await runCodePreview(
+        repoId,
+        { projectContext },
+        { buildId: built.build.buildId }
+      );
+      setPreview(result);
+      onSelect({ type: "foundryCodePreview", id: result.buildId, payload: result });
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Function preview failed.");
+    }
   }
 
   async function handleDataLineage() {
     if (!repoId) return;
     setNotice(null);
     try {
-      const result = await loadCodeFileLineage(repoId, { defaultPortfolio, projectContext });
+      const result = await loadCodeFileLineage(repoId, { projectContext });
       setLineage(result);
       setMode("lineage");
       onSelect({ type: "foundryCodeLineage", id: repoId, payload: result });
@@ -80,7 +91,7 @@ export function useCodeBuildDeliveryActions({
         setNotice("Select a target branch different from the source branch.");
         return false;
       }
-      const result = await createCodeProposal(repoId, { defaultPortfolio, projectContext }, {
+      const result = await createCodeProposal(repoId, { projectContext }, {
         title: `Propose changes for ${repo.name}`,
         description: activeFile ? `Changes include ${activeFile.path}.` : "Workspace changes prepared for review.",
         sourceBranch,
@@ -123,7 +134,7 @@ export function useCodeBuildDeliveryActions({
       const result = await commentOnCodeProposal(
         repoId,
         proposalId,
-        { defaultPortfolio, projectContext },
+        { projectContext },
         body,
         location
       );
@@ -139,7 +150,7 @@ export function useCodeBuildDeliveryActions({
     if (!repoId) return false;
     setNotice(null);
     try {
-      const result = await reviewCodeProposal(repoId, proposalId, { defaultPortfolio, projectContext }, state, body);
+      const result = await reviewCodeProposal(repoId, proposalId, { projectContext }, state, body);
       storeProposal(result.proposal);
       return true;
     } catch (err) {
@@ -152,7 +163,7 @@ export function useCodeBuildDeliveryActions({
     if (!repoId) return false;
     setNotice(null);
     try {
-      const result = await mergeCodeProposal(repoId, proposalId, { defaultPortfolio, projectContext }, mode);
+      const result = await mergeCodeProposal(repoId, proposalId, { projectContext }, mode);
       storeProposal(result.proposal);
       setNotice(`Pull request ${proposalId.slice(0, 8)} merged into ${result.proposal.targetBranch}.`);
       return true;

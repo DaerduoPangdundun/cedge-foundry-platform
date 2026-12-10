@@ -15,6 +15,7 @@ import type {
   PlatformPipelineService,
   PlatformSqlStudioService,
   PlatformSystemService,
+  PlatformToolService,
   PlatformWorkshopService,
   PlatformWorkflowLineageService
 } from "../../core/runtime/platform_runtime_services.js";
@@ -22,10 +23,16 @@ import type { PlatformAgentStudioService } from "../../platform/agents/platform_
 import type { PlatformProjectService } from "../../platform/projects/platform_project_contract.js";
 import type { PlatformResourceManagementService } from "../../platform/resource-management/platform_resource_management.js";
 import type { PlatformTenantScope } from "../../platform/tenancy/platform_tenant_scope.js";
+import type { PlatformAuthService } from "../../platform/identity/platform_auth.js";
+import type {FoundryPooledIndexPolicyLoader} from "./drawing_document_pooled_index_producer.js";
 
 export interface PlatformCoreToolServiceDependencies {
+  cadVisualAnalyze?: (request: import("../../platform/cad/cad_visual_analysis.js").CadVisualRequest) => Promise<import("../../platform/cad/cad_visual_analysis.js").CadVisualResult>;
+  /** Server composition override only; no HTTP/client qualification or codec switch. */
+  drawingDocumentPooledIndexPolicy?: FoundryPooledIndexPolicyLoader;
   actions?: () => PlatformActionService | undefined;
   agents?: () => PlatformCoreAgentRuntimeOperations | undefined;
+  auth?: () => Pick<PlatformAuthService, "resolveObjectSecurityPrincipal"> | undefined;
   analysis?: () => PlatformCoreAnalysisOperations | undefined;
   applications?: () => PlatformCoreApplicationRegistryOperations | undefined;
   assetGraph?: () => PlatformCoreAssetGraphOperations | undefined;
@@ -43,6 +50,7 @@ export interface PlatformCoreToolServiceDependencies {
   resourceManagement?: () => PlatformCoreResourceManagementOperations | undefined;
   sqlStudio?: () => PlatformCoreSqlStudioOperations | undefined;
   system?: () => PlatformSystemService | undefined;
+  toolResults?: () => Pick<PlatformToolService, "getResult"> | undefined;
   workshop?: () => PlatformCoreWorkshopOperations | undefined;
   workflowLineage?: () => PlatformCoreWorkflowLineageOperations | undefined;
 }
@@ -56,6 +64,7 @@ export type PlatformCoreAgentRuntimeOperations = Pick<
   | "listHarnessSuites"
   | "getProviderUsageSnapshot"
   | "getRuntimeBudgetPolicy"
+  | "getPublishedApp"
 >;
 export type PlatformCoreAgentRuntimeFilters = NonNullable<Parameters<PlatformCoreAgentRuntimeOperations["listRuns"]>[2]>;
 export type PlatformCoreAgentProviderActor = NonNullable<Parameters<NonNullable<PlatformCoreAgentRuntimeOperations["getProviderUsageSnapshot"]>>[2]>;
@@ -90,5 +99,6 @@ export type PlatformCoreObjectProviderRegistryResponse = Awaited<ReturnType<NonN
 
 
 export interface PlatformCoreToolRunOptions {
+  operation?: import("../../platform/operations/platform_operation_registry.js").PlatformOperationInvocation;
   signal?: AbortSignal;
 }

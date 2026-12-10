@@ -1,6 +1,6 @@
 import type { IncomingMessage } from "node:http";
-import type { PlatformAuthSessionResponse } from "#shared/identity";
-import type { PlatformAuthService, PlatformAuthUser } from "../platform/identity/platform_auth.js";
+import { platformAccountMeetsAccessPolicy } from "#shared/identity";
+import type { PlatformAuthRouteSession, PlatformAuthService, PlatformAuthUser } from "../platform/identity/platform_auth.js";
 import { HttpRouteError } from "./route_helpers.js";
 import {
   requireRouteSessionPermission,
@@ -21,13 +21,13 @@ export async function requireStrongRouteSessionPermission(
   auth: PlatformAuthService | undefined,
   permission: string,
   message = `${permission} permission is required`
-): Promise<PlatformAuthSessionResponse & { user: PlatformAuthUser }> {
+): Promise<PlatformAuthRouteSession & { user: PlatformAuthUser }> {
   const session = await requireRouteSessionPermission(request, auth, permission, message);
   requireStrongInteractiveAuthentication(session);
   return session;
 }
 
-export function requireStrongInteractiveAuthentication(session: PlatformAuthSessionResponse): void {
-  if (routeSessionHasStrongAuthentication(session)) return;
-  throw new HttpRouteError("strong authentication is required; use a passkey or complete multi-factor authentication", 403);
+export function requireStrongInteractiveAuthentication(session: PlatformAuthRouteSession): void {
+  if (routeSessionHasStrongAuthentication(session) || platformAccountMeetsAccessPolicy(session)) return;
+  throw new HttpRouteError("account security requirements are not met; register a passkey, use a policy-compliant password, or complete multi-factor authentication", 403);
 }

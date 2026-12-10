@@ -4,7 +4,10 @@ import {
   appendVertexGraphRevision,
   createVertexGraphDocument
 } from "#shared/vertex";
-import { apiPost } from "../../../shared/api";
+import { ACCOUNT_PROJECT_FILE_QUOTA_BYTES } from "#shared/projects";
+import { useWorkspaceEdition } from "../../../app/WorkspaceEdition";
+import { ApiError, apiPost } from "../../../shared/api";
+import { freeApplicationEditorPath, freeApplicationStarter } from "../../free-application/editor/freeApplicationStarter";
 import type { I18nApi } from "../../../i18n";
 import type {
   FileExplorerRecord,
@@ -17,6 +20,7 @@ import type { PendingUploadFile, PipelineCreateType } from "../catalog/filesExpl
 import {
   createProjectNewResourceSelection,
   DATA_PIPELINE_RESOURCE_TYPE,
+  RUNTIME_FREE_APPLICATION_RESOURCE_TYPE,
   getDefaultProjectResourceName,
   newResourceRequiresProjectResource,
   newResourceItems,
@@ -179,6 +183,7 @@ export function useProjectResourceComposer({
   projectResources,
   uploadDestinationLabel
 }: UseProjectResourceComposerOptions) {
+  const { loadProjectFileQuotaBytes } = useWorkspaceEdition();
   const [pendingResourceItem, setPendingResourceItem] = useState<NewResourceItem | null>(null);
   const [pendingPipelineItem, setPendingPipelineItem] = useState<NewResourceItem | null>(null);
   const [pipelineCreateName, setPipelineCreateName] = useState("");
@@ -221,7 +226,7 @@ export function useProjectResourceComposer({
       files: options.files,
       metadata: {
         projectName: activeProjectDisplayName,
-        ...(project.portfolio ? { portfolio: project.portfolio } : {}),
+        
         ...(currentFolder ? {
           parentFolderId: currentFolder.id,
           parentFolderName: currentFolder.name,
@@ -260,13 +265,31 @@ export function useProjectResourceComposer({
     setCreatingResource(true);
     onNoticeChange(null);
     try {
-      const resource = await createProjectResource(project, item, getDefaultResourceName(item), {
-        metadata: { source: "files-new-resource" }
+      const name = getDefaultResourceName(item);
+      const isFreeApplication = item.id === RUNTIME_FREE_APPLICATION_RESOURCE_TYPE;
+      const sourceFiles = isFreeApplication ? freeApplicationStarter(name, i18n.t("freeApplication.starterDescription")) : [];
+      const resource = await createProjectResource(project, item, name, {
+        ...(isFreeApplication ? {
+          kind: "workspace" as const,
+          files: sourceFiles.map(file => {
+            const bytes = new TextEncoder().encode(file.content);
+            return { fileName: file.path, mimeType: file.path.endsWith(".css") ? "text/css" : "text/plain",
+              sizeBytes: bytes.byteLength, contentBase64: btoa(Array.from(bytes, value => String.fromCharCode(value)).join("")) };
+          })
+        } : {}),
+        metadata: { source: "files-new-resource", ...(isFreeApplication ? { freeApplicationDraft: {
+          slug: `app-${crypto.randomUUID().slice(0, 8)}`, title: name, description: "", entryPoint: "App.tsx",
+          maturity: "controlled_trial", bridge: { tools: [], resourceIds: [] }
+        } } : {}) }
       });
       if (!resource) return;
       onProjectResourceChanged(resource);
       onSelectProjectFileIds([resource.resourceId], resource.resourceId);
       onSelect(createProjectNewResourceSelection(project, item, resource));
+      if (isFreeApplication) {
+        window.location.assign(freeApplicationEditorPath(resource.projectId, resource.resourceId));
+        return;
+      }
       const section = projectResourceSectionId(resource);
       if (section) onNavigate(section);
     } catch (err) {
@@ -326,6 +349,11 @@ export function useProjectResourceComposer({
     const project = activeProject;
     if (!project) return;
 
+    if (item.id === RUNTIME_FREE_APPLICATION_RESOURCE_TYPE) {
+      void createNavigatedProjectResource(project, item);
+      return;
+    }
+
     if (item.kind === "navigate") {
       if (item.id === DATA_PIPELINE_RESOURCE_TYPE) {
         openPipelineCreateDialog(item);
@@ -353,6 +381,13 @@ export function useProjectResourceComposer({
     setNewResourceFiles([]);
     onNoticeChange(null);
     try {
+      const selectedBytes = files.reduce((total, file) => total + file.size, 0);
+      if (selectedBytes > ACCOUNT_PROJECT_FILE_QUOTA_BYTES) {
+        const quotaBytes = await loadProjectFileQuotaBytes?.() ?? ACCOUNT_PROJECT_FILE_QUOTA_BYTES;
+        if (selectedBytes > quotaBytes) {
+          throw new Error(i18n.t("files.uploadAccountQuotaExceeded"));
+        }
+      }
       const pendingFiles = await Promise.all(files.map(fileToPendingUpload));
       const fileNames = pendingFiles.map((file) => file.fileName);
       const folderName = uploadFolderNameFromPaths(fileNames);
@@ -469,7 +504,10 @@ export function useProjectResourceComposer({
       );
       if (resource) commitCreatedProjectResource(resource);
     } catch (err) {
-      onNoticeChange(err instanceof Error ? err.message : i18n.t("files.loadFailed"));
+      const quotaExceeded = err instanceof ApiError && err.status === 413
+        && (err.body as { code?: string } | undefined)?.code === "project_file_storage_quota_exceeded";
+      onNoticeChange(quotaExceeded ? i18n.t("files.uploadAccountQuotaExceeded")
+        : err instanceof Error ? err.message : i18n.t("files.loadFailed"));
     } finally {
       setCreatingResource(false);
     }

@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { spawn } from "node:child_process";
 import { extname } from "node:path";
 import { gzip, gunzip } from "node:zlib";
-import { promisify } from "node:util";
+import { promisify, isDeepStrictEqual } from "node:util";
 import ts from "typescript";
 import type {
   CodeBuildArtifact,
@@ -29,6 +29,7 @@ import { extractCodeBuildAliases } from "./code_build_aliases.js";
 import { resolveCodeBuildSourceImports } from "../imports/code_build_source_imports.js";
 import { extractCodeBuildStagedWrites } from "../runtime/code_build_staged_writes.js";
 import { resolveCodeBuildQueryImports } from "../imports/code_build_query_imports.js";
+import { codeSourceDigest } from "./code_source_digest.js";
 
 const gzipAsync = promisify(gzip);
 const gunzipAsync = promisify(gunzip);
@@ -121,6 +122,9 @@ function compileJavaScript(file: CodeFile): { output?: CodeBuildBundleFile; diag
 }
 
 function compileFile(file: CodeFile): { output?: CodeBuildBundleFile; diagnostics: CodeDiagnostic[] } {
+  // Ambient declarations participate in source provenance but have no runtime
+  // output. transpileModule throws for declaration-only source files.
+  if (/\.d\.(?:ts|mts|cts)$/i.test(file.path)) return { diagnostics: [] };
   const extension = extname(file.path).toLowerCase();
   if (
     extension === ".ts"
@@ -222,7 +226,8 @@ export async function publishCodeBuildArtifact(
   blobStore: PlatformBlobStore = createPlatformBlobStore(appRoot, storage),
   ontology?: OntologyRegistryResponse,
   dataConnections?: DataConnectionRegistryResponse,
-  logic?: LogicRegistryResponse
+  logic?: LogicRegistryResponse,
+  authorize?: () => Promise<void>
 ): Promise<CodeBuildArtifactResult> {
   const files = [...sourceFiles].sort((left, right) => left.path.localeCompare(right.path));
   const sourceBytes = files.reduce((total, file) => total + Buffer.byteLength(file.content), 0);
@@ -290,7 +295,7 @@ export async function publishCodeBuildArtifact(
     return { diagnostics, logs: ["Artifact publication skipped because compilation failed."] };
   }
 
-  const sourceDigest = sha256(files.map((file) => `${file.path}\0${sha256(file.content)}`).join("\n"));
+  const sourceDigest = codeSourceDigest(files);
   const entrypoints = orderedEntrypoints(sourceOutputs);
   const bundle: CodeBuildBundleV1 = {
     formatVersion: 1,
@@ -328,13 +333,18 @@ export async function publishCodeBuildArtifact(
     };
   }
   const publishedAt = new Date().toISOString();
-  const reference = await blobStore.write({
+  const artifactInput = {
     collection: "code-build-artifacts",
-    content,
     fileName: `${repoId}-${sourceDigest}.json.gz`,
     mediaType: ARTIFACT_MEDIA_TYPE,
     metadata: { repoId, branch, formatVersion: 1, sourceDigest }
-  });
+  };
+  if (authorize && !blobStore.writeStream) throw new Error("Fenced Code artifact publication requires native Blob streaming support");
+  await authorize?.();
+  const reference = authorize
+    ? await blobStore.writeStream!({...artifactInput, content: (async function* () {yield content;})(), validateBeforePublish: authorize})
+    : await blobStore.write({...artifactInput, content});
+  await authorize?.();
   return {
     diagnostics,
     logs: [
@@ -394,25 +404,28 @@ export async function readVerifiedCodeBuildBundle(
   if (bundle.formatVersion !== 1 || bundle.sourceDigest !== artifact.sourceDigest || !Array.isArray(bundle.files)) {
     throw new Error("code build artifact manifest verification failed");
   }
-  if (JSON.stringify(bundle.queries ?? []) !== JSON.stringify(artifact.queries ?? [])) {
+  // JSONB may reorder object keys. Compare exact values and array order rather
+  // than serialized key order; the artifact bytes remain independently sealed.
+  if (!isDeepStrictEqual(bundle.queries ?? [], artifact.queries ?? [])) {
     throw new Error("code build artifact query manifest verification failed");
   }
-  if (JSON.stringify(bundle.functions ?? []) !== JSON.stringify(artifact.functions ?? [])) {
+  if(!isDeepStrictEqual(bundle.resourceImports??null,artifact.resourceImports??null)||!isDeepStrictEqual(bundle.functionsConfiguration??null,artifact.functionsConfiguration??null))throw new Error("code build artifact dependency declaration verification failed");
+  if (!isDeepStrictEqual(bundle.functions ?? [], artifact.functions ?? [])) {
     throw new Error("code build artifact Function manifest verification failed");
   }
-  if (JSON.stringify(bundle.ontologyImports ?? {}) !== JSON.stringify(artifact.ontologyImports ?? {})) {
+  if (!isDeepStrictEqual(bundle.ontologyImports ?? {}, artifact.ontologyImports ?? {})) {
     throw new Error("code build artifact Ontology import manifest verification failed");
   }
-  if (JSON.stringify(bundle.queryImports ?? {}) !== JSON.stringify(artifact.queryImports ?? {})) {
+  if (!isDeepStrictEqual(bundle.queryImports ?? {}, artifact.queryImports ?? {})) {
     throw new Error("code build artifact query import manifest verification failed");
   }
-  if (JSON.stringify(bundle.aliases ?? {}) !== JSON.stringify(artifact.aliases ?? {})) {
+  if (!isDeepStrictEqual(bundle.aliases ?? {}, artifact.aliases ?? {})) {
     throw new Error("code build artifact alias manifest verification failed");
   }
-  if (JSON.stringify(bundle.sourceImports ?? {}) !== JSON.stringify(artifact.sourceImports ?? {})) {
+  if (!isDeepStrictEqual(bundle.sourceImports ?? {}, artifact.sourceImports ?? {})) {
     throw new Error("code build artifact source import manifest verification failed");
   }
-  if (JSON.stringify(bundle.stagedWrites ?? []) !== JSON.stringify(artifact.stagedWrites ?? [])) {
+  if (!isDeepStrictEqual(bundle.stagedWrites ?? [], artifact.stagedWrites ?? [])) {
     throw new Error("code build artifact staged-write manifest verification failed");
   }
   for (const file of bundle.files) {

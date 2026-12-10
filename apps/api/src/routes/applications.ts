@@ -7,23 +7,25 @@ import {
   sendRouteError
 } from "../http/route_helpers.js";
 import type { PlatformApplicationRegistryService } from "../core/runtime/platform_runtime_services.js";
-import { projectContextFiltersFromUrl, type PlatformProjectContextFilters } from "../platform/projects/project_context_filtering.js";
+import { projectContextFiltersFromUrl, type PlatformProjectContextFilters } from "../platform/projects/access/project_context_filtering.js";
 import type { PlatformProjectAccessOptions } from "../platform/projects/platform_project_contract.js";
 import {
   requireRouteProjectAccess,
   type RouteProjectAccessMode
-} from "./route_project_access.js";
+} from "./access/route_project_access.js";
 import {
   handleOperationalApplicationRoutes,
   type OperationalApplicationProjectAccess,
   type OperationalApplicationRouteContext
-} from "./operational_application_routes.js";
+} from "./applications/operational_application_routes.js";
+import { handlePlatformApplicationDirectoryRoutes } from "./applications/platform_application_directory.js";
+import { handleFreeApplicationRoutes } from "./free_applications.js";
 
 interface ApplicationRouteContext extends OperationalApplicationRouteContext {
   applications: PlatformApplicationRegistryService;
 }
 
-export { operationalApplicationFocusFromUrl } from "./operational_application_routes.js";
+export { operationalApplicationFocusFromUrl } from "./applications/operational_application_routes.js";
 
 export async function handleApplicationRoutes(
   request: IncomingMessage,
@@ -31,11 +33,13 @@ export async function handleApplicationRoutes(
   url: URL,
   context: ApplicationRouteContext
 ): Promise<boolean> {
-  if (!url.pathname.startsWith("/api/apps") && !url.pathname.startsWith("/api/operational-apps")) {
+  if (!url.pathname.startsWith("/api/apps") && !url.pathname.startsWith("/api/operational-apps") && !url.pathname.startsWith("/api/free-apps")) {
     return false;
   }
 
   try {
+    if (await handleFreeApplicationRoutes(request, response, url, context)) return true;
+    if (await handlePlatformApplicationDirectoryRoutes(request, response, url, context)) return true;
     if (await handleOperationalApplicationRoutes(request, response, url, context, {
       requireApplicationProjectAccess,
       applicationRouteTenant,

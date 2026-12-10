@@ -926,9 +926,9 @@ export async function loadAllDataConnectionMirroredDatasetRows(
   let firstPage: DataConnectionMirroredDatasetRowsResponse | undefined;
   const { items: rows } = await collectCursorPages({
     context: "Data Connection row pagination",
-    cursorKey: (cursor: DataConnectionMirroredDatasetRowCursor) => `${cursor.updatedAt}\u0000${cursor.rowId}`,
+    cursorKey: (cursor: DataConnectionMirroredDatasetRowCursor) => JSON.stringify([cursor.updatedAt, cursor.rowId, cursor.mirrorId]),
     duplicateItemPolicy: "reject",
-    itemKey: (row: DataConnectionMirroredDatasetRowsResponse["items"][number]) => row.rowId,
+    itemKey: (row: DataConnectionMirroredDatasetRowsResponse["items"][number]) => JSON.stringify([row.mirrorId, row.rowId]),
     items: (page: DataConnectionMirroredDatasetRowsResponse) => page.items,
     loadPage: async (cursor, pageSignal) => {
       const page = await loadDataConnectionMirroredDatasetRows(
@@ -1456,6 +1456,7 @@ function dataConnectionMirroredDatasetRowsPath(
     ["active", query.active],
     ["cursorUpdatedAt", query.cursor?.updatedAt],
     ["cursorRowId", query.cursor?.rowId],
+    ["cursorMirrorId", query.cursor?.mirrorId],
     ["limit", query.limit]
   ];
   for (const [key, value] of entries) {

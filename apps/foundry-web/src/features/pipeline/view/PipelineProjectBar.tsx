@@ -12,7 +12,9 @@ import {
   useProductContextMenu
 } from "../../../components/layout/ProductContextActions";
 import type { I18nApi } from "../../../i18n";
+import type { PipelineWorkspaceResourceVersion } from "../controllers/usePipelineWorkspaceRemote";
 import type {
+  PipelineDeployPanelEntryTab,
   PipelineMappingBlueprintDraft,
   PipelineLocalDeploymentStatus,
   PipelineTab
@@ -47,7 +49,7 @@ export type PipelineSaveButtonState = {
 };
 
 type PipelineProjectBarHandlers = {
-  onDeploy: () => void;
+  onDeploy: (initialTab?: PipelineDeployPanelEntryTab) => void;
   onExportPipeline: () => void;
   onSave: () => void;
   onTabChange: (tab: PipelineTab) => void;
@@ -130,6 +132,7 @@ export function PipelineProjectBar({
   branches,
   fallbackBranches,
   buildSettings,
+  buildSettingsOpen,
   canRedo,
   canUndo,
   i18n,
@@ -155,6 +158,8 @@ export function PipelineProjectBar({
   onRestoreBranch,
   onRedo,
   onSaveBuildSettings,
+  onResourceMetadataSaved,
+  onBuildSettingsOpenChange,
   onSaveGovernanceSettings,
   onSwitchBranch,
   onTabChange,
@@ -166,6 +171,7 @@ export function PipelineProjectBar({
   branches: PipelineBranchRecord[];
   fallbackBranches: PipelineBranchFallbackRule[];
   buildSettings: PipelineBuildSettings;
+  buildSettingsOpen: boolean;
   canRedo: boolean;
   canUndo: boolean;
   i18n: I18nApi;
@@ -185,7 +191,7 @@ export function PipelineProjectBar({
   onCreateBranch: (name: string, globalBranchName?: string) => Promise<boolean>;
   onCreateProposal: (title: string, description: string) => Promise<boolean>;
   onArchiveBranch: (branchName: string) => Promise<boolean>;
-  onDeploy: () => void;
+  onDeploy: (initialTab?: PipelineDeployPanelEntryTab) => void;
   onExportPipeline: () => void;
   onSave: () => void;
   onImportMappingBlueprint: (draft: PipelineMappingBlueprintDraft) => void;
@@ -193,6 +199,8 @@ export function PipelineProjectBar({
   onRestoreBranch: (branchName: string) => Promise<boolean>;
   onRedo: () => boolean;
   onSaveBuildSettings: (settings: PipelineBuildSettings) => Promise<boolean>;
+  onResourceMetadataSaved?: (version: PipelineWorkspaceResourceVersion, previousUpdatedAt: string) => void;
+  onBuildSettingsOpenChange: (open: boolean) => void;
   onSaveGovernanceSettings: (settings: {
     protectedBranches: string[];
     fallbackBranches: PipelineBranchFallbackRule[];
@@ -204,7 +212,6 @@ export function PipelineProjectBar({
   onUndo: () => boolean;
 }) {
   const [branchDialogOpen, setBranchDialogOpen] = useState(false);
-  const [buildSettingsOpen, setBuildSettingsOpen] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [mappingImportOpen, setMappingImportOpen] = useState(false);
   const [mappingMaterializing, setMappingMaterializing] = useState(false);
@@ -214,6 +221,10 @@ export function PipelineProjectBar({
   const activeBranchProtected = branches.some((branch) =>
     branch.name === activeBranchName && branch.protected);
   const deploymentBusy = deployStarting || localDeploymentStatus === "running";
+  const deployLabel = i18n.t(deploymentBusy
+    ? "pipeline.deploying"
+    : activeBranchName === "main" ? "pipeline.deploy" : "pipeline.deploy.branchBuild");
+  const saveLabel = activeBranchProtected ? i18n.t("pipeline.branch.protectedSave") : saveButtonState.label;
   const buildStatus = pipelineBuildStatusPresentation(localDeploymentStatus);
   const buildStatusLabel = i18n.t(buildStatus.labelKey);
   const projectPathKey = projectPathSegments.join("\u001f");
@@ -225,12 +236,11 @@ export function PipelineProjectBar({
   const crumb = useMemo(() => (
     <div className="pipeline-context-crumb">
       <div className="pipeline-context-path">
-        <Icon icon="folder-open" />
-        <a href="/foundry/?section=overview">{i18n.t("pipeline.home")}</a>
+        <Icon aria-hidden="true" icon="folder-close" size={14} />
         {projectPathSegments.map((segment, index) => (
           <span className="pipeline-context-path__segment" key={`${segment}-${index}`}>
-            <Icon icon="chevron-right" />
-            {index === projectPathSegments.length - 1 ? <strong>{segment}</strong> : <span>{segment}</span>}
+            {index > 0 ? <Icon aria-hidden="true" icon="chevron-right" size={10} /> : null}
+            {index === projectPathSegments.length - 1 ? <strong title={segment}>{segment}</strong> : <span title={segment}>{segment}</span>}
           </span>
         ))}
       </div>
@@ -251,6 +261,7 @@ export function PipelineProjectBar({
                 <Menu>
                   {branches.filter((branch) => branch.status === "active").map((branch) => (
                     <MenuItem
+                      aria-current={branch.name === activeBranchName ? "true" : undefined}
                       icon={branch.name === activeBranchName ? "tick" : "git-branch"}
                       key={branch.name}
                       onClick={() => onSwitchBranch(branch.name)}
@@ -271,6 +282,7 @@ export function PipelineProjectBar({
                 aria-label={activeBranchName}
                 className="pipeline-context-branch-button"
                 icon="git-branch"
+                disabled={versionControlMutating}
                 loading={versionControlLoading}
                 rightIcon="caret-down"
                 small
@@ -281,200 +293,233 @@ export function PipelineProjectBar({
                 </span>
               </Button>
             </Popover>
-            <ButtonGroup aria-label={i18n.t("pipeline.tabsAria")} minimal>
-              <Button
-                active={tab === "graph"}
-                onClick={() => handlersRef.current.onTabChange("graph")}
-                small
-              >
-                {i18n.t("pipeline.tab.graph")}
-              </Button>
-              <Button
-                active={tab === "proposals"}
-                onClick={() => handlersRef.current.onTabChange("proposals")}
-                small
-              >
-                {i18n.t("pipeline.tab.proposals")}
-              </Button>
-              <Button
-                active={tab === "history"}
-                onClick={() => handlersRef.current.onTabChange("history")}
-                small
-              >
-                {i18n.t("pipeline.tab.history")}
-              </Button>
+            <ButtonGroup aria-label={i18n.t("pipeline.tabsAria")} className="pipeline-context-menu__tabs" minimal>
+              {(["graph", "proposals", "history"] as const).map((target) => (
+                <Button active={tab === target} aria-pressed={tab === target} key={target} onClick={() => handlersRef.current.onTabChange(target)} small title={i18n.t(`pipeline.tab.${target}`)}>
+                  {i18n.t(`pipeline.tab.${target}`)}
+                </Button>
+              ))}
             </ButtonGroup>
+            <div className="pipeline-context-menu__tab-picker">
+              <Popover
+                placement="bottom-start"
+                content={(
+                  <Menu>
+                    {(["graph", "proposals", "history"] as const).map((target) => (
+                      <MenuItem
+                        aria-current={tab === target ? "page" : undefined}
+                        icon={tab === target ? "tick" : "blank"}
+                        key={target}
+                        onClick={() => handlersRef.current.onTabChange(target)}
+                        text={i18n.t(`pipeline.tab.${target}`)}
+                      />
+                    ))}
+                  </Menu>
+                )}
+              >
+                <Button
+                  aria-label={i18n.t("pipeline.tabsAria")}
+                  icon="more"
+                  minimal
+                  small
+                  title={i18n.t("pipeline.tabsAria")}
+                />
+              </Popover>
+            </div>
           </>
         ) : null}
       </div>
     </div>
-  ), [activeBranchName, branches, i18n, onSwitchBranch, pipelineCreated, tab, versionControlLoading]);
+  ), [activeBranchName, branches, i18n, onSwitchBranch, pipelineCreated, tab, versionControlLoading, versionControlMutating]);
 
-  const actions = useMemo(() => (
-    <div className="pipeline-context-actions">
-      {pipelineCreated ? (
-        <>
-          <ButtonGroup aria-label={i18n.t("pipeline.history.controls")} minimal>
-            <Tooltip content={i18n.t("pipeline.undo")}>
+  const actions = useMemo(() => {
+    const undoDisabled = !canUndo || activeBranchProtected || tab !== "graph";
+    const redoDisabled = !canRedo || activeBranchProtected || tab !== "graph";
+    const buildsLabel = `${i18n.t("pipeline.buildStatus.title")}: ${buildStatusLabel}`;
+    const settingsItems = (
+      <>
+        <MenuItem icon="git-branch" text={i18n.t("pipeline.branch.manage.title")} onClick={() => setManageBranchesOpen(true)} />
+        <MenuDivider />
+        <MenuItem
+          disabled={activeBranchProtected || saveButtonState.disabled}
+          icon="import"
+          text={i18n.t("pipeline.mappingImport.action")}
+          onClick={() => setMappingImportOpen(true)}
+        />
+        <MenuItem icon="export" text={i18n.t("pipeline.export.action")} onClick={() => handlersRef.current.onExportPipeline()} />
+        <MenuItem
+          disabled={!activeMapping || mappingMaterializing || activeBranchProtected || saveButtonState.disabled}
+          icon="build"
+          text={i18n.t("pipeline.mappingImport.materialize")}
+          onClick={() => {
+            if (!activeMapping) return;
+            setMappingMaterializing(true);
+            void onMaterializeMappingBlueprint(activeMapping.id).finally(() => setMappingMaterializing(false));
+          }}
+        />
+      </>
+    );
+    return (
+      <div className="pipeline-context-actions">
+        {pipelineCreated ? (
+          <>
+            <ButtonGroup aria-label={i18n.t("pipeline.history.controls")} className="pipeline-context-actions__wide" minimal>
+              <Tooltip content={i18n.t("pipeline.undo")}>
+                <Button
+                  aria-label={i18n.t("pipeline.undo")}
+                  disabled={undoDisabled}
+                  icon="undo"
+                  onClick={onUndo}
+                  small
+                />
+              </Tooltip>
+              <Tooltip content={i18n.t("pipeline.redo")}>
+                <Button
+                  aria-label={i18n.t("pipeline.redo")}
+                  disabled={redoDisabled}
+                  icon="redo"
+                  onClick={onRedo}
+                  small
+                />
+              </Tooltip>
+            </ButtonGroup>
+            <Popover
+              className="pipeline-context-actions__wide"
+              content={<Menu>{settingsItems}</Menu>}
+              placement="bottom-end"
+            >
+              <Button aria-label={i18n.t("pipeline.settings")} icon="cog" minimal small>{i18n.t("pipeline.settings")}</Button>
+            </Popover>
+            <Tooltip content={activeBranchProtected
+              ? i18n.t("pipeline.branch.readOnlyDescription")
+              : saveButtonState.disabled
+                ? i18n.t("pipeline.notice.workspaceHydrationRequired")
+                : ""}>
               <Button
-                aria-label={i18n.t("pipeline.undo")}
-                disabled={!canUndo || activeBranchProtected || tab !== "graph"}
-                icon="undo"
-                onClick={onUndo}
+                aria-label={saveLabel}
+                disabled={saveButtonState.loading || saveButtonState.disabled || activeBranchProtected}
+                icon={activeBranchProtected ? "lock" : saveButtonState.icon}
+                intent={activeBranchProtected ? "none" : "success"}
+                loading={saveButtonState.loading}
+                onClick={() => handlersRef.current.onSave()}
                 small
-              />
+              >
+                {saveLabel}
+              </Button>
             </Tooltip>
-            <Tooltip content={i18n.t("pipeline.redo")}>
+            {activeBranchName !== "main" ? (
               <Button
-                aria-label={i18n.t("pipeline.redo")}
-                disabled={!canRedo || activeBranchProtected || tab !== "graph"}
-                icon="redo"
-                onClick={onRedo}
+                aria-label={i18n.t("pipeline.proposal.propose")}
+                className="pipeline-context-actions__wide"
+                disabled={versionControlMutating}
+                icon="git-pull"
+                onClick={() => setProposalDialogOpen(true)}
                 small
-              />
+              >
+                {i18n.t("pipeline.proposal.propose")}
+              </Button>
+            ) : null}
+            <Tooltip content={activeBranchName === "main"
+              ? ""
+              : i18n.t("pipeline.deploy.branchBuildDescription")}>
+              <Button
+                aria-label={deployLabel}
+                disabled={deploymentBusy || saveButtonState.disabled}
+                icon={deploymentBusy ? "refresh" : "cloud-upload"}
+                loading={deployStarting}
+                onClick={() => handlersRef.current.onDeploy()}
+                small
+              >
+                {deployLabel}
+              </Button>
             </Tooltip>
-          </ButtonGroup>
-          <Popover
-            content={(
-              <Menu>
-                <MenuItem
-                  icon="git-branch"
-                  text={i18n.t("pipeline.branch.manage.title")}
-                  onClick={() => setManageBranchesOpen(true)}
-                />
-                <MenuDivider />
-                <MenuItem
-                  icon="import"
-                  text={i18n.t("pipeline.mappingImport.action")}
-                  onClick={() => setMappingImportOpen(true)}
-                />
-                <MenuItem
-                  icon="export"
-                  text={i18n.t("pipeline.export.action")}
-                  onClick={() => handlersRef.current.onExportPipeline()}
-                />
-                <MenuItem
-                  disabled={!activeMapping || mappingMaterializing}
-                  icon="build"
-                  text={i18n.t("pipeline.mappingImport.materialize")}
-                  onClick={() => {
-                    if (!activeMapping) return;
-                    setMappingMaterializing(true);
-                    void onMaterializeMappingBlueprint(activeMapping.id).finally(() => setMappingMaterializing(false));
-                  }}
-                />
-              </Menu>
-            )}
-            placement="bottom-end"
-          >
-            <Button icon="cog" minimal small>{i18n.t("pipeline.settings")}</Button>
-          </Popover>
-          <Tooltip content={activeBranchProtected
-            ? i18n.t("pipeline.branch.readOnlyDescription")
-            : saveButtonState.disabled
+            <Tooltip className="pipeline-context-actions__wide" content={i18n.t("pipeline.buildSettings.title")}>
+              <Button
+                aria-label={i18n.t("pipeline.buildSettings.title")}
+                disabled={activeBranchProtected}
+                icon="cog"
+                onClick={() => onBuildSettingsOpenChange(true)}
+                small
+              >
+                {i18n.t("pipeline.buildSettings.title")}
+              </Button>
+            </Tooltip>
+            <Tooltip className="pipeline-context-actions__wide" content={i18n.t("pipeline.buildStatus.openDescription")}>
+              <Button
+                aria-label={buildsLabel}
+                icon={buildStatus.icon}
+                intent={buildStatus.intent}
+                minimal
+                onClick={() => handlersRef.current.onDeploy("buildReport")}
+                small
+              >
+                {i18n.t("pipeline.buildStatus.title")}
+              </Button>
+            </Tooltip>
+            <Tooltip className="pipeline-context-actions__wide" content={i18n.t("pipeline.details.open")}>
+              <Button
+                aria-label={i18n.t("pipeline.details.share")}
+                icon="share"
+                minimal
+                onClick={() => setDetailsOpen(true)}
+                small
+              >
+                {i18n.t("pipeline.details.share")}
+              </Button>
+            </Tooltip>
+            <Popover
+              className="pipeline-context-actions__compact"
+              content={(
+                <Menu>
+                  <MenuItem disabled={undoDisabled} icon="undo" text={i18n.t("pipeline.undo")} onClick={onUndo} />
+                  <MenuItem disabled={redoDisabled} icon="redo" text={i18n.t("pipeline.redo")} onClick={onRedo} />
+                  <MenuDivider />
+                  <MenuItem icon="cog" text={i18n.t("pipeline.settings")}>{settingsItems}</MenuItem>
+                  {activeBranchName !== "main" ? (
+                    <MenuItem disabled={versionControlMutating} icon="git-pull" text={i18n.t("pipeline.proposal.propose")} onClick={() => setProposalDialogOpen(true)} />
+                  ) : null}
+                  <MenuItem disabled={activeBranchProtected} icon="cog" text={i18n.t("pipeline.buildSettings.title")} onClick={() => onBuildSettingsOpenChange(true)} />
+                  <MenuItem icon={buildStatus.icon} text={buildsLabel} onClick={() => handlersRef.current.onDeploy("buildReport")} />
+                  <MenuItem icon="share" text={i18n.t("pipeline.details.share")} onClick={() => setDetailsOpen(true)} />
+                </Menu>
+              )}
+              placement="bottom-end"
+            >
+              <Button aria-label={i18n.t("pipeline.moreActions")} icon="more" minimal small title={i18n.t("pipeline.moreActions")} />
+            </Popover>
+          </>
+        ) : draftCanPersist ? (
+          <>
+            <Tooltip content={saveButtonState.disabled
               ? i18n.t("pipeline.notice.workspaceHydrationRequired")
               : ""}>
+              <Button
+                aria-label={saveButtonState.label}
+                disabled={saveButtonState.loading || saveButtonState.disabled}
+                icon={saveButtonState.icon}
+                intent="success"
+                loading={saveButtonState.loading}
+                onClick={() => handlersRef.current.onSave()}
+                small
+              >
+                {saveButtonState.label}
+              </Button>
+            </Tooltip>
             <Button
-              disabled={saveButtonState.loading || saveButtonState.disabled || activeBranchProtected}
-              icon={activeBranchProtected ? "lock" : saveButtonState.icon}
-              intent={activeBranchProtected ? "none" : "success"}
-              loading={saveButtonState.loading}
-              onClick={() => handlersRef.current.onSave()}
-              small
-            >
-              {activeBranchProtected ? i18n.t("pipeline.branch.protectedSave") : saveButtonState.label}
-            </Button>
-          </Tooltip>
-          {activeBranchName !== "main" ? (
-            <Button
-              disabled={versionControlMutating}
-              icon="git-pull"
-              onClick={() => setProposalDialogOpen(true)}
-              small
-            >
-              {i18n.t("pipeline.proposal.propose")}
-            </Button>
-          ) : null}
-          <Tooltip content={activeBranchName === "main"
-            ? ""
-            : i18n.t("pipeline.deploy.branchBuildDescription")}>
-            <Button
+              aria-label={deployLabel}
               disabled={deploymentBusy || saveButtonState.disabled}
               icon={deploymentBusy ? "refresh" : "cloud-upload"}
               loading={deployStarting}
               onClick={() => handlersRef.current.onDeploy()}
               small
             >
-              {deploymentBusy
-                ? i18n.t("pipeline.deploying")
-                : i18n.t(activeBranchName === "main"
-                    ? "pipeline.deploy"
-                    : "pipeline.deploy.branchBuild")}
+              {deployLabel}
             </Button>
-          </Tooltip>
-          <Tooltip content={i18n.t("pipeline.buildSettings.title")}>
-            <Button
-              aria-label={i18n.t("pipeline.buildSettings.title")}
-              disabled={activeBranchProtected}
-              icon="cog"
-              onClick={() => setBuildSettingsOpen(true)}
-              small
-            >
-              {i18n.t("pipeline.buildSettings.title")}
-            </Button>
-          </Tooltip>
-          <Tooltip content={i18n.t("pipeline.buildStatus.openDescription")}>
-            <Button
-              aria-label={`${i18n.t("pipeline.buildStatus.title")}: ${buildStatusLabel}`}
-              icon={buildStatus.icon}
-              intent={buildStatus.intent}
-              minimal
-              onClick={() => handlersRef.current.onDeploy()}
-              small
-            >
-              {i18n.t("pipeline.buildStatus.title")}
-            </Button>
-          </Tooltip>
-          <Tooltip content={i18n.t("pipeline.details.open")}>
-            <Button
-              icon="share"
-              minimal
-              onClick={() => setDetailsOpen(true)}
-              small
-            >
-              {i18n.t("pipeline.details.share")}
-            </Button>
-          </Tooltip>
-        </>
-      ) : draftCanPersist ? (
-        <>
-          <Tooltip content={saveButtonState.disabled
-            ? i18n.t("pipeline.notice.workspaceHydrationRequired")
-            : ""}>
-            <Button
-              disabled={saveButtonState.loading || saveButtonState.disabled}
-              icon={saveButtonState.icon}
-              intent="success"
-              loading={saveButtonState.loading}
-              onClick={() => handlersRef.current.onSave()}
-              small
-            >
-              {saveButtonState.label}
-            </Button>
-          </Tooltip>
-          <Button
-            disabled={deploymentBusy || saveButtonState.disabled}
-            icon={deploymentBusy ? "refresh" : "cloud-upload"}
-            loading={deployStarting}
-            onClick={() => handlersRef.current.onDeploy()}
-            small
-          >
-            {deploymentBusy ? i18n.t("pipeline.deploying") : i18n.t("pipeline.deploy")}
-          </Button>
-        </>
-      ) : null}
-    </div>
-  ), [activeBranchName, activeBranchProtected, activeMapping, buildStatus.icon, buildStatus.intent, buildStatusLabel, canRedo, canUndo, deployStarting, deploymentBusy, draftCanPersist, i18n, mappingMaterializing, onExportPipeline, onMaterializeMappingBlueprint, onRedo, onUndo, pipelineCreated, pipelineId, saveButtonState.disabled, saveButtonState.icon, saveButtonState.label, saveButtonState.loading, tab, versionControlMutating]);
+          </>
+        ) : null}
+      </div>
+    );
+  }, [activeBranchName, activeBranchProtected, activeMapping, buildStatus.icon, buildStatus.intent, buildStatusLabel, canRedo, canUndo, deployLabel, deployStarting, deploymentBusy, draftCanPersist, i18n, mappingMaterializing, onBuildSettingsOpenChange, onExportPipeline, onMaterializeMappingBlueprint, onRedo, onUndo, pipelineCreated, pipelineId, saveButtonState.disabled, saveButtonState.icon, saveButtonState.label, saveButtonState.loading, saveLabel, tab, versionControlMutating]);
 
   useProductContextCrumb(crumb);
   useProductContextMenu(menu);
@@ -499,7 +544,7 @@ export function PipelineProjectBar({
             isOpen
             mutating={versionControlMutating}
             settings={buildSettings}
-            onClose={() => setBuildSettingsOpen(false)}
+            onClose={() => onBuildSettingsOpenChange(false)}
             onSave={onSaveBuildSettings}
           />
         </Suspense>
@@ -513,6 +558,7 @@ export function PipelineProjectBar({
             pipelineId={pipelineId}
             projectId={projectId}
             onClose={() => setDetailsOpen(false)}
+            onResourceMetadataSaved={onResourceMetadataSaved}
           />
         </Suspense>
       ) : null}

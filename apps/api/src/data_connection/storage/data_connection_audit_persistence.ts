@@ -39,7 +39,7 @@ import type {
   DataConnectionWriteBackProposalRecord
 } from "#shared/data-connection";
 import type { PlatformTenantScope } from "../../platform/tenancy/platform_tenant_scope.js";
-import type { DataConnectionProjectScope } from "../scope/project_scope.js";
+import type { DataConnectionProjectScope, DataConnectionTenantScope } from "../scope/project_scope.js";
 
 export type {
   DataConnectionOperationCursor,
@@ -206,6 +206,16 @@ export interface DataConnectionSyncSchedulePage {
   nextCursor?: DataConnectionSyncScheduleCursor;
 }
 
+export type DataConnectionBackgroundWorkerKind = "sync-schedules" | "source-mirrors";
+
+export type DataConnectionBackgroundScopeReader = (options: {
+  limit: number;
+  cursor?: DataConnectionTenantScope;
+}) => Promise<{
+  scopes: DataConnectionTenantScope[];
+  nextCursor?: DataConnectionTenantScope;
+}>;
+
 export interface DataConnectionSourceMirrorUpsertOperation extends PlatformTenantScope {
   kind: "data-connection.source-mirror.upsert";
   namespace: string;
@@ -222,6 +232,8 @@ export interface DataConnectionSourceMirrorCheckpointUpsertOperation extends Pla
   kind: "data-connection.source-mirror-checkpoint.upsert";
   namespace: string;
   checkpoint: DataConnectionSourceMirrorCheckpointRecord;
+  expectedCheckpoint?: DataConnectionSourceMirrorCheckpointRecord;
+  fromRun?: true;
 }
 
 export interface DataConnectionSourceMirrorAlertUpsertOperation extends PlatformTenantScope {
@@ -300,6 +312,7 @@ export interface DataConnectionWriteBackProposalUpsertOperation extends Platform
   kind: "data-connection.writeback-proposal.upsert";
   namespace: string;
   proposal: DataConnectionWriteBackProposalRecord;
+  expectedExecutionDispatchId?: string;
 }
 
 export interface DataConnectionWriteBackProposalCursor {
@@ -328,6 +341,11 @@ export interface DataConnectionWriteBackProposalCandidateOptions extends DataCon
 }
 
 export interface DataConnectionAuditPersistence {
+  listBackgroundScopesPage?(
+    namespace: string,
+    kind: DataConnectionBackgroundWorkerKind,
+    options: Parameters<DataConnectionBackgroundScopeReader>[0]
+  ): ReturnType<DataConnectionBackgroundScopeReader>;
   listSourceAccesses(
     namespace: string,
     limit: number,

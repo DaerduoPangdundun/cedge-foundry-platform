@@ -78,16 +78,16 @@ export function WorkshopMapGeometryDisplayEditor({
     <div className="workshop-canonical__map-display-header">
       <strong>{displayLabel(display.kind, i18n)}</strong>
       <ButtonGroup minimal>
-        <Button aria-label="Move display up" disabled={index === 0} icon="arrow-up" onClick={() => onMove(-1)} />
-        <Button aria-label="Move display down" icon="arrow-down" onClick={() => onMove(1)} />
-        <Button aria-label="Remove display" disabled={!removable} icon="trash" intent="danger" onClick={onRemove} />
+        <Button aria-label={i18n.t("workshop.map.geometryDisplay.moveUp")} disabled={index === 0} icon="arrow-up" onClick={() => onMove(-1)} />
+        <Button aria-label={i18n.t("workshop.map.geometryDisplay.moveDown")} icon="arrow-down" onClick={() => onMove(1)} />
+        <Button aria-label={i18n.t("workshop.map.geometryDisplay.remove")} disabled={!removable} icon="trash" intent="danger" onClick={onRemove} />
       </ButtonGroup>
     </div>
     <div className="workshop-canonical__map-display-toggles">
-      <Switch checked={display.visible !== false} label="Visible" onChange={(event) => onChange({ visible: event.currentTarget.checked })} />
-      <Switch checked={display.legendVisible !== false} label="Show in legend" onChange={(event) => onChange({ legendVisible: event.currentTarget.checked })} />
+      <Switch checked={display.visible !== false} label={i18n.t("workshop.map.visible")} onChange={(event) => onChange({ visible: event.currentTarget.checked })} />
+      <Switch checked={display.legendVisible !== false} label={i18n.t("workshop.map.showInLegend")} onChange={(event) => onChange({ legendVisible: event.currentTarget.checked })} />
     </div>
-    <FormGroup label="Display type">
+    <FormGroup label={i18n.t("workshop.map.geometryDisplay.displayType")}>
       <HTMLSelect
         fill
         value={display.kind}
@@ -126,7 +126,7 @@ export function WorkshopMapGeometryDisplayEditor({
       }}
     /> : null}
     {display.kind === "track-line" || display.kind === "track-breadcrumb" ? <MapBindingSelect
-      label="Track binding"
+      label={i18n.t("workshop.map.geometryDisplay.trackBinding")}
       options={trackBindings}
       value={display.geometrySource?.type === "track" ? display.geometrySource.bindingId : ""}
       onChange={(bindingId) => onChange({
@@ -167,7 +167,7 @@ export function WorkshopMapGeometryDisplayEditor({
       objectTypes={objectTypes}
       onChange={onChange}
     /> : null}
-    {display.kind !== "heatmap" && display.kind !== "choropleth" ? <FormGroup label="Color">
+    {display.kind !== "heatmap" && display.kind !== "choropleth" ? <FormGroup label={i18n.t("workshop.map.color")}>
       <InputGroup type="color" value={display.color ?? "#137cbd"} onChange={(event) => onChange({ color: event.currentTarget.value })} />
     </FormGroup> : null}
     {display.kind === "point" ? <WorkshopMapPointDisplayConfiguration
@@ -186,7 +186,7 @@ export function WorkshopMapGeometryDisplayEditor({
       variables={variables}
     /> : null}
     {["geoshape", "track-line", "track-breadcrumb"].includes(display.kind) ? <MapPropertySelect
-      label="Label property"
+      label={i18n.t("workshop.map.labelProperty")}
       objectType={objectType}
       value={display.labelPropertyId ?? ""}
       onChange={(labelPropertyId) => onChange({ labelPropertyId: labelPropertyId || undefined })}
@@ -216,8 +216,8 @@ export function WorkshopMapGeometryDisplayEditor({
     </> : null}
     {display.kind === "choropleth" ? <NumberField label={i18n.t("map.lineWidth")} max={20} min={1} value={display.width ?? 1} onChange={(width) => onChange({ width })} /> : null}
     <div className="workshop-canonical__map-zoom-range">
-      <NumberField label="Minimum zoom" max={24} min={0} value={display.zoom?.min ?? 0} onChange={(min) => onChange({ zoom: { min, max: display.zoom?.max ?? 24 } })} />
-      <NumberField label="Maximum zoom" max={24} min={0} value={display.zoom?.max ?? 24} onChange={(max) => onChange({ zoom: { min: display.zoom?.min ?? 0, max } })} />
+      <NumberField label={i18n.t("workshop.map.geometryDisplay.minimumZoom")} max={24} min={0} value={display.zoom?.min ?? 0} onChange={(min) => onChange({ zoom: { min, max: display.zoom?.max ?? 24 } })} />
+      <NumberField label={i18n.t("workshop.map.geometryDisplay.maximumZoom")} max={24} min={0} value={display.zoom?.max ?? 24} onChange={(max) => onChange({ zoom: { min: display.zoom?.min ?? 0, max } })} />
     </div>
     <WorkshopMapLoadingMethodConfiguration
       customTooltipEnabled={customTooltipEnabled}

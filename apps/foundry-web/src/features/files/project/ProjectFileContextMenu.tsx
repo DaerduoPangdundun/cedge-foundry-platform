@@ -1,4 +1,5 @@
 import { Icon } from "@blueprintjs/core";
+import { ProjectFolderIcon } from "./ProjectFolderIcon";
 import type { Ref } from "react";
 import { useI18n } from "../../../i18n/context";
 import { projectResourceFromWorkspaceFile, type ProjectWorkspaceFile } from "../model/filesProjectModel";
@@ -149,7 +150,7 @@ export function ProjectFileContextMenu({
       </button>
       {projectResourceFromWorkspaceFile(file)?.placement === "autosaved" && canMutateFile ? (
         <button onClick={() => onSaveToFiles(file)} role="menuitem" type="button">
-          <Icon icon="folder-open" />
+          <ProjectFolderIcon open size={16} />
           <span>{i18n.t("files.context.saveToFiles")}</span>
         </button>
       ) : null}

@@ -1,3 +1,7 @@
+import {effectiveOntologyObjectReadRegistry} from "../../ontology/registry/ontology_effective_object_contract.js";
+import { ontologySourceDigest } from "../../ontology/sources/ontology_source_errors.js";
+import {PlatformObjectTileError} from "./spatial/platform_object_tiles.js";
+import {nativeObjectAuthorityAttributes} from "./access/platform_object_authority_attributes.js";
 import type {
   PlatformObjectLinkAggregationRequest,
   PlatformObjectLinkTraversalRequest,
@@ -13,17 +17,19 @@ import type {
   PlatformSavedObjectSetRecord,
   PlatformObjectService
 } from "../../core/runtime/platform_runtime_services.js";
+import type { PlatformObjectSourceReadMode } from "../../core/runtime/services/platform_runtime_object_services.js";
 import {
   objectSetAccessDecision,
   PlatformObjectSetAccessDeniedError
-} from "./platform_object_set_access.js";
+} from "./access/platform_object_set_access.js";
 import {
   aggregatePlatformObjectRecords,
   objectRecordVisibleForRequest,
   queryPlatformObjectRecords,
   traversePlatformObjectLinks
-} from "./platform_object_query.js";
-import { aggregatePlatformObjectLinks } from "./platform_object_link_aggregation.js";
+} from "./query/platform_object_query.js";
+import { aggregatePlatformObjectLinks } from "./query/platform_object_link_aggregation.js";
+import { objectLinkTargetResolver } from "./query/platform_object_link_target.js";
 import { PlatformObjectIndex } from "./platform_object_index.js";
 import type { PlatformCacheService } from "../../core/cache/platform_cache.js";
 import {
@@ -39,17 +45,21 @@ import {
   savedObjectSetListResponse,
   savedObjectSetResponse,
   type PlatformSavedObjectSetPage
-} from "./platform_object_saved_sets.js";
+} from "./sets/platform_object_saved_sets.js";
 import type { PlatformPersistenceService } from "../../core/persistence/platform_persistence_service.js";
-import { validatePlatformObjectRecordsAgainstOntology } from "./platform_object_ontology_validation.js";
+import { validatePlatformObjectRecordsAgainstOntology } from "./access/platform_object_ontology_validation.js";
 import type { PlatformStorageOptions } from "../../core/persistence/platform_storage.js";
 import type { PlatformTenantScope } from "../tenancy/platform_tenant_scope.js";
 import { parseOntologyProjectDatasetDataSourceId } from "../../ontology/registry/platform_ontology_dataset_sources.js";
-import { accessCanUseFullObjectScope } from "./platform_object_scope_access.js";
+import { accessCanUseFullObjectScope } from "./access/platform_object_scope_access.js";
 import { platformDatasetKernelReadModelFromObjectProviders } from "#shared/platform-dataset-kernel";
-import { buildPlatformObjectChoropleth } from "./platform_object_choropleth.js";
+import { buildPlatformObjectChoropleth } from "./spatial/platform_object_choropleth.js";
 import type { OntologyObjectTypeDefinition, OntologyRegistryResponse } from "#shared/ontology";
 import { mapWithConcurrency } from "../../core/limits/platform_concurrency.js";
+import { membershipSecurityPushdownSafe } from "./access/platform_object_membership_security.js";
+import { objectRecordEvidenceForType, objectRecordEvidenceFromAccess } from "./evidence/platform_object_record_evidence.js";
+import { objectPersistenceNamespace } from "./index/platform_object_index_helpers.js";
+import { readAuthorizedOntologyObjectIndex } from "./index/platform_object_index_lifecycle.js";
 import {
   authorizePlatformObjectRecord,
   principalSatisfiesObjectSecurityPolicyRequirements,
@@ -60,7 +70,7 @@ import {
   securePlatformObjectRecords,
   securePlatformObjectSetHistoryFrameResponse,
   type PlatformObjectSecurityRegistrySource
-} from "./platform_object_security.js";
+} from "./access/platform_object_security.js";
 
 const SAVED_OBJECT_SET_LIST_MEMBER_PREVIEW_LIMIT = 100;
 const SAVED_OBJECT_SET_LIST_SECURITY_CONCURRENCY = 4;
@@ -76,13 +86,15 @@ export class PlatformObjectIndexReadRequiredError extends Error {
   }
 }
 
-export { queryPlatformObjectRecords, traversePlatformObjectLinks } from "./platform_object_query.js";
+export { queryPlatformObjectRecords, traversePlatformObjectLinks } from "./query/platform_object_query.js";
 
 type PlatformObjectRecordPageSource = (
-  access?: PlatformObjectSetAccessRequest
+  access?: PlatformObjectSetAccessRequest,
+  mode?: PlatformObjectSourceReadMode
 ) => AsyncIterable<readonly PlatformObjectRecord[]>;
 type PlatformObjectRecordSourceFunction = ((
-  access?: PlatformObjectSetAccessRequest
+  access?: PlatformObjectSetAccessRequest,
+  mode?: PlatformObjectSourceReadMode
 ) => PlatformObjectRecord[] | Promise<PlatformObjectRecord[]>) & {
   pages?: PlatformObjectRecordPageSource;
 };
@@ -91,7 +103,18 @@ type PlatformObjectRecordSource =
   | PlatformObjectRecordSourceFunction;
 type PlatformObjectProviderRegistrySource =
   | PlatformObjectProviderRegistryResponse
-  | (() => PlatformObjectProviderRegistryResponse);
+  | ((scope?: PlatformObjectProviderRegistryScope) => PlatformObjectProviderRegistryResponse);
+
+function objectIndexReaderSecurity(objectTypes: OntologyObjectTypeDefinition[], access?: PlatformObjectSetAccessRequest) {
+  const recordEvidence = objectRecordEvidenceFromAccess(access);
+  return {
+    kind: "object_security" as const,
+    objectTypes,
+    principal: access?.principal ?? {},
+    ...(recordEvidence ? { recordEvidence } : {}),
+    ...(access?.datasourceAccess ? { datasourceAccess: access.datasourceAccess } : {})
+  };
+}
 
 export function createStaticObjectService(
   records: PlatformObjectRecordSource,
@@ -105,6 +128,12 @@ export function createStaticObjectService(
     access
   );
   const savedObjectSets = new InMemorySavedObjectSetStore(authorizedRecords);
+  const assertMembership = (scopes: PlatformObjectSavedSetMembershipScope[], target: string | undefined,
+    identity: PlatformObjectSavedSetMembershipQueryRequest["targetIdentity"], access?: PlatformObjectSetAccessRequest) => {
+    if (!membershipSecurityPushdownSafe(scopes, target, identity, registryForObjectSecurity(securityRegistry, access), access,
+      () => true, object => protectedPropertiesUnsafeForPushdown(object, access?.principal)))
+      throw new PlatformObjectIndexReadRequiredError("Saved ObjectSet membership", "the membership graph or predicate fields cannot be authorized");
+  };
   const query: PlatformObjectService["query"] = async (request, access, options) =>
     queryPlatformObjectRecords(
       await authorizedRecords(access),
@@ -119,6 +148,7 @@ export function createStaticObjectService(
   const aggregateBySavedObjectSetMembership: NonNullable<
     PlatformObjectService["aggregateBySavedObjectSetMembership"]
   > = async (request, access) => {
+    assertMembership(savedSetMembershipScopes(request.membership), request.aggregation.objectTypeId, request.targetIdentity, access);
     const authorized = await authorizedRecords(access);
     const savedById = new Map<string, PlatformSavedObjectSetRecord>();
     for (const scope of savedSetMembershipScopes(request.membership)) {
@@ -138,6 +168,7 @@ export function createStaticObjectService(
   const queryBySavedObjectSetMembership: NonNullable<
     PlatformObjectService["queryBySavedObjectSetMembership"]
   > = async (request, access, options) => {
+    assertMembership(savedSetMembershipScopes(request.membership), request.query.objectTypeId, request.targetIdentity, access);
     const authorized = await authorizedRecords(access);
     const savedById = new Map<string, PlatformSavedObjectSetRecord>();
     for (const scope of savedSetMembershipScopes(request.membership)) {
@@ -172,10 +203,22 @@ export function createStaticObjectService(
     deleteSavedObjectSet: async (objectSetId, request, access) => savedObjectSets.delete(objectSetId, request, access),
     listObjectSetPolicies: async (access) => savedObjectSets.policies(access),
     saveObjectSetPolicy: async (request, access) => savedObjectSets.savePolicy(request, access),
-    traverse: async (request, access) => traversePlatformObjectLinks(
-      scopedObjectRecordsForLookup(await authorizedRecords(access), traversalRequestWithAccessScope(request, access)),
-      traversalRequestWithAccessScope(request, access)
-    ),
+    traverse: async (request, access) => {
+      const scopedRequest = traversalRequestWithAccessScope(request, access);
+      const sourceRecords = scopedObjectRecordsForLookup(await getRecords(access), scopedRequest);
+      const registry = registryForObjectSecurity(securityRegistry, access);
+      const providers = providerRegistry ? providerRegistryForScope(providerRegistry, scopedRequest, access) : undefined;
+      // A row removed by security must not cause a legacy link to bind to a different type.
+      const targetType = objectLinkTargetResolver(sourceRecords, providers, registry?.links);
+      const result = traversePlatformObjectLinks(securePlatformObjectRecords(sourceRecords, registry, access), scopedRequest, targetType);
+      if (!access?.datasourceAccess && !registryHasActiveObjectPolicies(registry)) return result;
+      return {
+        ...result,
+        source: result.source ? { ...result.source, links: undefined } : null,
+        objectIds: result.records.map(record => record.objectId),
+        missingObjectIds: []
+      };
+    },
     search: async (query, limit, access) =>
       queryPlatformObjectRecords(await authorizedRecords(access), objectQueryRequestWithAccessScope({ query, limit }, access)),
     get: async (objectTypeId, objectId, access, scope) =>
@@ -215,52 +258,51 @@ export function createIndexedObjectService(
   securityRegistry?: PlatformObjectSecurityRegistrySource
 ): PlatformObjectService {
   if (!persistence) return createStaticObjectService(records, providerRegistry, securityRegistry);
-  const getRecords = (access?: PlatformObjectSetAccessRequest) => resolveObjectRecords(records, access);
+  const getRecords = (access?: PlatformObjectSetAccessRequest, mode?: PlatformObjectSourceReadMode) =>
+    resolveObjectRecords(records, access, mode);
   const index = new PlatformObjectIndex(
     getRecords,
     storage,
     persistence,
-    () => providerRegistrySnapshot(providerRegistry),
+    (scope) => providerRegistrySnapshot(providerRegistry, scope),
     tenant,
     cache,
     typeof records === "function" ? records.pages : undefined
   );
-  const objectSecurityRegistry = (access?: PlatformObjectSetAccessRequest) =>
-    registryForObjectSecurity(securityRegistry, access);
+  const objectSecurityRegistry = (access?: PlatformObjectSetAccessRequest, objectTypeId?: string) =>
+    registryForObjectSecurity(securityRegistry, access, objectTypeId ? [objectTypeId] : undefined);
+  const membershipSecurityRegistry = (scopes: ReturnType<typeof savedSetMembershipScopes>, target: string, access?: PlatformObjectSetAccessRequest) =>
+    registryForObjectSecurity(securityRegistry, access, [target, ...scopes.flatMap(scope => [scope.sourceObjectTypeId,
+      ...scope.traversal.flatMap(step => [step.sourceObjectTypeId, step.targetObjectTypeId]),
+      ...(scope.retention ? "logObjectTypeId" in scope.retention
+        ? [scope.retention.processObjectTypeId, scope.retention.logObjectTypeId] : [scope.retention.objectTypeId] : [])])]);
   const activeObjectPolicies = (objectTypeId: string | undefined, access?: PlatformObjectSetAccessRequest) =>
-    registryHasActiveObjectPolicies(objectSecurityRegistry(access), objectTypeId);
-  const securityPushdown = (objectTypeId: string | undefined, access?: PlatformObjectSetAccessRequest) => {
-    const registry = objectSecurityRegistry(access);
+    registryHasActiveObjectPolicies(objectSecurityRegistry(access, objectTypeId), objectTypeId);
+  const securityPushdown = (objectTypeId: string | undefined, access?: PlatformObjectSetAccessRequest,
+    registry = registryForObjectSecurity(securityRegistry, access, objectTypeId ? [objectTypeId] : undefined)) => {
     if (!registry) {
       return {
         kind: "object_security_disabled" as const,
         reason: "registry_not_configured" as const
       };
     }
-    return {
-      kind: "object_security" as const,
-      objectTypes: objectTypeId
-        ? registry.objectTypes.filter((candidate) => candidate.id === objectTypeId)
-        : [...registry.objectTypes],
-      principal: access?.principal ?? {},
-      ...(access?.datasourceAccess ? { datasourceAccess: access.datasourceAccess } : {})
-    };
+    const selected = effectiveOntologyObjectReadRegistry(registry, access, undefined, objectTypeId ? {objectTypeIds: [objectTypeId]} : {});
+    return objectIndexReaderSecurity(selected.objectTypes, access);
   };
   const canPushSecurity = (request: PlatformObjectQueryRequest, access?: PlatformObjectSetAccessRequest) => {
     if (!index.supportsObjectSecurityPushdown()) return false;
-    const objectType = objectSecurityRegistry(access)?.objectTypes.find((candidate) =>
-      candidate.id === request.objectTypeId
-    );
-    if (!objectType?.security) return true;
-    if (objectType.security.inheritance !== "override") return false;
-    if (filterExpressionTouchesProtectedData(request.filterExpression, new Set())) return false;
-    const protectedProperties = protectedPropertiesUnsafeForPushdown(objectType, access?.principal);
-    if (!protectedProperties.size) return true;
-    if (request.query?.trim()) return false;
-    if (Object.keys(request.filters ?? {}).some((propertyId) => protectedProperties.has(propertyId))) {
-      return false;
-    }
-    return !filterExpressionTouchesProtectedData(request.filterExpression, protectedProperties);
+    const objectTypes = objectSecurityRegistry(access, request.objectTypeId)?.objectTypes ?? [];
+    return objectTypes.every(objectType => {
+      if (request.objectTypeId && objectType.id !== request.objectTypeId || !objectType.security) return true;
+      if (objectType.security.inheritance === "datasource") return Boolean(access?.datasourceAccess)
+        && !filterExpressionTouchesProtectedData(request.filterExpression, new Set());
+      if (objectType.security.inheritance !== "override") return false;
+      if (filterExpressionTouchesProtectedData(request.filterExpression, new Set())) return false;
+      const protectedProperties = protectedPropertiesUnsafeForPushdown(objectType, access?.principal);
+      return !protectedProperties.size || (!request.query?.trim()
+        && !Object.keys(request.filters ?? {}).some(propertyId => protectedProperties.has(propertyId))
+        && !filterExpressionTouchesProtectedData(request.filterExpression, protectedProperties));
+    });
   };
   const requireSecurityPushdown = (
     safe: boolean,
@@ -268,6 +310,20 @@ export function createIndexedObjectService(
     detail = "the active object-security policy cannot be represented by the server-owned index predicate"
   ) => {
     if (!safe) throw new PlatformObjectIndexReadRequiredError(operation, detail);
+  };
+  const savedObjectSetReadSecurity = (saved: PlatformSavedObjectSetRecord, access?: PlatformObjectSetAccessRequest) => {
+    const objectTypeId = saved.objectTypeId ?? saved.query.objectTypeId;
+    const pushdown = securityPushdown(objectTypeId, access);
+    if (activeObjectPolicies(objectTypeId, access)) {
+      requireSecurityPushdown(
+        !saved.derivation && canPushSecurity(saved.query, access) && index.supportsObjectSecurityPushdown(),
+        "Saved ObjectSet read"
+      );
+    }
+    return {
+      security: pushdown,
+      ...(saved.derivation ? { securityForSourceType: (sourceTypeId: string) => securityPushdown(sourceTypeId, access) } : {})
+    };
   };
   const requireIndexedRead = <T>(value: T | null | undefined, operation: string): T => {
     if (value == null) throw new PlatformObjectIndexReadRequiredError(operation);
@@ -279,7 +335,7 @@ export function createIndexedObjectService(
   ) => {
     const scopedRequest = securityScopedObjectSetRequest(
       objectQueryRequestWithAccessScope(request, access),
-      objectSecurityRegistry(access),
+      objectSecurityRegistry(access,request.objectTypeId),
       access
     );
     const policyActive = activeObjectPolicies(scopedRequest.objectTypeId, access);
@@ -326,7 +382,7 @@ export function createIndexedObjectService(
   const aggregate: NonNullable<PlatformObjectService["aggregate"]> = async (request, access) => {
     const scopedRequest = { ...request, ...objectQueryRequestWithAccessScope(request, access) };
     const policyActive = activeObjectPolicies(scopedRequest.objectTypeId, access);
-    const aggregationObjectType = objectSecurityRegistry(access)?.objectTypes.find((candidate) =>
+    const aggregationObjectType = objectSecurityRegistry(access, scopedRequest.objectTypeId)?.objectTypes.find((candidate) =>
       candidate.id === scopedRequest.objectTypeId
     );
     const protectedProperties = protectedPropertiesUnsafeForPushdown(aggregationObjectType, access?.principal);
@@ -337,6 +393,7 @@ export function createIndexedObjectService(
     ].filter((propertyId): propertyId is string => Boolean(propertyId));
     const pushdownSafe = canPushSecurity({
       objectTypeId: scopedRequest.objectTypeId,
+      query: scopedRequest.query,
       filterExpression: scopedRequest.filterExpression
     }, access) && !aggregationProperties.some((propertyId) => protectedProperties.has(propertyId));
     if (policyActive) requireSecurityPushdown(pushdownSafe, "Object aggregation");
@@ -345,6 +402,39 @@ export function createIndexedObjectService(
       securityPushdown(scopedRequest.objectTypeId, access),
       access
     ), "Object aggregation");
+  };
+  const readOntologyIndexCounts: NonNullable<PlatformObjectService["readOntologyIndexCounts"]> = async (request, access) => {
+    if (!access.principal?.id || access.mode !== "read" || !access.organizationId || !access.spaceId) {
+      return { state: { status: "unavailable" } };
+    }
+    const registry = objectSecurityRegistry(access);
+    if (!registry?.ok) return { state: { status: "unavailable" } };
+    const inventory = effectiveOntologyObjectReadRegistry(registry, access, undefined, {
+      inventory: true, objectTypeIds: request.objectTypeIds
+    });
+    const contracts = new Map<string, OntologyObjectTypeDefinition | null>();
+    for (const type of inventory.objectTypes) {
+      const previous = contracts.get(type.id);
+      if (previous === undefined) contracts.set(type.id, type);
+      else if (previous && ontologySourceDigest(previous) !== ontologySourceDigest(type)) contracts.set(type.id, null);
+    }
+    const evidence = objectRecordEvidenceFromAccess(access);
+    const types = [...contracts.values()].filter((type): type is OntologyObjectTypeDefinition => Boolean(type
+      && (type.security?.inheritance !== "datasource" || access.datasourceAccess)
+      && (!type.security?.sourceEvidence || objectRecordEvidenceForType(type, access.principal, evidence))));
+    const scope = objectQueryRequestWithAccessScope({}, access);
+    const result = await readAuthorizedOntologyObjectIndex(persistence, {
+      namespace: objectPersistenceNamespace(storage),
+      options: {
+        organizationId: access.organizationId, spaceId: access.spaceId,
+        projectId: scope.projectId, resourceId: scope.resourceId, scope: scope.scope
+      },
+      expectedActiveOntologyVersionId: request.expectedActiveOntologyVersionId,
+      security: objectIndexReaderSecurity(types, access)
+    });
+    if (!result.objectTypes) return result;
+    const counts = result.objectTypes;
+    return { ...result, objectTypes: Object.fromEntries(types.map(({ id }) => [id, Object.hasOwn(counts, id) ? counts[id]! : 0])) };
   };
   const aggregateBySavedObjectSetMembership: NonNullable<
     PlatformObjectService["aggregateBySavedObjectSetMembership"]
@@ -357,6 +447,9 @@ export function createIndexedObjectService(
       const decision = objectSetAccessDecision(saved, access, "read", policies);
       if (!decision.ok) throw new PlatformObjectSetAccessDeniedError(decision);
       assertSavedSetMembershipSource(saved, scope);
+      if (activeObjectPolicies(scope.sourceObjectTypeId, access)) {
+        requireSecurityPushdown(canPushSecurity(saved.query, access), "Saved ObjectSet membership source query");
+      }
     }
 
     const aggregation = {
@@ -377,31 +470,22 @@ export function createIndexedObjectService(
     ].filter((propertyId): propertyId is string => Boolean(propertyId));
     const targetPushdownSafe = canPushSecurity({
       objectTypeId: aggregation.objectTypeId,
+      query: aggregation.query,
       filterExpression: aggregation.filterExpression
     }, access) && !aggregationProperties.some((propertyId) => protectedProperties.has(propertyId));
-    const membershipTypes = [
-      ...scopes.flatMap((scope) => [
-        scope.sourceObjectTypeId,
-        ...scope.traversal.map((step) => step.targetObjectTypeId),
-        ...(scope.retention && "logObjectTypeId" in scope.retention
-          ? [scope.retention.logObjectTypeId]
-          : []),
-      ])
-    ];
-    const membershipPolicyActive = membershipTypes.some((objectTypeId) =>
-      activeObjectPolicies(objectTypeId, access)
-    );
     requireSecurityPushdown(
-      !membershipPolicyActive,
+      membershipSecurityPushdownSafe(scopes, aggregation.objectTypeId, request.targetIdentity,
+        objectSecurityRegistry(access), access, query => canPushSecurity(query, access),
+        object => protectedPropertiesUnsafeForPushdown(object, access?.principal)),
       "Saved ObjectSet membership aggregation",
-      "the Search Around membership path contains an object type whose security policy is not yet compiled into the indexed semi-join"
+      "the membership graph, filter fields or complete log visibility cannot be authorized"
     );
     if (targetPolicyActive) {
       requireSecurityPushdown(targetPushdownSafe, "Saved ObjectSet membership aggregation");
     }
     return requireIndexedRead(await index.aggregateIndexedObjectsBySavedSetMembership(
       governedRequest,
-      securityPushdown(aggregation.objectTypeId, access),
+      securityPushdown(undefined, access, membershipSecurityRegistry(scopes, aggregation.objectTypeId, access)),
       access
     ), "Saved ObjectSet membership aggregation");
   };
@@ -416,6 +500,9 @@ export function createIndexedObjectService(
       const decision = objectSetAccessDecision(saved, access, "read", policies);
       if (!decision.ok) throw new PlatformObjectSetAccessDeniedError(decision);
       assertSavedSetMembershipSource(saved, scope);
+      if (activeObjectPolicies(scope.sourceObjectTypeId, access)) {
+        requireSecurityPushdown(canPushSecurity(saved.query, access), "Saved ObjectSet membership source query");
+      }
     }
 
     const query = objectQueryRequestWithAccessScope(request.query, access) as typeof request.query;
@@ -428,30 +515,23 @@ export function createIndexedObjectService(
     const targetIdentityProtected = request.targetIdentity.kind === "property"
       && protectedProperties.has(request.targetIdentity.propertyId);
     const targetPushdownSafe = canPushSecurity(query, access) && !targetIdentityProtected;
-    const membershipTypes = scopes.flatMap((scope) => [
-      scope.sourceObjectTypeId,
-      ...scope.traversal.map((step) => step.targetObjectTypeId),
-      ...(scope.retention && "logObjectTypeId" in scope.retention
-        ? [scope.retention.logObjectTypeId]
-        : [])
-    ]);
-    const membershipPolicyActive = membershipTypes.some((objectTypeId) =>
-      activeObjectPolicies(objectTypeId, access)
-    );
     requireSecurityPushdown(
-      !membershipPolicyActive,
+      membershipSecurityPushdownSafe(scopes, query.objectTypeId, request.targetIdentity,
+        objectSecurityRegistry(access), access, query => canPushSecurity(query, access),
+        object => protectedPropertiesUnsafeForPushdown(object, access?.principal)),
       "Saved ObjectSet membership query",
-      "the Search Around membership path contains an object type whose security policy is not yet compiled into the indexed semi-join"
+      "the membership graph, filter fields or complete log visibility cannot be authorized"
     );
     if (targetPolicyActive) {
       requireSecurityPushdown(targetPushdownSafe, "Saved ObjectSet membership query");
     }
-    return requireIndexedRead(await index.queryIndexedObjectsBySavedSetMembership(
+    const indexed = requireIndexedRead(await index.queryIndexedObjectsBySavedSetMembership(
       governedRequest,
       access,
       options?.maximumResponseRecords,
-      securityPushdown(query.objectTypeId, access)
+      securityPushdown(undefined, access, membershipSecurityRegistry(scopes, query.objectTypeId, access))
     ), "Saved ObjectSet membership query");
+    return securePlatformObjectQueryResponse(indexed, objectSecurityRegistry(access), access);
   };
   const planSavedObjectSetInstallation: NonNullable<PlatformObjectService["planSavedObjectSetInstallation"]> = async (
     rawRequest,
@@ -518,6 +598,7 @@ export function createIndexedObjectService(
   return {
     query,
     aggregate,
+    readOntologyIndexCounts,
     aggregateBySavedObjectSetMembership,
     queryBySavedObjectSetMembership,
     aggregateLinks: async (request, access) => {
@@ -562,14 +643,32 @@ export function createIndexedObjectService(
         objectSet.objectSetId,
         request.bindingIds,
         access,
-        objectSecurityContextDigest(request.query.objectTypeId, objectSecurityRegistry(access), access),
+        objectSecurityContextDigest(request.query.objectTypeId, objectSecurityRegistry(access,request.query.objectTypeId), access),
         securityPushdown(request.query.objectTypeId, access)
       );
     },
-    objectTile: async (request, access) => index.objectTile(
+    readExistingObjectTileProvider:async(request,access,options)=>index.readExistingObjectTileProvider(request,access,
+      objectTypeId=>objectSecurityContextDigest(objectTypeId,objectSecurityRegistry(access,objectTypeId),access),
+      objectTypeId=>securityPushdown(objectTypeId,access),options),
+    readExistingObjectTileSnapshotWitness:async(request,access,options)=>index.readExistingObjectTileSnapshotWitness(request,access,
+      objectTypeId=>objectSecurityContextDigest(objectTypeId,objectSecurityRegistry(access,objectTypeId),access),
+      objectTypeId=>securityPushdown(objectTypeId,access),options),
+    objectTile: async (request, access,options) => index.objectTile(
       request,
       access,
-      (objectTypeId) => objectSecurityContextDigest(objectTypeId, objectSecurityRegistry(access), access)
+      (objectTypeId) => objectSecurityContextDigest(objectTypeId, objectSecurityRegistry(access,objectTypeId), access),options,
+      objectTypeId=>securityPushdown(objectTypeId,access),objectTypeId=>{
+        const type=objectSecurityRegistry(access,objectTypeId)?.objectTypes.find(candidate=>candidate.id===objectTypeId);
+        if(!type)throw new PlatformObjectTileError("Native binary tile fields require an authorized native projection owner",403);
+        const hidden=protectedPropertiesUnsafeForPushdown(type,access?.principal);
+        for(const bindingId of request.bindingIds){
+          const point=type.spatial?.pointBindings?.find(binding=>binding.bindingId===bindingId),shape=type.spatial?.shapeBindings?.find(binding=>binding.bindingId===bindingId);
+          if(point&&(hidden.has(point.longitudePropertyId)||hidden.has(point.latitudePropertyId))||shape&&hidden.has(shape.propertyId))
+            throw new PlatformObjectTileError("Native tile geometry references a hidden current property",403);
+        }
+        if(hidden.has(type.displayField))hidden.add("displayName");
+        return hidden;
+      }
     ),
     saveObjectSet: async (rawRequest, access) => {
       const scopedSaveRequest = objectSetSaveRequestWithAccessScope(rawRequest, access);
@@ -625,7 +724,8 @@ export function createIndexedObjectService(
         const page = await index.recordsForSavedObjectSet(saved, access, {
           objectIdsLimit: request.query.objectIdsLimit,
           objectIdsCursor: request.query.objectIdsCursor,
-          security: securityPushdown(request.query.objectTypeId, access)
+          security: securityPushdown(request.query.objectTypeId, access),
+          securityForSourceType: (objectTypeId) => securityPushdown(objectTypeId, access)
         });
         if (!page) throw new PlatformObjectSetDerivationError("Derived ObjectSet could not be resolved from the active Object Index snapshot.");
         const securedPage = secureSavedObjectSetPage(page, objectSecurityRegistry(access), access);
@@ -686,7 +786,9 @@ export function createIndexedObjectService(
       const objectSets = listed.objectSets.map((saved) => securedById.get(saved.objectSetId) ?? saved);
       return savedObjectSetListResponse(objectSets, listed.access);
     },
-    deleteSavedObjectSet: async (objectSetId, request, access) => index.deleteSavedObjectSet(objectSetId, request, access),
+    deleteSavedObjectSet: async (objectSetId, request, access) => index.deleteSavedObjectSet(
+      objectSetId, request, access, (saved) => savedObjectSetReadSecurity(saved, access)
+    ),
     listObjectSetPolicies: async (access) => index.listObjectSetPolicies(access),
     saveObjectSetPolicy: async (request, access) => index.upsertObjectSetPolicy(request, access),
     getSavedObjectSet: async (objectSetId, access, options) => {
@@ -694,20 +796,9 @@ export function createIndexedObjectService(
       if (!saved) return null;
       const decision = objectSetAccessDecision(saved, access, "read", await index.listObjectSetPolicyRecords(access));
       if (!decision.ok) return savedObjectSetResponse(saved, [], decision);
-      const policyActive = activeObjectPolicies(saved.objectTypeId ?? saved.query.objectTypeId, access);
-      const pushdown = securityPushdown(saved.objectTypeId ?? saved.query.objectTypeId, access);
-      if (policyActive) {
-        requireSecurityPushdown(
-          !saved.derivation
-          && canPushSecurity(saved.query, access)
-          && Boolean(pushdown)
-          && index.supportsObjectSecurityPushdown(),
-          "Saved ObjectSet read"
-        );
-      }
       const indexedRecords = requireIndexedRead(await index.recordsForSavedObjectSet(saved, access, {
         ...options,
-        security: pushdown
+        ...savedObjectSetReadSecurity(saved, access)
       }), "Saved ObjectSet read");
       const securedPage = secureSavedObjectSetPage(indexedRecords, objectSecurityRegistry(access), access);
       return savedObjectSetResponse(
@@ -718,12 +809,20 @@ export function createIndexedObjectService(
     },
     traverse: async (request, access) => {
       const scopedRequest = traversalRequestWithAccessScope(request, access);
-      const securityRegistrySnapshot = objectSecurityRegistry(access);
+      const inventory = objectSecurityRegistry(access);
+      const endpoints = new Set([scopedRequest.objectTypeId]);
+      let declared = false;
+      for (const link of inventory?.links ?? []) {
+        if (scopedRequest.linkTypeId && link.id !== scopedRequest.linkTypeId) continue;
+        if (link.from !== scopedRequest.objectTypeId && link.to !== scopedRequest.objectTypeId) continue;
+        declared = true; endpoints.add(link.from); endpoints.add(link.to);
+      }
+      const securityRegistrySnapshot = declared ? registryForObjectSecurity(securityRegistry, access, [...endpoints]) : inventory;
       const indexed = await index.traverseIndexedLinks(
         scopedRequest,
         {
-          sourceSecurity: securityPushdown(scopedRequest.objectTypeId, access),
-          linkedSecurity: securityPushdown(undefined, access)
+          sourceSecurity: securityPushdown(scopedRequest.objectTypeId, access, securityRegistrySnapshot),
+          linkedSecurity: securityPushdown(undefined, access, securityRegistrySnapshot)
         },
         access,
         (record) => {
@@ -882,14 +981,18 @@ function securityScopedObjectSetRequest(
   registry: OntologyRegistryResponse | undefined,
   access?: PlatformObjectSetAccessRequest
 ): PlatformObjectQueryRequest {
-  if (!request.objectTypeId || !registryHasActiveObjectPolicies(registry, request.objectTypeId)) return request;
+  if (!request.objectTypeId) return request;
   const objectType = registry?.objectTypes.find((candidate) => candidate.id === request.objectTypeId);
+  // Tile authority is required for a known published type even if it has no
+  // row/cell policies. An absent registry/type cannot mint a native authority.
+  if (!objectType) return request;
   return {
     ...request,
     securityContextDigest: hashObjectSetRequest({
       ontologyVersion: registry?.version ?? "",
       objectTypeId: request.objectTypeId,
       security: objectType?.security ?? null,
+      ...(objectType?.security?.sourceEvidence !== undefined ? { sourceEvidence: objectRecordEvidenceFromAccess(access) ?? null } : {}),
       principal: {
         id: access?.principal?.id ?? "",
         groups: [...(access?.principal?.groups ?? [])].sort(),
@@ -898,7 +1001,7 @@ function securityScopedObjectSetRequest(
         organizationIds: [...(access?.principal?.organizationIds ?? [])].sort(),
         markingIds: [...(access?.principal?.markingIds ?? [])].sort(),
         classificationIds: [...(access?.principal?.classificationIds ?? [])].sort(),
-        attributes: access?.principal?.attributes ?? {}
+        attributes: nativeObjectAuthorityAttributes(access)
       },
       scope: {
         organizationId: access?.organizationId ?? "",
@@ -958,15 +1061,12 @@ async function validateDerivedObjectSetRequest(
   }
   if (request.query.query || request.query.filters || request.query.filterExpression) {
     throw new PlatformObjectSetDerivationError(
-      "link_targets-v1 does not combine target text, property, or relationship filters."
+      "Link-target derivations require a target query without text, property, or relationship filters."
     );
   }
   const source = await index.getSavedObjectSet(derivation.sourceObjectSetId, access);
   if (!source) {
     throw new PlatformObjectSetDerivationError(`Source ObjectSet ${derivation.sourceObjectSetId} does not exist.`);
-  }
-  if (source.derivation) {
-    throw new PlatformObjectSetDerivationError("Nested ObjectSet derivations are not supported by link_targets-v1.");
   }
   const sourceDecision = objectSetAccessDecision(source, access, "read", await index.listObjectSetPolicyRecords(access));
   if (!sourceDecision.ok) throw new PlatformObjectSetAccessDeniedError(sourceDecision);
@@ -977,7 +1077,7 @@ async function validateDerivedObjectSetRequest(
   }
 }
 
-function recordsBySavedObjectSetMembershipExpression(
+export function recordsBySavedObjectSetMembershipExpression(
   records: PlatformObjectRecord[],
   savedById: ReadonlyMap<string, PlatformSavedObjectSetRecord>,
   request: PlatformObjectSavedSetMembershipQueryRequest
@@ -1101,6 +1201,25 @@ function retainSavedSetMembership(
       && !values.has(String(record.properties[retention.propertyId] ?? ""))
     );
   }
+  if (retention.kind === "process_history") {
+    const seen = new Set<string>();
+    const incomplete = new Set<string>();
+    const segments = new Map<string, unknown>();
+    for (const record of records) {
+      if (record.objectTypeId !== retention.logObjectTypeId) continue;
+      const processId = String(record.properties[retention.fields.processId] ?? "");
+      if (!currentIds.has(processId)) continue;
+      if (record.properties[retention.fields.historyComplete] !== true) incomplete.add(processId);
+      if (retention.fields.historySegmentId) {
+        const segment = record.properties[retention.fields.historySegmentId];
+        if (typeof segment !== "string" || !segment.trim()
+          || (seen.has(processId) && segments.get(processId) !== segment)) incomplete.add(processId);
+        segments.set(processId, segment);
+      }
+      seen.add(processId);
+    }
+    return current.filter(record => !seen.has(record.objectId) || incomplete.has(record.objectId));
+  }
   if (retention.kind === "process_conformance") {
     const allowedStates = new Set(retention.allowedStates);
     const allowedTransitions = new Set(retention.allowedTransitions.map(
@@ -1144,6 +1263,7 @@ function retainSavedSetMembership(
       )) latestByProcess.set(key, record);
     }
     const retained = new Set([...latestByProcess].flatMap(([processId, record]) => {
+      if (retention.fields.historyComplete && record.properties[retention.fields.historyComplete] !== true) return [];
       const rawPath = record.properties[retention.fields.path];
       let canonical: string | null = null;
       if (Array.isArray(rawPath) && rawPath.every((value) => typeof value === "string")) {
@@ -1172,11 +1292,13 @@ function retainSavedSetMembership(
         : "";
       const hasScope = Boolean(
         retention.oldStates?.length
+        || retention.newStates?.length
         || retention.transitions?.length
         || retention.actionTypeRids?.length
       );
       return !hasScope || Boolean(
         retention.oldStates?.includes(oldState)
+        || retention.newStates?.includes(newState)
         || retention.transitions?.some((pair) => pair.oldState === oldState && pair.newState === newState)
         || retention.actionTypeRids?.includes(action)
       );
@@ -1184,7 +1306,9 @@ function retainSavedSetMembership(
     for (const record of records) {
       if (record.objectTypeId !== retention.logObjectTypeId || !eventMatches(record)) continue;
       const processId = record.properties[retention.fields.processId];
-      const duration = Number(record.properties[retention.fields.durationMillis]);
+      const rawDuration = record.properties[retention.fields.durationMillis];
+      if (rawDuration === null || rawDuration === undefined || rawDuration === "") continue;
+      const duration = Number(rawDuration);
       if ((typeof processId !== "string" && typeof processId !== "number")
         || !currentIds.has(String(processId))
         || !Number.isFinite(duration)
@@ -1273,9 +1397,10 @@ function assertSavedSetMembershipSource(
 
 async function resolveObjectRecords(
   source: PlatformObjectRecordSource,
-  access?: PlatformObjectSetAccessRequest
+  access?: PlatformObjectSetAccessRequest,
+  mode?: PlatformObjectSourceReadMode
 ): Promise<PlatformObjectRecord[]> {
-  return typeof source === "function" ? await source(access) : source;
+  return typeof source === "function" ? await source(access, mode) : source;
 }
 
 function traversalRequestWithAccessScope(
@@ -1312,9 +1437,10 @@ function scopedObjectRecordsForLookup(
 }
 
 function providerRegistrySnapshot(
-  source?: PlatformObjectProviderRegistrySource
+  source?: PlatformObjectProviderRegistrySource,
+  scope?: PlatformObjectProviderRegistryScope
 ): PlatformObjectProviderRegistryResponse | undefined {
-  return typeof source === "function" ? source() : source;
+  return typeof source === "function" ? source(scope) : source;
 }
 
 function scopedProviderRegistrySnapshot(
@@ -1330,7 +1456,11 @@ function providerRegistryForScope(
   scope: PlatformObjectProviderRegistryScope = {},
   access?: PlatformObjectSetAccessRequest
 ): PlatformObjectProviderRegistryResponse {
-  const registry = typeof source === "function" ? source() : source;
+  const registry = typeof source === "function" ? source({
+    ...scope,
+    ...(access?.organizationId ? { organizationId: access.organizationId } : {}),
+    ...(access?.spaceId ? { spaceId: access.spaceId } : {})
+  }) : source;
   if (scope.scope === "all" && accessCanUseFullObjectScope(access)) {
     return objectProviderRegistryWithKernel(registry, registry.providers);
   }

@@ -40,6 +40,7 @@ export interface McpImplementation {
 export interface McpInitializeResult {
   protocolVersion: McpProtocolVersion;
   capabilities: {
+    resources?: { subscribe?: boolean; listChanged?: boolean };
     tools: {
       listChanged: boolean;
     };
@@ -55,6 +56,7 @@ export interface McpToolDefinition {
   inputSchema: Record<string, unknown>;
   outputSchema?: Record<string, unknown>;
   annotations?: Record<string, unknown>;
+  _meta?: Record<string, unknown>;
 }
 
 export interface McpListToolsResult {
@@ -90,6 +92,7 @@ export interface McpCallToolResult {
   content: McpCallToolContent[];
   structuredContent?: Record<string, unknown>;
   isError?: boolean;
+  _meta?: Record<string, unknown>;
 }
 
 export function mcpToolDefinitionFromSurface(surface: McpToolSurfaceRecord): McpToolDefinition {
@@ -99,13 +102,15 @@ export function mcpToolDefinitionFromSurface(surface: McpToolSurfaceRecord): Mcp
     description: localizedTextDefault(surface.description),
     inputSchema: surface.schema.inputSchema ?? inputSchemaFromSurface(surface),
     outputSchema: outputSchemaFromSurface(surface),
+    ...(surface.source.operationResultRetention ? {_meta: {"co.cedge/resultRetention": surface.source.operationResultRetention}} : {}),
     annotations: {
       kind: surface.kind,
       source: surface.source.kind,
+      ...(surface.aliases?.length ? { deprecatedNames: surface.aliases } : {}),
       permission: surface.governance.permission,
       readOnlyHint: surface.governance.permission === "read",
       destructiveHint: surface.governance.destructive,
-      openWorldHint: false,
+      openWorldHint: surface.source.operationExternalInteraction === true,
       projectId: surface.projectBinding?.projectId,
       resourceId: surface.projectBinding?.resourceId,
       resourceType: surface.projectBinding?.resourceType
@@ -114,7 +119,7 @@ export function mcpToolDefinitionFromSurface(surface: McpToolSurfaceRecord): Mcp
 }
 
 function inputSchemaFromSurface(surface: McpToolSurfaceRecord): Record<string, unknown> {
-  const properties: Record<string, unknown> = {};
+  const properties: Record<string, unknown> = Object.create(null);
   const required: string[] = [];
   for (const parameter of surface.schema.inputs) {
     properties[parameter.id] = {
@@ -134,16 +139,103 @@ function inputSchemaFromSurface(surface: McpToolSurfaceRecord): Record<string, u
 }
 
 function outputSchemaFromSurface(surface: McpToolSurfaceRecord): Record<string, unknown> | undefined {
-  if (!surface.schema.outputs.length) return undefined;
-  const properties: Record<string, unknown> = {};
+  const error = {
+    type: "object",
+    properties: { ok: { const: false }, error: { type: "string" } },
+    required: ["ok", "error"]
+  };
+  let result: Record<string, unknown>;
+  if (surface.kind === "logic_function" || surface.kind === "agent_function") {
+    const outputs = functionOutputsSchema(surface, false);
+    result = {
+      type: "object",
+      properties: {
+        outputs,
+        runId: { type: "string" },
+        status: { enum: ["queued", "running", "completed", "blocked", "failed"] },
+        mcp: { type: "object" }
+      },
+      required: ["outputs", "runId", "status"],
+      allOf: [{
+        if: { properties: { status: { const: "completed" } }, required: ["status"] },
+        then: { properties: { outputs: functionOutputsSchema(surface, true) } }
+      }]
+    };
+  } else if (surface.kind === "ontology_object_query") {
+    result = {
+      type: "object",
+      properties: {
+        total: { type: "integer", minimum: 0 },
+        objectTypeId: { type: "string" },
+        records: { type: "array", items: { type: "object" } },
+        rows: { type: "array", items: { type: "object" } }
+      },
+      required: ["total", "objectTypeId", "records"]
+    };
+  } else if (surface.kind === "platform_operation") {
+    result = {
+      type: "object",
+      properties: {
+        ok: { const: true }, mcp: { type: "object" }, ...(surface.source.operationResultRetention === "ephemeral" ? {resultRetention: {const: "ephemeral"}} : {resultRef: {type: "object"}}),
+        result: {
+          type: "object", required: ["ok", "kind", "operation", "execution", "data"],
+          properties: {
+            ok: { const: true }, kind: { const: "platform_operation_result" },
+            execution: { type: "object", required: ["actor", "organizationId", "spaceId"],
+              properties: { actor: { type: "string" }, organizationId: { type: "string" }, spaceId: { type: "string" },
+                scopeAuthority: { type: "object", additionalProperties: false, required: ["provider", "revision"], properties: {
+                  provider: { type: "string", pattern: "^[a-z][a-z0-9_.-]{0,127}$" }, revision: { type: "string", minLength: 1, maxLength: 256 }
+                } } } },
+            operation: { type: "object", required: ["operationId", "apiName", "version", "owner", "generation", "contractDigest"],
+              properties: { operationId: { type: "string" }, apiName: { const: surface.source.id },
+                version: { const: surface.source.operationVersion }, generation: { type: "string", minLength: 1 },
+                contractDigest: { type: "string", pattern: "^[a-f0-9]{64}$" },
+                owner: { type: "object" } } },
+            data: { ...surface.schema.outputSchema,
+              $id: surface.schema.outputSchema?.$id ?? `urn:cedge:operation:${surface.source.id}:${surface.source.operationVersion}` }
+          }
+        }
+      },
+      required: ["ok", "result", ...(surface.source.operationResultRetention === "ephemeral" ? ["resultRetention"] : [])],
+      ...(surface.source.operationResultRetention === "ephemeral" ? {not: {anyOf: [{required: ["resultRef"]}, {required: ["resultPreview"]}]}} : {})
+    };
+  } else if (surface.kind === "runtime_tool") {
+    result = {
+      type: "object",
+      properties: { ok: { const: true }, result: {}, resultRef: { type: "object" }, mcp: { type: "object" } },
+      required: ["ok"]
+    };
+  } else {
+    // Actions remain discoverable, but the adapter currently returns a governed error.
+    return error;
+  }
+  return { type: "object", anyOf: [result, error] };
+}
+
+function functionOutputsSchema(surface: McpToolSurfaceRecord, requireOutputs: boolean): Record<string, unknown> {
+  const properties: Record<string, unknown> = Object.create(null);
   const required: string[] = [];
   for (const parameter of surface.schema.outputs) {
+    const type = jsonSchemaType(parameter.type);
     properties[parameter.id] = {
-      type: jsonSchemaType(parameter.type),
+      ...(type === "string" ? {
+        anyOf: [
+          { type },
+          {
+            type: "object",
+            properties: {
+              mimeType: { const: MCP_PNG_IMAGE_MIME_TYPE },
+              originalByteLength: { type: "integer", minimum: 0 },
+              inlined: { type: "boolean" }
+            },
+            required: ["mimeType", "originalByteLength", "inlined"]
+          }
+        ]
+      } : { type }),
       title: localizedTextDefault(parameter.label),
       ...(parameter.description ? { description: localizedTextDefault(parameter.description) } : {})
     };
-    if (parameter.required) required.push(parameter.id);
+    if (requireOutputs && parameter.required) required.push(parameter.id);
   }
   return {
     type: "object",

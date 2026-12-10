@@ -12,6 +12,13 @@ const NEXT_STATUSES: Record<NotepadAiJobStatus, readonly NotepadAiJobStatus[]> =
   failed: [],
   canceled: []
 };
+export function assertNotepadAiExpiredInterruption(job: NotepadAiJobRecord, expected: {updatedAt: string; leaseToken: string; expiredAt: string}): void {
+  if (!isNotepadAiJobRecord(job) || job.status !== "failed" || job.error !== "native_unknown_dispatch_outcome" || !job.leaseToken
+    || job.leaseToken !== expected.leaseToken || job.finishedAt !== job.updatedAt || job.updatedAt !== expected.expiredAt
+    || !job.leaseUntil || !Number.isFinite(Date.parse(expected.expiredAt)) || !Number.isFinite(Date.parse(expected.updatedAt))
+    || job.leaseUntil > expected.expiredAt || expected.updatedAt > expected.expiredAt || job.nextAttemptAt !== undefined)
+    throw new Error("Invalid native Notepad expired-lease interruption");
+}
 
 export function transitionNotepadAiJob(
   job: NotepadAiJobRecord,

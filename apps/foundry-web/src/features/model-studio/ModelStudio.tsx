@@ -1,14 +1,16 @@
 import { Button, Icon, Spinner, Tag } from "@blueprintjs/core";
-import { useMemo, useRef } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useProductContextActions, useProductContextCrumb } from "../../components/layout/ProductContextActions";
 import { useI18n } from "../../i18n/context";
 import type { FileExplorerRecord, PlatformRuntimeResponse, SectionId, Selection } from "../../shared/types";
 import { RuntimePanel } from "./ModelStudioPanels";
-import { ExperimentsTable, ModelsTable, SummaryMetric } from "./ModelStudioTables";
+import { ModelsTable } from "./ModelStudioTables";
 import { useModelStudioController } from "./controllers/useModelStudioController";
 import { tabLabel } from "./shared/modelStudioFormat";
 import type { ModelStudioTab } from "./shared/modelStudioTypes";
 import "./ModelStudio.css";
+import { TrainingHome } from "./TrainingHome";
+import { TrainingConfigurationDialog, type TrainingConfiguration } from "./TrainingConfigurationDialog";
 
 interface ModelStudioProps {
   projectContext: FileExplorerRecord | null;
@@ -25,7 +27,6 @@ function ModelStudioContextSlots({
   trainingRuntimeReady,
   saving,
   tab,
-  trainingDatasetAvailable,
   workspaceTitle,
   onCreateTrainingJob,
   onOpenPipeline,
@@ -35,7 +36,6 @@ function ModelStudioContextSlots({
   trainingRuntimeReady: boolean;
   saving: boolean;
   tab: ModelStudioTab;
-  trainingDatasetAvailable: boolean;
   workspaceTitle: string;
   onCreateTrainingJob: () => void;
   onOpenPipeline: () => void;
@@ -67,7 +67,7 @@ function ModelStudioContextSlots({
             onClick={() => onTabChange(item)}
             type="button"
           >
-            {tabLabel(item, i18n)}
+            {item === "experiments" ? i18n.t("modelStudio.training.home") : tabLabel(item, i18n)}
           </button>
         ))}
       </nav>
@@ -80,17 +80,17 @@ function ModelStudioContextSlots({
               : i18n.t("modelStudio.runtime.notConfigured")}
         </Tag>
         <Button icon="flow-linear" text={i18n.t("modelStudio.action.pipelineBuilder")} onClick={() => handlersRef.current.onOpenPipeline()} />
-        <Button
-          disabled={!trainingDatasetAvailable || !trainingRuntimeReady}
+        {tab !== "experiments" && <Button
+          disabled={saving}
           icon="plus"
           intent="primary"
           loading={saving}
           text={i18n.t("modelStudio.action.newTraining")}
           onClick={() => handlersRef.current.onCreateTrainingJob()}
-        />
+        />}
       </div>
     </div>
-  ), [i18n, onTabChange, runtimeConfigured, saving, tab, trainingDatasetAvailable, trainingRuntimeReady]);
+  ), [i18n, onTabChange, runtimeConfigured, saving, tab, trainingRuntimeReady]);
 
   useProductContextCrumb(crumb);
   useProductContextActions(actions);
@@ -108,7 +108,13 @@ export function ModelStudio({
   onSelect
 }: ModelStudioProps) {
   const i18n = useI18n();
+  const [configurationOpen, setConfigurationOpen] = useState(false);
+  const [reviewConfiguration, setReviewConfiguration] = useState(false);
+  const [draft, setDraft] = useState<{ projectId: string; configuration: TrainingConfiguration } | null>(null);
+  const configuration = draft?.projectId === projectContext?.id ? draft?.configuration : undefined;
+  const openConfiguration = () => { setReviewConfiguration(false); setConfigurationOpen(true); };
   const {
+    refresh,
     createTrainingJob,
     error,
     filteredJobs,
@@ -124,7 +130,6 @@ export function ModelStudio({
     startDirectDeployment,
     setTab,
     tab,
-    trainingDataset,
     workspace,
     workspaceTitle
   } = useModelStudioController({
@@ -152,9 +157,8 @@ export function ModelStudio({
         trainingRuntimeReady={workspace?.runtime.trainingExecutionSupported === true}
         saving={saving}
         tab={tab}
-        trainingDatasetAvailable={Boolean(trainingDataset)}
         workspaceTitle={workspaceTitle}
-        onCreateTrainingJob={createTrainingJob}
+        onCreateTrainingJob={openConfiguration}
         onOpenPipeline={() => onNavigate("pipeline")}
         onTabChange={setTab}
       />
@@ -166,19 +170,11 @@ export function ModelStudio({
         </div>
       ) : null}
 
-      {!hasModelDetail ? (
-        <section className="model-studio__summary" aria-label={i18n.t("modelStudio.summary.aria")}>
-          <SummaryMetric label={i18n.t("modelStudio.summary.models")} value={workspace?.summary.models ?? 0} />
-          <SummaryMetric label={i18n.t("modelStudio.summary.published")} value={workspace?.summary.publishedModels ?? 0} />
-          <SummaryMetric label={i18n.t("modelStudio.summary.trainingJobs")} value={workspace?.summary.trainingJobs ?? 0} />
-          <SummaryMetric label={i18n.t("modelStudio.summary.activeJobs")} value={workspace?.summary.runningJobs ?? 0} />
-        </section>
-      ) : null}
-
-      <section className="model-studio__body">
+      <section className={tab === "experiments" ? "model-studio__body model-studio__body--training" : "model-studio__body"}>
         {tab === "experiments" ? (
-          <ExperimentsTable jobs={filteredJobs} selectedJobId={selectedTrainingJobId} onSelect={onSelect} />
+          <TrainingHome workspace={workspace} jobs={filteredJobs} selectedId={selectedTrainingJobId} onSelect={onSelect} configuration={configuration} onStart={() => { setReviewConfiguration(true); setConfigurationOpen(true); }} onConfigure={openConfiguration} onRefresh={refresh} onModels={() => setTab("models")} onRuntime={() => setTab("runtime")} />
         ) : null}
+        {tab === "models" && hasModelDetail && <Button minimal icon="arrow-left" onClick={() => onSelect(null)}>{i18n.t("modelStudio.tab.models")}</Button>}
         {tab === "models" ? (
           <ModelsTable
             models={filteredModels}
@@ -198,6 +194,7 @@ export function ModelStudio({
           <RuntimePanel workspace={workspace} />
         ) : null}
       </section>
+      {configurationOpen && projectContext?.id && <TrainingConfigurationDialog key={projectContext.id} projectId={projectContext.id} initial={configuration} reviewOnly={reviewConfiguration} onSaveDraft={configuration => setDraft({ projectId: projectContext.id, configuration })} ready={workspace?.runtime.trainingExecutionSupported === true} saving={saving} onClose={() => setConfigurationOpen(false)} onSubmit={createTrainingJob} />}
     </main>
   );
 }

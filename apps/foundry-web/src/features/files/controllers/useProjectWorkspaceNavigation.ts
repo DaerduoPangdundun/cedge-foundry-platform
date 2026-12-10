@@ -1,5 +1,7 @@
 import { useEffect, useRef } from "react";
 import type { SectionId } from "../../../shared/types";
+import { freeApplicationEditorPath } from "../../free-application/editor/freeApplicationStarter";
+import { projectApplicationEntryPath } from "../model/projectApplicationEntryModel";
 import {
   clearSqlStudioTableRouteTarget,
   setSqlStudioTableRouteTarget
@@ -80,6 +82,16 @@ export function useProjectWorkspaceNavigation({
     selectProjectFile(resource && resource !== wrappedResource
       ? { ...file, id: resource.resourceId, payload: resource }
       : file);
+    if (file.applicationEntry && typeof window !== "undefined") {
+      clearSqlStudioTableRouteTarget();
+      window.history.replaceState(window.history.state, "", projectApplicationEntryPath(file.applicationEntry));
+      onNavigate(file.applicationEntry.slug === "cad-cost" ? "cad" : "workshop");
+      return;
+    }
+    if (resource?.resourceType === "runtime-free-application" && typeof window !== "undefined") {
+      window.location.assign(freeApplicationEditorPath(resource.projectId, resource.resourceId));
+      return;
+    }
     const pipelineBinding = pipelineBindingFromUnknown(resource);
     if (pipelineBinding && typeof window !== "undefined") {
       window.history.replaceState(
@@ -108,7 +120,21 @@ export function useProjectWorkspaceNavigation({
     }
     if (resource?.resourceType === "upload-files" || file.section === "datasetPreview") {
       const routeTarget = resource ? projectResourceDatasetPreviewRouteTarget(resource) : null;
-      if (routeTarget) {
+      if (typeof window !== "undefined" && resource) {
+        const url = new URL(window.location.href);
+        for (const key of ["sqlTable", "resourceId", "resourceType", "resourceName", "datasetTab", "compare", "create", "freeApp"]) {
+          url.searchParams.delete(key);
+        }
+        url.searchParams.set("section", "datasetPreview");
+        url.searchParams.set("projectId", resource.projectId);
+        if (routeTarget) {
+          url.searchParams.set("sqlTable", routeTarget);
+        } else {
+          url.searchParams.set("resourceId", resource.resourceId);
+          url.searchParams.set("resourceType", resource.resourceType);
+        }
+        window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
+      } else if (routeTarget) {
         setSqlStudioTableRouteTarget(routeTarget);
       } else {
         clearSqlStudioTableRouteTarget();

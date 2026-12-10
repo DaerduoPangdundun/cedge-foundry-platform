@@ -7,7 +7,7 @@ import type { PlatformProjectService } from "../../platform/projects/platform_pr
 import {
   assertProjectResourcePermission,
   projectPrincipalOntologyResourceCapabilities
-} from "../../platform/projects/platform_project_model.js";
+} from "../../platform/projects/model/platform_project_model.js";
 import { actionOntologyResourceTargets } from "./action_ontology_resource_targets.js";
 
 export async function platformActionResourceAccessBlockers(options: {

@@ -9,6 +9,7 @@ import type {
   FoundryCodeCheck,
   FoundryCodeFile,
   FoundryCodeLineage,
+  CodeNpmDependenciesResponse,
   FoundryCodeRepo,
   FoundryCodeRepositoryTemplate,
   FoundryCodeProjectContext,
@@ -36,11 +37,12 @@ type UseCodeRepositoryDerivedStateOptions = {
   changes: FoundryCodeChangeSummary | null;
   checks: FoundryCodeCheck[];
   dataConnectionRegistry: DataConnectionRegistryResponse | null;
-  defaultPortfolio: string;
+  
   developerHomeQuery: string;
   editorContent: string;
   fileBuffers: Record<string, OpenFileBuffer>;
   installedLibraryIds: Set<string>;
+  npmDependencies: CodeNpmDependenciesResponse | null;
   lineage: FoundryCodeLineage | null;
   originalContent: string;
   projectContext: FileExplorerRecord | null;
@@ -61,11 +63,11 @@ export function useCodeRepositoryDerivedState({
   changes,
   checks,
   dataConnectionRegistry,
-  defaultPortfolio,
   developerHomeQuery,
   editorContent,
   fileBuffers,
   installedLibraryIds,
+  npmDependencies,
   lineage,
   originalContent,
   projectContext,
@@ -133,18 +135,43 @@ export function useCodeRepositoryDerivedState({
     [lineage]
   );
   const codeProjectContext = useMemo<FoundryCodeProjectContext | undefined>(
-    () => toCodeProjectContext(projectContext, defaultPortfolio),
-    [defaultPortfolio, projectContext]
+    () => toCodeProjectContext(projectContext),
+    [projectContext]
   );
-  const breadcrumbSegments = codeProjectContext?.pathSegments ?? [defaultPortfolio];
+  const breadcrumbSegments = codeProjectContext?.pathSegments ?? [];
   const visibleHomeRepos = useMemo(
     () => filterCodeHomeRepos(repos, developerHomeQuery),
     [developerHomeQuery, repos]
   );
   const selectedHomeCard = selectCodeHomeCard(selectedHomeCardId);
   const libraryPackages = useMemo<CodeLibraryPackage[]>(
-    () => codeLibraryPackages.map((library) => ({ ...library, installed: installedLibraryIds.has(library.id) })),
-    [installedLibraryIds]
+    () => {
+      const installed = new Map(npmDependencies?.dependencies.map((dependency) => [dependency.name, dependency]) ?? []);
+      const catalogNames = new Set(codeLibraryPackages.map((library) => library.name));
+      const packages = [
+        ...codeLibraryPackages,
+        ...(npmDependencies?.dependencies ?? []).filter((dependency) => !catalogNames.has(dependency.name)).map((dependency) => ({
+          id: dependency.name,
+          name: dependency.name,
+          spec: dependency.spec,
+          descriptionKey: "code.libraries.installedDependencyDescription" as const
+        }))
+      ];
+      return packages.map((library) => {
+        const dependency = installed.get(library.name);
+        return {
+          ...library,
+          installed: installedLibraryIds.has(library.name),
+          ...(dependency ? {
+            spec: dependency.spec,
+            locked: dependency.locked,
+            builtin: dependency.builtin,
+            resolvedVersion: dependency.resolvedVersion
+          } : {})
+        };
+      });
+    },
+    [installedLibraryIds, npmDependencies]
   );
   const selectedLibrary = libraryPackages.find((library) => library.id === selectedLibraryId) ?? null;
   const importedSources = useMemo<DataConnectionSource[]>(

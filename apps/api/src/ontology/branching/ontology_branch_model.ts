@@ -7,6 +7,7 @@ import type {
   OntologyBranchesResponse
 } from "#shared/ontology";
 import type { PlatformPersistenceService } from "../../core/persistence/platform_persistence_service.js";
+import { withFoundryConfigMutationLock } from "../../platform/foundry-config/persistence/foundry_config_mutation.js";
 import type { PlatformTenantScope } from "../../platform/tenancy/platform_tenant_scope.js";
 
 const BRANCH_RECORD_TYPE = "ontology-branches";
@@ -66,6 +67,14 @@ function projectId(value: unknown): string {
 
 function nowIso(): string {
   return new Date().toISOString();
+}
+
+function branchByReference(branches: readonly OntologyBranch[], reference: string): OntologyBranch | undefined {
+  const exact = branches.find((candidate) => candidate.branchId === reference);
+  if (exact) return exact;
+  const named = branches.filter((candidate) => candidate.name === reference);
+  if (named.length > 1) throw new OntologyBranchError("Ontology branch name is ambiguous; specify its branch ID", 409);
+  return named[0];
 }
 
 function mainBranch(project: string, currentVersion: string, at: string): OntologyBranch {
@@ -141,17 +150,17 @@ async function writeStore(input: {
 function listedBranches(
   store: OntologyBranchStore | null,
   project: string,
-  currentVersion: string,
+  currentVersion: string | undefined,
   at: string,
   includeArchived: boolean
 ): OntologyBranch[] {
-  const main = mainBranch(project, currentVersion, at);
   const branches = (store?.branches ?? [])
     .filter((branch) => branch.projectId === project
       && (includeArchived || branch.status === "active")
       && branch.branchId !== ONTOLOGY_MAIN_BRANCH_ID)
     .map((branch) => ({ ...branch, isDefault: false, protected: false }));
-  return [main, ...branches].sort((left, right) => left.isDefault === right.isDefault
+  if (currentVersion !== undefined) branches.unshift(mainBranch(project, currentVersion, at));
+  return branches.sort((left, right) => left.isDefault === right.isDefault
     ? left.name.localeCompare(right.name)
     : left.isDefault ? -1 : 1);
 }
@@ -184,20 +193,13 @@ export async function getOntologyBranch(input: {
   tenant: PlatformTenantScope;
   projectId: string;
   branchId: string;
-  currentVersion: string;
+  currentVersion?: string;
   includeArchived?: boolean;
 }): Promise<OntologyBranch> {
   const project = projectId(input.projectId);
   const store = await readStore({ ...input, projectId: project });
-  const branches = input.includeArchived
-    ? [
-        mainBranch(project, input.currentVersion, nowIso()),
-        ...(store?.branches ?? [])
-          .filter((branch) => branch.projectId === project && branch.branchId !== ONTOLOGY_MAIN_BRANCH_ID)
-          .map((branch) => ({ ...branch, isDefault: false, protected: false }))
-      ]
-    : (await listOntologyBranches(input)).branches;
-  const branch = branches.find((candidate) => candidate.branchId === input.branchId || candidate.name === input.branchId);
+  const branches = listedBranches(store, project, input.currentVersion, nowIso(), input.includeArchived === true);
+  const branch = branchByReference(branches, input.branchId);
   if (!branch) throw new OntologyBranchError("Ontology branch was not found", 404);
   return branch;
 }
@@ -219,112 +221,110 @@ export async function createOntologyBranch(input: {
   if (fromBranchId !== ONTOLOGY_MAIN_BRANCH_ID) {
     throw new OntologyBranchError("Ontology branches can only be created from main", 409);
   }
-  const current = nowIso();
-  const existing = await readStore({ ...input, projectId: project });
-  if (existing?.branches.some((branch) => branch.status === "active" && (branch.name === name || branch.branchId === name))) {
-    throw new OntologyBranchError(`Ontology branch already exists: ${name}`, 409);
-  }
-  const branch: OntologyBranch = {
-    branchId: `ontology-branch-${randomUUID()}`,
-    projectId: project,
-    name,
-    title,
-    ...(description ? { description } : {}),
-    sourceBranchId: ONTOLOGY_MAIN_BRANCH_ID,
-    baseVersion: input.currentVersion,
-    status: "active",
-    protected: false,
-    isDefault: false,
-    createdAt: current,
-    createdBy: actor,
-    updatedAt: current,
-    updatedBy: actor
-  };
-  const store: OntologyBranchStore = {
-    schemaVersion: 1,
-    projectId: project,
-    revision: (existing?.revision ?? 0) + 1,
-    branches: [...(existing?.branches ?? []), branch],
-    updatedAt: current,
-    updatedBy: actor
-  };
-  await writeStore({ ...input, projectId: project, store, actor });
-  return branch;
+  return withFoundryConfigMutationLock({ namespace: input.namespace }, input.persistence, input.tenant, async () => {
+    const existing = await readStore({ ...input, projectId: project });
+    if (existing?.branches.some((branch) => branch.status === "active" && (branch.name === name || branch.branchId === name))) {
+      throw new OntologyBranchError(`Ontology branch already exists: ${name}`, 409);
+    }
+    const current = nowIso();
+    const branch: OntologyBranch = {
+      branchId: `ontology-branch-${randomUUID()}`,
+      projectId: project,
+      name,
+      title,
+      ...(description ? { description } : {}),
+      sourceBranchId: ONTOLOGY_MAIN_BRANCH_ID,
+      baseVersion: input.currentVersion,
+      status: "active",
+      protected: false,
+      isDefault: false,
+      createdAt: current,
+      createdBy: actor,
+      updatedAt: current,
+      updatedBy: actor
+    };
+    const store: OntologyBranchStore = {
+      schemaVersion: 1,
+      projectId: project,
+      revision: (existing?.revision ?? 0) + 1,
+      branches: [...(existing?.branches ?? []), branch],
+      updatedAt: current,
+      updatedBy: actor
+    };
+    await writeStore({ ...input, projectId: project, store, actor });
+    return branch;
+  });
 }
 
-export async function archiveOntologyBranch(input: {
+type OntologyBranchTransition = {
   persistence: PlatformPersistenceService;
   namespace: string;
   tenant: PlatformTenantScope;
   actor: string;
-  request: OntologyBranchArchiveRequest;
+  request: OntologyBranchArchiveRequest | OntologyBranchRestoreRequest;
   branchId: string;
-}): Promise<OntologyBranch> {
+};
+
+async function updateOntologyBranch(input: OntologyBranchTransition, status: "active" | "archived"): Promise<OntologyBranch> {
   const project = projectId(input.request.projectId);
   const actor = requiredText(input.actor, "actor");
-  if (input.branchId === ONTOLOGY_MAIN_BRANCH_ID) throw new OntologyBranchError("main branch cannot be archived", 409);
-  const existing = await readStore({ ...input, projectId: project });
-  const branch = existing?.branches.find((candidate) => candidate.branchId === input.branchId && candidate.status === "active");
-  if (!branch) throw new OntologyBranchError("Ontology branch was not found", 404);
-  if (input.request.expectedUpdatedAt && input.request.expectedUpdatedAt !== branch.updatedAt) {
-    throw new OntologyBranchError("Ontology branch changed; reload before archiving", 409);
+  const archiving = status === "archived";
+  if (input.branchId === ONTOLOGY_MAIN_BRANCH_ID) {
+    throw new OntologyBranchError(`main branch cannot be ${archiving ? "archived" : "restored"}`, 409);
   }
-  const archivedAt = nowIso();
-  const updated: OntologyBranch = {
-    ...branch,
-    status: "archived",
-    updatedAt: archivedAt,
-    updatedBy: actor,
-    archivedAt,
-    archivedBy: actor
-  };
-  const store: OntologyBranchStore = {
-    schemaVersion: 1,
-    projectId: project,
-    revision: (existing?.revision ?? 0) + 1,
-    branches: (existing?.branches ?? []).map((candidate) => candidate.branchId === branch.branchId ? updated : candidate),
-    updatedAt: archivedAt,
-    updatedBy: actor
-  };
-  await writeStore({ ...input, projectId: project, store, actor });
-  return updated;
+  return withFoundryConfigMutationLock({ namespace: input.namespace }, input.persistence, input.tenant, async () => {
+    const existing = await readStore({ ...input, projectId: project });
+    const branches = existing?.branches.filter((candidate) => candidate.projectId === project) ?? [];
+    const branch = branchByReference(archiving ? branches.filter((candidate) => candidate.status === "active") : branches, input.branchId);
+    if (!existing || !branch) throw new OntologyBranchError("Ontology branch was not found", 404);
+    if (!archiving && branch.status !== "archived") {
+      throw new OntologyBranchError("only archived Ontology branches can be restored", 409);
+    }
+    if (input.request.expectedUpdatedAt && input.request.expectedUpdatedAt !== branch.updatedAt) {
+      throw new OntologyBranchError(`Ontology branch changed; reload before ${archiving ? "archiving" : "restoring"}`, 409);
+    }
+    if (archiving) {
+      const drafts = input.persistence.foundryConfig;
+      if (!drafts) throw new OntologyBranchError("Ontology branch draft persistence is unavailable", 503);
+      const branchIds = [branch.branchId];
+      // Historical drafts can use a name. An exact ID always belongs to its original branch.
+      if (!branches.some((other) => other.branchId === branch.name)) branchIds.push(branch.name);
+      if (await drafts.hasActiveBranchDrafts(input.namespace, { ...input.tenant, projectId: project, branchIds })) {
+        throw new OntologyBranchError("Ontology branch has active working states and cannot be archived", 409);
+      }
+    } else {
+      const conflict = branches.find((candidate) => candidate.status === "active"
+        && (candidate.name === branch.name || candidate.branchId === branch.name || candidate.name === branch.branchId));
+      if (conflict) throw new OntologyBranchError(`Ontology branch conflicts with an active branch: ${conflict.name}`, 409);
+    }
+    const { archivedAt: _archivedAt, archivedBy: _archivedBy, ...branchDetails } = branch;
+    const priorTime = Date.parse(branch.updatedAt);
+    const updatedAt = new Date(Math.max(Date.now(), Number.isFinite(priorTime) ? priorTime + 1 : 0)).toISOString();
+    const updated: OntologyBranch = {
+      ...branchDetails,
+      status,
+      updatedAt,
+      updatedBy: actor,
+      ...(archiving ? { archivedAt: updatedAt, archivedBy: actor } : {})
+    };
+    const store: OntologyBranchStore = {
+      ...existing,
+      revision: existing.revision + 1,
+      branches: existing.branches.map((candidate) => candidate.branchId === branch.branchId ? updated : candidate),
+      updatedAt,
+      updatedBy: actor
+    };
+    await writeStore({ ...input, projectId: project, store, actor });
+    return updated;
+  });
 }
 
-export async function restoreOntologyBranch(input: {
-  persistence: PlatformPersistenceService;
-  namespace: string;
-  tenant: PlatformTenantScope;
-  actor: string;
-  request: OntologyBranchRestoreRequest;
-  branchId: string;
-}): Promise<OntologyBranch> {
-  const project = projectId(input.request.projectId);
-  const actor = requiredText(input.actor, "actor");
-  if (input.branchId === ONTOLOGY_MAIN_BRANCH_ID) throw new OntologyBranchError("main branch cannot be restored", 409);
-  const existing = await readStore({ ...input, projectId: project });
-  const branch = existing?.branches.find((candidate) => candidate.branchId === input.branchId && candidate.status === "archived");
-  if (!branch) throw new OntologyBranchError("archived Ontology branch was not found", 404);
-  if (input.request.expectedUpdatedAt && input.request.expectedUpdatedAt !== branch.updatedAt) {
-    throw new OntologyBranchError("Ontology branch changed; reload before restoring", 409);
-  }
-  const { archivedAt: _archivedAt, archivedBy: _archivedBy, ...activeBranch } = branch;
-  const restoredAt = nowIso();
-  const updated: OntologyBranch = {
-    ...activeBranch,
-    status: "active",
-    updatedAt: restoredAt,
-    updatedBy: actor
-  };
-  const store: OntologyBranchStore = {
-    schemaVersion: 1,
-    projectId: project,
-    revision: (existing?.revision ?? 0) + 1,
-    branches: (existing?.branches ?? []).map((candidate) => candidate.branchId === branch.branchId ? updated : candidate),
-    updatedAt: restoredAt,
-    updatedBy: actor
-  };
-  await writeStore({ ...input, projectId: project, store, actor });
-  return updated;
+export function archiveOntologyBranch(input: OntologyBranchTransition): Promise<OntologyBranch> {
+  return updateOntologyBranch(input, "archived");
+}
+
+export function restoreOntologyBranch(input: OntologyBranchTransition): Promise<OntologyBranch> {
+  return updateOntologyBranch(input, "active");
 }
 
 export async function assertOntologyBranch(input: {
@@ -337,6 +337,26 @@ export async function assertOntologyBranch(input: {
 }): Promise<OntologyBranch> {
   const branchId = input.branchId?.trim() || ONTOLOGY_MAIN_BRANCH_ID;
   return getOntologyBranch({ ...input, branchId });
+}
+
+export async function ontologyBranchDraftReferences(input: {
+  persistence: PlatformPersistenceService;
+  namespace: string;
+  tenant: PlatformTenantScope;
+  projectId: string;
+  branchId: string;
+}): Promise<string[]> {
+  if (input.branchId === ONTOLOGY_MAIN_BRANCH_ID) return [ONTOLOGY_MAIN_BRANCH_ID];
+  const store = await readStore(input);
+  const branches = (store?.branches ?? []).filter(candidate => candidate.projectId === input.projectId);
+  const exact = branches.find(candidate => candidate.branchId === input.branchId);
+  const named = branches.filter(candidate => candidate.name === input.branchId);
+  if (!exact && named.length > 1) return [];
+  const owner = exact ?? named[0];
+  if (!owner) return [input.branchId];
+  const nameIsUnique = !branches.some(candidate => candidate.branchId !== owner.branchId
+    && (candidate.name === owner.name || candidate.branchId === owner.name));
+  return nameIsUnique && owner.name !== owner.branchId ? [owner.branchId, owner.name] : [owner.branchId];
 }
 
 export function ontologyBranchesResponse(

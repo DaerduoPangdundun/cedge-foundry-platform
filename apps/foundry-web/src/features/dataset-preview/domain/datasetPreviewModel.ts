@@ -70,6 +70,7 @@ export type DatasetPreviewRowDifference = {
 
 export type DatasetPreviewHealthSummary = {
   attention: number;
+  emptyCellCoverage: "unavailable" | "sample" | "full";
   emptyCells: number;
   passing: number;
   previewReady: boolean;
@@ -124,7 +125,13 @@ function datasetPreviewColumnType(value: unknown): DatasetPreviewColumnType {
 }
 
 export function preferredDatasetFile(files: readonly PlatformProjectResourceFileRecord[]): PlatformProjectResourceFileRecord | null {
-  return files.find((file) => isPreviewableDatasetFile(file)) ?? files[0] ?? null;
+  return files.find((file) => isPreviewableDatasetFile(file))
+    ?? files.find((file) => /\.(png|jpe?g|webp|gif|bmp)$/i.test(file.fileName))
+    ?? files[0] ?? null;
+}
+
+export function isDatasetFileBundle(resource: PlatformProjectResourceRecord, files: readonly PlatformProjectResourceFileRecord[]): boolean {
+  return resource.resourceType === "upload-files" && files.length > 0 && !files.some(isPreviewableDatasetFile);
 }
 
 export function isPreviewableDatasetFile(file: Pick<PlatformProjectResourceFileRecord, "fileName" | "mimeType">): boolean {
@@ -183,9 +190,13 @@ export function datasetPreviewHealthSummary(
   const emptyCells = datasetColumnProfiles(table).reduce((total, column) => total + column.emptyRows, 0);
   const previewReady = table.columns.length > 0;
   const sourceReady = options.requiresFiles ? options.sourceArtifacts > 0 : previewReady;
-  const passing = Number(previewReady) + Number(emptyCells === 0) + Number(sourceReady);
+  const emptyCellCoverage = !previewReady || !table.rows.length
+    ? "unavailable"
+    : table.rows.length < table.totalRows ? "sample" : "full";
+  const passing = Number(previewReady) + Number(emptyCellCoverage === "full" && emptyCells === 0) + Number(sourceReady);
   return {
-    attention: 3 - passing,
+    attention: Number(!previewReady) + Number(emptyCells > 0) + Number(!sourceReady),
+    emptyCellCoverage,
     emptyCells,
     passing,
     previewReady,
@@ -352,7 +363,7 @@ function parseDelimitedRecords(text: string, delimiter: "," | "\t"): string[][] 
   return rows.filter((record) => record.some((value) => value.length));
 }
 
-function cleanColumnId(value: string): string {
+export function cleanColumnId(value: string): string {
   return value.trim().replace(/^\uFEFF/, "").replace(/\s+/g, "_");
 }
 

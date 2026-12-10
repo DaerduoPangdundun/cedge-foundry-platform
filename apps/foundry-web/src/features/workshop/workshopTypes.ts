@@ -1,3 +1,4 @@
+import type { PlatformObjectFilterExpression } from "#shared/objects";
 import type {
   WorkshopCanvasSection,
   WorkshopCanvasSectionId,
@@ -194,6 +195,7 @@ export type WorkshopRuntimeObjectSet = {
         membershipVersion: string;
       }
     | { kind: "widget_materialized" }
+    | { kind: "live_ontology"; projectId: string; objectTypeId: string; filterExpression?: PlatformObjectFilterExpression }
     | {
         kind: "machinery_process_output";
         projectId: string;

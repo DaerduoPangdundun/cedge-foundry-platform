@@ -1,29 +1,45 @@
+import {authorizeProposalActionRuntime, createProposalActionRuntimeBatch} from "../registry/action_runtime_authority.js";
+import {actionEvidenceOrigin} from "../authority/action_evidence_origin.js";
 import { randomUUID } from "node:crypto";
 import {
-  writeProposalTargetsObjectFocus,
   type WriteExecutionOutboxAlertRecord,
-  type WriteProposalObjectFocus,
+  type WriteExecutionOutboxInterruptedDispatch,
   type WriteExecutionOutboxRecord,
   type WriteProposalRecord
 } from "#shared/actions";
 import {
+  platformDatasetKernelDatasetRefFromActionWriteExecutionOutboxHistory,
+  platformDatasetKernelDatasetRefFromActionWriteProposalHistory,
   platformDatasetKernelWriteProjectionFromActionWriteExecutionOutbox,
-  platformDatasetKernelWriteProjectionFromActionWriteProposal
+  platformDatasetKernelWriteProjectionFromActionWriteProposal,
+  type PlatformDatasetKernelDatasetRef
 } from "#shared/platform-dataset-kernel";
 import { commitPlatformDatasetKernelProjectionWriteBatch } from "../../core/persistence/platform_dataset_kernel_commit_gateway.js";
+import { platformDatasetKernelDatasetScopeFields } from "../../core/persistence/platform_dataset_kernel_projection_head_persistence.js";
 import { persistenceNamespace } from "../../core/persistence/platform_persistence_helpers.js";
+import type { PlatformPersistenceRecordCursor } from "../../core/persistence/platform_persistence_primitives.js";
+import type { PlatformPersistenceService } from "../../core/persistence/platform_persistence_service.js";
+import type { PlatformIntakePageFilters, PlatformWriteProposalService } from "../../core/runtime/platform_runtime_services.js";
 import { HttpRouteError } from "../../http/route_helpers.js";
-import type {
-  PlatformGovernedWriteAuditEvent,
-  PlatformWriteExecutionOutboxClaim,
-  PlatformWriteExecutionOutboxClaimFence,
-  PlatformWriteExecutionOutboxDrainQuery
+import {
+  WRITE_EXECUTION_OUTBOX_MAX_LEASE_MS,
+  WRITE_EXECUTION_OUTBOX_MIN_LEASE_MS,
+  hasTerminalExecutionReceipt,
+  inMemoryTerminalOutboxRecoveryPage,
+  writeProposalMatchesListQuery,
+  type PlatformGovernedWriteAuditEvent,
+  type PlatformWriteExecutionOutboxClaim,
+  type PlatformWriteExecutionOutboxClaimFence,
+  type PlatformWriteExecutionOutboxDrainQuery,
+  type PlatformWriteProposalPersistenceFilters,
+  type ProposalLifecycleScope,
+  type WriteExecutionOutboxRecoveryRow
 } from "./write_proposal_persistence.js";
 import { requiredActionWriteTenantScope } from "./write_proposal_lifecycle.js";
 import { writeExecutionOutboxAlert } from "./write_proposal_outbox_alerts.js";
 import type { PlatformWriteProposalServicesOptions } from "./write_proposal_service.js";
 
-type ProposalScope = Parameters<import("../../core/runtime/platform_runtime_services.js").PlatformWriteProposalService["list"]>[1] | undefined;
+type ProposalScope = Parameters<PlatformWriteProposalService["list"]>[1];
 
 const WRITE_EXECUTION_CLAIM_LEASE_MS = 5 * 60 * 1000;
 
@@ -47,22 +63,73 @@ export async function listVisibleProposals(
   limit: number,
   filters: ProposalScope
 ): Promise<WriteProposalRecord[]> {
-  const tenantFilters = requiredActionWriteTenantScope(filters);
+  const raw = await listProposalRows(records, options, boundedLimit(limit), requiredActionWriteTenantScope(filters));
+  return runtimeAuthorizedRecords(raw, options);
+}
+
+export async function listIntakePage(
+  records: Map<string, WriteProposalRecord>,
+  options: PlatformWriteProposalServicesOptions,
+  limit: number,
+  filters: PlatformIntakePageFilters
+) {
+  if (!filters.projectId.trim() || !filters.actionTypeIds.length || filters.actionTypeIds.some(id => !id.trim())) {
+    throw new HttpRouteError("Intake scanning requires an explicit project and Actions", 400);
+  }
   const bounded = boundedLimit(limit);
-  const persisted = await listPersistedProposals(options, bounded, tenantFilters);
+  const { stage, ...query } = filters;
+  const proposalStatuses: WriteProposalRecord["status"][] = stage === "pending" ? ["draft", "approved"] : ["executed"];
+  const tenantFilters = requiredActionWriteTenantScope({ ...query, proposalStatuses });
+  const raw = await listProposalRows(records, options, bounded, tenantFilters);
+  const last = raw.length === bounded ? raw.at(-1) : undefined;
+  return {
+    records: await runtimeAuthorizedRecords(raw, options),
+    nextBefore: last && { createdAt: last.createdAt, proposalId: last.proposalId }
+  };
+}
+
+async function listProposalRows(
+  records: Map<string, WriteProposalRecord>,
+  options: PlatformWriteProposalServicesOptions,
+  limit: number,
+  filters: NonNullable<ProposalScope> & PlatformWriteProposalPersistenceFilters
+): Promise<WriteProposalRecord[]> {
+  const persisted = await listPersistedProposals(options, limit, filters);
   if (persisted) return persisted;
   return Array.from(records.values())
-    .filter((proposal) => proposalVisibleForScope(proposal, tenantFilters))
-    .filter((proposal) => proposalMatchesListQuery(proposal, tenantFilters))
+    .filter((proposal) => proposalVisibleForScope(proposal, filters) && writeProposalMatchesListQuery(proposal, filters))
     .sort(compareProposals)
-    .slice(0, bounded);
+    .slice(0, limit);
+}
+
+/** Private scheduler hint only. False authorizes no work and is never cached. */
+export async function hasPendingIntakeCandidates(
+  records: Map<string, WriteProposalRecord>,
+  options: PlatformWriteProposalServicesOptions,
+  scope: { organizationId: string; spaceId: string; projectId: string }
+): Promise<boolean> {
+  const tenant = requiredActionWriteTenantScope(scope);
+  if (!tenant.projectId?.trim()) throw new HttpRouteError("Pending intake probe requires a project", 400);
+  const persistence = options.persistence ?? options.kernelPersistence?.writeProposals;
+  if (persistence) {
+    // Older providers cannot prove an empty durable queue. Keep the original
+    // full policy path until they implement the narrow existence projection.
+    if (!persistence.hasPendingIntakeProposals) return true;
+    const pending = await persistence.hasPendingIntakeProposals(proposalNamespace(options), tenant);
+    if (typeof pending !== "boolean") throw new HttpRouteError("Pending intake probe is unavailable", 503);
+    return pending;
+  }
+  return Array.from(records.values()).some(record => proposalVisibleForScope(record, tenant)
+    && (record.status === "draft" || record.status === "approved"
+      && typeof record.approvalPolicy?.policyId === "string" && record.approvalPolicy.policyId.length > 0));
 }
 
 export async function getVisibleProposal(
   records: Map<string, WriteProposalRecord>,
   options: PlatformWriteProposalServicesOptions,
   proposalId: string,
-  filters: ProposalScope
+  filters: ProposalScope,
+  evidenceMode:"read"|"act"|"receipt"="act"
 ): Promise<WriteProposalRecord> {
   const tenantFilters = requiredActionWriteTenantScope(filters);
   const proposal = options.persistence
@@ -71,6 +138,7 @@ export async function getVisibleProposal(
   if (!proposal || !proposalVisibleForScope(proposal, tenantFilters)) {
     throw new HttpRouteError("proposal not found", 404);
   }
+  await authorizeProposalActionRuntime(proposal, options,evidenceMode);
   return proposal;
 }
 
@@ -97,11 +165,75 @@ export async function listVisibleOutbox(
   const tenantFilters = requiredActionWriteTenantScope(filters);
   const bounded = boundedLimit(limit);
   const persisted = await listPersistedOutbox(options, bounded, tenantFilters);
-  if (persisted) return persisted;
-  return Array.from(outboxRecords.values())
+  if (persisted) return runtimeAuthorizedRecords(persisted, options);
+  return runtimeAuthorizedRecords(Array.from(outboxRecords.values())
     .filter((outbox) => outboxVisibleForScope(outbox, tenantFilters))
     .sort(compareOutbox)
-    .slice(0, bounded);
+    .slice(0, bounded), options);
+}
+
+/** Internal recovery scan, not a business read surface. Only terminal durable
+ * records in the requested tenant/project may reach the status preflight. */
+export async function listTerminalOutboxForProposalRecovery(
+  outboxRecords: Map<string, WriteExecutionOutboxRecord>,
+  options: PlatformWriteProposalServicesOptions,
+  limit: number,
+  filters: ProposalScope,
+  before?: PlatformPersistenceRecordCursor
+): Promise<WriteExecutionOutboxRecoveryRow[]> {
+  const tenant = requiredActionWriteTenantScope(filters);
+  const persistence = options.persistence ?? options.kernelPersistence?.writeProposals;
+  const bounded = boundedLimit(limit);
+  const page = persistence
+    ? await persistence.listWriteExecutionOutboxRecoveryPage(proposalNamespace(options), bounded, tenant, before)
+    : inMemoryTerminalOutboxRecoveryPage(
+      Array.from(outboxRecords.values()).filter(outbox => outboxVisibleForScope(outbox, tenant)), bounded, before
+    );
+  return page.filter(({ outbox }) => outboxVisibleForScope(outbox, tenant) && hasTerminalExecutionReceipt(outbox));
+}
+
+/** An internal status-only preflight: no Action discovery or authority resolution
+ * is needed when recovery would do nothing. Never substitute a cached proposal
+ * for configured durable persistence, or expose its raw business payload. */
+export async function alignedTerminalOutboxesForProposalRecovery(
+  proposalRecords: Map<string, WriteProposalRecord>,
+  options: PlatformWriteProposalServicesOptions,
+  outboxes: readonly WriteExecutionOutboxRecord[]
+): Promise<ReadonlySet<WriteExecutionOutboxRecord>> {
+  if (outboxes.length > 200) throw new Error("Proposal recovery status reads exceed the 200-record bound.");
+  const persistence = options.persistence ?? options.kernelPersistence?.writeProposals;
+  const groups = new Map<string, { scope: ProposalLifecycleScope; outboxes: WriteExecutionOutboxRecord[] }>();
+  for (const outbox of outboxes) {
+    if (!hasTerminalExecutionReceipt(outbox)) continue;
+    const scope = requiredActionWriteTenantScope(actionWriteScope(outbox));
+    const key = JSON.stringify([scope.organizationId, scope.spaceId, scope.projectId, scope.resourceId, scope.resourceType]);
+    let group = groups.get(key);
+    if (!group) { group = { scope, outboxes: [] }; groups.set(key, group); }
+    group.outboxes.push(outbox);
+  }
+  const aligned = new Set<WriteExecutionOutboxRecord>();
+  for (const { scope, outboxes: group } of groups.values()) {
+    const ids = [...new Set(group.map(outbox => outbox.proposalId))];
+    const states = new Map<string, WriteProposalRecord["status"]>();
+    if (persistence?.getWriteProposalLifecycleStates) {
+      const rows = await persistence.getWriteProposalLifecycleStates(proposalNamespace(options), ids, scope);
+      for (const row of rows) {
+        if (!ids.includes(row.proposalId) || states.has(row.proposalId)) throw new Error("Invalid proposal lifecycle projection.");
+        states.set(row.proposalId, row.status);
+      }
+    } else {
+      // Explicit compatibility path for older providers. Durable configured
+      // storage remains authoritative; process cache is only the no-provider mode.
+      for (const id of ids) {
+        const proposal = persistence
+          ? await persistence.getWriteProposal(proposalNamespace(options), id, scope)
+          : proposalRecords.get(actionWriteCacheKey(id, scope));
+        if (proposal?.proposalId === id && proposalVisibleForScope(proposal, scope)) states.set(id, proposal.status);
+      }
+    }
+    for (const outbox of group) if (states.get(outbox.proposalId) === outbox.status) aligned.add(outbox);
+  }
+  return aligned;
 }
 
 export async function listVisibleOutboxAlerts(
@@ -127,13 +259,16 @@ export async function getVisibleOutbox(
   outboxRecords: Map<string, WriteExecutionOutboxRecord>,
   options: PlatformWriteProposalServicesOptions,
   outboxId: string,
-  filters: ProposalScope
+  filters: ProposalScope,
+  evidenceMode:"read"|"act"|"receipt"="act"
 ): Promise<WriteExecutionOutboxRecord | null> {
   const tenantFilters = requiredActionWriteTenantScope(filters);
   const outbox = options.persistence
     ? await getPersistedOutbox(options, outboxId, tenantFilters)
     : outboxRecords.get(actionWriteCacheKey(outboxId, tenantFilters)) ?? null;
-  return outbox && outboxVisibleForScope(outbox, tenantFilters) ? outbox : null;
+  if (!outbox || !outboxVisibleForScope(outbox, tenantFilters)) return null;
+  await authorizeProposalActionRuntime(outbox, options,evidenceMode);
+  return outbox;
 }
 
 async function listOutboxForDrain(
@@ -173,11 +308,10 @@ export async function claimOutboxForDrain(
       boundedLimit(limit),
       {
         ...filters,
-        now: now.toISOString(),
         force,
         workerId,
         leaseTokenSeed: randomUUID(),
-        leaseUntil: new Date(now.getTime() + boundedWriteExecutionClaimLeaseMs(options.writeExecutionClaimLeaseMs)).toISOString()
+        leaseDurationMs: boundedWriteExecutionClaimLeaseMs(options.writeExecutionClaimLeaseMs)
       }
     );
     for (const claim of claimed) {
@@ -193,6 +327,7 @@ interface WriteExecutionOutboxClaimHeartbeat {
   current(): PlatformWriteExecutionOutboxClaim | ({ outbox: WriteExecutionOutboxRecord } & Partial<PlatformWriteExecutionOutboxClaimFence>);
   lostLease(): boolean;
   signal: AbortSignal;
+  confirmActive(beginDispatch?: boolean): Promise<WriteExecutionOutboxInterruptedDispatch | undefined>;
   stop(): Promise<void>;
 }
 
@@ -206,13 +341,15 @@ export function startWriteExecutionOutboxClaimHeartbeat(
   let lost = false;
   let stopped = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  let inFlight: Promise<void> = Promise.resolve();
+  let inFlight: Promise<void> | undefined;
+  let dispatchStartedAt: string | undefined;
   const renew = options.persistence?.renewWriteExecutionOutboxClaim;
   if (!isCompleteClaimFence(claimed)) {
     return {
       current: () => active,
       lostLease: () => false,
       signal: controller.signal,
+      confirmActive: async () => undefined,
       stop: async () => undefined
     };
   }
@@ -223,6 +360,7 @@ export function startWriteExecutionOutboxClaimHeartbeat(
       current: () => active,
       lostLease: () => lost,
       signal: controller.signal,
+      confirmActive: async () => { controller.signal.throwIfAborted(); return undefined; },
       stop: async () => undefined
     };
   }
@@ -234,27 +372,34 @@ export function startWriteExecutionOutboxClaimHeartbeat(
     lost = true;
     controller.abort(new Error(`Governed write execution claim lease was lost for '${claimed.outbox.outboxId}'.`));
   };
+  const renewLease = (beginDispatch = false): Promise<void> => {
+    const markDispatch = beginDispatch && !dispatchStartedAt;
+    if (inFlight) return markDispatch ? inFlight.then(() => renewLease(true)) : inFlight;
+    if (lost || stopped) return Promise.resolve();
+    inFlight = (async () => {
+      const renewed = await renew.call(options.persistence, proposalNamespace(options), {
+        ...tenant,
+        outboxId: claimed.outbox.outboxId,
+        workerId: claimed.workerId,
+        leaseToken: claimed.leaseToken,
+        fence: claimed.fence,
+        leaseDurationMs: leaseMs,
+        ...(markDispatch ? { beginDispatch: true as const } : {})
+      });
+      if (!renewed || (markDispatch && !renewed.dispatchStartedAt)) {
+        loseLease();
+        return;
+      }
+      active = { ...active, ...renewed };
+      if (renewed.dispatchStartedAt) dispatchStartedAt = renewed.dispatchStartedAt;
+    })().catch(loseLease).finally(() => { inFlight = undefined; });
+    return inFlight;
+  };
   const schedule = (): void => {
     if (stopped || lost) return;
     timer = setTimeout(() => {
       timer = undefined;
-      inFlight = (async () => {
-        const renewedAt = new Date();
-        const renewed = await renew.call(options.persistence, proposalNamespace(options), {
-          ...tenant,
-          outboxId: claimed.outbox.outboxId,
-          workerId: active.workerId!,
-          leaseToken: active.leaseToken!,
-          fence: active.fence!,
-          now: renewedAt.toISOString(),
-          leaseUntil: new Date(renewedAt.getTime() + leaseMs).toISOString()
-        });
-        if (!renewed) {
-          loseLease();
-          return;
-        }
-        active = { ...active, ...renewed };
-      })().catch(loseLease).finally(schedule);
+      void renewLease().then(schedule);
     }, heartbeatMs);
     timer.unref?.();
   };
@@ -264,6 +409,11 @@ export function startWriteExecutionOutboxClaimHeartbeat(
     current: () => active,
     lostLease: () => lost,
     signal: controller.signal,
+    confirmActive: async (beginDispatch = false) => {
+      await renewLease(beginDispatch);
+      controller.signal.throwIfAborted();
+      return dispatchStartedAt ? { startedAt: dispatchStartedAt, fence: claimed.fence } : undefined;
+    },
     stop: async () => {
       stopped = true;
       if (timer) {
@@ -277,8 +427,8 @@ export function startWriteExecutionOutboxClaimHeartbeat(
 
 function boundedWriteExecutionClaimLeaseMs(value: number | undefined): number {
   return Math.max(
-    1_000,
-    Math.min(Number.isFinite(value) ? Math.floor(value ?? WRITE_EXECUTION_CLAIM_LEASE_MS) : WRITE_EXECUTION_CLAIM_LEASE_MS, 30 * 60 * 1_000)
+    WRITE_EXECUTION_OUTBOX_MIN_LEASE_MS,
+    Math.min(Number.isFinite(value) ? Math.floor(value ?? WRITE_EXECUTION_CLAIM_LEASE_MS) : WRITE_EXECUTION_CLAIM_LEASE_MS, WRITE_EXECUTION_OUTBOX_MAX_LEASE_MS)
   );
 }
 
@@ -294,7 +444,7 @@ async function getPersistedProposal(
 async function listPersistedProposals(
   options: PlatformWriteProposalServicesOptions,
   limit: number,
-  filters: ProposalScope
+  filters: PlatformWriteProposalPersistenceFilters
 ): Promise<WriteProposalRecord[] | null> {
   if (!options.persistence) return null;
   return await options.persistence.listWriteProposals(proposalNamespace(options), limit, filters);
@@ -346,6 +496,11 @@ async function withCachedRecordRollback<T>(
   }
 }
 
+function persistedActionPayload<T extends WriteProposalRecord | WriteExecutionOutboxRecord>(record: T): T {
+  // Hash the same payload stored in JSONB, including its treatment of absent optional fields.
+  return JSON.parse(JSON.stringify(record)) as T;
+}
+
 export async function cacheAndPersistProposal(
   records: Map<string, WriteProposalRecord>,
   options: PlatformWriteProposalServicesOptions,
@@ -353,8 +508,9 @@ export async function cacheAndPersistProposal(
   eventType: string,
   eventPayload: Record<string, unknown>
 ): Promise<void> {
-  await withCachedRecordRollback(records, actionWriteCacheKey(proposal.proposalId, proposal), proposal, () =>
-    persistProposal(records, options, proposal, eventType, eventPayload)
+  const record = options.kernelPersistence ? persistedActionPayload(proposal) : proposal;
+  await withCachedRecordRollback(records, actionWriteCacheKey(record.proposalId, record), record, () =>
+    persistProposal(records, options, record, eventType, eventPayload)
   );
 }
 
@@ -366,8 +522,9 @@ export async function cacheAndPersistExecutionOutbox(
   eventPayload: Record<string, unknown>,
   expectedClaim?: Partial<PlatformWriteExecutionOutboxClaimFence>
 ): Promise<void> {
-  await withCachedRecordRollback(records, actionWriteCacheKey(outbox.outboxId, outbox), outbox, () =>
-    persistExecutionOutbox(records, options, outbox, eventType, eventPayload, expectedClaim)
+  const record = options.kernelPersistence ? persistedActionPayload(outbox) : outbox;
+  await withCachedRecordRollback(records, actionWriteCacheKey(record.outboxId, record), record, () =>
+    persistExecutionOutbox(records, options, record, eventType, eventPayload, expectedClaim)
   );
 }
 
@@ -382,28 +539,28 @@ async function persistProposal(
   const namespace = proposalNamespace(options);
   const updatedAt = new Date().toISOString();
   const event = proposalAuditEvent(namespace, proposal, eventType, eventPayload, updatedAt);
-    const decisionActor = proposal.approvedBy ?? proposal.rejectedBy ?? proposal.withdrawnBy ?? proposal.requestedBy;
-  if (options.kernelPersistence) {
-    const activeViewProposals = await authoritativeProposalActiveView(records, options, proposal);
-    const projectionLedger = await commitPlatformDatasetKernelProjectionWriteBatch(
-      options.kernelPersistence,
-      [{ kind: "governed-write.proposal.upsert", namespace, proposal, event }],
-      platformDatasetKernelWriteProjectionFromActionWriteProposal(proposal, {
-        generatedAt: updatedAt,
-        actor: decisionActor,
-        operation: eventType === "governed_write.proposal.created" ? "append" : "update",
-        activeViewProposals
-      }),
-      {
-        namespace,
-        ...(proposal.organizationId ? { organizationId: proposal.organizationId } : {}),
-        ...(proposal.spaceId ? { spaceId: proposal.spaceId } : {}),
-        actor: decisionActor
+  const kernel = options.kernelPersistence;
+  if (kernel) {
+    const tenant = requiredActionWriteTenantScope(proposal);
+    const dataset = platformDatasetKernelDatasetRefFromActionWriteProposalHistory(proposal);
+    const actor = proposal.approvedBy ?? proposal.rejectedBy ?? proposal.withdrawnBy ?? proposal.requestedBy;
+    await withActionProjectionLock(kernel, namespace, tenant, dataset, async () => {
+      const activeViewProposals = await authoritativeProposalActiveView(records, options, proposal);
+      const projectionLedger = await commitPlatformDatasetKernelProjectionWriteBatch(
+        kernel,
+        [{ kind: "governed-write.proposal.upsert", namespace, proposal, event }],
+        platformDatasetKernelWriteProjectionFromActionWriteProposal(proposal, {
+          generatedAt: new Date().toISOString(),
+          actor,
+          operation: eventType === "governed_write.proposal.created" ? "append" : "update",
+          activeViewProposals
+        }),
+        { namespace, organizationId: tenant.organizationId, spaceId: tenant.spaceId, actor }
+      );
+      if (!projectionLedger.activeView) {
+        throw new HttpRouteError("DatasetKernel governed write proposal did not publish an active view", 500);
       }
-    );
-    if (!projectionLedger.activeView) {
-      throw new HttpRouteError("DatasetKernel governed write proposal did not publish an active view", 500);
-    }
+    });
     return;
   }
   await options.persistence?.upsertWriteProposal(namespace, proposal, event);
@@ -420,31 +577,32 @@ async function persistExecutionOutbox(
   if (!options.persistence && !options.kernelPersistence) return;
   const namespace = proposalNamespace(options);
   const event = outboxAuditEvent(namespace, outbox, eventType, eventPayload);
-  if (options.kernelPersistence) {
-    const activeViewOutbox = await authoritativeOutboxActiveView(outboxRecords, options, outbox);
-    const projectionLedger = await commitPlatformDatasetKernelProjectionWriteBatch(
-      options.kernelPersistence,
-      [{
-        kind: "governed-write.execution-outbox.upsert",
-        namespace,
-        outbox,
-        event,
-        ...(isCompleteClaimFence(expectedClaim) ? { expectedClaim } : {})
-      }],
-      platformDatasetKernelWriteProjectionFromActionWriteExecutionOutbox(outbox, {
-        generatedAt: outbox.updatedAt,
-        operation: eventType === "governed_write.proposal.execution_outbox_recorded" ? "append" : "update",
-        activeViewOutbox
-      }),
-      {
-        namespace,
-        ...(outbox.organizationId ? { organizationId: outbox.organizationId } : {}),
-        ...(outbox.spaceId ? { spaceId: outbox.spaceId } : {})
+  const kernel = options.kernelPersistence;
+  if (kernel) {
+    const tenant = requiredActionWriteTenantScope(outbox);
+    const dataset = platformDatasetKernelDatasetRefFromActionWriteExecutionOutboxHistory(outbox);
+    await withActionProjectionLock(kernel, namespace, tenant, dataset, async () => {
+      const activeViewOutbox = await authoritativeOutboxActiveView(outboxRecords, options, outbox);
+      const projectionLedger = await commitPlatformDatasetKernelProjectionWriteBatch(
+        kernel,
+        [{
+          kind: "governed-write.execution-outbox.upsert",
+          namespace,
+          outbox,
+          event,
+          ...(isCompleteClaimFence(expectedClaim) ? { expectedClaim } : {})
+        }],
+        platformDatasetKernelWriteProjectionFromActionWriteExecutionOutbox(outbox, {
+          generatedAt: outbox.updatedAt,
+          operation: eventType === "governed_write.proposal.execution_outbox_recorded" ? "append" : "update",
+          activeViewOutbox
+        }),
+        { namespace, organizationId: tenant.organizationId, spaceId: tenant.spaceId }
+      );
+      if (!projectionLedger.activeView) {
+        throw new HttpRouteError("DatasetKernel governed write execution outbox did not publish an active view", 500);
       }
-    );
-    if (!projectionLedger.activeView) {
-      throw new HttpRouteError("DatasetKernel governed write execution outbox did not publish an active view", 500);
-    }
+    });
     return;
   }
   await options.persistence?.upsertWriteExecutionOutbox(
@@ -455,7 +613,25 @@ async function persistExecutionOutbox(
   );
 }
 
-function isCompleteClaimFence(
+function withActionProjectionLock(
+  persistence: PlatformPersistenceService,
+  namespace: string,
+  tenant: { organizationId: string; spaceId: string },
+  dataset: PlatformDatasetKernelDatasetRef,
+  publish: () => Promise<void>
+): Promise<void> {
+  if (!persistence.withAdvisoryLock) {
+    throw new HttpRouteError("DatasetKernel governed write requires a durable projection lock", 503);
+  }
+  // The snapshot must be loaded after acquiring the same lock used by every writer of this head.
+  const key = JSON.stringify([
+    tenant.organizationId, tenant.spaceId, namespace, dataset.datasetId,
+    ...platformDatasetKernelDatasetScopeFields.map(field => dataset[field] ?? "")
+  ]);
+  return persistence.withAdvisoryLock(`governed-write:projection:${key}`, publish);
+}
+
+export function isCompleteClaimFence(
   claim: Partial<PlatformWriteExecutionOutboxClaimFence> | undefined
 ): claim is PlatformWriteExecutionOutboxClaimFence {
   return Boolean(
@@ -549,6 +725,33 @@ function outboxAuditEvent(
   };
 }
 
+export async function recordBlockedOutboxProjection(
+  options: PlatformWriteProposalServicesOptions,
+  outbox: WriteExecutionOutboxRecord,
+  status: number
+): Promise<void> {
+  const event = outboxAuditEvent(proposalNamespace(options), outbox, "governed_write.execution_outbox.projection_blocked", {
+    outboxStatus: outbox.status,
+    projectionBlocked: true,
+    status
+  });
+  event.createdAt = new Date().toISOString();
+  if (options.kernelPersistence) {
+    const tenant = requiredActionWriteTenantScope(outbox);
+    await options.kernelPersistence.appendEvent({
+      organizationId: tenant.organizationId,
+      spaceId: tenant.spaceId,
+      namespace: event.namespace,
+      area: "governed-write",
+      recordId: event.subjectId,
+      eventType: event.eventType,
+      payload: event.payload
+    });
+  } else {
+    await options.persistence?.appendWriteAuditEvent?.(event);
+  }
+}
+
 function proposalAuditEvent(
   namespace: string,
   proposal: WriteProposalRecord,
@@ -600,23 +803,6 @@ export function proposalVisibleForScope(proposal: WriteProposalRecord, filters: 
   return true;
 }
 
-function proposalMatchesListQuery(
-  proposal: WriteProposalRecord,
-  filters: ProposalScope & {
-    actionTypeIds?: string[];
-    objectFocus?: WriteProposalObjectFocus;
-  }
-): boolean {
-  if (
-    filters?.actionTypeIds?.length
-    && (!proposal.actionTypeId || !filters.actionTypeIds.includes(proposal.actionTypeId))
-  ) {
-    return false;
-  }
-  return !filters?.objectFocus
-    || writeProposalTargetsObjectFocus(proposal, filters.objectFocus);
-}
-
 function outboxVisibleForScope(outbox: WriteExecutionOutboxRecord, filters: ProposalScope): boolean {
   if (!filters) return true;
   if (filters.projectId && outbox.projectId !== filters.projectId) return false;
@@ -629,4 +815,15 @@ function outboxVisibleForScope(outbox: WriteExecutionOutboxRecord, filters: Prop
 
 export function boundedLimit(limit: number): number {
   return Math.max(1, Math.min(Number.isFinite(limit) ? Math.floor(limit) : 20, 200));
+}
+
+async function runtimeAuthorizedRecords<T extends Parameters<typeof authorizeProposalActionRuntime>[0]>(records: T[], options: PlatformWriteProposalServicesOptions): Promise<T[]> {
+  if (!options.actionRuntimeAuthority&&!options.nativeSourceAuthority&&!options.evidenceOriginAuthority&&!records.some(record=>actionEvidenceOrigin(record)!==undefined)) return records;
+  const visible: T[] = [];
+  const authorize = createProposalActionRuntimeBatch(options,"read");
+  for (const record of records) {
+    try {await authorize(record); visible.push(record);}
+    catch (error) {if (![403, 404].includes((error as {status?: number}).status ?? 0)) throw error;}
+  }
+  return visible;
 }

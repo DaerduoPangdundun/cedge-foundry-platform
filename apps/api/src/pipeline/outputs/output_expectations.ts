@@ -23,7 +23,12 @@ function columnIndexes(
     const index = artifact.columns.findIndex((column) => column.key === columnKey);
     if (index < 0) {
       throw expectationError(
-        `pipeline output ${artifact.targetId} expectation ${expectationId} references unavailable column ${columnKey}`
+        `pipeline output ${artifact.targetId} expectation ${expectationId} failed: references unavailable column ${columnKey}`
+      );
+    }
+    if (artifact.columns.some((column, candidateIndex) => candidateIndex > index && column.key === columnKey)) {
+      throw expectationError(
+        `pipeline output ${artifact.targetId} expectation ${expectationId} failed: output column ${columnKey} is ambiguous`
       );
     }
     return index;
@@ -41,8 +46,9 @@ function evaluateRowCount(
     ? artifact.rows.length >= expectation.threshold
     : artifact.rows.length <= expectation.threshold;
   if (!passed) {
+    const bound = expectation.kind === "rowCountMinimum" ? "at least" : "at most";
     throw expectationError(
-      `pipeline output ${artifact.targetId} expectation ${expectation.id} failed: row count ${artifact.rows.length}`
+      `pipeline output ${artifact.targetId} expectation ${expectation.id} failed: row count ${artifact.rows.length}, expected ${bound} ${expectation.threshold}`
     );
   }
   return {
@@ -69,7 +75,7 @@ function evaluateSingleColumn(
   if (failureCount) {
     const issue = expectation.kind === "columnNonNull" ? "null values" : "duplicate values";
     throw expectationError(
-      `pipeline output ${artifact.targetId} expectation ${expectation.id} failed: ${failureCount} ${issue}`
+      `pipeline output ${artifact.targetId} expectation ${expectation.id} failed: ${failureCount} ${issue} in ${expectation.columnKey}`
     );
   }
   return {

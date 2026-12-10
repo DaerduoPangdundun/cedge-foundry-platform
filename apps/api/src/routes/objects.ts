@@ -1,10 +1,16 @@
+import {readNativeJsonBodyWithSchema} from "../http/read_native_json_body_with_schema.js";
+import {objectSetPolicyBodySchema,objectQueryBodySchema,objectAggregationBodySchema,objectChoroplethBodySchema,objectSecurityExplainBodySchema,objectTileProviderBodySchema} from "../platform/objects/http/object_route_request_schemas.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type {
+  PlatformObjectDatasourceAccessProof,
+  PlatformObjectQueryScope,
   PlatformObjectRecordResponse,
-  PlatformObjectSecurityExplainResponse
+  PlatformObjectSecurityExplainResponse,
+  PlatformObjectSetAccessRequest,
+  PlatformObjectSetPrincipal
 } from "#shared/objects";
 import type { DeveloperApplicationVerifiedContext } from "#shared/developer-applications";
-import { readBody, sendJson } from "../http/http.js";
+import { MAX_REQUEST_BODY_BYTES, sendJson } from "../http/http.js";
 import { HttpRouteError, matchRoutePath, sendRouteError } from "../http/route_helpers.js";
 import {
   emptyObjectProviderRegistry,
@@ -18,12 +24,12 @@ import {
   readObjectRecordPageRequestBody,
   readObjectSetPolicyRequestBody,
   readQueryRequestBody,
-} from "../platform/objects/route_model.js";
+} from "../platform/objects/http/route_model.js";
 import {
   objectSetPolicyRegistryResponse,
   principalCanManageObjectSetPolicies
-} from "../platform/objects/platform_object_set_policies.js";
-import { projectPlatformObjectQueryTimeSeries } from "../platform/objects/platform_object_time_series_projection.js";
+} from "../platform/objects/sets/platform_object_set_policies.js";
+import { projectPlatformObjectQueryTimeSeries } from "../platform/objects/spatial/platform_object_time_series_projection.js";
 import type {
   PlatformIdentityService,
   PlatformFoundryConfigService,
@@ -32,8 +38,8 @@ import type {
   PlatformObjectService,
   PlatformOntologyService
 } from "../core/runtime/platform_runtime_services.js";
-import { projectContextFiltersFromUrl } from "../platform/projects/project_context_filtering.js";
-import type { PlatformProjectContextFilters } from "../platform/projects/project_context_filtering.js";
+import { projectContextFiltersFromUrl } from "../platform/projects/access/project_context_filtering.js";
+import type { PlatformProjectContextFilters } from "../platform/projects/access/project_context_filtering.js";
 import type { PlatformProjectService } from "../platform/projects/platform_project_contract.js";
 import type { DeveloperApplicationService } from "../platform/developer-applications/developer_application_service.js";
 import type { PlatformPersistenceService } from "../core/persistence/platform_persistence_service.js";
@@ -41,38 +47,44 @@ import {
   PLATFORM_PERMISSION_PLATFORM_ADMIN,
   type PlatformAuthService
 } from "../platform/identity/platform_auth.js";
+import { principalPermissionSet } from "../platform/identity/access/platform_principal.js";
 import {
   bindRouteObjectDatasourceAccess,
-  routeObjectReadAccessRequest,
-  routeObjectSetAccessRequest,
   routeObjectSetPrincipal
-} from "./route_object_set_principal.js";
+} from "./access/route_object_set_principal.js";
+import {nativeObjectSourceRouteReadAccessRequest as routeObjectReadAccessRequest,
+  nativeObjectSourceRouteAccessRequest as routeObjectSetAccessRequest} from "./capabilities/native_object_source_access.js";
 import {
   requireRoutePermission,
   requireRouteSessionUser,
   requireRouteUser,
   routeSessionTenantScope
 } from "./route_auth.js";
-import { requireRouteProjectAccess } from "./route_project_access.js";
+import { requireRouteProjectAccess, serverResolvedPrincipalCanReadProjectScope } from "./access/route_project_access.js";
 import { resolveRouteOntologyProjectAccess } from "./ontology/ontology_project_access.js";
-import { platformObjectQueryKernelReadModel } from "../platform/objects/platform_object_query.js";
+import { platformObjectQueryKernelReadModel } from "../platform/objects/query/platform_object_query.js";
 import {
   rejectApplicationTokenForUnsupportedRoute,
   requestHasApplicationToken,
   requireApplicationRestriction
-} from "./application_restrictions.js";
+} from "./applications/application_restrictions.js";
 import {
   decodePlatformObjectTileBindingSet,
   platformObjectTileCacheControl
-} from "../platform/objects/platform_object_tiles.js";
-import { recordOntologyUsage } from "../ontology/manager/ontology_manager_experience.js";
-import { handleObjectSetGovernanceRoutes } from "./object_set_governance_routes.js";
-import { handleObjectLinkRoutes } from "./object_link_routes.js";
-import { handleObjectSetRoutes } from "./object_set_routes.js";
+} from "../platform/objects/spatial/platform_object_tiles.js";
+import { recordOntologyQueryUsage, recordOntologyUsage } from "../ontology/manager/ontology_manager_experience.js";
+import { ontologyControlPlaneNamespace } from "./ontology/ontology_route_context.js";
+import { resolveOntologyDraftBranchId } from "./ontology/ontology_branch_registry.js";
+import {createRouteAipModelAccess} from "../http/route_aip_model_access.js";
+import {platformOperationAuthorityDigest} from "../platform/operations/platform_operation_project_authority.js";
+import { handleObjectSetGovernanceRoutes } from "./objects/object_set_governance_routes.js";
+import { handleObjectLinkRoutes } from "./objects/object_link_routes.js";
+import { objectDraftPreviewAccess } from "./objects/object_draft_preview_access.js";
+import { handleObjectSetRoutes } from "./objects/object_set_routes.js";
 import {
   queryValidatedDraftObjectPreviewPage,
   ValidatedDraftObjectPreviewError
-} from "../platform/objects/platform_validated_draft_object_preview.js";
+} from "../platform/objects/sources/platform_validated_draft_object_preview.js";
 
 interface ObjectRouteContext {
   objects: PlatformObjectService;
@@ -122,7 +134,7 @@ export async function handleObjectRoutes(
         await routeObjectReadAccessRequest(request, url, context)
       ), query.timeSeriesBuckets);
       sendJson(response, result);
-      await recordObjectUsageBestEffort(request, context, url, query.objectTypeId, application);
+      await recordObjectUsageBestEffort(request, context, url, query.objectTypeId, application, query);
       return true;
     }
 
@@ -172,7 +184,7 @@ export async function handleObjectRoutes(
       if (!principalCanManageObjectSetPolicies(principal)) {
         throw new ObjectRouteError("saved ObjectSet policy write access denied", 403);
       }
-      const policyRequest = readObjectSetPolicyRequestBody(await readBody(request));
+      const policyRequest = await readNativeJsonBodyWithSchema(request, MAX_REQUEST_BODY_BYTES, objectSetPolicyBodySchema, readObjectSetPolicyRequestBody);
       if (policyRequest.groupIds?.length) {
         const actor = await requireRouteUser(request, context.auth);
         if (!context.auth?.validateObjectSecurityReferences) {
@@ -205,7 +217,7 @@ export async function handleObjectRoutes(
       await requireObjectSecurityManagementAccess(request, url, context);
       const actor = await routeObjectSetPrincipal(request, url, context);
       if (!actor.id) throw new ObjectRouteError("verified security administrator identity is required", 401);
-      const body = objectRecordBody(await readBody(request));
+      const body = await readNativeJsonBodyWithSchema(request, MAX_REQUEST_BODY_BYTES, objectSecurityExplainBodySchema, objectRecordBody);
       const objectTypeId = requiredBodyString(body.objectTypeId, "objectTypeId");
       const objectId = requiredBodyString(body.objectId, "objectId");
       const principalId = optionalBodyString(body.principalId) ?? actor.id;
@@ -219,8 +231,16 @@ export async function handleObjectRoutes(
           ...(access.organizationId ? { organizationId: access.organizationId } : {}),
           ...(access.spaceId ? { spaceId: access.spaceId } : {})
         });
-        if (!principal) throw new ObjectRouteError("security simulation account is unavailable", 404);
+        if (!principal?.id) throw new ObjectRouteError("security simulation account is unavailable", 404);
+        const proof = await simulationDatasourceAccess(context.projects, access, principal);
+        if (!proof) {
+          sendJson(response, unreadableObjectSecurityExplanation(
+            objectTypeId, objectId, principal.id, "The evaluated account does not have read access to the requested scope."
+          ));
+          return true;
+        }
         access.principal = principal;
+        access.datasourceAccess = proof;
       }
       const explanation = await objects.explainSecurity(
         objectTypeId,
@@ -229,7 +249,10 @@ export async function handleObjectRoutes(
         objectLookupScopeFromUrl(url)
       );
       if (!explanation) {
-        sendJson(response, { error: "object not found" }, 404);
+        // The governed lookup deliberately does not distinguish a missing record from a filtered one.
+        sendJson(response, unreadableObjectSecurityExplanation(
+          objectTypeId, objectId, access.principal?.id ?? principalId, "No readable object was found in the requested scope for the evaluated account."
+        ));
         return true;
       }
       sendJson(response, crossPrincipalSimulation
@@ -241,7 +264,7 @@ export async function handleObjectRoutes(
     if (request.method === "POST" && url.pathname === "/api/object-tiles/providers") {
       if (!objects.objectTileProvider) throw new ObjectRouteError("Object Tile providers are not supported", 501);
       await requireObjectScopeAccess(request, url, context, "read");
-      const body = objectRecordBody(await readBody(request));
+      const body = await readNativeJsonBodyWithSchema(request, MAX_REQUEST_BODY_BYTES, objectTileProviderBodySchema, objectRecordBody);
       const query = readQueryRequestBody(JSON.stringify(body.query ?? {}));
       if (!query.objectTypeId) throw new ObjectRouteError("query.objectTypeId is required", 400);
       await requireObjectApplicationAccess(request, url, context, "objects.query", query.objectTypeId);
@@ -257,7 +280,15 @@ export async function handleObjectRoutes(
       if (!objects.objectTile) throw new ObjectRouteError("Object Tiles are not supported", 501);
       await requireObjectScopeAccess(request, url, context, "read");
       const y = objectTileFileCoordinate(objectTileRoute.tile);
-      const tile = await objects.objectTile({
+      const access=await routeObjectReadAccessRequest(request,url,context),auth=context.auth;
+      if(!auth)throw new ObjectRouteError("Object tile identity authority is unavailable",503);
+      const session=await requireRouteSessionUser(request,auth),credential=createRouteAipModelAccess(request,auth,session);
+      const tenant=routeSessionTenantScope(session),initialPrincipal=await credential.resolvePrincipal(session.user.userId,tenant);
+      if(!initialPrincipal)throw new ObjectRouteError("Object tile credential is unavailable",401);
+      const originalAuthority=platformOperationAuthorityDigest(initialPrincipal),disconnected=new AbortController();
+      const onDisconnect=()=>{if(!response.writableEnded)disconnected.abort(new Error("Object tile reader disconnected"));};response.once("close",onDisconnect);
+      let tile:Awaited<ReturnType<NonNullable<PlatformObjectService["objectTile"]>>>;
+      try{tile = await objects.objectTile({
         objectSetId: objectTileRoute.objectSetId,
         ...(url.searchParams.get("objectSetVersion")?.trim()
           ? { objectSetGeneratedAt: url.searchParams.get("objectSetVersion")!.trim() }
@@ -266,7 +297,11 @@ export async function handleObjectRoutes(
         z: objectTileCoordinate(objectTileRoute.z, "z"),
         x: objectTileCoordinate(objectTileRoute.x, "x"),
         y
-      }, await routeObjectReadAccessRequest(request, url, context));
+      }, access,{signal:disconnected.signal,authorize:async()=>{
+        const principal=await credential.resolvePrincipal(session.user.userId,tenant);
+        if(!principal||platformOperationAuthorityDigest(principal)!==originalAuthority)throw new ObjectRouteError("Object tile credential permissions changed",403);
+        await requireObjectScopeAccess(request,url,context,"read");
+      }});}finally{response.off("close",onDisconnect);}
       if (!tile) {
         sendJson(response, { error: "object tile provider not found" }, 404);
         return true;
@@ -284,20 +319,21 @@ export async function handleObjectRoutes(
     }
 
     if (request.method === "POST" && url.pathname === "/api/objects/query") {
-      await requireObjectScopeAccess(request, url, context, "read");
-      const query = readQueryRequestBody(await readBody(request));
-      const application = await requireObjectApplicationAccess(request, url, context, "objects.query", query.objectTypeId);
+      const query = await readNativeJsonBodyWithSchema(request, MAX_REQUEST_BODY_BYTES, objectQueryBodySchema, readQueryRequestBody);
+      const scopedUrl = objectRouteUrlWithBodyScope(url, query);
+      await requireObjectScopeAccess(request, scopedUrl, context, "read");
+      const application = await requireObjectApplicationAccess(request, scopedUrl, context, "objects.query", query.objectTypeId);
       const result = projectPlatformObjectQueryTimeSeries(await objects.query(
         query,
-        await routeObjectReadAccessRequest(request, url, context)
+        await routeObjectReadAccessRequest(request, scopedUrl, context)
       ), query.timeSeriesBuckets);
-      sendJson(response, result);
-      await recordObjectUsageBestEffort(request, context, url, query.objectTypeId, application);
+      sendJson(response, objects.aggregate ? { ...result, supportsTextAggregation: true } : result);
+      await recordObjectUsageBestEffort(request, context, scopedUrl, query.objectTypeId, application, query);
       return true;
     }
 
     if (request.method === "POST" && url.pathname === "/api/objects/query-page") {
-      const query = readObjectRecordPageRequestBody(await readBody(request));
+      const query = await readNativeJsonBodyWithSchema(request, MAX_REQUEST_BODY_BYTES, objectQueryBodySchema, readObjectRecordPageRequestBody);
       if (!query.projectId) {
         throw new ObjectRouteError(
           "projectId is required for governed bulk object record pages",
@@ -320,18 +356,25 @@ export async function handleObjectRoutes(
           throw new ObjectRouteError("validated draft object preview services are unavailable", 503);
         }
         const session = await requireRouteSessionUser(request, context.auth);
+        const tenant = routeSessionTenantScope(session);
+        const projectScope = { ...tenant, projectId: query.projectId, scope: "project" as const };
+        const { branchId: branchReference, resourceId, resourceType } = objectRouteScopeFromUrl(scopedUrl);
+        const branchId = await resolveOntologyDraftBranchId(context, {
+          projectId: query.projectId,
+          branchId: branchReference
+        }, tenant);
         const objectAccess = await routeObjectReadAccessRequest(request, scopedUrl, context);
         try {
           const result = await queryValidatedDraftObjectPreviewPage({
             persistence,
             foundryConfig: context.foundryConfig,
-            ontology: context.ontology.registry(),
-            projects: context.projects,
-            objectAccess,
+            ontology: await (context.ontology.readRegistry?.(projectScope) ?? context.ontology.registry(projectScope)),
+            ...objectDraftPreviewAccess(context, scopedUrl, session.user, tenant, query.projectId, objectAccess),
             namespace: context.namespace?.trim() || "foundry",
-            tenant: routeSessionTenantScope(session),
+            tenant,
             projectId: query.projectId,
-            query
+            branchId,
+            query: { ...query, resourceId, resourceType }
           });
           sendJson(response, result);
         } catch (error) {
@@ -345,7 +388,8 @@ export async function handleObjectRoutes(
           context,
           scopedUrl,
           query.objectTypeId,
-          application
+          application,
+          query
         );
         return true;
       }
@@ -360,29 +404,31 @@ export async function handleObjectRoutes(
         context,
         scopedUrl,
         query.objectTypeId,
-        application
+        application,
+        query
       );
       return true;
     }
 
     if (request.method === "POST" && url.pathname === "/api/objects/aggregate") {
       if (!objects.aggregate) throw new ObjectRouteError("object aggregation is not supported", 501);
-      await requireObjectScopeAccess(request, url, context, "read");
-      const aggregation = readObjectAggregationRequestBody(await readBody(request));
-      const application = await requireObjectApplicationAccess(request, url, context, "objects.query", aggregation.objectTypeId);
+      const aggregation = await readNativeJsonBodyWithSchema(request, MAX_REQUEST_BODY_BYTES, objectAggregationBodySchema, readObjectAggregationRequestBody);
+      const scopedUrl = objectRouteUrlWithBodyScope(url, aggregation);
+      await requireObjectScopeAccess(request, scopedUrl, context, "read");
+      const application = await requireObjectApplicationAccess(request, scopedUrl, context, "objects.query", aggregation.objectTypeId);
       const result = await objects.aggregate(
         aggregation,
-        await routeObjectReadAccessRequest(request, url, context)
+        await routeObjectReadAccessRequest(request, scopedUrl, context)
       );
       sendJson(response, result);
-      await recordObjectUsageBestEffort(request, context, url, aggregation.objectTypeId, application);
+      await recordObjectUsageBestEffort(request, context, scopedUrl, aggregation.objectTypeId, application, aggregation);
       return true;
     }
 
     if (request.method === "POST" && url.pathname === "/api/objects/choropleth") {
       if (!objects.choropleth) throw new ObjectRouteError("object Choropleth is not supported", 501);
       await requireObjectScopeAccess(request, url, context, "read");
-      const choropleth = readMapChoroplethRequestBody(await readBody(request));
+      const choropleth = await readNativeJsonBodyWithSchema(request, MAX_REQUEST_BODY_BYTES, objectChoroplethBodySchema, readMapChoroplethRequestBody);
       await requireApplicationRestriction(request, {
         operation: "objects.query",
         projectId: choropleth.projectId ?? objectRouteScopeFromUrl(url).projectId,
@@ -456,6 +502,46 @@ export async function handleObjectRoutes(
   return false;
 }
 
+async function simulationDatasourceAccess(
+  projects: PlatformProjectService | undefined,
+  access: PlatformObjectSetAccessRequest,
+  principal: PlatformObjectSetPrincipal
+): Promise<PlatformObjectDatasourceAccessProof | undefined> {
+  const platformWide = access.scope === "all";
+  if (platformWide && !principalPermissionSet(principal).has(PLATFORM_PERMISSION_PLATFORM_ADMIN)) return undefined;
+  const verifiedAt = new Date().toISOString();
+  if (access.projectId) {
+    if (!projects) throw new ObjectRouteError("object security explanation project service is unavailable", 503);
+    if (!await serverResolvedPrincipalCanReadProjectScope(projects, access, principal)) return undefined;
+    return { source: "project_acl", projectIds: [access.projectId], verifiedAt };
+  }
+  return platformWide ? { source: "system", verifiedAt } : undefined;
+}
+
+function unreadableObjectSecurityExplanation(
+  objectTypeId: string,
+  objectId: string,
+  principalId: string,
+  reason: string
+): PlatformObjectSecurityExplainResponse {
+  return {
+    ok: true,
+    kind: "object_security_explain",
+    generatedAt: new Date().toISOString(),
+    objectTypeId,
+    objectId,
+    principalId,
+    decision: {
+      ok: false,
+      mode: "datasource_policy",
+      objectPolicyIds: [],
+      propertyPolicyIds: [],
+      redactedPropertyIds: [],
+      reason
+    }
+  };
+}
+
 function crossPrincipalSecurityExplanation(
   explanation: PlatformObjectSecurityExplainResponse
 ): PlatformObjectSecurityExplainResponse {
@@ -502,22 +588,28 @@ async function recordObjectUsageBestEffort(
   context: ObjectRouteContext,
   url: URL,
   objectTypeId: string | undefined,
-  application: DeveloperApplicationVerifiedContext | null
+  application: DeveloperApplicationVerifiedContext | null,
+  collection?: { scope?: PlatformObjectQueryScope }
 ): Promise<void> {
-  const projectId = application?.projectId ?? objectRouteScopeFromUrl(url).projectId;
+  const scope = objectRouteScopeFromUrl(url);
+  const projectId = application?.projectId ?? scope.projectId;
   if (!context.persistence || !context.auth || !projectId || !objectTypeId) return;
   try {
     const session = await requireRouteSessionUser(request, context.auth);
-    await recordOntologyUsage({
+    const input = {
       persistence: context.persistence,
-      namespace: "foundry",
+      namespace: ontologyControlPlaneNamespace(context),
       tenant: routeSessionTenantScope(session),
       projectId,
       objectTypeId,
-      operation: "read",
-      userId: session.user.userId,
-      ...(application ? { applicationId: application.applicationId } : {})
-    });
+      ...(scope.resourceId || scope.resourceType ? { resourceBinding: { resourceId: scope.resourceId, resourceType: scope.resourceType } } : {}),
+      userId: session.user.userId
+    };
+    if (collection && !application) {
+      await recordOntologyQueryUsage({ ...input, branchId: scope.branchId, queryScope: collection.scope ?? scope.scope });
+    } else {
+      await recordOntologyUsage({ ...input, operation: "read", applicationId: application?.applicationId });
+    }
   } catch {
     // Telemetry must never turn a successful governed object read into a failure.
   }

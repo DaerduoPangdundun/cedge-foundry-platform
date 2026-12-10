@@ -302,7 +302,9 @@ function DocumentSourcePreview({
             ? "The selected result is tied back to the extracted text, source PDF path, media reference, and embedding vector for this chunk."
             : "The selected result keeps the answer grounded in a source page so the operator can inspect the original advisory text."}
         </p>
-        <footer>Page {result.pageNumber}{result.source.pageCount ? ` of ${result.source.pageCount}` : ""}</footer>
+        <footer>{result.source.pageCount
+          ? i18n.t("workshop.documentSearch.pageOf", { page: result.pageNumber, total: result.source.pageCount })
+          : i18n.t("workshop.documentSearch.page", { page: result.pageNumber })}</footer>
       </article>
     </div>
   );

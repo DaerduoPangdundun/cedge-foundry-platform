@@ -1,3 +1,6 @@
+import {emptyMirrorProjectionResult} from './mirror_projection_empty_result.js';
+import { digest, stableDigest, stableJsonValue } from './mirror_projection_digest.js';
+import { mirrorArtifactRowIdentity } from './mirror_projection_artifact_row.js';
 import { createHash } from "node:crypto";
 import type {
   DataConnectionMirroredDatasetRowEventRecord,
@@ -49,16 +52,22 @@ import {
 import { ontologyProjectDatasetDataSourceId } from "../../ontology/registry/platform_ontology_dataset_sources.js";
 import { dataConnectionMirrorOutputResourceId } from "./materialization_identity.js";
 import { loadPreviousDataConnectionSourceMirrors } from "./mirror_projection_reads.js";
+import { dataConnectionPersistenceOperationsWithoutNul } from "./mirror_projection_payload.js";
+import { confirmMirrorPublication, findPublishedMirrorRun, mirrorGenerationWasPublished, mirrorPublicationCounts } from "./mirror_projection_recovery.js";
+import type { DataConnectionMirrorGenerationIdentity } from "../storage/data_connection_mirror_generation_persistence.js";
 import type { DataConnectionConnectorArtifactStore } from "../connectors/connector_artifact_store.js";
+import { mirrorObjectIndexRefreshOperations } from "./mirror_object_index_refresh.js";
 
 const DATA_CONNECTION_MIRROR_OUTPUT_RESOURCE_KIND = "data_connection.mirror_output_dataset";
 const DATA_CONNECTION_MIRROR_OUTPUT_RESOURCE_VERSION = 1;
 const DATA_CONNECTION_MIRROR_OUTPUT_RESOURCE_TYPE = "dataset";
 const DATA_CONNECTION_MIRROR_GENERATION_STAGE_MAX_EVENTS = 250;
 const DATA_CONNECTION_MIRROR_GENERATION_STAGE_MAX_BYTES = 8 * 1024 * 1024;
-const DATA_CONNECTION_MIRROR_GENERATION_RECORD_MAX_BYTES = 8 * 1024 * 1024;
+const DATA_CONNECTION_MIRROR_GENERATION_RECORD_MAX_BYTES = 12 * 1024 * 1024;
 
 export interface DataConnectionMirrorProjectionOptions {
+  /** Authenticated orchestration actor, never supplied by connector artifacts. */
+  executionActor?: string;
   storage?: PlatformStorageOptions;
   persistence?: PlatformPersistenceService;
   organizationId?: string;
@@ -190,13 +199,14 @@ async function writeReferencedDataConnectionSyncMirrorProjections(
   const completedRuns: DataConnectionSourceMirrorRunRecord[] = [];
   const ontologyDefinitions: DataConnectionMirrorOntologyDefinitionProjection[] = [];
   const finalOperations: PlatformPersistenceWriteOperation[] = [];
-  const begun: Array<{ namespace: string; mirrorId: string; generationId: string }> = [];
+  const pending: Array<{ scope: DataConnectionMirrorGenerationIdentity; staging: boolean }> = [];
+  let commitAttempted = false;
   let totalPublishEvents = 0;
   let totalRows = 0;
   let totalBytes = 0;
   try {
     for (const item of work) {
-      const governance = mirrorSchemaGovernance(
+      let governance = mirrorSchemaGovernance(
         registry,
         item.source,
         item.run,
@@ -204,15 +214,8 @@ async function writeReferencedDataConnectionSyncMirrorProjections(
         item.mirrorId,
         previousMirrors.get(item.mirrorId)
       );
-      const baseRun = dataConnectionSourceMirrorRunFromSyncRun(
+      let baseRun = dataConnectionSourceMirrorRunFromSyncRun(
         registry, item.source, item.run, item.snapshot, item.mirrorId, governance
-      );
-      await assertDataConnectionMirrorGenerationGovernance(
-        persistence,
-        namespace,
-        baseRun,
-        governance,
-        tenant
       );
       if (baseRun.mode !== "snapshot") {
         throw new Error(`Immutable mirror generations currently accept snapshot runs only; ${baseRun.mode} must use a dedicated append log.`);
@@ -228,14 +231,34 @@ async function writeReferencedDataConnectionSyncMirrorProjections(
         runId: item.run.runId,
         references
       }).slice(0, 40)}`;
-      const createdAt = item.run.finishedAt || item.snapshot.finishedAt;
-      const expiresAt = new Date(Date.parse(createdAt) + 24 * 60 * 60 * 1000).toISOString();
+      const generationScope = { ...tenant, namespace, mirrorId: item.mirrorId, generationId };
+      const persisted = await generations.read(generationScope);
+      if (!persisted && await findPublishedMirrorRun(persistence, generationScope, baseRun, expectedRows)) {
+        throw new Error(`Mirror run ${baseRun.runId} is already published with a different or retired generation.`);
+      }
+      const approvedSchemaReview = mirrorGenerationWasPublished(persisted)
+        ? undefined
+        : await assertDataConnectionMirrorGenerationGovernance(persistence, namespace, baseRun, governance, tenant);
+      if (approvedSchemaReview) {
+        governance = {
+          ...governance,
+          publication: {
+            ...governance.publication,
+            reviewState: "schema_changed_review_approved",
+            reason: "The changed mirror schema was explicitly approved before generation publication."
+          }
+        };
+        baseRun = dataConnectionSourceMirrorRunFromSyncRun(
+          registry, item.source, item.run, item.snapshot, item.mirrorId, governance
+        );
+      }
+      const sourceFinishedAt = item.run.finishedAt || item.snapshot.finishedAt;
+      const generationStartedAt = Date.now();
+      const createdAt = new Date(generationStartedAt).toISOString();
+      const expiresAt = new Date(generationStartedAt + 24 * 60 * 60 * 1000).toISOString();
       const manifestDigest = digest(references);
       const begin = await generations.begin({
-        ...tenant,
-        namespace,
-        mirrorId: item.mirrorId,
-        generationId,
+        ...generationScope,
         runId: item.run.runId,
         targetDatasetId: baseRun.targetDatasetId ?? baseRun.mirrorId,
         ...(baseRun.targetObjectTypeId ? { targetObjectTypeId: baseRun.targetObjectTypeId } : {}),
@@ -245,7 +268,24 @@ async function writeReferencedDataConnectionSyncMirrorProjections(
         createdAt,
         expiresAt
       });
-      begun.push({ namespace, mirrorId: item.mirrorId, generationId });
+      if (mirrorGenerationWasPublished(begin)) {
+        const recordedRun = await findPublishedMirrorRun(persistence, generationScope, baseRun, expectedRows);
+        if (!recordedRun) throw new Error(`Published Mirror generation ${generationId} has no matching run receipt.`);
+        const recordedGovernance = recordedRun.provenance.schemaGovernance;
+        const ontology = recordedGovernance && mirroredDatasetOntologyDefinitionsFromSnapshot(
+          registry, item.source, item.run, item.snapshot, item.mirrorId, recordedGovernance
+        );
+        if (ontology) ontologyDefinitions.push(ontology);
+        completedRuns.push(recordedRun);
+        totalPublishEvents += begin.publishEventCount;
+        totalRows += expectedRows;
+        totalBytes += recordedRun.bytesMirrored ?? 0;
+        continue;
+      }
+
+      const resumedSealed = begin.status === "sealed";
+      const generation = { scope: generationScope, staging: !resumedSealed };
+      pending.push(generation);
       const activeView = createPlatformDatasetKernelDataConnectionActiveViewDigestAccumulator();
       let inserted = 0;
       let updated = 0;
@@ -257,16 +297,15 @@ async function writeReferencedDataConnectionSyncMirrorProjections(
       let batchBytes = 0;
       const flush = async () => {
         if (!batch.length) return;
-        const staged = await generations.stageRows({
-          ...tenant,
-          namespace,
-          mirrorId: item.mirrorId,
-          generationId,
-          events: batch
-        });
-        inserted += staged.insertedRows;
-        updated += staged.updatedRows;
-        unchanged += staged.unchangedRows;
+        const rowBatch = { ...generationScope, events: batch };
+        if (resumedSealed) {
+          await generations.verifySealedRows(rowBatch);
+        } else {
+          const staged = await generations.stageRows(rowBatch);
+          inserted += staged.insertedRows;
+          updated += staged.updatedRows;
+          unchanged += staged.unchangedRows;
+        }
         batch = [];
         batchBytes = 0;
       };
@@ -292,6 +331,9 @@ async function writeReferencedDataConnectionSyncMirrorProjections(
           );
           activeView.add(event.rowId, event.contentDigest);
           const payloadBytes = Buffer.byteLength(JSON.stringify(event.payload), "utf8");
+          bytesMirrored += payloadBytes;
+          artifactRowIndex += 1;
+          sourceRowIndex += 1;
           const eventBytes = Buffer.byteLength(JSON.stringify(event), "utf8");
           if (eventBytes > DATA_CONNECTION_MIRROR_GENERATION_RECORD_MAX_BYTES) {
             throw new Error(
@@ -301,11 +343,8 @@ async function writeReferencedDataConnectionSyncMirrorProjections(
           if (batch.length && batchBytes + eventBytes > DATA_CONNECTION_MIRROR_GENERATION_STAGE_MAX_BYTES) {
             await flush();
           }
-          bytesMirrored += payloadBytes;
           batch.push(event);
           batchBytes += eventBytes;
-          artifactRowIndex += 1;
-          sourceRowIndex += 1;
           if (
             batch.length >= DATA_CONNECTION_MIRROR_GENERATION_STAGE_MAX_EVENTS
             || batchBytes >= DATA_CONNECTION_MIRROR_GENERATION_STAGE_MAX_BYTES
@@ -319,38 +358,41 @@ async function writeReferencedDataConnectionSyncMirrorProjections(
       if (sourceRowIndex !== expectedRows || activeView.rowCount !== expectedRows) {
         throw new Error(`Mirror generation ${generationId} did not stage its complete active view.`);
       }
-      let deleteCursor: { rowId: string } | undefined;
-      do {
-        const stagedDeletes = await generations.stageDeletes({
-          ...tenant,
-          namespace,
-          mirrorId: item.mirrorId,
-          generationId,
-          deletedAt: createdAt,
-          ...(deleteCursor ? { cursor: deleteCursor } : {}),
-          limit: 1_000
-        });
-        deleted += stagedDeletes.deletedRows;
-        deleteCursor = stagedDeletes.nextCursor;
-      } while (deleteCursor);
+      if (!resumedSealed) {
+        let deleteCursor: { rowId: string } | undefined;
+        do {
+          const stagedDeletes = await generations.stageDeletes({
+            ...generationScope,
+            deletedAt: sourceFinishedAt,
+            ...(deleteCursor ? { cursor: deleteCursor } : {}),
+            limit: 1_000
+          });
+          deleted += stagedDeletes.deletedRows;
+          deleteCursor = stagedDeletes.nextCursor;
+        } while (deleteCursor);
+      }
+      generation.staging = false;
       const sealed = await generations.seal({
-        ...tenant,
-        namespace,
-        mirrorId: item.mirrorId,
-        generationId,
+        ...generationScope,
         activeViewContentDigest: activeView.contentDigest(),
-        sealedAt: createdAt
+        sealedAt: new Date().toISOString()
       });
+      const changes = await mirrorPublicationCounts(generations, { ...generationScope, deletedAt: sourceFinishedAt }, sealed, {
+        insertedRows: inserted, updatedRows: updated, unchangedRows: unchanged, deletedRows: deleted
+      }, resumedSealed);
       const completedRun: DataConnectionSourceMirrorRunRecord = {
         ...baseRun,
         rowsMirrored: activeView.rowCount,
         bytesMirrored,
-        changesInserted: inserted,
-        changesUpdated: updated,
-        changesDeleted: deleted,
+        changesInserted: changes.insertedRows,
+        changesUpdated: changes.updatedRows,
+        changesDeleted: changes.deletedRows,
         diagnostics: Array.from(new Set([
           ...baseRun.diagnostics,
-          `${unchanged} unchanged rows were reused from generation ${begin.baseGenerationId ?? "empty"}.`,
+          `${changes.unchangedRows} rows were unchanged relative to generation ${begin.baseGenerationId ?? "empty"}.`,
+          ...(changes.reobservedUnchanged > 0
+            ? [`Published ${changes.reobservedUnchanged} current observations of unchanged rows with missing prior event evidence.`]
+            : []),
           `Published through immutable generation ${generationId}.`
         ]))
       };
@@ -361,13 +403,13 @@ async function writeReferencedDataConnectionSyncMirrorProjections(
       const projectionBase = platformMirrorKernelDatasetTransactionProjectionFromDataConnectionMirror(
         [],
         [],
-        { generatedAt: createdAt, mirrorRun: completedRun, transactionId: completedRun.runId }
+        { generatedAt: sourceFinishedAt, mirrorRun: completedRun, transactionId: completedRun.runId }
       );
       if (!projectionBase) throw new Error(`Dataset Kernel projection could not be built for generation ${generationId}.`);
       const baseTransaction = projectionBase.projection.transactions[0]!;
       const streamingProjection = platformDatasetKernelStreamingTransactionProjection({
         provider: "data_connection_mirror",
-        generatedAt: createdAt,
+        generatedAt: sourceFinishedAt,
         transaction: {
           ...baseTransaction,
           metrics: {
@@ -385,7 +427,7 @@ async function writeReferencedDataConnectionSyncMirrorProjections(
         },
         rowEventSummary: {
           count: sealed.publishEventCount,
-          ...(sealed.rowEventRecordIdsDigest
+          ...(sealed.publishEventCount > 0 && sealed.rowEventRecordIdsDigest
             ? { recordIdsDigest: sealed.rowEventRecordIdsDigest }
             : {})
         },
@@ -402,13 +444,14 @@ async function writeReferencedDataConnectionSyncMirrorProjections(
           mirrorId: item.mirrorId,
           generationId,
           ...(begin.baseGenerationId ? { expectedBaseGenerationId: begin.baseGenerationId } : {}),
-          activatedAt: createdAt
+          activatedAt: new Date().toISOString()
         },
         ...dataConnectionMirrorMetadataWriteOperations(
           namespace,
           { mirrorRuns: [completedRun], ontologyDefinitions: ontology ? [ontology] : [] },
           tenant
-        ),
+        ).filter((operation) => !approvedSchemaReview
+          || operation.kind !== "data-connection.mirror-schema-review.upsert"),
         ...platformDatasetKernelStreamingProjectionPublishWriteOperations(streamingProjection, {
           namespace,
           ...tenant,
@@ -420,17 +463,25 @@ async function writeReferencedDataConnectionSyncMirrorProjections(
       totalRows += activeView.rowCount;
       totalBytes += bytesMirrored;
     }
-    await persistence.writeBatch(dataConnectionPersistenceOperationsWithoutNul([
-      ...(options.atomicOperations ?? []),
-      ...finalOperations
-    ]));
+    if (pending.length) {
+      if (pending.length !== work.length) throw new Error("A Mirror publication batch mixes completed and unpublished generations.");
+      const operations = dataConnectionPersistenceOperationsWithoutNul([
+        ...(options.atomicOperations ?? []),
+        ...finalOperations,
+        ...await mirrorObjectIndexRefreshOperations(persistence, namespace, tenant, completedRuns, options.executionActor)
+      ]);
+      commitAttempted = true;
+      await persistence.writeBatch(operations);
+    }
   } catch (error) {
-    await Promise.allSettled(begun.map((generation) => generations.abort({
-      ...tenant,
-      ...generation,
-      abortedAt: new Date().toISOString()
-    })));
-    throw error;
+    if (!commitAttempted) {
+      await Promise.allSettled(pending.filter(generation => generation.staging).map((generation) => generations.abort({
+        ...generation.scope,
+        abortedAt: new Date().toISOString()
+      })));
+      throw error;
+    }
+    if (!await confirmMirrorPublication(generations, pending.map(generation => generation.scope))) throw error;
   }
   return {
     mirrorRuns: completedRuns,
@@ -452,10 +503,11 @@ async function assertDataConnectionMirrorGenerationGovernance(
   run: DataConnectionSourceMirrorRunRecord,
   governance: DataConnectionMirrorSchemaGovernance,
   tenant: PlatformTenantScope
-): Promise<void> {
-  if (governance.publication.reviewState !== "schema_changed_review_recommended") return;
+): Promise<boolean> {
+  const reviewRequired = governance.publication.reviewState === "schema_changed_review_recommended";
   const audit = persistence.dataConnectionAudit;
   if (!audit) {
+    if (!reviewRequired) return false;
     throw mirrorGenerationGovernanceConflict(
       `Mirror generation ${run.runId} requires an approved schema review, but schema-review persistence is unavailable.`
     );
@@ -474,10 +526,21 @@ async function assertDataConnectionMirrorGenerationGovernance(
     status: "approved"
   });
   if (!approved.reviews.length) {
+    if (!reviewRequired) return false;
+    const review = dataConnectionMirrorSchemaReviewFromRun(run);
+    if (review) {
+      await persistence.writeBatch(dataConnectionPersistenceOperationsWithoutNul([{
+        kind: "data-connection.mirror-schema-review.upsert",
+        namespace,
+        ...tenant,
+        review
+      }]));
+    }
     throw mirrorGenerationGovernanceConflict(
       `Mirror generation ${run.runId} requires an approved schema review for ${governance.fieldFingerprint}.`
     );
   }
+  return true;
 }
 
 function mirrorGenerationGovernanceConflict(message: string): Error {
@@ -485,53 +548,6 @@ function mirrorGenerationGovernanceConflict(message: string): Error {
   (error as Error & { status?: number }).status = 409;
   return error;
 }
-
-function dataConnectionPersistenceOperationsWithoutNul(
-  operations: PlatformPersistenceWriteOperation[]
-): PlatformPersistenceWriteOperation[] {
-  const sanitized = structuredClone(operations);
-  for (const operation of sanitized) dataConnectionPersistenceValueWithoutNulInPlace(operation);
-  return sanitized;
-}
-
-function dataConnectionPersistenceValueWithoutNulInPlace(root: object): void {
-  const pending: object[] = [root];
-  const visited = new WeakSet<object>();
-  while (pending.length) {
-    const value = pending.pop();
-    if (!value || visited.has(value) || value instanceof Date || value instanceof Uint8Array) continue;
-    visited.add(value);
-    if (Array.isArray(value)) {
-      for (let index = 0; index < value.length; index += 1) {
-        const item = value[index];
-        if (typeof item === "string") value[index] = item.replace(/\u0000/gu, "");
-        else if (item && typeof item === "object") pending.push(item);
-      }
-      continue;
-    }
-    const record = value as Record<string, unknown>;
-    for (const [key, item] of Object.entries(record)) {
-      const normalizedKey = key.replace(/\u0000/gu, "");
-      if (normalizedKey !== key) {
-        delete record[key];
-        record[normalizedKey] = item;
-      }
-      if (typeof item === "string") record[normalizedKey] = item.replace(/\u0000/gu, "");
-      else if (item && typeof item === "object") pending.push(item);
-    }
-  }
-}
-
-
-
-
-
-
-
-
-
-
-
 
 function dataConnectionMirrorProjectionSlices(
   run: DataConnectionSyncRunRecord,
@@ -609,7 +625,8 @@ export function dataConnectionMirrorMetadataWriteOperations(
         kind: "data-connection.source-mirror-checkpoint.upsert",
         namespace,
         ...tenant,
-        checkpoint: dataConnectionSourceMirrorCheckpointFromRun(run)
+        checkpoint: dataConnectionSourceMirrorCheckpointFromRun(run),
+        fromRun: true
       },
       ...(schemaSnapshot ? [{
         kind: "data-connection.mirror-schema-snapshot.upsert" as const,
@@ -822,15 +839,13 @@ function mirroredDatasetRowEventFromArtifactRow(
   changeOperation?: "insert" | "update" | "delete",
   explicitPayload?: Record<string, unknown>
 ): DataConnectionMirroredDatasetRowEventRecord {
-  const sourcePrimaryKey = explicitRowKey?.trim()
-    || sourcePrimaryKeyForArtifactRow(artifact, row, rowIndex);
+  const { sourcePrimaryKey, payload, contentDigest, rowId, eventId } = mirrorArtifactRowIdentity({
+    artifact, mirrorId, runId: run.runId, row, rowIndex, explicitRowKey, explicitPayload
+  });
   const operation = changeOperation === "delete" ? "delete" : "upsert";
-  const rowId = `mirrored-row:${digest(`${mirrorId}:${sourcePrimaryKey}`).slice(0, 32)}`;
-  const payload = explicitPayload ?? payloadForArtifactRow(artifact, row);
-  const contentDigest = digest(payload);
   const committedAt = run.finishedAt || snapshot.finishedAt;
   return {
-    eventId: `mirrored-row-event:${digest(`${run.runId}:${rowId}:${contentDigest}`).slice(0, 32)}`,
+    eventId,
     rowId,
     mirrorId,
     runId: run.runId,
@@ -1164,75 +1179,10 @@ function mirrorRunChangeCounts(
   return { deleted: 0, inserted: rowEventCount, updated: 0 };
 }
 
-function sourcePrimaryKeyForArtifactRow(
-  artifact: DataConnectionSyncArtifact,
-  row: string[],
-  rowIndex: number
-): string {
-  const keyIndex = artifact.fields?.findIndex((field) => /^(id|object id|key|number|code)$/i.test(field.name.trim())) ?? -1;
-  const keyValue = keyIndex >= 0 ? row[keyIndex]?.trim() : undefined;
-  return `${artifact.artifactId}:${keyValue || rowIndex + 1}`;
-}
-
-function payloadForArtifactRow(
-  artifact: DataConnectionSyncArtifact,
-  row: string[]
-): Record<string, unknown> {
-  const payload: Record<string, unknown> = {};
-  const used = new Map<string, number>();
-  const columnCount = Math.max(row.length, artifact.fields?.length ?? 0);
-  for (let index = 0; index < columnCount; index += 1) {
-    const baseName = artifact.fields?.[index]?.name?.trim() || `column_${index + 1}`;
-    const count = used.get(baseName) ?? 0;
-    used.set(baseName, count + 1);
-    const name = count ? `${baseName}_${count + 1}` : baseName;
-    const value = row[index] ?? "";
-    payload[name] = artifact.fields?.[index]?.type.trim().toLowerCase() === "long"
-      && value !== ""
-      && Number.isFinite(Number(value))
-      ? Number(value)
-      : value;
-  }
-  return payload;
-}
-
 function mirrorProjectionDiagnostics(snapshot: DataConnectionSyncSnapshot): string[] {
   const diagnostics = [...snapshot.diagnostics];
   if (snapshot.artifacts?.some((artifact) => artifact.metadata?.changeSemantics === "incremental_upsert_poll")) {
     diagnostics.push("Incremental rows were applied as upserts; insert/update attribution and source-delete capture are unavailable for this polling contract.");
   }
   return Array.from(new Set(diagnostics));
-}
-
-function emptyMirrorProjectionResult(): DataConnectionMirrorProjectionResult {
-  return {
-    mirrorRuns: [],
-    rowEvents: [],
-    ontologyDefinitions: [],
-    summary: {
-      mirrorRuns: 0,
-      rowEvents: 0,
-      ontologyDefinitions: 0,
-      rowsMirrored: 0,
-      bytesMirrored: 0
-    }
-  };
-}
-
-function digest(value: unknown): string {
-  return createHash("sha256").update(JSON.stringify(value)).digest("hex");
-}
-
-function stableDigest(value: unknown): string {
-  return createHash("sha256").update(JSON.stringify(stableJsonValue(value))).digest("hex");
-}
-
-function stableJsonValue(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(stableJsonValue);
-  if (!value || typeof value !== "object") return value;
-  return Object.fromEntries(
-    Object.entries(value as Record<string, unknown>)
-      .sort(([left], [right]) => left.localeCompare(right))
-      .map(([key, entry]) => [key, stableJsonValue(entry)])
-  );
 }

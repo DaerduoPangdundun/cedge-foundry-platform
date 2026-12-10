@@ -38,6 +38,8 @@ export interface PlatformModelAsset {
   source: PlatformModelResourceSource;
   contextWindow?: number;
   maxOutputTokens?: number;
+  requestTimeoutMs?: number;
+  thinkingMode?: "enabled" | "disabled";
   temperature?: number;
   pricing?: AipRegisteredModelPricing;
   rateLimits?: AipRegisteredModelRateLimits;

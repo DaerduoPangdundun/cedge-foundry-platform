@@ -1,32 +1,30 @@
+import { applyPlatformOntologyPromotionDraft, isOntologyDefinitionDeletionPayload } from "./platform_ontology_promotion_apply.js";
+export { applyPlatformOntologyPromotionDraft } from "./platform_ontology_promotion_apply.js";
+import {ontologyAuthoringPublishedIds} from "../registry/ontology_authoring_registry.js";
+import {inheritedOntologyPromotionIssues} from "./platform_ontology_promotion_inherited_issues.js";
+import {
+  appendResourceValidationIssues,
+  ontologyValidationIssueKey,
+  promotionErrorKeys,
+  promotionValidationResource
+} from "./platform_ontology_promotion_issues.js";
+import { createPlatformOntologyPromotionPromoted, validationResult } from "./platform_ontology_promotion_result.js";
+export { createPlatformOntologyPromotionPromoted } from "./platform_ontology_promotion_result.js";
+import { assessOntologyPromotionWorkspace } from "./platform_ontology_workspace_selection.js";
 import type {
-  LocalizedText,
-  OntologyCodeRepositoryDefinition,
-  OntologyDataSourceDefinition,
-  OntologyGroupDefinition,
   OntologyInterfaceDefinition,
   OntologyLinkDefinition,
-  OntologyMirrorGovernanceMetadata,
-  OntologyObjectTypeDefinition,
-  OntologyPropertyDefinition,
   OntologyPropertyType,
-  OntologyQueryPattern,
   OntologyRegistryResponse,
-  OntologyResourceStatus,
-  OntologySharedPropertyDefinition,
-  OntologySourceMappingDefinition,
-  OntologyValueTypeConstraintDefinition,
-  OntologyValueTypeConstraintKind,
   OntologyValueTypeDefinition
 } from "#shared/ontology";
 import {
-  canonicalOntologyValueTypeConstraints,
-  ontologyValueTypeConsumerReferences,
-  ontologyValueTypeVersionGreaterThan,
-  previewOntologyValueTypeConsumers,
-} from "./platform_ontology_promotion_value_type_versions.js";
-import {
   canonicalOntologySharedPropertyId,
   normalizedOntologyPhysicalType,
+  ontologyInterfaceContract,
+  ontologyInterfaceLinkMatches,
+  ontologyInterfaceLinkTargetIds,
+  ontologyInterfacePropertyAllowsPrimaryKey,
   ontologySharedPropertyIdsEqual,
   ontologyPropertyPrimaryKeyEligibility,
   ontologyPropertyTitleKeyEligibility,
@@ -34,16 +32,19 @@ import {
   ontologySupportedPropertyTypes
 } from "#shared/ontology";
 import {
-  ontologyLinkReferencesObjectType,
   ontologyObjectTypeMatchesEndpoint,
-  resolveOntologyObjectTypeEndpoint
+  resolveOntologyLinkEndpoint,
+  resolveOntologyObjectTypeEndpoint,
+  resolveOntologySourceMappingTarget
 } from "../registry/platform_ontology_endpoints.js";
+import { ontologyDefinitionVisibleInProject } from "../registry/registry_route_model.js";
 import {
-  isOntologyProjectDatasetDataSourceId,
-  ontologyProjectDatasetDataSourceDefinition,
   parseOntologyProjectDatasetDataSourceId
 } from "../registry/platform_ontology_dataset_sources.js";
-import { deriveOntologyResources } from "../registry/ontology_resource_derivation.js";
+import {
+  canonicalOntologyGroupId,
+  deriveOntologyResources
+} from "../registry/ontology_resource_derivation.js";
 import { validateOntologyLinkChangeImpactSnapshots } from "../change-impact/platform_ontology_link_change_impact_validation.js";
 import { validateOntologyObjectSecurityPolicyConfiguration } from "../security/ontology_object_security_policy_validation.js";
 import {
@@ -56,157 +57,36 @@ import {
 } from "./platform_ontology_struct_validation.js";
 
 import {
-  absentDeletionIssue,
-  dataSourceFromPayload,
-  dedupePromotedIds,
-  dedupedPromotedIds,
-  definitionScopesSame,
-  definitionSpaceId,
-  developmentStatusValue,
   duplicateIds,
-  formatValueTypeConstraint,
-  groupFromPayload,
-  implicitDataSourceDefinition,
-  implicitDataSources,
-  interfaceFromPayload,
-  isImplicitDataSourceId,
   isRecord,
   issue,
-  linkFromPayload,
   localizedText,
-  mirrorGovernanceFromPayload,
-  mirrorSchemaChangeFromPayload,
-  normalizeInterfaceLinkTypeConstraints,
-  normalizeInterfacePropertyRequirements,
-  normalizeProperties,
-  normalizeValueTypeConstraintDefinitions,
-  numberValue,
-  objectTypeFromPayload,
-  ontologyCodeRepositoryFromPayload,
-  ontologyCodeRepositoryImportsFromPayload,
-  primitiveValue,
-  projectDependencyScope,
   projectScopeFields,
-  projectScopeMatches,
-  projectScopesSame,
-  queryPatternFromPayload,
   recordArray,
-  recordImplicitDataSourceIds,
-  resolveScopedOntologyObjectTypeEndpoint,
-  resourceStatusValue,
-  sharedPropertyFromPayload,
-  sourceMappingFromPayload,
-  stringArray,
-  stringRecord,
-  stringValue,
-  uniqueStrings,
-  upsertByScopedId,
-  validationResult,
-  valueTypeConstraintKindValue,
-  valueTypeFromPayload,
-  visibilityValue
+  scopedDefinitionKey,
+  stringValue
 } from "./platform_ontology_promotion_validation_payload.js";
 
-export type PlatformOntologyPromotionDraftKind = "ontology_object_type" | "ontology";
-
-export type PlatformOntologyPromotionValidationField =
-  | "draft"
-  | "objectTypes"
-  | "links"
-  | "dataSources"
-  | "sourceMappings"
-  | "queryPatterns"
-  | "sharedProperties"
-  | "groups"
-  | "interfaces"
-  | "valueTypes"
-  | "ontologyCodeRepositories"
-  | "properties"
-  | "governance";
-
-export interface PlatformOntologyPromotionDraft {
-  draftId?: string;
-  kind: PlatformOntologyPromotionDraftKind | string;
-  payload: Record<string, unknown>;
-}
-
-export interface PlatformOntologyPromotionValidationIssue {
-  severity: "error" | "warning";
-  field: PlatformOntologyPromotionValidationField;
-  value: string;
-  message: string;
-}
-
-export interface PlatformOntologyPromotionValidationResult {
-  ok: boolean;
-  generatedAt: string;
-  draftId?: string;
-  draftKind: string;
-  summary: {
-    objectTypes: number;
-    links: number;
-    dataSources: number;
-    sourceMappings: number;
-    queryPatterns: number;
-    sharedProperties: number;
-    groups: number;
-    interfaces: number;
-    valueTypes: number;
-    ontologyCodeRepositories: number;
-    errors: number;
-    warnings: number;
-  };
-  promoted: {
-    objectTypeIds: string[];
-    linkIds: string[];
-    dataSourceIds: string[];
-    sourceMappingIds: string[];
-    queryPatternIds: string[];
-    sharedPropertyIds: string[];
-    groupIds: string[];
-    interfaceIds: string[];
-    valueTypeIds: string[];
-    ontologyCodeRepositoryIds: string[];
-  };
-  issues: PlatformOntologyPromotionValidationIssue[];
-}
-
-export type PlatformOntologyDefinitions = {
-  objectTypes: OntologyObjectTypeDefinition[];
-  links: OntologyLinkDefinition[];
-  dataSources: OntologyDataSourceDefinition[];
-  sourceMappings?: OntologySourceMappingDefinition[];
-  queryPatterns: OntologyQueryPattern[];
-  sharedProperties: OntologySharedPropertyDefinition[];
-  groups: OntologyGroupDefinition[];
-  interfaces: OntologyInterfaceDefinition[];
-  valueTypes: OntologyValueTypeDefinition[];
-  ontologyCodeRepositories: OntologyCodeRepositoryDefinition[];
-};
-
-export type OntologyProjectScopeFields = {
-  projectId?: string;
-  resourceId?: string;
-  resourceType?: string;
-  resourceName?: string;
-  projectBinding?: {
-    projectId: string;
-    resourceId?: string;
-    resourceType?: string;
-    resourceName?: string;
-  };
-};
-
-type OntologyValueTypeScopeFields = OntologyProjectScopeFields & {
-  spaceId?: string;
-};
-
-export type PlatformOntologyPromotionPromoted = PlatformOntologyPromotionValidationResult["promoted"];
-
-export interface PlatformOntologyPromotionApplyOptions {
-  existingObjectTypeIds?: Set<string>;
-  warnOnExistingObjectTypes?: boolean;
-}
+import type {
+  PlatformOntologyPromotionDraft,
+  PlatformOntologyPromotionValidationIssue,
+  PlatformOntologyPromotionValidationResult,
+  PlatformOntologyWorkspaceDraft,
+  PlatformOntologyDefinitions,
+  PlatformOntologyPromotionPromoted,
+  PlatformOntologyPromotionApplyOptions
+} from "./platform_ontology_promotion_contract.js";
+export type {
+  PlatformOntologyPromotionDraftKind,
+  PlatformOntologyPromotionValidationField,
+  PlatformOntologyPromotionDraft,
+  PlatformOntologyPromotionValidationIssue,
+  PlatformOntologyPromotionValidationResult,
+  PlatformOntologyDefinitions,
+  OntologyProjectScopeFields,
+  PlatformOntologyPromotionPromoted,
+  PlatformOntologyPromotionApplyOptions
+} from "./platform_ontology_promotion_contract.js";
 
 function refreshImplicitDerivedInterfaces(
   candidate: PlatformOntologyDefinitions,
@@ -239,13 +119,25 @@ const propertyTypes = new Set<OntologyPropertyType>(ontologySupportedPropertyTyp
 export function validatePlatformOntologyPromotion(
   draft: PlatformOntologyPromotionDraft,
   activeOntology: OntologyRegistryResponse,
-  workspaceDrafts: PlatformOntologyPromotionDraft[] = []
+  workspaceDrafts: readonly PlatformOntologyWorkspaceDraft[] = [],
+  spaceId?: string
 ): PlatformOntologyPromotionValidationResult {
+  const { candidate, promoted, issues } = assessOntologyPromotionWorkspace(draft, workspaceDrafts,
+    (siblings, current) => assessOntologyPromotion(activeOntology, siblings, current, spaceId));
+  return validationResult(draft, candidate, promoted, issues);
+}
+
+function assessOntologyPromotion(
+  activeOntology: OntologyRegistryResponse,
+  workspaceDrafts: readonly PlatformOntologyWorkspaceDraft[],
+  draft?: PlatformOntologyPromotionDraft,
+  spaceId?: string,
+) {
   const issues: PlatformOntologyPromotionValidationIssue[] = [];
-  issues.push(...validateOntologyLinkChangeImpactSnapshots(draft, activeOntology));
-  const definitionSourceMigration = isOntologyDefinitionSourceRetirementDraft(draft)
+  const strictPublishedIds = ontologyAuthoringPublishedIds(activeOntology);
+  const definitionSourceMigration = draft !== undefined && (isOntologyDefinitionSourceRetirementDraft(draft)
     || isOntologyDefinitionSourceMergeDraft(draft)
-    || isOntologySourceMappingReviewDraft(draft);
+    || isOntologySourceMappingReviewDraft(draft));
   const promoted = createPlatformOntologyPromotionPromoted();
   const candidate: PlatformOntologyDefinitions = {
     objectTypes: [...activeOntology.objectTypes],
@@ -260,59 +152,54 @@ export function validatePlatformOntologyPromotion(
     ontologyCodeRepositories: [...(activeOntology.ontologyCodeRepositories ?? [])]
   };
 
-  for (const workspaceDraft of workspaceDrafts) {
-    if (workspaceDraft.draftId && workspaceDraft.draftId === draft.draftId) continue;
-    applyPlatformOntologyPromotionDraft(
-      candidate,
-      workspaceDraft,
-      createPlatformOntologyPromotionPromoted(),
-      [],
-      {
-        existingObjectTypeIds: new Set(activeOntology.objectTypes.map((item) => item.id)),
-        warnOnExistingObjectTypes: false
-      }
-    );
-  }
-
-  const inheritedIssueKeys = new Set<string>();
-  if (definitionSourceMigration) {
+  let inheritedIssueKeys: ReadonlySet<string> = new Set();
+  if (definitionSourceMigration && strictPublishedIds === undefined) {
     const inheritedIssues: PlatformOntologyPromotionValidationIssue[] = [];
     validateOntologyDefinitions(candidate, inheritedIssues);
-    inheritedIssues
-      .filter((item) => item.severity === "error")
-      .forEach((item) => inheritedIssueKeys.add(ontologyValidationIssueKey(item)));
+    inheritedIssueKeys = promotionErrorKeys(inheritedIssues);
   }
 
-  applyPlatformOntologyPromotionDraft(candidate, draft, promoted, issues, {
-    existingObjectTypeIds: new Set(activeOntology.objectTypes.map((item) => item.id)),
-    warnOnExistingObjectTypes: true
+  const changedObjectTypeKeys = new Set<string>();
+  const options: PlatformOntologyPromotionApplyOptions = {
+    changedObjectTypeKeys,
+    publishedValueTypeBaseline: {
+      spaceId,
+      valueTypes: activeOntology.valueTypes ?? [],
+      objectTypes: activeOntology.objectTypes,
+      sharedProperties: activeOntology.sharedProperties ?? [],
+      interfaces: activeOntology.interfaces ?? []
+    }
+  };
+  const allPromoted = workspaceDrafts.map((workspaceDraft) => {
+    const workspaceIssues = validateOntologyLinkChangeImpactSnapshots(workspaceDraft, activeOntology);
+    const workspacePromoted = applyPlatformOntologyPromotionDraft(
+      candidate, workspaceDraft, createPlatformOntologyPromotionPromoted(), workspaceIssues, options,
+    );
+    issues.push(...workspaceIssues.filter((item) => item.severity === "error"));
+    return workspacePromoted;
   });
+  if (draft) {
+    issues.push(...validateOntologyLinkChangeImpactSnapshots(draft, activeOntology));
+    applyPlatformOntologyPromotionDraft(candidate, draft, promoted, issues, options);
+    allPromoted.push(promoted);
+  }
 
-  refreshImplicitDerivedInterfaces(candidate, activeOntology, promoted.interfaceIds);
+  refreshImplicitDerivedInterfaces(candidate, activeOntology, allPromoted.flatMap((item) => item.interfaceIds));
+  validatePromotedCanonicalPropertyTypes(candidate, changedObjectTypeKeys, allPromoted, issues);
+  const definitionIssues: PlatformOntologyPromotionValidationIssue[] = [];
+  validateOntologyDefinitions(candidate, definitionIssues, new Set([
+    ...(strictPublishedIds ?? []),
+    ...allPromoted.flatMap((item) => Object.values(item).flat()),
+  ]), { changedObjectTypeKeys, strictPublishedIds: new Set(strictPublishedIds) });
 
-  validatePromotedCanonicalPropertyTypes(candidate, promoted, issues);
-
-  validateOntologyDefinitions(candidate, issues, new Set([
-    ...promoted.objectTypeIds,
-    ...promoted.linkIds,
-    ...promoted.dataSourceIds,
-    ...promoted.sourceMappingIds,
-    ...promoted.queryPatternIds,
-    ...promoted.sharedPropertyIds,
-    ...promoted.groupIds,
-    ...promoted.interfaceIds,
-    ...promoted.valueTypeIds,
-    ...promoted.ontologyCodeRepositoryIds
-  ]));
-
-  if (definitionSourceMigration && inheritedIssueKeys.size) {
-    for (let index = 0; index < issues.length; index += 1) {
-      const current = issues[index];
+  if (inheritedIssueKeys.size) {
+    for (let index = 0; index < definitionIssues.length; index += 1) {
+      const current = definitionIssues[index];
       if (
         current?.severity === "error"
         && inheritedIssueKeys.has(ontologyValidationIssueKey(current))
       ) {
-        issues[index] = {
+        definitionIssues[index] = {
           ...current,
           severity: "warning",
           message: `Inherited active ontology issue (does not block governed definition-source migration): ${current.message}`
@@ -321,31 +208,24 @@ export function validatePlatformOntologyPromotion(
     }
   }
 
-  const candidateHasErrors = issues.some((item) => item.severity === "error");
-  if (!activeOntology.configuration.validation.ok) {
-    const inheritedSeverity = definitionSourceMigration || !candidateHasErrors ? "warning" : "error";
-    const prefix = definitionSourceMigration
-      ? "Inherited active ontology registry issue (does not block governed definition-source migration)"
-      : inheritedSeverity === "warning"
-        ? "Active ontology registry issue is absent from or governed by this candidate"
-      : "Active ontology registry is invalid";
-    issues.unshift(...activeOntology.configuration.validation.errors.map((message) =>
-      issue(inheritedSeverity, "governance", activeOntology.version, `${prefix}: ${message}`)
-    ));
+  issues.push(...definitionIssues);
+  if (draft) {
+    const candidateHasErrors = issues.some((item) => item.severity === "error");
+    issues.unshift(...inheritedOntologyPromotionIssues(activeOntology, definitionSourceMigration, candidateHasErrors));
   }
 
-  return validationResult(draft, candidate, promoted, issues);
+  return { candidate, promoted, issues };
 }
 
 const canonicalPropertyTypes = new Set<string>(ontologyCanonicalPropertyTypes);
 
 function validatePromotedCanonicalPropertyTypes(
   candidate: PlatformOntologyDefinitions,
-  promoted: PlatformOntologyPromotionPromoted,
+  changedObjectTypeKeys: ReadonlySet<string>,
+  promoted: readonly PlatformOntologyPromotionPromoted[],
   issues: PlatformOntologyPromotionValidationIssue[]
 ): void {
-  const objectTypeIds = new Set(promoted.objectTypeIds);
-  for (const objectType of candidate.objectTypes.filter((item) => objectTypeIds.has(item.id))) {
+  for (const objectType of candidate.objectTypes.filter((item) => changedObjectTypeKeys.has(scopedDefinitionKey(item)))) {
     for (const property of objectType.properties) {
       if (!canonicalPropertyTypes.has(property.type)) {
         issues.push(issue(
@@ -365,13 +245,13 @@ function validatePromotedCanonicalPropertyTypes(
       }
     }
   }
-  const sharedPropertyIds = new Set(promoted.sharedPropertyIds);
+  const sharedPropertyIds = new Set(promoted.flatMap((item) => item.sharedPropertyIds));
   for (const property of candidate.sharedProperties.filter((item) => sharedPropertyIds.has(item.id))) {
     if (!canonicalPropertyTypes.has(property.type)) {
       issues.push(issue("error", "properties", property.id, `Shared property ${property.id} uses retired type ${property.type}.`));
     }
   }
-  const interfaceIds = new Set(promoted.interfaceIds);
+  const interfaceIds = new Set(promoted.flatMap((item) => item.interfaceIds));
   for (const ontologyInterface of candidate.interfaces.filter((item) => interfaceIds.has(item.id))) {
     for (const requirement of ontologyInterface.propertyRequirements ?? []) {
       if (requirement.type && !canonicalPropertyTypes.has(requirement.type)) {
@@ -379,16 +259,12 @@ function validatePromotedCanonicalPropertyTypes(
       }
     }
   }
-  const valueTypeIds = new Set(promoted.valueTypeIds);
+  const valueTypeIds = new Set(promoted.flatMap((item) => item.valueTypeIds));
   for (const valueType of candidate.valueTypes.filter((item) => valueTypeIds.has(item.id))) {
     if (!canonicalPropertyTypes.has(valueType.baseType)) {
       issues.push(issue("error", "properties", valueType.id, `Value type ${valueType.id} uses retired base type ${valueType.baseType}.`));
     }
   }
-}
-
-function ontologyValidationIssueKey(item: PlatformOntologyPromotionValidationIssue): string {
-  return [item.field, item.value, item.message].join("\u0000");
 }
 
 function isOntologyDefinitionSourceRetirementDraft(draft: PlatformOntologyPromotionDraft): boolean {
@@ -481,8 +357,13 @@ function isOntologySourceMappingReviewDraft(draft: PlatformOntologyPromotionDraf
 
 export function validateOntologyDefinitions(
   definitions: PlatformOntologyDefinitions,
-  issues: PlatformOntologyPromotionValidationIssue[],
-  promotedIds: Set<string> = new Set()
+  definitionIssues: PlatformOntologyPromotionValidationIssue[],
+  promotedIds: Set<string> = new Set(),
+  options: {
+    publishedReplay?: boolean;
+    changedObjectTypeKeys?: ReadonlySet<string>;
+    strictPublishedIds?: ReadonlySet<string>;
+  } = {}
 ): void {
   for (const [field, label, ids] of [
     ["objectTypes", "object type", scopedDuplicateIds(definitions.objectTypes)],
@@ -497,11 +378,17 @@ export function validateOntologyDefinitions(
     ["ontologyCodeRepositories", "Ontology as Code repository", scopedDuplicateIds(definitions.ontologyCodeRepositories)]
   ] as const) {
     for (const duplicate of ids) {
-      issues.push(issue("error", field, duplicate, `Duplicate ontology ${label} id: ${duplicate}`));
+      definitionIssues.push(issue("error", field, duplicate, `Duplicate ontology ${label} id: ${duplicate}`));
     }
   }
 
-  const linkIds = new Set(definitions.links.map((item) => item.id));
+  const linksById = new Map<string, OntologyLinkDefinition[]>();
+  for (const link of definitions.links) {
+    const candidates = linksById.get(link.id);
+    if (candidates) candidates.push(link);
+    else linksById.set(link.id, [link]);
+  }
+  const linkIds = new Set(linksById.keys());
   const dataSourceIds = new Set(definitions.dataSources.map((item) => item.id));
   const sharedPropertyIds = new Set(definitions.sharedProperties.map((item) =>
     canonicalOntologySharedPropertyId(item.id)
@@ -513,16 +400,19 @@ export function validateOntologyDefinitions(
   const valueTypeIds = new Set(definitions.valueTypes.map((item) => item.id));
   const valueTypesById = new Map(definitions.valueTypes.map((item) => [item.id, item]));
   const interfaceIds = new Set(definitions.interfaces.map((item) => item.id));
-  const groupIds = new Set(definitions.groups.map((item) => item.id));
+  const groupIds = new Set(definitions.groups.map((item) => canonicalOntologyGroupId(item.id)));
   const objectTypeIds = new Set(definitions.objectTypes.map((item) => item.id));
   const propertyRefs = new Set(definitions.objectTypes.flatMap((objectType) =>
     objectType.properties.map((property) => `${objectType.id}.${property.id}`)
   ));
 
   for (const objectType of definitions.objectTypes) {
-    const promoted = promotedIds.has(objectType.id);
+    const issues: PlatformOntologyPromotionValidationIssue[] = [];
+    const promoted = options.changedObjectTypeKeys
+      ? options.changedObjectTypeKeys.has(scopedDefinitionKey(objectType)) || options.strictPublishedIds?.has(objectType.id) === true
+      : promotedIds.has(objectType.id);
     const propertyIds = new Set(objectType.properties.map((property) => property.id));
-    for (const securityIssue of validateOntologyObjectSecurityPolicyConfiguration(objectType)) {
+    for (const securityIssue of validateOntologyObjectSecurityPolicyConfiguration(objectType, definitions.objectTypes)) {
       issues.push(issue("error", "objectTypes", objectType.id, securityIssue));
     }
     const searchAround = objectType.searchAround;
@@ -670,7 +560,7 @@ export function validateOntologyDefinitions(
       }
     }
     for (const groupId of objectType.groups ?? []) {
-      if (!groupIds.has(groupId)) {
+      if (!groupIds.has(canonicalOntologyGroupId(groupId))) {
         issues.push(issue("warning", "groups", groupId, `Object type ${objectType.id} references unknown group: ${groupId}`));
       }
     }
@@ -679,15 +569,16 @@ export function validateOntologyDefinitions(
         issues.push(issue("warning", "interfaces", interfaceId, `Object type ${objectType.id} references unknown interface: ${interfaceId}`));
       }
     }
+    appendResourceValidationIssues(definitionIssues, issues, "object_type", objectType);
   }
 
   for (const mapping of definitions.sourceMappings ?? []) {
+    if (mapping.status === "stale" && mapping.promotion?.state === "superseded") continue;
+    const issues: PlatformOntologyPromotionValidationIssue[] = [];
     if (!dataSourceIds.has(mapping.dataSourceId)) {
       issues.push(issue("error", "sourceMappings", mapping.id, `Source mapping ${mapping.id} references unknown data source: ${mapping.dataSourceId}`));
     }
-    const target = mapping.targetObjectTypeId
-      ? resolveOntologyObjectTypeEndpoint(definitions.objectTypes, mapping.targetObjectTypeId)
-      : undefined;
+    const target = resolveOntologySourceMappingTarget(definitions.objectTypes, mapping);
     if ((mapping.status === "in_review" || mapping.status === "active") && !target) {
       issues.push(issue("error", "sourceMappings", mapping.id, `Source mapping ${mapping.id} requires an existing target object type before promotion.`));
     }
@@ -721,19 +612,21 @@ export function validateOntologyDefinitions(
     if (mapping.mirrorGovernance?.schemaChange?.status === "changed") {
       issues.push(issue("error", "sourceMappings", mapping.id, `Source mapping ${mapping.id} has unreviewed schema drift.`));
     }
+    appendResourceValidationIssues(definitionIssues, issues, "source_mapping", mapping);
   }
 
-  validateMultiDatasourceObjectTypes(definitions, issues);
+  validateMultiDatasourceObjectTypes(definitions, definitionIssues);
 
   const linkSideApiNames = new Map<string, string>();
   for (const link of definitions.links) {
-    const fromObjectType = resolveOntologyObjectTypeEndpoint(definitions.objectTypes, link.from);
-    const toObjectType = resolveOntologyObjectTypeEndpoint(definitions.objectTypes, link.to);
+    const issues: PlatformOntologyPromotionValidationIssue[] = [];
+    const fromObjectType = resolveOntologyLinkEndpoint(definitions.objectTypes, link, link.from);
+    const toObjectType = resolveOntologyLinkEndpoint(definitions.objectTypes, link, link.to);
     if (!fromObjectType) {
-      issues.push(issue("error", "links", link.from, `Link ${link.id} references unknown from object type: ${link.from}`));
+      issues.push(linkEndpointResolutionIssue(definitions.objectTypes, link, "from", link.from));
     }
     if (!toObjectType) {
-      issues.push(issue("error", "links", link.to, `Link ${link.id} references unknown to object type: ${link.to}`));
+      issues.push(linkEndpointResolutionIssue(definitions.objectTypes, link, "to", link.to));
     }
     const hasSourceProperty = Boolean(link.sourceProperty);
     const hasTargetProperty = Boolean(link.targetProperty);
@@ -745,8 +638,11 @@ export function validateOntologyDefinitions(
       ? "foreign_key"
       : undefined);
     if (joinMethod === "property") {
+      // Replaying a published legacy relationship is not a new promotion.
+      // Preserve its identity and direction; endpoint/property/type integrity
+      // checks below still apply. Candidate publication uses the strict default.
       issues.push(issue(
-        promotedIds.has(link.id) ? "error" : "warning",
+        promotedIds.has(link.id) && !options.publishedReplay ? "error" : "warning",
         "links",
         link.id,
         `Link ${link.id} uses a legacy arbitrary-property relationship. New or updated Link Types must use a foreign key to a primary key, a join table dataset, or a backing object type.`
@@ -829,12 +725,12 @@ export function validateOntologyDefinitions(
       }
       const mapping = link.backingObject;
       const backingObjectType = mapping
-        ? resolveOntologyObjectTypeEndpoint(definitions.objectTypes, mapping.objectTypeId)
+        ? resolveOntologyLinkEndpoint(definitions.objectTypes, link, mapping.objectTypeId)
         : undefined;
       if (!mapping?.objectTypeId || !mapping.fromProperty || !mapping.toProperty) {
         issues.push(issue("error", "links", link.id, `Link ${link.id} backing-object relationship requires an object type and two backing properties.`));
       } else if (!backingObjectType) {
-        issues.push(issue("error", "links", link.id, `Link ${link.id} references unknown backing object type: ${mapping.objectTypeId}.`));
+        issues.push(linkEndpointResolutionIssue(definitions.objectTypes, link, "backing", mapping.objectTypeId, link.id));
       } else if (fromObjectType && toObjectType) {
         const fromPrimaryKey = fromObjectType.properties.find((property) => property.id === fromObjectType.primaryKey);
         const toPrimaryKey = toObjectType.properties.find((property) => property.id === toObjectType.primaryKey);
@@ -895,9 +791,11 @@ export function validateOntologyDefinitions(
       recordLinkSideApiName(linkSideApiNames, link, link.from, link.toSide.apiName, "to", issues);
       recordLinkSideApiName(linkSideApiNames, link, link.to, link.fromSide.apiName, "from", issues);
     }
+    appendResourceValidationIssues(definitionIssues, issues, "link_type", link);
   }
 
   for (const pattern of definitions.queryPatterns) {
+    const issues: PlatformOntologyPromotionValidationIssue[] = [];
     for (const objectType of pattern.startTypes) {
       if (!resolveOntologyObjectTypeEndpoint(definitions.objectTypes, objectType)) {
         issues.push(issue("error", "queryPatterns", objectType, `Query pattern ${pattern.id} references unknown start type: ${objectType}`));
@@ -908,9 +806,11 @@ export function validateOntologyDefinitions(
         issues.push(issue("error", "queryPatterns", link, `Query pattern ${pattern.id} references unknown link: ${link}`));
       }
     }
+    appendResourceValidationIssues(definitionIssues, issues, "query_pattern", pattern);
   }
 
   for (const sharedProperty of definitions.sharedProperties) {
+    const issues: PlatformOntologyPromotionValidationIssue[] = [];
     if (!sharedProperty.type) {
       issues.push(issue("error", "sharedProperties", sharedProperty.id, `Shared property ${sharedProperty.id} is missing type.`));
     }
@@ -937,9 +837,11 @@ export function validateOntologyDefinitions(
         issues.push(issue("warning", "sharedProperties", sharedProperty.id, `Shared property ${sharedProperty.id} references unknown object type: ${objectTypeId}`));
       }
     }
+    appendResourceValidationIssues(definitionIssues, issues, "shared_property", sharedProperty);
   }
 
   for (const valueType of definitions.valueTypes) {
+    const issues: PlatformOntologyPromotionValidationIssue[] = [];
     const normalizedBaseType = normalizedOntologyPhysicalType(valueType.baseType);
     if (!valueType.apiName) {
       issues.push(issue("warning", "valueTypes", valueType.id, `Value type ${valueType.id} has no API name.`));
@@ -1027,11 +929,13 @@ export function validateOntologyDefinitions(
         issues.push(issue("warning", "valueTypes", valueType.id, `Value type ${valueType.id} references unknown property: ${propertyRef}`));
       }
     }
+    appendResourceValidationIssues(definitionIssues, issues, "value_type", valueType);
   }
 
-  validateValueTypeConstraintCycles(definitions.valueTypes, valueTypeIds, issues);
+  validateValueTypeConstraintCycles(definitions.valueTypes, valueTypeIds, definitionIssues);
 
   for (const group of definitions.groups) {
+    const issues: PlatformOntologyPromotionValidationIssue[] = [];
     if (!group.objectTypeIds.length) {
       issues.push(issue("warning", "groups", group.id, `Group ${group.id} has no object types.`));
     }
@@ -1040,9 +944,11 @@ export function validateOntologyDefinitions(
         issues.push(issue("warning", "groups", group.id, `Group ${group.id} references unknown object type: ${objectTypeId}`));
       }
     }
+    appendResourceValidationIssues(definitionIssues, issues, "group", group);
   }
 
   for (const item of definitions.interfaces) {
+    const issues: PlatformOntologyPromotionValidationIssue[] = [];
     const implementationIds = new Set([
       ...item.implementedBy,
       ...(item.implementations ?? []).map((implementation) => implementation.objectTypeId),
@@ -1159,12 +1065,29 @@ export function validateOntologyDefinitions(
         issues.push(issue("warning", "interfaces", item.id, `Interface ${item.id} implementation references unknown object type: ${objectTypeId}`));
       }
     }
-    const contract = interfaceContractClosure(definitions.interfaces, item);
-    for (const duplicate of duplicateIds((item.implementations ?? []).map((implementation) => implementation.objectTypeId))) {
+    const implementations = item.implementations ?? [];
+    if (!implementations.length) {
+      appendResourceValidationIssues(definitionIssues, issues, "interface", item);
+      continue;
+    }
+    const contract = ontologyInterfaceContract(item, definitions.interfaces);
+    const projectId = item.projectId ?? item.projectBinding?.projectId;
+    const objectTypes = projectId
+      ? definitions.objectTypes.filter((candidate) => ontologyDefinitionVisibleInProject(candidate, candidate.dataSources, { projectId }))
+      : definitions.objectTypes;
+    const normalizeEndpoint = (endpoint: string) => resolveOntologyObjectTypeEndpoint(objectTypes, endpoint)?.id ?? endpoint;
+    const linkConstraints = contract.linkTypeConstraints.map((constraint) => ({
+      ...constraint,
+      targetIds: ontologyInterfaceLinkTargetIds({
+        ...constraint,
+        targetId: constraint.targetKind === "objectType" ? normalizeEndpoint(constraint.targetId) : constraint.targetId
+      }, objectTypes, definitions.interfaces)
+    }));
+    for (const duplicate of duplicateIds(implementations.map((implementation) => implementation.objectTypeId))) {
       issues.push(issue("error", "interfaces", item.id, `Interface ${item.id} has duplicate implementation for object type: ${duplicate}`));
     }
-    for (const implementation of item.implementations ?? []) {
-      const objectType = resolveOntologyObjectTypeEndpoint(definitions.objectTypes, implementation.objectTypeId);
+    for (const implementation of implementations) {
+      const objectType = resolveOntologyObjectTypeEndpoint(objectTypes, implementation.objectTypeId);
       if (!objectType) {
         issues.push(issue("error", "interfaces", item.id, `Interface ${item.id} implementation references unknown object type: ${implementation.objectTypeId}`));
         continue;
@@ -1185,6 +1108,10 @@ export function validateOntologyDefinitions(
         if (!objectProperty) {
           issues.push(issue("error", "interfaces", item.id, `Interface ${item.id} implementation ${objectType.id} maps ${requirement.propertyId} to unknown property ${objectPropertyId}.`));
           continue;
+        }
+        if (!ontologyInterfacePropertyAllowsPrimaryKey(requirement, objectPropertyId, objectType.primaryKey)) {
+          const rule = requirement.primaryKeyConstraint === "required" ? "must map to" : "must not map to";
+          issues.push(issue("error", "interfaces", item.id, `Interface ${item.id} implementation ${objectType.id} property ${requirement.propertyId} ${rule} the primary key ${objectType.primaryKey}.`));
         }
         if (
           requirement.type
@@ -1218,12 +1145,28 @@ export function validateOntologyDefinitions(
         }
       }
       const linkMappings = new Map(implementation.linkTypeMappings.map((mapping) => [mapping.constraintId, mapping.linkTypeId]));
-      for (const constraint of contract.linkTypeConstraints) {
+      for (const duplicate of duplicateIds(implementation.linkTypeMappings.map((mapping) => mapping.constraintId))) {
+        issues.push(issue("error", "interfaces", item.id, `Interface ${item.id} implementation ${objectType.id} maps link constraint ${duplicate} more than once.`));
+      }
+      const linkProjectId = projectId ?? objectType.projectId ?? objectType.projectBinding?.projectId;
+      for (const constraint of linkConstraints) {
         const linkTypeId = linkMappings.get(constraint.id);
-        if (constraint.required && !linkTypeId) {
-          issues.push(issue("error", "interfaces", item.id, `Interface ${item.id} implementation ${objectType.id} must map required link constraint ${constraint.id}.`));
-        } else if (linkTypeId && !linkIds.has(linkTypeId)) {
+        if (!linkTypeId) {
+          if (constraint.required) {
+            issues.push(issue("error", "interfaces", item.id, `Interface ${item.id} implementation ${objectType.id} must map required link constraint ${constraint.id}.`));
+          }
+          continue;
+        }
+        const link = linksById.get(linkTypeId)?.find((candidate) =>
+          !linkProjectId || ontologyDefinitionVisibleInProject(candidate, candidate.dataSources, { projectId: linkProjectId })
+        );
+        if (!link) {
           issues.push(issue("error", "interfaces", item.id, `Interface ${item.id} implementation ${objectType.id} maps link constraint ${constraint.id} to unknown link ${linkTypeId}.`));
+          continue;
+        }
+        const endpoints = { from: normalizeEndpoint(link.from), to: normalizeEndpoint(link.to), cardinality: link.cardinality };
+        if (!ontologyInterfaceLinkMatches(endpoints, objectType.id, constraint.targetIds, constraint.cardinality)) {
+          issues.push(issue("error", "interfaces", item.id, `Interface ${item.id} implementation ${objectType.id} maps link constraint ${constraint.id} to link ${linkTypeId} with incompatible endpoints or cardinality.`));
         }
       }
       const actionMappings = new Map(implementation.actionTypeMappings.map((mapping) => [mapping.constraintId, mapping]));
@@ -1242,15 +1185,18 @@ export function validateOntologyDefinitions(
         }
       }
     }
+    appendResourceValidationIssues(definitionIssues, issues, "interface", item);
   }
 
   for (const item of definitions.interfaces) {
     if (interfaceExtensionCycle(definitions.interfaces, item.id)) {
-      issues.push(issue("error", "interfaces", item.id, `Interface ${item.id} participates in an extension cycle.`));
+      definitionIssues.push(issue("error", "interfaces", item.id,
+        `Interface ${item.id} participates in an extension cycle.`, promotionValidationResource("interface", item)));
     }
   }
 
   for (const repository of definitions.ontologyCodeRepositories) {
+    const issues: PlatformOntologyPromotionValidationIssue[] = [];
     if (!repository.repositoryId) {
       issues.push(issue("warning", "ontologyCodeRepositories", repository.id, `Ontology as Code repository ${repository.id} has no repository id.`));
     }
@@ -1272,6 +1218,7 @@ export function validateOntologyDefinitions(
         issues.push(issue("warning", "ontologyCodeRepositories", repository.id, `Ontology as Code repository ${repository.id} imports unknown interface: ${interfaceId}`));
       }
     }
+    appendResourceValidationIssues(definitionIssues, issues, "ontology_code_repository", repository);
   }
 }
 
@@ -1336,6 +1283,19 @@ function fieldValueTypeReferenceExists(valueTypeId: string, valueTypeIds: Set<st
   return valueTypeReferenceExists(valueTypeId, valueTypeIds);
 }
 
+function linkEndpointResolutionIssue(
+  types: PlatformOntologyDefinitions["objectTypes"],
+  link: OntologyLinkDefinition,
+  role: "from" | "to" | "backing",
+  endpoint: string,
+  issueId = endpoint
+): PlatformOntologyPromotionValidationIssue {
+  const exists = types.some((type) => ontologyObjectTypeMatchesEndpoint(type, endpoint));
+  return issue("error", "links", issueId, exists
+    ? `Link ${link.id} ${role} object type ${endpoint} does not resolve to a unique dataset binding.`
+    : `Link ${link.id} references unknown ${role} object type: ${endpoint}`);
+}
+
 function recordLinkSideApiName(
   seen: Map<string, string>,
   link: OntologyLinkDefinition,
@@ -1381,43 +1341,6 @@ function interfacePropertyReferenceExists(
     .some((objectType) => objectType.properties.some((property) => property.id === propertyId));
 }
 
-function interfaceContractClosure(
-  interfaces: OntologyInterfaceDefinition[],
-  root: OntologyInterfaceDefinition
-): {
-  propertyRequirements: NonNullable<OntologyInterfaceDefinition["propertyRequirements"]>;
-  linkTypeConstraints: NonNullable<OntologyInterfaceDefinition["linkTypeConstraints"]>;
-  actionTypeConstraints: NonNullable<OntologyInterfaceDefinition["actionTypeConstraints"]>;
-} {
-  const propertyRequirements = new Map<string, NonNullable<OntologyInterfaceDefinition["propertyRequirements"]>[number]>();
-  const linkTypeConstraints = new Map<string, NonNullable<OntologyInterfaceDefinition["linkTypeConstraints"]>[number]>();
-  const actionTypeConstraints = new Map<string, NonNullable<OntologyInterfaceDefinition["actionTypeConstraints"]>[number]>();
-  const visited = new Set<string>();
-  const visit = (item: OntologyInterfaceDefinition) => {
-    if (visited.has(item.id)) return;
-    visited.add(item.id);
-    for (const property of item.propertyRequirements ?? []) {
-      if (!propertyRequirements.has(property.propertyId)) propertyRequirements.set(property.propertyId, property);
-    }
-    for (const constraint of item.linkTypeConstraints ?? []) {
-      if (!linkTypeConstraints.has(constraint.id)) linkTypeConstraints.set(constraint.id, constraint);
-    }
-    for (const constraint of item.actionTypeConstraints ?? []) {
-      if (!actionTypeConstraints.has(constraint.id)) actionTypeConstraints.set(constraint.id, constraint);
-    }
-    for (const baseId of item.extendsInterfaceIds ?? []) {
-      const base = interfaces.find((candidate) => candidate.id === baseId);
-      if (base) visit(base);
-    }
-  };
-  visit(root);
-  return {
-    propertyRequirements: Array.from(propertyRequirements.values()),
-    linkTypeConstraints: Array.from(linkTypeConstraints.values()),
-    actionTypeConstraints: Array.from(actionTypeConstraints.values())
-  };
-}
-
 function interfaceExtensionCycle(interfaces: OntologyInterfaceDefinition[], rootId: string): boolean {
   const active = new Set<string>();
   const complete = new Set<string>();
@@ -1446,752 +1369,4 @@ function scopedDuplicateIds(items: Array<{ id: string }>): string[] {
     seen.add(key);
   }
   return Array.from(duplicates);
-}
-
-function scopedDefinitionKey(item: { id: string }): string {
-  const spaceId = definitionSpaceId(item);
-  if (spaceId) return [item.id, "space", spaceId].join("\u0000");
-  const scope = isRecord(item) ? projectScopeFields(item) : {};
-  return [
-    item.id,
-    scope.projectId ?? "",
-    scope.resourceId ?? "",
-    scope.resourceType ?? ""
-  ].join("\u0000");
-}
-
-export function applyPlatformOntologyPromotionDraft(
-  definitions: PlatformOntologyDefinitions,
-  draft: PlatformOntologyPromotionDraft,
-  promoted: PlatformOntologyPromotionPromoted = createPlatformOntologyPromotionPromoted(),
-  issues: PlatformOntologyPromotionValidationIssue[] = [],
-  options: PlatformOntologyPromotionApplyOptions = {}
-): PlatformOntologyPromotionPromoted {
-  if (draft.kind === "ontology_object_type") {
-    const objectType = objectTypeFromPayload(draft.payload, issues);
-    if (objectType) {
-      upsertByScopedId(definitions.objectTypes, objectType);
-      promoted.objectTypeIds.push(objectType.id);
-      recordImplicitDataSourceIds(objectType.dataSources, promoted);
-      for (const dataSource of implicitDataSources(objectType.dataSources, definitions.dataSources)) {
-        definitions.dataSources.push(dataSource);
-        promoted.dataSourceIds.push(dataSource.id);
-      }
-      if (options.warnOnExistingObjectTypes && options.existingObjectTypeIds?.has(objectType.id)) {
-        issues.push(issue("warning", "objectTypes", objectType.id, `Object type ${objectType.id} already exists and will be promoted as an overlay patch.`));
-      }
-    }
-  } else if (draft.kind === "ontology") {
-    mergeOntologyPayload(draft.payload, definitions, promoted, issues);
-  } else {
-    issues.push(issue("warning", "draft", String(draft.kind), `Draft kind ${draft.kind} has no ontology promotion validation rules.`));
-  }
-  dedupePromotedIds(promoted);
-  return promoted;
-}
-
-export function createPlatformOntologyPromotionPromoted(): PlatformOntologyPromotionPromoted {
-  return {
-    objectTypeIds: [],
-    linkIds: [],
-    dataSourceIds: [],
-    sourceMappingIds: [],
-    queryPatternIds: [],
-    sharedPropertyIds: [],
-    groupIds: [],
-    interfaceIds: [],
-    valueTypeIds: [],
-    ontologyCodeRepositoryIds: []
-  };
-}
-
-function mergeOntologyPayload(
-  payload: Record<string, unknown>,
-  candidate: PlatformOntologyDefinitions,
-  promoted: PlatformOntologyPromotionPromoted,
-  issues: PlatformOntologyPromotionValidationIssue[]
-): void {
-  const payloadScope = projectScopeFields(payload);
-  const topLevelDeletedObjectTypeIds = new Set(deletedObjectTypeIds(payload));
-  const topLevelDeletedLinkIds = new Set(deletedDefinitionIds(payload, "links", "linkIds", "link"));
-  const topLevelDeletedQueryPatternIds = new Set(deletedDefinitionIds(payload, "queryPatterns", "queryPatternIds", "queryPattern"));
-  const topLevelDeletedSharedPropertyIds = new Set(deletedDefinitionIds(payload, "sharedProperties", "sharedPropertyIds", "sharedProperty"));
-  const topLevelDeletedGroupIds = new Set(deletedDefinitionIds(payload, "groups", "groupIds", "group"));
-  const topLevelDeletedInterfaceIds = new Set(deletedDefinitionIds(payload, "interfaces", "interfaceIds", "interface"));
-  const topLevelDeletedValueTypeIds = new Set(deletedDefinitionIds(payload, "valueTypes", "valueTypeIds", "valueType"));
-  const topLevelDeletedOntologyCodeRepositoryIds = new Set(deletedDefinitionIds(
-    payload,
-    "ontologyCodeRepositories",
-    "ontologyCodeRepositoryIds",
-    "ontologyCodeRepository"
-  ));
-  for (const objectTypeId of topLevelDeletedObjectTypeIds) {
-    deleteObjectTypeDefinition(candidate, objectTypeId, promoted, issues, payloadScope);
-  }
-  for (const linkId of topLevelDeletedLinkIds) {
-    deleteLinkDefinition(candidate, linkId, promoted, issues, payloadScope);
-  }
-  for (const queryPatternId of topLevelDeletedQueryPatternIds) {
-    deleteQueryPatternDefinition(candidate, queryPatternId, promoted, issues, payloadScope);
-  }
-  for (const sharedPropertyId of topLevelDeletedSharedPropertyIds) {
-    deleteSharedPropertyDefinition(candidate, sharedPropertyId, promoted, issues, payloadScope);
-  }
-  for (const groupId of topLevelDeletedGroupIds) {
-    deleteGroupDefinition(candidate, groupId, promoted, issues, payloadScope);
-  }
-  for (const interfaceId of topLevelDeletedInterfaceIds) {
-    deleteInterfaceDefinition(candidate, interfaceId, promoted, issues, payloadScope);
-  }
-  for (const valueTypeId of topLevelDeletedValueTypeIds) {
-    deleteValueTypeDefinition(candidate, valueTypeId, promoted, issues, valueTypeScopeFields(payload, payloadScope));
-  }
-  for (const repositoryId of topLevelDeletedOntologyCodeRepositoryIds) {
-    deleteOntologyCodeRepositoryDefinition(candidate, repositoryId, promoted, issues, payloadScope);
-  }
-  for (const dataSource of recordArray(payload.dataSources)) {
-    const normalized = dataSourceFromPayload(dataSource, issues);
-    if (!normalized) continue;
-    upsertByScopedId(candidate.dataSources, normalized);
-    promoted.dataSourceIds.push(normalized.id);
-  }
-  for (const sourceMappingPayload of recordArray(payload.sourceMappings)) {
-    const mapping = sourceMappingFromPayload(sourceMappingPayload, issues);
-    if (!mapping) continue;
-    candidate.sourceMappings ??= [];
-    upsertByScopedId(candidate.sourceMappings, mapping);
-    promoted.sourceMappingIds.push(mapping.id);
-  }
-  for (const objectTypePayload of recordArray(payload.objectTypes)) {
-    if (isObjectTypeDeletionPayload(objectTypePayload)) {
-      const objectTypeId = stringValue(objectTypePayload.id);
-      if (!objectTypeId) {
-        issues.push(issue("error", "objectTypes", "", "Object type id is required for ontology deletion."));
-        continue;
-      }
-      if (topLevelDeletedObjectTypeIds.has(objectTypeId)) continue;
-      deleteObjectTypeDefinition(candidate, objectTypeId, promoted, issues, projectScopeFields(objectTypePayload, payloadScope));
-      continue;
-    }
-    const objectType = objectTypeFromPayload(objectTypePayload, issues);
-    if (!objectType) continue;
-    upsertByScopedId(candidate.objectTypes, objectType);
-    promoted.objectTypeIds.push(objectType.id);
-    recordImplicitDataSourceIds(objectType.dataSources, promoted);
-    for (const dataSource of implicitDataSources(objectType.dataSources, candidate.dataSources)) {
-      candidate.dataSources.push(dataSource);
-      promoted.dataSourceIds.push(dataSource.id);
-    }
-  }
-  for (const linkPayload of recordArray(payload.links)) {
-    if (isOntologyDefinitionDeletionPayload(linkPayload)) {
-      const linkId = stringValue(linkPayload.id);
-      if (!linkId) {
-        issues.push(issue("error", "links", "", "Link id is required for ontology deletion."));
-        continue;
-      }
-      if (topLevelDeletedLinkIds.has(linkId)) continue;
-      deleteLinkDefinition(candidate, linkId, promoted, issues, projectScopeFields(linkPayload, payloadScope));
-      continue;
-    }
-    const link = linkFromPayload(linkPayload, issues);
-    if (!link) continue;
-    upsertByScopedId(candidate.links, link);
-    promoted.linkIds.push(link.id);
-    recordImplicitDataSourceIds(link.dataSources, promoted);
-    for (const dataSource of implicitDataSources(link.dataSources, candidate.dataSources)) {
-      candidate.dataSources.push(dataSource);
-      promoted.dataSourceIds.push(dataSource.id);
-    }
-  }
-  for (const patternPayload of recordArray(payload.queryPatterns)) {
-    if (isOntologyDefinitionDeletionPayload(patternPayload)) {
-      const patternId = stringValue(patternPayload.id);
-      if (!patternId) {
-        issues.push(issue("error", "queryPatterns", "", "Query pattern id is required for ontology deletion."));
-        continue;
-      }
-      if (topLevelDeletedQueryPatternIds.has(patternId)) continue;
-      deleteQueryPatternDefinition(candidate, patternId, promoted, issues, projectScopeFields(patternPayload, payloadScope));
-      continue;
-    }
-    const pattern = queryPatternFromPayload(patternPayload, issues);
-    if (!pattern) continue;
-    upsertByScopedId(candidate.queryPatterns, pattern);
-    promoted.queryPatternIds.push(pattern.id);
-  }
-  for (const sharedPropertyPayload of recordArray(payload.sharedProperties)) {
-    if (isOntologyDefinitionDeletionPayload(sharedPropertyPayload)) {
-      const sharedPropertyId = stringValue(sharedPropertyPayload.id);
-      if (!sharedPropertyId) {
-        issues.push(issue("error", "sharedProperties", "", "Shared property id is required for ontology deletion."));
-        continue;
-      }
-      if (topLevelDeletedSharedPropertyIds.has(sharedPropertyId)) continue;
-      deleteSharedPropertyDefinition(candidate, sharedPropertyId, promoted, issues, projectScopeFields(sharedPropertyPayload, payloadScope));
-      continue;
-    }
-    const sharedProperty = sharedPropertyFromPayload(sharedPropertyPayload, issues);
-    if (!sharedProperty) continue;
-    upsertByScopedId(candidate.sharedProperties, sharedProperty);
-    promoted.sharedPropertyIds.push(sharedProperty.id);
-  }
-  for (const groupPayload of recordArray(payload.groups)) {
-    if (isOntologyDefinitionDeletionPayload(groupPayload)) {
-      const groupId = stringValue(groupPayload.id);
-      if (!groupId) {
-        issues.push(issue("error", "groups", "", "Group id is required for ontology deletion."));
-        continue;
-      }
-      if (topLevelDeletedGroupIds.has(groupId)) continue;
-      deleteGroupDefinition(candidate, groupId, promoted, issues, projectScopeFields(groupPayload, payloadScope));
-      continue;
-    }
-    const group = groupFromPayload(groupPayload, issues);
-    if (!group) continue;
-    upsertByScopedId(candidate.groups, group);
-    promoted.groupIds.push(group.id);
-  }
-  for (const interfacePayload of recordArray(payload.interfaces)) {
-    if (isOntologyDefinitionDeletionPayload(interfacePayload)) {
-      const interfaceId = stringValue(interfacePayload.id);
-      if (!interfaceId) {
-        issues.push(issue("error", "interfaces", "", "Interface id is required for ontology deletion."));
-        continue;
-      }
-      if (topLevelDeletedInterfaceIds.has(interfaceId)) continue;
-      deleteInterfaceDefinition(candidate, interfaceId, promoted, issues, projectScopeFields(interfacePayload, payloadScope));
-      continue;
-    }
-    const item = interfaceFromPayload(interfacePayload, issues);
-    if (!item) continue;
-    upsertByScopedId(candidate.interfaces, item);
-    promoted.interfaceIds.push(item.id);
-  }
-  for (const valueTypePayload of recordArray(payload.valueTypes)) {
-    if (isOntologyDefinitionDeletionPayload(valueTypePayload)) {
-      const valueTypeId = stringValue(valueTypePayload.id);
-      if (!valueTypeId) {
-        issues.push(issue("error", "valueTypes", "", "Value type id is required for ontology deletion."));
-        continue;
-      }
-      if (topLevelDeletedValueTypeIds.has(valueTypeId)) continue;
-      deleteValueTypeDefinition(candidate, valueTypeId, promoted, issues, valueTypeScopeFields(valueTypePayload, valueTypeScopeFields(payload, payloadScope)));
-      continue;
-    }
-    const valueType = valueTypeFromPayload(valueTypePayload, issues);
-    if (!valueType) continue;
-    validateValueTypeVersionChange(candidate, valueType, issues);
-    upsertByScopedId(candidate.valueTypes, valueType);
-    promoted.valueTypeIds.push(valueType.id);
-  }
-  for (const repositoryPayload of recordArray(payload.ontologyCodeRepositories)) {
-    if (isOntologyDefinitionDeletionPayload(repositoryPayload)) {
-      const repositoryId = stringValue(repositoryPayload.id);
-      if (!repositoryId) {
-        issues.push(issue("error", "ontologyCodeRepositories", "", "Ontology as Code repository id is required for ontology deletion."));
-        continue;
-      }
-      if (topLevelDeletedOntologyCodeRepositoryIds.has(repositoryId)) continue;
-      deleteOntologyCodeRepositoryDefinition(candidate, repositoryId, promoted, issues, projectScopeFields(repositoryPayload, payloadScope));
-      continue;
-    }
-    const repository = ontologyCodeRepositoryFromPayload(repositoryPayload, issues);
-    if (!repository) continue;
-    upsertByScopedId(candidate.ontologyCodeRepositories, repository);
-    promoted.ontologyCodeRepositoryIds.push(repository.id);
-  }
-  if (!hasPromotedOntologyDefinitions(promoted)) {
-    issues.push(issue("warning", "draft", "ontology", "Ontology draft contains no objectTypes, links, dataSources, sourceMappings, queryPatterns, sharedProperties, groups, interfaces, valueTypes, or ontologyCodeRepositories to promote."));
-  }
-}
-
-function hasPromotedOntologyDefinitions(promoted: PlatformOntologyPromotionPromoted): boolean {
-  return Boolean(
-    promoted.objectTypeIds.length ||
-    promoted.linkIds.length ||
-    promoted.dataSourceIds.length ||
-    promoted.sourceMappingIds.length ||
-    promoted.queryPatternIds.length ||
-    promoted.sharedPropertyIds.length ||
-    promoted.groupIds.length ||
-    promoted.interfaceIds.length ||
-    promoted.valueTypeIds.length ||
-    promoted.ontologyCodeRepositoryIds.length
-  );
-}
-
-function deletedObjectTypeIds(payload: Record<string, unknown>): string[] {
-  const deletions: Record<string, unknown> = isRecord(payload.deletions) ? payload.deletions : {};
-  return uniqueStrings([
-    ...stringArray(payload.deletedObjectTypes),
-    ...stringArray(payload.deletedObjectTypeIds),
-    ...stringArray(payload.removeObjectTypes),
-    ...stringArray(deletions.objectTypes),
-    ...stringArray(deletions.objectTypeIds),
-    ...recordArray(deletions.objectTypes).map((item) => stringValue(item.id) ?? "")
-  ]);
-}
-
-function deletedDefinitionIds(
-  payload: Record<string, unknown>,
-  collectionKey: string,
-  idCollectionKey: string,
-  singularKey: string
-): string[] {
-  const deletions: Record<string, unknown> = isRecord(payload.deletions) ? payload.deletions : {};
-  const deletedCollectionKey = `deleted${upperFirst(collectionKey)}`;
-  const deletedIdCollectionKey = `deleted${upperFirst(idCollectionKey)}`;
-  const removeCollectionKey = `remove${upperFirst(collectionKey)}`;
-  return uniqueStrings([
-    ...stringArray(payload[deletedCollectionKey]),
-    ...stringArray(payload[deletedIdCollectionKey]),
-    ...stringArray(payload[removeCollectionKey]),
-    ...stringArray(deletions[collectionKey]),
-    ...stringArray(deletions[idCollectionKey]),
-    ...recordArray(deletions[collectionKey]).map((item) => stringValue(item.id) ?? ""),
-    ...recordArray(deletions[singularKey]).map((item) => stringValue(item.id) ?? "")
-  ]);
-}
-
-function isObjectTypeDeletionPayload(payload: Record<string, unknown>): boolean {
-  return isOntologyDefinitionDeletionPayload(payload);
-}
-
-function isOntologyDefinitionDeletionPayload(payload: Record<string, unknown>): boolean {
-  const operation = stringValue(payload.operation) ?? stringValue(payload.action) ?? stringValue(payload.change);
-  return payload.deleted === true
-    || payload.delete === true
-    || payload.remove === true
-    || operation === "delete"
-    || operation === "remove"
-    || operation === "deleted";
-}
-
-function upperFirst(value: string): string {
-  return value.charAt(0).toUpperCase() + value.slice(1);
-}
-
-function deleteObjectTypeDefinition(
-  candidate: PlatformOntologyDefinitions,
-  objectTypeId: string,
-  promoted: PlatformOntologyPromotionPromoted,
-  issues: PlatformOntologyPromotionValidationIssue[],
-  scope: OntologyProjectScopeFields = {}
-): void {
-  const targetObjectType = resolveScopedOntologyObjectTypeEndpoint(candidate.objectTypes, objectTypeId, scope);
-  const deletedObjectTypeId = targetObjectType?.id ?? objectTypeId;
-  const targetScope = targetObjectType && isRecord(targetObjectType)
-    ? projectScopeFields(targetObjectType, scope)
-    : scope;
-  const beforeObjectTypes = candidate.objectTypes.length;
-  candidate.objectTypes = candidate.objectTypes.filter((objectType) =>
-    !ontologyObjectTypeMatchesEndpoint(objectType, deletedObjectTypeId)
-      || (targetScope.projectId
-        ? !projectScopesSame(objectType, targetScope)
-        : !projectScopeMatches(objectType, targetScope))
-  );
-  if (candidate.objectTypes.length === beforeObjectTypes) {
-    const scopeSuffix = scope.projectId ? ` in project ${scope.projectId}` : "";
-    issues.push(issue("warning", "objectTypes", objectTypeId, `Object type ${objectTypeId} is already absent from the active ontology${scopeSuffix}.`));
-  }
-
-  const dependencyScope = projectDependencyScope(targetScope);
-  const removedLinkIds = new Set<string>();
-  candidate.links = candidate.links.filter((link) => {
-    const remove = targetObjectType
-      ? ontologyLinkReferencesObjectType(targetObjectType, link)
-      : link.from === objectTypeId || link.to === objectTypeId;
-    const removeInScope = remove && dependencyScopeMatches(link, dependencyScope);
-    if (removeInScope) removedLinkIds.add(link.id);
-    return !removeInScope;
-  });
-
-  const removedQueryPatternIds = new Set<string>();
-  candidate.queryPatterns = candidate.queryPatterns.filter((pattern) => {
-    const startsAtDeletedObject = targetObjectType
-      ? pattern.startTypes.some((startType) => ontologyObjectTypeMatchesEndpoint(targetObjectType, startType))
-      : pattern.startTypes.includes(objectTypeId);
-    const remove = startsAtDeletedObject || pattern.traverses.some((linkId) => removedLinkIds.has(linkId));
-    const removeInScope = remove && dependencyScopeMatches(pattern, dependencyScope);
-    if (removeInScope) removedQueryPatternIds.add(pattern.id);
-    return !removeInScope;
-  });
-
-  if (removedLinkIds.size || removedQueryPatternIds.size) {
-    issues.push(issue(
-      "warning",
-      "objectTypes",
-      deletedObjectTypeId,
-      `Deleting object type ${deletedObjectTypeId} will remove ${removedLinkIds.size} related link(s) and ${removedQueryPatternIds.size} related query pattern(s).`
-    ));
-  }
-
-  promoted.objectTypeIds.push(deletedObjectTypeId);
-  promoted.linkIds.push(...removedLinkIds);
-  promoted.queryPatternIds.push(...removedQueryPatternIds);
-}
-
-function dependencyScopeMatches(value: unknown, scope: OntologyProjectScopeFields): boolean {
-  if (!scope.projectId) return true;
-  if (!projectScopeMatches(value, scope)) return false;
-  const valueScope = isRecord(value) ? projectScopeFields(value) : {};
-  return (valueScope.resourceId ?? "") === (scope.resourceId ?? "");
-}
-
-function deleteLinkDefinition(
-  candidate: PlatformOntologyDefinitions,
-  linkId: string,
-  promoted: PlatformOntologyPromotionPromoted,
-  issues: PlatformOntologyPromotionValidationIssue[],
-  scope: OntologyProjectScopeFields = {}
-): void {
-  const removed = removeScopedDefinitions(candidate.links, linkId, scope);
-  candidate.links = removed.remaining;
-  if (!removed.removed.length) {
-    issues.push(absentDeletionIssue("links", "Link", linkId, scope));
-  }
-
-  const dependencyScope = projectDependencyScope(scope);
-  const affectedQueryPatternIds = new Set<string>();
-  candidate.queryPatterns = candidate.queryPatterns.map((pattern) => {
-    if (!projectScopeMatches(pattern, dependencyScope) || !pattern.traverses.includes(linkId)) return pattern;
-    affectedQueryPatternIds.add(pattern.id);
-    return {
-      ...pattern,
-      traverses: pattern.traverses.filter((item) => item !== linkId)
-    };
-  });
-
-  const affectedInterfaceIds = new Set<string>();
-  candidate.interfaces = candidate.interfaces.map((item) => {
-    if (!projectScopeMatches(item, dependencyScope) || !item.linkTypeConstraints?.length) return item;
-    const linkTypeConstraints = item.linkTypeConstraints.map((constraint) => ({
-      ...constraint,
-      fulfilledByLinkTypeIds: constraint.fulfilledByLinkTypeIds.filter((item) => item !== linkId)
-    }));
-    if (JSON.stringify(linkTypeConstraints) === JSON.stringify(item.linkTypeConstraints)) return item;
-    affectedInterfaceIds.add(item.id);
-    return { ...item, linkTypeConstraints };
-  });
-
-  promoted.linkIds.push(linkId);
-  promoted.queryPatternIds.push(...affectedQueryPatternIds);
-  promoted.interfaceIds.push(...affectedInterfaceIds);
-}
-
-function deleteQueryPatternDefinition(
-  candidate: PlatformOntologyDefinitions,
-  queryPatternId: string,
-  promoted: PlatformOntologyPromotionPromoted,
-  issues: PlatformOntologyPromotionValidationIssue[],
-  scope: OntologyProjectScopeFields = {}
-): void {
-  const removed = removeScopedDefinitions(candidate.queryPatterns, queryPatternId, scope);
-  candidate.queryPatterns = removed.remaining;
-  if (!removed.removed.length) {
-    issues.push(absentDeletionIssue("queryPatterns", "Query pattern", queryPatternId, scope));
-  }
-  promoted.queryPatternIds.push(queryPatternId);
-}
-
-function deleteSharedPropertyDefinition(
-  candidate: PlatformOntologyDefinitions,
-  sharedPropertyId: string,
-  promoted: PlatformOntologyPromotionPromoted,
-  issues: PlatformOntologyPromotionValidationIssue[],
-  scope: OntologyProjectScopeFields = {}
-): void {
-  const removed = removeScopedDefinitions(candidate.sharedProperties, sharedPropertyId, scope);
-  candidate.sharedProperties = removed.remaining;
-  if (!removed.removed.length) {
-    issues.push(absentDeletionIssue("sharedProperties", "Shared property", sharedPropertyId, scope));
-  }
-
-  const dependencyScope = projectDependencyScope(scope);
-  const affectedObjectTypeIds = new Set<string>();
-  candidate.objectTypes = candidate.objectTypes.map((objectType) => {
-    if (!projectScopeMatches(objectType, dependencyScope)) return objectType;
-    let changed = false;
-    const properties = objectType.properties.map((property) => {
-      if (!ontologySharedPropertyIdsEqual(property.sharedPropertyId, sharedPropertyId)) return property;
-      changed = true;
-      const { sharedPropertyId: _sharedPropertyId, ...next } = property;
-      return next;
-    });
-    if (!changed) return objectType;
-    affectedObjectTypeIds.add(objectType.id);
-    return { ...objectType, properties };
-  });
-
-  const affectedInterfaceIds = new Set<string>();
-  candidate.interfaces = candidate.interfaces.map((item) => {
-    if (!projectScopeMatches(item, dependencyScope)) return item;
-    const propertyIds = item.propertyIds.filter((propertyId) =>
-      !ontologySharedPropertyIdsEqual(propertyId, sharedPropertyId)
-    );
-    const propertyRequirements = (item.propertyRequirements ?? []).map((requirement) => {
-      if (!ontologySharedPropertyIdsEqual(requirement.sharedPropertyId, sharedPropertyId)) return requirement;
-      const { sharedPropertyId: _sharedPropertyId, ...next } = requirement;
-      return next;
-    });
-    if (propertyIds.length === item.propertyIds.length && JSON.stringify(propertyRequirements) === JSON.stringify(item.propertyRequirements ?? [])) {
-      return item;
-    }
-    affectedInterfaceIds.add(item.id);
-    return {
-      ...item,
-      propertyIds,
-      ...(item.propertyRequirements ? { propertyRequirements } : {})
-    };
-  });
-
-  promoted.sharedPropertyIds.push(sharedPropertyId);
-  promoted.objectTypeIds.push(...affectedObjectTypeIds);
-  promoted.interfaceIds.push(...affectedInterfaceIds);
-}
-
-function deleteGroupDefinition(
-  candidate: PlatformOntologyDefinitions,
-  groupId: string,
-  promoted: PlatformOntologyPromotionPromoted,
-  issues: PlatformOntologyPromotionValidationIssue[],
-  scope: OntologyProjectScopeFields = {}
-): void {
-  const removed = removeScopedDefinitions(candidate.groups, groupId, scope);
-  candidate.groups = removed.remaining;
-  if (!removed.removed.length) {
-    issues.push(absentDeletionIssue("groups", "Group", groupId, scope));
-  }
-
-  const dependencyScope = projectDependencyScope(scope);
-  const affectedObjectTypeIds = new Set<string>();
-  candidate.objectTypes = candidate.objectTypes.map((objectType) => {
-    if (!projectScopeMatches(objectType, dependencyScope) || !objectType.groups?.includes(groupId)) return objectType;
-    affectedObjectTypeIds.add(objectType.id);
-    return {
-      ...objectType,
-      groups: objectType.groups.filter((item) => item !== groupId)
-    };
-  });
-
-  promoted.groupIds.push(groupId);
-  promoted.objectTypeIds.push(...affectedObjectTypeIds);
-}
-
-function deleteInterfaceDefinition(
-  candidate: PlatformOntologyDefinitions,
-  interfaceId: string,
-  promoted: PlatformOntologyPromotionPromoted,
-  issues: PlatformOntologyPromotionValidationIssue[],
-  scope: OntologyProjectScopeFields = {}
-): void {
-  const removed = removeScopedDefinitions(candidate.interfaces, interfaceId, scope);
-  candidate.interfaces = removed.remaining;
-  if (!removed.removed.length) {
-    issues.push(absentDeletionIssue("interfaces", "Interface", interfaceId, scope));
-  }
-
-  const dependencyScope = projectDependencyScope(scope);
-  const affectedObjectTypeIds = new Set<string>();
-  candidate.objectTypes = candidate.objectTypes.map((objectType) => {
-    if (!projectScopeMatches(objectType, dependencyScope) || !objectType.interfaces?.includes(interfaceId)) return objectType;
-    affectedObjectTypeIds.add(objectType.id);
-    return {
-      ...objectType,
-      interfaces: objectType.interfaces.filter((item) => item !== interfaceId)
-    };
-  });
-
-  const affectedInterfaceIds = new Set<string>();
-  candidate.interfaces = candidate.interfaces.map((item) => {
-    if (!projectScopeMatches(item, dependencyScope)) return item;
-    const extendsInterfaceIds = (item.extendsInterfaceIds ?? []).filter((item) => item !== interfaceId);
-    const linkTypeConstraints = (item.linkTypeConstraints ?? []).filter((constraint) =>
-      constraint.targetKind !== "interface" || constraint.targetId !== interfaceId
-    );
-    if (
-      extendsInterfaceIds.length === (item.extendsInterfaceIds ?? []).length &&
-      linkTypeConstraints.length === (item.linkTypeConstraints ?? []).length
-    ) {
-      return item;
-    }
-    affectedInterfaceIds.add(item.id);
-    return {
-      ...item,
-      ...(item.extendsInterfaceIds ? { extendsInterfaceIds } : {}),
-      ...(item.linkTypeConstraints ? { linkTypeConstraints } : {})
-    };
-  });
-
-  promoted.interfaceIds.push(interfaceId, ...affectedInterfaceIds);
-  promoted.objectTypeIds.push(...affectedObjectTypeIds);
-}
-
-function deleteValueTypeDefinition(
-  candidate: PlatformOntologyDefinitions,
-  valueTypeId: string,
-  promoted: PlatformOntologyPromotionPromoted,
-  issues: PlatformOntologyPromotionValidationIssue[],
-  scope: OntologyValueTypeScopeFields = {}
-): void {
-  const removed = removeValueTypeDefinitions(candidate.valueTypes, valueTypeId, scope);
-  candidate.valueTypes = removed.remaining;
-  if (!removed.removed.length) {
-    issues.push(absentDeletionIssue("valueTypes", "Value type", valueTypeId, scope));
-  }
-
-  const dependencyScope = projectDependencyScope(scope);
-  const affectedObjectTypeIds = new Set<string>();
-  candidate.objectTypes = candidate.objectTypes.map((objectType) => {
-    if (!projectScopeMatches(objectType, dependencyScope)) return objectType;
-    let changed = false;
-    const properties = objectType.properties.map((property) => {
-      if (property.valueTypeId !== valueTypeId) return property;
-      changed = true;
-      const { valueTypeId: _valueTypeId, ...next } = property;
-      return next;
-    });
-    if (!changed) return objectType;
-    affectedObjectTypeIds.add(objectType.id);
-    return { ...objectType, properties };
-  });
-
-  const affectedSharedPropertyIds = new Set<string>();
-  candidate.sharedProperties = candidate.sharedProperties.map((property) => {
-    if (!projectScopeMatches(property, dependencyScope) || property.valueTypeId !== valueTypeId) return property;
-    affectedSharedPropertyIds.add(property.id);
-    const { valueTypeId: _valueTypeId, ...next } = property;
-    return next;
-  });
-
-  const affectedInterfaceIds = new Set<string>();
-  candidate.interfaces = candidate.interfaces.map((item) => {
-    if (!projectScopeMatches(item, dependencyScope) || !item.propertyRequirements?.length) return item;
-    const propertyRequirements = item.propertyRequirements.map((requirement) => {
-      if (requirement.valueTypeId !== valueTypeId) return requirement;
-      const { valueTypeId: _valueTypeId, ...next } = requirement;
-      return next;
-    });
-    if (JSON.stringify(propertyRequirements) === JSON.stringify(item.propertyRequirements)) return item;
-    affectedInterfaceIds.add(item.id);
-    return { ...item, propertyRequirements };
-  });
-
-  promoted.valueTypeIds.push(valueTypeId);
-  promoted.objectTypeIds.push(...affectedObjectTypeIds);
-  promoted.sharedPropertyIds.push(...affectedSharedPropertyIds);
-  promoted.interfaceIds.push(...affectedInterfaceIds);
-}
-
-function validateValueTypeVersionChange(
-  candidate: PlatformOntologyDefinitions,
-  next: OntologyValueTypeDefinition,
-  issues: PlatformOntologyPromotionValidationIssue[]
-): void {
-  const previous = findScopedDefinition(candidate.valueTypes, next);
-  if (!previous) return;
-
-  if (previous.baseType !== next.baseType) {
-    issues.push(issue(
-      "error",
-      "valueTypes",
-      next.id,
-      `Value type ${next.id} base type is immutable. Create a new value type instead of changing ${previous.baseType} to ${next.baseType}.`
-    ));
-  }
-
-  if (!valueTypeConstraintsChanged(previous, next)) return;
-
-  const previousVersion = previous.version ?? "";
-  const nextVersion = next.version ?? "";
-  if (!ontologyValueTypeVersionGreaterThan(nextVersion, previousVersion)) {
-    issues.push(issue(
-      "error",
-      "valueTypes",
-      next.id,
-      `Value type ${next.id} constraint changes must publish a newer version. Current version is ${previousVersion || "unset"}; draft version is ${nextVersion || "unset"}.`
-    ));
-  }
-
-  const consumers = ontologyValueTypeConsumerReferences(candidate, next.id, previous, next);
-  if (consumers.length) {
-    issues.push(issue(
-      "warning",
-      "valueTypes",
-      next.id,
-      `Value type ${next.id} changes validation constraints while ${consumers.length} consumer reference(s) exist: ${previewOntologyValueTypeConsumers(consumers)}. Consider deprecating the current value type and creating a new one for breaking changes.`
-    ));
-  }
-}
-
-function findScopedDefinition<T extends { id: string }>(items: T[], item: T): T | undefined {
-  return items.find((candidate) =>
-    candidate.id === item.id && definitionScopesSame(candidate, item)
-  );
-}
-
-function valueTypeConstraintsChanged(
-  previous: OntologyValueTypeDefinition,
-  next: OntologyValueTypeDefinition
-): boolean {
-  return canonicalOntologyValueTypeConstraints(previous.constraints).join("\n") !== canonicalOntologyValueTypeConstraints(next.constraints).join("\n");
-}
-
-function deleteOntologyCodeRepositoryDefinition(
-  candidate: PlatformOntologyDefinitions,
-  repositoryId: string,
-  promoted: PlatformOntologyPromotionPromoted,
-  issues: PlatformOntologyPromotionValidationIssue[],
-  scope: OntologyProjectScopeFields = {}
-): void {
-  const removed = removeScopedDefinitions(candidate.ontologyCodeRepositories, repositoryId, scope);
-  candidate.ontologyCodeRepositories = removed.remaining;
-  if (!removed.removed.length) {
-    issues.push(absentDeletionIssue("ontologyCodeRepositories", "Ontology as Code repository", repositoryId, scope));
-  }
-  promoted.ontologyCodeRepositoryIds.push(repositoryId);
-}
-
-function removeScopedDefinitions<T extends { id: string }>(
-  items: T[],
-  id: string,
-  scope: OntologyProjectScopeFields
-): { remaining: T[]; removed: T[] } {
-  const removed: T[] = [];
-  const remaining = items.filter((item) => {
-    const remove = item.id === id && projectScopeMatches(item, scope);
-    if (remove) removed.push(item);
-    return !remove;
-  });
-  return { remaining, removed };
-}
-
-function removeValueTypeDefinitions(
-  items: OntologyValueTypeDefinition[],
-  id: string,
-  scope: OntologyValueTypeScopeFields
-): { remaining: OntologyValueTypeDefinition[]; removed: OntologyValueTypeDefinition[] } {
-  const removed: OntologyValueTypeDefinition[] = [];
-  const remaining = items.filter((item) => {
-    const scopeMatches = scope.spaceId
-      ? definitionSpaceId(item) === scope.spaceId
-      : projectScopeMatches(item, scope);
-    const remove = item.id === id && scopeMatches;
-    if (remove) removed.push(item);
-    return !remove;
-  });
-  return { remaining, removed };
-}
-
-function valueTypeScopeFields(
-  payload: Record<string, unknown>,
-  fallback: OntologyValueTypeScopeFields = {}
-): OntologyValueTypeScopeFields {
-  const projectScope = projectScopeFields(payload, fallback);
-  const spaceId = stringValue(payload.spaceId) ?? fallback.spaceId;
-  return {
-    ...projectScope,
-    ...(spaceId ? { spaceId } : {})
-  };
 }

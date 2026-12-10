@@ -55,15 +55,17 @@ export function buildObjectTypeDatasourceAttachmentPlan(
   if (existingProjectId && incomingProjectId && existingProjectId !== incomingProjectId) {
     return { ...base, blockingReason: "project_scope_mismatch", mergedObjectType: null };
   }
+  if (base.alreadyAttached) {
+    return { ...base, mergedObjectType: target };
+  }
   if (incomingPrimaryKey && existingPrimaryKey && incomingPrimaryKey !== existingPrimaryKey) {
     return { ...base, blockingReason: "primary_key_mismatch", mergedObjectType: null };
   }
-  if (!base.alreadyAttached && target.dataSources.length > 0 && incoming.datasource?.objectStorageVersion !== "osv2") {
+  if (target.dataSources.length > 0 && incoming.datasource?.objectStorageVersion !== "osv2") {
     return { ...base, blockingReason: "osv2_required", mergedObjectType: null };
   }
   if (
-    !base.alreadyAttached
-    && target.dataSources.length > 0
+    target.dataSources.length > 0
     && incoming.datasource?.objectBackingMode !== "dataset"
     && incoming.datasource?.objectBackingMode !== "restricted_view"
   ) {

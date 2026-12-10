@@ -11,7 +11,7 @@ import type {
   PlatformObjectProviderRegistryExtension,
   PlatformObjectRecord
 } from "../../core/runtime/platform_runtime_services.js";
-import type { PlatformRuntime } from "../../core/runtime/platform_runtime_core.js";
+import type { PlatformRuntime, PlatformRuntimeCompositionOptions } from "../../core/runtime/platform_runtime_core.js";
 import type {
   PlatformActionSideEffectDispatcher,
   PlatformGovernedWriteExecutorBinding
@@ -25,7 +25,7 @@ export class PlatformCoreServiceError extends Error {
   }
 }
 
-export interface PlatformCoreRuntimeServiceOptions {
+export interface PlatformCoreRuntimeServiceOptions extends PlatformRuntimeCompositionOptions {
   runtimeId: string;
   sourceConnector: string;
   sourceSystem: string;
@@ -40,17 +40,20 @@ export interface PlatformCoreRuntimeServiceOptions {
   /** Real Apollo hub adapter; no endpoint is inferred when omitted. */
   marketplaceConnectedHubClient?: MarketplaceConnectedHubClient;
   actionTypes?: ActionTypeDefinition[];
+  actionRuntimeAuthority?: import("../../actions/registry/action_runtime_authority.js").ActionRuntimeAuthority;
   governedWriteExecutorBindings?: PlatformGovernedWriteExecutorBinding[];
   actionSideEffectDispatcher?: PlatformActionSideEffectDispatcher;
   actionScheduleService?: PlatformActionScheduleService;
   actionBranchService?: PlatformActionBranchService;
   dataConnectionConnectorAdapters?: DataConnectionConnectorAdapter[];
+  dataConnectionSourceRuntimeAuthority?: import("../../data_connection/scope/source_runtime_authority.js").ResolveDataConnectionSourceRuntimeAuthority;
   ontologyRegistry?: (scope?: PlatformObjectProviderRegistryScope) => OntologyRegistryResponse;
   ontologyDataSourceExtensions?: OntologyDataSourceDefinition[] | (() => OntologyDataSourceDefinition[]);
   objectRecords?: PlatformObjectRecord[] | (() => PlatformObjectRecord[]);
   objectProviderRegistry?: PlatformObjectProviderRegistryResponse;
   objectRecordExtensions?: Array<(ontology: OntologyRegistryResponse) => PlatformObjectRecord[]>;
   dataConnectionObjectRecordExtensions?: PlatformDataConnectionObjectRecordExtension[];
+  ontologyObjectSourceProviders?: import("../../ontology/sources/ontology_native_object_source_provider.js").OntologyNativeObjectSourceProviderFactory[];
   objectProviderRegistryExtensions?: PlatformObjectProviderRegistryExtension[];
   runtime?: () => PlatformRuntime;
 }

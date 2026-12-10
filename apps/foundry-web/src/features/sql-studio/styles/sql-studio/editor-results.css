@@ -202,6 +202,35 @@
   background: #ffffff;
 }
 
+.sql-studio-published-source__header,
+.sql-studio-published-source__identity,
+.sql-studio-published-source__controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.sql-studio-published-source__header {
+  justify-content: space-between;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line, #d6dce4);
+}
+
+.sql-studio-published-source__identity h1 {
+  margin: 0;
+  font-size: 14px;
+}
+
+.sql-studio-published-source__identity strong {
+  overflow-wrap: anywhere;
+}
+
+.sql-studio-published-source__notice {
+  padding: 16px;
+}
+
 .app-shell[data-theme="light"] .sql-studio-editor {
   isolation: isolate;
   color-scheme: light;

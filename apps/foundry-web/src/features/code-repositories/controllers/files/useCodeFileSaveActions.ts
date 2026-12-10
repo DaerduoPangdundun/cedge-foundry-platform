@@ -8,7 +8,6 @@ import type { UseCodeFileSaveActionsOptions } from "./codeFileActionTypes";
 
 export function useCodeFileSaveActions({
   activeFile,
-  defaultPortfolio,
   editorContent,
   fileBuffers,
   i18n,
@@ -33,9 +32,10 @@ export function useCodeFileSaveActions({
     setSaving(true);
     setNotice(null);
     try {
-      const result = await saveCodeFile(repoId, { defaultPortfolio, projectContext }, {
+      const result = await saveCodeFile(repoId, { projectContext }, {
         path: activeFile.path,
-        content: editorContent
+        content: editorContent,
+        expectedModifiedAt: activeFile.modifiedAt
       });
       setActiveFile(result.file);
       setEditorContent(result.file.content);
@@ -49,7 +49,7 @@ export function useCodeFileSaveActions({
         }
       }));
       setNotice(i18n.t("code.saved", { path: result.file.path }));
-      const workspaceState = await loadCodeFileWorkspaceState(repoId, { defaultPortfolio, projectContext });
+      const workspaceState = await loadCodeFileWorkspaceState(repoId, { projectContext });
       setTree(workspaceState.tree);
       setLoadingTreePaths(new Set());
       setLineage(workspaceState.lineage);
@@ -81,9 +81,10 @@ export function useCodeFileSaveActions({
     setNotice(null);
     try {
       const savedFiles = await Promise.all(dirtyBuffers.map((buffer) => (
-        saveCodeFile(repoId, { defaultPortfolio, projectContext }, {
+        saveCodeFile(repoId, { projectContext }, {
           path: buffer.file.path,
-          content: buffer.content
+          content: buffer.content,
+          expectedModifiedAt: buffer.file.modifiedAt
         })
       )));
       const nextBuffers = { ...buffers };
@@ -104,7 +105,7 @@ export function useCodeFileSaveActions({
           onSelect({ type: "foundryCodeFile", id: savedActive.file.path, payload: savedActive.file });
         }
       }
-      const workspaceState = await loadCodeFileWorkspaceState(repoId, { defaultPortfolio, projectContext });
+      const workspaceState = await loadCodeFileWorkspaceState(repoId, { projectContext });
       setTree(workspaceState.tree);
       setLoadingTreePaths(new Set());
       setLineage(workspaceState.lineage);

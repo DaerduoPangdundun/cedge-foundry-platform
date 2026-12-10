@@ -4,7 +4,7 @@
   margin: 0 0 24px;
   padding: 18px;
   border: 1px solid #d8dde3;
-  border-radius: 12px;
+  border-radius: 3px;
   background: #fff;
 }
 
@@ -48,7 +48,7 @@
   min-width: 0;
   padding: 14px;
   border: 1px solid #d8dde3;
-  border-radius: 10px;
+  border-radius: 3px;
   background: #f7f9fb;
 }
 
@@ -137,7 +137,7 @@
   gap: 8px 14px;
   padding: 12px;
   border: 1px solid #d8dde3;
-  border-radius: 8px;
+  border-radius: 3px;
   background: #f7f9fb;
 }
 
@@ -153,7 +153,7 @@
 .marketplace-draft-group-preview {
   padding: 14px;
   border: 1px solid #d8dde3;
-  border-radius: 8px;
+  border-radius: 3px;
   background: #f7f9fb;
 }
 

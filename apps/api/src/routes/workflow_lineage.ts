@@ -9,7 +9,7 @@ import { sendJson } from "../http/http.js";
 import type { PlatformAuthService, PlatformAuthUser } from "../platform/identity/platform_auth.js";
 import { HttpRouteError, readJsonBodyWithSchema, routeErrorBody } from "../http/route_helpers.js";
 import { requestIdSchema, requestIsoTimestampSchema, requestStrictObject, requestTextSchema } from "../http/request_schema.js";
-import type { PlatformWorkflowLineageService } from "../core/runtime/platform_runtime_services.js";
+import type { PlatformWorkflowLineageService, PlatformWorkflowLineageUser } from "../core/runtime/platform_runtime_services.js";
 import {
   readWorkflowLineageRelationshipDeleteRequest,
   readWorkflowLineageRelationshipSaveRequest,
@@ -24,11 +24,13 @@ import {
   workflowLineageLocale,
   workflowLineageRouteErrorStatus
 } from "../workflow_lineage/routes/route_model.js";
-import { projectContextFiltersFromUrl, type PlatformProjectContextFilters } from "../platform/projects/project_context_filtering.js";
+import { projectContextFiltersFromUrl, type PlatformProjectContextFilters } from "../platform/projects/access/project_context_filtering.js";
 import type { PlatformProjectService } from "../platform/projects/platform_project_contract.js";
-import { projectPrincipalRole } from "../platform/projects/platform_project_model.js";
+import { projectPrincipalRole } from "../platform/projects/model/platform_project_model.js";
 import { requireRouteUser } from "./route_auth.js";
-import { requireRouteProjectAccess, type RouteProjectAccessMode } from "./route_project_access.js";
+import { requireRouteProjectAccess, type RouteProjectAccessMode, type RouteProjectAccessResult } from "./access/route_project_access.js";
+import { resolveRouteOntologyProjectResourceVisibility } from "./ontology/ontology_project_access.js";
+import { canWriteWorkflowLineage } from "../workflow_lineage/workflow_lineage_service.js";
 
 interface WorkflowLineageRouteContext {
   workflowLineage: PlatformWorkflowLineageService;
@@ -49,6 +51,8 @@ const workflowLineageRelationshipMutationSchema = requestStrictObject({
 
 const workflowLineageSettingsSaveRequestSchema = requestStrictObject({
   graph: z.record(z.string(), z.json()).optional(),
+  expectedGraphRevision: z.string().min(1).max(128).optional(),
+  expectedNameRevision: z.string().min(1).max(128).optional(),
   workflowName: requestTextSchema.optional(),
   name: requestTextSchema.optional(),
   actor: requestIdSchema.optional()
@@ -71,6 +75,11 @@ async function workflowLineageSessionUser(
   context: WorkflowLineageRouteContext
 ): Promise<PlatformAuthUser> {
   return requireRouteUser(request, context.auth);
+}
+
+function workflowLineageProjectUser(access: RouteProjectAccessResult): PlatformWorkflowLineageUser {
+  const { userId, username, displayName } = access.authUser;
+  return { userId, username, displayName, permissions: access.principal.permissions ?? [] };
 }
 
 function sendWorkflowLineageError(response: ServerResponse, error: unknown): void {
@@ -160,11 +169,31 @@ export async function handleWorkflowLineageRoutes(
 
   if (request.method === "GET" && url.pathname === "/api/workflow-lineage") {
     try {
-      const access = await requireWorkflowLineageProjectAccess(request, context, scope, "read");
-      sendJson(response, await workflowLineage.lineage(workflowLineageLocale(url), {
+      const visibility = context.auth && scope.projectId
+        ? await resolveRouteOntologyProjectResourceVisibility(request, { ...context, scope, area: "workflow lineage" })
+        : undefined;
+      const access = visibility?.access ?? await requireWorkflowLineageProjectAccess(request, context, scope, "read");
+      const artifactResourceId = url.searchParams.get("artifactResourceId")?.trim();
+      if (artifactResourceId && (!scope.projectId || !requestIdSchema.safeParse(artifactResourceId).success)) {
+        throw new HttpRouteError("Artifact lineage requires a valid resource and Project.", 400);
+      }
+      const scoped = {
         ...scope,
-        ...access.accessOptions
-      }));
+        ...access.accessOptions,
+        ...(visibility ? { canViewActionType: (resourceId: string) => visibility.canView({ resourceKind: "action_type", resourceId }) } : {})
+      };
+      const locale = workflowLineageLocale(url);
+      const lineage = artifactResourceId
+        ? await workflowLineage.lineage(locale, scoped, artifactResourceId)
+        : await workflowLineage.lineage(locale, scoped);
+      const projectRole = access.project && projectPrincipalRole(access.project, {
+        actor: access.actor,
+        groups: access.actorGroups
+      });
+      const writeAllowed = !artifactResourceId && Boolean(access.project) && access.project?.status !== "archived"
+        && (access.unrestricted || projectRole === "owner" || projectRole === "member")
+        && canWriteWorkflowLineage(workflowLineageProjectUser(access));
+      sendJson(response, { ...lineage, writeAllowed });
     } catch (error) {
       sendWorkflowLineageError(response, error);
     }
@@ -260,8 +289,9 @@ export async function handleWorkflowLineageRoutes(
           ...body,
           actor: access.actor
         },
-        await workflowLineageSessionUser(request, context),
-        scopedAccess
+        workflowLineageProjectUser(access),
+        scopedAccess,
+        workflowLineageLocale(url)
       ));
     } catch (error) {
       sendWorkflowLineageError(response, error);
@@ -285,7 +315,7 @@ export async function handleWorkflowLineageRoutes(
           locale: workflowLineageLocale(url),
           scope: scopedAccess,
           actor: access.actor,
-          user: await workflowLineageSessionUser(request, context)
+          user: workflowLineageProjectUser(access)
         }
       ));
     } catch (error) {
@@ -316,7 +346,7 @@ export async function handleWorkflowLineageRoutes(
           locale: workflowLineageLocale(url),
           scope: scopedAccess,
           actor: access.actor,
-          user: await workflowLineageSessionUser(request, context)
+          user: workflowLineageProjectUser(access)
         }
       ));
     } catch (error) {

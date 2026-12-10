@@ -116,7 +116,9 @@ export function summarizePostgresTempIo({ database, statements, available, error
   const databaseTempFiles = numberValue(database?.temp_files);
   const databaseTempBytes = numberValue(database?.temp_bytes);
   const observationStartedAt = nullableIso(database?.observation_started_at);
-  const observationAgeHours = Math.max(0, numberValue(database?.observation_age_hours));
+  const observationAgeHours = observationStartedAt && database?.observation_age_hours != null
+    ? Math.max(0, numberValue(database.observation_age_hours))
+    : null;
   const minimumDatabaseObservationHours = Math.max(
     0,
     numberValue(
@@ -124,7 +126,7 @@ export function summarizePostgresTempIo({ database, statements, available, error
       defaultPostgresTempIoThresholds.minimumDatabaseObservationHours
     )
   );
-  const databaseTempBytesPerHour = observationAgeHours >= minimumDatabaseObservationHours
+  const databaseTempBytesPerHour = observationAgeHours !== null && observationAgeHours >= minimumDatabaseObservationHours
     ? databaseTempBytes / observationAgeHours
     : null;
   const statementTempWrittenBytes = numberValue(statements[0]?.total_temp_written_bytes);
@@ -260,8 +262,8 @@ export async function readPostgresTempIo(client, options = {}) {
             current_setting('work_mem') as work_mem,
             current_setting('temp_file_limit') as temp_file_limit,
             current_setting('log_temp_files') as log_temp_files,
-            coalesce(stats_reset, pg_postmaster_start_time()) as observation_started_at,
-            extract(epoch from current_timestamp - coalesce(stats_reset, pg_postmaster_start_time())) / 3600.0 as observation_age_hours
+            stats_reset as observation_started_at,
+            extract(epoch from current_timestamp - stats_reset) / 3600.0 as observation_age_hours
      from pg_stat_database
      where datname = current_database()`
   );

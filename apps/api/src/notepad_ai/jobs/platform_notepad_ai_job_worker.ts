@@ -1,3 +1,4 @@
+import type {PlatformAuthService} from "../../platform/identity/platform_auth.js";
 import type {
   NotepadAiJobRecord,
   NotepadAiProgressEvent,
@@ -16,6 +17,7 @@ export interface PlatformNotepadAiJobWorkerResult {
 }
 
 export interface PlatformNotepadAiJobWorker {
+  attachModelAuthorityCredentialResolver?(resolver:NonNullable<PlatformAuthService["resolveModelAuthorityCredential"]>):void;
   attachObjectSecurityPrincipalResolver?(resolver: PlatformNotepadAiPrincipalResolver): void;
   runOnce(input: {
     scope: PlatformNotepadAiJobPersistenceScope;
@@ -28,6 +30,7 @@ export interface PlatformNotepadAiJobWorker {
 export function createPlatformNotepadAiJobWorker(options: {
   persistence: PlatformNotepadAiJobPersistence;
   reauthorize(job: NotepadAiJobRecord): Promise<void>;
+  beforeGenerate?(job: NotepadAiJobRecord): Promise<void>;
   generateProposal(
     job: NotepadAiJobRecord,
     hooks: { progress(event: NotepadAiProgressEvent): Promise<void> }
@@ -64,6 +67,7 @@ export function createPlatformNotepadAiJobWorker(options: {
         updateActive: (renewed) => { active = renewed; }
       });
       const persistProgress = async (progress: NotepadAiProgressEvent): Promise<void> => {
+        await options.reauthorize(active!);
         await heartbeat.mutate(async () => {
           if (heartbeat.lostLease()) throw new NotepadAiJobLeaseLostError(active!.jobId);
           const next = { ...active!, progress, updatedAt: now() };
@@ -77,9 +81,13 @@ export function createPlatformNotepadAiJobWorker(options: {
       };
       try {
         await options.reauthorize(active);
+        await options.beforeGenerate?.(active);
         const proposal = await options.generateProposal(active, { progress: persistProgress });
         await heartbeat.stop();
         if (heartbeat.lostLease()) throw new NotepadAiJobLeaseLostError(active.jobId);
+        await options.reauthorize(active);
+        const current = await options.persistence.getJob(input.scope, active.jobId);
+        if (!current || current.leaseToken !== leaseToken || current.cancellationRequestedAt) throw new NotepadAiJobLeaseLostError(active.jobId);
         const succeeded = transitionNotepadAiJob(active, "succeeded", now(), {
           proposalId: proposal.proposalId,
           progress: { phase: "complete", status: "completed", message: "Proposal is ready for review." }

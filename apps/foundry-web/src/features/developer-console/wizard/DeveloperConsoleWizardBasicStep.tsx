@@ -1,11 +1,9 @@
 import type { PlatformProjectRecord } from "#shared/projects";
-import { Button, Checkbox, Divider, FormGroup, Icon, type IconName, InputGroup, Popover, Tag, TextArea } from "@blueprintjs/core";
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { Button, Divider, FormGroup, Icon, type IconName, InputGroup, Popover, TextArea } from "@blueprintjs/core";
+import { useState, type CSSProperties } from "react";
 import { useI18n } from "../../../i18n/context";
 import { projectDisplayName } from "../DeveloperConsoleModel";
 import type { DraftApplication } from "./DeveloperConsoleWizard";
-
-type LocationBrowserScope = "projects" | "project";
 
 export const applicationIconOptions: IconName[] = [
   "application", "projects", "cube", "database", "diagram-tree", "graph", "globe-network", "layers",
@@ -45,27 +43,10 @@ export function DeveloperConsoleWizardBasicStep({
   const [iconPickerOpen, setIconPickerOpen] = useState(false);
   const [iconQuery, setIconQuery] = useState("");
   const [locationBrowserOpen, setLocationBrowserOpen] = useState(false);
-  const [locationLoading, setLocationLoading] = useState(false);
   const [locationQuery, setLocationQuery] = useState("");
-  const [locationScope, setLocationScope] = useState<LocationBrowserScope>("project");
-  const [locationProjectId, setLocationProjectId] = useState<string | null>(draft.projectId || projects[0]?.projectId || null);
-  const [showHiddenProjects, setShowHiddenProjects] = useState(true);
-  const locationSearchRef = useRef<HTMLInputElement | null>(null);
   const visibleIcons = applicationIconOptions.filter((icon) => icon.includes(iconQuery.trim().toLocaleLowerCase().replaceAll(" ", "-")));
-  const visibleProjects = projects.filter((candidate) => `${candidate.name} ${candidate.portfolio ?? ""}`.toLocaleLowerCase().includes(locationQuery.trim().toLocaleLowerCase()));
+  const visibleProjects = projects.filter((candidate) => candidate.name.toLocaleLowerCase().includes(locationQuery.trim().toLocaleLowerCase()));
   const project = projects.find((candidate) => candidate.projectId === draft.projectId);
-  const locationProject = projects.find((candidate) => candidate.projectId === locationProjectId) ?? project ?? null;
-
-  useEffect(() => {
-    if (!locationBrowserOpen) return undefined;
-    setLocationLoading(true);
-    const focusTimer = window.setTimeout(() => locationSearchRef.current?.focus(), 0);
-    const loadTimer = window.setTimeout(() => setLocationLoading(false), locationQuery ? 650 : 900);
-    return () => {
-      window.clearTimeout(focusTimer);
-      window.clearTimeout(loadTimer);
-    };
-  }, [locationBrowserOpen, locationQuery, locationScope]);
 
   return (
     <>
@@ -111,33 +92,17 @@ export function DeveloperConsoleWizardBasicStep({
         <FormGroup label={i18n.t("developerConsole.location")}>
           <div className="developer-console-location-picker">
             <div className="developer-console-location-picker__bar">
-              <Button alignText="left" className="developer-console-location-picker__path" icon="folder-close" minimal rightIcon="caret-down" text={locationScope === "project" && locationProject ? projectDisplayName(locationProject) : i18n.t("developerConsole.applicationsFolder")} />
+              <Button alignText="left" className="developer-console-location-picker__path" icon="folder-close" minimal onClick={() => setLocationBrowserOpen((open) => !open)} rightIcon="caret-down" text={project ? projectDisplayName(project) : i18n.t("developerConsole.applicationsFolder")} />
               <Button onClick={() => setLocationBrowserOpen((open) => !open)} rightIcon={locationBrowserOpen ? "caret-up" : "caret-down"} text={i18n.t("developerConsole.browse")} />
             </div>
             {locationBrowserOpen ? (
               <div className="developer-console-location-browser">
-                <InputGroup inputRef={locationSearchRef} leftIcon="search" onChange={(event) => setLocationQuery(event.currentTarget.value)} placeholder={i18n.t("developerConsole.searchLocations")} rightElement={<Button aria-label={i18n.t("developerConsole.filterLocations")} icon="filter" minimal />} value={locationQuery} />
-                <div className="developer-console-location-browser__options">
-                  <div className="developer-console-location-browser__breadcrumbs" aria-label={i18n.t("developerConsole.locationBreadcrumbs")}>
-                    <Button minimal small text={i18n.t("developerConsole.locationAll")} /><Icon icon="chevron-right" />
-                    <Button minimal onClick={() => { setLocationScope("projects"); setLocationQuery(""); }} small text={i18n.t("developerConsole.allProjects")} />
-                    {locationScope === "project" && locationProject ? <><Icon icon="chevron-right" /><span><Icon icon="folder-close" />{projectDisplayName(locationProject)}</span></> : null}
-                  </div>
-                  <Checkbox checked={showHiddenProjects} label={i18n.t("developerConsole.showHidden")} onChange={(event) => setShowHiddenProjects(event.currentTarget.checked)} />
-                </div>
+                <InputGroup autoFocus leftIcon="search" onChange={(event) => setLocationQuery(event.currentTarget.value)} placeholder={i18n.t("developerConsole.searchLocations")} value={locationQuery} />
                 <div className="developer-console-location-browser__results">
-                  {locationQuery && locationScope === "projects" ? <div className="developer-console-location-browser__scope"><span>{i18n.t("developerConsole.searchScope")}</span><Tag minimal>{i18n.t("developerConsole.everywhere")}</Tag><Tag minimal>{i18n.t("developerConsole.allProjects")}</Tag></div> : null}
-                  {locationLoading ? Array.from({ length: 3 }, (_, index) => <div className="developer-console-location-browser__skeleton" key={index}><span /><i /></div>) : locationScope === "projects" ? visibleProjects.map((candidate) => (
-                    <Button active={candidate.projectId === draft.projectId} alignText="left" className="developer-console-location-browser__project" icon="folder-close" key={candidate.projectId} minimal onClick={() => { onDraftChange({ ...draft, projectId: candidate.projectId }); setLocationProjectId(candidate.projectId); setLocationScope("project"); setLocationQuery(""); }} rightIcon="chevron-right" text={<span><strong>{projectDisplayName(candidate)}</strong><small>{candidate.portfolio || `/${projectDisplayName(candidate)}`}</small><em>{i18n.t("developerConsole.openLocation")}</em></span>} />
-                  )) : (
-                    <div className="developer-console-location-browser__children">
-                      <Button alignText="left" icon="folder-close" minimal rightIcon="chevron-right" text="z-Archive" />
-                      {["coffee-shop-delivery-log", "coffee-shop-ingredients", "coffee-shop-suppliers"].map((item) => <Button alignText="left" disabled icon="th" key={item} minimal text={item} />)}
-                      <Button alignText="left" disabled icon="application" minimal text="sample coffee app" />
-                    </div>
-                  )}
+                  {visibleProjects.map((candidate) => (
+                    <Button active={candidate.projectId === draft.projectId} alignText="left" className="developer-console-location-browser__project" icon="folder-close" key={candidate.projectId} minimal onClick={() => { onDraftChange({ ...draft, projectId: candidate.projectId }); setLocationBrowserOpen(false); setLocationQuery(""); }} rightIcon="chevron-right" text={<span><strong>{projectDisplayName(candidate)}</strong><small>{`/${projectDisplayName(candidate)}`}</small><em>{i18n.t("developerConsole.openLocation")}</em></span>} />
+                  ))}
                 </div>
-                <Button className="developer-console-location-browser__create" icon="plus" minimal text={i18n.t("developerConsole.createNewProject")} />
               </div>
             ) : null}
           </div>

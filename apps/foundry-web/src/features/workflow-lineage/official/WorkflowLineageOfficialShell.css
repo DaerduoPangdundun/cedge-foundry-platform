@@ -235,20 +235,124 @@
   }
 }
 
-.workflow-lineage-official .workflow-lineage-shell,
-.workflow-lineage-official .workflow-lineage-shell.right-collapsed {
+.workflow-lineage-official .workflow-lineage-shell {
   position: relative;
+  --workflow-lineage-rail-width: 46px;
   --workflow-lineage-right-inset: 350px;
-  grid-template-columns: 48px minmax(300px, 340px) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) var(--workflow-lineage-rail-width);
+  grid-template-areas: "graph tools";
 }
 
 .workflow-lineage-official .workflow-lineage-shell.right-collapsed {
-  --workflow-lineage-right-inset: 56px;
+  --workflow-lineage-right-inset: 18px;
 }
 
-.workflow-lineage-official .workflow-lineage-shell.left-collapsed,
-.workflow-lineage-official .workflow-lineage-shell.left-collapsed.right-collapsed {
-  grid-template-columns: 48px minmax(0, 1fr);
+.workflow-lineage-shell > .workflow-lineage-graph-pane {
+  grid-area: graph;
+}
+
+@media (min-width: 1141px) {
+  .workflow-lineage-official .workflow-lineage-shell.inspector-open {
+    grid-template-columns: minmax(0, 1fr) clamp(284px, 24vw, 336px) var(--workflow-lineage-rail-width);
+    grid-template-areas: "graph inspector tools";
+  }
+
+  .workflow-lineage-shell > :is(
+    .workflow-lineage-side-panel,
+    .workflow-lineage-dataset-details,
+    .workflow-lineage-code-vertex-panel,
+    .workflow-lineage-code-details-panel
+  ) {
+    position: relative;
+    inset: auto;
+    grid-area: inspector;
+    align-self: stretch;
+    width: auto;
+    max-height: none;
+    min-height: 0;
+    border-width: 0 0 0 1px;
+    border-radius: 0;
+    box-shadow: none;
+  }
+}
+
+.workflow-lineage-right-rail {
+  --lineage-rail-background: #fbfcfe;
+  --lineage-rail-border: #d7e0e8;
+  --lineage-rail-icon: #526778;
+  --lineage-rail-active: #1d609b;
+  --lineage-rail-hover: #e8f1f9;
+  grid-area: tools;
+  display: grid;
+  align-content: start;
+  gap: 3px;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+  border-left: 1px solid var(--lineage-rail-border);
+  background: var(--lineage-rail-background);
+  padding: 5px 4px;
+}
+
+.app-shell[data-theme="dark"] .workflow-lineage-right-rail {
+  --lineage-rail-background: #202933;
+  --lineage-rail-border: #3b4c5d;
+  --lineage-rail-icon: #bacbd9;
+  --lineage-rail-active: #9ac8ff;
+  --lineage-rail-hover: #283f56;
+}
+
+.workflow-lineage-right-rail > .bp6-button {
+  position: relative;
+  justify-content: center;
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  padding: 0;
+  color: var(--lineage-rail-icon);
+}
+
+.workflow-lineage-right-rail > .bp6-button > .bp6-icon {
+  color: inherit;
+}
+
+.workflow-lineage-right-rail > .bp6-button:is(.bp6-active, :hover):not(:disabled) {
+  border-color: color-mix(in srgb, var(--lineage-rail-active) 24%, transparent);
+  background: var(--lineage-rail-hover);
+  color: var(--lineage-rail-active);
+}
+
+.workflow-lineage-right-rail > .bp6-button:disabled {
+  opacity: 0.55;
+  color: var(--lineage-rail-icon);
+}
+
+.workflow-lineage-right-rail > .bp6-button:focus-visible {
+  outline: 2px solid var(--lineage-rail-active);
+  outline-offset: -3px;
+}
+
+.workflow-lineage-right-rail > .workflow-lineage-rail-section-start {
+  margin-top: 6px;
+}
+
+.workflow-lineage-rail-count {
+  position: absolute;
+  top: 2px;
+  right: 1px;
+  min-width: 13px;
+  border: 1px solid var(--lineage-rail-border);
+  border-radius: 8px;
+  padding-inline: 2px;
+  background: var(--lineage-rail-background);
+  color: var(--lineage-rail-icon);
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 1.35;
+  pointer-events: none;
 }
 
 .workflow-lineage-title-control.is-editing .workflow-lineage-title-input {
@@ -257,17 +361,8 @@
   min-width: 180px;
 }
 
-.workflow-lineage-official .workflow-lineage-shell.code-lineage-mode,
-.workflow-lineage-official .workflow-lineage-shell.code-lineage-mode.left-collapsed,
-.workflow-lineage-official .workflow-lineage-shell.code-lineage-mode.right-collapsed,
-.workflow-lineage-official .workflow-lineage-shell.code-lineage-mode.left-collapsed.right-collapsed {
+.workflow-lineage-official .workflow-lineage-shell.presentation-mode {
   grid-template-columns: minmax(0, 1fr);
-}
-
-.workflow-lineage-official .workflow-lineage-shell.presentation-mode,
-.workflow-lineage-official .workflow-lineage-shell.presentation-mode.left-collapsed,
-.workflow-lineage-official .workflow-lineage-shell.presentation-mode.right-collapsed,
-.workflow-lineage-official .workflow-lineage-shell.presentation-mode.left-collapsed.right-collapsed {
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "graph";
 }
 

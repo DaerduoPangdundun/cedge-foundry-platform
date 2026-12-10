@@ -11,7 +11,7 @@ import type {
 import type { CodeNewRepositoryTemplate, OpenFileBuffer } from "../../domain/codeTypes";
 
 type CodeFileRepositoryContext = {
-  defaultPortfolio: string;
+  
   projectContext: FileExplorerRecord | null;
   refreshChecksAndChanges: (targetRepoId?: string) => Promise<void>;
   repoId: string;
@@ -57,6 +57,7 @@ export type UseCodeFileSaveActionsOptions = CodeFileRepositoryContext & CodeFile
 
 export type UseCodeFileMutationActionsOptions = CodeFileRepositoryContext & CodeFileWorkspaceSetters & CodeFileEditorSetters & {
   activeFile: FoundryCodeFile | null;
+  fileBuffers: Record<string, OpenFileBuffer>;
   clearFileSearchResults: () => void;
   closeFileOperationDialogs: () => void;
   deleteDialogPath: string;

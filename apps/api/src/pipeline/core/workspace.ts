@@ -6,7 +6,7 @@ import type {
   PipelineBuildScheduleMutationRequest,
   PipelineBuildScheduleMutationResponse,
   PipelineBuildSchedulesResponse,
-  PipelineBuildSettings,
+  PipelineDeploymentArtifact,
   PipelineDeploymentRecord,
   PipelineDeploymentScope,
   PipelineProjectBinding,
@@ -19,6 +19,12 @@ import type {
 } from "#shared/pipeline";
 import { pipelineOutputCapabilities } from "../outputs/output_capabilities.js";
 import {
+  buildSettingsFromUnknown,
+  deploymentFromUnknown,
+  deploymentScopeFromUnknown,
+  isPipelineWorkspaceRecord as isRecord
+} from "./workspace_deployment_metadata.js";
+import {
   normalizePipelineParameters,
   pipelineWorkspaceParameterIssues
 } from "#shared/pipeline_parameters";
@@ -27,14 +33,20 @@ import {
   pipelineCustomFunctionIssues
 } from "#shared/pipeline_custom_functions";
 import type { ControlPanelApprovalRecord } from "#shared/control-panel";
+import type { PlatformProjectResourceUpdateRequest } from "#shared/projects";
 import type {
   PlatformProjectAccessOptions,
   PlatformProjectResourceRecord,
   PlatformProjectService
 } from "../../platform/projects/platform_project_contract.js";
-import { propagatedProjectAccessElevation } from "../../platform/projects/platform_project_access_elevation.js";
-import type { PlatformProjectContextFilters } from "../../platform/projects/project_context_filtering.js";
-import type { PlatformFoundryConfigService } from "../../core/runtime/platform_runtime_services.js";
+import { propagatedProjectAccessElevation } from "../../platform/projects/access/platform_project_access_elevation.js";
+import type { PlatformProjectContextFilters } from "../../platform/projects/access/project_context_filtering.js";
+import type { PlatformControlPanelApprovalConsumptionPlan, PlatformFoundryConfigService, PlatformOntologyService, PlatformPipelineOntologyAuthorization } from "../../core/runtime/platform_runtime_services.js";
+import { requirePipelineOntologyAuthorization } from "../deployment/ontology_deployment_authorization.js";
+import { preparePipelineOntologyDataRefresh } from "../outputs/ontology_output_refresh.js";
+import { pipelineOntologyIndexRefreshOperations } from "../outputs/ontology_output_index_refresh.js";
+import { validateObjectEditHistoryArtifact } from "../outputs/object_edit_history_output.js";
+import { pipelineSimulationContext, validateSimulationArtifacts, validateSimulationWorkspace, type PipelineSimulationContext } from "../outputs/simulation_output_governance.js";
 import { platformTenantScope, type PlatformTenantScope } from "../../platform/tenancy/platform_tenant_scope.js";
 import type { PipelineDeploymentExecution } from "../deployment/deployment.js";
 import {
@@ -45,6 +57,7 @@ import {
   resolvePipelineVersionControlState
 } from "../versioning/version_control.js";
 import {
+  appendEventReplayRegistrationHistory,
   evaluatePipelineEventReplaySourceContract,
   pipelineEventReplayContractDigest,
   pipelineEventReplayDeclarationDigest,
@@ -57,10 +70,11 @@ import {
   mutatePipelineBuildSchedules,
   pipelineBuildSchedulesFromUnknown
 } from "../scheduling/schedules.js";
-  import {
-    pipelineOutputDatasetResourceId,
-    persistPipelineCheckpointOutputDataArtifacts,
-  persistPipelineOutputDatasetArtifacts
+import {
+  pipelineOutputDatasetResourceId,
+  persistPipelineCheckpointOutputDataArtifacts,
+  persistPipelineOutputDatasetArtifacts,
+  preparePipelineOutputDatasetWrites
 } from "../outputs/output_dataset_persistence.js";
 import { pipelineWorkspaceAfterDatasetClaims } from "../outputs/output_dataset_claim_state.js";
 import {
@@ -68,7 +82,9 @@ import {
   normalizePipelineDatasetOutputSettings
 } from "../outputs/output_contract.js";
 import { applyPipelineOutputArtifactExpectations } from "../outputs/output_expectations.js";
+import { datasetOutputNeedsHistory } from "../outputs/output_dataset_persistence_commit.js";
 import { validatePipelineObjectTypeOutputs } from "../outputs/object_type_output.js";
+import { assertPipelineOutputSecurityIsExplicit } from "../outputs/object_type_output_security.js";
 import { validatePipelineLinkTypeOutputs } from "../outputs/link_type_output.js";
 import {
   preparePipelineOntologyOutputs,
@@ -88,13 +104,17 @@ export { persistPipelineCheckpointOutputDataArtifacts } from "../outputs/output_
 const PIPELINE_WORKSPACE_METADATA_KEY = "pipelineWorkspace";
 const PIPELINE_DEPLOYMENT_METADATA_KEY = "pipelineDeployment";
 const DATA_PIPELINE_RESOURCE_TYPE: PipelineResourceType = "data-pipeline";
-const PIPELINE_BATCH_COMPUTE_PROFILES = new Set([
-  "extra_small",
-  "small",
-  "medium",
-  "large",
-  "extra_large"
-]);
+const PIPELINE_VERSION_CONTROL_ARTIFACT_PREVIEW_ROWS = 25;
+
+function compactPipelineDeploymentArtifactForVersionControl(
+  artifact: PipelineDeploymentArtifact
+): PipelineDeploymentArtifact {
+  if (artifact.rows.length <= PIPELINE_VERSION_CONTROL_ARTIFACT_PREVIEW_ROWS) return artifact;
+  return {
+    ...artifact,
+    rows: artifact.rows.slice(0, PIPELINE_VERSION_CONTROL_ARTIFACT_PREVIEW_ROWS)
+  };
+}
 
 type PipelineRouteError = Error & { status?: number };
 
@@ -126,10 +146,6 @@ function requirePipelineResourceScope(filters: PlatformProjectContextFilters): P
   };
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
-}
-
 function resourceSummary(resource: PlatformProjectResourceRecord): PipelineProjectResourceSummary {
   return {
     projectId: resource.projectId,
@@ -138,152 +154,6 @@ function resourceSummary(resource: PlatformProjectResourceRecord): PipelineProje
     name: resource.name,
     status: resource.status,
     updatedAt: resource.updatedAt
-  };
-}
-
-function deploymentFromUnknown(value: unknown): PipelineDeploymentRecord | undefined {
-  if (!isRecord(value)) return undefined;
-  const status = typeof value.status === "string" && ["idle", "running", "succeeded", "dirty"].includes(value.status)
-    ? value.status as PipelineDeploymentRecord["status"]
-    : undefined;
-  if (!status) return undefined;
-  const scope = deploymentScopeFromUnknown(value.scope);
-  const artifacts = Array.isArray(value.artifacts)
-    ? value.artifacts as PipelineDeploymentRecord["artifacts"]
-    : undefined;
-  return {
-    status,
-    ...(typeof value.branchName === "string" && value.branchName.trim()
-      ? { branchName: value.branchName.trim() }
-      : {}),
-    ...(typeof value.dataBranchName === "string" && value.dataBranchName.trim()
-      ? { dataBranchName: value.dataBranchName.trim() }
-      : {}),
-    ...(Array.isArray(value.fallbackDataBranchNames)
-      ? {
-          fallbackDataBranchNames: [...new Set(
-            value.fallbackDataBranchNames
-              .filter((branchName): branchName is string => typeof branchName === "string")
-              .map((branchName) => branchName.trim())
-              .filter(Boolean)
-          )]
-        }
-      : {}),
-    ...(Array.isArray(value.fallbackBranchNames)
-      ? {
-          fallbackBranchNames: [...new Set(
-            value.fallbackBranchNames
-              .filter((branchName): branchName is string => typeof branchName === "string")
-              .map((branchName) => branchName.trim())
-              .filter(Boolean)
-          )]
-        }
-      : {}),
-    ...(typeof value.deployedAt === "string" ? { deployedAt: value.deployedAt } : {}),
-    ...(typeof value.startedAt === "string" ? { startedAt: value.startedAt } : {}),
-    ...(typeof value.durationMs === "number" && Number.isFinite(value.durationMs)
-      ? { durationMs: Math.max(0, value.durationMs) }
-      : {}),
-    ...(typeof value.deployedBy === "string" ? { deployedBy: value.deployedBy } : {}),
-    ...(scope ? { scope } : {}),
-    ...(typeof value.executionId === "string" ? { executionId: value.executionId } : {}),
-    ...(artifacts ? { artifacts } : {}),
-    ...(Array.isArray(value.ontologyLinkPublications)
-      ? { ontologyLinkPublications: value.ontologyLinkPublications as PipelineDeploymentRecord["ontologyLinkPublications"] }
-      : {}),
-    ...(Array.isArray(value.timeSeriesSyncPublications)
-      ? { timeSeriesSyncPublications: value.timeSeriesSyncPublications as PipelineDeploymentRecord["timeSeriesSyncPublications"] }
-      : {}),
-    ...(Array.isArray(value.geotemporalSeriesSyncPublications)
-      ? { geotemporalSeriesSyncPublications: value.geotemporalSeriesSyncPublications as PipelineDeploymentRecord["geotemporalSeriesSyncPublications"] }
-      : {}),
-    ...(Array.isArray(value.mediaSetPublications)
-      ? { mediaSetPublications: value.mediaSetPublications as PipelineDeploymentRecord["mediaSetPublications"] }
-      : {}),
-    ...(Array.isArray(value.virtualTablePublications)
-      ? { virtualTablePublications: value.virtualTablePublications as PipelineDeploymentRecord["virtualTablePublications"] }
-      : {}),
-    ...(isRecord(value.buildSettings)
-      ? { buildSettings: buildSettingsFromUnknown(value.buildSettings) }
-      : {})
-  };
-}
-
-function buildSettingsFromUnknown(value: unknown): PipelineBuildSettings {
-  const candidate = isRecord(value) ? value : {};
-  const defaultComputeProfile = typeof candidate.computeProfile === "string"
-    && PIPELINE_BATCH_COMPUTE_PROFILES.has(candidate.computeProfile)
-    ? candidate.computeProfile as PipelineBuildSettings["computeProfile"]
-    : "medium";
-  const jobGroups = Array.isArray(candidate.jobGroups)
-    ? candidate.jobGroups.flatMap((group) => {
-        if (!isRecord(group) || typeof group.id !== "string" || !group.id.trim()
-          || typeof group.name !== "string" || !group.name.trim()) {
-          return [];
-        }
-        const outputIds = stringArrayFromUnknown(group.outputIds)
-          .map((outputId) => outputId.trim())
-          .filter(Boolean);
-        const computeProfile = typeof group.computeProfile === "string"
-          && PIPELINE_BATCH_COMPUTE_PROFILES.has(group.computeProfile)
-          ? group.computeProfile as PipelineBuildSettings["computeProfile"]
-          : defaultComputeProfile;
-        return [{
-          id: group.id.trim(),
-          name: group.name.trim(),
-          outputIds: [...new Set(outputIds)],
-          computeProfile
-        }];
-      })
-    : [];
-  return {
-    mode: "batch",
-    computeProfile: defaultComputeProfile,
-    profileManagement: candidate.profileManagement === "managed" ? "managed" : "fixed",
-    nativeAcceleration: candidate.nativeAcceleration === true,
-    ...(jobGroups.length ? { jobGroups } : {})
-  };
-}
-
-function stringArrayFromUnknown(value: unknown): string[] {
-  return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
-}
-
-function deploymentScopeFromUnknown(value: unknown): PipelineDeploymentScope | undefined {
-  if (!isRecord(value)) return undefined;
-  if (value.mode !== "allOutputs" && value.mode !== "selectedOutputs") return undefined;
-  const joinIds = stringArrayFromUnknown(value.joinIds);
-  const outputIds = stringArrayFromUnknown(value.outputIds);
-  const syncIds = stringArrayFromUnknown(value.syncIds);
-  const jobGroups = Array.isArray(value.jobGroups)
-    ? value.jobGroups.flatMap((group) => {
-        if (!isRecord(group) || typeof group.id !== "string" || !group.id.trim()
-          || typeof group.name !== "string" || !group.name.trim()) {
-          return [];
-        }
-        const computeProfile = typeof group.computeProfile === "string"
-          && PIPELINE_BATCH_COMPUTE_PROFILES.has(group.computeProfile)
-          ? group.computeProfile as PipelineBuildSettings["computeProfile"]
-          : "medium";
-        return [{
-          id: group.id.trim(),
-          name: group.name.trim(),
-          outputIds: [...new Set(stringArrayFromUnknown(group.outputIds)
-            .map((outputId) => outputId.trim())
-            .filter(Boolean))],
-          computeProfile
-        }];
-      })
-    : [];
-  return {
-    mode: value.mode,
-    ...(jobGroups.length ? { jobGroups } : {}),
-    joinCount: joinIds.length,
-    joinIds,
-    outputCount: outputIds.length,
-    outputIds,
-    syncCount: syncIds.length,
-    syncIds
   };
 }
 
@@ -462,8 +332,10 @@ export function validatePipelineParameterDeployment(workspace: PipelineWorkspace
 export function validatePipelineOutputGovernance(
   workspace: PipelineWorkspaceState,
   nowMs: number = Date.now(),
-  outputIds?: ReadonlySet<string>
+  outputIds?: ReadonlySet<string>,
+  simulationContext?: PipelineSimulationContext
 ): void {
+  if (simulationContext) validateSimulationWorkspace(workspace, simulationContext);
   for (const output of workspace.localOutputs) {
     if (outputIds && !outputIds.has(output.id)) continue;
     const governance = output.governance;
@@ -471,7 +343,7 @@ export function validatePipelineOutputGovernance(
     if (governance.requiredForDeploy && output.preview.rowCount < 1) {
       throw routeError(`pipeline output ${output.targetName} is required but contains no materialized rows`, 422);
     }
-    if (governance.dataClass === "synthetic") {
+    if (governance.dataClass === "synthetic" && !simulationContext) {
       throw routeError(`pipeline output ${output.targetName} is synthetic and cannot be deployed as a governed production output`, 422);
     }
     validatePipelineEventReplayDeclaration(output, nowMs);
@@ -639,6 +511,12 @@ function workspaceResponse(
   };
 }
 
+export async function loadPipelineSimulationContext(projects: PlatformProjectService, filters: PlatformProjectContextFilters, expectedUpdatedAt: string): Promise<PipelineSimulationContext | undefined> {
+  const resource = await readPipelineResource(projects, requirePipelineResourceScope(filters), projectAccessOptions(filters));
+  if (resource.updatedAt !== expectedUpdatedAt) throw routeError("Pipeline changed while resolving simulation contract", 409);
+  return pipelineSimulationContext(resource);
+}
+
 export async function loadPipelineWorkspace(
   projects: PlatformProjectService,
   filters: PlatformProjectContextFilters
@@ -786,7 +664,11 @@ export async function onboardPipelineEventReplaySource(
   projects: PlatformProjectService,
   filters: PlatformProjectContextFilters,
   request: PipelineEventReplaySourceOnboardRequest,
-  approval?: ControlPanelApprovalRecord
+  approval?: ControlPanelApprovalRecord,
+  planApprovalConsumption?: (
+    registration: PipelineEventReplaySourceRegistration,
+    actor: string
+  ) => Promise<PlatformControlPanelApprovalConsumptionPlan["operations"]>
 ): Promise<PipelineEventReplaySourceOnboardResponse> {
   if (typeof request.outputId !== "string" || !request.outputId.trim() ||
       typeof request.expectedOutputCreatedAt !== "string" || !request.expectedOutputCreatedAt.trim() ||
@@ -807,6 +689,35 @@ export async function onboardPipelineEventReplaySource(
   const action = request.action ?? "onboard";
   const currentRegistration = output.governance?.eventReplayRegistration;
   const currentDeclaration = output.governance?.eventReplay;
+  const commitRegistration = async (
+    registration: PipelineEventReplaySourceRegistration,
+    update?: PlatformProjectResourceUpdateRequest
+  ): Promise<PipelineEventReplaySourceOnboardResponse> => {
+    const additionalOperations = await planApprovalConsumption?.(registration, actor);
+    const guardedUpdate = { ...update, expectedUpdatedAt: resource.updatedAt };
+    let savedResource = resource;
+    if (additionalOperations?.length) {
+      if (!projects.updateResourcesAtomically) {
+        throw routeError("event replay source approval requires atomic project resource updates", 503);
+      }
+      const result = await projects.updateResourcesAtomically(binding.projectId, [{
+        resourceId: binding.resourceId,
+        request: guardedUpdate
+      }], { ...accessOptions, actor, additionalOperations });
+      savedResource = result.resources[0]!;
+    } else if (update) {
+      const result = await projects.updateResource(binding.projectId, binding.resourceId, {
+        ...accessOptions, ...guardedUpdate, actor
+      });
+      savedResource = result.resource;
+    }
+    return {
+      ...workspaceResponse(savedResource, workspaceFromMetadata(savedResource), true),
+      kind: "pipeline_event_replay_source_onboard",
+      registration,
+      deploymentRequired: true
+    };
+  };
   if (approval && currentRegistration && currentRegistration.approvalId === request.approvalId &&
       currentRegistration.lifecycleAction === action &&
       currentRegistration.contractDigest === pipelineEventReplayContractDigest({
@@ -817,12 +728,8 @@ export async function onboardPipelineEventReplaySource(
       }, request.declaration) &&
       currentDeclaration &&
       pipelineEventReplayDeclarationDigest(currentDeclaration) === pipelineEventReplayDeclarationDigest(request.declaration)) {
-    return {
-      ...workspaceResponse(resource, workspace, true),
-      kind: "pipeline_event_replay_source_onboard",
-      registration: currentRegistration,
-      deploymentRequired: true
-    };
+    // Older registrations may have been saved before their approval receipt was committed.
+    return commitRegistration(currentRegistration);
   }
   validateEventReplayLifecycleTransition(action, currentDeclaration, currentRegistration, request.declaration);
   if (approval) {
@@ -874,10 +781,8 @@ export async function onboardPipelineEventReplaySource(
     ...(workspace.deployment ? { deployment: { ...workspace.deployment, status: "dirty" } } : {}),
     layout: { ...workspace.layout, localDeploymentStatus: "dirty" }
   });
-  const updated = await projects.updateResource(binding.projectId, binding.resourceId, {
-    ...accessOptions,
+  return commitRegistration(registration, {
     status: resource.status === "archived" ? "draft" : resource.status,
-    actor,
     metadata: {
       ...resource.metadata,
       [PIPELINE_WORKSPACE_METADATA_KEY]: nextWorkspace,
@@ -889,13 +794,6 @@ export async function onboardPipelineEventReplaySource(
       ...(approval ? { pipelineEventReplaySourceApprovalId: approval.approvalId } : {})
     }
   });
-  const savedWorkspace = workspaceFromMetadata(updated.resource);
-  return {
-    ...workspaceResponse(updated.resource, savedWorkspace, true),
-    kind: "pipeline_event_replay_source_onboard",
-    registration,
-    deploymentRequired: true
-  };
 }
 
 export function validateEventReplayLifecycleTransition(
@@ -984,19 +882,6 @@ function sameActor(left: unknown, right: unknown): boolean {
     left.trim() !== "" && left.trim().toLocaleLowerCase() === right.trim().toLocaleLowerCase();
 }
 
-function appendEventReplayRegistrationHistory(
-  history: PipelineEventReplaySourceRegistration[] | undefined,
-  current: PipelineEventReplaySourceRegistration | undefined,
-  next: PipelineEventReplaySourceRegistration
-): PipelineEventReplaySourceRegistration[] {
-  const records = [...(history ?? [])];
-  if (current && !records.some((record) => record.registeredAt === current.registeredAt && record.contractDigest === current.contractDigest)) {
-    records.push(current);
-  }
-  records.push(next);
-  return records;
-}
-
 export async function deployPipelineWorkspace(
   projects: PlatformProjectService,
   filters: PlatformProjectContextFilters & PlatformTenantScope,
@@ -1011,7 +896,12 @@ export async function deployPipelineWorkspace(
   dataBranchName = branchName,
   fallbackDataBranchNames: string[] = fallbackBranchNames,
   foundryConfig?: PlatformFoundryConfigService,
-  versionControlStorage?: PipelineVersionControlStorageContext
+  versionControlStorage?: PipelineVersionControlStorageContext,
+  ontologyAccess?: {
+    ontology?: Pick<PlatformOntologyService, "registry">;
+    authorization?: PlatformPipelineOntologyAuthorization;
+  },
+  beforePublish?: (artifacts: PipelineDeploymentArtifact[]) => Promise<void>
 ): Promise<PipelineWorkspaceDeployResponse> {
   const binding = requirePipelineResourceScope(filters);
   const accessOptions = projectAccessOptions(filters);
@@ -1028,7 +918,8 @@ export async function deployPipelineWorkspace(
   const deploymentWorkspace = workspace ? scopedWorkspace(resource, workspace) : workspaceFromMetadata(resource);
   validatePipelineParameterDeployment(deploymentWorkspace);
   const governedOutputIds = scope?.mode === "selectedOutputs" ? new Set(scope.outputIds) : undefined;
-  validatePipelineOutputGovernance(deploymentWorkspace, Date.now(), governedOutputIds);
+  const simulationContext = pipelineSimulationContext(resource);
+  validatePipelineOutputGovernance(deploymentWorkspace, Date.now(), governedOutputIds, simulationContext);
   if (!execution.artifacts.length) {
     throw routeError("pipeline deploy cannot succeed without materialized artifacts", 422);
   }
@@ -1038,7 +929,8 @@ export async function deployPipelineWorkspace(
   ).map((artifact) => artifact.virtualTableOutput
     ? applyPipelineOutputArtifactExpectations(artifact)
     : artifact);
-    const objectTypeArtifacts = contractArtifacts.map((artifact) =>
+    const simulationArtifacts = validateSimulationArtifacts(deploymentWorkspace, contractArtifacts, simulationContext);
+    const objectTypeArtifacts = simulationArtifacts.map((artifact) =>
       (artifact.nodeKind === "output" || artifact.nodeKind === "localOutput")
         && !artifact.mediaSetOutput
         && !artifact.virtualTableOutput
@@ -1046,7 +938,13 @@ export async function deployPipelineWorkspace(
         : artifact
     );
     validatePipelineMediaSetOutputs(objectTypeArtifacts);
+    objectTypeArtifacts.forEach(validateObjectEditHistoryArtifact);
     validatePipelineObjectTypeOutputs(binding, objectTypeArtifacts, branchName, foundryConfig);
+    if (branchName === "main" && ontologyAccess?.ontology) {
+      assertPipelineOutputSecurityIsExplicit(objectTypeArtifacts, ontologyAccess.ontology.registry({
+        ...platformTenantScope(filters), projectId: binding.projectId, scope: "project"
+      }).objectTypes);
+    }
     const linkDefinitions = (deploymentWorkspace.ontologyLinkOutputs ?? []).filter((definition) =>
       !governedOutputIds
       || (governedOutputIds.has(definition.fromOutputId)
@@ -1061,7 +959,7 @@ export async function deployPipelineWorkspace(
       foundryConfig,
       objectTypeArtifacts
     );
-    const preparedOntologyOutputs = await preparePipelineOntologyOutputs({
+    const ontologyInput = {
       foundryConfig,
       binding,
       definitions: linkDefinitions,
@@ -1070,7 +968,18 @@ export async function deployPipelineWorkspace(
       actor: verifiedActor,
       branchName,
       tenant: platformTenantScope(filters)
-    });
+    };
+    const ontologyRefresh = branchName === "main" ? await preparePipelineOntologyDataRefresh({
+      ...ontologyInput,
+      ontology: ontologyAccess?.ontology,
+      // Read prior receipts from the persisted resource, never request.workspace.
+      previousDeployment: workspaceFromMetadata(resource).deployment
+    }) : undefined;
+    if (branchName === "main" && !ontologyRefresh
+      && (objectTypeArtifacts.some(artifact => artifact.ontologyOutput) || linkDefinitions.length)) {
+      requirePipelineOntologyAuthorization(verifiedActor, ontologyAccess?.authorization);
+    }
+    const preparedOntologyOutputs = ontologyRefresh ? undefined : await preparePipelineOntologyOutputs(ontologyInput);
     const timeSeriesDefinitions = (deploymentWorkspace.timeSeriesSyncOutputs ?? []).filter((definition) =>
       !governedOutputIds || governedOutputIds.has(definition.sourceOutputId)
     );
@@ -1084,25 +993,40 @@ export async function deployPipelineWorkspace(
       objectTypeArtifacts,
       outputCapabilities
     );
+    for (const artifact of objectTypeArtifacts) {
+      if (artifact.outputContract?.expectationDefinitions?.length
+        && !artifact.virtualTableOutput && !artifact.mediaSetOutput && !datasetOutputNeedsHistory(artifact)) {
+        // Snapshot writes replace all active rows. Validate before recording a
+        // resumable attempt or publishing any sibling output.
+        applyPipelineOutputArtifactExpectations(artifact);
+      }
+    }
+    // History-dependent checks run on the prospective active rows before any output is published.
+    const preparedDatasetWrites = await preparePipelineOutputDatasetWrites(
+      projects, binding, objectTypeArtifacts, verifiedActor, execution.executionId, accessOptions, dataBranchName, branchName
+    );
+    ontologyRefresh?.assertCurrent();
+    await beforePublish?.(objectTypeArtifacts);
     const checkpointArtifacts = await persistPipelineCheckpointOutputDataArtifacts(
       projects,
       binding,
       objectTypeArtifacts,
-    verifiedActor,
-    accessOptions,
-    dataBranchName,
-    branchName
-  );
-  const persistedDatasetArtifacts = await persistPipelineOutputDatasetArtifacts(
-    projects,
-    binding,
-    checkpointArtifacts,
-    verifiedActor,
-    execution.executionId,
-    accessOptions,
-    dataBranchName,
-    branchName
-  );
+      verifiedActor,
+      accessOptions,
+      dataBranchName,
+      branchName
+    );
+    const persistedDatasetArtifacts = await persistPipelineOutputDatasetArtifacts(
+      projects,
+      binding,
+      checkpointArtifacts,
+      verifiedActor,
+      execution.executionId,
+      accessOptions,
+      dataBranchName,
+      branchName,
+      preparedDatasetWrites
+    );
     const timeSeriesSyncPublications = await publishPipelineTimeSeriesSyncOutputs({
       projects,
       binding,
@@ -1138,7 +1062,7 @@ export async function deployPipelineWorkspace(
       branchName,
       accessOptions
     });
-    const ontologyPublication = await publishPipelineOntologyOutputs({
+    const ontologyPublication = ontologyRefresh?.publications(persistedDatasetArtifacts) ?? await publishPipelineOntologyOutputs({
       foundryConfig,
       binding,
       definitions: linkDefinitions,
@@ -1151,32 +1075,39 @@ export async function deployPipelineWorkspace(
     });
     const persistedArtifacts = ontologyPublication.artifacts;
     const ontologyLinkPublications = ontologyPublication.linkPublications;
-  const deploymentArtifacts = persistedArtifacts.map((artifact) => {
-    const publication = virtualTablePublications.find((candidate) => candidate.sourceOutputId === artifact.targetId);
-    return publication ? { ...artifact, virtualTablePublication: publication } : artifact;
-  });
-  const deployedWorkspace = pipelineWorkspaceAfterDatasetClaims(deploymentWorkspace, persistedArtifacts);
-  const deployedAt = nowIso();
-  const deployment: PipelineDeploymentRecord = {
-    status: "succeeded",
-    branchName,
-    dataBranchName,
-    fallbackDataBranchNames,
-    fallbackBranchNames,
-    startedAt: execution.startedAt,
-    deployedAt,
-    durationMs: execution.durationMs,
-    deployedBy: verifiedActor,
-    ...(scope ? { scope: deploymentScopeFromUnknown(scope) ?? scope } : {}),
-    executionId: execution.executionId,
-      artifacts: deploymentArtifacts,
+    // Dataset resources and Ontology publication retain the complete materialized
+    // rows. Version-control workspace metadata is a bounded authoring snapshot,
+    // so keep only a preview there; otherwise a large local upload can exceed the
+    // per-workspace version-control limit while the governed Dataset is healthy.
+    const deploymentArtifacts = persistedArtifacts.map((artifact) => {
+      const publication = virtualTablePublications.find((candidate) => candidate.sourceOutputId === artifact.targetId);
+      return publication ? { ...artifact, virtualTablePublication: publication } : artifact;
+    });
+    const versionControlledArtifacts = deploymentArtifacts.map(
+      compactPipelineDeploymentArtifactForVersionControl
+    );
+    const deployedWorkspace = pipelineWorkspaceAfterDatasetClaims(deploymentWorkspace, persistedArtifacts);
+    const deployedAt = nowIso();
+    const deployment: PipelineDeploymentRecord = {
+      status: "succeeded",
+      branchName,
+      dataBranchName,
+      fallbackDataBranchNames,
+      fallbackBranchNames,
+      startedAt: execution.startedAt,
+      deployedAt,
+      durationMs: execution.durationMs,
+      deployedBy: verifiedActor,
+      ...(scope ? { scope: deploymentScopeFromUnknown(scope) ?? scope } : {}),
+      executionId: execution.executionId,
+      artifacts: versionControlledArtifacts,
       ...(ontologyLinkPublications.length ? { ontologyLinkPublications } : {}),
       ...(timeSeriesSyncPublications.length ? { timeSeriesSyncPublications } : {}),
       ...(geotemporalSeriesSyncPublications.length ? { geotemporalSeriesSyncPublications } : {}),
       ...(mediaSetPublications.length ? { mediaSetPublications } : {}),
       ...(virtualTablePublications.length ? { virtualTablePublications } : {}),
-    buildSettings: deploymentWorkspace.buildSettings
-  };
+      buildSettings: deploymentWorkspace.buildSettings
+    };
   const resolvedVersionControl = await resolvePipelineVersionControlState(
     resource,
     filters,
@@ -1191,6 +1122,11 @@ export async function deployPipelineWorkspace(
     workspace: deployedWorkspace
   }, resolvedVersionControl.state);
   const nextWorkspace = branchDeployment.workspace;
+  const indexRefreshOperations = ontologyRefresh ? await pipelineOntologyIndexRefreshOperations({
+    binding, tenant: platformTenantScope(filters), executionId: execution.executionId,
+    actor: verifiedActor, requestedAt: deployedAt,
+    namespace: versionControlStorage?.namespace, persistence: versionControlStorage?.persistence
+  }) : [];
   const updatedResource = await persistPipelineVersionControlResourceUpdate(
     projects,
     filters,
@@ -1217,7 +1153,8 @@ export async function deployPipelineWorkspace(
     resolvedVersionControl.stateRevision,
     verifiedActor,
     deployedAt,
-    versionControlStorage
+    versionControlStorage,
+    indexRefreshOperations
   );
   const savedWorkspace = branchName === "main"
     ? workspaceFromMetadata(updatedResource)

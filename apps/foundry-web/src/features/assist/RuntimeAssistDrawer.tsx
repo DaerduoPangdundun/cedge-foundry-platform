@@ -1,5 +1,7 @@
-import { Button, Icon, Spinner, Tag } from "@blueprintjs/core";
-import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { Button, Spinner, Tag } from "@blueprintjs/core";
+import { ChatBot } from "@carbon/icons-react";
+import { lazy, Suspense, type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
+import type { AdminContactAccount } from "../../components/support/AdminContactDialog";
 import { apiPost } from "../../shared/api";
 import { withProjectIdQuery } from "../../shared/project-query";
 import { useI18n } from "../../i18n/context";
@@ -9,12 +11,17 @@ import { collectToolIds, count, statusIntent } from "../../shared/utils";
 import { runtimeAssistQuestionEvent, type RuntimeAssistRequest } from "./runtimeAssistRequests";
 import "./RuntimeAssistDrawer.css";
 
+const AdminContactDialog = lazy(() =>
+  import("../../components/support/AdminContactDialog").then((module) => ({ default: module.AdminContactDialog }))
+);
+
 function currentProjectIdFromLocation(): string | null {
   if (typeof window === "undefined") return null;
   return new URL(window.location.href).searchParams.get("projectId");
 }
 
 export function RuntimeAssistDrawer({
+  account,
   data,
   open,
   railExpanded,
@@ -24,6 +31,7 @@ export function RuntimeAssistDrawer({
   status,
   onClose
 }: {
+  account?: AdminContactAccount | null;
   data: FoundryData;
   open: boolean;
   railExpanded: boolean;
@@ -37,6 +45,7 @@ export function RuntimeAssistDrawer({
   const assistName = runtimeAssistName(data.runtime, i18n);
   const workspaceName = runtimeWorkspaceName(data.runtime, i18n);
   const [draft, setDraft] = useState("");
+  const [adminContactOpen, setAdminContactOpen] = useState(false);
   const [useLlm, setUseLlm] = useState(true);
   const [sending, setSending] = useState(false);
   const [assistRequest, setAssistRequest] = useState<RuntimeAssistRequest | null>(null);
@@ -152,7 +161,7 @@ export function RuntimeAssistDrawer({
         <div className="assist-header">
           <div className="assist-brand">
             <div className="assist-logo">
-              <Icon icon="chat" />
+              <ChatBot size={20} aria-hidden="true" />
             </div>
             <div>
               <div className="eyebrow">{i18n.t("assist.eyebrow")}</div>
@@ -171,6 +180,9 @@ export function RuntimeAssistDrawer({
         </div>
 
         <div className="assist-suggestions">
+          <Button minimal onClick={() => setAdminContactOpen(true)} type="button">
+            {i18n.t("adminContact.topBar")}
+          </Button>
           {suggestions.map((suggestion) => (
             <button key={suggestion} onClick={() => void sendMessage(suggestion)} type="button">
               {suggestion}
@@ -239,6 +251,11 @@ export function RuntimeAssistDrawer({
           </div>
         </form>
       </aside>
+      {adminContactOpen ? (
+        <Suspense fallback={null}>
+          <AdminContactDialog account={account} open source="platform-assistant" onOpenChange={setAdminContactOpen} />
+        </Suspense>
+      ) : null}
     </>
   );
 }

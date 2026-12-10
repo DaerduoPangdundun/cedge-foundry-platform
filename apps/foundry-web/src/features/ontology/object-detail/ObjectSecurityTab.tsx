@@ -78,7 +78,7 @@ export function ObjectSecurityTab({
                   text={i18n.t("detail.editSecurityPolicies")}
                 />
               ) : null}
-              {security?.canTestPolicies && onTestPolicies ? (
+              {onTestPolicies ? (
                 <Button
                   icon="lab-test"
                   onClick={onTestPolicies}

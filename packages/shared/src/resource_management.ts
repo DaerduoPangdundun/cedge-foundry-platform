@@ -62,7 +62,6 @@ export interface ResourceManagementResourceTypeSummary {
 export interface ResourceManagementProjectSummary {
   projectId: string;
   name: string;
-  portfolio: string;
   status: string;
   tags: string[];
   resourceCount: number;
@@ -365,6 +364,11 @@ export interface ResourceManagementAnomalyDetectionSummary {
 
 export type ResourceManagementResourceQueueType = "vcpu" | "vgpu";
 
+export interface ResourceManagementResourceQueuePriorityBranch {
+  projectId: string;
+  branchName: string;
+}
+
 export interface ResourceManagementResourceQueueRecord {
   queueId: string;
   name: string;
@@ -375,6 +379,7 @@ export interface ResourceManagementResourceQueueRecord {
   queued: number;
   utilization: number;
   projectIds: string[];
+  priorityBranches?: ResourceManagementResourceQueuePriorityBranch[];
   defaultQueue: boolean;
   updatedAt: string;
   updatedBy?: string;
@@ -389,12 +394,22 @@ export interface ResourceManagementResourceQueueUpsertRequest {
   used?: number;
   queued?: number;
   projectIds?: string[];
+  priorityBranches?: ResourceManagementResourceQueuePriorityBranch[];
   defaultQueue?: boolean;
 }
 
 export interface ResourceManagementResourceQueueSummary {
   status: ResourceManagementSignalStatus;
   queues: ResourceManagementResourceQueueRecord[];
+}
+
+export type ResourceManagementProjectQueue = Pick<ResourceManagementResourceQueueRecord,
+  "queueId" | "name" | "type" | "limit" | "defaultQueue" | "updatedAt">;
+
+export interface ResourceManagementProjectQueueSummary {
+  status: ResourceManagementSignalStatus;
+  queues: Array<ResourceManagementProjectQueue & { assignment?: "explicit" | "branch-only" }>;
+  defaultQueues?: ResourceManagementProjectQueue[];
 }
 
 export interface ResourceManagementSummaryResponse {

@@ -16,7 +16,7 @@ import {
   routeSessionTenantScope,
   sessionHasPlatformPermission
 } from "../../http/route_session_auth.js";
-import { projectManageAccessElevation } from "../../platform/projects/platform_project_access_elevation.js";
+import { projectManageAccessElevation } from "../../platform/projects/access/platform_project_access_elevation.js";
 import {
   createPlatformNotepadAiSessionRepository,
   PlatformNotepadAiSessionError

@@ -11,7 +11,9 @@ import type {
   PlatformProjectAccessOptions,
   PlatformProjectService
 } from "../../platform/projects/platform_project_contract.js";
-import { projectServiceAccessElevation } from "../../platform/projects/platform_project_access_elevation.js";
+import { projectServiceAccessElevation } from "../../platform/projects/access/platform_project_access_elevation.js";
+import { pipelineCatalogAccess } from "../core/pipeline_dataset_access.js";
+import { PipelineResourceQueueWait } from "../builds/pipeline_resource_queue.js";
 import type { ResolvedPlatformTenantScope } from "../../platform/tenancy/platform_tenant_scope.js";
 import {
   pipelineScheduleAfterBaseline,
@@ -50,7 +52,7 @@ export interface PipelineBuildScheduleSchedulerRun {
     projectId: string;
     resourceId: string;
     scheduleId?: string;
-    status: "baseline" | "succeeded" | "failed";
+    status: "baseline" | "queued" | "succeeded" | "failed";
     executionId?: string;
     error?: string;
   }>;
@@ -176,7 +178,8 @@ export function createPipelineBuildScheduleScheduler(
       const scope = scheduleScope(resource, options.tenant);
       try {
         if (!schedules.some((schedule) => schedule.enabled)) continue;
-        const registry = await options.dataConnection.registry(scope);
+        const registry = await options.dataConnection.registry(pipelineCatalogAccess(scope, { ...resource, resourceType: "data-pipeline" }));
+        const scopedEventContext = { ...eventContext, parentUpdatedAtByResourceId: resource.parentUpdatedAtByResourceId };
         for (const schedule of schedules) {
           const decision = schedule.pendingRun
             ? pipelineScheduleDecisionFromPendingRun(schedule.pendingRun)
@@ -185,7 +188,7 @@ export function createPipelineBuildScheduleScheduler(
               registry,
               now().toISOString(),
               resource.logicUpdatedAt,
-              eventContext
+              scopedEventContext
             );
           if (decision.status === "baseline") {
             const observedAt = decision.observedParentUpdateAt
@@ -268,6 +271,16 @@ export function createPipelineBuildScheduleScheduler(
               }
             }, scope, undefined, { executionId: pendingRun.executionId });
           } catch (error) {
+            if (error instanceof PipelineResourceQueueWait) {
+              run.results.push({
+                projectId: resource.projectId,
+                resourceId: resource.resourceId,
+                scheduleId: schedule.scheduleId,
+                status: "queued",
+                executionId: pendingRun.executionId
+              });
+              continue;
+            }
             const finishedAt = now().toISOString();
             const message = error instanceof Error ? error.message : String(error);
             try {
@@ -445,6 +458,7 @@ async function listPipelineResources(
   updatedAt: string;
   logicUpdatedAt?: string;
   jobSucceededAtByResourceId: Record<string, string>;
+  parentUpdatedAtByResourceId: Record<string, string>;
 }>> {
   const resources: Array<{
     projectId: string;
@@ -452,6 +466,7 @@ async function listPipelineResources(
     updatedAt: string;
     logicUpdatedAt?: string;
     jobSucceededAtByResourceId: Record<string, string>;
+    parentUpdatedAtByResourceId: Record<string, string>;
   }> = [];
   let projectCursor: string | undefined;
   const projectCursors = new Set<string>();
@@ -463,6 +478,7 @@ async function listPipelineResources(
       ...tenant
     });
     for (const project of page.items) {
+      const projectResources: Awaited<ReturnType<PlatformProjectService["listResources"]>>["items"] = [];
       let resourceCursor: string | undefined;
       const resourceCursors = new Set<string>();
       do {
@@ -475,12 +491,20 @@ async function listPipelineResources(
           }),
           ...tenant
         });
-        resources.push(...resourcePage.items
+        projectResources.push(...resourcePage.items);
+        resourceCursor = advancingCursor(resourcePage.page.nextCursor, resourceCursors, "pipeline resource");
+      } while (resourceCursor);
+      const parentUpdatedAtByResourceId = Object.fromEntries(projectResources
+        .filter(resource => resource.status !== "archived" && isTimestamp(resource.updatedAt)
+          && (resource.resourceType === "dataset" || resource.resourceType === "upload-files"))
+        .map(resource => [resource.resourceId, resource.updatedAt]));
+        resources.push(...projectResources
           .filter((resource) => resource.resourceType === "data-pipeline" && resource.status !== "archived")
           .map((resource) => ({
             projectId: resource.projectId,
             resourceId: resource.resourceId,
             updatedAt: resource.updatedAt,
+            parentUpdatedAtByResourceId,
             ...(typeof resource.metadata?.pipelineWorkspaceSavedAt === "string"
               ? { logicUpdatedAt: resource.metadata.pipelineWorkspaceSavedAt }
               : {}),
@@ -489,8 +513,6 @@ async function listPipelineResources(
               resource.metadata?.pipelineDeploymentSchedule ?? resource.metadata?.pipelineDeployment
             )
           })));
-        resourceCursor = advancingCursor(resourcePage.page.nextCursor, resourceCursors, "pipeline resource");
-      } while (resourceCursor);
     }
     projectCursor = advancingCursor(page.page.nextCursor, projectCursors, "project");
   } while (projectCursor);

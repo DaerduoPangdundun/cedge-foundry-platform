@@ -10,14 +10,15 @@ import {
   Tag
 } from "@blueprintjs/core";
 import { useMemo, useState } from "react";
-import type { OntologyCleanupResponse } from "#shared/ontology";
+import { ontologyResourceBinding, type OntologyCleanupUsageCoverage } from "#shared/ontology";
 import type { MessageKey } from "../../../i18n/core";
 import { useI18n } from "../../../i18n/context";
-import type { ObjectType } from "../../../shared/types";
 import {
+  cleanupCandidateKey,
   objectLabel,
   type CleanupAction,
   type CleanupCandidate,
+  type CleanupObjectType,
   type CleanupPriority
 } from "./OntologyCleanupModel";
 import {
@@ -36,42 +37,49 @@ export function OntologyCleanupQueue({
   candidates,
   objectTypes,
   usageCoverage,
+  unusedCheckEnabled = true,
   busy = false,
   onAction,
   onOpenSettings
 }: {
   canEdit?: boolean;
   candidates: CleanupCandidate[];
-  objectTypes: ObjectType[];
-  usageCoverage?: OntologyCleanupResponse["usageCoverage"];
+  objectTypes: CleanupObjectType[];
+  usageCoverage?: OntologyCleanupUsageCoverage;
+  unusedCheckEnabled?: boolean;
   busy?: boolean;
-  onAction: (action: CleanupAction, candidates: CleanupCandidate[]) => Promise<void>;
+  onAction: (action: CleanupAction, candidates: CleanupCandidate[]) => Promise<boolean>;
   onOpenSettings: () => void;
 }) {
   const i18n = useI18n();
+  const partialUsage = usageCoverage?.complete === false;
+  const unusedCheckPaused = unusedCheckEnabled && partialUsage;
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [priorityFilters, setPriorityFilters] = useState<CleanupPriority[]>([]);
   const [actionFilters, setActionFilters] = useState<CleanupAction[]>([]);
-  const queueCandidates = useMemo<CleanupCandidate[]>(() => candidates, [candidates]);
-  const visibleCandidates = queueCandidates.filter((candidate) => {
+  const visibleCandidates = candidates.filter((candidate) => {
     if (actionFilters.length > 0 && (!candidate.lastAction || !actionFilters.includes(candidate.lastAction))) return false;
     return priorityFilters.length === 0 || priorityFilters.includes(candidate.priority);
   });
   const candidateIds = useMemo(
-    () => new Set(queueCandidates.map((candidate) => candidate.objectType.id)),
-    [queueCandidates]
+    () => new Set(candidates.map(cleanupCandidateKey)),
+    [candidates]
   );
   const activeSelectedIds = useMemo(
     () => new Set(selectedIds.filter((id) => candidateIds.has(id))),
     [candidateIds, selectedIds]
   );
-  const selected = queueCandidates.filter((candidate) => activeSelectedIds.has(candidate.objectType.id));
-  const allVisibleSelected = visibleCandidates.length > 0
-    && visibleCandidates.every((candidate) => activeSelectedIds.has(candidate.objectType.id));
+  const countsById = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const objectType of objectTypes) counts.set(objectType.id, (counts.get(objectType.id) ?? 0) + 1);
+    return counts;
+  }, [objectTypes]);
+  const selected = visibleCandidates.filter((candidate) => activeSelectedIds.has(cleanupCandidateKey(candidate)));
+  const allVisibleSelected = visibleCandidates.length > 0 && selected.length === visibleCandidates.length;
   const toggleAllVisible = () => {
     if (busy) return;
     setSelectedIds((current) => {
-      const visibleIds = new Set(visibleCandidates.map((candidate) => candidate.objectType.id));
+      const visibleIds = new Set(visibleCandidates.map(cleanupCandidateKey));
       if (allVisibleSelected) {
         return current.filter((id) => !visibleIds.has(id) && candidateIds.has(id));
       }
@@ -83,39 +91,22 @@ export function OntologyCleanupQueue({
   };
   const runAction = async (action: CleanupAction) => {
     if (!canEdit || busy || !selected.length) return;
-    await onAction(action, selected);
-    setSelectedIds([]);
+    if (await onAction(action, selected)) setSelectedIds([]);
   };
 
   return (
     <section className="ontology-cleanup">
-      {usageCoverage && !usageCoverage.complete ? (
-        <Callout
-          intent="warning"
-          title={i18n.t(
-            usageCoverage.truncated
-              ? "cleanup.usageCoverage.truncatedTitle"
-              : "cleanup.usageCoverage.pendingTitle"
-          )}
-        >
-          {i18n.t(
-            usageCoverage.truncated
-              ? "cleanup.usageCoverage.truncatedDescription"
-              : "cleanup.usageCoverage.pendingDescription",
-            { days: i18n.number(usageCoverage.windowDays) }
-          )}
-        </Callout>
-      ) : null}
+      {unusedCheckPaused && usageCoverage ? <CleanupUsageCoverageCallout coverage={usageCoverage} /> : null}
       <Card className="ontology-cleanup-table-card" elevation={0}>
         <div className="ontology-cleanup-table-card__title">
           <Checkbox
             checked={allVisibleSelected}
             disabled={!canEdit || busy}
-            indeterminate={activeSelectedIds.size > 0 && !allVisibleSelected}
+            indeterminate={selected.length > 0 && !allVisibleSelected}
             label={i18n.t("managerNav.objectTypes")}
             onChange={toggleAllVisible}
           />
-          <Tag minimal>{visibleCandidates.length.toLocaleString()} / {objectTypes.length.toLocaleString()}</Tag>
+          <Tag minimal>{i18n.number(visibleCandidates.length)} / {i18n.number(objectTypes.length)}</Tag>
           <div className="ontology-cleanup-toolbar">
             <Button
               disabled={!canEdit || !selected.length || busy}
@@ -132,11 +123,10 @@ export function OntologyCleanupQueue({
             />
             <Button
               aria-label={i18n.t("cleanup.action.delete")}
-              disabled={!canEdit || selected.length < 2 || busy}
+              disabled={!canEdit || !selected.length || busy}
               icon="trash"
               intent="danger"
               minimal
-              title={selected.length === 1 ? i18n.t("cleanup.deleteRequiresMultiple") : undefined}
               onClick={() => void runAction("deleted")}
             />
             <Popover
@@ -156,7 +146,7 @@ export function OntologyCleanupQueue({
             <span className="ontology-cleanup-toolbar__divider" aria-hidden="true" />
             <Button
               className="ontology-cleanup-toolbar__settings"
-              disabled={!canEdit || busy}
+              disabled={busy}
               icon="flag"
               minimal
               text={i18n.t("cleanup.adjustSettings")}
@@ -174,7 +164,7 @@ export function OntologyCleanupQueue({
                     aria-label={i18n.t("cleanup.selectAll")}
                     checked={allVisibleSelected}
                     disabled={!canEdit || busy}
-                    indeterminate={activeSelectedIds.size > 0 && !allVisibleSelected}
+                    indeterminate={selected.length > 0 && !allVisibleSelected}
                     onChange={toggleAllVisible}
                   />
                 </th>
@@ -186,25 +176,27 @@ export function OntologyCleanupQueue({
               </tr>
             </thead>
             <tbody>
-              {visibleCandidates.map((candidate) => (
-                <CleanupCandidateRow
-                  candidate={candidate}
-                  checked={activeSelectedIds.has(candidate.objectType.id)}
-                  disabled={!canEdit || busy}
-                  key={candidate.objectType.id}
-                  onCheckedChange={() => setSelectedIds((current) =>
-                    current.includes(candidate.objectType.id)
-                      ? current.filter((id) => id !== candidate.objectType.id)
-                      : [...current, candidate.objectType.id]
-                  )}
-                />
-              ))}
+              {visibleCandidates.map((candidate) => {
+                const key = cleanupCandidateKey(candidate);
+                return (
+                  <CleanupCandidateRow
+                    candidate={candidate}
+                    checked={activeSelectedIds.has(key)}
+                    disabled={!canEdit || busy}
+                    key={key}
+                    partialUsage={partialUsage || candidate.usage?.attributionComplete === false}
+                    showBinding={(countsById.get(candidate.objectType.id) ?? 0) > 1}
+                    onCheckedChange={() => setSelectedIds((current) => current.includes(key)
+                      ? current.filter(id => id !== key) : [...current, key])}
+                  />
+                );
+              })}
             </tbody>
           </HTMLTable>
         ) : (
           <NonIdealState
             className="ontology-cleanup-empty"
-            description={i18n.t("cleanup.emptyDescription")}
+            description={i18n.t(unusedCheckPaused ? "cleanup.usageCoverage.emptyDescription" : "cleanup.emptyDescription")}
             icon="tick-circle"
             title={i18n.t("cleanup.emptyTitle")}
           />
@@ -214,23 +206,61 @@ export function OntologyCleanupQueue({
   );
 }
 
+function CleanupUsageCoverageCallout({ coverage }: { coverage: OntologyCleanupUsageCoverage }) {
+  const i18n = useI18n();
+  const reason = coverage.reason ?? (coverage.truncated ? "query_limit" : "history_pending");
+  const dateOptions = { dateStyle: "medium", timeStyle: "short" } as const;
+  const earliestRecorded = coverage.startedAt;
+  const history = reason === "history_pending" && earliestRecorded
+    && Number.isFinite(Date.parse(earliestRecorded)) && Number.isFinite(Date.parse(coverage.windowStart))
+    ? i18n.t("cleanup.usageCoverage.observedHistory", {
+      start: i18n.dateTime(coverage.windowStart, dateOptions),
+      observed: i18n.dateTime(earliestRecorded, dateOptions)
+    })
+    : null;
+  const descriptions = {
+    history_pending: "cleanup.usageCoverage.pendingDescription",
+    query_limit: "cleanup.usageCoverage.truncatedDescription",
+    read_incomplete: "cleanup.usageCoverage.readIncomplete",
+    read_unavailable: "cleanup.usageCoverage.readUnavailable"
+  } as const;
+  return (
+    <Callout
+      intent={reason === "history_pending" ? "primary" : "warning"}
+      title={i18n.t(reason === "query_limit" ? "cleanup.usageCoverage.truncatedTitle" : "cleanup.usageCoverage.pendingTitle")}
+    >
+      <div>{i18n.t(descriptions[reason], { days: i18n.number(coverage.windowDays) })}</div>
+      {reason === "history_pending" ? <div>{history ?? i18n.t("cleanup.usageCoverage.noRecords")}</div> : null}
+      <div>{i18n.t("cleanup.usageCoverage.otherChecks")}</div>
+    </Callout>
+  );
+}
+
 function CleanupCandidateRow({
   candidate,
   checked,
   disabled,
+  partialUsage,
+  showBinding,
   onCheckedChange
 }: {
   candidate: CleanupCandidate;
   checked: boolean;
   disabled: boolean;
+  partialUsage: boolean;
+  showBinding: boolean;
   onCheckedChange: () => void;
 }) {
   const i18n = useI18n();
+  const objectType = candidate.objectType;
+  const scopeLabel = showBinding ? objectType.projectBinding?.resourceName ?? objectType.resourceName
+    ?? ontologyResourceBinding(objectType).resourceId ?? i18n.t("objectWizard.currentProject") : undefined;
+  const name = objectLabel(objectType);
   return (
     <tr>
       <td>
         <Checkbox
-          aria-label={i18n.t("cleanup.selectObject", { name: objectLabel(candidate.objectType) })}
+          aria-label={i18n.t("cleanup.selectObject", { name: scopeLabel ? `${name} (${scopeLabel})` : name })}
           checked={checked}
           disabled={disabled}
           onChange={onCheckedChange}
@@ -239,13 +269,20 @@ function CleanupCandidateRow({
       <td>
         <div className="ontology-cleanup-name">
           <span className="ontology-cleanup-name__icon"><Icon icon="cube" /></span>
-          <span><strong>{objectLabel(candidate.objectType)}</strong><small>{candidate.objectType.id}</small></span>
+          <span className="ontology-cleanup-name__identity">
+            <strong>{name}</strong>
+            <small>{candidate.objectType.id}</small>
+            {scopeLabel ? <small title={scopeLabel}>{scopeLabel}</small> : null}
+            {candidate.lastAction ? (
+              <Tag minimal>{i18n.t(CLEANUP_ACTION_LABEL_KEYS[candidate.lastAction])}</Tag>
+            ) : null}
+          </span>
         </div>
       </td>
       <td>{candidate.objectType.groups?.length ? candidate.objectType.groups.join(", ") : "—"}</td>
       <td>
         {candidate.flags.length
-          ? <Tag className={`cleanup-priority cleanup-priority--${candidate.priority}`}>{cleanupPriorityLabel(i18n, candidate.priority)}</Tag>
+          ? <Tag minimal className={`cleanup-priority cleanup-priority--${candidate.priority}`}>{cleanupPriorityLabel(i18n, candidate.priority)}</Tag>
           : "—"}
       </td>
       <td>
@@ -255,9 +292,17 @@ function CleanupCandidateRow({
             : <Tag minimal>{i18n.t("cleanup.pendingEvaluation")}</Tag>}
         </div>
       </td>
-      <td>{candidate.usage ? candidate.usage.reads.toLocaleString() : "—"}</td>
+      <td>{readsLabel(candidate.usage?.reads)}</td>
     </tr>
   );
+
+  function readsLabel(reads: number | undefined): string {
+    if (reads === undefined) return "—";
+    if (!partialUsage) return i18n.number(reads);
+    return reads === 0
+      ? i18n.t("cleanup.usageCoverage.unknownReads")
+      : i18n.t("cleanup.usageCoverage.observedReads", { count: i18n.number(reads) });
+  }
 }
 
 function CleanupFilters({

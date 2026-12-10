@@ -125,15 +125,17 @@ export async function preparePipelineOntologyOutputs(input: {
     }, {
       deterministicDraftId: retry === 0 ? deterministicDraftId : `${deterministicDraftId}-retry-${retry}`
     });
-    if (created.draft.status !== "rejected" && created.draft.createdBy === pipelineDraftActor) break;
+    // A published draft proves a past publication, not the current registry.
+    // Exact current contracts take the data-refresh path before this function.
+    if (created.draft.status !== "rejected" && created.draft.status !== "published"
+      && created.draft.createdBy === pipelineDraftActor) break;
   }
-  if (!created || created.draft.status === "rejected" || created.draft.createdBy !== pipelineDraftActor) {
+  if (!created || created.draft.status === "rejected" || created.draft.status === "published"
+    || created.draft.createdBy !== pipelineDraftActor) {
     throw publicationError("pipeline Ontology outputs exhausted deterministic draft retries after rejected or foreign drafts", 409);
   }
 
-  let checked = created.draft.status === "published"
-    ? { draft: created.draft, validation: created.draft.validation }
-    : await scoped.validateDraft(created.draft.draftId, projectScope);
+  let checked = await scoped.validateDraft(created.draft.draftId, projectScope);
   const conflicts = checked.draft.ontologyWorkingState?.conflicts ?? [];
   if (
     checked.validation

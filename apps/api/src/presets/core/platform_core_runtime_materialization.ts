@@ -8,12 +8,12 @@ import type { PlatformRuntimeServices } from "../../core/runtime/platform_runtim
 import {
   objectIndexCompactionMaterializationHandler,
   objectIndexRebuildMaterializationHandler
-} from "../../platform/objects/platform_object_index_materialization.js";
-import { objectEventReplayRuntimeMaterializationHandler } from "../../platform/objects/platform_object_event_replay_materialization.js";
+} from "../../platform/objects/index/platform_object_index_materialization.js";
+import { objectEventReplayRuntimeMaterializationHandler } from "../../platform/objects/replay/platform_object_event_replay_materialization.js";
 import {
   projectResourceFileBlobCleanupMaterializationHandler,
   projectResourceFileCompactionMaterializationHandler
-} from "../../platform/projects/platform_project_resource_file_materialization.js";
+} from "../../platform/projects/files/platform_project_resource_file_materialization.js";
 import {
   resourceSummaryCompactionMaterializationHandler,
   resourceSummaryRebuildMaterializationHandler
@@ -65,6 +65,7 @@ export function createPlatformCoreMaterializationWorkerService({
     ...(objects ? {
       object_index_rebuild: objectIndexRebuildMaterializationHandler(objects, {
         ontologyDefinitions: persistence.ontologyDefinitions,
+        objectIndex: persistence.objectIndex,
         resolveObjectSecurityPrincipal: async (principalId, tenant) => {
           if (!currentPrincipalResolver) {
             throw new Error("Object Index materialization authorization refresh is unavailable");

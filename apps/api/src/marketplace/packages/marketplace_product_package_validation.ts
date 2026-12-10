@@ -59,6 +59,9 @@ export function validateMarketplaceProductPackage(
       );
     }
     ontologyObjectTypeIds.add(objectTypeId);
+    if (packaged.datasetInputId && !product.inputs.some((input) => input.id === packaged.datasetInputId && input.type === "project_dataset")) {
+      throw new MarketplaceError(`Ontology object type '${objectTypeId}' requires a declared project_dataset input '${packaged.datasetInputId}'.`, 422);
+    }
     const issues = marketplaceOntologyObjectTypePackageIssues(packaged);
     if (issues.length) {
       throw new MarketplaceError(

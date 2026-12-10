@@ -194,7 +194,7 @@ export function VertexScenarioPanel({
                 <article key={`${metric.metricKey}-${metric.scopeId ?? "all"}-${index}`}>
                   <span>{metric.metricKey}</span>
                   <small>{metric.baselineValue ?? "-"} {i18n.t("vertex.to")} {metric.candidateValue ?? "-"}</small>
-                  <strong className={(metric.delta ?? 0) > 0 ? "is-positive" : (metric.delta ?? 0) < 0 ? "is-negative" : ""}>{metric.delta === undefined ? "-" : `${metric.delta > 0 ? "+" : ""}${metric.delta.toLocaleString()}`}</strong>
+                  <strong className={(metric.delta ?? 0) > 0 ? "is-positive" : (metric.delta ?? 0) < 0 ? "is-negative" : ""}>{metric.delta === undefined ? "-" : `${metric.delta > 0 ? "+" : ""}${i18n.number(metric.delta)}`}</strong>
                 </article>
               ))}
             </div>

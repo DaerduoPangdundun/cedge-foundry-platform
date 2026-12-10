@@ -42,7 +42,7 @@ function compileExpression(
         value: expression.value,
         fuzziness: expression.fuzziness
       }
-    }, params, `${objectAlias}.property_text`, `${objectAlias}.payload -> 'properties'`)[0]!;
+    }, params, `(${objectAlias}.record_data -> 'properties')`)[0]!;
   }
   if (expression.kind === "time_series") {
     return compileTimeSeries(expression, params, objectAlias);
@@ -307,7 +307,7 @@ function compileLinkedProperty(
       value: expression.value,
       fuzziness: expression.fuzziness
     }
-  }, params, `${linkedAlias}.property_text`, `${linkedAlias}.payload -> 'properties'`)[0]!;
+  }, params, `(${linkedAlias}.record_data -> 'properties')`)[0]!;
   return `exists (
     select 1
     from platform_active_object_links_view ${linkAlias}

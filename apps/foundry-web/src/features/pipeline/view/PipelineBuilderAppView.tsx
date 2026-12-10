@@ -1,4 +1,4 @@
-import { lazy, Suspense, type ComponentProps } from "react";
+import { lazy, Suspense, useState, type ComponentProps } from "react";
 import type { PipelineProposalsPanel } from "../panels/PipelineProposalsPanel";
 import type { PipelineHistoryPanel } from "../panels/PipelineHistoryPanel";
 import type { PipelineOutputsPanel } from "../panels/PipelineOutputsPanel";
@@ -24,7 +24,7 @@ const LazyPipelineBuilderOverlays = lazy(() =>
   import("./PipelineBuilderOverlays").then((module) => ({ default: module.PipelineBuilderOverlays }))
 );
 
-export type PipelineProjectBarProps = ComponentProps<typeof PipelineProjectBar>;
+export type PipelineProjectBarProps = Omit<ComponentProps<typeof PipelineProjectBar>, "buildSettingsOpen" | "onBuildSettingsOpenChange">;
 export type PipelineOutputsPanelProps = ComponentProps<typeof PipelineOutputsPanel>;
 export type PipelineProposalsPanelProps = ComponentProps<typeof PipelineProposalsPanel>;
 export type PipelineHistoryPanelProps = ComponentProps<typeof PipelineHistoryPanel>;
@@ -52,6 +52,7 @@ export function PipelineBuilderAppView({
   proposalsPanelProps,
   projectBarProps
 }: PipelineBuilderAppViewProps) {
+  const [buildSettingsOpen, setBuildSettingsOpen] = useState(false);
   const { notificationProps, ...interactionOverlaysProps } = overlaysProps;
   const interactionOverlaysActive = Boolean(
     interactionOverlaysProps.contextMenuProps
@@ -78,13 +79,20 @@ export function PipelineBuilderAppView({
         );
   const outputsPanel = layoutState.pipelineStarted ? (
     <Suspense fallback={null}>
-      <LazyPipelineOutputsPanel {...outputsPanelProps} />
+      <LazyPipelineOutputsPanel
+        {...outputsPanelProps}
+        onConfigureBuildSettings={layoutState.workspaceReadOnly ? undefined : () => setBuildSettingsOpen(true)}
+      />
     </Suspense>
   ) : null;
 
   return (
     <div className={`pipeline-app${layoutState.hasNotice ? " has-notice" : ""}`}>
-      <PipelineProjectBar {...projectBarProps} />
+      <PipelineProjectBar
+        {...projectBarProps}
+        buildSettingsOpen={buildSettingsOpen}
+        onBuildSettingsOpenChange={setBuildSettingsOpen}
+      />
 
       <PipelineBuilderLayout
         {...layoutState}

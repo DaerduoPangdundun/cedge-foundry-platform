@@ -1,5 +1,6 @@
 import type { ActionTypeDefinition } from "./actions.js";
 import type { LogicFunctionDefinition } from "./logic.js";
+import type { PlatformOperationIdentity, PlatformOperationTarget, PlatformOperationSdkAuthoritySnapshot, PlatformOperationSdkPinValue } from "./platform_operations.js";
 import type {
   OntologyInterfaceDefinition,
   OntologyLinkDefinition,
@@ -8,6 +9,23 @@ import type {
 
 export type DeveloperApplicationType =
   "client" | "backend_service" | "client_and_backend";
+
+export interface DeveloperApplicationRuntimeBindingResponse {
+  ok: true;
+  kind: "developer_application_runtime_binding";
+  generatedAt: string;
+  binding: {
+    applicationId: string;
+    projectId: string;
+    organizationId: string;
+    spaceId: string;
+    applicationRevision: number;
+    semver: string;
+    snapshotSha256: string;
+    /** Published selection; this is metadata and never an authorization grant. */
+    selection: DeveloperApplicationResourceSelection;
+  };
+}
 export const DEVELOPER_APPLICATION_RESOURCE_LIMIT = 1_000;
 export type DeveloperApplicationStatus = "draft" | "active" | "archived";
 export type DeveloperApplicationAuthorizationClientType =
@@ -44,6 +62,30 @@ export interface DeveloperApplicationResourceSelection {
   actionTypeIds: string[];
   logicFunctionIds: string[];
   platformOperations: PlatformSdkOperationId[];
+  /** Exact published grants for the public operation registry; absence grants nothing. */
+  operationBindings?: DeveloperApplicationOperationBinding[];
+  /** Versioned names for selected resources; aliases do not grant access. */
+  resourceAliases?: DeveloperApplicationResourceAlias[];
+}
+
+export interface DeveloperApplicationOperationBinding {
+  operation: Omit<PlatformOperationIdentity, "generation">;
+  target: PlatformOperationTarget;
+  publication?: DeveloperApplicationOperationPublication;
+  authoritySnapshot?: PlatformOperationSdkAuthoritySnapshot;
+  requestPins?: Record<string, PlatformOperationSdkPinValue>;
+}
+
+export type DeveloperApplicationOperationPublication =
+  | { kind?: "free_application"; applicationResourceId: string; version: number; artifactSha256: string }
+  | { kind: "workshop"; applicationResourceId: string; draftId: string; version: number; payloadSha256: string };
+
+export interface DeveloperApplicationResourceAlias {
+  name: string;
+  kind: "object_type" | "action_type" | "logic_function" | "agent";
+  resourceId: string;
+  /** Required for agent aliases; resourceId is the associated project resource. */
+  agentId?: string;
 }
 
 export interface DeveloperApplicationAuthorizationProfile {
@@ -332,7 +374,8 @@ export interface OsdkCompatibilityChange {
     | "link_type"
     | "action_type"
     | "logic_function"
-    | "platform_operation";
+    | "platform_operation"
+    | "resource_alias";
   resourceId: string;
   detail: string;
   breaking: boolean;
@@ -391,7 +434,9 @@ export interface DeveloperApplicationUsageRecord {
   versionId: string;
   semver: string;
   decision: DeveloperApplicationUsageDecision;
-  operation: PlatformSdkOperationId;
+  operation: DeveloperApplicationRestrictionRequirement["operation"];
+  /** Validated exact operation grant metadata; absent on legacy/discovery or malformed requests. */
+  operationBinding?: DeveloperApplicationOperationBinding;
   resources: DeveloperApplicationRestrictionResource[];
   actor: string;
   tokenId: string;
@@ -509,13 +554,18 @@ export interface DeveloperApplicationRestrictionResource {
   id: string;
 }
 
-export interface DeveloperApplicationRestrictionRequirement {
-  operation: PlatformSdkOperationId;
-  projectId?: string;
-  resources?: DeveloperApplicationRestrictionResource[];
-}
+export type DeveloperApplicationRestrictionRequirement = {
+  operation: PlatformSdkOperationId; projectId?: string; resources?: DeveloperApplicationRestrictionResource[];
+} | {
+  operation: "platform.operation"; projectId: string; operationBinding: DeveloperApplicationOperationBinding; resources?: never;
+} | {
+  /** Validates the token envelope only; each catalog entry still requires current domain authorization. */
+  operation: "platform.operations.discover"; projectId: string; resources?: never;
+};
 
 export interface DeveloperApplicationVerifiedContext {
+  /** Exact current-selection / fixed-manifest intersection; this metadata does not grant domain access. */
+  operationBindings?: DeveloperApplicationOperationBinding[];
   applicationId: string;
   projectId: string;
   versionId: string;

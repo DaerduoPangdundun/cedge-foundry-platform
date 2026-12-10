@@ -39,6 +39,10 @@ export function sourceTypeEgressSupport(sourceType: DataConnectionSourceType): D
 }
 
 function sourceTypeConfigurationFields(sourceType: DataConnectionSourceType): DataConnectionSourceConfigurationField[] {
+  if (sourceType.id === "public-web-knowledge") return [
+    requiredField("endpoint","Web connector service URL","string","Endpoint of the independently running Foundry connector service."),
+    requiredField("crawlConfigJson","Web collection configuration (JSON)","string","Approved HTTPS seeds/origins, maximum pages/depth, delay, page byte limit and chunk size.")
+  ];
   if (sourceType.id === "ptc-creo") {
     return [
       requiredField("serviceEndpoint", "Creo connector service URL", "string", "The local service that brokers the active Creo session."),
@@ -228,12 +232,12 @@ function sourceTypeConfigurationFields(sourceType: DataConnectionSourceType): Da
     return [
       requiredField("endpoint", "OCEANS-X base URL", "string", "Exact OCEANS-X API origin configured for this source."),
       { ...selectField("apiRoot", "Vessel API", "Subscribed OCEANS-X vessel endpoint. Parameterized endpoints use governed path parameters.", [
-        "/api/v1/vessel/positions/1.0.0/snapshot",
-        "/api/v1/vessel/positions/1.0.0/callsign/{callsign}",
-        "/api/v1/vessel/movements/1.0.0/imonumber/{imonumber}",
-        "/api/v1/vessel/particulars/1.1.0/imonumber/{imonumber}",
-        "/api/v1/mdhvessel/reference/types/filetype/json"
-      ], "/api/v1/vessel/positions/1.0.0/snapshot"), required: true },
+        "/api/vessel/positions/1.0.0/snapshot",
+        "/api/vessel/positions/1.0.0/callsign/{callsign}",
+        "/api/vessel/movements/1.0.0/imonumber/{imonumber}",
+        "/api/vessel/particulars/1.1.0/imonumber/{imonumber}",
+        "/api/mdhvessel/reference/types/filetype/json"
+      ], "/api/vessel/positions/1.0.0/snapshot"), required: true },
       field("pathParameters", "Path parameters (JSON)", "string", "Values for endpoint placeholders, for example {\"imonumber\":\"1234567\"}."),
       field("queryParameters", "Query parameters (JSON)", "string", "Optional query parameters copied from the subscribed API documentation."),
       field("recordsPath", "Records path", "string", "Optional dot path to a nested JSON record array; top-level arrays need no value."),
@@ -276,6 +280,7 @@ function sourceTypeConfigurationFields(sourceType: DataConnectionSourceType): Da
 }
 
 function sourceTypeCredentialModes(sourceType: DataConnectionSourceType) {
+  if (sourceType.id === "public-web-knowledge") return [{id:"none",label:"Public websites (no source credentials)",fields:[]}];
   if (sourceType.id === "amazon-s3") {
     return [
       { id: "none", label: "None", fields: [] },

@@ -1,21 +1,24 @@
-export function ontologyValueTypeVersionGreaterThan(next: string, previous: string): boolean {
-  const nextParts = semanticVersionParts(next);
-  const previousParts = semanticVersionParts(previous);
-  if (nextParts && previousParts) {
-    for (let index = 0; index < Math.max(nextParts.length, previousParts.length); index += 1) {
-      const nextPart = nextParts[index] ?? 0;
-      const previousPart = previousParts[index] ?? 0;
-      if (nextPart > previousPart) return true;
-      if (nextPart < previousPart) return false;
-    }
-    return false;
-  }
-  if (!previous) return Boolean(next);
-  return Boolean(next && next !== previous);
-}
+import {
+  ontologyValueTypeConstraintFingerprint,
+  ontologyValueTypeVersionGreaterThan,
+  type OntologyInterfaceDefinition,
+  type OntologyObjectTypeDefinition,
+  type OntologySharedPropertyDefinition,
+  type OntologyValueTypeDefinition,
+} from "#shared/ontology";
+import { uniqueStrings } from "./platform_ontology_payload_primitives.js";
+import type {
+  PlatformOntologyDefinitions,
+  PlatformOntologyPromotionApplyOptions,
+  PlatformOntologyPromotionValidationIssue,
+} from "./platform_ontology_promotion_contract.js";
+import { issue } from "./platform_ontology_promotion_issues.js";
+import { definitionScopesSame } from "./platform_ontology_promotion_validation_payload.js";
 
-export function canonicalOntologyValueTypeConstraints(values: string[]): string[] {
-  return [...new Set(values.map((value) => value.trim()).filter(Boolean))].sort();
+interface OntologyValueTypeConsumerDefinitions {
+  objectTypes: OntologyObjectTypeDefinition[];
+  sharedProperties: OntologySharedPropertyDefinition[];
+  interfaces: OntologyInterfaceDefinition[];
 }
 
 export function previewOntologyValueTypeConsumers(values: string[], limit = 5): string {
@@ -45,23 +48,50 @@ export function ontologyValueTypeConsumerReferences(
   ])];
 }
 
-function semanticVersionParts(value: string): number[] | null {
-  const normalized = value.trim().replace(/^v/i, "");
-  if (!normalized) return null;
-  const core = normalized.split(/[+-]/)[0] ?? "";
-  const parts = core.split(".");
-  if (!parts.length || parts.some((part) => !/^\d+$/.test(part))) return null;
-  return parts.map((part) => Number.parseInt(part, 10));
-}
-import type {
-  OntologyInterfaceDefinition,
-  OntologyObjectTypeDefinition,
-  OntologySharedPropertyDefinition,
-  OntologyValueTypeDefinition,
-} from "#shared/ontology";
+export function validateValueTypeVersionChange(
+  candidate: PlatformOntologyDefinitions,
+  next: OntologyValueTypeDefinition,
+  issues: PlatformOntologyPromotionValidationIssue[],
+  publishedBaseline: PlatformOntologyPromotionApplyOptions["publishedValueTypeBaseline"]
+): void {
+  // Other workspace drafts can supply references, but they do not revise the published value type.
+  const previous = (publishedBaseline ?? candidate).valueTypes.find((type) =>
+    type.id === next.id && definitionScopesSame(type, next)
+  );
+  if (!previous) return;
 
-interface OntologyValueTypeConsumerDefinitions {
-  objectTypes: OntologyObjectTypeDefinition[];
-  sharedProperties: OntologySharedPropertyDefinition[];
-  interfaces: OntologyInterfaceDefinition[];
+  if (previous.baseType !== next.baseType) {
+    issues.push(issue(
+      "error",
+      "valueTypes",
+      next.id,
+      `Value type ${next.id} base type is immutable. Create a new value type instead of changing ${previous.baseType} to ${next.baseType}.`
+    ));
+  }
+
+  if (ontologyValueTypeConstraintFingerprint(previous) === ontologyValueTypeConstraintFingerprint(next)) return;
+
+  const previousVersion = previous.version ?? "";
+  const nextVersion = next.version ?? "";
+  if (!ontologyValueTypeVersionGreaterThan(nextVersion, previousVersion)) {
+    issues.push(issue(
+      "error",
+      "valueTypes",
+      next.id,
+      `Value type ${next.id} constraint changes must publish a newer version. Current version is ${previousVersion || "unset"}; draft version is ${nextVersion || "unset"}.`
+    ));
+  }
+
+  const consumers = uniqueStrings([
+    ...ontologyValueTypeConsumerReferences(candidate, next.id, previous, next),
+    ...(publishedBaseline ? ontologyValueTypeConsumerReferences(publishedBaseline, next.id, previous, next) : [])
+  ]);
+  if (consumers.length) {
+    issues.push(issue(
+      "warning",
+      "valueTypes",
+      next.id,
+      `Value type ${next.id} changes validation constraints while ${consumers.length} consumer reference(s) exist: ${previewOntologyValueTypeConsumers(consumers)}. Consider deprecating the current value type and creating a new one for breaking changes.`
+    ));
+  }
 }

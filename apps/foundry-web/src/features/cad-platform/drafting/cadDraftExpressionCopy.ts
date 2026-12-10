@@ -1,0 +1,1 @@
+export function cadDraftExpressionCopy(locale:string){return locale==='zh-HK'?'以 = 開始可輸入加減乘除及括號，如 =3*600mm 或 =(2m+300mm)/2。帶單位相加時，每項須標明單位。':locale.startsWith('zh')?'以 = 开始可输入加减乘除及括号，如 =3*600mm 或 =(2m+300mm)/2。带单位相加时，每项须标明单位。':'Start with = for arithmetic and parentheses, e.g. =3*600mm or =(2m+300mm)/2. When adding units, give each term its unit.';}

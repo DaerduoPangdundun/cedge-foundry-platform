@@ -17,7 +17,6 @@ type CodeChecksRunnerDockProps = {
   summary: string;
   tab: ChecksRunnerTab;
   i18n: I18nApi;
-  onOpenDatasetPreview: () => void;
   onTabChange: (tab: ChecksRunnerTab) => void;
   onViewDetails: () => void;
 };
@@ -31,7 +30,6 @@ export function CodeChecksRunnerDock({
   summary,
   tab,
   i18n,
-  onOpenDatasetPreview,
   onTabChange,
   onViewDetails
 }: CodeChecksRunnerDockProps) {
@@ -89,16 +87,10 @@ export function CodeChecksRunnerDock({
               {preview ? (
                 <>
                   <div className="code-checks-runner-summary">
-                    <span>{i18n.t("code.checksRunner.dataset", { dataset: preview.dataset })}</span>
+                    <span>{i18n.t("code.checksRunner.entrypoint", { entrypoint: preview.entrypoint })}</span>
+                    <span>{i18n.t("code.checksRunner.executionBuild", { build: preview.buildId.slice(0, 12) })}</span>
+                    <span>{i18n.t("code.checksRunner.executionDuration", { duration: preview.durationMs })}</span>
                     <span>{i18n.t("code.checksRunner.rowCount", { count: preview.rows.length })}</span>
-                    <Button
-                      icon="panel-table"
-                      onClick={onOpenDatasetPreview}
-                      outlined
-                      small
-                    >
-                      {i18n.t("code.checksRunner.openDatasetPreview")}
-                    </Button>
                   </div>
                   <div className="code-checks-runner-table code-checks-runner-preview-table" role="table" aria-label={i18n.t("code.checksRunner.preview")}>
                     <div role="row" style={{ gridTemplateColumns: `repeat(${Math.max(1, preview.columns.length)}, minmax(110px, 1fr))` }}>

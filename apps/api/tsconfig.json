@@ -6,75 +6,264 @@
     "declaration": false,
     "baseUrl": "../..",
     "paths": {
-      "#agent": ["packages/agent/dist/index.d.ts"],
-      "#osdk-generator": ["packages/osdk-generator/dist/index.d.ts"],
-      "#shared": ["packages/shared/dist/index.d.ts"],
-      "#shared/ai": ["packages/shared/dist/ai.d.ts"],
-      "#shared/actions": ["packages/shared/dist/actions.d.ts"],
-      "#shared/action-test-runs": ["packages/shared/dist/action_test_runs.d.ts"],
-      "#shared/agents": ["packages/shared/dist/agents.d.ts"],
-      "#shared/applications": ["packages/shared/dist/applications.d.ts"],
-      "#shared/developer-applications": ["packages/shared/dist/developer_applications.d.ts"],
-      "#shared/asset-graph": ["packages/shared/dist/asset_graph.d.ts"],
-      "#shared/code": ["packages/shared/dist/code.d.ts"],
-      "#shared/aip-control": ["packages/shared/dist/aip_control.d.ts"],
-      "#shared/control-panel": ["packages/shared/dist/control_panel.d.ts"],
-      "#shared/identity": ["packages/shared/dist/identity.d.ts"],
-      "#shared/foundry-config": ["packages/shared/dist/foundry_config.d.ts"],
-      "#shared/marketplace": ["packages/shared/dist/marketplace.d.ts"],
-      "#shared/memory": ["packages/shared/dist/memory.d.ts"],
-      "#shared/mcp": ["packages/shared/dist/mcp.d.ts"],
-      "#shared/mcp-protocol": ["packages/shared/dist/mcp_protocol.d.ts"],
-      "#shared/models": ["packages/shared/dist/models.d.ts"],
-      "#shared/model-resources": ["packages/shared/dist/model_resources.d.ts"],
-      "#shared/vector-store": ["packages/shared/dist/vector_store.d.ts"],
-      "#shared/quality": ["packages/shared/dist/quality.d.ts"],
-      "#shared/plm": ["packages/shared/dist/plm.d.ts"],
-      "#shared/ontology": ["packages/shared/dist/ontology.d.ts"],
-      "#shared/ontology-property-types": ["packages/shared/dist/ontology_property_types.d.ts"],
-      "#shared/spatial": ["packages/shared/dist/spatial.d.ts"],
-      "#shared/map-geocoding": ["packages/shared/dist/map_geocoding.d.ts"],
-      "#shared/map-basemaps": ["packages/shared/dist/map_basemaps.d.ts"],
-      "#shared/map-object-tiles": ["packages/shared/dist/map_object_tiles.d.ts"],
-      "#shared/objects": ["packages/shared/dist/objects.d.ts"],
-      "#shared/projects": ["packages/shared/dist/projects.d.ts"],
-      "#shared/notepad": ["packages/shared/dist/notepad.d.ts"],
-      "#shared/notepad-ai": ["apps/api/src/shared/notepad_ai.ts"],
-      "#notepad-runtime/transformer": ["packages/notepad-runtime/dist/transformer.d.ts"],
-      "#shared/resource-management": ["packages/shared/dist/resource_management.d.ts"],
-      "#shared/business-capability": ["packages/shared/dist/business_capability.d.ts"],
-      "#shared/analysis": ["packages/shared/dist/analysis.d.ts"],
-      "#shared/content": ["packages/shared/dist/content.d.ts"],
-      "#shared/data-connection": ["packages/shared/dist/data_connection.d.ts"],
-      "#shared/platform-dataset-kernel": ["packages/shared/dist/platform_dataset_kernel.d.ts"],
-      "#shared/platform-mirror-kernel": ["packages/shared/dist/platform_mirror_kernel.d.ts"],
-      "#shared/platform-storage-kernel": ["packages/shared/dist/platform_storage_kernel.d.ts"],
-      "#shared/pipeline": ["packages/shared/dist/pipeline.d.ts"],
-      "#shared/pipeline_custom_functions": ["packages/shared/dist/pipeline_custom_functions.d.ts"],
-      "#shared/pipeline_parameters": ["packages/shared/dist/pipeline_parameters.d.ts"],
-      "#shared/calculation": ["packages/shared/dist/calculation.d.ts"],
-      "#shared/calculation-parser": ["packages/shared/dist/calculation_parser.d.ts"],
-      "#shared/calculation-validation": ["packages/shared/dist/calculation_validation.d.ts"],
-      "#shared/calculation-aggregation": ["packages/shared/dist/calculation_aggregation.d.ts"],
-      "#shared/calculation-units": ["packages/shared/dist/calculation_units.d.ts"],
-      "#shared/calculation-table": ["packages/shared/dist/calculation_table.d.ts"],
-      "#shared/calculation-text-projection": ["packages/shared/dist/calculation_text_projection.d.ts"],
-      "#shared/calculation-analysis": ["packages/shared/dist/calculation_analysis.d.ts"],
-      "#shared/map-choropleth": ["packages/shared/dist/map_choropleth.d.ts"],
-      "#shared/runtime": ["packages/shared/dist/runtime.d.ts"],
-      "#shared/secrets": ["packages/shared/dist/secrets.d.ts"],
-      "#shared/sql-studio": ["packages/shared/dist/sql_studio.d.ts"],
-      "#shared/simulation": ["packages/shared/dist/simulation.d.ts"],
-      "#shared/workflow-lineage": ["packages/shared/dist/workflow_lineage.d.ts"],
-      "#shared/machinery": ["packages/shared/dist/machinery.d.ts"],
-      "#shared/machinery-maritime": ["packages/shared/dist/machinery_maritime.d.ts"],
-      "#shared/vertex": ["packages/shared/dist/vertex.d.ts"],
-      "#shared/workshop-resource": ["packages/shared/dist/workshop_resource.d.ts"],
-      "#shared/workshop": ["packages/shared/dist/workshop.d.ts"],
-      "#shared/workshop-bindings": ["packages/shared/dist/workshop_bindings.d.ts"],
-      "#shared/evidence": ["packages/shared/dist/evidence.d.ts"],
-      "#shared/logic": ["packages/shared/dist/logic.d.ts"]
+      "#shared/cad-drawing-repair-limits": [
+        "packages/shared/dist/cad_drawing_repair_limits.d.ts"
+      ],
+      "#shared/cad-dxf-affine": [
+        "packages/shared/dist/cad_dxf_affine.d.ts"
+      ],
+      "#shared/cad-region": [
+        "packages/shared/dist/cad_region.d.ts"
+      ],
+      "#shared/cad-spline": [
+        "packages/shared/dist/cad_spline.d.ts"
+      ],
+      "#shared/cad-text-dxf": [
+        "packages/shared/dist/cad_text_dxf.d.ts"
+      ],
+      "#shared/cad-text-dxf-writer": [
+        "packages/shared/dist/cad_text_dxf_writer.d.ts"
+      ],
+      "#shared/http-response": [
+        "packages/shared/dist/http_response.d.ts"
+      ],
+      "#shared/cad-imported-step-frame": [
+        "packages/shared/dist/cad_imported_step_frame.d.ts"
+      ],
+      "#shared/cad-model-preview": [
+        "packages/shared/dist/cad_model_preview.d.ts"
+      ],
+      "#shared/cad-revolution": [
+        "packages/shared/dist/cad_revolution.d.ts"
+      ],
+      "#shared/cad-profile": [
+        "packages/shared/dist/cad_profile.d.ts"
+      ],
+      "#shared/cad-camera-path": [
+        "packages/shared/dist/cad_camera_path.d.ts"
+      ],
+      "#shared/textile": [
+        "packages/shared/dist/textile.d.ts"
+      ],
+      "#agent": [
+        "packages/agent/dist/index.d.ts"
+      ],
+      "#osdk-generator": [
+        "packages/osdk-generator/dist/index.d.ts"
+      ],
+      "#shared": [
+        "packages/shared/dist/index.d.ts"
+      ],
+      "#shared/price-calculation": [
+        "packages/shared/dist/price_calculation.d.ts"
+      ],
+      "#shared/ai": [
+        "packages/shared/dist/ai.d.ts"
+      ],
+      "#shared/actions": [
+        "packages/shared/dist/actions.d.ts"
+      ],
+      "#shared/action-test-runs": [
+        "packages/shared/dist/action_test_runs.d.ts"
+      ],
+      "#shared/agents": [
+        "packages/shared/dist/agents.d.ts"
+      ],
+      "#shared/applications": [
+        "packages/shared/dist/applications.d.ts"
+      ],
+      "#shared/developer-applications": [
+        "packages/shared/dist/developer_applications.d.ts"
+      ],
+      "#shared/asset-graph": [
+        "packages/shared/dist/asset_graph.d.ts"
+      ],
+      "#shared/code": [
+        "packages/shared/dist/code.d.ts"
+      ],
+      "#shared/aip-control": [
+        "packages/shared/dist/aip_control.d.ts"
+      ],
+      "#shared/control-panel": [
+        "packages/shared/dist/control_panel.d.ts"
+      ],
+      "#shared/identity": [
+        "packages/shared/dist/identity.d.ts"
+      ],
+      "#shared/foundry-config": [
+        "packages/shared/dist/foundry_config.d.ts"
+      ],
+      "#shared/marketplace": [
+        "packages/shared/dist/marketplace.d.ts"
+      ],
+      "#shared/memory": [
+        "packages/shared/dist/memory.d.ts"
+      ],
+      "#shared/mcp": [
+        "packages/shared/dist/mcp.d.ts"
+      ],
+      "#shared/mcp-protocol": [
+        "packages/shared/dist/mcp_protocol.d.ts"
+      ],
+      "#shared/platform-operations": [
+        "packages/shared/dist/platform_operations.d.ts"
+      ],
+      "#shared/models": [
+        "packages/shared/dist/models.d.ts"
+      ],
+      "#shared/model-resources": [
+        "packages/shared/dist/model_resources.d.ts"
+      ],
+      "#shared/vector-store": [
+        "packages/shared/dist/vector_store.d.ts"
+      ],
+      "#shared/quality": [
+        "packages/shared/dist/quality.d.ts"
+      ],
+      "#shared/plm": [
+        "packages/shared/dist/plm.d.ts"
+      ],
+      "#shared/ontology": [
+        "packages/shared/dist/ontology.d.ts"
+      ],
+      "#shared/ontology-property-types": [
+        "packages/shared/dist/ontology_property_types.d.ts"
+      ],
+      "#shared/spatial": [
+        "packages/shared/dist/spatial.d.ts"
+      ],
+      "#shared/map-geocoding": [
+        "packages/shared/dist/map_geocoding.d.ts"
+      ],
+      "#shared/map-basemaps": [
+        "packages/shared/dist/map_basemaps.d.ts"
+      ],
+      "#shared/map-object-tiles": [
+        "packages/shared/dist/map_object_tiles.d.ts"
+      ],
+      "#shared/objects": [
+        "packages/shared/dist/objects.d.ts"
+      ],
+      "#shared/projects": [
+        "packages/shared/dist/projects.d.ts"
+      ],
+      "#shared/notepad": [
+        "packages/shared/dist/notepad.d.ts"
+      ],
+      "#shared/notepad-ai": [
+        "apps/api/src/shared/notepad_ai.ts"
+      ],
+      "#notepad-runtime/transformer": [
+        "packages/notepad-runtime/dist/transformer.d.ts"
+      ],
+      "#shared/resource-management": [
+        "packages/shared/dist/resource_management.d.ts"
+      ],
+      "#shared/business-capability": [
+        "packages/shared/dist/business_capability.d.ts"
+      ],
+      "#shared/analysis": [
+        "packages/shared/dist/analysis.d.ts"
+      ],
+      "#shared/content": [
+        "packages/shared/dist/content.d.ts"
+      ],
+      "#shared/data-connection": [
+        "packages/shared/dist/data_connection.d.ts"
+      ],
+      "#shared/platform-dataset-kernel": [
+        "packages/shared/dist/platform_dataset_kernel.d.ts"
+      ],
+      "#shared/platform-mirror-kernel": [
+        "packages/shared/dist/platform_mirror_kernel.d.ts"
+      ],
+      "#shared/platform-storage-kernel": [
+        "packages/shared/dist/platform_storage_kernel.d.ts"
+      ],
+      "#shared/pipeline": [
+        "packages/shared/dist/pipeline.d.ts"
+      ],
+      "#shared/pipeline_custom_functions": [
+        "packages/shared/dist/pipeline_custom_functions.d.ts"
+      ],
+      "#shared/pipeline_parameters": [
+        "packages/shared/dist/pipeline_parameters.d.ts"
+      ],
+      "#shared/calculation": [
+        "packages/shared/dist/calculation.d.ts"
+      ],
+      "#shared/calculation-parser": [
+        "packages/shared/dist/calculation_parser.d.ts"
+      ],
+      "#shared/calculation-validation": [
+        "packages/shared/dist/calculation_validation.d.ts"
+      ],
+      "#shared/calculation-aggregation": [
+        "packages/shared/dist/calculation_aggregation.d.ts"
+      ],
+      "#shared/calculation-units": [
+        "packages/shared/dist/calculation_units.d.ts"
+      ],
+      "#shared/calculation-table": [
+        "packages/shared/dist/calculation_table.d.ts"
+      ],
+      "#shared/calculation-text-projection": [
+        "packages/shared/dist/calculation_text_projection.d.ts"
+      ],
+      "#shared/calculation-analysis": [
+        "packages/shared/dist/calculation_analysis.d.ts"
+      ],
+      "#shared/map-choropleth": [
+        "packages/shared/dist/map_choropleth.d.ts"
+      ],
+      "#shared/runtime": [
+        "packages/shared/dist/runtime.d.ts"
+      ],
+      "#shared/secrets": [
+        "packages/shared/dist/secrets.d.ts"
+      ],
+      "#shared/sql-studio": [
+        "packages/shared/dist/sql_studio.d.ts"
+      ],
+      "#shared/simulation": [
+        "packages/shared/dist/simulation.d.ts"
+      ],
+      "#shared/workflow-orchestration": [
+        "packages/shared/dist/workflow_orchestration.d.ts"
+      ],
+      "#shared/workflow-lineage": [
+        "packages/shared/dist/workflow_lineage.d.ts"
+      ],
+      "#shared/machinery": [
+        "packages/shared/dist/machinery.d.ts"
+      ],
+      "#shared/machinery-maritime": [
+        "packages/shared/dist/machinery_maritime.d.ts"
+      ],
+      "#shared/vertex": [
+        "packages/shared/dist/vertex.d.ts"
+      ],
+      "#shared/workshop-resource": [
+        "packages/shared/dist/workshop_resource.d.ts"
+      ],
+      "#shared/workshop": [
+        "packages/shared/dist/workshop.d.ts"
+      ],
+      "#shared/workshop-bindings": [
+        "packages/shared/dist/workshop_bindings.d.ts"
+      ],
+      "#shared/evidence": [
+        "packages/shared/dist/evidence.d.ts"
+      ],
+      "#shared/logic": [
+        "packages/shared/dist/logic.d.ts"
+      ]
     }
   },
-  "include": ["src/**/*.ts"]
+  "include": [
+    "src/**/*.ts"
+  ],
+  "exclude": [
+    "src/**/*.test.ts"
+  ]
 }

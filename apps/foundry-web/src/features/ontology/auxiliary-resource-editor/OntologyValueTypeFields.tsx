@@ -11,13 +11,12 @@ import type {
   ValueType
 } from "../../../shared/types";
 import {
-  valueTypePreviewValidation,
   valueTypeVersionPolicyFromForm,
   ontologyValueTypeFormHasRecursiveConstraint,
   type OntologyAuxiliaryResourceForm,
-  type ValueTypePreviewIssue,
   type ValueTypeVersionPolicy
 } from "./OntologyAuxiliaryResourceModel";
+import { valueTypeConstraintAvailability, valueTypePreviewValidation, type ValueTypePreviewIssue } from "./OntologyValueTypeEditorModel";
 
 export function OntologyValueTypeFields({
   form,
@@ -33,21 +32,18 @@ export function OntologyValueTypeFields({
   onUpdate: (field: keyof OntologyAuxiliaryResourceForm, value: string | boolean) => void;
 }) {
   const i18n = useI18n();
-  const versionPolicy = valueTypeVersionPolicyFromForm(form, resource);
-  const normalizedPropertyType = normalizedOntologyPhysicalType(form.propertyType);
   const showConstraints = section === "all" || section === "constraints";
   const showPreview = section === "all" || section === "preview";
-  const enumCompatible = ["string", "boolean", "decimal", "double", "float", "integer", "short"].includes(normalizedPropertyType);
-  const rangeCompatible = ["string", "decimal", "double", "float", "integer", "short", "date", "timestamp", "array"].includes(normalizedPropertyType);
-  const regexCompatible = normalizedPropertyType === "string";
-  const ridVisible = regexCompatible || Boolean(form.ridConstraintEnabled);
-  const uuidVisible = regexCompatible || Boolean(form.uuidConstraintEnabled);
-  const arrayUniqueVisible = normalizedPropertyType === "array" || Boolean(form.arrayUniqueConstraintEnabled);
-  const arrayNestedVisible = normalizedPropertyType === "array" || Boolean(form.nestedValueTypeId);
-  const structFieldsVisible = normalizedPropertyType === "struct" || Boolean(form.structFieldValueTypes?.trim());
+  const versionPolicy = showConstraints ? valueTypeVersionPolicyFromForm(form, resource) : null;
+  const available = valueTypeConstraintAvailability(form.propertyType);
+  const ridVisible = available.stringFormat || Boolean(form.ridConstraintEnabled);
+  const uuidVisible = available.stringFormat || Boolean(form.uuidConstraintEnabled);
+  const arrayUniqueVisible = available.array || Boolean(form.arrayUniqueConstraintEnabled);
+  const arrayNestedVisible = available.array || Boolean(form.nestedValueTypeId);
+  const structFieldsVisible = available.struct || Boolean(form.structFieldValueTypes?.trim());
   const nestedValueTypeOptions = valueTypeOptions(valueTypes, form.nestedValueTypeId, resource?.id ?? form.id.trim());
   const recursiveConstraint = ontologyValueTypeFormHasRecursiveConstraint(form);
-  const previewValidation = valueTypePreviewValidation(form);
+  const previewValidation = showPreview && form.previewValue.trim() ? valueTypePreviewValidation(form, valueTypes) : null;
   return (
     <>
       {showConstraints && versionPolicy ? (
@@ -89,7 +85,7 @@ export function OntologyValueTypeFields({
             onChange={(event) => onUpdate("constraints", event.currentTarget.value)}
           />
         </FormGroup>
-        {enumCompatible ? (
+        {available.enum ? (
           <FormGroup label={i18n.t("ontology.auxEditor.enumValues")} labelFor="ontology-aux-enum-values">
             <InputGroup
               fill
@@ -99,7 +95,7 @@ export function OntologyValueTypeFields({
             />
           </FormGroup>
         ) : null}
-        {rangeCompatible ? (
+        {available.range ? (
           <div className="action-type-wizard-input-row">
             <FormGroup label={i18n.t("ontology.auxEditor.rangeMin")} labelFor="ontology-aux-range-min">
               <InputGroup
@@ -120,7 +116,7 @@ export function OntologyValueTypeFields({
             </FormGroup>
           </div>
         ) : null}
-        {regexCompatible ? (
+        {available.stringFormat ? (
           <FormGroup label={i18n.t("ontology.auxEditor.regexPattern")} labelFor="ontology-aux-regex-pattern">
             <InputGroup
               fill
@@ -139,7 +135,7 @@ export function OntologyValueTypeFields({
             {ridVisible ? (
               <Checkbox
                 checked={Boolean(form.ridConstraintEnabled)}
-                disabled={!regexCompatible}
+                disabled={!available.stringFormat}
                 onChange={(event) => onUpdate("ridConstraintEnabled", event.currentTarget.checked)}
               >
                 {i18n.t("ontology.auxEditor.ridConstraint")}
@@ -148,7 +144,7 @@ export function OntologyValueTypeFields({
             {uuidVisible ? (
               <Checkbox
                 checked={Boolean(form.uuidConstraintEnabled)}
-                disabled={!regexCompatible}
+                disabled={!available.stringFormat}
                 onChange={(event) => onUpdate("uuidConstraintEnabled", event.currentTarget.checked)}
               >
                 {i18n.t("ontology.auxEditor.uuidConstraint")}
@@ -157,7 +153,7 @@ export function OntologyValueTypeFields({
             {arrayUniqueVisible ? (
               <Checkbox
                 checked={Boolean(form.arrayUniqueConstraintEnabled)}
-                disabled={normalizedPropertyType !== "array"}
+                disabled={!available.array}
                 onChange={(event) => onUpdate("arrayUniqueConstraintEnabled", event.currentTarget.checked)}
               >
                 {i18n.t("ontology.auxEditor.arrayUniqueConstraint")}
@@ -166,7 +162,7 @@ export function OntologyValueTypeFields({
             {arrayNestedVisible ? (
               <FormGroup label={i18n.t("ontology.auxEditor.nestedValueType")} labelFor="ontology-aux-nested-value-type">
                 <HTMLSelect
-                  disabled={normalizedPropertyType !== "array"}
+                  disabled={!available.array}
                   fill
                   id="ontology-aux-nested-value-type"
                   options={nestedValueTypeOptions}
@@ -211,7 +207,7 @@ export function OntologyValueTypeFields({
             onChange={(event) => onUpdate("usedByProperties", event.currentTarget.value)}
           />
         </FormGroup>
-        {form.previewValue.trim() ? (
+        {previewValidation ? (
           <div
             className={`ontology-value-type-preview-validation ${previewValidation.valid ? "is-valid" : "is-invalid"}`}
             role={previewValidation.valid ? "status" : "alert"}
@@ -237,16 +233,21 @@ export function OntologyValueTypeFields({
 }
 
 function previewIssueKey(issue: ValueTypePreviewIssue): MessageKey {
-  if (issue === "arrayUnique") return "ontology.auxEditor.previewIssueArrayUnique";
-  const keys: Record<Exclude<ValueTypePreviewIssue, "arrayUnique">, MessageKey> = {
+  const keys: Record<ValueTypePreviewIssue, MessageKey> = {
     enum: "ontology.auxEditor.previewIssueEnum",
     range: "ontology.auxEditor.previewIssueRange",
     regex: "ontology.auxEditor.previewIssueRegex",
     number: "ontology.auxEditor.previewIssueNumber",
     boolean: "ontology.auxEditor.previewIssueBoolean",
     date: "ontology.auxEditor.previewIssueDate",
+    rid: "ontology.auxEditor.previewIssueRid",
+    uuid: "ontology.auxEditor.previewIssueUuid",
     array: "ontology.auxEditor.previewIssueArray",
-    struct: "ontology.auxEditor.previewIssueStruct"
+    arrayUnique: "ontology.auxEditor.previewIssueArrayUnique",
+    arrayNested: "ontology.auxEditor.previewIssueArrayNested",
+    struct: "ontology.auxEditor.previewIssueStruct",
+    structField: "ontology.auxEditor.previewIssueStructField",
+    string: "ontology.auxEditor.previewIssueString"
   };
   return keys[issue];
 }

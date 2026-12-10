@@ -141,3 +141,4 @@ export function cadDxfLiteralText(value:string,multiline:boolean) {
   }
   return output;
 }
+

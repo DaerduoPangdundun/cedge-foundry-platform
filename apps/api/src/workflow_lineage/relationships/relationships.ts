@@ -27,6 +27,10 @@ import {
   type PlatformDatasetKernelProjectionPublishResult
 } from "../../core/persistence/platform_dataset_kernel_projection_writer.js";
 import { rethrowConfiguredPersistenceError } from "../../core/persistence/platform_persistence_helpers.js";
+import type {
+  PlatformWorkflowLineageProjectionCompactOptions,
+  PlatformWorkflowLineageProjectionRebuildOptions
+} from "../../core/runtime/platform_runtime_services.js";
 import {
   assertExpectedUpdatedAt,
   boundedRelationshipHistoryLimit,
@@ -54,7 +58,10 @@ import type {
   StoredWorkflowLineageRemovedEdgeState,
   WorkflowLineageRelationshipQueryResult
 } from "./relationship_model.js";
-import type { PlatformWorkflowLineageRelationshipsSnapshot } from "../persistence/platform_workflow_lineage_persistence.js";
+import type {
+  PlatformWorkflowLineageOverlayCompactionResult,
+  PlatformWorkflowLineageRelationshipsSnapshot
+} from "../persistence/platform_workflow_lineage_persistence.js";
 import {
   relationshipStateOperations,
   WORKFLOW_LINEAGE_AREA,
@@ -159,29 +166,47 @@ function requireCompactingWorkflowLineagePersistence(
   return workflowLineage as CompactingWorkflowLineagePersistence;
 }
 
-async function readWorkflowLineageRelationshipRecordOverlay(
+async function readWorkflowLineageRelationshipFrame(
   runtimeId: string,
   persistence: PlatformPersistenceService,
-  scope: WorkflowLineageStorageScope = {}
+  scope: WorkflowLineageStorageScope = {},
+  archiveQuery?: { from?: string; to?: string; relationType?: string; limit: number }
 ): Promise<{
+  current: WorkflowLineageRelationships;
   relationshipStates: StoredWorkflowLineageRelationshipState[];
-  removedEdgeStates: StoredWorkflowLineageRemovedEdgeState[];
+  compactedRelationshipStates: StoredWorkflowLineageRelationshipState[];
+  snapshotVersion?: string | null;
 }> {
   const namespace = workflowLineageNamespace();
   const scopePayload = workflowLineageScopePayload(scope);
   const workflowLineage = requirePagedWorkflowLineagePersistence(persistence);
-  const [relationshipStates, removedEdgeStates] = await Promise.all([
-    listAllWorkflowLineageRelationshipStates(workflowLineage, namespace, runtimeId, scopePayload),
-    listAllWorkflowLineageRemovedEdgeStates(workflowLineage, namespace, runtimeId, scopePayload)
-  ]);
-  return {
-    relationshipStates: relationshipStates
-      .map((state) => normalizeStoredRelationshipState(state))
-      .filter((record): record is StoredWorkflowLineageRelationshipState => Boolean(record)),
-    removedEdgeStates: removedEdgeStates
-      .map((state) => normalizeStoredRemovedEdgeState(state))
-      .filter((record): record is StoredWorkflowLineageRemovedEdgeState => Boolean(record))
+  const read = async () => {
+    const head = workflowLineage.getRelationshipsSnapshotHead
+      ? await workflowLineage.getRelationshipsSnapshotHead(namespace, runtimeId, scopePayload)
+      : { snapshot: await workflowLineage.getRelationshipsSnapshot(namespace, runtimeId, scopePayload) };
+    const aggregate = normalizeStoredRelationships(head.snapshot) ?? emptyRelationships();
+    const relationshipStates = await listAllWorkflowLineageRelationshipStates(workflowLineage, namespace, runtimeId, scopePayload);
+    const removedEdgeStates = await listAllWorkflowLineageRemovedEdgeStates(workflowLineage, namespace, runtimeId, scopePayload);
+    const normalized = head.snapshot && "storageMode" in head.snapshot && head.snapshot.storageMode === "normalized_rows";
+    const archived = archiveQuery && normalized && workflowLineage.listCompactedRelationshipStates
+      ? await workflowLineage.listCompactedRelationshipStates(namespace, runtimeId, scopePayload, archiveQuery)
+      : [];
+    return {
+      current: mergeRelationshipRecords(aggregate, relationshipStates, removedEdgeStates),
+      relationshipStates,
+      compactedRelationshipStates: archived.map(normalizeStoredRelationshipState)
+        .filter((state): state is StoredWorkflowLineageRelationshipState => state !== null),
+      ...("version" in head ? { snapshotVersion: head.version } : {})
+    };
   };
+  try {
+    return await (workflowLineage.withRelationshipReadSnapshot
+      ? workflowLineage.withRelationshipReadSnapshot(scopePayload, read)
+      : read());
+  } catch (error) {
+    rethrowConfiguredPersistenceError(persistence, error, "Read workflow lineage relationships");
+    throw error;
+  }
 }
 
 export async function readWorkflowLineageRelationships(
@@ -190,22 +215,8 @@ export async function readWorkflowLineageRelationships(
   scope: WorkflowLineageStorageScope = {}
 ): Promise<WorkflowLineageRelationships> {
   const storageRuntimeId = workflowLineageStorageRuntimeId(runtimeId, scope);
-  const scopePayload = workflowLineageScopePayload(scope);
   const persistenceService = requireWorkflowLineageRelationshipPersistence(persistence);
-  const workflowLineage = requireDedicatedWorkflowLineagePersistence(persistenceService);
-  try {
-    const persisted = await workflowLineage.getRelationshipsSnapshot(
-      workflowLineageNamespace(),
-      storageRuntimeId,
-      scopePayload
-    );
-    const aggregate = normalizeStoredRelationships(persisted);
-    const recordOverlay = await readWorkflowLineageRelationshipRecordOverlay(storageRuntimeId, persistenceService, scopePayload);
-    return mergeRelationshipRecords(aggregate ?? emptyRelationships(), recordOverlay.relationshipStates, recordOverlay.removedEdgeStates);
-  } catch (error) {
-    rethrowConfiguredPersistenceError(persistenceService, error, "Read workflow lineage relationships");
-    throw error;
-  }
+  return (await readWorkflowLineageRelationshipFrame(storageRuntimeId, persistenceService, scope)).current;
 }
 
 async function listAllWorkflowLineageRelationshipStates(
@@ -335,37 +346,15 @@ export async function rebuildWorkflowLineageRelationshipsProjection(
   runtimeId: string,
   persistence: PlatformPersistenceService | undefined,
   scope: WorkflowLineageStorageScope = {},
-  options: { actor?: string } = {}
+  options: PlatformWorkflowLineageProjectionRebuildOptions = {}
 ): Promise<WorkflowLineageProjectionRebuildResult> {
   const generatedAt = new Date().toISOString();
   const persistenceService = requireWorkflowLineageRelationshipPersistence(persistence);
-  const workflowLineage = requirePagedWorkflowLineagePersistence(persistenceService);
   const namespace = workflowLineageNamespace();
   const storageRuntimeId = workflowLineageStorageRuntimeId(runtimeId, scope);
   const scopePayload = workflowLineageScopePayload(scope);
   const actor = options.actor?.trim() || "materialization-worker";
-  const aggregate = normalizeStoredRelationships(await workflowLineage.getRelationshipsSnapshot(
-    namespace,
-    storageRuntimeId,
-    scopePayload
-  )) ?? emptyRelationships();
-  const relationshipStates = await listAllWorkflowLineageRelationshipStates(
-    workflowLineage,
-    namespace,
-    storageRuntimeId,
-    scopePayload
-  );
-  const removedEdgeStates = await listAllWorkflowLineageRemovedEdgeStates(
-    workflowLineage,
-    namespace,
-    storageRuntimeId,
-    scopePayload
-  );
-  const relationships = mergeRelationshipRecords(
-    aggregate,
-    relationshipStates,
-    removedEdgeStates
-  );
+  const { current: relationships, snapshotVersion } = await readWorkflowLineageRelationshipFrame(storageRuntimeId, persistenceService, scope);
   const snapshot: PlatformWorkflowLineageRelationshipsSnapshot = {
     ...storedRelationshipsFromOverlay(relationships),
     runtimeId: storageRuntimeId,
@@ -384,11 +373,28 @@ export async function rebuildWorkflowLineageRelationshipsProjection(
     ...(scopePayload.organizationId ? { organizationId: scopePayload.organizationId } : {}),
     ...(scopePayload.spaceId ? { spaceId: scopePayload.spaceId } : {})
   };
+  const outcome: Omit<WorkflowLineageProjectionRebuildResult, "publishReceipt" | "activeView"> = {
+    ok: true,
+    kind: "workflow_lineage_projection_rebuild",
+    generatedAt,
+    runtimeId,
+    storageRuntimeId,
+    snapshotId,
+    writeProjection,
+    relationshipCount: relationships.relationships.length,
+    removedEdgeCount: relationships.removedEdgeIds.length,
+    updatedAt: relationships.updatedAt,
+    ...(relationships.updatedBy ? { updatedBy: relationships.updatedBy } : {})
+  };
+  const completion = options.prepareCompletion?.(outcome);
   const operations: PlatformPersistenceWriteOperation[] = [
+    ...(completion ? [completion] : []),
     {
       kind: "workflow-lineage.relationships.upsert",
       namespace,
-      snapshot
+      ...tenant,
+      snapshot,
+      ...(snapshotVersion !== undefined ? { expectedSnapshotVersion: snapshotVersion } : {})
     },
     {
       kind: "event.append",
@@ -419,21 +425,7 @@ export async function rebuildWorkflowLineageRelationshipsProjection(
         actor
       });
   const confirmedProjectionPublish = confirmedWorkflowLineageProjectionPublish(projectionLedger);
-  return {
-    ok: true,
-    kind: "workflow_lineage_projection_rebuild",
-    generatedAt,
-    runtimeId,
-    storageRuntimeId,
-    snapshotId,
-    writeProjection,
-    publishReceipt: confirmedProjectionPublish.publishReceipt,
-    activeView: confirmedProjectionPublish.activeView,
-    relationshipCount: relationships.relationships.length,
-    removedEdgeCount: relationships.removedEdgeIds.length,
-    updatedAt: relationships.updatedAt,
-    ...(relationships.updatedBy ? { updatedBy: relationships.updatedBy } : {})
-  };
+  return { ...outcome, ...confirmedProjectionPublish };
 }
 
 function confirmedWorkflowLineageProjectionPublish(
@@ -456,7 +448,7 @@ export async function compactWorkflowLineageRelationshipsProjection(
   runtimeId: string,
   persistence: PlatformPersistenceService | undefined,
   scope: WorkflowLineageStorageScope = {},
-  options: { actor?: string; limit?: number } = {}
+  options: PlatformWorkflowLineageProjectionCompactOptions = {}
 ): Promise<WorkflowLineageProjectionCompactResult> {
   const generatedAt = new Date().toISOString();
   const persistenceService = requireWorkflowLineageRelationshipPersistence(persistence);
@@ -464,56 +456,40 @@ export async function compactWorkflowLineageRelationshipsProjection(
   const namespace = workflowLineageNamespace();
   const storageRuntimeId = workflowLineageStorageRuntimeId(runtimeId, scope);
   const scopePayload = workflowLineageScopePayload(scope);
-  const snapshot = normalizeStoredRelationships(await workflowLineage.getRelationshipsSnapshot(
-    namespace,
-    storageRuntimeId,
-    scopePayload
-  ));
+  const head = workflowLineage.getRelationshipsSnapshotHead
+    ? await workflowLineage.getRelationshipsSnapshotHead(namespace, storageRuntimeId, scopePayload)
+    : { snapshot: await workflowLineage.getRelationshipsSnapshot(namespace, storageRuntimeId, scopePayload), version: undefined };
+  const snapshot = normalizeStoredRelationships(head.snapshot);
   if (!snapshot) {
     throw new WorkflowLineageRelationshipsError("workflow lineage projection snapshot is required before compaction", 409);
   }
-  const compaction = await workflowLineage.compactRelationshipOverlays(
-    namespace,
-    storageRuntimeId,
-    scopePayload,
-    {
-      updatedAtThrough: snapshot.updatedAt,
-      ...(options.limit !== undefined ? { limit: options.limit } : {})
-    }
-  );
-  const actor = options.actor?.trim() || "materialization-worker";
-  await persistenceService.writeBatch([{
-    kind: "event.append",
-    event: {
-      namespace,
-      area: WORKFLOW_LINEAGE_AREA,
-      eventType: "workflow-lineage.projection.compacted",
-      recordId: storageRuntimeId,
-      organizationId: scopePayload.organizationId,
-      spaceId: scopePayload.spaceId,
-      payload: {
-        runtimeId,
-        ...(storageRuntimeId !== runtimeId ? { storageRuntimeId } : {}),
-        ...scopePayload,
-        relationshipRowsDeleted: compaction.relationshipRowsDeleted,
-        removedEdgeRowsDeleted: compaction.removedEdgeRowsDeleted,
-        updatedAtThrough: compaction.updatedAtThrough,
-        compactedAt: generatedAt,
-        compactedBy: actor
-      }
-    }
-  }]);
-  return {
+  const outcome = (result: PlatformWorkflowLineageOverlayCompactionResult): WorkflowLineageProjectionCompactResult => ({
     ok: true,
     kind: "workflow_lineage_projection_compaction",
     generatedAt,
     runtimeId,
     storageRuntimeId,
     snapshotId: `${storageRuntimeId}@${snapshot.updatedAt}`,
-    relationshipRowsDeleted: compaction.relationshipRowsDeleted,
-    removedEdgeRowsDeleted: compaction.removedEdgeRowsDeleted,
-    updatedAtThrough: compaction.updatedAtThrough
-  };
+    ...result
+  });
+  const prepareCompletion = options.prepareCompletion;
+  const compaction = await workflowLineage.compactRelationshipOverlays(
+    namespace,
+    storageRuntimeId,
+    scopePayload,
+    {
+      updatedAtThrough: snapshot.updatedAt,
+      ...(head.version !== undefined && head.version !== null ? { expectedSnapshotVersion: head.version } : {}),
+      ...(options.limit !== undefined ? { limit: options.limit } : {}),
+      ...(prepareCompletion ? { prepareCompletion: (result) => prepareCompletion(outcome(result)) } : {}),
+      audit: {
+        runtimeId,
+        compactedAt: generatedAt,
+        compactedBy: options.actor?.trim() || "materialization-worker"
+      }
+    }
+  );
+  return outcome(compaction);
 }
 
 export async function queryWorkflowLineageRelationships(
@@ -522,7 +498,7 @@ export async function queryWorkflowLineageRelationships(
   persistence?: PlatformPersistenceService,
   scope: WorkflowLineageStorageScope = {}
 ): Promise<WorkflowLineageRelationshipQueryResult> {
-  const normalizedQuery: WorkflowLineageRelationshipQuery = {
+  const normalizedQuery: WorkflowLineageRelationshipQuery & { limit: number } = {
     ...(query.from ? { from: query.from } : {}),
     ...(query.to ? { to: query.to } : {}),
     ...(query.relationType ? { relationType: query.relationType } : {}),
@@ -531,27 +507,31 @@ export async function queryWorkflowLineageRelationships(
     limit: boundedRelationshipQueryLimit(query.limit)
   };
   const storageRuntimeId = workflowLineageStorageRuntimeId(runtimeId, scope);
-  const current = await readWorkflowLineageRelationships(runtimeId, persistence, scope);
+  const persistenceService = requireWorkflowLineageRelationshipPersistence(persistence);
+  const archiveQuery = normalizedQuery.includeDeleted && normalizedQuery.state !== "active" ? normalizedQuery : undefined;
+  const { current, relationshipStates, compactedRelationshipStates } = await readWorkflowLineageRelationshipFrame(
+    storageRuntimeId, persistenceService, scope, archiveQuery
+  );
   const records = new Map<string, WorkflowLineageRelationshipQueryRecord>();
   for (const relationship of current.relationships) {
     records.set(relationship.id, relationshipQueryRecordFromRelationship(relationship));
   }
   if (normalizedQuery.includeDeleted) {
-    const persistenceService = requireWorkflowLineageRelationshipPersistence(persistence);
-    try {
-      const overlay = await readWorkflowLineageRelationshipRecordOverlay(storageRuntimeId, persistenceService, scope);
-      for (const state of overlay.relationshipStates) {
-        if (state.state === "deleted") {
-          records.set(state.relationshipId, relationshipQueryRecordFromState(state));
-        }
+    for (const state of relationshipStates) {
+      if (state.state === "deleted") {
+        records.set(state.relationshipId, relationshipQueryRecordFromState(state));
       }
-    } catch (error) {
-      rethrowConfiguredPersistenceError(persistenceService, error, "Query workflow lineage relationships");
+    }
+    for (const state of compactedRelationshipStates) {
+      if (!records.has(state.relationshipId)) {
+        records.set(state.relationshipId, relationshipQueryRecordFromState(state));
+      }
     }
   }
   const relationshipRecords = [...records.values()]
     .filter((record) => relationshipRecordMatchesQuery(record, normalizedQuery))
-    .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt) || left.id.localeCompare(right.id))
+    .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt)
+      || (archiveQuery ? Buffer.compare(Buffer.from(left.id), Buffer.from(right.id)) : left.id.localeCompare(right.id)))
     .slice(0, normalizedQuery.limit);
   return {
     query: normalizedQuery,
@@ -593,16 +573,16 @@ export async function readWorkflowLineageRelationshipHistory(
   }
 
   const persistenceService = requireWorkflowLineageRelationshipPersistence(persistence);
-  const workflowLineage = requirePagedWorkflowLineagePersistence(persistenceService);
   let record: WorkflowLineageRelationshipQueryRecord | null = null;
   try {
-    const state = await findWorkflowLineageRelationshipStateById(
-      workflowLineage,
-      workflowLineageNamespace(),
-      storageRuntimeId,
-      id,
-      workflowLineageScopePayload(scope)
-    );
+    const workflowLineage = requireDedicatedWorkflowLineagePersistence(persistenceService);
+    const namespace = workflowLineageNamespace();
+    const scopePayload = workflowLineageScopePayload(scope);
+    const state = workflowLineage.getRelationshipState
+      ? normalizeStoredRelationshipState(await workflowLineage.getRelationshipState(namespace, storageRuntimeId, id, scopePayload))
+      : await findWorkflowLineageRelationshipStateById(
+          requirePagedWorkflowLineagePersistence(persistenceService), namespace, storageRuntimeId, id, scopePayload
+        );
     record = state ? relationshipQueryRecordFromState(state) : null;
   } catch (error) {
     rethrowConfiguredPersistenceError(persistenceService, error, "Read workflow lineage relationship history fallback");
@@ -616,13 +596,13 @@ async function persistWorkflowLineageRelationships(
   eventType: "workflow-lineage.relationship.upserted" | "workflow-lineage.relationship.deleted",
   actor: string,
   eventDetails: Record<string, unknown>,
-  persistence?: PlatformPersistenceService,
-  scope: WorkflowLineageStorageScope = {}
+  persistenceService: PlatformPersistenceService,
+  scope: WorkflowLineageStorageScope,
+  expectedSnapshotVersion?: string | null
 ): Promise<WorkflowLineageRelationships> {
   const storageRuntimeId = workflowLineageStorageRuntimeId(runtimeId, scope);
   const scopePayload = workflowLineageScopePayload(scope);
   const payload = storedRelationshipsFromOverlay(relationships);
-  const persistenceService = requireWorkflowLineageRelationshipPersistence(persistence);
   requireDedicatedWorkflowLineagePersistence(persistenceService);
   const snapshot: PlatformWorkflowLineageRelationshipsSnapshot = {
     version: payload.version,
@@ -666,7 +646,9 @@ async function persistWorkflowLineageRelationships(
       {
         kind: "workflow-lineage.relationships.upsert",
         namespace,
-        snapshot
+        ...tenant,
+        snapshot,
+        ...(expectedSnapshotVersion !== undefined ? { expectedSnapshotVersion } : {})
       },
       ...relationshipStateOperations(storageRuntimeId, relationships, eventType, actor, eventDetails, scopePayload),
       {
@@ -712,7 +694,10 @@ export async function upsertWorkflowLineageRelationship(
   persistence?: PlatformPersistenceService,
   scope: WorkflowLineageStorageScope = {}
 ): Promise<WorkflowLineageRelationships> {
-  const current = await readWorkflowLineageRelationships(runtimeId, persistence, scope);
+  const persistenceService = requireWorkflowLineageRelationshipPersistence(persistence);
+  const { current, snapshotVersion } = await readWorkflowLineageRelationshipFrame(
+    workflowLineageStorageRuntimeId(runtimeId, scope), persistenceService, scope
+  );
   const expectedUpdatedAt = normalizeExpectedUpdatedAt(request.expectedUpdatedAt);
   const relationship = normalizeWorkflowLineageRelationship(request, actor, options);
   const existingRelationship = current.relationships.find((item) => item.id === relationship.id);
@@ -743,8 +728,9 @@ export async function upsertWorkflowLineageRelationship(
         ...(relationship.branchState ? { branchState: relationship.branchState } : {})
       }
     },
-    persistence,
-    scope
+    persistenceService,
+    scope,
+    snapshotVersion
   );
 }
 
@@ -758,7 +744,10 @@ export async function deleteWorkflowLineageRelationship(
 ): Promise<WorkflowLineageRelationships> {
   const id = normalizeWorkflowLineageRelationshipId(relationshipId);
   const expectedUpdatedAt = normalizeExpectedUpdatedAt(options.expectedUpdatedAt);
-  const current = await readWorkflowLineageRelationships(runtimeId, persistence, scope);
+  const persistenceService = requireWorkflowLineageRelationshipPersistence(persistence);
+  const { current, snapshotVersion } = await readWorkflowLineageRelationshipFrame(
+    workflowLineageStorageRuntimeId(runtimeId, scope), persistenceService, scope
+  );
   const deletedRelationship = current.relationships.find((relationship) => relationship.id === id);
   const relationshipExists = Boolean(deletedRelationship);
   const generatedEdgeExists = options.existingEdgeIds?.has(id) ?? false;
@@ -787,7 +776,8 @@ export async function deleteWorkflowLineageRelationship(
       relationshipExisted: relationshipExists,
       generatedEdgeRemoved: !relationshipExists && generatedEdgeExists
     },
-    persistence,
-    scope
+    persistenceService,
+    scope,
+    snapshotVersion
   );
 }

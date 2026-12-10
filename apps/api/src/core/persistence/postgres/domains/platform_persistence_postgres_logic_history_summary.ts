@@ -12,7 +12,7 @@ import type {
   PlatformLogicDraftListFilters,
   PlatformLogicRunHistorySummary,
   PlatformLogicRunHistorySummaryPending
-} from "../../../../platform/logic/platform_logic_draft_persistence.js";
+} from "../../../../platform/logic/drafts/platform_logic_draft_persistence.js";
 import { platformTenantScope } from "../../../../platform/tenancy/platform_tenant_scope.js";
 import { withPostgresTenantClient } from "../platform_persistence_postgres_tenant.js";
 import {

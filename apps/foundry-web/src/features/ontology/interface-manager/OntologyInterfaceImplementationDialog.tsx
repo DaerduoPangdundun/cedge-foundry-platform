@@ -175,6 +175,7 @@ export function InterfaceImplementationDialog({
       steps={steps}
       title={copy.implementInterface}
       onClose={saving ? () => undefined : onClose}
+      onStepChange={setStep}
     >
         {saveError ? <Callout intent="danger" icon="error">{saveError}</Callout> : null}
         {step === 0 ? (

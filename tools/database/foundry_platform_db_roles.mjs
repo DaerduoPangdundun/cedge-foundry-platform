@@ -83,12 +83,40 @@ begin
     'platform_events',
     'platform_transactions',
     'platform_resource_versions',
-    'platform_auth_events'
+    'platform_auth_events',
+    'platform_account_usage_observations'
   ] loop
     if to_regclass('public.' || runtime_relation) is not null then
       execute format('revoke update, delete on table public.%I from %I', runtime_relation, runtime_role);
     end if;
   end loop;
+
+  if to_regclass('public.platform_project_resource_file_contents') is not null then
+    execute format('revoke update on table public.platform_project_resource_file_contents from %I', runtime_role);
+  end if;
+
+  -- Only the publication trigger may change the derived Action lookup entries.
+  if to_regclass('public.platform_foundry_config_action_publications') is not null then
+    execute format('revoke insert, update, delete on table public.platform_foundry_config_action_publications from %I', runtime_role);
+  end if;
+  if to_regprocedure('public.platform_refresh_foundry_config_action_publications()') is not null then
+    execute format('revoke execute on function public.platform_refresh_foundry_config_action_publications() from %I', runtime_role);
+  end if;
+
+  if to_regclass('public.platform_tool_result_references') is not null then
+    execute format('revoke insert, update, delete on table public.platform_tool_result_references from %I', runtime_role);
+  end if;
+  if to_regprocedure('public.platform_sync_tool_result_references()') is not null then
+    execute format('revoke execute on function public.platform_sync_tool_result_references() from %I', runtime_role);
+  end if;
+  if to_regprocedure('public.platform_update_tool_result_references(text,text,text,text,bytea,text[],text[])') is not null then
+    execute format('revoke execute on function public.platform_update_tool_result_references(text,text,text,text,bytea,text[],text[]) from %I', runtime_role);
+  end if;
+  if to_regprocedure('public.platform_agent_run_tool_result_matches(text,text,text,text,text,jsonb)') is not null then
+    execute format('revoke execute on function public.platform_agent_run_tool_result_matches(text,text,text,text,text,jsonb) from %I', runtime_role);
+    execute format('revoke execute on function public.platform_sync_agent_run_tool_result_references() from %I', runtime_role);
+    execute format('revoke update on table public.platform_execution_payload_blobs from %I', runtime_role);
+  end if;
 
   -- The public support endpoint is write-only; operational readers use a separate privileged path.
   if to_regclass('public.platform_admin_contact_requests') is not null then

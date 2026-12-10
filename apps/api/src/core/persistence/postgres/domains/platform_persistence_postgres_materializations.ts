@@ -145,6 +145,44 @@ export class PostgresPlatformMaterializationPersistence implements PlatformMater
     });
   }
 
+  async enqueueMaintenanceJob(
+    namespace: string,
+    job: PlatformMaterializationJobRecord,
+    tenant: PlatformTenantScope = {}
+  ): Promise<PlatformMaterializationJobRecord> {
+    if (job.status !== "queued") throw new Error("Maintenance admission requires a queued job");
+    await this.ready();
+    return withPostgresTenantClient(this.pool, tenant, async (client, scope) => {
+      await client.query("begin");
+      try {
+        await client.query("set transaction isolation level read committed");
+        for (const statement of writeBatchTransactionGuardStatements()) await client.query(statement);
+        // Match the key used by the database maintenance CLI.
+        const lockKey = serializedPostgresJsonbValue([
+          "materialization.enqueue", scope.organizationId, scope.spaceId,
+          namespace, job.kind, job.materializationId
+        ]).json;
+        await client.query("select pg_advisory_xact_lock(hashtextextended($1, 0))", [lockKey]);
+        const { rows: [existing] } = await client.query<PlatformMaterializationJobRow>(
+          `${materializationJobSelectSql()}
+           where organization_id = $1 and space_id = $2 and namespace = $3
+             and kind = $4 and materialization_id = $5 and status in ('queued', 'running')
+           order by requested_at, job_id
+           limit 1`,
+          [scope.organizationId, scope.spaceId, namespace, job.kind, job.materializationId]
+        );
+        if (!existing) {
+          await upsertPostgresMaterializationJob(client, { kind: "materialization-job.upsert", namespace, job, ...scope });
+        }
+        await client.query("commit");
+        return existing ? mapMaterializationJobRow(existing) : job;
+      } catch (error) {
+        await client.query("rollback").catch(() => undefined);
+        throw error;
+      }
+    });
+  }
+
   async completeMaterializationJob(
     namespace: string,
     job: PlatformMaterializationJobRecord,
@@ -169,8 +207,6 @@ export class PostgresPlatformMaterializationPersistence implements PlatformMater
         await client.query(statement);
       }
       const tenant = await setPostgresTenantContext(client, options);
-      const now = options.now ?? new Date().toISOString();
-      const leaseUntil = new Date(Date.parse(now) + boundedMaterializationLeaseMs(options.leaseMs)).toISOString();
       const leaseToken = randomUUID();
       const result = await client.query<PlatformMaterializationJobRow>(
         `${materializationJobClaimSql()}`,
@@ -178,10 +214,10 @@ export class PostgresPlatformMaterializationPersistence implements PlatformMater
           tenant.organizationId,
           tenant.spaceId,
           namespace,
-          now,
+          options.now ?? null,
           options.workerId,
           leaseToken,
-          leaseUntil,
+          boundedMaterializationLeaseMs(options.leaseMs),
           options.kinds?.length ? options.kinds : null,
           options.projectId ?? null
         ]
@@ -216,28 +252,33 @@ export async function renewPostgresMaterializationJobLease(
   tenant: PlatformTenantScope = {}
 ): Promise<boolean> {
   const scope = await setPostgresTenantContext(client, tenant);
-  const now = options.now ?? new Date().toISOString();
-  const leaseUntil = new Date(Date.parse(now) + boundedMaterializationLeaseMs(options.leaseMs)).toISOString();
   const result = await client.query(
-    `update platform_materialization_jobs
-     set updated_at = $5::timestamptz,
-         lease_until = $6::timestamptz,
-         payload = payload || jsonb_build_object('updatedAt', $5::text, 'leaseUntil', $6::text)
-     where organization_id = $1
-       and space_id = $2
-       and namespace = $3
-       and job_id = $4
-       and status = 'running'
-       and worker_id = $7
-       and lease_token = $8
-       and lease_until > $5::timestamptz`,
+    `with locked_lease as materialized (
+       select organization_id, space_id, namespace, job_id, lease_until
+       from platform_materialization_jobs
+       where organization_id = $1 and space_id = $2 and namespace = $3 and job_id = $4
+         and status = 'running' and worker_id = $7 and lease_token = $8
+       for update
+     ), renewal as materialized (
+       select locked_lease.*, coalesce($5::timestamptz, clock_timestamp()) as renewed_at
+       from locked_lease
+     )
+     update platform_materialization_jobs jobs
+     set updated_at = renewal.renewed_at,
+         lease_until = renewal.renewed_at + $6::int * interval '1 millisecond',
+         payload = jobs.payload || jsonb_build_object('updatedAt', renewal.renewed_at,
+           'leaseUntil', renewal.renewed_at + $6::int * interval '1 millisecond')
+     from renewal
+     where (jobs.organization_id, jobs.space_id, jobs.namespace, jobs.job_id)
+         = (renewal.organization_id, renewal.space_id, renewal.namespace, renewal.job_id)
+       and renewal.lease_until > greatest(renewal.renewed_at, clock_timestamp())`,
     [
       scope.organizationId,
       scope.spaceId,
       namespace,
       options.jobId,
-      now,
-      leaseUntil,
+      options.now ?? null,
+      boundedMaterializationLeaseMs(options.leaseMs),
       options.workerId,
       options.leaseToken
     ]
@@ -249,10 +290,16 @@ export async function upsertPostgresMaterializationJob(
   client: pg.PoolClient,
   operation: PlatformMaterializationJobUpsertOperation
 ): Promise<void> {
+  if (operation.enqueueIfNeeded && operation.job.status !== "queued") {
+    throw new Error("Conditional materialization admission requires a queued job");
+  }
   const tenant = await setPostgresTenantContext(client, operation);
   const row = materializationJobRow(operation.namespace, operation.job, tenant);
+  const enqueueGuard = operation.enqueueIfNeeded
+    ? " where platform_materialization_jobs.status in ('failed', 'canceled')"
+    : "";
   await client.query(
-    materializationJobUpsertSql("values " + materializationJobValuesPlaceholders()),
+    materializationJobUpsertSql("values " + materializationJobValuesPlaceholders()) + enqueueGuard,
     materializationJobParams(row)
   );
 }
@@ -264,7 +311,14 @@ export async function completePostgresMaterializationJob(
   const tenant = await setPostgresTenantContext(client, operation);
   const row = materializationJobRow(operation.namespace, operation.job, tenant);
   const result = await client.query(
-    `update platform_materialization_jobs
+    `with locked_lease as materialized (
+       select organization_id, space_id, namespace, job_id, lease_until
+       from platform_materialization_jobs
+       where organization_id = $1 and space_id = $2 and namespace = $3 and job_id = $4
+         and status = 'running' and worker_id = $20 and lease_token = $21
+       for update
+     )
+     update platform_materialization_jobs jobs
      set status = $5,
          finished_at = $6::timestamptz,
          updated_at = $7::timestamptz,
@@ -280,14 +334,10 @@ export async function completePostgresMaterializationJob(
          progress = $17::jsonb,
          diagnostics = $18::jsonb,
          payload = $19::jsonb
-     where organization_id = $1
-       and space_id = $2
-       and namespace = $3
-       and job_id = $4
-       and status = 'running'
-       and worker_id = $20
-       and lease_token = $21
-       and lease_until > $7::timestamptz`,
+     from locked_lease
+     where (jobs.organization_id, jobs.space_id, jobs.namespace, jobs.job_id)
+         = (locked_lease.organization_id, locked_lease.space_id, locked_lease.namespace, locked_lease.job_id)
+       and locked_lease.lease_until > clock_timestamp()`,
     materializationJobCompleteParams(row)
   );
   return result.rowCount === 1;
@@ -360,7 +410,7 @@ export async function cancelExpiredRunningPostgresMaterializationJobOrThrow(
        and status = 'running'
        and worker_id = $10
        and lease_token = $11
-       and lease_until <= $12::timestamptz`,
+       and lease_until <= least($12::timestamptz, clock_timestamp())`,
     [
       row.organization_id,
       row.space_id,
@@ -384,6 +434,10 @@ export async function upsertPostgresMaterializationJobs(
   client: pg.PoolClient,
   operations: PlatformMaterializationJobUpsertOperation[]
 ): Promise<void> {
+  if (operations.some((operation) => operation.enqueueIfNeeded)) {
+    for (const operation of operations) await upsertPostgresMaterializationJob(client, operation);
+    return;
+  }
   for (const group of materializationOperationTenantGroups(operations)) {
     await setPostgresTenantContext(client, group[0]);
     for (const batch of serializedPostgresJsonbBatches(group, (operation) =>
@@ -491,13 +545,18 @@ function materializationJobSelectSql(): string {
 }
 
 function materializationJobClaimSql(): string {
-  return `with candidate as (
+  return `with claim_clock as materialized (
+            select coalesce($4::timestamptz, clock_timestamp()) as claimed_at
+          ), lease as (
+            select claimed_at, claimed_at + $7::int * interval '1 millisecond' as expires_at
+            from claim_clock
+          ), candidate as (
             select organization_id, space_id, namespace, job_id
             from platform_materialization_jobs
             where organization_id = $1
               and space_id = $2
               and namespace = $3
-              and (status = 'queued' or (status = 'running' and lease_until <= $4::timestamptz))
+              and (status = 'queued' or (status = 'running' and lease_until <= (select claimed_at from claim_clock)))
               and ($8::text[] is null or kind = any($8::text[]))
               and ($9::text is null or project_id = $9)
             order by priority desc, queued_at asc, job_id asc
@@ -506,11 +565,11 @@ function materializationJobClaimSql(): string {
           )
           update platform_materialization_jobs jobs
           set status = 'running',
-              started_at = coalesce(jobs.started_at, $4::timestamptz),
-              updated_at = $4::timestamptz,
+              started_at = coalesce(jobs.started_at, lease.claimed_at),
+              updated_at = lease.claimed_at,
               worker_id = $5::text,
               lease_token = $6::text,
-              lease_until = $7::timestamptz,
+              lease_until = lease.expires_at,
               progress = coalesce(jobs.progress, '{}'::jsonb) ||
                 jsonb_build_object(
                   'phase', 'running',
@@ -519,18 +578,18 @@ function materializationJobClaimSql(): string {
               payload = jobs.payload ||
                 jsonb_build_object(
                   'status', 'running',
-                  'startedAt', to_jsonb(coalesce(jobs.started_at, $4::timestamptz)),
-                  'updatedAt', $4::text,
+                  'startedAt', coalesce(jobs.started_at, lease.claimed_at),
+                  'updatedAt', lease.claimed_at,
                   'workerId', $5::text,
                   'leaseToken', $6::text,
-                  'leaseUntil', $7::text,
+                  'leaseUntil', lease.expires_at,
                   'progress', coalesce(jobs.progress, '{}'::jsonb) ||
                     jsonb_build_object(
                       'phase', 'running',
                       'message', 'running ' || jobs.kind || ' materialization'
                     )
                 )
-          from candidate
+          from candidate cross join lease
           where jobs.organization_id = candidate.organization_id
             and jobs.space_id = candidate.space_id
             and jobs.namespace = candidate.namespace

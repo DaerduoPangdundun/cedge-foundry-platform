@@ -1,4 +1,5 @@
 import pg from "pg";
+import { postgresMembershipSecurity, type PostgresMembershipAccess } from "./platform_persistence_postgres_membership_security.js";
 import type {
   PlatformObjectAggregationBucket,
   PlatformObjectAggregationGroupBy,
@@ -8,10 +9,11 @@ import type {
 import type {
   PlatformObjectIndexAggregationOptions,
   PlatformObjectIndexAggregationResult,
+  PlatformObjectIndexObjectListOptions,
   PlatformObjectIndexSavedSetMembershipExpression,
   PlatformObjectIndexSavedSetMembershipRetention,
   PlatformObjectIndexSavedSetMembershipScope
-} from "../../../../platform/objects/platform_object_index_persistence.js";
+} from "../../../../platform/objects/index/platform_object_index_persistence.js";
 import type { PlatformTenantScope } from "../../../../platform/tenancy/platform_tenant_scope.js";
 import type { PostgresTenantSecurityScope } from "../platform_persistence_postgres_tenant.js";
 import { queryPostgresTenant } from "../platform_persistence_postgres_tenant.js";
@@ -33,20 +35,7 @@ export async function aggregatePostgresObjects(options: {
   }
   const definition = postgresObjectAggregationDefinition(options.params, options.query);
   const limitParam = pushParam(options.params, definition.queryLimit);
-  const membership = options.query.savedSetMembershipExpression
-    ? postgresSavedSetMembershipExpression(
-        options.params,
-        options.tenant,
-        options.namespace,
-        options.query.savedSetMembershipExpression.expression,
-        options.query.savedSetMembershipExpression.targetIdentity,
-      )
-    : postgresSavedSetMembershipScope(
-        options.params,
-        options.tenant,
-        options.namespace,
-        options.query.savedSetMembership,
-      );
+  const membership = postgresSavedSetMembershipForQuery(options.params, options.tenant, options.namespace, options.query);
   const tenantPredicateColumns = ["organization_id", "space_id", "namespace"];
   if (!tenantPredicateColumns.every((column) => options.where.some((predicate) => predicate.includes(column)))) {
     throw new Error("Object Index aggregation requires tenant predicates.");
@@ -176,20 +165,7 @@ async function aggregatePostgresScalarObjects(options: {
 }): Promise<PlatformObjectIndexAggregationResult> {
   assertTenantScopedWhere(options.where);
   const metric = postgresObjectAggregationMetric(options.params, options.query);
-  const membership = options.query.savedSetMembershipExpression
-    ? postgresSavedSetMembershipExpression(
-        options.params,
-        options.tenant,
-        options.namespace,
-        options.query.savedSetMembershipExpression.expression,
-        options.query.savedSetMembershipExpression.targetIdentity,
-      )
-    : postgresSavedSetMembershipScope(
-        options.params,
-        options.tenant,
-        options.namespace,
-        options.query.savedSetMembership,
-      );
+  const membership = postgresSavedSetMembershipForQuery(options.params, options.tenant, options.namespace, options.query);
   const tenantPredicateColumns = ["organization_id", "space_id", "namespace"];
   if (!tenantPredicateColumns.every((column) => options.where.some((predicate) => predicate.includes(column)))) {
     throw new Error("Object Index aggregation requires tenant predicates.");
@@ -217,7 +193,7 @@ async function aggregatePostgresScalarObjects(options: {
   };
 }
 
-function postgresObjectSearchCandidateCte(candidateSetSql: string | undefined): string {
+export function postgresObjectSearchCandidateCte(candidateSetSql: string | undefined): string {
   return candidateSetSql
     ? `matched_object_keys as materialized (
          ${candidateSetSql}
@@ -226,7 +202,7 @@ function postgresObjectSearchCandidateCte(candidateSetSql: string | undefined): 
     : "";
 }
 
-function postgresObjectSearchCandidateJoin(candidateSetSql: string | undefined): string {
+export function postgresObjectSearchCandidateJoin(candidateSetSql: string | undefined): string {
   return candidateSetSql
     ? `join matched_object_keys search_candidates
          on search_candidates.object_key = objects.object_key`
@@ -236,6 +212,18 @@ function postgresObjectSearchCandidateJoin(candidateSetSql: string | undefined):
 export interface PostgresSavedSetMembershipSql {
   cteSql: string;
   joinSql: string;
+}
+
+export function postgresSavedSetMembershipForQuery(
+  params: unknown[],
+  tenant: PlatformTenantScope,
+  namespace: string,
+  options: PlatformObjectIndexObjectListOptions,
+): PostgresSavedSetMembershipSql {
+  const expression = options.savedSetMembershipExpression;
+  return expression
+    ? postgresSavedSetMembershipExpression(params, tenant, namespace, expression.expression, expression.targetIdentity, options)
+    : postgresSavedSetMembershipScope(params, tenant, namespace, options.savedSetMembership);
 }
 
 export function postgresSavedSetMembershipScope(
@@ -325,9 +313,11 @@ export function postgresSavedSetMembershipExpression(
   tenant: PlatformTenantScope,
   namespace: string,
   expression: PlatformObjectIndexSavedSetMembershipExpression,
-  targetIdentity: PlatformObjectIndexSavedSetMembershipScope["targetIdentity"]
+  targetIdentity: PlatformObjectIndexSavedSetMembershipScope["targetIdentity"],
+  access?: PostgresMembershipAccess,
 ): PostgresSavedSetMembershipSql {
   const ctes: string[] = [];
+  const secured = postgresMembershipSecurity(params, tenant, namespace, access, ctes);
   let sequence = 0;
   const compile = (node: PlatformObjectIndexSavedSetMembershipExpression): string => {
     if (node.kind === "empty") {
@@ -368,9 +358,18 @@ export function postgresSavedSetMembershipExpression(
     const sourceObjectTypeId = requiredMembershipText(scope.sourceObjectTypeId, "sourceObjectTypeId");
     const aliasAt = (step: number) => `saved_set_scope_${scopeId}_${step}`;
     let currentAlias = aliasAt(0);
-    ctes.push(`${currentAlias} as materialized (
+    if (scope.currentSourceQuery) {
+      const predicates = secured.where(sourceObjectTypeId, scope.currentSourceQuery);
+      ctes.push(`${currentAlias} as materialized (
+        select distinct objects.object_id from platform_active_indexed_objects_view objects
+        where ${predicates}
+      )`);
+    } else {
+      const sourceRows = secured.rows(sourceObjectTypeId);
+      ctes.push(`${currentAlias} as materialized (
        select distinct members.object_id
        from platform_object_set_members members
+       join ${sourceRows} source_objects on source_objects.object_id = members.object_id
        where members.organization_id = $${pushParam(params, tenant.organizationId)}
          and members.space_id = $${pushParam(params, tenant.spaceId)}
          and members.namespace = $${pushParam(params, namespace)}
@@ -378,6 +377,7 @@ export function postgresSavedSetMembershipExpression(
          and members.object_set_id = $${pushParam(params, sourceObjectSetId)}
          and members.object_type_id = $${pushParam(params, sourceObjectTypeId)}
      )`);
+    }
     let outputStep = 1;
     if (scope.retention?.afterTraversal === 0) {
       currentAlias = compileRetention(scope.retention, currentAlias, aliasAt(outputStep++));
@@ -390,6 +390,8 @@ export function postgresSavedSetMembershipExpression(
         throw new Error(`Saved ObjectSet membership traversal[${index}] has an invalid direction.`);
       }
       const nextAlias = aliasAt(outputStep++);
+      const targetRows = secured.rows(targetType);
+      const sourceRows = secured.rows(sourceType);
       const sourceObjectColumn = step.direction === "outgoing"
         ? "links.source_object_id"
         : "links.target_object_id";
@@ -407,6 +409,8 @@ export function postgresSavedSetMembershipExpression(
          from platform_active_object_links_view links
          join ${currentAlias} source_members
            on source_members.object_id = ${sourceObjectColumn}
+         join ${sourceRows} source_objects on source_objects.object_id = ${sourceObjectColumn}
+         join ${targetRows} target_objects on target_objects.object_id = ${resultObjectColumn}
          where links.organization_id = $${pushParam(params, tenant.organizationId)}
            and links.space_id = $${pushParam(params, tenant.spaceId)}
            and links.namespace = $${pushParam(params, namespace)}
@@ -433,6 +437,7 @@ export function postgresSavedSetMembershipExpression(
     inputAlias: string,
     alias: string
   ): string => {
+    const retainedRows = secured.rows("objectTypeId" in retention ? retention.objectTypeId : retention.logObjectTypeId);
     if (retention.kind === "current_property") {
       if (!retention.values.length) throw new Error("Current-property membership retention requires values.");
       const valueParams = retention.values.map((value) => `$${pushParam(params, value)}`);
@@ -440,7 +445,7 @@ export function postgresSavedSetMembershipExpression(
       ctes.push(`${alias} as materialized (
          select distinct input_members.object_id
          from ${inputAlias} input_members
-         join platform_active_indexed_objects_view retained_objects
+         join ${retainedRows} retained_objects
            on retained_objects.organization_id = $${pushParam(params, tenant.organizationId)}
           and retained_objects.space_id = $${pushParam(params, tenant.spaceId)}
           and retained_objects.namespace = $${pushParam(params, namespace)}
@@ -457,13 +462,35 @@ export function postgresSavedSetMembershipExpression(
       ctes.push(`${alias} as materialized (
          select distinct input_members.object_id
          from ${inputAlias} input_members
-         join platform_active_indexed_objects_view retained_objects
+         join ${retainedRows} retained_objects
            on retained_objects.organization_id = $${pushParam(params, tenant.organizationId)}
           and retained_objects.space_id = $${pushParam(params, tenant.spaceId)}
           and retained_objects.namespace = $${pushParam(params, namespace)}
           and retained_objects.object_type_id = $${pushParam(params, requiredMembershipText(retention.objectTypeId, "retention.objectTypeId"))}
           and retained_objects.object_id = input_members.object_id
          where coalesce(((retained_objects.payload -> 'properties' -> $${propertyParam}) #>> '{}') not in (${valueParams.join(", ")}), true)
+       )`);
+      return alias;
+    }
+    if (retention.kind === "process_history") {
+      const processParam = pushParam(params, requiredMembershipText(retention.fields.processId, "retention.fields.processId"));
+      const completeParam = pushParam(params, requiredMembershipText(retention.fields.historyComplete, "retention.fields.historyComplete"));
+      const segmentParam = retention.fields.historySegmentId
+        ? pushParam(params, requiredMembershipText(retention.fields.historySegmentId, "retention.fields.historySegmentId")) : undefined;
+      const segment = segmentParam === undefined ? undefined : `(logs.payload -> 'properties' -> $${segmentParam})`;
+      ctes.push(`${alias} as materialized (
+         select input_members.object_id
+         from ${inputAlias} input_members
+         left join ${retainedRows} logs
+           on logs.organization_id = $${pushParam(params, tenant.organizationId)}
+          and logs.space_id = $${pushParam(params, tenant.spaceId)}
+          and logs.namespace = $${pushParam(params, namespace)}
+          and logs.object_type_id = $${pushParam(params, requiredMembershipText(retention.logObjectTypeId, "retention.logObjectTypeId"))}
+          and ((logs.payload -> 'properties' -> $${processParam}) #>> '{}') = input_members.object_id
+         group by input_members.object_id
+         having not bool_and(coalesce((logs.payload -> 'properties' -> $${completeParam}) = 'true'::jsonb, false))
+           ${segment ? `or not bool_and(coalesce(jsonb_typeof(${segment}) = 'string' and nullif(btrim(${segment} #>> '{}'), '') is not null, false))
+           or count(distinct ${segment}) <> 1` : ""}
        )`);
       return alias;
     }
@@ -500,7 +527,7 @@ export function postgresSavedSetMembershipExpression(
                 ((logs.payload -> 'properties' -> $${newStateParam}) #>> '{}') as log_new_state,
                 ${actionParam === undefined ? "null::text" : `((logs.payload -> 'properties' -> $${actionParam}) #>> '{}')`} as log_action_type_rid
          from ${inputAlias} input_members
-         join platform_active_indexed_objects_view logs
+         join ${retainedRows} logs
            on logs.organization_id = $${pushParam(params, tenant.organizationId)}
           and logs.space_id = $${pushParam(params, tenant.spaceId)}
           and logs.namespace = $${pushParam(params, namespace)}
@@ -522,6 +549,9 @@ export function postgresSavedSetMembershipExpression(
       const processParam = pushParam(params, requiredMembershipText(retention.fields.processId, "retention.fields.processId"));
       const timestampParam = pushParam(params, requiredMembershipText(retention.fields.timestamp, "retention.fields.timestamp"));
       const pathParam = pushParam(params, requiredMembershipText(retention.fields.path, "retention.fields.path"));
+      const completeValue = retention.fields.historyComplete
+        ? `(logs.payload -> 'properties' -> $${pushParam(params, requiredMembershipText(retention.fields.historyComplete, "retention.fields.historyComplete"))}) = 'true'::jsonb`
+        : "true";
       const pathValues = retention.paths.map((path, index) => `$${pushParam(
         params,
         serializedPostgresJsonbValue(path, {
@@ -536,13 +566,14 @@ export function postgresSavedSetMembershipExpression(
                     then ((logs.payload -> 'properties' -> $${pathParam}) #>> '{}')::jsonb
                   else logs.payload -> 'properties' -> $${pathParam}
                 end as process_path,
+                ${completeValue} as history_complete,
                 row_number() over (
                   partition by input_members.object_id
                   order by ((logs.payload -> 'properties' -> $${timestampParam}) #>> '{}')::timestamptz desc,
                            logs.object_id desc
                 ) as log_rank
          from ${inputAlias} input_members
-         join platform_active_indexed_objects_view logs
+         join ${retainedRows} logs
            on logs.organization_id = $${pushParam(params, tenant.organizationId)}
           and logs.space_id = $${pushParam(params, tenant.spaceId)}
           and logs.namespace = $${pushParam(params, namespace)}
@@ -553,6 +584,7 @@ export function postgresSavedSetMembershipExpression(
          select object_id
          from ${rankedAlias}
          where log_rank = 1
+           and history_complete is true
            and process_path in (${pathValues.join(", ")})
        )`);
       return alias;
@@ -578,6 +610,9 @@ export function postgresSavedSetMembershipExpression(
       if (retention.oldStates?.length) {
         eventPredicates.push(`log_old_state in (${retention.oldStates.map((value) => `$${pushParam(params, value)}`).join(", ")})`);
       }
+      if (retention.newStates?.length) {
+        eventPredicates.push(`log_new_state in (${retention.newStates.map((value) => `$${pushParam(params, value)}`).join(", ")})`);
+      }
       for (const transition of retention.transitions ?? []) {
         eventPredicates.push(`(log_old_state = $${pushParam(params, transition.oldState)} and log_new_state = $${pushParam(params, transition.newState)})`);
       }
@@ -593,7 +628,7 @@ export function postgresSavedSetMembershipExpression(
                 ${actionParam === undefined ? "null::text" : `((logs.payload -> 'properties' -> $${actionParam}) #>> '{}')`} as log_action_type_rid,
                 nullif((logs.payload -> 'properties' -> $${durationParam}) #>> '{}', '')::double precision as duration_millis
          from ${inputAlias} input_members
-         join platform_active_indexed_objects_view logs
+         join ${retainedRows} logs
            on logs.organization_id = $${pushParam(params, tenant.organizationId)}
           and logs.space_id = $${pushParam(params, tenant.spaceId)}
           and logs.namespace = $${pushParam(params, namespace)}
@@ -655,7 +690,7 @@ export function postgresSavedSetMembershipExpression(
               ((logs.payload -> 'properties' -> $${timestampParam}) #>> '{}')::timestamptz as log_timestamp,
               logs.object_id as log_object_id
        from ${inputAlias} input_members
-       join platform_active_indexed_objects_view logs
+       join ${retainedRows} logs
          on logs.organization_id = $${pushParam(params, tenant.organizationId)}
         and logs.space_id = $${pushParam(params, tenant.spaceId)}
         and logs.namespace = $${pushParam(params, namespace)}

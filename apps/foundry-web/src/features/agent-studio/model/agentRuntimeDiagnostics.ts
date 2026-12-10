@@ -4,6 +4,7 @@ import type {
   PlatformAgentProviderUsageSnapshotResponse,
   PlatformAgentRuntimeDynamicNodeQueueResponse
 } from "#shared/agents";
+import { agentAttentionDiagnosticCard } from "./agentAttentionDiagnostics";
 
 export type AgentStudioOperatorDiagnosticStatus =
   | "idle"
@@ -216,17 +217,20 @@ export function runtimeDynamicNodeQueueDiagnosticCard(
 }
 
 export function agentStudioOperatorDiagnostics({
+  attentionJobs,
   jobs,
   providerUsage,
   providerAlerts,
   runtimeDynamicNodeQueue
 }: {
+  attentionJobs?: PlatformAgentJobsResponse | null;
   jobs?: PlatformAgentJobsResponse | null;
   providerUsage?: PlatformAgentProviderUsageSnapshotResponse | null;
   providerAlerts?: PlatformAgentProviderUsageAlertsResponse | null;
   runtimeDynamicNodeQueue?: PlatformAgentRuntimeDynamicNodeQueueResponse | null;
 }): AgentStudioOperatorDiagnostics {
   const cards = [
+    ...(attentionJobs || jobs ? [agentAttentionDiagnosticCard(attentionJobs ?? jobs!, !!attentionJobs)] : []),
     agentJobsDiagnosticCard(jobs),
     providerUsageDiagnosticCard(providerUsage, providerAlerts),
     runtimeDynamicNodeQueueDiagnosticCard(runtimeDynamicNodeQueue)

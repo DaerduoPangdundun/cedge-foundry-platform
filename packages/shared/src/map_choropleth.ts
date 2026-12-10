@@ -3,8 +3,8 @@ import type {
   PlatformObjectQueryScope
 } from "./objects.js";
 import type { CalculationExpression } from "./calculation.js";
-import type { PlatformObjectFilterExpression } from "./object_filter_expression.js";
-import type { PlatformObjectPropertyFilterScalar } from "./object_property_filters.js";
+import type { PlatformObjectFilterExpression } from "./domains/objects/object_filter_expression.js";
+import type { PlatformObjectPropertyFilterScalar } from "./domains/objects/object_property_filters.js";
 import type { SpatialGeometry } from "./spatial.js";
 
 export const PLATFORM_MAP_CHOROPLETH_MAX_REGIONS = 100;

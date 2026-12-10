@@ -7,7 +7,7 @@ import type {
 } from "../platform_persistence_summary.js";
 import { platformPersistenceSummary } from "../platform_persistence_summary_model.js";
 import { iso } from "./platform_persistence_postgres_model.js";
-import type { PostgresSchemaBaselineState } from "./platform_persistence_postgres_schema_model.js";
+import { compareSchemaBaselineVersions, type PostgresSchemaBaselineState } from "./platform_persistence_postgres_schema_model.js";
 import { withPostgresTenantClient } from "./platform_persistence_postgres_tenant.js";
 import { platformSystemTenantScope } from "../../../platform/tenancy/platform_tenant_scope.js";
 
@@ -234,7 +234,7 @@ export function platformPersistenceSchemaBaselineLifecycle(
     }, row, "unregistered", false));
   }
 
-  modules.sort((left, right) => left.version.localeCompare(right.version));
+  modules.sort((left, right) => compareSchemaBaselineVersions(left.version, right.version));
   const driftedModules = modules.filter((module) => module.health === "drift").length;
   return {
     status: driftedModules ? "drift" : "ready",

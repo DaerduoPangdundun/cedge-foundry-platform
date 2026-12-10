@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
-import { Button, Callout, Classes, HTMLSelect, HTMLTable, Icon, InputGroup, Tag } from "@blueprintjs/core";
+import { Button, Callout, Checkbox, Classes, HTMLSelect, HTMLTable, Icon, InputGroup, Popover, Tag } from "@blueprintjs/core";
 import {
-  ontologyCanonicalPropertyTypes,
   ontologyPropertyRenderHints,
+  ontologyPropertyRenderHintsAreValid,
   ontologyPropertyValueFormattingKinds,
   type OntologyPropertyDefinition,
-  type OntologyArrayItemType,
   type OntologyPropertyRenderHint,
   type OntologyPropertyValueFormatting
 } from "#shared/ontology";
@@ -15,7 +14,6 @@ import type { I18nApi } from "../../../i18n";
 import type { AipControlSettingsResponse, CreateObjectTypeProperty, ObjectTypeConfigForm, SharedProperty, ValueType } from "../../../shared/types";
 import {
   displayVisibilityLabel,
-  ontologyPropertyTypeAcceptsSourceType,
   type ObjectPropertyAutomapResult,
   type ObjectPropertyRow,
   type ObjectSourceColumn
@@ -25,6 +23,7 @@ import { ObjectPropertyMappingWorkbench } from "./ObjectPropertyMappingWorkbench
 import { PropertyEditorDetails } from "./PropertyEditorDetails";
 
 export function ObjectPropertiesTab({
+  canEdit = true,
   changed,
   configForm,
   configuredPropertyCount,
@@ -57,6 +56,7 @@ export function ObjectPropertiesTab({
   onSelectProperty,
   onUpdateProperty
 }: {
+  canEdit?: boolean;
   changed: boolean;
   configForm: ObjectTypeConfigForm;
   configuredPropertyCount: number;
@@ -95,21 +95,11 @@ export function ObjectPropertiesTab({
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedPropertyIds, setSelectedPropertyIds] = useState<string[]>([]);
   const [pendingDeleteProperty, setPendingDeleteProperty] = useState<ObjectPropertyRow | null>(null);
-  const [automapResult, setAutomapResult] = useState<ObjectPropertyAutomapResult | null>(null);
   useEffect(() => {
     if (!createDialogRequested) return;
-    setActiveWorkspace("mapping");
+    if (canEdit) setActiveWorkspace("mapping");
     onCreateDialogRequestHandled();
-  }, [createDialogRequested, onCreateDialogRequestHandled]);
-  useEffect(() => {
-    const editablePropertyIds = new Set(properties
-      .filter((property) => !property.derived)
-      .map((property) => property.id));
-    setSelectedPropertyIds((current) => {
-      const next = current.filter((propertyId) => editablePropertyIds.has(propertyId));
-      return next.length === current.length ? current : next;
-    });
-  }, [properties]);
+  }, [canEdit, createDialogRequested, onCreateDialogRequestHandled]);
   const visibleProperties = useMemo(() => {
     const query = searchQuery.trim().toLocaleLowerCase();
     return properties.filter((property) => {
@@ -125,15 +115,23 @@ export function ObjectPropertiesTab({
       ].some((value) => value.toLocaleLowerCase().includes(query));
     });
   }, [mappedOnly, properties, searchQuery]);
-  const visibleEditableIds = visibleProperties.filter((property) => !property.derived).map((property) => property.id);
-  const activeSelectedPropertyIds = useMemo(
-    () => new Set(selectedPropertyIds.filter((propertyId) => properties.some((property) =>
-      property.id === propertyId && !property.derived))),
-    [properties, selectedPropertyIds]
+  const visibleEditableIds = useMemo(
+    () => new Set(visibleProperties.filter((property) => !property.derived).map((property) => property.id)),
+    [visibleProperties]
   );
-  const allVisibleSelected = visibleEditableIds.length > 0
-    && visibleEditableIds.every((propertyId) => activeSelectedPropertyIds.has(propertyId));
-  const selectedProperties = properties.filter((property) => activeSelectedPropertyIds.has(property.id));
+  const activeSelectedPropertyIds = useMemo(
+    () => new Set(canEdit ? selectedPropertyIds.filter((propertyId) => visibleEditableIds.has(propertyId)) : []),
+    [canEdit, selectedPropertyIds, visibleEditableIds]
+  );
+  useEffect(() => {
+    setSelectedPropertyIds((current) => {
+      const next = canEdit ? current.filter((propertyId) => visibleEditableIds.has(propertyId)) : [];
+      return next.length === current.length ? current : next;
+    });
+  }, [canEdit, visibleEditableIds]);
+  const allVisibleSelected = visibleEditableIds.size > 0 && activeSelectedPropertyIds.size === visibleEditableIds.size;
+  const isBulkSelected = (property: ObjectPropertyRow) => !property.derived && activeSelectedPropertyIds.has(property.id);
+  const selectedProperties = visibleProperties.filter(isBulkSelected);
   const bulkValueFormattingKinds = selectedProperties.length
     ? ontologyPropertyValueFormattingKinds(selectedProperties[0]!.type).filter((kind) =>
         selectedProperties.every((property) => ontologyPropertyValueFormattingKinds(property.type).includes(kind)))
@@ -143,17 +141,20 @@ export function ObjectPropertiesTab({
     activeSelectedPropertyIds.forEach((propertyId) => onUpdateProperty(propertyId, patch));
   }
 
+  function canChangeRenderHint(operation: "add" | "remove", hint: OntologyPropertyRenderHint) {
+    return selectedProperties.every((property) =>
+      ontologyPropertyRenderHintsAreValid(bulkRenderHints(property, operation, hint)));
+  }
+
   function bulkUpdateRenderHint(value: string) {
     const [operation, hint] = value.split(":") as ["add" | "remove", OntologyPropertyRenderHint];
     if (!hint) return;
-    selectedProperties.forEach((property) => {
-      const current = property.renderHints ?? [];
-      onUpdateProperty(property.id, {
-        renderHints: operation === "add"
-          ? [...new Set([...current, hint])]
-          : current.filter((candidate) => candidate !== hint)
-      });
-    });
+    const updates = selectedProperties.map((property) => ({
+      id: property.id,
+      renderHints: bulkRenderHints(property, operation, hint)
+    }));
+    if (updates.some(({ renderHints }) => !ontologyPropertyRenderHintsAreValid(renderHints))) return;
+    updates.forEach(({ id, renderHints }) => onUpdateProperty(id, { renderHints }));
   }
 
   return (
@@ -193,8 +194,24 @@ export function ObjectPropertiesTab({
       </button>
       )}
 
+      {canEdit && changed && (activeWorkspace === "mapping" || !propertyEditorVisible) ? (
+        <div className="property-editor-draft-actions">
+          <Button small minimal icon="reset" disabled={saving} onClick={onReset} text={i18n.t("detail.resetConfig")} />
+          <Button
+            small
+            intent="success"
+            icon="floppy-disk"
+            disabled={saving || saveDisabled}
+            loading={saving}
+            onClick={onSave}
+            text={i18n.t("detail.saveConfigDraft")}
+          />
+        </div>
+      ) : null}
+
       {activeWorkspace === "mapping" ? (
         <ObjectPropertyMappingWorkbench
+          canEdit={canEdit}
           displayName={displayName}
           i18n={i18n}
           mappedColumnCount={mappedColumnCount}
@@ -208,18 +225,18 @@ export function ObjectPropertiesTab({
           onSelectProperty={onSelectProperty}
         />
       ) : (
-      <section className={`${propertyEditorVisible ? "property-editor-panel has-detail" : "property-editor-panel"} workspace-${activeWorkspace}`}>
+      <section className={`property-editor-panel workspace-properties${propertyEditorVisible ? " has-detail" : ""}`}>
         <header className="property-editor-toolbar">
-          {activeSelectedPropertyIds.size ? (
-            <div className="property-editor-selection-toolbar">
-              <Button
-                className="property-editor-selection-toggle"
-                small
-                icon="minus"
-                intent="primary"
-                aria-label={i18n.t("detail.clearSelection")}
-                onClick={() => setSelectedPropertyIds([])}
-              />
+          <div className="property-editor-selection-toolbar">
+            <Checkbox
+              aria-label={i18n.t("detail.selectAllVisibleProperties")}
+              checked={allVisibleSelected}
+              indeterminate={activeSelectedPropertyIds.size > 0 && !allVisibleSelected}
+              disabled={!canEdit || visibleEditableIds.size === 0}
+              onChange={() => setSelectedPropertyIds(allVisibleSelected ? [] : [...visibleEditableIds])}
+            />
+            {activeSelectedPropertyIds.size ? (
+            <>
               <strong>{i18n.t("detail.bulkSelected", { count: i18n.number(activeSelectedPropertyIds.size) })}</strong>
               <Button small minimal onClick={() => setSelectedPropertyIds([])} text={i18n.t("detail.clearSelection")} />
               <span className="property-editor-bulk-action">
@@ -257,11 +274,8 @@ export function ObjectPropertiesTab({
                   <option value="hidden">{displayVisibilityLabel("hidden", i18n)}</option>
                 </HTMLSelect>
               </span>
-              <details className="property-editor-selection-overflow">
-                <summary aria-label={i18n.t("table.operations")}>
-                  <Icon icon="more" />
-                </summary>
-                <div>
+              <Popover placement="bottom-end" content={(
+                <div className="property-editor-selection-menu">
                   <HTMLSelect
                     aria-label={i18n.t("detail.bulkRenderHints")}
                     onChange={(event) => {
@@ -273,11 +287,20 @@ export function ObjectPropertiesTab({
                   >
                     <option value="">{i18n.t("detail.bulkRenderHints")}</option>
                     {ontologyPropertyRenderHints.map((hint) => (
-                      <option key={`add:${hint}`} value={`add:${hint}`}>
+                      <option
+                        disabled={!canChangeRenderHint("add", hint)}
+                        key={`add:${hint}`}
+                        value={`add:${hint}`}
+                      >
                         + {i18n.t(`detail.renderHint.${hint}`)}
                       </option>
                     ))}
-                    <option value="remove:searchable">− {i18n.t("detail.renderHint.searchable")}</option>
+                    <option
+                      disabled={!canChangeRenderHint("remove", "searchable")}
+                      value="remove:searchable"
+                    >
+                      − {i18n.t("detail.renderHint.searchable")}
+                    </option>
                   </HTMLSelect>
                   <HTMLSelect
                     aria-label={i18n.t("detail.bulkValueFormatting")}
@@ -296,34 +319,27 @@ export function ObjectPropertiesTab({
                     ))}
                   </HTMLSelect>
                 </div>
-              </details>
-            </div>
-          ) : (
-            <label className="property-editor-title">
-              <input
-                aria-label={i18n.t("detail.selectAllVisibleProperties")}
-                checked={allVisibleSelected}
-                onChange={(event) => {
-                  const checked = event.currentTarget.checked;
-                  setSelectedPropertyIds((current) => checked
-                    ? [...new Set([...current.filter((propertyId) => activeSelectedPropertyIds.has(propertyId)), ...visibleEditableIds])]
-                    : current.filter((propertyId) => !visibleEditableIds.includes(propertyId)));
-                }}
-                type="checkbox"
-              />
-              <strong>{activeWorkspace === "properties" ? i18n.t("detail.properties") : i18n.t("detail.columnMapping")}</strong>
-              <Tag minimal>{i18n.number(configuredPropertyCount)}</Tag>
-            </label>
-          )}
+              )}>
+                <Button small minimal icon="more" aria-label={i18n.t("table.operations")} />
+              </Popover>
+            </>
+            ) : (
+              <div className="property-editor-title">
+                <strong>{i18n.t("detail.properties")}</strong>
+                <Tag minimal>{i18n.number(configuredPropertyCount)}</Tag>
+              </div>
+            )}
+          </div>
           <div className="property-editor-actions">
             <InputGroup
+              aria-label={i18n.t("common.search")}
               className="property-editor-search"
               leftIcon="search"
               onChange={(event) => setSearchQuery(event.currentTarget.value)}
               placeholder={i18n.t("common.search")}
               value={searchQuery}
             />
-            {activeWorkspace === "properties" && !activeSelectedPropertyIds.size ? (
+            {canEdit && !activeSelectedPropertyIds.size ? (
               <Button
                 small
                 icon="add"
@@ -340,6 +356,8 @@ export function ObjectPropertiesTab({
               icon="filter"
               intent={mappedOnly ? "primary" : "none"}
               aria-label={i18n.t("detail.filterProperties")}
+              aria-pressed={mappedOnly}
+              title={i18n.t("detail.showMappedColumns")}
               onClick={() => setMappedOnly((current) => !current)}
             />
           </div>
@@ -352,51 +370,39 @@ export function ObjectPropertiesTab({
                 <tr>
                   <th aria-label={i18n.t("detail.selectionColumn")}></th>
                   <th>{i18n.t("detail.propertyName")}</th>
-                  {activeWorkspace === "properties" ? (
-                    <>
-                      <th>{i18n.t("table.status")}</th>
-                      <th>{i18n.t("detail.visibility")}</th>
-                      <th>{i18n.t("detail.renderHints")}</th>
-                      <th>{i18n.t("detail.valueFormatting")}</th>
-                    </>
-                  ) : (
-                    <>
-                      <th>{i18n.t("detail.propertySource")}</th>
-                      <th>{i18n.t("detail.baseType")}</th>
-                      <th>{i18n.t("detail.column")}</th>
-                    </>
-                  )}
+                  <th>{i18n.t("table.status")}</th>
+                  <th>{i18n.t("detail.visibility")}</th>
+                  <th>{i18n.t("detail.renderHints")}</th>
+                  <th>{i18n.t("detail.valueFormatting")}</th>
                   <th aria-label={i18n.t("table.operations")}><Icon icon="cog" /></th>
                 </tr>
               </thead>
               <tbody>
                 {visibleProperties.map((property) => (
                   <tr
-                    aria-selected={activeSelectedPropertyIds.has(property.id)
+                    aria-selected={isBulkSelected(property)
                       || (propertyEditorVisible && selectedProperty?.id === property.id)}
                     className={[
-                      activeSelectedPropertyIds.has(property.id) ? "bulk-selected" : "",
+                      isBulkSelected(property) ? "bulk-selected" : "",
                       propertyEditorVisible && selectedProperty?.id === property.id ? "selected" : ""
                     ].filter(Boolean).join(" ")}
-                    key={property.id}
+                    key={`${property.derived ? "signal" : "property"}:${property.id}`}
                     onClick={() => {
                       onSelectProperty(property.id);
                       onOpenEditor();
                     }}
                   >
-                    <td>
-                      <input
+                    <td onClick={(event) => event.stopPropagation()}>
+                      <Checkbox
                         aria-label={i18n.t("detail.selectProperty", { property: property.name })}
-                        checked={activeSelectedPropertyIds.has(property.id)}
-                        disabled={property.derived}
+                        checked={isBulkSelected(property)}
+                        disabled={!canEdit || property.derived}
                         onChange={(event) => {
                           const checked = event.currentTarget.checked;
                           setSelectedPropertyIds((current) => checked
-                            ? [...new Set([...current.filter((propertyId) => activeSelectedPropertyIds.has(propertyId)), property.id])]
+                            ? [...new Set([...current.filter((propertyId) => visibleEditableIds.has(propertyId)), property.id])]
                             : current.filter((propertyId) => propertyId !== property.id));
                         }}
-                        onClick={(event) => event.stopPropagation()}
-                        type="checkbox"
                       />
                     </td>
                     <td>
@@ -409,77 +415,34 @@ export function ObjectPropertiesTab({
                         {property.title ? <Icon className="property-title-marker" icon="bookmark" title={i18n.t("objectWizard.titleProperty")} /> : null}
                       </div>
                     </td>
-                    {activeWorkspace === "properties" ? (
-                      <>
-                        <td>
-                          <Tag minimal intent={propertyStatusIntent(property.developmentStatus)}>
-                            {i18n.status(property.developmentStatus)}
-                          </Tag>
-                        </td>
-                        <td>
-                          <Tag
-                            className="property-visibility-tag"
-                            intent="primary"
-                            minimal
-                            icon="eye-open"
-                            rightIcon="caret-down"
-                          >
-                            {displayVisibilityLabel(property.displayVisibility, i18n)}
-                          </Tag>
-                        </td>
-                        <td>
-                          <Tag minimal intent="primary" rightIcon="caret-down">
-                            {property.renderHints?.length
-                              ? `${i18n.number(property.renderHints.length)} ${i18n.t("detail.renderHints")}`
-                              : `${i18n.number(0)} ${i18n.t("detail.renderHints")}`}
-                          </Tag>
-                        </td>
-                        <td>
-                          <Tag minimal intent={property.valueFormatting ? "primary" : "warning"} rightIcon="caret-down">
-                            {property.valueFormatting
-                              ? i18n.t(`detail.valueFormatting.${property.valueFormatting.kind}`)
-                              : i18n.t("detail.valueFormattingNone")}
-                          </Tag>
-                        </td>
-                      </>
-                    ) : (
-                      <>
-                        <td>
-                          <span className="property-mapping-source">
-                            <Icon icon={property.isMapped ? "data-lineage" : "edit"} />
-                            {property.source}
-                          </span>
-                        </td>
-                        <td><Tag minimal>{property.type}</Tag></td>
-                        <td>
-                          {!property.derived ? (
-                            <HTMLSelect
-                              aria-label={i18n.t("detail.mapPropertyToColumn", { property: property.name })}
-                              value={property.isMapped ? property.source : ""}
-                              onClick={(event) => event.stopPropagation()}
-                              onChange={(event) => {
-                                event.stopPropagation();
-                                onMapProperty(property.id, event.currentTarget.value || undefined);
-                                setAutomapResult(null);
-                              }}
-                            >
-                              <option value="">{i18n.t("detail.unmappedColumn")}</option>
-                              {property.isMapped && !sourceColumns.some((column) => column.sourceField === property.source)
-                                ? <option value={property.source}>{property.source}</option>
-                                : null}
-                              {sourceColumns.map((column) => {
-                                const disabled = sourceColumnUnavailable(column, property, properties);
-                                return (
-                                  <option disabled={disabled} key={column.sourceField} value={column.sourceField}>
-                                    {sourceColumnLabel(column, disabled, i18n)}
-                                  </option>
-                                );
-                              })}
-                            </HTMLSelect>
-                          ) : property.columnLabel}
-                        </td>
-                      </>
-                    )}
+                    <td>
+                      <Tag minimal intent={propertyStatusIntent(property.developmentStatus)}>
+                        {i18n.status(property.developmentStatus)}
+                      </Tag>
+                    </td>
+                    <td>
+                      <Tag
+                        className="property-visibility-tag"
+                        intent="primary"
+                        minimal
+                        icon="eye-open"
+                        rightIcon="caret-down"
+                      >
+                        {displayVisibilityLabel(property.displayVisibility, i18n)}
+                      </Tag>
+                    </td>
+                    <td>
+                      <Tag minimal intent="primary" rightIcon="caret-down">
+                        {i18n.number(property.renderHints?.length ?? 0)} {i18n.t("detail.renderHints")}
+                      </Tag>
+                    </td>
+                    <td>
+                      <Tag minimal intent={property.valueFormatting ? "primary" : "warning"} rightIcon="caret-down">
+                        {property.valueFormatting
+                          ? i18n.t(`detail.valueFormatting.${property.valueFormatting.kind}`)
+                          : i18n.t("detail.valueFormattingNone")}
+                      </Tag>
+                    </td>
                     <td>
                       <Button
                         small
@@ -500,12 +463,16 @@ export function ObjectPropertiesTab({
           </div>
         ) : (
           <div className="property-editor-empty">
-            <EmptyState title={i18n.t("detail.noProperties")} description={i18n.t("detail.noPropertiesDescription")} />
+            <EmptyState
+              title={i18n.t(properties.length ? "objectWizard.noPropertyMatches" : "detail.noProperties")}
+              description={i18n.t(properties.length ? "ontology.catalog.noSearchResultsDescription" : "detail.noPropertiesDescription")}
+            />
           </div>
         )}
 
         {propertyEditorVisible && selectedProperty ? (
           <PropertyEditorDetails
+            canEdit={canEdit}
             changed={changed}
             configForm={configForm}
             aipControl={aipControl}
@@ -524,11 +491,7 @@ export function ObjectPropertiesTab({
               onCopyConditionalFormatting(selectedProperty.id, targetPropertyId)}
             onClose={onCloseEditor}
             onDelete={() => setPendingDeleteProperty(selectedProperty)}
-            onMapProperty={(sourceField) => {
-              const mapped = onMapProperty(selectedProperty.id, sourceField);
-              if (mapped) setAutomapResult(null);
-              return mapped;
-            }}
+            onMapProperty={(sourceField) => onMapProperty(selectedProperty.id, sourceField)}
             onPropertyChange={(patch) => onUpdateProperty(selectedProperty.id, patch)}
             onReset={onReset}
             onSave={onSave}
@@ -553,7 +516,7 @@ export function ObjectPropertiesTab({
       )}
 
       <LocalizedDialog
-        isOpen={Boolean(pendingDeleteProperty)}
+        isOpen={canEdit && Boolean(pendingDeleteProperty)}
         title={i18n.t("detail.deletePropertyConfirmTitle")}
         onClose={() => setPendingDeleteProperty(null)}
       >
@@ -594,6 +557,17 @@ export function ObjectPropertiesTab({
   );
 }
 
+function bulkRenderHints(
+  property: ObjectPropertyRow,
+  operation: "add" | "remove",
+  hint: OntologyPropertyRenderHint
+): OntologyPropertyRenderHint[] {
+  const current = property.renderHints ?? [];
+  return operation === "add"
+    ? [...new Set([...current, hint])]
+    : current.filter((candidate) => candidate !== hint);
+}
+
 function propertyStatusIntent(status: ObjectPropertyRow["developmentStatus"]): "success" | "warning" | "danger" | "none" {
   if (status === "active") return "none";
   if (status === "experimental") return "warning";
@@ -607,26 +581,4 @@ function defaultValueFormatting(
   if (kind === "numeric") return { kind, style: "number" };
   if (kind === "date_time") return { kind, style: "date_time_short", timeZone: "viewer" };
   return { kind };
-}
-
-function sourceColumnUnavailable(
-  column: ObjectSourceColumn,
-  property: ObjectPropertyRow,
-  properties: readonly ObjectPropertyRow[]
-): boolean {
-  return column.ambiguous
-    || Boolean(column.mappedPropertyId && column.mappedPropertyId !== property.id)
-    || Boolean(column.sourceType && !ontologyPropertyTypeAcceptsSourceType(property.type, column.sourceType))
-    || properties.some((candidate) =>
-      candidate.id !== property.id
-      && candidate.isMapped
-      && candidate.source === column.sourceField
-    );
-}
-
-function sourceColumnLabel(column: ObjectSourceColumn, disabled: boolean, i18n: I18nApi): string {
-  const type = column.sourceType ? ` · ${column.sourceType}` : "";
-  return disabled
-    ? `${column.sourceField}${type} · ${i18n.t("detail.columnUnavailable")}`
-    : `${column.sourceField}${type}`;
 }

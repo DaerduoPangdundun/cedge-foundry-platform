@@ -7,7 +7,7 @@ export function platformCoreDataConnectionConnectorAdapters(
   options: PlatformCoreRuntimeServiceOptions
 ): DataConnectionConnectorAdapter[] {
   return dedupeDataConnectionConnectorAdapters([
-    ...builtInDataConnectionConnectorAdapters({ appRoot }),
+    ...builtInDataConnectionConnectorAdapters({ appRoot,namespace:options.runtimeId }),
     ...(options.dataConnectionConnectorAdapters ?? [])
   ]);
 }

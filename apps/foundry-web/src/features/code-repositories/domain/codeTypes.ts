@@ -4,7 +4,7 @@ import type { FoundryCodeFile } from "../../../shared/types";
 export type CodePrimaryMode = "code" | "branches" | "pullRequests" | "checks" | "settings";
 export type CodeAuxiliaryMode = "lineage" | "repositoryActivity";
 export type CodeMode = CodePrimaryMode | CodeAuxiliaryMode;
-export type CodeCreateOpenTarget = "repository" | "vscode";
+export type CodeCreateOpenTarget = "repository" | "download";
 export type CodeNewRepositoryTemplateId = "standard" | "spark";
 export type CodeActivityView =
   | "files"
@@ -40,6 +40,10 @@ export type CodeNewRepositoryTemplate = {
 export type CodeLibraryPackage = {
   id: string;
   name: string;
+  spec: string;
   descriptionKey: MessageKey;
   installed?: boolean;
+  locked?: boolean;
+  builtin?: boolean;
+  resolvedVersion?: string;
 };

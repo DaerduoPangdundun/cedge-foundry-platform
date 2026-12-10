@@ -79,6 +79,10 @@ export interface DataConnectionStreamRecordPageOptions
   extends DataConnectionStreamRecordListFilters {
   limit?: number;
   cursor?: DataConnectionStreamRecordCursor;
+  sourcePositions?: {
+    kind: DataConnectionStreamRecord["checkpointKind"];
+    checkpoints: readonly string[];
+  };
 }
 
 export interface DataConnectionStreamReplayPageOptions

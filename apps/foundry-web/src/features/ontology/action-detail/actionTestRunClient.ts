@@ -1,5 +1,5 @@
 import type {
-  ActionTestRunEvidenceRecord,
+  ActionTestRunEvidenceListResponse,
   ActionTestRunExecutionResponse,
   ActionTestRunPlanResponse,
   ActionTestRunRequest
@@ -8,37 +8,36 @@ import { apiGet, apiPost } from "../../../shared/api";
 import { withProjectResourceQuery } from "../../../shared/project-query";
 import type { ActionType } from "../../../shared/types";
 
-export function actionTestRunPlanPath(actionType: ActionType): string | null {
-  const projectId = actionType.projectId ?? actionType.projectBinding?.projectId;
+export function actionTestRunPlanPath(actionType: ActionType, branchId?: string): string | null {
+  if (actionType.localDraft && !actionType.draftId) return null;
+  const projectId = actionType.projectId?.trim() || actionType.projectBinding?.projectId?.trim();
   if (!projectId) return null;
   const scopedPath = withProjectResourceQuery(
     `/api/action-types/${encodeURIComponent(actionType.id)}/test-run/plan`,
     projectId,
     actionType.resourceId ?? actionType.projectBinding?.resourceId,
-    actionType.resourceType ?? actionType.projectBinding?.resourceType
+    actionType.resourceType ?? actionType.projectBinding?.resourceType,
+    branchId
   );
-  return actionType.draftId
-    ? `${scopedPath}&draftId=${encodeURIComponent(actionType.draftId)}`
+  const draftId = actionType.draftStatus === "published" ? undefined : actionType.draftId;
+  return draftId
+    ? `${scopedPath}&draftId=${encodeURIComponent(draftId)}`
     : scopedPath;
 }
 
 export async function planActionTestRun(
-  actionType: ActionType,
+  planPath: string,
   request: ActionTestRunRequest,
   signal?: AbortSignal
 ): Promise<ActionTestRunPlanResponse> {
-  const path = actionTestRunPlanPath(actionType);
-  if (!path) throw new Error("Action Test Run requires an explicit project scope.");
-  return apiPost<ActionTestRunPlanResponse>(path, request, { signal });
+  return apiPost<ActionTestRunPlanResponse>(planPath, request, { signal });
 }
 
 export async function executeActionTestRun(
-  actionType: ActionType,
+  planPath: string,
   request: ActionTestRunRequest,
   signal?: AbortSignal
 ): Promise<ActionTestRunExecutionResponse> {
-  const planPath = actionTestRunPlanPath(actionType);
-  if (!planPath) throw new Error("Action Test Run requires an explicit project scope.");
   return apiPost<ActionTestRunExecutionResponse>(
     planPath.replace("/test-run/plan", "/test-run"),
     request,
@@ -47,14 +46,11 @@ export async function executeActionTestRun(
 }
 
 export async function listActionTestRunEvidence(
-  actionType: ActionType,
+  planPath: string,
   signal?: AbortSignal
-): Promise<ActionTestRunEvidenceRecord[]> {
-  const planPath = actionTestRunPlanPath(actionType);
-  if (!planPath) throw new Error("Action Test Run evidence requires an explicit project scope.");
-  const response = await apiGet<{ records: ActionTestRunEvidenceRecord[] }>(
+): Promise<ActionTestRunEvidenceListResponse> {
+  return apiGet<ActionTestRunEvidenceListResponse>(
     planPath.replace("/test-run/plan", "/test-runs"),
     { signal }
   );
-  return response.records;
 }

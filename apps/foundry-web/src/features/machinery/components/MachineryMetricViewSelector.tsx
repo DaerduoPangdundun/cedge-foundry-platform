@@ -1,6 +1,7 @@
 import { HTMLSelect, Icon } from "@blueprintjs/core";
 import type { MachineryProcessDefinition } from "#shared/machinery";
 import { useI18n } from "../../../i18n/context";
+import { machineryMetricViewLabel } from "./machineryMetricViewLabel";
 
 type MachineryMetricView = MachineryProcessDefinition["analysis"]["metricViews"][number];
 
@@ -30,7 +31,7 @@ export function MachineryMetricViewSelector({
         value={activeViewId}
       >
         {views.map((view) => (
-          <option key={view.id} value={view.id}>{view.label}</option>
+          <option key={view.id} value={view.id}>{machineryMetricViewLabel(view, i18n)}</option>
         ))}
       </HTMLSelect>
     </label>

@@ -233,6 +233,7 @@ export function MachineryAnalysisPanel({
               {i18n.t("machinery.analysis.summary", {
                 conforming: conformance.conforming,
                 deviating: conformance.deviating,
+                unknown: conformance.unknown ?? 0,
               })}
             </span>
           </div>

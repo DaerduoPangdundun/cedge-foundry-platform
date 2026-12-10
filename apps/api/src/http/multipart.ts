@@ -61,7 +61,7 @@ export async function parseSingleFileMultipart(
           return;
         }
         fieldName = name;
-        fileName = info.filename;
+        fileName = decodeMultipartFileName(info.filename);
         mimeType = info.mimeType || mimeType;
         file.on("data", (chunk: Buffer) => {
           sizeBytes += chunk.length;
@@ -107,6 +107,14 @@ export async function parseSingleFileMultipart(
   }
 }
 
+function decodeMultipartFileName(value: string): string {
+  // Some clients send UTF-8 filename bytes while the multipart parser exposes
+  // them as a Latin-1 string. Repair only when the Latin-1 round-trip is valid;
+  // an already-correct Unicode filename would otherwise become replacement text.
+  const repaired = Buffer.from(value, "latin1").toString("utf8");
+  return repaired.includes("\uFFFD") ? value : repaired;
+}
+
 export function requireMultipartFile(
   request: IncomingMessage,
   maximumBytes: number,
@@ -120,4 +128,16 @@ export function requireMultipartFile(
   if (file.fieldName !== "file") throw new HttpBodyError(`${label} upload file field must be named 'file'`, 400);
   if (file.sizeBytes > maximumBytes) throw new HttpBodyError(`${label} exceeds the ${maximumBytes} byte limit`, 413);
   return file;
+}
+
+export function optionalMultipartBooleanField(
+  fields: Readonly<Record<string, string>>,
+  name: string,
+  label: string
+): boolean | undefined {
+  const value = fields[name]?.trim().toLowerCase();
+  if (!value) return undefined;
+  if (value === "true") return true;
+  if (value === "false") return false;
+  throw new HttpBodyError(`${label} field '${name}' must be true or false`, 400);
 }

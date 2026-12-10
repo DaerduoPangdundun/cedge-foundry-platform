@@ -1,12 +1,19 @@
+import {ActionPrincipalPicker} from "./ActionPrincipalPicker";
 import type { WriteProposalRequest } from "#shared/actions";
+import { actionParameterIsTimestamp } from "#shared/actions";
+import { ontologyResourceBinding, type OntologyResourceBinding } from "#shared/ontology";
+import { actionTimestampFromLocal, actionTimestampToLocal } from "../domain/actionTimestamp";
+import { objectExplorerActionMatchesBinding } from "../domain/objectExplorerSelection";
 import type { PlatformObjectRecord } from "#shared/objects";
 import { Button, Callout, Dialog, FormGroup, HTMLSelect, InputGroup, Spinner, Tag } from "@blueprintjs/core";
 import "../../../styles/vendor/blueprint-deferred-forms.scss";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { useI18n } from "../../../i18n/context";
+import { projectApprovalRoute } from "../../control-panel/shared/projectApprovalRoute";
 import type { ActionParameter, ActionType } from "../../../shared/types";
 import {
   loadObjectExplorerActionTypes,
+  saveObjectExplorerActionTarget,
   submitObjectExplorerProposal
 } from "../client/objectExplorerClient";
 
@@ -17,9 +24,11 @@ type ActionLoadState =
   | { status: "error"; actions: ActionType[]; message: string };
 
 export function ObjectRecordActions({
+  actionBinding,
   projectId,
   record
 }: {
+  actionBinding?: OntologyResourceBinding;
   projectId: string | null | undefined;
   record: PlatformObjectRecord;
 }) {
@@ -39,7 +48,9 @@ export function ObjectRecordActions({
     const controller = new AbortController();
     setState({ status: "loading", actions: [] });
     void loadObjectExplorerActionTypes(projectId, controller.signal).then((response) => {
-      const actions = objectExplorerActionsForRecord(response.actionTypes, record);
+      if (controller.signal.aborted) return;
+      const actions = objectExplorerActionsForRecord(response.actionTypes, record)
+        .filter(candidate => objectExplorerActionMatchesBinding(candidate, actionBinding));
       setState({ status: "ready", actions });
     }).catch((loadError: unknown) => {
       if (controller.signal.aborted) return;
@@ -50,12 +61,13 @@ export function ObjectRecordActions({
       });
     });
     return () => controller.abort();
-  }, [projectId, record.objectTypeId]);
+  }, [actionBinding, projectId, record.objectTypeId]);
 
   const visibleParameters = useMemo(
     () => (action?.parameters ?? []).filter((parameter) => parameter.visibility !== "hidden"),
     [action]
   );
+  const targetParameter = action ? objectExplorerRecordTargetParameter(action, record) : undefined;
 
   function openAction(selected: ActionType) {
     setAction(selected);
@@ -74,14 +86,22 @@ export function ObjectRecordActions({
     setError(null);
     setProposalId(null);
     try {
-      const parameters = objectExplorerActionParameters(visibleParameters, values);
+      const parameters = objectExplorerActionParameters(
+        visibleParameters.filter((parameter) => parameter.id !== targetParameter?.id), values
+      );
+      if (targetParameter) parameters[targetParameter.id] = {
+        objectTypeId: record.objectTypeId, objectId: record.objectId
+      };
+      const binding = ontologyResourceBinding(action);
+      const savedObjectSetId = await saveObjectExplorerActionTarget(projectId, record, binding);
       const request: WriteProposalRequest = {
         question: `${action.title || action.id}: ${record.displayName || record.objectId}`,
         actionTypeId: action.id,
+        expectedActionTypeVersion: action.version,
         projectId,
-        resourceId: action.resourceId,
-        resourceType: action.resourceType,
+        ...binding,
         target: `${record.objectTypeId}/${record.objectId}`,
+        savedObjectSetId,
         parameters,
         rationale: action.description || `Apply ${action.title || action.id} from Object Explorer`,
         persist: true
@@ -117,19 +137,27 @@ export function ObjectRecordActions({
       </div>
 
       <Dialog
+        usePortal={false}
         isOpen={Boolean(action)}
         title={action?.title || action?.id}
         onClose={() => !submitting && setAction(null)}
       >
         <div className="bp6-dialog-body">
-          <Callout icon="cube">
+          <Callout icon="cube" style={{overflowWrap:"anywhere"}}>
             {record.displayName || record.objectId} <Tag minimal>{record.objectTypeId}</Tag>
           </Callout>
           {visibleParameters.map((parameter) => (
+            action?.principalAssignment?.principalParameterId === parameter.id && projectId ?
+            <ActionPrincipalPicker key={parameter.id} projectId={projectId} actionTypeId={action.id} parameterId={parameter.id}
+              objectId={record.objectId} label={parameter.label || parameter.id} value={values[parameter.id] ?? ""}
+              onChange={value => setValues(current => ({...current, [parameter.id]: value}))}/> :
             <ActionParameterField
               key={parameter.id}
               parameter={parameter}
-              value={values[parameter.id] ?? ""}
+              value={parameter.id === targetParameter?.id
+                ? record.displayName || record.objectId
+                : values[parameter.id] ?? ""}
+              readOnly={parameter.id === targetParameter?.id}
               onChange={(value) => setValues((current) => ({ ...current, [parameter.id]: value }))}
             />
           ))}
@@ -137,6 +165,9 @@ export function ObjectRecordActions({
           {proposalId ? (
             <Callout intent="success" icon="endorsed">
               {i18n.t("actionDetail.actionLog.id")}: <code>{proposalId}</code>
+              {projectId ? <p><a href={projectApprovalRoute(window.location.href, projectId, proposalId)} target="_blank" rel="noopener noreferrer">
+                {i18n.t("controlPanel.approvals.title")}
+              </a></p> : null}
             </Callout>
           ) : null}
         </div>
@@ -146,6 +177,7 @@ export function ObjectRecordActions({
             <Button
               intent="primary"
               loading={submitting}
+              disabled={Boolean(proposalId)}
               text={i18n.t("detail.submitAction")}
               onClick={() => void submit()}
             />
@@ -156,37 +188,66 @@ export function ObjectRecordActions({
   );
 }
 
-function ActionParameterField({
+export function ActionParameterField({
   parameter,
   value,
+  readOnly = false,
   onChange
 }: {
   parameter: ActionParameter;
   value: string;
+  readOnly?: boolean;
   onChange: (value: string) => void;
 }) {
-  const disabled = parameter.inputMode === "read_only";
-  const label = parameter.label || parameter.id;
+  const i18n = useI18n();
+  const inputId = useId();
+  const disabled = readOnly || parameter.inputMode === "read_only";
+  const timestamp = actionParameterIsTimestamp(parameter);
+  const label = (parameter.label || parameter.id) + (timestamp ? ` (${Intl.DateTimeFormat().resolvedOptions().timeZone})` : "");
   if (parameter.enumValues?.length) {
     return (
-      <FormGroup label={label} labelInfo={parameter.required ? "(required)" : undefined}>
-        <HTMLSelect disabled={disabled} fill value={value} onChange={(event) => onChange(event.currentTarget.value)}>
-          <option value="">Select</option>
+      <FormGroup label={label} labelFor={inputId} labelInfo={parameter.required ? "(required)" : undefined}>
+        <HTMLSelect id={inputId} disabled={disabled} fill value={value} onChange={(event) => onChange(event.currentTarget.value)}>
+          <option value="">{i18n.t("ontology.objectExplorer.select")}</option>
           {parameter.enumValues.map((option) => <option key={option} value={option}>{option}</option>)}
         </HTMLSelect>
       </FormGroup>
     );
   }
   return (
-    <FormGroup label={label} labelInfo={parameter.required ? "(required)" : undefined}>
+    <FormGroup label={label} labelFor={inputId} labelInfo={parameter.required ? "(required)" : undefined}>
       <InputGroup
+        id={inputId}
         disabled={disabled}
         placeholder={parameter.defaultValue?.kind === "current_object" ? "Current object" : undefined}
-        type={parameter.type === "number" ? "number" : undefined}
-        value={value}
+        type={timestamp ? "datetime-local" : parameter.type === "number" ? "number" : undefined}
+        step={timestamp ? 1 : undefined}
+        value={timestamp ? actionTimestampToLocal(value) : value}
         onChange={(event) => onChange(event.currentTarget.value)}
       />
     </FormGroup>
+  );
+}
+
+export function objectExplorerRecordTargetParameter(
+  action: ActionType,
+  record: Pick<PlatformObjectRecord, "objectTypeId">
+): ActionParameter | undefined {
+  if (action.ontology.primaryObjectType !== record.objectTypeId) return;
+  const targetIds = new Set((action.effects ?? []).flatMap((effect) =>
+    (effect.kind === "update" || effect.kind === "delete")
+    && (effect.targetObjectTypeId ?? effect.target) === record.objectTypeId
+    && effect.objectParameterId ? [effect.objectParameterId] : []
+  ));
+  if (targetIds.size !== 1) return;
+  return action.parameters?.find((parameter) =>
+    targetIds.has(parameter.id)
+    && parameter.type === "object_ref"
+    && parameter.objectType === record.objectTypeId
+    && parameter.required
+    && parameter.visibility !== "hidden"
+    && parameter.inputMode !== "read_only"
+    && !parameter.defaultValue
   );
 }
 
@@ -204,7 +265,7 @@ export function objectExplorerActionParameters(
       }
       continue;
     }
-    result[parameter.id] = parameter.type === "number"
+    result[parameter.id] = actionParameterIsTimestamp(parameter) ? actionTimestampFromLocal(raw) : parameter.type === "number"
       ? Number(raw)
       : parameter.type === "boolean"
         ? raw === "true"

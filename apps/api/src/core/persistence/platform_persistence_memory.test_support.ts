@@ -1,4 +1,5 @@
 import type { PlatformPersistenceService } from "./platform_persistence_service.js";
+import { createMemoryAgentSituationRepository } from "../../platform/agent-supervision/platform_agent_supervision_storage.js";
 import { createPlatformGovernedExternalTaskPersistence } from "./platform_governed_external_task_persistence.js";
 import { createMemoryPlatformPersistenceContext } from "./platform_persistence_memory_state.test_support.js";
 import { createMemoryCorePersistence } from "./platform_persistence_memory_core.test_support.js";
@@ -22,6 +23,7 @@ import { createPlatformMarketplaceConnectedHubPersistence } from "./platform_mar
 import { createPlatformMarketplaceInstallationDraftPersistence } from "./platform_marketplace_installation_draft_persistence.js";
 import { createMemoryPlatformGeneratedJoinEdgePersistence } from "./platform_generated_join_edge_memory.test_support.js";
 import { createPlatformMobilePersistence } from "./platform_mobile_persistence.js";
+import {createMemoryApplicationResultSharePersistence} from "./platform_application_result_share_persistence.js";
 
 export function createMemoryPlatformPersistence(): PlatformPersistenceService {
   const context = createMemoryPlatformPersistenceContext();
@@ -40,8 +42,15 @@ export function createMemoryPlatformPersistence(): PlatformPersistenceService {
   Object.assign(service, createMemoryWriteBatchPersistence(context, service));
   Object.assign(service, createMemoryPersistenceExtensions(context));
   Object.assign(service, {
+    supportsExecutionProjectBatch: true,
+    applicationResultShares:createMemoryApplicationResultSharePersistence(),
     executions: createMemoryPlatformExecutionKernel(),
-    ontologyGeneratedJoinEdges: createMemoryPlatformGeneratedJoinEdgePersistence(),
+    agentGoals: createMemoryAgentGoalRepository(),
+    agentSituations: createMemoryAgentSituationRepository(),
+    ontologyGeneratedJoinEdges: createMemoryPlatformGeneratedJoinEdgePersistence({
+      writeBatch: (operations) => service.writeBatch!(operations),
+      withAdvisoryLock: service.withAdvisoryLock!
+    }),
     actionAttachments: createPlatformActionAttachmentPersistence(service as PlatformPersistenceService),
     logicFunctionDeployments: createPlatformLogicFunctionDeploymentPersistence(
       service as PlatformPersistenceService,
@@ -55,3 +64,4 @@ export function createMemoryPlatformPersistence(): PlatformPersistenceService {
   });
   return service as PlatformPersistenceService;
 }
+import {createMemoryAgentGoalRepository} from "../../platform/agent-supervision/platform_agent_supervision_storage.js";

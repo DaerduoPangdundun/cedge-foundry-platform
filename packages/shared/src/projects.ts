@@ -9,6 +9,16 @@ import type {
   PlatformDatasetKernelTransaction
 } from "./platform_dataset_kernel.js";
 import type { PageEnvelope } from "./pagination.js";
+import type { CadProjectUnitPolicy, CadProjectUnitPolicyUpdate } from "./projects_cad_units.js";
+export const ACCOUNT_PROJECT_FILE_QUOTA_BYTES = 300_000_000;
+export const PROJECT_FILE_STORAGE_QUOTA_EXCEEDED = "project_file_storage_quota_exceeded";
+
+export function platformAccountProjectFileQuotaBytes(storageGb?: number): number {
+  if (storageGb === undefined || !Number.isFinite(storageGb) || storageGb < 0) return ACCOUNT_PROJECT_FILE_QUOTA_BYTES;
+  return Math.min(Number.MAX_SAFE_INTEGER, Math.floor(storageGb * 1_000_000_000));
+}
+export { CAD_DRAWING_UNIT_SYMBOLS, cadDeclaredUnitsCode, normalizeCadProjectUnitPolicy, normalizeCadProjectUnitPolicyUpdate } from "./projects_cad_units.js";
+export type { CadProjectUnitPolicy, CadProjectUnitPolicyUpdate, CadProjectDrawingUnitOverride } from "./projects_cad_units.js";
 import type {
   PlatformStorageKernelReadSurfaceContract
 } from "./platform_storage_kernel.js";
@@ -18,7 +28,6 @@ export type PlatformProjectKind = "demo" | "system" | "test" | "workspace";
 export interface PlatformProjectDefinition {
   projectId: string;
   projectName: string;
-  portfolio: string;
   description: string;
   kind: PlatformProjectKind;
   defaultSection: string;
@@ -33,12 +42,10 @@ export interface PlatformProjectDefinition {
 
 export const OFFICIAL_DEMO_PROJECT_ID = "official-demo-project";
 export const OFFICIAL_DEMO_PROJECT_NAME = "official demo project";
-export const OFFICIAL_DEMO_PROJECT_PORTFOLIO = "Official Demo";
 
 export const OFFICIAL_DEMO_PROJECT: PlatformProjectDefinition = {
   projectId: OFFICIAL_DEMO_PROJECT_ID,
   projectName: OFFICIAL_DEMO_PROJECT_NAME,
-  portfolio: OFFICIAL_DEMO_PROJECT_PORTFOLIO,
   description: "Default built-in project for demo files, sample datasets, workshop documents, and runtime walkthrough assets.",
   kind: "demo",
   defaultSection: "files",
@@ -51,7 +58,6 @@ export const HONG_KONG_SCHOOL_PROJECT_ID = "project-item-5d38fcb6";
 export const HONG_KONG_SCHOOL_PROJECT: PlatformProjectDefinition = {
   projectId: HONG_KONG_SCHOOL_PROJECT_ID,
   projectName: "Hong Kong School Operations",
-  portfolio: "Education",
   description: "Governed school admissions, family communications, student support, and policy knowledge demonstration.",
   kind: "demo",
   defaultSection: "overview",
@@ -66,7 +72,6 @@ export const SINGAPORE_MARITIME_OPERATIONS_PROJECT_ID = "project-singapore-marit
 export const SINGAPORE_MARITIME_OPERATIONS_PROJECT: PlatformProjectDefinition = {
   projectId: SINGAPORE_MARITIME_OPERATIONS_PROJECT_ID,
   projectName: "Singapore Maritime Operations",
-  portfolio: "Maritime Operations",
   description: "English Singapore maritime operations project with governed OCEANS-X vessel and weather connections.",
   kind: "demo",
   defaultSection: "overview",
@@ -141,7 +146,6 @@ export function officialDemoProjectResourceFileUrl(resourceId: string, fileId: s
 export const SQL_STUDIO_PROJECT: PlatformProjectDefinition = {
   projectId: "ia2-bfe8-8b690afd62b6",
   projectName: "sql-studio",
-  portfolio: "Ontologize Public-33fd9b",
   description: "",
   kind: "workspace",
   defaultSection: "files",
@@ -157,8 +161,8 @@ export const MAP_LAYER_RESOURCE_TYPE = "runtime-map-layer";
 export const MAP_TEMPLATE_RESOURCE_TYPE = "runtime-map-template";
 export { RUNTIME_NOTEPAD_RESOURCE_TYPE } from "./notepad_resource.js";
 export { VERTEX_GRAPH_RESOURCE_TYPE } from "./vertex_resource.js";
-export { DATA_PIPELINE_RESOURCE_TYPE } from "./pipeline_resource.js";
-export { MACHINERY_RESOURCE_TYPE } from "./machinery_resource.js";
+export { DATA_PIPELINE_RESOURCE_TYPE } from "./domains/pipeline/pipeline_resource.js";
+export { MACHINERY_RESOURCE_TYPE } from "./domains/machinery/machinery_resource.js";
 export {
   MODEL_RESOURCE_TYPE,
   MODEL_STUDIO_RESOURCE_TYPE,
@@ -376,7 +380,6 @@ export interface PlatformProjectStorageRecord {
   projectId: string;
   name: string;
   description?: string;
-  portfolio: string;
   status: PlatformProjectStatus;
   icon: string;
   createdAt: string;
@@ -386,7 +389,17 @@ export interface PlatformProjectStorageRecord {
   tags: string[];
   members: PlatformProjectMemberRecord[];
   ontologyResourceAccess?: PlatformProjectOntologyResourceAccessPolicy[];
+  /** Resource restrictions intersect project membership; an omitted resource inherits project access. */
+  resourceReadAccess?: PlatformProjectResourceReadAccessPolicy[];
+  /** Confirmed through project management; never inferred from an assistant message. */
+  cadUnitPolicy?: CadProjectUnitPolicy;
   metadata?: Record<string, unknown>;
+}
+
+export interface PlatformProjectResourceReadAccessPolicy {
+  resourceId: string;
+  /** Verified user and group principal IDs. An empty list denies ordinary readers. */
+  principalIds: string[];
 }
 
 /** API/service project view. Authorization must use effectiveAccess or explicit membership checks. */
@@ -407,6 +420,14 @@ export interface PlatformProjectResourceFileMetadata {
   sha256: string;
   createdAt: string;
   createdBy: string;
+}
+
+export interface PlatformProjectResourceFileLookupResponse {
+  ok: true;
+  kind: "platform_project_resource_file_lookup";
+  generatedAt: string;
+  sha256: string;
+  item: PlatformProjectResourceFileMetadata | null;
 }
 
 export type PlatformProjectResourceFileRecord = PlatformProjectResourceFileMetadata;
@@ -506,25 +527,28 @@ export interface PlatformProjectResourceRecord {
 }
 
 export interface PlatformProjectCreateRequest {
+  idempotencyKey?: string;
   name?: string;
   description?: string;
-  portfolio?: string;
   actor?: string;
   tags?: unknown;
   members?: unknown;
   ontologyResourceAccess?: unknown;
+  resourceReadAccess?: unknown;
   metadata?: unknown;
 }
 
 export interface PlatformProjectUpdateRequest {
   expectedUpdatedAt?: string;
+  /** Replace confirmed project units, or null to withdraw; requires expectedUpdatedAt. */
+  cadUnitPolicy?: CadProjectUnitPolicyUpdate | null;
   name?: string;
   description?: string | null;
-  portfolio?: string | null;
   status?: string;
   actor?: string;
   tags?: unknown;
   ontologyResourceAccess?: unknown;
+  resourceReadAccess?: unknown;
   metadata?: unknown;
 }
 
@@ -894,3 +918,4 @@ export interface PlatformProjectResourceFileCompactionResponse {
 export function stringProjectId(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
 }
+export * from "./tabular_file_schema.js";

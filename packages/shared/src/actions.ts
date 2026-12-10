@@ -1,3 +1,6 @@
+export type {ActionAttachmentReference, ActionAttachmentUploadResponse, ActionMediaUploadReference, ActionMediaReference, ActionMediaUploadResponse} from "./domains/actions/action_media.js";
+export type {WriteExecutionOutboxListResponse} from './domains/actions/action_outbox_list_response.js';
+export type { WriteExecutionOutboxDrainRequest, WriteExecutionOutboxDrainSummary, WriteExecutionOutboxDrainResponse, WriteExecutionOutboxRetryRequest, WriteExecutionOutboxRetryResponse, WriteExecutionRevertRequest, WriteExecutionRevertResponse } from './domains/actions/action_outbox_responses.js';
 import type {
   AgentAuditResult,
   AgentRiskLevel,
@@ -15,11 +18,11 @@ import type {
   ActionParameterVisibility,
   ActionStructFieldType,
   ActionStructParameterFieldDefinition
-} from "./action_parameter_contracts.js";
+} from "./domains/actions/action_parameter_contracts.js";
 import type {
   ActionDataConnectionExecutorBinding,
   ActionWebhookOutputDefinition
-} from "./action_execution_contracts.js";
+} from "./domains/actions/action_execution_contracts.js";
 import type {
   ModelStudioFramework,
   ModelStudioRuntimeExecutionMode,
@@ -28,6 +31,7 @@ import type {
   ModelStudioTaskType
 } from "./models.js";
 import type { SimulationRunProfileBinding } from "./simulation.js";
+import { failedDataConnectionWebhookRequiresReview } from "./domains/data-connection/data_connection_operations.js";
 import type {
   ActionCreatedLinkReference,
   ActionCreatedObjectReference,
@@ -41,7 +45,7 @@ import type {
   WriteExecutorRollbackPlan,
   WriteExecutorRollbackStatus,
   WriteOperation
-} from "./action_write_executor.js";
+} from "./domains/actions/action_write_executor.js";
 
 export type {
   ActionCreatedLinkReference,
@@ -56,7 +60,7 @@ export type {
   WriteExecutorRollbackPlan,
   WriteExecutorRollbackStatus,
   WriteOperation
-} from "./action_write_executor.js";
+} from "./domains/actions/action_write_executor.js";
 export type {
   ActionParameterConstraintsDefinition,
   ActionParameterInputMode,
@@ -64,17 +68,31 @@ export type {
   ActionParameterVisibility,
   ActionStructFieldType,
   ActionStructParameterFieldDefinition
-} from "./action_parameter_contracts.js";
+} from "./domains/actions/action_parameter_contracts.js";
 export type {
   ActionDataConnectionExecutorBinding,
   ActionWebhookOutputDefinition,
   ActionWebhookOutputType
-} from "./action_execution_contracts.js";
+} from "./domains/actions/action_execution_contracts.js";
 
 export type WriteProposalStatus = "draft" | "approved" | "rejected" | "withdrawn" | "executed" | "failed" | "reverted";
+
+/** Canonical identity text shared by native idempotency and read-only proposal lookup. */
+export function actionProposalIdempotencyIdentityText(input: {
+  organizationId: string; spaceId: string; projectId: string; actor: string;
+  actionTypeId?: string; key: string;
+}): string {
+  return JSON.stringify({
+    ...(input.actionTypeId !== undefined ? { actionTypeId: input.actionTypeId } : {}),
+    actor: input.actor, key: input.key, organizationId: input.organizationId,
+    projectId: input.projectId, spaceId: input.spaceId
+  });
+}
 export type ActionTypeId = string;
 export type ActionTypeOperation = WriteOperation | (string & {});
 export type ActionValidationPhase = "proposal" | "approval" | "dry_run" | "execute";
+export { parseActionLogicEvidencePolicy } from "./domains/actions/action_logic_evidence.js";
+export type { ActionLogicEvidencePolicy, ActionLogicEvidenceReference, ActionLogicEvidenceReceipt, ActionLogicEvidenceCheckRequest, ActionLogicEvidenceCheckResponse } from "./domains/actions/action_logic_evidence.js";
 
 /** Immutable Simulation evidence that a governed decision proposal may cite. */
 export interface ActionSimulationEvidenceReference {
@@ -140,48 +158,15 @@ export interface ActionParameterDefinition {
   typeClasses?: OntologyPropertyTypeClass[];
 }
 
-export interface ActionAttachmentReference {
-  kind: "action_attachment";
-  attachmentId: string;
-  fileName: string;
-  contentType: string;
-  sizeBytes: number;
-  sha256: string;
+/** String timestamps use a governed temporal marker and canonical UTC wire values. */
+export function actionParameterIsTimestamp(parameter: Partial<Pick<ActionParameterDefinition, "type" | "typeClasses">>): boolean {
+  return parameter.type === "string" && parameter.typeClasses?.some(value => value.kind === "temporal" && value.name === "timestamp") === true;
 }
 
-export interface ActionAttachmentUploadResponse {
-  ok: true;
-  kind: "action_attachment_upload";
-  attachment: ActionAttachmentReference;
-  expiresAt: string;
-}
-
-export interface ActionMediaUploadReference {
-  kind: "action_media_upload";
-  uploadId: string;
-  mediaSourceRid: string;
-  fileName: string;
-  contentType: string;
-  sizeBytes: number;
-  sha256: string;
-}
-
-export interface ActionMediaReference {
-  kind: "media_reference";
-  mediaId: string;
-  uploadId: string;
-  mediaSourceRid: string;
-  fileName: string;
-  contentType: string;
-  sizeBytes: number;
-  sha256: string;
-}
-
-export interface ActionMediaUploadResponse {
-  ok: true;
-  kind: "action_media_upload";
-  media: ActionMediaUploadReference;
-  expiresAt: string;
+export function isCanonicalActionTimestamp(value: unknown): value is string {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value)) return false;
+  const parsed = new Date(value);
+  return Number.isFinite(parsed.getTime()) && parsed.toISOString() === value;
 }
 
 export interface ActionParameterDefaultValueDefinition {
@@ -543,7 +528,11 @@ export interface ActionNotificationRecipientDefinition {
   functionId?: string;
 }
 
+export {parseActionReminder} from "./domains/actions/action_reminder.js";
+export type {ActionReminderDefinition} from "./domains/actions/action_reminder.js";
+
 export interface ActionNotificationEffectConfiguration {
+  reminder?: import("./domains/actions/action_reminder.js").ActionReminderDefinition;
   recipients: ActionNotificationRecipientDefinition[];
   subject?: string;
   body?: string;
@@ -607,6 +596,7 @@ export interface ActionInterfaceExecutionResolution {
   concreteObjectId?: string;
   concreteTargetObjectTypeId?: OntologyObjectTypeId;
   concreteTargetObjectId?: string;
+  linkConstraintId?: string;
   concreteLinkTypeIds?: string[];
   concreteLinkBackings?: Array<{
     linkTypeId: string;
@@ -776,7 +766,21 @@ export interface ActionPreflightDefinition {
   };
 }
 
+export {parseActionAgentInput} from "./domains/actions/action_agent_input.js";
+export type {ActionAgentInputDefinition} from "./domains/actions/action_agent_input.js";
+export {parseActionAgentLifecycle} from "./domains/actions/action_agent_lifecycle.js";
+export type {ActionAgentLifecycleDefinition} from "./domains/actions/action_agent_lifecycle.js";
+
+export {parseActionAutomation} from "./domains/actions/action_automation.js";
+export type {ActionAutomationDefinition} from "./domains/actions/action_automation.js";
+
+export {parseActionPrincipalAssignment} from "./domains/actions/action_principal_assignment.js";
+export type {ActionPrincipalAssignmentDefinition} from "./domains/actions/action_principal_assignment.js";
+
 export interface ActionTypeDefinition {
+  logicEvidence?: import("./domains/actions/action_logic_evidence.js").ActionLogicEvidencePolicy;
+  principalAssignment?: import("./domains/actions/action_principal_assignment.js").ActionPrincipalAssignmentDefinition;
+  automation?: import("./domains/actions/action_automation.js").ActionAutomationDefinition;
   id: ActionTypeId;
   version: string;
   title: string;
@@ -794,6 +798,11 @@ export interface ActionTypeDefinition {
   riskLevel: AgentRiskLevel;
   executionMode: ActionExecutionMode;
   approvalRequired: boolean;
+  /** Administrator-reviewed intake policy carried by the published Action definition. */
+  automaticIntakePolicy?: { policyId: string; submitterPrincipalId: string };
+  /** Input mapping only; this does not authorize or trigger an Agent invocation. */
+  agentInput?: import("./domains/actions/action_agent_input.js").ActionAgentInputDefinition;
+  agentLifecycle?: import("./domains/actions/action_agent_lifecycle.js").ActionAgentLifecycleDefinition;
   realWriteEnvironmentFlag: string;
   parameters: ActionParameterDefinition[];
   form?: ActionFormDefinition;
@@ -1040,6 +1049,8 @@ export interface ActionExecutorDefinition {
   dataConnection?: ActionDataConnectionExecutorBinding;
 }
 
+export type PublishedActionOverlayBinding = Pick<ActionTypeDefinition, "id" | "projectId" | "resourceId" | "resourceType">;
+
 export interface ActionTypeRegistryResponse {
   ok: boolean;
   kind: "action_type_registry";
@@ -1054,6 +1065,8 @@ export interface ActionTypeRegistryResponse {
     markingProtected: number;
   };
   actionTypes: ActionTypeDefinition[];
+  /** Scoped identities of effective definitions served from published configuration. An empty list is authoritative. */
+  publishedOverlayBindings?: PublishedActionOverlayBinding[];
   configuration: ActionTypeConfigurationStatus;
   governance: {
     configurable: boolean;
@@ -1410,6 +1423,12 @@ export interface ActionTypeValidationAuditRecord {
 }
 
 export interface WriteProposalRequest {
+  /** Reject a new submission when its published Action contract has changed. */
+  expectedActionTypeVersion?: string;
+  logicEvidence?: import("./domains/actions/action_logic_evidence.js").ActionLogicEvidenceReference;
+  idempotencyKey?: string;
+  /** @internal Assigned by the authenticated API boundary, never accepted in public JSON. */
+  idempotencyRequestDigest?: string;
   question: string;
   actionTypeId?: ActionTypeId;
   projectId?: string;
@@ -1456,6 +1475,10 @@ export interface WriteProposalRequest {
     [key: string]: unknown;
   };
 }
+
+export type WriteProposalRequestLookupResponse = {
+  kind: "write_proposal_request_lookup";
+} & ({found: true; proposal: WriteProposalRecord} | {found: false; proposal: null});
 
 export interface WriteProposalAction {
   id: string;
@@ -1633,6 +1656,8 @@ export interface WriteDecisionReviewResponse {
 }
 
 export interface WriteProposalRecord {
+  logicEvidence?: import("./domains/actions/action_logic_evidence.js").ActionLogicEvidenceReceipt;
+  idempotency?: { keyDigest: string; requestDigest: string };
   proposalId: string;
   projectId?: string;
   resourceId?: string;
@@ -1697,6 +1722,13 @@ export interface WriteProposalRecord {
   blockedReason: string;
   approvedAt?: string;
   approvedBy?: string;
+  /** Machine decision evidence; approvedBy names the policy, never a fabricated human reviewer. */
+  approvalPolicy?: {
+    kind: "validated_intake";
+    policyId: string;
+    actionDigest: string;
+    submitterPrincipalId: string;
+  };
   approvalComment?: string;
   rejectedAt?: string;
   rejectedBy?: string;
@@ -1754,6 +1786,13 @@ export interface WriteProposalResponse {
 
 export interface WriteProposalListResponse {
   proposals: WriteProposalRecord[];
+}
+
+/** Exact persisted-parameter filters; authorization still comes from project scope. */
+export interface WriteProposalListQuery {
+  actionTypeIds?: string[];
+  parameterEquals?: Record<string, string>;
+  before?: { createdAt: string; proposalId: string };
 }
 
 export interface WriteProposalDetailResponse {
@@ -1979,7 +2018,9 @@ export interface WriteDryRunResponse {
 }
 
 export interface WriteExecutionRequest {
-  approvalSecret: string;
+  /** Legacy explicit confirmation. Prefer verified-principal attestation. */
+  approvalSecret?: string;
+  attestation?: "execute_as_current_principal";
   confirmRealWrite?: boolean;
 }
 
@@ -2000,6 +2041,7 @@ export interface ActionSideEffectDispatchResult {
   completedAt: string;
   dispatcherName: string;
   retryable: boolean;
+  externalReviewRequired?: true;
   blockers: string[];
   warnings: string[];
   outputPreview?: unknown;
@@ -2035,6 +2077,10 @@ export interface ActionNotificationInboxResponse {
   kind: "action_notification_inbox";
   generatedAt: string;
   notifications: ActionNotificationInboxRecord[];
+  page: {
+    limit: number;
+    nextCursor: string | null;
+  };
 }
 
 export interface WriteExecutionSideEffectPlan {
@@ -2062,6 +2108,8 @@ export interface WriteExecutorRevertVersionCheck {
 export interface WriteExecutorRevertResult {
   ok: boolean;
   reverted: boolean;
+  /** False certifies that no object mutation was submitted. */
+  mutationSubmitted?: boolean;
   revertedAt: string;
   executorName: string;
   operation: WriteOperation;
@@ -2077,6 +2125,16 @@ export interface WriteExecutionRevertPolicy {
   actionTypeVersion?: string;
   executorSupportedAtExecution: boolean;
   sideEffectsReverted: false;
+}
+
+export interface WriteExecutionOutboxInterruptedDispatch {
+  startedAt: string;
+  fence: number;
+}
+
+export interface WriteExecutionRevertDispatch {
+  dispatchId: string;
+  startedAt: string;
 }
 
 export interface WriteExecutionOutboxRecord {
@@ -2108,11 +2166,25 @@ export interface WriteExecutionOutboxRecord {
   executorAttached: boolean;
   executorDryRun?: WriteExecutorDryRunResult;
   executorExecution?: WriteExecutorExecutionResult;
+  interruptedDispatch?: WriteExecutionOutboxInterruptedDispatch;
   sideEffectPlan?: WriteExecutionSideEffectPlan;
   sideEffectExecutions?: ActionSideEffectExecutionRecord[];
   scheduleRuns?: ActionScheduleRunRecord[];
   revertPolicy?: WriteExecutionRevertPolicy;
+  revertDispatch?: WriteExecutionRevertDispatch;
   executorRevert?: WriteExecutorRevertResult;
+}
+
+export function writeExecutionOutboxRequiresExternalReview(outbox: WriteExecutionOutboxRecord): boolean {
+  const execution = outbox.executorExecution;
+  if (outbox.interruptedDispatch || execution?.externalReviewRequired
+    || (execution?.mutationSubmitted && execution.mutationAudit?.rollback.status === "manual_review_required")) return true;
+  const lastEffect = outbox.sideEffectExecutions?.at(-1);
+  if (!execution || execution.mutationSubmitted || outbox.status !== "failed" || lastEffect?.phase !== "pre_object_write" || lastEffect.effectKind !== "webhook"
+    || lastEffect.ok || lastEffect.completedAt !== execution.executedAt) return false;
+  const result = lastEffect.outputPreview as { webhookDispatch?: { dryRun?: unknown; deliveryOutcome?: unknown; statusCode?: unknown } } | undefined;
+  const dispatch = result?.webhookDispatch;
+  return dispatch?.dryRun === false && failedDataConnectionWebhookRequiresReview(dispatch.deliveryOutcome, dispatch.statusCode);
 }
 
 export interface WriteExecutionResult {
@@ -2120,63 +2192,7 @@ export interface WriteExecutionResult {
   executorDryRun?: WriteExecutorDryRunResult;
   executorExecution?: WriteExecutorExecutionResult;
 }
-
-export interface WriteExecutionOutboxListResponse {
-  ok: boolean;
-  kind: "write_execution_outbox";
-  generatedAt: string;
-  outbox: WriteExecutionOutboxRecord[];
-}
 export type { WriteExecutionOutboxAlertListResponse, WriteExecutionOutboxAlertRecord } from "./write-execution-outbox-alerts.js";
-export interface WriteExecutionOutboxDrainRequest {
-  limit?: number;
-  force?: boolean;
-}
-
-export interface WriteExecutionOutboxDrainSummary {
-  requested: number;
-  processed: number;
-  rescheduled: number;
-  executed: number;
-  failed: number;
-  skipped: number;
-  realWriteEnabled: boolean;
-  executorAttached: boolean;
-}
-
-export interface WriteExecutionOutboxDrainResponse {
-  ok: boolean;
-  kind: "write_execution_outbox_drain";
-  drainedAt: string;
-  summary: WriteExecutionOutboxDrainSummary;
-  outbox: WriteExecutionOutboxRecord[];
-}
-
-export interface WriteExecutionOutboxRetryRequest {
-  reason: string;
-  externalReviewConfirmed?: boolean;
-}
-
-export interface WriteExecutionOutboxRetryResponse {
-  ok: boolean;
-  kind: "write_execution_outbox_retry";
-  retriedAt: string;
-  outbox: WriteExecutionOutboxRecord;
-}
-
-export interface WriteExecutionRevertRequest {
-  attestation?: "revert_as_current_principal";
-  reason?: string;
-}
-
-export interface WriteExecutionRevertResponse {
-  ok: true;
-  kind: "write_execution_revert";
-  revertedAt: string;
-  proposal: WriteProposalRecord;
-  outbox: WriteExecutionOutboxRecord;
-  result: WriteExecutorRevertResult;
-}
 
 export interface WriteExecutionResponse {
   proposalId: string;

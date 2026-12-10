@@ -1,4 +1,5 @@
 .workflow-lineage-preview-dock {
+  container: workflow-preview / inline-size;
   display: grid;
   grid-template-rows: 30px minmax(0, 1fr);
   min-width: 0;
@@ -247,6 +248,19 @@
   color: #637384;
 }
 
+.workflow-lineage-artifact-evidence {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px;
+}
+
+.workflow-lineage-artifact-evidence code {
+  overflow-wrap: anywhere;
+}
+
 .workflow-lineage-preview-resources {
   display: grid;
   gap: 5px;
@@ -367,34 +381,50 @@
   padding: 12px;
 }
 
-.workflow-lineage-resource-card,
-.workflow-lineage-resource-row {
+.workflow-lineage-resource-card.bp6-button,
+.workflow-lineage-resource-row.bp6-button {
   width: 100%;
   border: 1px solid #d9e2eb;
   border-radius: 4px;
   background: #ffffff;
+  color: #263442;
   text-align: left;
-  cursor: pointer;
 }
 
-.workflow-lineage-resource-card {
+.workflow-lineage-resource-card > .bp6-button-text,
+.workflow-lineage-resource-row > .bp6-button-text {
   display: grid;
-  gap: 7px;
+  flex: 1;
+  min-width: 0;
+}
+
+.workflow-lineage-resource-card.bp6-button {
   margin-bottom: 9px;
   padding: 10px;
 }
 
-.workflow-lineage-resource-card:hover,
-.workflow-lineage-resource-row:hover {
+.workflow-lineage-resource-card > .bp6-button-text {
+  gap: 7px;
+}
+
+.workflow-lineage-resource-card.bp6-button:hover,
+.workflow-lineage-resource-row.bp6-button:hover {
   border-color: #2f80d0;
   background: #f7fbff;
 }
 
-.workflow-lineage-resource-card span {
+.workflow-lineage-resource-title {
+  display: flex;
+  align-items: center;
   gap: 8px;
+  min-width: 0;
 }
 
-.workflow-lineage-resource-card strong {
+.workflow-lineage-resource-title > .bp6-icon {
+  flex-shrink: 0;
+}
+
+.workflow-lineage-resource-title strong {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -406,11 +436,11 @@
   font-size: 11px;
 }
 
-.workflow-lineage-resource-card p {
-  margin: 0;
+.workflow-lineage-resource-summary {
   color: #44566c;
   font-size: 12px;
   line-height: 1.35;
+  overflow-wrap: anywhere;
 }
 
 .workflow-lineage-resources-table,
@@ -420,22 +450,18 @@
   padding: 14px;
 }
 
-.workflow-lineage-resource-row {
-  display: grid;
-  grid-template-columns: minmax(180px, 1fr) 140px 92px 90px 152px;
-  align-items: center;
+.workflow-lineage-resource-row.bp6-button {
   min-height: 42px;
   margin-bottom: 7px;
   padding: 8px 10px;
+}
+
+.workflow-lineage-resource-row > .bp6-button-text {
+  grid-template-columns: minmax(0, 1fr) 140px 92px 90px 152px;
+  align-items: center;
   gap: 10px;
 }
 
-.workflow-lineage-resource-row span {
-  gap: 8px;
-  font-weight: 600;
-}
-
-.workflow-lineage-resource-row span,
 .workflow-lineage-resource-row small,
 .workflow-lineage-resource-row em,
 .workflow-lineage-resource-row time {
@@ -443,10 +469,6 @@
   color: #647589;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.workflow-lineage-resource-row span {
-  color: #263442;
 }
 
 .workflow-lineage-resource-row em {
@@ -497,18 +519,34 @@
   color: #e6edf5;
 }
 
+.app-shell[data-theme="dark"] .workflow-lineage-resources-table {
+  background: #111923;
+}
+
 .app-shell[data-theme="dark"] .workflow-lineage-graph-toolbar,
 .app-shell[data-theme="dark"] .workflow-lineage-node,
 .app-shell[data-theme="dark"] .workflow-lineage-preview-dock,
 .app-shell[data-theme="dark"] .workflow-lineage-sql-console,
 .app-shell[data-theme="dark"] .workflow-lineage-sql-console-actions button,
-.app-shell[data-theme="dark"] .workflow-lineage-resource-card,
-.app-shell[data-theme="dark"] .workflow-lineage-resource-row,
+.app-shell[data-theme="dark"] .workflow-lineage-resource-card.bp6-button,
+.app-shell[data-theme="dark"] .workflow-lineage-resource-row.bp6-button,
 .app-shell[data-theme="dark"] .workflow-lineage-history article,
 .app-shell[data-theme="dark"] .workflow-lineage-preview-resources button {
   border-color: #2c3c4d;
   background: #17212c;
   color: #e6edf5;
+}
+
+.app-shell[data-theme="dark"] .workflow-lineage-resource-card.bp6-button:hover,
+.app-shell[data-theme="dark"] .workflow-lineage-resource-row.bp6-button:hover {
+  border-color: #6398c8;
+  background: #223248;
+}
+
+.app-shell[data-theme="dark"] .workflow-lineage-resource-card small,
+.app-shell[data-theme="dark"] .workflow-lineage-resource-summary,
+.app-shell[data-theme="dark"] .workflow-lineage-resource-row :is(small, em, time) {
+  color: #a9bbcf;
 }
 
 .app-shell[data-theme="dark"] .workflow-lineage-canvas-shell {

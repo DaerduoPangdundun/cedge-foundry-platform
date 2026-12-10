@@ -200,7 +200,7 @@ type MaterializationFailureResponse = {
   };
 };
 
-const DEFAULT_MATERIALIZATION_NAMESPACE = "foundry";
+const MATERIALIZATION_FAILURES_PATH = "/api/runtime/persistence/materializations?status=failed&limit=50";
 
 function formatByteCount(value: number | undefined): string {
   if (!Number.isFinite(value) || !value || value <= 0) return "0 B";
@@ -290,7 +290,7 @@ export function ControlPanelPersistence({ authSession }: { authSession: Platform
           datasetKernelRepairInventoryPath(repairNamespace)
         ),
         apiGet<MaterializationFailureResponse>(
-          `/api/runtime/persistence/materializations?namespace=${encodeURIComponent(DEFAULT_MATERIALIZATION_NAMESPACE)}&status=failed&limit=50`
+          MATERIALIZATION_FAILURES_PATH
         )
       ]);
       setSettings(response.settings);
@@ -411,10 +411,11 @@ export function ControlPanelPersistence({ authSession }: { authSession: Platform
     setMaterializationFailureActionJobId(job.jobId);
     setError(null);
     try {
+      const namespace = materializationFailures?.namespace;
       await apiPost(
         "/api/runtime/persistence/materializations/failures/reviews/lifecycle",
         {
-          namespace: materializationFailures?.namespace ?? DEFAULT_MATERIALIZATION_NAMESPACE,
+          ...(namespace ? { namespace } : {}),
           jobId: job.jobId,
           action,
           ...(action === "resolve" ? { resolution: materializationFailureResolution } : {}),
@@ -422,7 +423,7 @@ export function ControlPanelPersistence({ authSession }: { authSession: Platform
         }
       );
       setMaterializationFailures(await apiGet<MaterializationFailureResponse>(
-        `/api/runtime/persistence/materializations?namespace=${encodeURIComponent(materializationFailures?.namespace ?? DEFAULT_MATERIALIZATION_NAMESPACE)}&status=failed&limit=50`
+        namespace ? `${MATERIALIZATION_FAILURES_PATH}&namespace=${encodeURIComponent(namespace)}` : MATERIALIZATION_FAILURES_PATH
       ));
     } catch (actionError) {
       setError(serviceAccountErrorMessage(actionError, i18n.t("aipControl.persistence.materializationReviewActionFailed")));

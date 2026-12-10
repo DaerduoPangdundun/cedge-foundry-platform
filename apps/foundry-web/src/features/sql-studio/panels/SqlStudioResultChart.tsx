@@ -56,7 +56,7 @@ export function ResultChart({ table, maxRows }: { table: SqlStudioTable; maxRows
   const chartRows = aggregateResultChartRows(rows, numericColumn.id, labelColumn?.id).slice(0, 12);
   const histogramRows = numericColumn.synthetic === "rowCount"
     ? chartRows
-    : aggregateResultHistogramRows(rows, numericColumn.id).slice(0, 12);
+    : aggregateResultHistogramRows(rows, numericColumn.id, i18n.locale).slice(0, 12);
   const visibleRows = chartType === "histogram" ? histogramRows : chartRows;
   const maxValue = Math.max(...visibleRows.map((row) => Math.abs(row.value)), 1);
   const vegaSpec = resultChartVegaLiteSpec({
@@ -154,7 +154,7 @@ export function ResultChart({ table, maxRows }: { table: SqlStudioTable; maxRows
               <div>
                 <i />
               </div>
-              <strong>{row.value.toLocaleString()}</strong>
+              <strong>{i18n.number(row.value)}</strong>
             </div>
           ))}
         </div>
@@ -164,6 +164,7 @@ export function ResultChart({ table, maxRows }: { table: SqlStudioTable; maxRows
 }
 
 function ResultPieChart({ rows }: { rows: Array<{ label: string; value: number }> }) {
+  const i18n = useI18n();
   const total = Math.max(rows.reduce((sum, row) => sum + Math.abs(row.value), 0), 1);
   let offset = 0;
   const segments = rows.map((row, index) => {
@@ -189,7 +190,7 @@ function ResultPieChart({ rows }: { rows: Array<{ label: string; value: number }
           <div className="sql-studio-result-chart-pie-row" key={segment.label}>
             <i style={{ background: segment.color }} />
             <span title={segment.label}>{segment.label}</span>
-            <strong>{segment.value.toLocaleString()}</strong>
+            <strong>{i18n.number(segment.value)}</strong>
           </div>
         ))}
       </div>
@@ -279,4 +280,3 @@ function ResultChartColumnMenu({
     </Popover>
   );
 }
-

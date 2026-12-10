@@ -2,45 +2,78 @@ import { Alert, Button, Callout, Card, FormGroup, HTMLSelect, Icon, InputGroup, 
 import { useEffect, useMemo, useState } from "react";
 import { apiGet, apiPost } from "../../../shared/api";
 import { useI18n } from "../../../i18n/context";
-import { localizedText } from "../../../shared/localized-text";
 import { withProjectIdQuery } from "../../../shared/project-query";
 import { useVisibilityAwarePolling } from "../../../shared/useVisibilityAwarePolling";
 import type {
   ControlPanelSettingsResponse,
   GovernedExternalTaskAlertResponse,
   GovernedExternalTaskListResponse,
-  GovernedExternalTaskRunStatus,
   GovernedExternalTaskRunResponse,
   GovernedExternalTaskWorkerDesiredState,
   GovernedExternalTaskWorkerLifecycleAuditResponse,
   GovernedExternalTaskWorkerLifecycleResponse,
-  GovernedExternalTaskWorkerStatus,
   HealthResponse,
   PlatformAuthSessionResponse,
-  PlatformRuntimeLifecycleEvent,
   PlatformRuntimeLifecycleEventsResponse,
   PlatformPostgresBackupInventoryResponse,
-  PlatformRuntimeDiagnosticStatus,
   PlatformRuntimeDiagnosticsResponse,
-  PlatformRuntimeDiagnosticAlertEvent,
   PlatformRuntimeDiagnosticAlertEventsResponse,
   PlatformRuntimeDependencyHealthResponse,
-  PlatformRuntimeDependencyMonitorStatus,
   PlatformRuntimeDependencyMonitorStatusResponse,
-  PlatformRuntimeDependencyStatus,
-  PlatformRuntimeDependencyAlertEvent,
   PlatformRuntimeDependencyAlertEventsResponse,
   PlatformSystemSummaryResponse,
-  RuntimeBusinessCapability,
   RuntimeCapabilitiesResponse
 } from "../../../shared/types";
 import { PLATFORM_ADMIN_PERMISSION, sessionHasPlatformPermission } from "../shared/access";
 import { compactDateTimeLabel, serviceAccountErrorMessage } from "../shared/utils";
+import {
+  capabilityRows,
+  dateSlug,
+  buildRuntimeCapabilityCsv,
+  buildRuntimeBusinessCapabilityCsv,
+  indexRuntimeBusinessCapabilityIssues,
+  runtimeCapabilityRowsForFilter,
+  runtimeBusinessCapabilitiesForFilter,
+  type RuntimeCapabilityFilter,
+  type RuntimeBusinessCapabilityFilter
+} from "./runtime-capabilities/runtimeCapabilitiesModel";
+import {
+  booleanIntent,
+  booleanLabel,
+  runtimeLifecycleEventIntent,
+  runtimeDiagnosticIntent,
+  runtimeDiagnosticAlertIntent,
+  runtimeDependencyIntent,
+  runtimeDependencyAlertIntent,
+  runtimeDependencyMonitorIntent,
+  governedTaskStatusIntent,
+  governedTaskWorkerStatusIntent,
+  governedTaskWorkerDesiredStateIntent,
+  governedTaskAlertIntent,
+  runtimeDependencyAlertLabel,
+  runtimeDependencyOverallIntent,
+  runtimeDependencyReasonLabel,
+  runtimeDependencySchedulerMetrics,
+  runtimeDiagnosticAlertLabel,
+  byteSizeLabel,
+  uptimeLabel,
+  runtimeLifecycleEventLabel
+} from "./runtime-capabilities/runtimeCapabilitiesPresentation";
+import { RuntimeHealthCard, RuntimeBusinessCapabilityCard } from "./runtime-capabilities/RuntimeCapabilitiesCards";
 
-type RuntimeCapabilityFilter = "all" | "enabled" | "disabled";
-type RuntimeBusinessCapabilityFilter = "all" | RuntimeBusinessCapability["status"] | "issues";
-type RuntimeBusinessCapabilityValidationIssue =
-  NonNullable<RuntimeCapabilitiesResponse["businessCapabilityValidation"]>["issues"][number];
+export {
+  capabilityRows,
+  runtimeLifecycleEventIntent,
+  runtimeDiagnosticIntent,
+  runtimeDiagnosticAlertIntent,
+  runtimeDependencyIntent,
+  runtimeDependencyAlertIntent,
+  runtimeDependencyMonitorIntent,
+  governedTaskStatusIntent,
+  governedTaskWorkerStatusIntent,
+  governedTaskWorkerDesiredStateIntent
+};
+
 type GovernedTaskOperatorAction = { action: "cancel" | "retry"; runId: string; taskId: string };
 
 function apiGetWithSignal<T>(path: string, signal?: AbortSignal): Promise<T> {
@@ -65,219 +98,6 @@ type RuntimeReadinessResponse = {
   signal?: string;
   shutdownTimeoutMs: number;
 };
-
-type RuntimeCapabilityRow = {
-  id: string;
-  enabled: boolean;
-  kind: "installed" | "optional";
-};
-
-function asStringArray(value: unknown): string[] {
-  return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
-}
-
-function optionalCapabilityRows(value: unknown): RuntimeCapabilityRow[] {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return [];
-  return Object.entries(value).map(([id, enabled]) => ({
-    id,
-    enabled: enabled === true,
-    kind: "optional"
-  }));
-}
-
-function storageKernelCapabilityRows(summary: PlatformSystemSummaryResponse | undefined): RuntimeCapabilityRow[] {
-  const catalog = summary?.kernelCatalog;
-  if (!catalog) return [];
-  return catalog.capabilities.map((capability) => ({
-    id: capability.id,
-    enabled: capability.status === "ready",
-    kind: "installed" as const
-  }));
-}
-
-export function capabilityRows(summary: PlatformSystemSummaryResponse | undefined): RuntimeCapabilityRow[] {
-  const installed = asStringArray(summary?.installedCapabilities).map((id) => ({
-    id,
-    enabled: true,
-    kind: "installed" as const
-  }));
-  const storageKernel = storageKernelCapabilityRows(summary);
-  const optional = optionalCapabilityRows(summary?.optionalCapabilities);
-  const installedIds = new Set([...installed, ...storageKernel].map((row) => row.id));
-  return [
-    ...installed,
-    ...storageKernel.filter((row) => !installed.some((installedRow) => installedRow.id === row.id)),
-    ...optional.filter((row) => !installedIds.has(row.id))
-  ].sort((left, right) => left.id.localeCompare(right.id));
-}
-
-function booleanIntent(value: boolean | undefined): Intent {
-  if (value === true) return Intent.SUCCESS;
-  if (value === false) return Intent.WARNING;
-  return Intent.NONE;
-}
-
-function booleanLabel(value: boolean | undefined, i18n: ReturnType<typeof useI18n>): string {
-  if (value === undefined) return i18n.t("common.notAvailable");
-  return value ? i18n.t("common.yes") : i18n.t("common.no");
-}
-
-function capabilityTitle(capability: RuntimeBusinessCapability, locale: string): string {
-  return localizedText(capability.title, locale) ?? capability.id;
-}
-
-function capabilitySummary(capability: RuntimeBusinessCapability, locale: string): string {
-  return localizedText(capability.summary, locale) ?? capability.id;
-}
-
-function businessCapabilityIntent(status: RuntimeBusinessCapability["status"]): Intent {
-  if (status === "ready") return Intent.SUCCESS;
-  if (status === "partial" || status === "planned") return Intent.WARNING;
-  return Intent.DANGER;
-}
-
-export function runtimeLifecycleEventIntent(event: PlatformRuntimeLifecycleEvent): Intent {
-  if (event.event === "ready" || event.event === "recovered" || event.event === "stopped") return Intent.SUCCESS;
-  if (event.event === "failed") return Intent.DANGER;
-  return Intent.WARNING;
-}
-
-export function runtimeDiagnosticIntent(status: PlatformRuntimeDiagnosticStatus): Intent {
-  if (status === "healthy") return Intent.SUCCESS;
-  if (status === "critical") return Intent.DANGER;
-  return Intent.WARNING;
-}
-
-export function runtimeDiagnosticAlertIntent(event: PlatformRuntimeDiagnosticAlertEvent): Intent {
-  if (event.action === "resolved") return Intent.SUCCESS;
-  if (event.status === "critical") return Intent.DANGER;
-  return Intent.WARNING;
-}
-
-export function runtimeDependencyIntent(status: PlatformRuntimeDependencyStatus): Intent {
-  if (status === "ready") return Intent.SUCCESS;
-  if (status === "unavailable") return Intent.DANGER;
-  if (status === "degraded") return Intent.WARNING;
-  return Intent.NONE;
-}
-
-export function runtimeDependencyAlertIntent(event: PlatformRuntimeDependencyAlertEvent): Intent {
-  if (event.action === "resolved") return Intent.SUCCESS;
-  if (event.status === "unavailable") return Intent.DANGER;
-  return Intent.WARNING;
-}
-
-export function runtimeDependencyMonitorIntent(status: PlatformRuntimeDependencyMonitorStatus): Intent {
-  if (status === "healthy") return Intent.SUCCESS;
-  if (status === "stale") return Intent.DANGER;
-  return Intent.WARNING;
-}
-
-export function governedTaskStatusIntent(status: GovernedExternalTaskRunStatus): Intent {
-  if (status === "succeeded") return Intent.SUCCESS;
-  if (status === "failed" || status === "cancelled") return Intent.DANGER;
-  if (status === "running") return Intent.PRIMARY;
-  return Intent.WARNING;
-}
-
-export function governedTaskWorkerStatusIntent(status: GovernedExternalTaskWorkerStatus): Intent {
-  return status === "online" ? Intent.SUCCESS : Intent.DANGER;
-}
-
-export function governedTaskWorkerDesiredStateIntent(state: GovernedExternalTaskWorkerDesiredState): Intent {
-  if (state === "active") return Intent.SUCCESS;
-  if (state === "disabled") return Intent.DANGER;
-  return Intent.WARNING;
-}
-
-function governedTaskAlertIntent(severity: "warning" | "critical"): Intent {
-  return severity === "critical" ? Intent.DANGER : Intent.WARNING;
-}
-
-function runtimeDependencyAlertLabel(event: PlatformRuntimeDependencyAlertEvent, i18n: ReturnType<typeof useI18n>): string {
-  return i18n.t(`aipControl.runtime.dependencyAlertAction.${event.action}`);
-}
-
-function runtimeDependencyOverallIntent(status: PlatformRuntimeDependencyHealthResponse["status"]): Intent {
-  if (status === "healthy") return Intent.SUCCESS;
-  if (status === "unavailable") return Intent.DANGER;
-  return Intent.WARNING;
-}
-
-function runtimeDependencyReasonLabel(
-  dependency: PlatformRuntimeDependencyHealthResponse["dependencies"][number],
-  i18n: ReturnType<typeof useI18n>
-): string | undefined {
-  if (dependency.reason) return i18n.t(`aipControl.runtime.dependencyReason.${dependency.reason}`);
-  return dependency.message;
-}
-
-function runtimeDependencySchedulerMetrics(
-  dependency: PlatformRuntimeDependencyHealthResponse["dependencies"][number],
-  i18n: ReturnType<typeof useI18n>
-): string | undefined {
-  if (dependency.kind !== "scheduler" || !dependency.metadata) return undefined;
-  const ticks = Number(dependency.metadata.ticks ?? 0);
-  const failures = Number(dependency.metadata.failures ?? 0);
-  const intervalSeconds = Math.round(Number(dependency.metadata.intervalMs ?? 0) / 1000);
-  const drained = Number(dependency.metadata.drainedSchedules ?? 0);
-  return i18n.t("aipControl.runtime.dependencySchedulerMetrics", {
-    ticks,
-    failures,
-    intervalSeconds,
-    drained
-  });
-}
-
-function runtimeDiagnosticAlertLabel(event: PlatformRuntimeDiagnosticAlertEvent, i18n: ReturnType<typeof useI18n>): string {
-  return i18n.t(`aipControl.runtime.diagnosticAlertAction.${event.action}`);
-}
-
-function byteSizeLabel(bytes: number, locale: string): string {
-  return `${new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(bytes / (1024 * 1024))} MiB`;
-}
-
-function uptimeLabel(seconds: number, locale: string): string {
-  const minutes = Math.floor(seconds / 60);
-  const hours = Math.floor(minutes / 60);
-  if (hours > 0) return `${new Intl.NumberFormat(locale).format(hours)} h ${minutes % 60} min`;
-  return `${new Intl.NumberFormat(locale).format(minutes)} min`;
-}
-
-function runtimeLifecycleEventLabel(event: PlatformRuntimeLifecycleEvent, i18n: ReturnType<typeof useI18n>): string {
-  if (event.event === "starting") return i18n.t("aipControl.runtime.eventStarting");
-  if (event.event === "ready") return i18n.t("aipControl.runtime.eventReady");
-  if (event.event === "draining") return i18n.t("aipControl.runtime.eventDraining");
-  if (event.event === "stopped") return i18n.t("aipControl.runtime.eventStopped");
-  if (event.event === "failed") return i18n.t("aipControl.runtime.eventFailed");
-  return i18n.t("aipControl.runtime.eventRecovered");
-}
-
-function validationIssueIntent(issue: RuntimeBusinessCapabilityValidationIssue): Intent {
-  return issue.severity === "error" ? Intent.DANGER : Intent.WARNING;
-}
-
-function listSize(value: string[] | undefined): number {
-  return value?.length ?? 0;
-}
-
-function searchableBusinessCapability(capability: RuntimeBusinessCapability, locale: string): string {
-  return [
-    capability.id,
-    capabilityTitle(capability, locale),
-    capabilitySummary(capability, locale),
-    capability.domain,
-    capability.status,
-    capability.demoFit,
-    ...capability.objectTypes,
-    ...capability.tools,
-    ...capability.actionTypes,
-    ...capability.scenarios,
-    ...capability.dataSources,
-    ...capability.gaps,
-    ...capability.nextActions
-  ].join(" ").toLowerCase();
-}
 
 export function ControlPanelRuntimeCapabilities({
   authSession,
@@ -333,32 +153,18 @@ export function ControlPanelRuntimeCapabilities({
   const businessCapabilities = capabilitiesResponse?.businessCapabilities ?? [];
   const validation = capabilitiesResponse?.businessCapabilityValidation;
   const validationIssues = validation?.issues ?? [];
-  const validationIssuesByCapability = useMemo(() => {
-    const byCapability = new Map<string, RuntimeBusinessCapabilityValidationIssue[]>();
-    for (const issue of validationIssues) {
-      const existing = byCapability.get(issue.capabilityId) ?? [];
-      existing.push(issue);
-      byCapability.set(issue.capabilityId, existing);
-    }
-    return byCapability;
-  }, [validationIssues]);
-  const filteredRows = useMemo(() => {
-    const normalizedQuery = query.trim().toLowerCase();
-    return rows.filter((row) => {
-      if (filter === "enabled" && !row.enabled) return false;
-      if (filter === "disabled" && row.enabled) return false;
-      return !normalizedQuery || row.id.toLowerCase().includes(normalizedQuery) || row.kind.includes(normalizedQuery);
-    });
-  }, [filter, query, rows]);
-  const filteredBusinessCapabilities = useMemo(() => {
-    const normalizedQuery = businessQuery.trim().toLowerCase();
-    return businessCapabilities.filter((capability) => {
-      if (businessFilter === "issues" && !validationIssuesByCapability.has(capability.id)) return false;
-      if (businessFilter !== "all" && businessFilter !== "issues" && capability.status !== businessFilter) return false;
-      if (!normalizedQuery) return true;
-      return searchableBusinessCapability(capability, i18n.locale).includes(normalizedQuery);
-    });
-  }, [businessCapabilities, businessFilter, businessQuery, i18n.locale, validationIssuesByCapability]);
+  const validationIssuesByCapability = useMemo(
+    () => indexRuntimeBusinessCapabilityIssues(validationIssues),
+    [validationIssues]
+  );
+  const filteredRows = useMemo(
+    () => runtimeCapabilityRowsForFilter(rows, filter, query),
+    [filter, query, rows]
+  );
+  const filteredBusinessCapabilities = useMemo(
+    () => runtimeBusinessCapabilitiesForFilter(businessCapabilities, businessFilter, businessQuery, i18n.locale, validationIssuesByCapability),
+    [businessCapabilities, businessFilter, businessQuery, i18n.locale, validationIssuesByCapability]
+  );
   const enabledCount = rows.filter((row) => row.enabled).length;
   const disabledCount = rows.length - enabledCount;
   const persistence = health?.persistence;
@@ -1310,142 +1116,5 @@ export function ControlPanelRuntimeCapabilities({
         </section>
       </div>
     </>
-  );
-}
-
-function dateSlug(date: Date): string {
-  return date.toISOString().slice(0, 10);
-}
-
-function csvCell(value: unknown): string {
-  if (value === null || value === undefined) return "";
-  const text = typeof value === "string" ? value : JSON.stringify(value);
-  return `"${text.replace(/"/g, '""')}"`;
-}
-
-function buildRuntimeCapabilityCsv(rows: RuntimeCapabilityRow[]): string {
-  const csvRows = [
-    ["id", "kind", "enabled"],
-    ...rows.map((row) => [row.id, row.kind, row.enabled ? "true" : "false"])
-  ];
-  return `${csvRows.map((row) => row.map(csvCell).join(",")).join("\n")}\n`;
-}
-
-function buildRuntimeBusinessCapabilityCsv(
-  rows: RuntimeBusinessCapability[],
-  issuesByCapability: Map<string, RuntimeBusinessCapabilityValidationIssue[]>,
-  locale: string
-): string {
-  const csvRows = [
-    ["id", "title", "summary", "domain", "status", "demo_fit", "object_types", "tools", "action_types", "scenarios", "data_sources", "gaps", "next_actions", "validation_issues"],
-    ...rows.map((capability) => [
-      capability.id,
-      capabilityTitle(capability, locale),
-      capabilitySummary(capability, locale),
-      capability.domain,
-      capability.status,
-      capability.demoFit,
-      capability.objectTypes.join("; "),
-      capability.tools.join("; "),
-      capability.actionTypes.join("; "),
-      capability.scenarios.join("; "),
-      capability.dataSources.join("; "),
-      capability.gaps.join("; "),
-      capability.nextActions.join("; "),
-      (issuesByCapability.get(capability.id) ?? []).map((issue) => `${issue.severity}:${issue.message}`).join("; ")
-    ])
-  ];
-  return `${csvRows.map((row) => row.map(csvCell).join(",")).join("\n")}\n`;
-}
-
-function RuntimeHealthCard({
-  intent = Intent.NONE,
-  label,
-  value
-}: {
-  intent?: Intent;
-  label: string;
-  value: string;
-}) {
-  return (
-    <Card className="aip-control-runtime-health-card">
-      <span>{label}</span>
-      <strong>{value}</strong>
-      {intent !== Intent.NONE ? <Tag minimal intent={intent}>{value}</Tag> : null}
-    </Card>
-  );
-}
-
-function RuntimeBusinessCapabilityCard({
-  capability,
-  issues,
-  locale,
-  t
-}: {
-  capability: RuntimeBusinessCapability;
-  issues: RuntimeBusinessCapabilityValidationIssue[];
-  locale: string;
-  t: ReturnType<typeof useI18n>["t"];
-}) {
-  const visibleGaps = capability.gaps.slice(0, 3);
-  const visibleNextActions = capability.nextActions.slice(0, 3);
-  return (
-    <Card className="aip-control-runtime-business-card">
-      <header>
-        <div>
-          <h3>{capabilityTitle(capability, locale)}</h3>
-          <p>{capabilitySummary(capability, locale)}</p>
-        </div>
-        <Tag minimal intent={businessCapabilityIntent(capability.status)}>
-          {t(`aipControl.runtime.status.${capability.status}`)}
-        </Tag>
-      </header>
-      <div className="aip-control-runtime-business-meta">
-        <span>{t("aipControl.runtime.domain")}: <strong>{capability.domain}</strong></span>
-        <span>{t("aipControl.runtime.demoFit")}: <strong>{capability.demoFit}</strong></span>
-      </div>
-      <div className="aip-control-runtime-business-counts">
-        <RuntimeBusinessCount label={t("aipControl.runtime.objectTypes")} value={listSize(capability.objectTypes)} />
-        <RuntimeBusinessCount label={t("aipControl.runtime.tools")} value={listSize(capability.tools)} />
-        <RuntimeBusinessCount label={t("aipControl.runtime.actions")} value={listSize(capability.actionTypes)} />
-        <RuntimeBusinessCount label={t("aipControl.runtime.scenarios")} value={listSize(capability.scenarios)} />
-        <RuntimeBusinessCount label={t("aipControl.runtime.dataSources")} value={listSize(capability.dataSources)} />
-      </div>
-      {visibleGaps.length || visibleNextActions.length ? (
-        <div className="aip-control-runtime-business-lists">
-          {visibleGaps.length ? (
-            <section>
-              <strong>{t("aipControl.runtime.gaps")}</strong>
-              <div>{visibleGaps.map((item) => <Tag key={item} minimal intent={Intent.WARNING}>{item}</Tag>)}</div>
-            </section>
-          ) : null}
-          {visibleNextActions.length ? (
-            <section>
-              <strong>{t("aipControl.runtime.nextActions")}</strong>
-              <div>{visibleNextActions.map((item) => <Tag key={item} minimal>{item}</Tag>)}</div>
-            </section>
-          ) : null}
-        </div>
-      ) : null}
-      {issues.length ? (
-        <div className="aip-control-runtime-validation-list">
-          <strong>{t("aipControl.runtime.validationIssues")}</strong>
-          {issues.slice(0, 4).map((issue) => (
-            <Callout key={`${issue.capabilityId}-${issue.field}-${issue.value}-${issue.message}`} intent={validationIssueIntent(issue)}>
-              <span>{issue.field}: {issue.message}</span>
-            </Callout>
-          ))}
-        </div>
-      ) : null}
-    </Card>
-  );
-}
-
-function RuntimeBusinessCount({ label, value }: { label: string; value: number }) {
-  return (
-    <span>
-      <strong>{value}</strong>
-      <em>{label}</em>
-    </span>
   );
 }

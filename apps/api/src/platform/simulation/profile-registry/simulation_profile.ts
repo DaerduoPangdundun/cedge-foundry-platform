@@ -6,7 +6,7 @@ import type {
   SimulationExchangeCompatibilityDescriptor,
   SimulationVersionedComponentReference
 } from "#shared/simulation";
-import type { SimulationTickRunner, SimulationTickRunnerInput } from "../simulation_adapters.js";
+import type { SimulationTickRunner, SimulationTickRunnerInput } from "../runtime/simulation_adapters.js";
 
 export type SimulationProfileExecutionMode = "inline" | "worker" | "hybrid";
 

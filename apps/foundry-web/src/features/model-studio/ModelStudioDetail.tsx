@@ -338,42 +338,44 @@ export function ModelDetail({
             <div className="model-studio-run-panel model-studio-live-panel">
               <div className="model-studio-run-panel__empty">
                 <Icon icon={liveDeployment ? "tick-circle" : "cloud-upload"} />
-                <strong>{liveDeployment ? "Main deployment is running" : "Start a direct deployment"}</strong>
+                <strong>{liveDeployment
+                  ? i18n.t("modelStudio.live.runningTitle")
+                  : i18n.t("modelStudio.live.startTitle")}</strong>
                 <span>
                   {liveDeployment
-                    ? `Version ${liveDeployment.modelVersionId} is bound to an immutable model artifact.`
-                    : "Deploy this published model version for live inference."}
+                    ? i18n.t("modelStudio.live.versionBound", { version: liveDeployment.modelVersionId })
+                    : i18n.t("modelStudio.live.description")}
                 </span>
                 {!liveDeployment ? (
                   <Button
                     intent="primary"
                     loading={liveSaving}
                     onClick={startLiveDeployment}
-                    text="Start deployment"
+                    text={i18n.t("modelStudio.live.startDeployment")}
                   />
                 ) : liveDeployment.function ? (
                   <div>
-                    <Tag intent="success">Function {liveDeployment.function.apiName} · v{liveDeployment.function.version}</Tag>
+                    <Tag intent="success">{i18n.t("modelStudio.sidebar.function")} {liveDeployment.function.apiName} · v{liveDeployment.function.version}</Tag>
                   </div>
                 ) : (
                   <div className="model-studio-live-panel__publish">
                     <InputGroup
-                      aria-label="Function name"
+                      aria-label={i18n.t("modelStudio.live.functionName")}
                       onChange={(event) => setFunctionName(event.currentTarget.value)}
-                      placeholder="Function name"
+                      placeholder={i18n.t("modelStudio.live.functionName")}
                       value={functionName}
                     />
                     <InputGroup
-                      aria-label="Function API name"
+                      aria-label={i18n.t("modelStudio.live.functionApiName")}
                       onChange={(event) => setFunctionApiName(event.currentTarget.value)}
-                      placeholder="API name"
+                      placeholder={i18n.t("modelStudio.live.apiName")}
                       value={functionApiName}
                     />
                     <Button
                       intent="primary"
                       loading={liveSaving}
                       onClick={publishLiveFunction}
-                      text="Publish Function"
+                      text={i18n.t("modelStudio.live.publishFunction")}
                     />
                   </div>
                 )}

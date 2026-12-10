@@ -6,6 +6,7 @@ import type {
   WriteExecutionResponse,
   WriteProposalRecord
 } from "#shared/actions";
+import { writeExecutionOutboxRequiresExternalReview } from "#shared/actions";
 import type { I18nApi } from "../../../../i18n";
 import { useI18n } from "../../../../i18n/context";
 import {
@@ -250,7 +251,7 @@ export function GovernedWriteProposalReview({
               onClick={() => revertOutbox(successUndoOutboxId)}
               small
               text={i18n.t("dataConnection.revertAction")}
-              title="Reverts only the latest object edit; notifications and webhooks are not reverted."
+              title={i18n.t("dataConnection.revertLatestEditHelp")}
             />
           ) : null}
         </div>
@@ -301,7 +302,7 @@ export function GovernedWriteProposalReview({
                 />
                 {outbox?.status === "failed" ? (
                   <Button
-                    disabled={loading || outboxPending || !retryReason.trim() || (outboxRequiresExternalReview(outbox) && !externalReviewConfirmed)}
+                    disabled={loading || outboxPending || !retryReason.trim() || (writeExecutionOutboxRequiresExternalReview(outbox) && !externalReviewConfirmed)}
                     icon="repeat"
                     minimal
                     onClick={() => retryOutbox(outbox.outboxId)}
@@ -333,11 +334,6 @@ export function GovernedWriteProposalReview({
       </div>
     </aside>
   );
-}
-
-function outboxRequiresExternalReview(outbox: WriteExecutionOutboxRecord): boolean {
-  return outbox.executorExecution?.mutationSubmitted === true
-    && outbox.executorExecution.mutationAudit?.rollback.status === "manual_review_required";
 }
 
 function replaceProposal(proposals: WriteProposalRecord[], next: WriteProposalRecord): WriteProposalRecord[] {

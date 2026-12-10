@@ -1,4 +1,5 @@
 import { HttpRouteError } from "../../http/route_helpers.js";
+import type { PlatformObjectSetAccessRequest } from "#shared/objects";
 
 export type OntologyRouteScope = {
   projectId?: string;
@@ -18,6 +19,14 @@ export function ontologyScopeFromUrl(url: URL): OntologyRouteScope {
     ...(branchId ? { branchId } : {}),
     ...(resourceId ? { resourceId } : {}),
     ...(resourceType ? { resourceType } : {})
+  };
+}
+
+export function ontologyObjectScopeFromUrl(url: URL): Pick<PlatformObjectSetAccessRequest, "projectId" | "resourceId" | "resourceType" | "scope"> {
+  const { branchId: _branchId, ...scope } = ontologyScopeFromUrl(url);
+  return {
+    ...scope,
+    scope: scope.projectId ? "project" : url.searchParams.get("scope")?.trim() === "all" ? "all" : "global"
   };
 }
 

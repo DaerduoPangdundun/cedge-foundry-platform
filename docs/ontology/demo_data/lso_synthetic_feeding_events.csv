@@ -1,5 +1,0 @@
-feedingEventId,batchId,unitId,feedLotId,feedProductName,plannedAmountKg,actualAmountKg,occurredAt,feedingMethod,appetiteScore
-DEMO-FEED-20260720-0800,DEMO-BATCH-20260701-01,DEMO-RAS-GROW-01,DEMO-LOT-001,Synthetic grow-out feed,14.0,14.0,2026-07-20T08:00:00+08:00,automatic_feeder,4
-DEMO-FEED-20260720-1200,DEMO-BATCH-20260701-01,DEMO-RAS-GROW-01,DEMO-LOT-001,Synthetic grow-out feed,14.0,12.0,2026-07-20T12:00:00+08:00,automatic_feeder,3
-DEMO-FEED-20260720-1600,DEMO-BATCH-20260701-01,DEMO-RAS-GROW-01,DEMO-LOT-001,Synthetic grow-out feed,12.0,8.0,2026-07-20T16:00:00+08:00,operator_demo_adjustment,2
-DEMO-FEED-20260720-2000,DEMO-BATCH-20260701-01,DEMO-RAS-GROW-01,DEMO-LOT-001,Synthetic grow-out feed,10.0,10.0,2026-07-20T20:00:00+08:00,automatic_feeder,4

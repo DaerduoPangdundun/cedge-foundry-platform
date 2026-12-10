@@ -67,7 +67,7 @@ export function AgentMonitoringPanel({ runs, loading, error }: {
                     </Tag>
                   </header>
                   <p title={run.input}>{run.input || i18n.t("agentStudio.monitoring.emptyInput")}</p>
-                  <small>{formatTime(runTime(run))} · {i18n.t("agentStudio.monitoring.toolCallsShort", { count: i18n.number(run.toolCalls.length) })}</small>
+                  <small>{formatTime(runTime(run), i18n)} · {i18n.t("agentStudio.monitoring.toolCallsShort", { count: i18n.number(run.toolCalls.length) })}</small>
                 </article>
               ))}
             </div>
@@ -86,9 +86,9 @@ function runTime(run: PlatformAgentRunRecord): string {
   return run.createdAt || run.generatedAt;
 }
 
-function formatTime(value: string): string {
+function formatTime(value: string, i18n: ReturnType<typeof useI18n>): string {
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
+  return Number.isNaN(date.getTime()) ? value : i18n.dateTime(date);
 }
 
 function compactId(value: string): string {

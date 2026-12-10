@@ -11,7 +11,7 @@ import type {
   PlatformWriteExecutionOptions
 } from "../../core/runtime/platform_runtime_services.js";
 import { parseOntologyProjectDatasetDataSourceId } from "../../ontology/registry/platform_ontology_dataset_sources.js";
-import { authorizePlatformObjectRecord } from "../../platform/objects/platform_object_security.js";
+import { authorizePlatformObjectRecord } from "../../platform/objects/access/platform_object_security.js";
 import type {
   PlatformProjectAccessOptions,
   PlatformProjectResourceRecord,
@@ -22,10 +22,11 @@ import {
   pipelineOutputFileRows
 } from "../../pipeline/outputs/output_file_format.js";
 import type {
-  LogicFunctionOntologyEditExecutionContext,
   LogicFunctionOntologyEditPlanApplication,
-  LogicFunctionOntologyEditPlanApplier
 } from "./logic_function_action_executor.js";
+import type { OntologyEditPlanExecutionContext, OntologyEditPlanApplier } from "./ontology_edit_plan_context.js";
+import {prepareProjectObjectEditWrite, projectObjectEditDigest, type ProjectObjectEditCommit,
+  type ProjectObjectEditChange} from "../../platform/projects/model/platform_project_object_edit_journal.js";
 
 type DatasetObjectEdit = Extract<ActionFunctionOntologyEdit, {
   kind: "create_object" | "update_object" | "delete_object";
@@ -50,11 +51,12 @@ interface DatasetSnapshot {
 }
 
 export function createProjectDatasetFunctionEditPlanApplier(options: {
+  afterWrite?: (context: OntologyEditPlanExecutionContext, transactionId: string) => Promise<void>;
   ontology: Pick<PlatformOntologyService, "registry">;
   projects: Pick<PlatformProjectService,
-    "getResource" | "listResourceFiles" | "readResourceFile" | "replaceResourceFiles" | "updateResource">;
+    "getResource" | "listResourceFiles" | "readResourceFile" | "replaceResourceFiles" | "getResourceObjectEditCommit">;
   objects?: Partial<Pick<PlatformObjectService, "get">>;
-}): LogicFunctionOntologyEditPlanApplier {
+}): OntologyEditPlanApplier {
   return {
     name: "project_dataset_function_edit_plan",
     validate: async (context) => {
@@ -66,7 +68,17 @@ export function createProjectDatasetFunctionEditPlanApplier(options: {
       }));
       if (!resolution.blockers.length) {
         try {
-          await readDatasetSnapshot(resolution, options.projects, projectAccess(context));
+          const prior = await options.projects.getResourceObjectEditCommit?.(resolution.projectId!, resolution.resourceId!,
+            context.idempotencyKey, projectAccess(context));
+          if (prior) {
+            requireMatchingCommit(prior, context, resolution.objectType!);
+            return {ok:true, blockers:[], warnings:resolution.warnings};
+          }
+          const snapshot = await readDatasetSnapshot(resolution, options.projects, projectAccess(context));
+          if (resolution.objectType) {
+            const conflict = expectedObjectConflict(snapshot, resolution.objectType, resolution.edits, context.expectedObjectProperties);
+            if (conflict) resolution.blockers.push(conflict);
+          }
         } catch (error) {
           resolution.blockers.push(errorMessage(error));
         }
@@ -82,11 +94,12 @@ export function createProjectDatasetFunctionEditPlanApplier(options: {
 }
 
 async function applyDatasetPlan(
-  context: LogicFunctionOntologyEditExecutionContext,
+  context: OntologyEditPlanExecutionContext,
   options: {
+    afterWrite?: (context: OntologyEditPlanExecutionContext, transactionId: string) => Promise<void>;
     ontology: Pick<PlatformOntologyService, "registry">;
     projects: Pick<PlatformProjectService,
-      "getResource" | "listResourceFiles" | "readResourceFile" | "replaceResourceFiles" | "updateResource">;
+      "getResource" | "listResourceFiles" | "readResourceFile" | "replaceResourceFiles" | "getResourceObjectEditCommit">;
     objects?: Partial<Pick<PlatformObjectService, "get">>;
   },
   executionOptions?: PlatformWriteExecutionOptions
@@ -125,18 +138,25 @@ async function applyDatasetPlan(
     organizationId: context.organizationId,
     spaceId: context.spaceId
   };
-  const authorizationBlockers = await authorizeEdits(
-    resolution.edits,
-    resolution.objectType,
-    options.objects,
-    principal,
-    context
-  );
-  if (authorizationBlockers.length) return blocked(authorizationBlockers, false, resolution.warnings);
-
   let mutationSubmitted = false;
   try {
+    if (!options.projects.getResourceObjectEditCommit)
+      return blocked("Project Dataset mutation requires the native Object edit commit journal.");
+    const prior = await options.projects.getResourceObjectEditCommit(resolution.projectId!, resolution.resourceId!, context.idempotencyKey, access);
+    if (prior) {
+      requireMatchingCommit(prior, context, resolution.objectType);
+      mutationSubmitted = true;
+      if (options.afterWrite) await options.afterWrite(context, prior.transactionId);
+      return acknowledgedCommit(prior, resolution.warnings);
+    }
+    // Receipt recovery above only acknowledges an already committed write under
+    // current principal/project access. A deleted Object need not reappear to
+    // finish indexing. Every new mutation still requires current Object access.
+    const authorizationBlockers = await authorizeEdits(resolution.edits, resolution.objectType, options.objects, principal, context);
+    if (authorizationBlockers.length) return blocked(authorizationBlockers, false, resolution.warnings);
     const snapshot = await readDatasetSnapshot(resolution, options.projects, access);
+    const conflict = expectedObjectConflict(snapshot, resolution.objectType, resolution.edits, context.expectedObjectProperties);
+    if (conflict) return blocked(conflict, false, resolution.warnings);
     const applied = applyEdits(snapshot, resolution.objectType, resolution.edits);
     if (applied.blockers.length) return blocked(applied.blockers, false, resolution.warnings);
     if (!options.projects.replaceResourceFiles || !options.projects.getResource) {
@@ -163,44 +183,36 @@ async function applyDatasetPlan(
       }
     };
     const file = await pipelineOutputArtifactFile(artifact, "action-output", "", snapshot.format);
+    const createdObjects: ActionCreatedObjectReference[] = resolution.edits.flatMap((edit) =>
+      edit.kind === "create_object" ? [{editId:edit.id, objectTypeId:edit.objectTypeId, objectId:edit.objectId}] : []);
+    const historyEnabled = resolution.objectType.sourceBlueprint?.userEditPolicy?.historyEnabled === true;
+    const objectEdit = prepareProjectObjectEditWrite({idempotencyKey:context.idempotencyKey,
+      requestDigest:commitRequestDigest(context, resolution.objectType), objectTypeId:resolution.objectType.id,
+      actionTypeId:context.actionTypeId, actionTypeVersion:context.actionTypeVersion, historyEnabled,
+      storedProperties:resolution.objectType.sourceBlueprint?.userEditPolicy?.storeAllProperties ? "all" : "changed",
+      changes:historyEnabled ? objectChanges(snapshot, applied.rows, resolution.objectType, resolution.edits) : [],
+      createdObjects, rowCount:applied.rows.length,
+      metadataPatch:{rowCount:applied.rows.length,
+        actionMutation:{version:1, actionTypeId:context.actionTypeId, actionTypeVersion:context.actionTypeVersion,
+          editPlanDigest:context.editPlanDigest,idempotencyKey:context.idempotencyKey,mutatedAt:artifact.materializedAt,rowCount:applied.rows.length},
+        pipelineOutput:{...snapshot.output,materializedAt:artifact.materializedAt,rowCount:applied.rows.length}}
+    });
     const write = await options.projects.replaceResourceFiles(
       resolution.projectId!,
       resolution.resourceId!,
       {
         ...access,
         expectedUpdatedAt: snapshot.resource.updatedAt,
-        files: [file]
+        files: [file],
+        objectEdit
       }
     );
     mutationSubmitted = true;
 
-    const refreshed = await options.projects.getResource(resolution.projectId!, resolution.resourceId!, access);
-    await options.projects.updateResource(resolution.projectId!, resolution.resourceId!, {
-      ...access,
-      expectedUpdatedAt: refreshed.resource.updatedAt,
-      metadataPatch: {
-        rowCount: applied.rows.length,
-        actionMutation: {
-          version: 1,
-          actionTypeId: context.actionTypeId,
-          actionTypeVersion: context.actionTypeVersion,
-          editPlanDigest: context.editPlanDigest,
-          idempotencyKey: context.idempotencyKey,
-          mutatedAt: artifact.materializedAt,
-          rowCount: applied.rows.length
-        },
-        pipelineOutput: {
-          ...snapshot.output,
-          materializedAt: artifact.materializedAt,
-          rowCount: applied.rows.length
-        }
-      }
-    });
-    const createdObjects: ActionCreatedObjectReference[] = resolution.edits.flatMap((edit) =>
-      edit.kind === "create_object"
-        ? [{ editId: edit.id, objectTypeId: edit.objectTypeId, objectId: edit.objectId }]
-        : []
-    );
+    if (options.afterWrite) {
+      if (!write.activeView.transactionId) throw new Error("Dataset write did not return a durable source transaction identity.");
+      await options.afterWrite(context, write.activeView.transactionId);
+    }
     return {
       ok: true,
       mutationSubmitted: true,
@@ -217,6 +229,17 @@ async function applyDatasetPlan(
       }
     };
   } catch (error) {
+    // The database can commit before projection confirmation loses its response.
+    // Recover evidence using the same durable receipt; never infer rollback from a thrown transport error.
+    if (!mutationSubmitted && options.projects.getResourceObjectEditCommit) {
+      try {
+        const committed = await options.projects.getResourceObjectEditCommit(resolution.projectId!, resolution.resourceId!, context.idempotencyKey, access);
+        if (committed) {
+          requireMatchingCommit(committed, context, resolution.objectType);
+          mutationSubmitted = true;
+        }
+      } catch { /* Preserve the original failure; an unavailable receipt does not prove rollback. */ }
+    }
     return {
       ok: false,
       mutationSubmitted,
@@ -229,8 +252,56 @@ async function applyDatasetPlan(
   }
 }
 
+function commitRequestDigest(context:OntologyEditPlanExecutionContext, objectType:OntologyObjectTypeDefinition):string {
+  return projectObjectEditDigest({actionTypeId:context.actionTypeId,actionTypeVersion:context.actionTypeVersion,
+    objectTypeId:objectType.id,editPlanDigest:context.editPlanDigest,editPlan:context.editPlan,
+    expectedObjectProperties:context.expectedObjectProperties});
+}
+function requireMatchingCommit(commit:ProjectObjectEditCommit, context:OntologyEditPlanExecutionContext,
+  objectType:OntologyObjectTypeDefinition):void {
+  if (commit.projectId !== context.projectId || commit.actor !== context.actor || commit.objectTypeId !== objectType.id
+    || commit.requestDigest !== commitRequestDigest(context, objectType))
+    throw new Error("Execution idempotency key conflicts with the original Object edit commit.");
+}
+function acknowledgedCommit(commit:ProjectObjectEditCommit, warnings:string[]):LogicFunctionOntologyEditPlanApplication {
+  return {ok:true,mutationSubmitted:true,retryable:false,blockers:[],warnings,
+    ...(commit.createdObjects.length ? {createdObjects:commit.createdObjects} : {}),
+    responsePreview:{projectId:commit.projectId,datasetResourceId:commit.datasetResourceId,transactionId:commit.transactionId,
+      rowCount:commit.rowCount,createdObjects:commit.createdObjects}};
+}
+function objectChanges(snapshot:DatasetSnapshot, nextRows:string[][], objectType:OntologyObjectTypeDefinition,
+  edits:DatasetObjectEdit[]):ProjectObjectEditChange[] {
+  const columns = new Map(objectType.properties.map(property => [property.id,
+    snapshot.columns.findIndex(column => column.key === (property.sourceField ?? property.id))]));
+  const primary = columns.get(objectType.primaryKey)!;
+  const project = (row:string[] | undefined) => row ? Object.fromEntries(objectType.properties.flatMap(property => {
+    const index = columns.get(property.id)!;
+    if (index < 0) return [];
+    const cell = row[index] ?? "";
+    const type = property.type.toLowerCase();
+    if (cell && type === "boolean" && !["true","false"].includes(cell)) throw new Error("Object history encountered a noncanonical boolean source value.");
+    const numeric = ["integer","long","double","float","number","decimal"].includes(type);
+    if (cell && numeric && !Number.isFinite(Number(cell))) throw new Error("Object history encountered an invalid numeric source value.");
+    const value = !cell ? null : type === "boolean" ? cell === "true" : numeric ? Number(cell) : cell;
+    return [[property.id,value]];
+  })) : null;
+  return [...new Set(edits.map(edit => edit.objectId))].flatMap(objectId => {
+    const beforeRows = snapshot.rows.filter(row => row[primary] === objectId), afterRows = nextRows.filter(row => row[primary] === objectId);
+    if (beforeRows.length > 1 || afterRows.length > 1) throw new Error("Object history requires unique source identities.");
+    const before = project(beforeRows[0]), after = project(afterRows[0]);
+    if (projectObjectEditDigest(before) === projectObjectEditDigest(after)) return [];
+    if (!objectType.sourceBlueprint?.userEditPolicy?.storeAllProperties && before && after) {
+      const changed = [...new Set([...Object.keys(before),...Object.keys(after)])]
+        .filter(key => projectObjectEditDigest(before[key] ?? null) !== projectObjectEditDigest(after[key] ?? null));
+      return [{objectId,before:Object.fromEntries(changed.map(key => [key,before[key] ?? null])),
+        after:Object.fromEntries(changed.map(key => [key,after[key] ?? null]))}];
+    }
+    return [{objectId,before,after}];
+  });
+}
+
 function resolveDatasetPlan(
-  context: LogicFunctionOntologyEditExecutionContext,
+  context: OntologyEditPlanExecutionContext,
   ontology: OntologyRegistryResponse
 ): DatasetResolution {
   const blockers: string[] = [];
@@ -305,7 +376,7 @@ function validateEditSchema(
 async function readDatasetSnapshot(
   resolution: DatasetResolution,
   projects: Pick<PlatformProjectService,
-    "getResource" | "listResourceFiles" | "readResourceFile" | "replaceResourceFiles" | "updateResource">,
+    "getResource" | "listResourceFiles" | "readResourceFile" | "replaceResourceFiles" | "getResourceObjectEditCommit">,
   access: PlatformProjectAccessOptions
 ): Promise<DatasetSnapshot> {
   if (!resolution.projectId || !resolution.resourceId || !resolution.objectType || !projects.getResource) {
@@ -343,6 +414,36 @@ async function readDatasetSnapshot(
     format: file.fileName.toLowerCase().endsWith(".parquet") ? "parquet" : "csv",
     output
   };
+}
+
+function expectedObjectConflict(
+  snapshot: DatasetSnapshot,
+  objectType: OntologyObjectTypeDefinition,
+  edits: DatasetObjectEdit[],
+  expected: OntologyEditPlanExecutionContext["expectedObjectProperties"]
+): string | undefined {
+  if (!expected) return undefined;
+  const edit = edits[0];
+  if (edits.length !== 1 || !edit || edit.kind !== "update_object"
+    || expected.objectTypeId !== objectType.id || expected.objectId !== edit.objectId
+    || !Object.keys(expected.properties).length) return "Invalid Dataset update concurrency condition.";
+  const column = (propertyId: string) => {
+    const property = objectType.properties.find(item => item.id === propertyId);
+    return property ? snapshot.columns.findIndex(item => item.key === (property.sourceField ?? property.id)) : -1;
+  };
+  const primary = column(objectType.primaryKey);
+  const matches = snapshot.rows.filter(row => primary >= 0 && row[primary] === edit.objectId);
+  if (matches.length !== 1) return "Dataset update requires exactly one existing source row.";
+  const row = matches[0]!;
+  const equals = (properties: Record<string, unknown>) => Object.entries(properties).every(([key, value]) => {
+    const index = column(key);
+    return index >= 0 && (value === null || ["string", "number", "boolean"].includes(typeof value))
+      && row[index] === (value === null ? "" : String(value));
+  });
+  // A replay may see the already-applied values after an index-queue failure.
+  // It may not restore stale values after a later edit changed the row.
+  if (equals(expected.properties) || equals(edit.properties)) return undefined;
+  return "The application changed after this update was prepared. Refresh it and submit a new update.";
 }
 
 function applyEdits(
@@ -416,7 +517,7 @@ async function authorizeEdits(
   objectType: OntologyObjectTypeDefinition,
   objects: Partial<Pick<PlatformObjectService, "get">> | undefined,
   principal: NonNullable<PlatformWriteExecutionOptions["currentPrincipal"]>,
-  context: LogicFunctionOntologyEditExecutionContext
+  context: OntologyEditPlanExecutionContext
 ): Promise<string[]> {
   if (objectType.security?.inheritance !== "override") return [];
   const access = {
@@ -467,7 +568,7 @@ async function authorizeEdits(
   return blockers;
 }
 
-function projectAccess(context: LogicFunctionOntologyEditExecutionContext): PlatformProjectAccessOptions {
+function projectAccess(context: OntologyEditPlanExecutionContext): PlatformProjectAccessOptions {
   return {
     actor: context.actor,
     organizationId: context.organizationId,

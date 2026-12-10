@@ -8,7 +8,7 @@ import type {
 import { loadCodeDiff } from "../../clients/codeFileClient";
 
 type UseCodeDiffActionsOptions = {
-  defaultPortfolio: string;
+  
   openFile: (path: string) => Promise<void>;
   projectContext: FileExplorerRecord | null;
   repoId: string;
@@ -19,7 +19,6 @@ type UseCodeDiffActionsOptions = {
 };
 
 export function useCodeDiffActions({
-  defaultPortfolio,
   openFile,
   projectContext,
   repoId,
@@ -32,7 +31,7 @@ export function useCodeDiffActions({
     if (!repoId) return;
     setNotice(null);
     try {
-      const result = await loadCodeDiff(repoId, { defaultPortfolio, projectContext });
+      const result = await loadCodeDiff(repoId, { projectContext });
       setDiff(result.diff);
       setDiffPath(null);
       onSelect({ type: "foundryCodeDiff", id: repoId, payload: result.diff });
@@ -45,7 +44,7 @@ export function useCodeDiffActions({
     if (!repoId) return;
     setNotice(null);
     try {
-      const result = await loadCodeDiff(repoId, { defaultPortfolio, projectContext }, file.path);
+      const result = await loadCodeDiff(repoId, { projectContext }, file.path);
       setDiff(result.diff);
       setDiffPath(file.path);
       if (file.status !== "deleted") {

@@ -26,7 +26,7 @@ import { boolText } from "../../../shared/utils";
 import { displayText } from "../../../shared/foundry-model";
 import {
   displayVisibilityLabel,
-  ontologyPropertyTypeAcceptsSourceType,
+  objectSourceColumnAvailable,
   type ObjectPropertyRow,
   type ObjectSourceColumn
 } from "./ObjectTypeDetailModel";
@@ -34,6 +34,7 @@ import { objectPropertyIcon } from "./ObjectPropertyIcon";
 import { VectorPropertySettings } from "./VectorPropertySettings";
 
 export function PropertyEditorDetails({
+  canEdit = true,
   changed,
   configForm,
   aipControl,
@@ -56,6 +57,7 @@ export function PropertyEditorDetails({
   onReset,
   onSave
 }: {
+  canEdit?: boolean;
   changed: boolean;
   configForm: ObjectTypeConfigForm;
   aipControl: AipControlSettingsResponse | null;
@@ -103,20 +105,20 @@ export function PropertyEditorDetails({
   const valueFormattingKinds = ontologyPropertyValueFormattingKinds(property.type);
   const conditionalFormatting = property.conditionalFormatting ?? [];
   const typeClasses = property.typeClasses ?? [];
-  const valueTypesForProperty = (valueTypes ?? [])
-    .filter((valueType) => normalizedOntologyPhysicalType(valueType.baseType) === normalizedOntologyPhysicalType(property.type) || valueType.id === property.valueTypeId)
-    .sort((left, right) => (left.name ?? left.label?.toString() ?? left.id).localeCompare(right.name ?? right.label?.toString() ?? right.id));
   const sharedPropertiesForProperty = (sharedProperties ?? [])
     .filter((sharedProperty) => normalizedOntologyPhysicalType(sharedProperty.type) === normalizedOntologyPhysicalType(property.type)
       || canonicalOntologySharedPropertyId(sharedProperty.id) === canonicalOntologySharedPropertyId(property.sharedPropertyId ?? ""))
     .sort((left, right) => (left.name ?? left.id).localeCompare(right.name ?? right.id));
-  const selectedValueType = property.valueTypeId
-    ? (valueTypes ?? []).find((valueType) => valueType.id === property.valueTypeId)
-    : undefined;
   const selectedSharedProperty = property.sharedPropertyId
     ? (sharedProperties ?? []).find((sharedProperty) =>
       canonicalOntologySharedPropertyId(sharedProperty.id) === canonicalOntologySharedPropertyId(property.sharedPropertyId!))
     : undefined;
+  const inheritedValueTypeId = selectedSharedProperty?.valueTypeId;
+  const effectiveValueTypeId = property.valueTypeId ?? inheritedValueTypeId;
+  const valueTypesForProperty = (valueTypes ?? [])
+    .filter((valueType) => normalizedOntologyPhysicalType(valueType.baseType) === normalizedOntologyPhysicalType(property.type) || valueType.id === effectiveValueTypeId)
+    .sort((left, right) => (left.name ?? left.label?.toString() ?? left.id).localeCompare(right.name ?? right.label?.toString() ?? right.id));
+  const selectedValueType = (valueTypes ?? []).find((valueType) => valueType.id === effectiveValueTypeId);
   const valueTypeIncompatible = Boolean(
     selectedValueType
     && normalizedOntologyPhysicalType(selectedValueType.baseType) !== normalizedOntologyPhysicalType(property.type)
@@ -126,9 +128,7 @@ export function PropertyEditorDetails({
     && normalizedOntologyPhysicalType(selectedSharedProperty.type) !== normalizedOntologyPhysicalType(property.type)
   );
   const valueTypeSharedMismatch = Boolean(
-    selectedValueType
-    && selectedSharedProperty?.valueTypeId
-    && selectedValueType.id !== selectedSharedProperty.valueTypeId
+    property.valueTypeId && inheritedValueTypeId && property.valueTypeId !== inheritedValueTypeId
   );
   const effectiveSaveDisabled = Boolean(
     saveDisabled
@@ -257,7 +257,7 @@ export function PropertyEditorDetails({
               </button>
             ))}
           </nav>
-          {activeTab === "general" ? <div className="property-editor-general">
+          {activeTab === "general" ? <fieldset className="property-editor-general" disabled={!canEdit}>
             <label className="property-editor-field property-editor-field--wide">
               <span>{i18n.t("detail.description")}</span>
               <textarea
@@ -288,14 +288,14 @@ export function PropertyEditorDetails({
               <span>{i18n.t("detail.valueType")}</span>
               <HTMLSelect
                 aria-label={i18n.t("detail.valueType")}
-                disabled={!editableProperty}
+                disabled={!editableProperty || Boolean(inheritedValueTypeId && !valueTypeSharedMismatch)}
                 fill
-                value={property.valueTypeId ?? ""}
+                value={effectiveValueTypeId ?? ""}
                 onChange={(event) => onPropertyChange({ valueTypeId: event.currentTarget.value || undefined })}
               >
                 <option value="">{i18n.t("detail.valueTypeNone")}</option>
-                {property.valueTypeId && !valueTypesForProperty.some((valueType) => valueType.id === property.valueTypeId) ? (
-                  <option value={property.valueTypeId}>{property.valueTypeId}</option>
+                {effectiveValueTypeId && !valueTypesForProperty.some((valueType) => valueType.id === effectiveValueTypeId) ? (
+                  <option value={effectiveValueTypeId}>{effectiveValueTypeId}</option>
                 ) : null}
                 {valueTypesForProperty.map((valueType) => (
                   <option key={valueType.id} value={valueType.id}>
@@ -303,11 +303,14 @@ export function PropertyEditorDetails({
                   </option>
                 ))}
               </HTMLSelect>
+              {inheritedValueTypeId && selectedSharedProperty ? (
+                <small>{i18n.t("detail.sharedProperty")} · {selectedSharedProperty.name ?? displayText(selectedSharedProperty.label, i18n) ?? selectedSharedProperty.id}</small>
+              ) : null}
               {valueTypeIncompatible ? (
                 <Callout intent="danger">
                   {i18n.t("detail.validation.propertyValueTypeIncompatible", {
                     property: property.id,
-                    valueType: selectedValueType?.id ?? "",
+                    valueType: effectiveValueTypeId ?? "",
                     propertyType: property.type,
                     valueTypeBaseType: selectedValueType?.baseType ?? ""
                   })}
@@ -317,7 +320,7 @@ export function PropertyEditorDetails({
                 <Callout intent="danger">
                   {i18n.t("detail.validation.propertyValueTypeSharedMismatch", {
                     property: property.id,
-                    valueType: selectedValueType?.id ?? "",
+                    valueType: effectiveValueTypeId ?? "",
                     sharedProperty: selectedSharedProperty?.id ?? "",
                     sharedValueType: selectedSharedProperty?.valueTypeId ?? ""
                   })}
@@ -484,9 +487,9 @@ export function PropertyEditorDetails({
               </label>
               <PropertyEditorStaticRow label={i18n.t("detail.propertySource")} value={property.source} />
             </section>
-          </div> : null}
+          </fieldset> : null}
           {activeTab === "source" ? (
-            <PropertyEditorTabPanel>
+            <PropertyEditorTabPanel disabled={!canEdit}>
               <label className="property-editor-field property-editor-field--wide">
                 <span>{i18n.t("objectWizard.sourceField")}</span>
                 <HTMLSelect
@@ -500,14 +503,7 @@ export function PropertyEditorDetails({
                     ? <option value={property.source}>{property.source}</option>
                     : null}
                   {sourceColumns.map((column) => {
-                    const disabled = column.ambiguous
-                      || Boolean(column.mappedPropertyId && column.mappedPropertyId !== property.id)
-                      || Boolean(column.sourceType && !ontologyPropertyTypeAcceptsSourceType(property.type, column.sourceType))
-                      || properties.some((candidate) =>
-                        candidate.id !== property.id
-                        && candidate.isMapped
-                        && candidate.source === column.sourceField
-                      );
+                    const disabled = !objectSourceColumnAvailable(column, property, properties);
                     const type = column.sourceType ? ` · ${column.sourceType}` : "";
                     return (
                       <option disabled={disabled} key={column.sourceField} value={column.sourceField}>
@@ -531,7 +527,7 @@ export function PropertyEditorDetails({
             </PropertyEditorTabPanel>
           ) : null}
           {activeTab === "display" ? (
-            <PropertyEditorTabPanel>
+            <PropertyEditorTabPanel disabled={!canEdit}>
               <label className="property-editor-field">
                 <span>{i18n.t("detail.visibility")}</span>
                 <HTMLSelect
@@ -836,7 +832,7 @@ export function PropertyEditorDetails({
             </PropertyEditorTabPanel>
           ) : null}
           {activeTab === "interaction" ? (
-            <PropertyEditorTabPanel>
+            <PropertyEditorTabPanel disabled={!canEdit}>
               <section className="property-editor-config-section property-editor-field--wide">
                 <h4>{i18n.t("detail.inlineEditAction")}</h4>
                 <small>{i18n.t("detail.inlineEditActionDescription")}</small>
@@ -899,7 +895,7 @@ export function PropertyEditorDetails({
         {property.required ? <Tag minimal icon="key">{i18n.t("detail.primaryKey")}</Tag> : null}
         {property.title ? <Tag minimal icon="bookmark">{i18n.t("objectWizard.titleProperty")}</Tag> : null}
       </div>
-      <footer className="property-editor-detail-actions">
+      {canEdit ? <footer className="property-editor-detail-actions">
         <Tooltip content={deleteDisabled
           ? i18n.t(propertyIsActive ? "detail.activePropertyCannotDelete" : "detail.keyPropertyCannotDelete")
           : i18n.t("detail.deleteProperty")}>
@@ -916,15 +912,15 @@ export function PropertyEditorDetails({
         {changed ? <Tag minimal intent="warning">{i18n.t("detail.pendingConfig")}</Tag> : <span />}
         <Button small minimal icon="reset" disabled={!changed || saving} onClick={onReset} text={i18n.t("detail.resetConfig")} />
         <Button small intent="success" icon="floppy-disk" disabled={!changed || saving || effectiveSaveDisabled} loading={saving} onClick={onSave} text={i18n.t("detail.saveConfigDraft")} />
-      </footer>
+      </footer> : null}
     </aside>
   );
 }
 
 type PropertyDetailTab = "general" | "source" | "display" | "interaction" | "dependents";
 
-function PropertyEditorTabPanel({ children }: { children: ReactNode }) {
-  return <div className="property-editor-general property-editor-tab-panel">{children}</div>;
+function PropertyEditorTabPanel({ children, disabled }: { children: ReactNode; disabled?: boolean }) {
+  return <fieldset className="property-editor-general property-editor-tab-panel" disabled={disabled}>{children}</fieldset>;
 }
 
 function PropertyEditorStaticRow({ label, value }: { label: string; value: string }) {

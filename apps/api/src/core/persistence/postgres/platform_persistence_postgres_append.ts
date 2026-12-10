@@ -21,7 +21,7 @@ import {
   queryPostgresTenant,
   setPostgresTenantContext
 } from "./platform_persistence_postgres_tenant.js";
-import { decodePersistenceEventCursor } from "../platform_persistence_helpers.js";
+import { decodePersistenceEventCursor, persistenceRecordCursorTimestamp } from "../platform_persistence_helpers.js";
 import {
   serializedPostgresJsonbBatches,
   serializedPostgresJsonbValue
@@ -56,6 +56,7 @@ type PlatformPersistenceEventRow = pg.QueryResultRow & {
   record_id: string | null;
   payload: Record<string, unknown>;
   created_at: Date | string;
+  cursor_created_at?: string;
 };
 
 async function ensurePostgresTransactionPayload(
@@ -71,6 +72,7 @@ async function ensurePostgresTransactionPayload(
      on conflict (organization_id, space_id, namespace, payload_digest)
      do update set logical_bytes = platform_transaction_payload_blobs.logical_bytes
        where platform_transaction_payload_blobs.payload = excluded.payload
+         and platform_transaction_payload_blobs.foundry_config_fragment_digest is not distinct from excluded.foundry_config_fragment_digest
      returning payload_digest`,
     [tenant.organizationId, tenant.spaceId, namespace, payload.digest, payload.json, payload.logicalBytes]
   );
@@ -100,6 +102,7 @@ async function ensurePostgresTransactionPayloadBatch(client: pg.PoolClient, batc
        on conflict (organization_id, space_id, namespace, payload_digest)
        do update set logical_bytes = platform_transaction_payload_blobs.logical_bytes
          where platform_transaction_payload_blobs.payload = excluded.payload
+           and platform_transaction_payload_blobs.foundry_config_fragment_digest is not distinct from excluded.foundry_config_fragment_digest
        returning 1
      )
      select (select count(*)::integer from unique_payloads) as expected_payloads,
@@ -267,7 +270,8 @@ export async function listPostgresEvents(
   const result = await queryPostgresTenant<PlatformPersistenceEventRow>(
     pool,
     tenant,
-    `select event_id, organization_id, space_id, namespace, area, event_type, record_id, payload, created_at
+    `select event_id, organization_id, space_id, namespace, area, event_type, record_id, payload, created_at,
+       to_char(created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as cursor_created_at
      from platform_events
      where ${where.join(" and ")}
      order by created_at desc, event_id desc
@@ -283,7 +287,8 @@ export async function listPostgresEvents(
     eventType: row.event_type,
     ...(row.record_id ? { recordId: row.record_id } : {}),
     payload: row.payload,
-    createdAt: iso(row.created_at)
+    createdAt: iso(row.created_at),
+    ...(row.cursor_created_at ? { [persistenceRecordCursorTimestamp]: row.cursor_created_at } : {})
   }));
 }
 
@@ -362,7 +367,7 @@ export async function listPostgresTransactions<T>(
     tenant,
     `select transaction_seq, organization_id, space_id, namespace, area, stream, transaction_id,
             transaction_type, subject_id, payload, created_at, created_by
-     from platform_transaction_records
+     from ${query.transactionId ? "platform_transaction_receipts" : "platform_transaction_records"}
      where ${where.join(" and ")}
      order by transaction_seq asc
      limit $${params.length}`,
@@ -471,7 +476,7 @@ export async function appendPostgresTransactions<T>(
                 requested.transaction_seq, requested.created_at, requested.created_at,
                 requested.transaction_type, requested.subject_id, requested.payload_digest, requested.created_by
          from requested
-         join platform_transaction_payload_blobs payload_blob using (organization_id, space_id, namespace, payload_digest)
+         join platform_transaction_payload_records payload_blob using (organization_id, space_id, namespace, payload_digest)
          where request_rank = 1
            and payload_blob.payload = requested.payload
          on conflict (organization_id, space_id, namespace, area, stream, transaction_id) do nothing
@@ -547,7 +552,8 @@ export async function appendPostgresTransactions<T>(
             ledger_transaction_id, dataset, provider, dataset_transaction_id,
             row_event_count, projection_status, created_at, created_by)
          select distinct on (
-                  organization_id, space_id, namespace, payload #>> '{dataset,datasetId}'
+                  organization_id, space_id, namespace, payload #>> '{dataset,datasetId}',
+                  public.platform_dataset_kernel_dataset_scope(payload #> '{dataset}')
                 )
                 organization_id, space_id, namespace, payload #>> '{dataset,datasetId}', transaction_seq,
                 transaction_id, payload #> '{dataset}', payload ->> 'provider',
@@ -555,8 +561,9 @@ export async function appendPostgresTransactions<T>(
                 payload ->> 'projectionStatus', created_at, created_by
          from saved_rows
          where area = 'dataset-kernel' and stream = 'write-projections'
-         order by organization_id, space_id, namespace, payload #>> '{dataset,datasetId}', transaction_seq desc
-         on conflict (organization_id, space_id, namespace, dataset_id)
+         order by organization_id, space_id, namespace, payload #>> '{dataset,datasetId}',
+                  public.platform_dataset_kernel_dataset_scope(payload #> '{dataset}'), transaction_seq desc
+         on conflict (organization_id, space_id, namespace, dataset_id, dataset_scope)
          do update set transaction_seq = excluded.transaction_seq,
                        ledger_transaction_id = excluded.ledger_transaction_id,
                        dataset = excluded.dataset,

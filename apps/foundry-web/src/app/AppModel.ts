@@ -1,20 +1,32 @@
+import { ontologyLinkTypeCandidates, type OntologyResourceBinding } from "#shared/ontology";
 import { withProjectIdQuery } from "../shared/project-query";
-import { isOntologyResourceCategory, isOntologyResourceSelectionType } from "../shared/selection-model";
+import { isOntologyResourceCategory, isOntologyResourceSelectionType, ontologyResourceCategoryForSelection } from "../shared/selection-model";
 import { projectBindingFromUnknown } from "../shared/project-binding-model";
+import { ontologyDefinitionCandidates, ontologyPropertyDefinitionCandidates, ontologyPropertyLocator } from "../shared/ontology-definition-selection";
+import { hasRuntimeService } from "../shared/runtime-capabilities";
 import { sectionFromRouteValue } from "../shared/section-registry";
 import {
+  ONTOLOGY_ACTION_OBJECT_ID_PARAM,
+  ONTOLOGY_ACTION_OBJECT_TYPE_PARAM,
+  ONTOLOGY_BRANCH_ROUTE_PARAM,
+  ontologyActionObjectFocusFromSearch,
+  ontologyBranchScopeForRoute,
   ontologyCategoryPath,
   ontologyManagerViewPath,
   ontologyResourcePath,
   ontologyWorkspacePath,
   parseOntologyCanonicalRoute,
-  type OntologyCanonicalResourceType
+  parseOntologyObjectDetailTab,
+  type OntologyCanonicalRoute,
+  type OntologyCanonicalResourceType,
+  type OntologyLinkReturnTarget
 } from "../shared/ontology-route";
 import type {
   FoundryData,
   ActionType,
   ActionDetailTab,
   FunctionDetailTab,
+  LinkDetailTab,
   LinkType,
   LogicFunctionDefinition,
   LogicRegistryResponse,
@@ -184,14 +196,16 @@ export function ontologyObjectTypeRoutePath(
   currentHref: string,
   objectTypeId: string,
   projectId?: string | null,
-  objectDetailTab: ObjectDetailTab = "overview"
+  objectDetailTab: ObjectDetailTab = "overview",
+  binding?: OntologyResourceBinding
 ): string {
   return canonicalOntologyResourceRoute(
     currentHref,
     projectId,
     "objectType",
     objectTypeId,
-    objectDetailTab === "overview" ? undefined : objectDetailTab
+    objectDetailTab === "overview" ? undefined : objectDetailTab,
+    binding
   );
 }
 
@@ -228,14 +242,47 @@ export function ontologyFunctionRoutePath(
 export function ontologyLinkTypeRoutePath(
   currentHref: string,
   linkTypeId: string,
-  returnObjectTypeId?: string | null,
-  projectId?: string | null
+  returnTarget?: OntologyLinkReturnTarget | null,
+  projectId?: string | null,
+  linkDetailTab: LinkDetailTab = "overview",
+  binding?: OntologyResourceBinding
 ): string {
-  const route = canonicalOntologyResourceRoute(currentHref, projectId, "linkType", linkTypeId);
+  const route = canonicalOntologyResourceRoute(
+    currentHref,
+    projectId,
+    "linkType",
+    linkTypeId,
+    linkDetailTab === "overview" ? undefined : linkDetailTab,
+    binding
+  );
+  const objectTypeId = returnTarget?.objectTypeId.trim();
+  if (!returnTarget || !objectTypeId) return route;
   const url = workspaceUrl(route);
-  const normalizedReturnObjectTypeId = returnObjectTypeId?.trim();
-  if (normalizedReturnObjectTypeId) url.searchParams.set("fromObjectType", normalizedReturnObjectTypeId);
+  url.searchParams.set("fromObjectType", objectTypeId);
+  if (returnTarget.tab !== "overview") url.searchParams.set("fromObjectTab", returnTarget.tab);
+  const resourceId = returnTarget.binding?.resourceId?.trim();
+  const resourceType = returnTarget.binding?.resourceType?.trim();
+  if (resourceId) {
+    url.searchParams.set("fromObjectBindingId", resourceId);
+    if (resourceType) url.searchParams.set("fromObjectBindingType", resourceType);
+  }
   return urlPath(url);
+}
+
+export function ontologySearchSelectionRoutePath(
+  currentHref: string,
+  selection: Selection,
+  projectId?: string
+): string | null {
+  const binding = projectBindingFromUnknown(selection?.payload);
+  const targetProjectId = binding?.projectId ?? projectId;
+  if (selection?.type === "objectType") {
+    return ontologyObjectTypeRoutePath(currentHref, selection.id, targetProjectId, "overview", binding);
+  }
+  if (selection?.type === "link") {
+    return ontologyLinkTypeRoutePath(currentHref, selection.id, undefined, targetProjectId, "overview", binding);
+  }
+  return null;
 }
 
 const auxiliaryResourceSelectionTypes = new Set([
@@ -251,7 +298,8 @@ export function ontologyAuxiliaryResourceRoutePath(
   currentHref: string,
   selectionType: string,
   resourceId: string,
-  projectId?: string | null
+  projectId?: string | null,
+  binding?: OntologyResourceBinding
 ): string {
   if (!auxiliaryResourceSelectionTypes.has(selectionType)) {
     return ontologyRoutePathWithoutResourceSelection(currentHref);
@@ -260,7 +308,9 @@ export function ontologyAuxiliaryResourceRoutePath(
     currentHref,
     projectId,
     selectionType as OntologyCanonicalResourceType,
-    resourceId
+    resourceId,
+    undefined,
+    binding
   );
 }
 
@@ -329,15 +379,7 @@ export function ontologyReviewRouteTarget(currentHref: string): OntologyReviewRo
   return value === "all" ? { open: true } : { open: true, draftId: value };
 }
 
-export function ontologyReviewRoutePath(
-  currentHref: string,
-  draftId?: string | null
-): string {
-  const url = workspaceUrl(currentHref);
-  if (!parseOntologyCanonicalRoute(url)) url.pathname = ontologyWorkspacePath();
-  url.searchParams.set("review", draftId?.trim() || "all");
-  return urlPath(url);
-}
+export { ontologyReviewRoutePath } from "../shared/ontology-route";
 
 export function ontologyRoutePathWithoutReview(currentHref: string): string {
   const url = workspaceUrl(currentHref);
@@ -345,24 +387,16 @@ export function ontologyRoutePathWithoutReview(currentHref: string): string {
   return urlPath(url);
 }
 
-const objectDetailTabs = new Set<ObjectDetailTab>([
-  "config",
-  "overview",
-  "properties",
-  "objectViews",
-  "actions",
-  "links",
-  "interfaces",
-  "data",
-  "usage",
-  "security",
-  "history"
-]);
-
 export function ontologyObjectDetailTabForRoute(currentHref: string): ObjectDetailTab {
   const route = parseOntologyCanonicalRoute(currentHref);
-  const requested = route?.resourceType === "objectType" ? route.page as ObjectDetailTab | undefined : undefined;
-  return requested && objectDetailTabs.has(requested) ? requested : "overview";
+  return parseOntologyObjectDetailTab(route?.resourceType === "objectType" ? route.page : undefined);
+}
+
+const linkDetailTabs: LinkDetailTab[] = ["overview", "security", "datasources", "governance", "usage"];
+
+export function ontologyLinkDetailTabForRoute(currentHref: string): LinkDetailTab {
+  const route = parseOntologyCanonicalRoute(currentHref);
+  return linkDetailTabs.find(tab => route?.resourceType === "linkType" && route.page === tab) ?? "overview";
 }
 
 const actionDetailTabs = new Set<ActionDetailTab>([
@@ -401,6 +435,63 @@ export function ontologyFunctionDetailTabForRoute(currentHref: string): Function
   return requested && functionDetailTabs.has(requested) ? requested : "overview";
 }
 
+export type OntologyRouteDependency = "ontology" | "actions" | "logic" | "foundryConfig";
+
+export type OntologyResourceRouteProblem = {
+  status: "loading" | "missing" | "loadFailed" | "ambiguous";
+  category: OntologyResourceCategory;
+};
+
+export function ontologyResourceRouteProblem(options: {
+  route: OntologyCanonicalRoute | null;
+  resourceResolved: boolean;
+  ambiguousResource?: boolean;
+  scope: "loading" | "ready" | "loadFailed";
+  data: Pick<FoundryData, "runtime" | "ontology" | "ontologyCatalog" | "actions" | "logic" | "foundryConfig">;
+  dependencySettled: (dependency: OntologyRouteDependency) => boolean;
+}): OntologyResourceRouteProblem | null {
+  const { route, resourceResolved, ambiguousResource, scope, data, dependencySettled } = options;
+  if (!route?.resourceType || !route.resourceId) return null;
+  const category = ontologyResourceCategoryForSelection({
+    type: route.resourceType === "linkType" ? "link" : route.resourceType,
+    id: route.resourceId,
+    payload: null
+  });
+  if (!category) return null;
+  if (scope !== "ready") return { status: scope, category };
+
+  const pending: OntologyRouteDependency[] = [];
+  if (!data.ontology || !data.ontologyCatalog) pending.push("ontology");
+  if (route.resourceType === "actionType" && !data.actions) pending.push("actions");
+  if (route.resourceType === "function" && !data.logic) pending.push("logic");
+  if (
+    !resourceResolved && (route.resourceType === "objectType" || route.resourceType === "actionType")
+    && hasRuntimeService(data.runtime, "foundryConfig") && !data.foundryConfig
+  ) pending.push("foundryConfig");
+
+  if (pending.length) {
+    const failed = pending.some(dependency => !hasRuntimeService(data.runtime, dependency) || dependencySettled(dependency));
+    return { status: failed ? "loadFailed" : "loading", category };
+  }
+  return resourceResolved ? null : { status: ambiguousResource ? "ambiguous" : "missing", category };
+}
+
+function ontologyRouteObjectTypes(objectTypes: ObjectType[], route: OntologyCanonicalRoute): ObjectType[] {
+  return ontologyDefinitionCandidates(objectTypes.filter(objectType => objectType.id === route.resourceId),
+    { projectId: route.projectId, ...route.binding });
+}
+
+export function isAmbiguousOntologyResourceRoute(route: OntologyCanonicalRoute, registry: OntologyRegistryResponse): boolean {
+  if (!route.resourceId) return false;
+  const scope = { projectId: route.projectId, ...route.binding };
+  if (route.resourceType === "linkType") return ontologyLinkTypeCandidates(registry.links, route.resourceId, scope).length > 1;
+  if (route.resourceType === "objectType") return ontologyRouteObjectTypes(registry.objectTypes, route).length > 1;
+  if (route.resourceType === "ontologyProperty") {
+    return ontologyPropertyDefinitionCandidates(registry.objectTypes, route.resourceId, scope).length > 1;
+  }
+  return false;
+}
+
 export function selectionForOntologyRoute(
   objectTypes: ObjectType[],
   actionTypes: ActionType[],
@@ -421,11 +512,13 @@ export function selectionForOntologyRoute(
     return actionType ? { type: "actionType", id: actionType.id, payload: actionType } : null;
   }
   if (route.resourceType === "linkType" && route.resourceId) {
-    const linkType = linkTypes.find((item) => item.id === route.resourceId);
+    const candidates = ontologyLinkTypeCandidates(linkTypes, route.resourceId, { projectId: route.projectId, ...route.binding });
+    const linkType = candidates.length === 1 ? candidates[0] : undefined;
     return linkType ? { type: "link", id: linkType.id, payload: linkType } : null;
   }
   if (route.resourceType === "objectType" && route.resourceId) {
-    const objectType = objectTypes.find((item) => item.id === route.resourceId);
+    const candidates = ontologyRouteObjectTypes(objectTypes, route);
+    const objectType = candidates.length === 1 ? candidates[0] : undefined;
     return objectType ? { type: "objectType", id: objectType.id, payload: objectType } : null;
   }
   if (route.resourceType === "sourceMapping" && route.resourceId) {
@@ -455,17 +548,10 @@ function auxiliarySelectionForOntologyRoute(
       ?? candidates.find((item) => !projectBindingFromUnknown(item)?.projectId);
   };
   if (selectionType === "ontologyProperty") {
-    for (const objectType of registry.objectTypes) {
-      const property = objectType.properties.find((item) => `${objectType.id}.${item.id}` === resourceId);
-      if (property) {
-        return {
-          type: selectionType,
-          id: resourceId,
-          payload: { objectTypeId: objectType.id, property }
-        };
-      }
-    }
-    return null;
+    const candidates = ontologyPropertyDefinitionCandidates(registry.objectTypes, resourceId,
+      { projectId: routeProjectId, ...route.binding });
+    const candidate = candidates.length === 1 ? candidates[0] : undefined;
+    return candidate ? { type: selectionType, ...ontologyPropertyLocator(candidate.objectType, candidate.property) } : null;
   }
   const candidatesByType = {
     ontologySharedProperty: registry.sharedProperties ?? [],
@@ -502,7 +588,8 @@ function canonicalOntologyResourceRoute(
   projectId: string | null | undefined,
   resourceType: OntologyCanonicalResourceType,
   resourceId: string,
-  page?: string
+  page?: string,
+  binding?: OntologyResourceBinding
 ): string {
   const scope = ontologyRouteProjectId(currentHref, projectId);
   const normalizedResourceId = resourceId.trim();
@@ -511,6 +598,7 @@ function canonicalOntologyResourceRoute(
     projectId: scope,
     resourceType,
     resourceId: normalizedResourceId,
+    binding,
     page
   }));
 }
@@ -518,6 +606,21 @@ function canonicalOntologyResourceRoute(
 function canonicalOntologyPath(currentHref: string, pathname: string): string {
   const current = workspaceUrl(currentHref);
   const next = workspaceUrl(pathname);
+  const destination = parseOntologyCanonicalRoute(next);
+  const branch = ontologyBranchScopeForRoute(current);
+  if (branch && branch.projectId === destination?.projectId) {
+    next.searchParams.set(ONTOLOGY_BRANCH_ROUTE_PARAM, branch.branchId);
+  }
+  if (destination?.resourceType === "actionType") {
+    const previous = parseOntologyCanonicalRoute(current);
+    if (previous?.resourceType === "actionType" && previous.projectId === destination.projectId && previous.resourceId === destination.resourceId) {
+      const focus = ontologyActionObjectFocusFromSearch(current.searchParams);
+      if (focus) {
+        next.searchParams.set(ONTOLOGY_ACTION_OBJECT_TYPE_PARAM, focus.objectTypeId);
+        next.searchParams.set(ONTOLOGY_ACTION_OBJECT_ID_PARAM, focus.objectId);
+      }
+    }
+  }
   const review = current.searchParams.get("review")?.trim();
   if (review) next.searchParams.set("review", review);
   return urlPath(next);

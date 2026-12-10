@@ -1,3 +1,4 @@
+import { projectDisplayName } from "../../../../shared/project-records";
 import { Button, HTMLTable, Tag } from "@blueprintjs/core";
 import { useEffect, useState } from "react";
 import type { DataConnectionSourceAccessRecord } from "#shared/data-connection";
@@ -72,7 +73,7 @@ export function DataConnectionHome({
     setHomeViewTouched(true);
   };
   const visibleRows = homeView === "recent" ? recentSources : allSources;
-  const currentProjectDisplayPath = projectDisplayPath(projectContext, i18n.t("dataConnection.noProjectSelected"));
+  const currentProjectDisplayName = projectDisplayName(projectContext, i18n.t("dataConnection.noProjectSelected"));
   const setupCards: Array<{ id: HomeSetupCardId; title: string; description: string }> = [
     {
       id: "external",
@@ -147,7 +148,7 @@ export function DataConnectionHome({
             </div>
             <div className="dc-home-list-project-context">
               <span>{i18n.t("dataConnection.currentProject")}</span>
-              <strong>{currentProjectDisplayPath}</strong>
+              <strong>{currentProjectDisplayName}</strong>
             </div>
           </div>
           <Tag minimal>{i18n.t("dataConnection.connectionItemCount", { count: i18n.number(visibleRows.length) })}</Tag>
@@ -229,10 +230,5 @@ export function DataConnectionHome({
   );
 }
 
-function projectDisplayPath(project: FileExplorerRecord | null, fallback: string): string {
-  const segments = [project?.portfolio, project?.name]
-    .map((segment) => segment?.trim())
-    .filter((segment): segment is string => Boolean(segment));
-  return segments.length ? segments.join(" / ") : fallback;
-}
+
 

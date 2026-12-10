@@ -33,6 +33,8 @@ export interface ActionTestRunCheck {
 
 export interface ActionTestRunRequest {
   definitionVersion: string;
+  /** Pins a follow-up check or execution to the Action definition returned by the eligibility plan. */
+  expectedDefinitionDigest?: string;
   parameters?: Record<string, unknown>;
   target?: string;
   savedObjectSetId?: string;
@@ -49,6 +51,8 @@ export interface ActionTestRunPlanResponse {
   actionTypeId: ActionTypeId;
   actionTypeVersion: string;
   definitionDigest: string;
+  /** The server accepts expectedDefinitionDigest on a follow-up request. */
+  supportsDefinitionDigestPin?: true;
   externalCallDigest: string;
   status: ActionTestRunStatus;
   currentPrincipalId?: string;
@@ -79,7 +83,7 @@ export interface ActionTestRunFunctionResultPreview extends ActionTestRunResultB
 export interface ActionTestRunGovernedWriteResultPreview extends ActionTestRunResultBase {
   resultKind: "governed_write_plan";
   proposedChanges: {
-    kind: "data_connection_writeback" | "interface_data_connection_writeback";
+    kind: "ontology_rules" | "data_connection_writeback" | "interface_data_connection_writeback";
     changeCount: number;
     payload: unknown;
   };
@@ -140,6 +144,7 @@ export interface ActionTestRunEvidenceRecord {
   externalCallDigest: string;
   currentPrincipalId: string;
   projectId: string;
+  branchId?: string;
   resourceId?: string;
   resourceType?: string;
   organizationId: string;
@@ -162,4 +167,11 @@ export interface ActionTestRunEvidenceRecord {
   writebackResponseDigests?: string[];
   blockers: string[];
   warnings: string[];
+}
+
+export interface ActionTestRunEvidenceListResponse {
+  kind: "action_test_run_evidence_list";
+  actionTypeId: ActionTypeId;
+  definitionDigest?: string;
+  records: ActionTestRunEvidenceRecord[];
 }

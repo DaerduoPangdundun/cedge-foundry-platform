@@ -1,0 +1,3 @@
+.platform-mcp-tools-scroll { overflow-x: auto; max-height: 50vh; }
+.platform-mcp-tools-scroll table { width: 100%; }
+.platform-mcp-tools-scroll small { display: block; margin-top: 4px; overflow-wrap: anywhere; }

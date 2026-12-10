@@ -20,10 +20,14 @@ export function preferredAgentToolboxId(toolboxes: readonly ToolboxDescriptor[])
     ?? null;
 }
 
-export function fetchToolboxRegistry(signal?: AbortSignal): Promise<ToolboxListResponse> {
-  return apiGet<ToolboxListResponse>(TOOLBOX_REGISTRY_PATH, signal ? { signal } : undefined);
+function projectToolboxPath(path: string, projectId?: string | null): string {
+  return projectId ? `${path}?${new URLSearchParams({ projectId })}` : path;
 }
 
-export function fetchToolboxTools(toolboxId: ToolboxId, signal?: AbortSignal): Promise<ToolboxToolsResponse> {
-  return apiGet<ToolboxToolsResponse>(toolboxToolsPath(toolboxId), signal ? { signal } : undefined);
+export function fetchToolboxRegistry(signal?: AbortSignal, projectId?: string | null): Promise<ToolboxListResponse> {
+  return apiGet<ToolboxListResponse>(projectToolboxPath(TOOLBOX_REGISTRY_PATH, projectId), signal ? { signal } : undefined);
+}
+
+export function fetchToolboxTools(toolboxId: ToolboxId, signal?: AbortSignal, projectId?: string | null): Promise<ToolboxToolsResponse> {
+  return apiGet<ToolboxToolsResponse>(projectToolboxPath(toolboxToolsPath(toolboxId), projectId), signal ? { signal } : undefined);
 }

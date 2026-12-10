@@ -1,4 +1,4 @@
-import { Icon } from "@blueprintjs/core";
+import { Earth } from "@carbon/icons-react";
 import { useEffect, useRef, useState } from "react";
 import { type Locale, type MessageKey } from "../../i18n/core";
 import { useI18n } from "../../i18n/context";
@@ -16,21 +16,25 @@ type LanguageOption =
 const currentLanguageKeyByLocale: Record<Locale, MessageKey> = {
   "de-DE": "locale.region.deDE",
   "en-US": "locale.region.enUS",
+  "es-ES": "locale.region.esES",
+  "fr-FR": "locale.region.frFR",
   "ja-JP": "locale.region.jaJP",
-  "zh-CN": "locale.region.zhCN"
+  "zh-CN": "locale.region.zhCN",
+  "zh-HK": "locale.region.zhHK"
 };
 
 const languageOptions: LanguageOption[] = [
   { kind: "available", labelKey: "locale.region.zhCN", locale: "zh-CN" },
+  { kind: "available", labelKey: "locale.region.zhHK", locale: "zh-HK" },
   { kind: "planned", labelKey: "locale.region.idID", badgeKey: "locale.support.planned" },
   { kind: "planned", labelKey: "locale.region.mxES", badgeKey: "locale.support.planned" },
   { kind: "planned", labelKey: "locale.region.brPT", badgeKey: "locale.support.planned" },
   { kind: "available", labelKey: "locale.region.deDE", locale: "de-DE", badgeKey: "locale.support.beta" },
   { kind: "planned", labelKey: "locale.region.itIT", badgeKey: "locale.support.planned" },
   { kind: "available", labelKey: "locale.region.jaJP", locale: "ja-JP" },
-  { kind: "planned", labelKey: "locale.region.frFR", badgeKey: "locale.support.planned" },
+  { kind: "available", labelKey: "locale.region.frFR", locale: "fr-FR", badgeKey: "locale.support.beta" },
   { kind: "available", labelKey: "locale.region.enUS", locale: "en-US" },
-  { kind: "planned", labelKey: "locale.region.esES", badgeKey: "locale.support.planned" },
+  { kind: "available", labelKey: "locale.region.esES", locale: "es-ES" },
   { kind: "planned", labelKey: "locale.region.koKR", badgeKey: "locale.support.planned" }
 ];
 
@@ -75,7 +79,7 @@ export function LocaleMenu({ className, locale, onLocaleChange }: LocaleMenuProp
         type="button"
         onClick={() => setOpen((current) => !current)}
       >
-        <Icon icon="globe" aria-hidden="true" />
+        <Earth className="locale-menu__icon" size={20} aria-hidden="true" />
       </button>
       {open ? (
         <div className="locale-menu__popover" role="menu" aria-label={i18n.t("common.language")}>

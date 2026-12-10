@@ -12,7 +12,7 @@ import type {
   DataConnectionConnectorWriteBackResponse,
   DataConnectionStatus
 } from "#shared/data-connection";
-import { DATA_CONNECTION_CONNECTOR_SYNC_STREAM_MEDIA_TYPE } from "#shared/data-connection";
+import { DATA_CONNECTION_CONNECTOR_SYNC_STREAM_MEDIA_TYPE, singleUseConnectorRequestBody } from "#shared/data-connection";
 import type { ConnectorServiceDispatch } from "./service_client_adapter.js";
 import type { DataConnectionConnectorExecutionOptions } from "./adapter.js";
 import {
@@ -34,6 +34,8 @@ export interface ConnectorServiceHttpTransportOptions {
    * longer bounded budget without changing every connector's safety limit.
    */
   maxTimeoutMs?: number;
+  /** Exact HTTP origins trusted as isolated service-network peers. */
+  trustedPlaintextOrigins?: string[];
   /**
    * How long a successful manifest probe stays cached for dispatches that do
    * not carry an abort signal. Short TTLs bound how long a redeployed
@@ -42,7 +44,8 @@ export interface ConnectorServiceHttpTransportOptions {
   manifestCacheTtlMs?: number;
 }
 
-const DEFAULT_CONNECTOR_SERVICE_MAX_RESPONSE_BYTES = 8 * 1024 * 1024;
+// Includes the envelope around the CAD connector's 10 MB inline payload.
+const DEFAULT_CONNECTOR_SERVICE_MAX_RESPONSE_BYTES = 12 * 1024 * 1024;
 const DEFAULT_CONNECTOR_SERVICE_TIMEOUT_MS = 15_000;
 const DEFAULT_CONNECTOR_SERVICE_MAX_TIMEOUT_MS = 120_000;
 const CONNECTOR_SERVICE_MANIFEST_CACHE_TTL_MS = 60_000;
@@ -123,7 +126,8 @@ export function createConnectorServiceHttpClient(
         maxResponseBytes,
         timeoutMs,
         {},
-        recordManifestFailure
+        recordManifestFailure,
+        options.trustedPlaintextOrigins
       ).then((manifest) => {
         manifestFetchedAtMs = manifest ? Date.now() : 0;
         if (manifest) lastManifestFailureReason = undefined;
@@ -137,6 +141,7 @@ export function createConnectorServiceHttpClient(
 
   return {
     dispatch: async (request, executionOptions = {}) => {
+      const liveWrite = request.operation === "writeBackRecords" && request.dryRun === false;
       const syncManifest = request.operation === "runSync"
         ? await readManifest(executionOptions)
         : undefined;
@@ -167,21 +172,26 @@ export function createConnectorServiceHttpClient(
       }
 
       try {
-        const dispatchFetch = () => fetchConnectorService(fetchImpl, connectorDispatchUrl(options.endpoint), {
-          method: "POST",
-          headers: request.operation === "runSync"
-            ? { ...headers, accept: DATA_CONNECTION_CONNECTOR_SYNC_STREAM_MEDIA_TYPE }
-            : headers,
-          body: JSON.stringify(request)
-        }, timeoutMs, executionOptions.signal);
-        // A dropped loopback packet or transient socket reset should not fail
-        // an otherwise healthy read-only operation; runSync is never retried
-        // because its streaming artifacts are expensive to reproduce.
+        const outboundHeaders = request.operation === "runSync"
+          ? { ...headers, accept: DATA_CONNECTION_CONNECTOR_SYNC_STREAM_MEDIA_TYPE }
+          : headers;
+        const payload = JSON.stringify(request);
+        const dispatchFetch = () => fetchConnectorService(
+          fetchImpl,
+          connectorDispatchUrl(options.endpoint, options.trustedPlaintextOrigins),
+          {
+            method: "POST",
+            ...(liveWrite ? singleUseConnectorRequestBody(payload, outboundHeaders) : { headers: outboundHeaders, body: payload })
+          },
+          timeoutMs,
+          executionOptions.signal
+        );
+        // A lost reply can follow a successful mutation. Retry only repeatable requests.
         let response: Response;
         try {
           response = await dispatchFetch();
         } catch (fetchError) {
-          if (!isTransientNetworkError(fetchError)) throw fetchError;
+          if (liveWrite || request.operation === "runSync" || !isTransientNetworkError(fetchError)) throw fetchError;
           await new Promise((resolveRetry) => setTimeout(resolveRetry, TRANSPORT_RETRY_DELAY_MS));
           response = await dispatchFetch();
         }
@@ -190,7 +200,8 @@ export function createConnectorServiceHttpClient(
           return transportFailureResponse(
             request,
             "connector.service.http_error",
-            `Connector service returned HTTP ${response.status}.`
+            `Connector service returned HTTP ${response.status}.`,
+            liveWrite
           );
         }
         const body = request.operation === "runSync"
@@ -206,7 +217,8 @@ export function createConnectorServiceHttpClient(
           return transportFailureResponse(
             request,
             "connector.service.invalid_response",
-            "Connector service returned an invalid connector response."
+            "Connector service returned an invalid connector response.",
+            liveWrite
           );
         }
         return body;
@@ -214,11 +226,20 @@ export function createConnectorServiceHttpClient(
         return transportFailureResponse(
           request,
           "connector.service.request_failed",
-          err instanceof Error ? err.message : "Connector service request failed."
+          err instanceof Error ? err.message : "Connector service request failed.",
+          liveWrite
         );
       }
     },
-    health: () => fetchConnectorServiceHealth(options.endpoint, fetchImpl, headers, maxResponseBytes, timeoutMs),
+    health: () => fetchConnectorServiceHealth(
+      options.endpoint,
+      fetchImpl,
+      headers,
+      maxResponseBytes,
+      timeoutMs,
+      {},
+      options.trustedPlaintextOrigins
+    ),
     manifest: () => readManifest()
   };
 }
@@ -244,7 +265,11 @@ async function readConnectorServiceSyncResponse(
   });
 }
 
-export function connectorServiceUrl(endpoint: string, path: "/dispatch" | "/health" | "/manifest"): string {
+export function connectorServiceUrl(
+  endpoint: string,
+  path: "/dispatch" | "/health" | "/manifest",
+  trustedPlaintextOrigins: readonly string[] = []
+): string {
   const trimmed = endpoint.trim();
   if (!trimmed) throw new Error("Connector service endpoint is required.");
   let url: URL;
@@ -255,11 +280,31 @@ export function connectorServiceUrl(endpoint: string, path: "/dispatch" | "/heal
   }
   // Connector dispatch payloads carry provider credentials; plaintext HTTP is
   // only acceptable for loopback-hosted local connector services.
-  if (url.protocol !== "https:" && !isLoopbackConnectorServiceHost(url.hostname)) {
+  if (url.protocol !== "https:"
+      && !isLoopbackConnectorServiceHost(url.hostname)
+      && !isTrustedPlaintextConnectorServiceOrigin(url, trustedPlaintextOrigins)) {
     throw new Error("Connector service endpoint must use HTTPS except on loopback hosts.");
   }
   if (trimmed.endsWith(path)) return trimmed;
   return `${trimmed.replace(/\/+$/, "")}${path}`;
+}
+
+function isTrustedPlaintextConnectorServiceOrigin(url: URL, trustedOrigins: readonly string[]): boolean {
+  if (url.protocol !== "http:") return false;
+  return trustedOrigins.some((value) => {
+    try {
+      const trusted = new URL(value);
+      return trusted.protocol === "http:"
+        && !trusted.username
+        && !trusted.password
+        && trusted.pathname === "/"
+        && !trusted.search
+        && !trusted.hash
+        && trusted.origin.toLowerCase() === url.origin.toLowerCase();
+    } catch {
+      return false;
+    }
+  });
 }
 
 function isLoopbackConnectorServiceHost(hostname: string): boolean {
@@ -270,8 +315,8 @@ function isLoopbackConnectorServiceHost(hostname: string): boolean {
     || /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/u.test(host);
 }
 
-export function connectorDispatchUrl(endpoint: string): string {
-  return connectorServiceUrl(endpoint, "/dispatch");
+export function connectorDispatchUrl(endpoint: string, trustedPlaintextOrigins: readonly string[] = []): string {
+  return connectorServiceUrl(endpoint, "/dispatch", trustedPlaintextOrigins);
 }
 
 async function fetchConnectorServiceManifest(
@@ -281,13 +326,20 @@ async function fetchConnectorServiceManifest(
   maxResponseBytes: number,
   timeoutMs: number,
   options: DataConnectionConnectorExecutionOptions = {},
-  onFailure?: (reason: string) => void
+  onFailure?: (reason: string) => void,
+  trustedPlaintextOrigins: readonly string[] = []
 ): Promise<ConnectorServiceManifestResponse | null> {
   try {
-    const response = await fetchConnectorService(fetchImpl, connectorServiceUrl(endpoint, "/manifest"), {
+    const response = await fetchConnectorService(
+      fetchImpl,
+      connectorServiceUrl(endpoint, "/manifest", trustedPlaintextOrigins),
+      {
       method: "GET",
       headers
-    }, timeoutMs, options.signal);
+      },
+      timeoutMs,
+      options.signal
+    );
     let body: unknown = null;
     let bodyError: string | undefined;
     try {
@@ -313,13 +365,20 @@ async function fetchConnectorServiceHealth(
   headers: Record<string, string>,
   maxResponseBytes: number,
   timeoutMs: number,
-  options: DataConnectionConnectorExecutionOptions = {}
+  options: DataConnectionConnectorExecutionOptions = {},
+  trustedPlaintextOrigins: readonly string[] = []
 ): Promise<ConnectorServiceHealthResponse | null> {
   try {
-    const response = await fetchConnectorService(fetchImpl, connectorServiceUrl(endpoint, "/health"), {
+    const response = await fetchConnectorService(
+      fetchImpl,
+      connectorServiceUrl(endpoint, "/health", trustedPlaintextOrigins),
+      {
       method: "GET",
       headers
-    }, timeoutMs, options.signal);
+      },
+      timeoutMs,
+      options.signal
+    );
     const body = await readConnectorServiceJson(response, maxResponseBytes, timeoutMs).catch(() => null);
     return response.ok && isConnectorServiceHealthResponse(body) ? body : null;
   } catch {
@@ -494,7 +553,8 @@ function isConnectorResponse(value: unknown, request: DataConnectionConnectorReq
 function transportFailureResponse(
   request: DataConnectionConnectorRequest,
   code: string,
-  message: string
+  message: string,
+  outcomeUncertain = false
 ): DataConnectionConnectorResponse {
   const base = {
     ok: false,
@@ -556,7 +616,15 @@ function transportFailureResponse(
         operation: "writeBackRecords",
         action: request.action,
         dryRun: request.dryRun ?? true,
-        writes: []
+        writes: request.records.map((record) => ({
+          ...(record.recordId ? { recordId: record.recordId } : {}),
+          objectRef: request.objectRef,
+          status: "blocked",
+          dryRun: request.dryRun ?? true,
+          ...(outcomeUncertain ? { outcomeUncertain: true } : {}),
+          detail: message,
+          blockers: [message]
+        }))
       } satisfies DataConnectionConnectorWriteBackResponse;
   }
 }

@@ -148,7 +148,7 @@ export interface NotepadStrikeAttributes {
   strikeStyle?: NotepadStrikeStyle | null;
   strikeColor?: string | null;
 }
-export const NOTEPAD_TEXT_LANGUAGES = ["zh-CN", "en-US", "ja-JP", "de-DE"] as const;
+export const NOTEPAD_TEXT_LANGUAGES = ["zh-CN", "zh-HK", "en-US", "ja-JP", "de-DE"] as const;
 export type NotepadTextLanguage = typeof NOTEPAD_TEXT_LANGUAGES[number];
 
 export interface NotepadTextStyleAttributes {

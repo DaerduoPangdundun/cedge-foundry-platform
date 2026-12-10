@@ -2,6 +2,7 @@ import type {
   PlatformObjectFilterExpression,
   PlatformObjectRecord
 } from "#shared/objects";
+import type { OntologyResourceBinding } from "#shared/ontology";
 import { Button, Icon, Popover, Spinner, Tag } from "@blueprintjs/core";
 import type { Locale } from "../../../i18n";
 import type { ObjectType, OntologyProperty } from "../../../shared/types";
@@ -14,26 +15,32 @@ import { objectExplorerPropertyLabel } from "../domain/objectExplorerFilterModel
 import { useObjectExplorerCharts } from "../controllers/useObjectExplorerCharts";
 
 export function ObjectExplorerExplorePerspective({
+  binding,
   chartPropertyIds,
   copy,
   filterExpression,
   locale,
   objectType,
   projectId,
+  query,
+  chartUnavailable,
   records,
-  total,
+  totalLabel,
   onChartPropertyIdsChange,
   onFilter,
   onOpenRecord
 }: {
+  binding?: OntologyResourceBinding;
   chartPropertyIds: string[];
   copy: ObjectExplorerCopy;
   filterExpression?: PlatformObjectFilterExpression;
   locale: Locale;
   objectType: ObjectType;
   projectId?: string;
+  query: string;
+  chartUnavailable?: string;
   records: PlatformObjectRecord[];
-  total: number;
+  totalLabel: string;
   onChartPropertyIdsChange: (propertyIds: string[]) => void;
   onFilter: (property: OntologyProperty, value: unknown) => void;
   onOpenRecord: (record: PlatformObjectRecord) => void;
@@ -44,9 +51,11 @@ export function ObjectExplorerExplorePerspective({
     return property ? [property] : [];
   });
   const chartStates = useObjectExplorerCharts({
+    ...binding,
     objectTypeId: objectType.id,
-    propertyIds: chartProperties.map((property) => property.id),
+    propertyIds: !chartUnavailable && records.length ? chartProperties.map((property) => property.id) : [],
     projectId,
+    query,
     filterExpression
   });
   const addableProperties = properties.filter((property) =>
@@ -58,8 +67,9 @@ export function ObjectExplorerExplorePerspective({
   return (
     <div className="object-explorer-explore-layout">
       <section className="object-explorer-chart-grid">
-        {chartProperties.map((property, index) => {
-          const state = chartStates[property.id] ?? { data: [], loading: true, error: null };
+        {chartUnavailable ? <p className="object-explorer-preview-empty">{chartUnavailable}</p> : null}
+        {!chartUnavailable ? chartProperties.map((property, index) => {
+          const state = chartStates[property.id] ?? { data: [], loading: records.length > 0, error: null };
           const max = Math.max(1, ...state.data.map((datum) => datum.count));
           return (
             <article className="object-explorer-chart-card" key={property.id}>
@@ -113,14 +123,14 @@ export function ObjectExplorerExplorePerspective({
                     <span className="object-explorer-chart-bar-track">
                       <span style={{ width: `${Math.max(3, (datum.count / max) * 100)}%` }} />
                     </span>
-                    <Tag minimal>{datum.count.toLocaleString()}</Tag>
+                    <Tag minimal>{copy.number(datum.count)}</Tag>
                   </button>
                 ))}
               </div>
             </article>
           );
-        })}
-        <Popover
+        }) : null}
+        {!chartUnavailable && addableProperties.length ? <Popover
           content={(
             <div className="object-explorer-add-chart-menu">
               {addableProperties.map((property) => (
@@ -142,13 +152,14 @@ export function ObjectExplorerExplorePerspective({
             <Icon icon="add" size={22} />
             <strong>{copy.addChart}</strong>
           </button>
-        </Popover>
+        </Popover> : null}
       </section>
       <aside className="object-explorer-preview-list">
         <header>
           <strong>{copy.previewResults}</strong>
-          <Tag minimal>{Math.min(records.length, 20)} / {total.toLocaleString()}</Tag>
+          <Tag minimal>{copy.number(Math.min(records.length, 20))} / {totalLabel}</Tag>
         </header>
+        {!records.length ? <p className="object-explorer-preview-empty">{copy.noRecords}</p> : null}
         <div>
           {records.slice(0, 20).map((record) => (
             <button key={`${record.objectTypeId}:${record.objectId}`} onClick={() => onOpenRecord(record)} type="button">

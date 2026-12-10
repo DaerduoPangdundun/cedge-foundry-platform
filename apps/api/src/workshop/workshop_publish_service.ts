@@ -1,3 +1,4 @@
+import { prepareWorkshopPublication } from "./workshop_publication_sealing.js";
 import type {
   WorkshopDraftPublishErrorResponse,
   WorkshopDraftPublishRequest,
@@ -15,7 +16,7 @@ import type {
   PlatformToolService,
   PlatformWorkshopService
 } from "../core/runtime/platform_runtime_services.js";
-import type { PlatformProjectContextFilters } from "../platform/projects/project_context_filtering.js";
+import type { PlatformProjectContextFilters } from "../platform/projects/access/project_context_filtering.js";
 import type {
   PlatformProjectAccessOptions,
   PlatformProjectService,
@@ -92,6 +93,10 @@ export async function publishValidatedWorkshopDraft(
   const validationResult = await validateWorkshopDraftForPublish(draft, context);
   if (validationResult.status === 422) return validationResult;
 
+  const preparedPublication = await prepareWorkshopPublication(draft, { workshop: context.workshop, actions: context.actions, logic: context.logic, objects: context.objects,
+    objectAccess: context.objectSetAccess, principal: context.objectSetAccess?.principal,
+    organizationId: context.objectSetAccess?.organizationId ?? context.projectAccess?.organizationId,
+    spaceId: context.objectSetAccess?.spaceId ?? context.projectAccess?.spaceId });
   return {
     status: 200,
     body: {
@@ -101,7 +106,7 @@ export async function publishValidatedWorkshopDraft(
         draftId,
         { ...request, validation: validationResult.validation },
         context.filters,
-        { additionalOperations: context.additionalOperations }
+        { additionalOperations: context.additionalOperations, preparedPublication }
       )
     }
   };

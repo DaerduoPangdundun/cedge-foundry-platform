@@ -10,8 +10,8 @@ export type WorkshopObjectSetSaver = (input: {
 }) => Promise<{ objectSet: { objectSetId: string } }>;
 
 /**
- * Persist every publishable ontology ObjectSet and attach its durable identity.
- * Publishing must never silently fall back to an ephemeral client-side set.
+ * Persist snapshot ObjectSets and attach their durable identities.
+ * Explicit live queries retain their project Ontology binding across publication.
  */
 export async function bindMissingWorkshopSavedObjectSets(
   draft: WorkshopDraftPayload,
@@ -29,6 +29,7 @@ export async function bindMissingWorkshopSavedObjectSets(
         `Workshop variable ${variable.id} must reference exactly one object type before it can be published.`,
       );
     }
+    if (variable.definition.membershipMode === "live") return variable;
     const response = await saveObjectSet({
       binding,
       description: `Saved ObjectSet backing Workshop variable ${variable.name}.`,

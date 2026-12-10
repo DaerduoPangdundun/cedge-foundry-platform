@@ -26,7 +26,7 @@ export type CodeBranchesPageProps = {
   creatingBranch: boolean;
   deletingBranch: string;
   currentBranch?: FoundryCodeBranch;
-  defaultPortfolio: string;
+  
   i18n: I18nApi;
   mergeMessage: string;
   mergingBranch: boolean;
@@ -62,7 +62,6 @@ export function CodeBranchesPage({
   creatingBranch,
   deletingBranch,
   currentBranch,
-  defaultPortfolio,
   i18n,
   mergeMessage,
   mergingBranch,
@@ -357,7 +356,7 @@ export function CodeBranchesPage({
         <LazyCodeBranchTagsSection
           branches={branches}
           currentBranch={currentBranch}
-          defaultPortfolio={defaultPortfolio}
+          
           i18n={i18n}
           projectContext={projectContext}
           repoId={repoId}

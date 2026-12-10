@@ -3,7 +3,10 @@ import type {
   PlatformMaterializationWorkerHandler,
   PlatformMaterializationWorkerHandlerResult
 } from "../../core/persistence/platform_materialization_worker.js";
-import type { PlatformGlobalSearchPersistence } from "../../platform/search/platform_global_search_persistence.js";
+import {
+  GLOBAL_SEARCH_SCOPED_DEFINITIONS_SNAPSHOT_PREFIX,
+  type PlatformGlobalSearchPersistence
+} from "../../platform/search/platform_global_search_persistence.js";
 import {
   platformDatasetKernelWriteProjectionFromGlobalSearchSnapshot
 } from "#shared/platform-dataset-kernel";
@@ -11,7 +14,7 @@ import {
   buildGlobalSearchProjectionDocuments,
   type PlatformCoreSystemSearchSources
 } from "./platform_core_runtime_system.js";
-import { projectServiceAccessElevation } from "../../platform/projects/platform_project_access_elevation.js";
+import { projectServiceAccessElevation } from "../../platform/projects/access/platform_project_access_elevation.js";
 import { platformTenantScope } from "../../platform/tenancy/platform_tenant_scope.js";
 
 interface GlobalSearchMaterializationOptions {
@@ -33,7 +36,7 @@ export function globalSearchRebuildMaterializationHandler(
       throw new Error("project-scoped global search rebuild requires a dedicated projection target");
     }
     const generatedAt = new Date().toISOString();
-    const snapshotId = `global-search:${generatedAt}:${randomUUID()}`;
+    const snapshotId = `${GLOBAL_SEARCH_SCOPED_DEFINITIONS_SNAPSHOT_PREFIX}${generatedAt}:${randomUUID()}`;
     const { diagnostics, documents } = await buildGlobalSearchProjectionDocuments(options.sources, {
       ...(context.tenant ?? {}),
       namespace: context.namespace,

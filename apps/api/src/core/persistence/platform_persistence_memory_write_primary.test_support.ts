@@ -1,3 +1,5 @@
+import {memorySecuredObjectRecord} from "./platform_persistence_memory_objects.test_support.js";
+import { objectTypeCounts } from "../../platform/objects/index/platform_object_index_helpers.js";
 import {
   randomUUID, isDeepStrictEqual,
   summarizeLogicFunctionRuns, PlatformPersistenceEvent,
@@ -84,8 +86,7 @@ import {
   PlatformMemoryLongTurnIngestJobPageOptions, PlatformMemoryLongTurnIngestJobQueuePointerPageOptions,
   PlatformMemorySettingsRecord, PersistedToolResultRecord,
   AiScenarioRunRecord, SqlStudioWorkspaceStateRecord,
-  SqlStudioHistoryItem, PersistedCheckoutIntentRecord,
-  PersistedSubscriptionRecord, PlatformSubscriptionPersistence,
+  SqlStudioHistoryItem,
   PlatformAssetGraphPersistedSnapshot, platformAssetGraphPersistedSnapshot,
   PlatformResourceManagementPersistence, platformAgentJobHasRuntimeContinuationClaimAffinity,
   PlatformAgentProviderUsageState, PlatformAgentRuntimeSessionFileRecord,
@@ -122,7 +123,6 @@ import {
   compareProjectResourceFileMetadata, compareProjectResourceFileCursor,
   compareProjectResourceFileTransaction, compareProjectResourceFileTransactionCursor,
   compareProjectResourceFileBranch, projectResourceFileTransactionViewKey,
-  subscriptionKey, subscriptionCheckoutIntentKey,
   resourceManagementKey, resourceManagementKeyPrefix,
   listMemoryResourceManagementRecords, boundedResourceManagementLimit,
   recordKey, valueKey,
@@ -221,36 +221,30 @@ export async function applyMemoryWritePrimary(
     dataConnectionOperations, dataConnectionSourceAccesses, dataConnectionSyncRuns, dataConnectionSyncSnapshots,
     dataConnectionSyncSchedules, dataConnectionSourceMirrors, dataConnectionSourceMirrorRuns, dataConnectionSourceMirrorCheckpoints,
     dataConnectionMirrorSchemaSnapshots, dataConnectionMirrorSchemaReviews, dataConnectionMirroredDatasetRows, dataConnectionMirroredDatasetRowEvents,
-    dataConnectionWriteBackProposals, agentSessions, toolResults, memorySettings,
+    dataConnectionWriteBackProposals, toolResults, memorySettings,
     memoryEntries, memoryProposals, memorySkills, memoryLongTurnIngestJobs,
-    memoryLongTurnIngestJobQueuePointers, scenarioRuns, aipControlSettings, sqlStudioStates,
+    scenarioRuns, aipControlSettings, sqlStudioStates,
     sqlStudioHistory, applicationWorkbenchApps, applicationWorkbenchVersions, modelStudioModels,
     modelStudioTrainingJobs, modelResourceRegistries, platformSecrets, marketplaceInstallations,
     workshopDrafts, workshopPublishedApps, controlPanelApprovals, projectResourceFiles,
     projectResourceFileTransactions, projectResourceFileTransactionViews, projectResourceFileBranches, writeProposals,
-    writeExecutionOutbox, subscriptions, subscriptionCheckoutIntents, resourceManagementAipUsage,
+    writeExecutionOutbox, resourceManagementAipUsage,
     resourceManagementUsage, resourceManagementBudgets, resourceManagementAnomalyDetectors, resourceManagementResourceQueues,
     governedWriteEvents, materializationJobs, pipelineEventReplayGovernanceAlerts, pipelineEventReplayGovernanceRuns,
     status, rememberProjectResourceFileTransaction, appendFoundryConfigTransaction, ontologyDefinitionKey,
     replaceOntologyDefinitions, activateOntologyVersion, replaceOntologyHealthObservations, ontologyDefinitionUsageRows,
     completeMemoryMaterializationJob, upsertMemoryProjectResourceFileBranch,
   } = context;
+  if ("expectedActiveOntologyVersionId" in operation && operation.expectedActiveOntologyVersionId) {
+    const active = ontologyActiveVersions.get(memoryKey({ ...operation, id: "active" }));
+    if (active?.versionId !== operation.expectedActiveOntologyVersionId) {
+      throw new PlatformPersistenceConflictError("Active ontology version changed before Object Index publication");
+    }
+  }
   if (operation.kind === "record.upsert") {
     await service.upsertRecord?.(operation.record, operation.expected);
     if (operation.record.area === "memory" && operation.record.recordType === "long-turn-ingest-job") {
       memoryLongTurnIngestJobs.set(memoryKey({
-        namespace: operation.record.namespace,
-        organizationId: operation.record.organizationId,
-        spaceId: operation.record.spaceId,
-        id: operation.record.recordId
-      }), {
-        payload: operation.record.payload,
-        status: String((operation.record.payload as { status?: unknown }).status ?? ""),
-        createdAt: operation.record.createdAt,
-        updatedAt: operation.record.updatedAt
-      });
-    } else if (operation.record.area === "memory" && operation.record.recordType === "long-turn-ingest-job-queue-pointer") {
-      memoryLongTurnIngestJobQueuePointers.set(memoryKey({
         namespace: operation.record.namespace,
         organizationId: operation.record.organizationId,
         spaceId: operation.record.spaceId,
@@ -368,7 +362,8 @@ export async function applyMemoryWritePrimary(
       payload: {
         operationKind: operation.kind,
         recordId: operation.recordId,
-        draft: operation.draft
+        draft: operation.draft,
+        ...(operation.ontologyProjectionWritten ? { ontologyProjectionWritten: true } : {})
       },
       createdAt: operation.draft.publishedAt ?? operation.updatedAt,
       createdBy: operation.draft.publishedBy ?? operation.draft.createdBy
@@ -405,15 +400,16 @@ export async function applyMemoryWritePrimary(
       createdAt: operation.createdAt
     });
   } else if (operation.kind === "foundry-config.overlay-approval.upsert") {
-    foundryConfigApprovals.set(
-      foundryConfigKey({
-        namespace: operation.namespace,
-        organizationId: operation.organizationId,
-        spaceId: operation.spaceId,
-        id: operation.approval.approvalId
-      }),
-      operation.approval
-    );
+    const key = foundryConfigKey({
+      namespace: operation.namespace,
+      organizationId: operation.organizationId,
+      spaceId: operation.spaceId,
+      id: operation.approval.approvalId
+    });
+    if (operation.expectedStatus && foundryConfigApprovals.get(key)?.status !== operation.expectedStatus) {
+      throw new PlatformPersistenceConflictError("Ontology overlay approval was already consumed or is no longer available");
+    }
+    foundryConfigApprovals.set(key, operation.approval);
     appendFoundryConfigTransaction(operation, {
       transactionType: operation.approval.status === "imported" ? "UPDATE" : "APPEND",
       subjectId: operation.approval.approvalId,
@@ -447,6 +443,12 @@ export async function applyMemoryWritePrimary(
       operation.proposal
     );
   } else if (operation.kind === "code.repository.upsert") {
+    const current = codeRepositories.get(codeKey({ namespace: operation.namespace, tenant: operation, id: operation.repository.repoId }));
+    if (operation.expected && ("absent" in operation.expected
+      ? current !== undefined
+      : !isDeepStrictEqual(current, operation.expected.payload))) {
+      throw Object.assign(new Error("Repository changed during the native mutation; reload before retrying"), {status: 409});
+    }
     codeRepositories.set(
       codeKey({ namespace: operation.namespace, tenant: operation, id: operation.repository.repoId }),
       operation.repository
@@ -571,8 +573,23 @@ export async function applyMemoryWritePrimary(
   } else if (operation.kind === "saved-object-set.delete") {
     const key = objectKey({ namespace: operation.namespace, tenant: operation, id: operation.objectSetId });
     const existing = savedObjectSets.get(key);
-    if (!existing || existing.membershipVersion !== operation.expectedMembershipVersion) {
-      throw new Error("Saved ObjectSet changed or no longer exists; deletion was not applied.");
+    if (!existing || existing.membershipVersion !== operation.expectedMembershipVersion
+      || (operation.expectedRecord && !isDeepStrictEqual(existing, operation.expectedRecord))) {
+      throw new PlatformPersistenceConflictError("Saved ObjectSet changed or no longer exists. Refresh before deleting.");
+    }
+    if (operation.expectedSourceRecords?.some(source => !isDeepStrictEqual(source, savedObjectSets.get(objectKey({
+      namespace: operation.namespace, tenant: operation, id: source.objectSetId
+    }))))) {
+      throw new PlatformPersistenceConflictError("A source ObjectSet changed. Refresh before deleting.");
+    }
+    const latest = objectIndexSnapshots.get(objectKey({ namespace: operation.namespace, tenant: operation, id: "latest" }));
+    const indexChanged = operation.expectedIndexSnapshotId !== undefined && operation.expectedIndexSnapshotId !== (latest?.snapshotId ?? null);
+    const prefix = `${objectKeyPrefix(operation)}\0`;
+    const dependent = Array.from(savedObjectSets.entries()).some(([candidateKey, saved]) =>
+      candidateKey !== key && candidateKey.startsWith(prefix) && saved.derivation?.sourceObjectSetId === operation.objectSetId
+    );
+    if (indexChanged || dependent) {
+      throw new PlatformPersistenceConflictError("The Object Index changed or another ObjectSet still uses this source. Refresh before deleting.");
     }
     savedObjectSets.delete(key);
     replaceMemoryObjectSetMembers(objectSetMembers, {
@@ -594,7 +611,7 @@ export async function applyMemoryWritePrimary(
       indexedObjects,
       indexedLinks
     );
-    const objectIds = Array.from(indexedObjects.entries())
+    const matchedRecords = Array.from(indexedObjects.entries())
       .filter(([key, record]) =>
         key.startsWith(objectKeyPrefix(operation)) &&
         (!operation.query.objectTypeId || (record.payload as PlatformObjectRecord).objectTypeId === operation.query.objectTypeId) &&
@@ -602,18 +619,20 @@ export async function applyMemoryWritePrimary(
         matchesIndexedObjectQuery(record.payload as PlatformObjectRecord, operation.query.query) &&
         matchesIndexedObjectFilters(record.payload as PlatformObjectRecord, operation.query.filters) &&
         matchesFilterExpression(record.payload as PlatformObjectRecord, operation.query.filterExpression) &&
-        matchesIndexedObjectScope(record.payload as PlatformObjectRecord, operation.query)
+        matchesIndexedObjectScope(record.payload as PlatformObjectRecord, operation.query) &&
+        Boolean(memorySecuredObjectRecord(record.payload as PlatformObjectRecord,operation.query.security))
       )
       .map(([, record]) => record)
-      .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt))
-      .map((record) => (record.payload as PlatformObjectRecord).objectId);
+      .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt));
+    const objectIds=matchedRecords.map(record=>(record.payload as PlatformObjectRecord).objectId);
     replaceMemoryObjectSetMembers(objectSetMembers, {
       namespace: operation.namespace,
       tenant: operation,
       collectionKind: operation.collectionKind,
       objectSetId: operation.objectSetId,
       objectTypeId: operation.query.objectTypeId,
-      objectIds
+      objectIds,
+      objectTypeIds:matchedRecords.map(record=>(record.payload as PlatformObjectRecord).objectTypeId)
     });
     if (operation.collectionKind === "saved_object_set") {
       const key = objectKey({ namespace: operation.namespace, tenant: operation, id: operation.objectSetId });
@@ -675,6 +694,14 @@ export async function applyMemoryWritePrimary(
           objectIndexSnapshots
         })
       : operation;
+    const nextRecords = new Map(replacement.objects.map((record) => [objectRecordMapKey(record), record]));
+    const nextLinks = new Map(replacement.links.map((link) => [objectLinkMapKey(link), link]));
+    const snapshot = operation.kind === "object-index.replace" ? {
+      ...replacement.snapshot,
+      totalObjects: nextRecords.size,
+      totalLinks: nextLinks.size,
+      objectTypes: objectTypeCounts(nextRecords.values())
+    } : replacement.snapshot;
     const historyPrefix = objectKeyPrefix(replacement);
     const snapshotHistoryKey = objectKey({
       namespace: replacement.namespace,
@@ -682,13 +709,12 @@ export async function applyMemoryWritePrimary(
       id: "history"
     });
     objectIndexSnapshotHistory.set(snapshotHistoryKey, [
-      replacement.snapshot,
+      snapshot,
       ...(objectIndexSnapshotHistory.get(snapshotHistoryKey) ?? [])
-        .filter((snapshot) => snapshot.snapshotId !== replacement.snapshot.snapshotId)
+        .filter((prior) => prior.snapshotId !== snapshot.snapshotId)
     ]);
-    const nextRecords = new Map(replacement.objects.map((record) => [objectRecordMapKey(record), record]));
     const historyObjectIds = new Set([
-      ...replacement.objects.map(objectRecordMapKey),
+      ...nextRecords.keys(),
       ...Array.from(objectIndexHistory.keys())
         .filter((key) => key.startsWith(historyPrefix))
         .map((key) => key.slice(historyPrefix.length + 1))
@@ -698,10 +724,10 @@ export async function applyMemoryWritePrimary(
       const prior = objectIndexHistory.get(key) ?? [];
       objectIndexHistory.set(key, [
         {
-          snapshot: replacement.snapshot,
+          snapshot,
           record: nextRecords.get(objectKeyId) ?? null
         },
-        ...prior.filter((entry) => entry.snapshot.snapshotId !== replacement.snapshot.snapshotId)
+        ...prior.filter((entry) => entry.snapshot.snapshotId !== snapshot.snapshotId)
       ]);
     }
     clearObjectIndexMaps({
@@ -718,25 +744,25 @@ export async function applyMemoryWritePrimary(
         provider
       );
     }
-    for (const record of replacement.objects) {
+    for (const [id, record] of nextRecords) {
       indexedObjects.set(
-        objectKey({ namespace: replacement.namespace, tenant: replacement, id: objectRecordMapKey(record) }),
+        objectKey({ namespace: replacement.namespace, tenant: replacement, id }),
         { payload: record, updatedAt: record.updatedAt ?? replacement.indexedAt }
       );
     }
-    for (const link of replacement.links) {
+    for (const [id, link] of nextLinks) {
       indexedLinks.set(
-        objectKey({ namespace: replacement.namespace, tenant: replacement, id: objectLinkMapKey(link) }),
+        objectKey({ namespace: replacement.namespace, tenant: replacement, id }),
         link
       );
     }
     objectIndexSnapshots.set(
-      objectKey({ namespace: replacement.namespace, tenant: replacement, id: replacement.snapshot.snapshotId }),
-      replacement.snapshot
+      objectKey({ namespace: replacement.namespace, tenant: replacement, id: snapshot.snapshotId }),
+      snapshot
     );
     objectIndexSnapshots.set(
       objectKey({ namespace: replacement.namespace, tenant: replacement, id: "latest" }),
-      replacement.snapshot
+      snapshot
     );
   } else if (operation.kind === "asset-graph.snapshot.write") {
     assetGraphSnapshots.set(
@@ -784,6 +810,32 @@ export async function applyMemoryWritePrimary(
     }
     if (existing) {
       agentDrafts.delete(key);
+    }
+    if (operation.cascadeLifecycle) {
+      const owned = (value: unknown) => Boolean(value && typeof value === "object"
+        && (value as { agentId?: string }).agentId === operation.agentId
+        && (value as { projectId?: string }).projectId === operation.projectId
+        && (value as { resourceId?: string }).resourceId === operation.resourceId);
+      const jobIds = new Set<string>();
+      for (const [mapKey, value] of agentJobs) {
+        if (!owned(value)) continue;
+        jobIds.add(value.jobId);
+        agentJobs.delete(mapKey);
+      }
+      for (const store of [agentRuns, agentHarnessRuns, agentHarnessSuites, agentProviderUsageAlerts,
+        agentRuntimeBudgetPolicies, agentRuntimeSessions, agentRuntimeSessionFiles]) {
+        for (const [mapKey, value] of store) if (owned(value)) store.delete(mapKey);
+      }
+      for (const jobId of jobIds) agentContextCompactions.delete(memoryKey({
+        namespace: operation.namespace,
+        organizationId: operation.organizationId,
+        spaceId: operation.spaceId,
+        id: `context-compaction:${jobId}`
+      }));
+      for (const [mapKey, value] of toolResults) {
+        if (value.projectId === operation.projectId && value.resourceId === operation.resourceId
+          && value.resourceType === operation.resourceType) toolResults.delete(mapKey);
+      }
     }
   } else if (operation.kind === "agent-run.upsert") {
     agentRuns.set(

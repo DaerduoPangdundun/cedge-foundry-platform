@@ -1,7 +1,7 @@
 ﻿export {
   createPlatformAuthService,
   platformAuthRequestContext
-} from "./platform_auth_service.js";
+} from "./service/platform_auth_service.js";
 export {
   configurePlatformAuthSessionSecret,
   createPlatformAuthCsrfToken,
@@ -9,7 +9,7 @@ export {
   platformAuthClearCookie,
   platformAuthCsrfCookie,
   platformAuthCookie
-} from "./platform_auth_session_model.js";
+} from "./sessions/platform_auth_session_model.js";
 export {
   assertAdmin,
   assertPlatformPermission,
@@ -34,7 +34,7 @@ export {
   PLATFORM_PERMISSION_AUTH_SERVICE_ACCOUNTS_MANAGE,
   PLATFORM_PERMISSION_AUTH_SESSIONS_MANAGE,
   PLATFORM_PERMISSION_AUTH_USERS_MANAGE,
-  PLATFORM_PERMISSION_BILLING_MANAGE,
+  PLATFORM_PERMISSION_BILLING_READ,
   PLATFORM_PERMISSION_GOVERNED_TASK_WORKER,
   PLATFORM_PERMISSION_SIMULATION_FLEET_SAMPLER_COORDINATE,
   PLATFORM_PERMISSION_SIMULATION_FLEET_TELEMETRY_WRITE,
@@ -49,6 +49,7 @@ export {
   PLATFORM_PERMISSION_PLATFORM_ADMIN,
   PLATFORM_PERMISSION_PROJECT_CREATE,
   PLATFORM_PERMISSION_PROJECT_MANAGE,
+  PLATFORM_PERMISSION_WORKFLOW_LINEAGE_WRITE,
   PLATFORM_PERMISSION_MARKETPLACE_READ_LOCAL,
   PLATFORM_PERMISSION_MARKETPLACE_LINK_TO_LOCAL,
   PLATFORM_PERMISSION_MARKETPLACE_INSTALL_FROM_LOCAL,
@@ -70,7 +71,7 @@ export {
   PLATFORM_PERMISSION_SQL_WORKSHEET_READ,
   PLATFORM_PERMISSION_SQL_WORKSHEET_WRITE,
   PlatformAuthError
-} from "./platform_auth_model.js";
+} from "./model/platform_auth_model.js";
 export type {
   PlatformAuthAuditEvent,
   PlatformAuthAuditEventQuery,
@@ -134,6 +135,7 @@ export type {
   PlatformAuthSession,
   PlatformAuthSessionRecord,
   PlatformAuthSessionRevokeResponse,
+  PlatformAuthRouteSession,
   PlatformAuthSessionResponse,
   PlatformAuthSessionsResponse,
   PlatformAuthStatusResponse,
@@ -158,4 +160,4 @@ export type {
   PlatformAuthUsersResponse,
   PlatformPrincipalUserDirectoryQuery,
   PlatformPermission
-} from "./platform_auth_model.js";
+} from "./model/platform_auth_model.js";

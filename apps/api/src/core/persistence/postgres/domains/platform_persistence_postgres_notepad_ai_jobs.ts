@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import pg from "pg";
 import type { NotepadAiJobRecord, NotepadAiProposalAuditRecord } from "#shared/notepad-ai";
-import { claimNotepadAiJob } from "../../../../notepad_ai/jobs/platform_notepad_ai_job_model.js";
+import { claimNotepadAiJob, assertNotepadAiExpiredInterruption } from "../../../../notepad_ai/jobs/platform_notepad_ai_job_model.js";
 import {
   NOTEPAD_AI_JOB_AREA,
   type PlatformNotepadAiJobPersistence,
@@ -51,6 +51,18 @@ export class PostgresPlatformNotepadAiJobPersistence implements PlatformNotepadA
         [tenant.organizationId, tenant.spaceId, scope.namespace, jobId]
       );
       return result.rows[0]?.payload ?? null;
+    });
+  }
+
+  async getDocumentJobByProposalId(scope: PlatformNotepadAiJobPersistenceScope, projectId: string, documentId: string, proposalId: string): Promise<NotepadAiJobRecord | null> {
+    await this.ready();
+    return withPostgresTenantClient(this.pool, scope, async (client, tenant) => {
+      const response = await client.query<{payload: NotepadAiJobRecord}>(
+        `select payload from platform_notepad_ai_jobs where organization_id = $1 and space_id = $2 and namespace = $3
+           and project_id = $4 and document_id = $5 and payload->>'proposalId' = $6 limit 2`,
+        [tenant.organizationId, tenant.spaceId, scope.namespace, projectId, documentId, proposalId]);
+      if (response.rows.length > 1) throw new Error("Notepad AI proposal has conflicting job ownership");
+      return response.rows[0]?.payload ?? null;
     });
   }
 
@@ -154,6 +166,31 @@ export class PostgresPlatformNotepadAiJobPersistence implements PlatformNotepadA
     });
   }
 
+  async interruptExpiredJob(scope: PlatformNotepadAiJobPersistenceScope, job: NotepadAiJobRecord,
+    expected: {updatedAt: string; leaseToken: string; expiredAt: string}): Promise<boolean> {
+    assertNotepadAiExpiredInterruption(job, expected);
+    await this.ready();
+    return withPostgresTenantClient(this.pool, scope, async (client, tenant) => {
+      await client.query("begin");
+      try {
+        for (const statement of writeBatchTransactionGuardStatements()) await client.query(statement);
+        const result = await client.query(
+          `update platform_notepad_ai_jobs set status = $5, attempt = $6, worker_id = $7,
+             lease_token = $8, lease_until = $9::timestamptz, cancellation_requested_at = $10::timestamptz,
+             started_at = $11::timestamptz, finished_at = $12::timestamptz,
+             updated_at = $13::timestamptz, max_attempts = $14, next_attempt_at = $15::timestamptz, payload = $16::jsonb
+           where organization_id = $1 and space_id = $2 and namespace = $3 and job_id = $4
+             and status = 'running' and updated_at = $17::timestamptz and lease_token = $18
+             and lease_until <= $19::timestamptz and project_id = $20 and document_id = $21
+             and payload->>'requestedBy' = $22 and payload->'request' = $23::jsonb`,
+          [...mutableJobParams(tenant, scope.namespace, job), expected.updatedAt, expected.leaseToken, expected.expiredAt,
+            job.projectId, job.documentId, job.requestedBy, serializedPostgresJsonbValue(job.request, {valueLabel: "Notepad expired job request"}).json]);
+        if (result.rowCount === 1) await appendJobEvent(client, tenant, scope.namespace, job.jobId, "notepad-ai.job-interrupted", job);
+        await client.query("commit"); return result.rowCount === 1;
+      } catch (error) {await client.query("rollback"); throw error;}
+    });
+  }
+
   async updateJob(
     scope: PlatformNotepadAiJobPersistenceScope,
     job: NotepadAiJobRecord,
@@ -191,13 +228,15 @@ export class PostgresPlatformNotepadAiJobPersistence implements PlatformNotepadA
     scope: PlatformNotepadAiJobPersistenceScope,
     job: NotepadAiJobRecord,
     expected: { updatedAt: string; leaseToken: string },
-    proposal: NotepadAiProposalAuditRecord
+    proposal: NotepadAiProposalAuditRecord,
+    beforeCommit?: () => Promise<void>
   ): Promise<boolean> {
     await this.ready();
     return withPostgresTenantClient(this.pool, scope, async (client, tenant) => {
       await client.query("begin");
       try {
         for (const statement of writeBatchTransactionGuardStatements()) await client.query(statement);
+        await beforeCommit?.();
         const result = await client.query(
           `update platform_notepad_ai_jobs set status = $5, attempt = $6, worker_id = $7,
              lease_token = $8, lease_until = $9::timestamptz, cancellation_requested_at = $10::timestamptz,
@@ -205,6 +244,7 @@ export class PostgresPlatformNotepadAiJobPersistence implements PlatformNotepadA
              updated_at = $13::timestamptz, max_attempts = $14, next_attempt_at = $15::timestamptz,
              payload = $16::jsonb
            where organization_id = $1 and space_id = $2 and namespace = $3 and job_id = $4
+              and status = 'running' and cancellation_requested_at is null
              and updated_at = $17::timestamptz and lease_token = $18
              and lease_until > $13::timestamptz`,
           [...mutableJobParams(tenant, scope.namespace, job), expected.updatedAt, expected.leaseToken]
@@ -215,6 +255,7 @@ export class PostgresPlatformNotepadAiJobPersistence implements PlatformNotepadA
         }
         await insertPostgresNotepadAiProposalAudit(client, tenant, scope.namespace, proposal);
         await appendJobEvent(client, tenant, scope.namespace, job.jobId, "notepad-ai.job-succeeded", job);
+        await beforeCommit?.();
         await client.query("commit");
         return true;
       } catch (error) {

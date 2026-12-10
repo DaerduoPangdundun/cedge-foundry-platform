@@ -30,7 +30,9 @@ export function cadZoomViewAtPoint(
   minScale: number,
   maxScale: number
 ): CadView {
-  const scale = Math.min(Math.max(view.scale * factor, minScale), maxScale);
+  // Explicit source focus can be outside the ordinary overview-relative limits.
+  // Include that valid camera so a zoom-in never jumps out, and vice versa.
+  const scale = Math.min(Math.max(view.scale * factor, Math.min(minScale, view.scale)), Math.max(maxScale, view.scale));
   const appliedFactor = scale / Math.max(view.scale, 1e-12);
   return {
     scale,

@@ -1,3 +1,4 @@
+import type { PlatformOperationIdentity, PlatformOperationTarget } from "./platform_operations.js";
 import type {
   ActionExecutionMode,
   ActionParameterDefinition,
@@ -21,6 +22,7 @@ export type McpToolSurfaceKind =
   | "ontology_action"
   | "logic_function"
   | "agent_function"
+  | "platform_operation"
   | "runtime_tool";
 
 export type McpToolSourceKind =
@@ -28,6 +30,7 @@ export type McpToolSourceKind =
   | "action_registry"
   | "logic_registry"
   | "agent_studio"
+  | "operation_registry"
   | "runtime_toolbox";
 
 export type McpToolPermission = "read" | "write";
@@ -43,6 +46,19 @@ export interface McpToolSourceReference {
   actionTypeId?: ActionTypeId;
   functionId?: string;
   objectTypeId?: OntologyObjectTypeId;
+  /** Stable public contract identity for configuring an SDK operation selection. */
+  operationIdentity?: Omit<PlatformOperationIdentity, "generation">;
+  operationSdkTarget?: PlatformOperationTarget["kind"];
+  operationResultRetention?: "ephemeral";
+  operationExternalInteraction?: boolean;
+  operationBoundedCompute?: boolean;
+  operationVersion?: string;
+  registryGeneration?: string;
+  operationExecution?: "sync" | "job";
+  operationJobAction?: "submit" | "retry" | "cancel";
+  operationGovernanceAction?: import("./platform_operations.js").PlatformOperationGovernanceAction;
+  operationNativeCommandAction?: string;
+  resourceScope?: "system" | "tenant" | "project";
   projectBinding?: McpToolProjectBinding;
 }
 
@@ -60,6 +76,7 @@ export interface McpToolSchema {
   inputs: McpToolSchemaParameter[];
   outputs: McpToolSchemaParameter[];
   inputSchema?: Record<string, unknown>;
+  outputSchema?: Record<string, unknown>;
   outputHint?: string;
 }
 
@@ -87,6 +104,8 @@ export interface McpToolOntologyReference {
 export interface McpToolSurfaceRecord {
   id: string;
   name: string;
+  /** Deprecated names accepted only while they resolve to one currently authorized tool. */
+  aliases?: string[];
   title: LocalizedText;
   description: LocalizedText;
   kind: McpToolSurfaceKind;
@@ -108,6 +127,7 @@ export interface McpToolSurfaceSummary {
   logicFunctions: number;
   agentFunctions: number;
   runtimeTools: number;
+  platformOperations?: number;
   readOnly: number;
   writeCapable: number;
 }

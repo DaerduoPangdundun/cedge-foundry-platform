@@ -1,3 +1,4 @@
+import {platformObjectSpatialPointProjectionRows,platformObjectSpatialShapeProjectionRows} from "../../platform/objects/spatial/platform_object_spatial_projection.js";
 import {
   randomUUID, isDeepStrictEqual,
   summarizeLogicFunctionRuns, PlatformPersistenceEvent,
@@ -84,8 +85,7 @@ import {
   PlatformMemoryLongTurnIngestJobPageOptions, PlatformMemoryLongTurnIngestJobQueuePointerPageOptions,
   PlatformMemorySettingsRecord, PersistedToolResultRecord,
   AiScenarioRunRecord, SqlStudioWorkspaceStateRecord,
-  SqlStudioHistoryItem, PersistedCheckoutIntentRecord,
-  PersistedSubscriptionRecord, PlatformSubscriptionPersistence,
+  SqlStudioHistoryItem,
   PlatformAssetGraphPersistedSnapshot, platformAssetGraphPersistedSnapshot,
   PlatformResourceManagementPersistence, platformAgentJobHasRuntimeContinuationClaimAffinity,
   PlatformAgentProviderUsageState, PlatformAgentRuntimeSessionFileRecord,
@@ -95,8 +95,8 @@ import {
   PlatformObjectIndexObjectListOptions, PlatformObjectIndexSnapshot,
   PlatformObjectLinkRecord, PlatformObjectSetMemberCollectionKind,
   PlatformObjectSetMemberRecord, PlatformObjectSetIndexRecord,
-  platformObjectSetQueryMembershipVersion, decodePlatformObjectIndexCursor,
-  decodePlatformObjectIndexHistoryCursor, decodePlatformObjectSetMemberCursor,
+  platformObjectSetQueryMembershipVersion,
+  decodePlatformObjectIndexHistoryCursor,
   encodePlatformObjectSetMemberCursor, encodePlatformObjectIndexCursor,
   encodePlatformObjectIndexHistoryCursor, platformObjectSetHistoryCoverageSummary,
   StoredModelResourceRegistry, PlatformObjectSetPolicyDescriptor,
@@ -122,7 +122,6 @@ import {
   compareProjectResourceFileMetadata, compareProjectResourceFileCursor,
   compareProjectResourceFileTransaction, compareProjectResourceFileTransactionCursor,
   compareProjectResourceFileBranch, projectResourceFileTransactionViewKey,
-  subscriptionKey, subscriptionCheckoutIntentKey,
   resourceManagementKey, resourceManagementKeyPrefix,
   listMemoryResourceManagementRecords, boundedResourceManagementLimit,
   recordKey, valueKey,
@@ -153,7 +152,7 @@ import {
 } from "./platform_persistence_memory_helpers_data_connection.test_support.js";
 import {
   coreAuditKey, coreAuditKeyPrefix,
-  memoryKey, memoryKeyPrefix,
+  memoryKey,
   codeKey, codeKeyPrefix,
   codeScopedKey, codeScopedKeyPrefix,
   codeFileKey, codeFileKeyPrefix,
@@ -184,14 +183,19 @@ import {
   payloadPathValue, matchesIndexedObjectScope,
   indexedObjectProjectBinding, compareIndexedObjectRecords,
   compareIndexedObjectRecordToCursor, normalizedExcludeProjectIds,
-  writeProposalVisibleForScope, writeOutboxVisibleForScope,
-  writeOutboxEligibleForDrain, validIsoDate,
+  validIsoDate,
   tenantOrganizationId, tenantSpaceId,
 } from "./platform_persistence_memory_helpers_objects.test_support.js";
 import type { MemoryPlatformPersistenceContext } from "./platform_persistence_memory_state.test_support.js";
-import { aggregatePlatformObjectRecords } from "../../platform/objects/platform_object_query.js";
-import { authorizePlatformObjectRecord } from "../../platform/objects/platform_object_security.js";
-import type { PlatformObjectIndexSecurityPlan } from "../../platform/objects/platform_object_index_persistence.js";
+import { aggregatePlatformObjectRecords } from "../../platform/objects/query/platform_object_query.js";
+import { authorizePlatformObjectRecord } from "../../platform/objects/access/platform_object_security.js";
+import { bindObjectRecordEvidence, releaseObjectRecordEvidence } from "../../platform/objects/evidence/platform_object_record_evidence.js";
+import { ONTOLOGY_OBJECT_INDEX_REBUILD_JOB_ID_PREFIX, type PlatformObjectIndexSecurityPlan } from "../../platform/objects/index/platform_object_index_persistence.js";
+import { assertObjectIndexPageSnapshot, objectIndexPageRequest } from "../../platform/objects/index/platform_object_index_pagination.js";
+import { assertSavedObjectSetMembershipVersion, objectSetMemberPageRequest } from "../../platform/objects/index/platform_object_set_member_pagination.js";
+import { collectSavedObjectSetSourceChain } from "../../platform/objects/sets/platform_object_set_derivation_chain.js";
+import { memoryMembershipMatcher } from "./platform_persistence_memory_membership.test_support.js";
+import { createMemoryWriteProposalsPersistence } from "./platform_persistence_memory_write_proposals.test_support.js";
 
 export function createMemoryObjectsPersistence(context: MemoryPlatformPersistenceContext): Partial<PlatformPersistenceService> {
   const {
@@ -214,36 +218,108 @@ export function createMemoryObjectsPersistence(context: MemoryPlatformPersistenc
     dataConnectionOperations, dataConnectionSourceAccesses, dataConnectionSyncRuns, dataConnectionSyncSnapshots,
     dataConnectionSyncSchedules, dataConnectionSourceMirrors, dataConnectionSourceMirrorRuns, dataConnectionSourceMirrorCheckpoints,
     dataConnectionMirrorSchemaSnapshots, dataConnectionMirrorSchemaReviews, dataConnectionMirroredDatasetRows, dataConnectionMirroredDatasetRowEvents,
-    dataConnectionWriteBackProposals, agentSessions, toolResults, memorySettings,
+    dataConnectionWriteBackProposals, toolResults, memorySettings,
     memoryEntries, memoryProposals, memorySkills, memoryLongTurnIngestJobs,
-    memoryLongTurnIngestJobQueuePointers, scenarioRuns, aipControlSettings, sqlStudioStates,
+    scenarioRuns, aipControlSettings, sqlStudioStates,
     sqlStudioHistory, applicationWorkbenchApps, applicationWorkbenchVersions, modelStudioModels,
     modelStudioTrainingJobs, modelResourceRegistries, platformSecrets, marketplaceInstallations,
     workshopDrafts, workshopPublishedApps, controlPanelApprovals, projectResourceFiles,
-    projectResourceFileTransactions, projectResourceFileTransactionViews, projectResourceFileBranches, writeProposals,
-    writeExecutionOutbox, subscriptions, subscriptionCheckoutIntents, resourceManagementAipUsage,
+    projectResourceFileTransactions, projectResourceFileTransactionViews, projectResourceFileBranches,
+    resourceManagementAipUsage,
     resourceManagementUsage, resourceManagementBudgets, resourceManagementAnomalyDetectors, resourceManagementResourceQueues,
-    governedWriteEvents, materializationJobs, pipelineEventReplayGovernanceAlerts, pipelineEventReplayGovernanceRuns,
+    materializationJobs, pipelineEventReplayGovernanceAlerts, pipelineEventReplayGovernanceRuns,
     status, rememberProjectResourceFileTransaction, appendFoundryConfigTransaction, ontologyDefinitionKey,
     replaceOntologyDefinitions, activateOntologyVersion, replaceOntologyHealthObservations, ontologyDefinitionUsageRows,
     completeMemoryMaterializationJob, upsertMemoryProjectResourceFileBranch,
   } = context;
+  const membershipMatcher = (namespace: string, options: PlatformObjectIndexObjectListOptions) => {
+    if (!options.savedSetMembershipExpression && !options.savedSetMembership) return () => true;
+    const authorized = Array.from(indexedObjects.entries()).flatMap(([key, value]) => {
+      const row = value.payload as PlatformObjectRecord;
+      return key.startsWith(objectKeyPrefix({ namespace, ...options }))
+        && matchesIndexedObjectScope(row, { projectId: options.projectId, scope: options.scope })
+        && memorySecuredObjectRecord(row, options.security) ? [row] : [];
+    });
+    return memoryMembershipMatcher(authorized, options,
+      id => savedObjectSets.get(objectKey({ namespace, tenant: options, id })),
+      (row, query) => matchesIndexedObjectScope(row, query)
+        && matchesIndexedObjectFilters(row, query.filters)
+        && memoryIndexedObjectExpressionMatcher(namespace, query, indexedObjects, indexedLinks)(row, query.filterExpression));
+  };
+  const countObjectTypes = (namespace: string, options: PlatformObjectIndexObjectListOptions) => {
+    const { expectedSnapshotId } = objectIndexPageRequest(options);
+    const snapshot = objectIndexSnapshots.get(objectKey({ namespace, tenant: options, id: "latest" }));
+    assertObjectIndexPageSnapshot(expectedSnapshotId, snapshot?.snapshotId);
+    const matchesMembership = membershipMatcher(namespace, options);
+    const matchesFilterExpression = memoryIndexedObjectExpressionMatcher(
+      namespace, options, indexedObjects, indexedLinks
+    );
+    const counts = new Map<string, number>();
+    for (const [key, record] of indexedObjects.entries()) {
+      const payload = record.payload as PlatformObjectRecord;
+      if (!key.startsWith(objectKeyPrefix({ namespace, ...options }))) continue;
+      if (options.objectTypeId && payload.objectTypeId !== options.objectTypeId) continue;
+      if (options.providerId && payload.source?.providerId !== options.providerId) continue;
+      if (!matchesIndexedObjectQuery(payload, options.query)) continue;
+      if (!matchesIndexedObjectFilters(payload, options.filters)) continue;
+      if (!matchesFilterExpression(payload, options.filterExpression)) continue;
+      if (!matchesIndexedObjectScope(payload, options)) continue;
+      if (!matchesMembership(payload)) continue;
+      const secured = memorySecuredObjectRecord(payload, options.security);
+      if (!secured) continue;
+      counts.set(secured.objectTypeId, (counts.get(secured.objectTypeId) ?? 0) + 1);
+    }
+    return { total: Array.from(counts.values()).reduce((sum, count) => sum + count, 0), objectTypes: Object.fromEntries(counts) };
+  };
   return {
     objectIndex: {
+      readActiveOntologyCounts: async (namespace, options) => {
+        const active = ontologyActiveVersions.get(memoryKey({ namespace, ...options, id: "active" }));
+        const snapshot = objectIndexSnapshots.get(objectKey({ namespace, tenant: options, id: "latest" }));
+        const indexed = active && snapshot?.ontologyVersionId === active.versionId;
+        const versionAccepted = options.expectedActiveOntologyVersionId === undefined
+          || options.expectedActiveOntologyVersionId === active?.versionId;
+        const job = active && !indexed ? materializationJobs.get(materializationJobKey({
+          namespace, ...options, jobId: `${ONTOLOGY_OBJECT_INDEX_REBUILD_JOB_ID_PREFIX}${active.versionId}`,
+        })) : undefined;
+        return {
+          ...(active ? { activeOntologyVersionId: active.versionId } : {}),
+          ...(snapshot ? { snapshot } : {}),
+          ...(indexed && versionAccepted ? { objectTypes: countObjectTypes(namespace, options).objectTypes } : {}),
+          rebuildPending: job?.status === "queued" || job?.status === "running",
+        };
+      },
+      getObjectSetTileCoverage:async(namespace,objectSetId,bindingIds,tenant,security)=>{
+        if(!objectSets.has(objectKey({namespace,tenant,id:objectSetId})))return null;
+        const members=Array.from(objectSetMembers.entries()).filter(([key,member])=>key.startsWith(objectSetMemberKeyPrefix({namespace,tenant,collectionKind:"object_set",objectSetId}))&&member.collectionKind==="object_set"&&member.objectSetId===objectSetId).map(([,member])=>member);
+        const records=members.flatMap(member=>{const stored=indexedObjects.get(objectKey({namespace,tenant,id:`${member.objectTypeId}:${member.objectId}`}));return stored&&memorySecuredObjectRecord(stored.payload as PlatformObjectRecord,security)?[stored.payload as PlatformObjectRecord]:[];});
+        // Same native geometry producer used by PostgreSQL index publication;
+        // this port derives actual stored membership/current secured rows.
+        const selected=new Set(bindingIds),features=[...platformObjectSpatialPointProjectionRows(records),...platformObjectSpatialShapeProjectionRows(records)].filter(row=>selected.has(row.bindingId)),spatialObjects=new Set(features.map(row=>row.objectKey)).size;
+        return {objectSetMembers:members.length,indexedObjects:records.length,spatialObjects,spatialFeatures:features.length,state:members.length===0||spatialObjects===members.length?"available":spatialObjects===0?"unavailable":"partial"};
+      },
       getObject: async (namespace, objectTypeId, objectId, tenant) => {
         const record = indexedObjects.get(objectKey({ namespace, tenant, id: `${objectTypeId}:${objectId}` }));
         return record
           ? memorySecuredObjectRecord(record.payload as PlatformObjectRecord, tenant.security)
           : null;
       },
-      getObjects: async (namespace, refs, tenant) => refs
-        .map((ref) => indexedObjects.get(objectKey({ namespace, tenant, id: `${ref.objectTypeId}:${ref.objectId}` })))
-        .filter((record): record is { payload: PlatformObjectRecord; updatedAt: string } => Boolean(record))
-        .flatMap((record) => {
-          const secured = memorySecuredObjectRecord(record.payload, tenant.security);
-          return secured ? [secured] : [];
-        }),
+      getObjects: async (namespace, refs, tenant) => {
+        if (!refs.length) return [];
+        const snapshotId = objectIndexSnapshots.get(objectKey({ namespace, tenant, id: "latest" }))?.snapshotId;
+        assertObjectIndexPageSnapshot(tenant.expectedSnapshotId, snapshotId);
+        return refs.map((ref) => indexedObjects.get(objectKey({ namespace, tenant, id: `${ref.objectTypeId}:${ref.objectId}` })))
+          .filter((record): record is { payload: PlatformObjectRecord; updatedAt: string } => Boolean(record))
+          .flatMap((record) => {
+            const secured = memorySecuredObjectRecord(record.payload, tenant.security);
+            return secured ? [secured] : [];
+          });
+      },
       queryObjects: async (namespace, options) => {
+        const { cursor, expectedSnapshotId } = objectIndexPageRequest(options);
+        const snapshotId = objectIndexSnapshots.get(objectKey({ namespace, tenant: options, id: "latest" }))?.snapshotId;
+        assertObjectIndexPageSnapshot(expectedSnapshotId, snapshotId);
+        const matchesMembership = membershipMatcher(namespace, options);
         const matchesFilterExpression = memoryIndexedObjectExpressionMatcher(
           namespace,
           options,
@@ -259,6 +335,7 @@ export function createMemoryObjectsPersistence(context: MemoryPlatformPersistenc
             matchesIndexedObjectFilters(record.payload as PlatformObjectRecord, options.filters) &&
             matchesFilterExpression(record.payload as PlatformObjectRecord, options.filterExpression) &&
             matchesIndexedObjectScope(record.payload as PlatformObjectRecord, options) &&
+            matchesMembership(record.payload as PlatformObjectRecord) &&
             Boolean(memorySecuredObjectRecord(record.payload as PlatformObjectRecord, options.security))
           )
           .map(([, record]) => ({
@@ -266,7 +343,6 @@ export function createMemoryObjectsPersistence(context: MemoryPlatformPersistenc
             updatedAt: record.updatedAt
           }))
           .sort(compareIndexedObjectRecords);
-        const cursor = decodePlatformObjectIndexCursor(options.cursor);
         const cursorPage = cursor
           ? matched.filter((record) => compareIndexedObjectRecordToCursor(record, cursor) > 0)
           : matched;
@@ -276,45 +352,24 @@ export function createMemoryObjectsPersistence(context: MemoryPlatformPersistenc
         const hasMore = page.length > limit;
         const last = limited[limited.length - 1];
         return {
-          total: hasMore ? limited.length + 1 : limited.length,
-          totalMode: "lower_bound",
+          ...(snapshotId ? { snapshotId } : {}),
+          total: options.savedSetMembershipExpression || options.savedSetMembership ? matched.length : hasMore ? limited.length + 1 : limited.length,
+          totalMode: options.savedSetMembershipExpression || options.savedSetMembership ? "exact" : "lower_bound",
           hasMore,
-          ...(last && hasMore ? {
+          ...(last && hasMore && snapshotId ? {
             nextCursor: encodePlatformObjectIndexCursor({
               updatedAt: last.updatedAt,
-              objectId: last.payload.objectId
+              objectId: last.payload.objectId,
+              objectTypeId: last.payload.objectTypeId,
+              snapshotId,
             })
           } : {}),
           records: limited.map((record) => record.payload as PlatformObjectRecord)
         };
       },
-      countObjectsByType: async (namespace, options) => {
-        const matchesFilterExpression = memoryIndexedObjectExpressionMatcher(
-          namespace,
-          options,
-          indexedObjects,
-          indexedLinks
-        );
-        const counts: Record<string, number> = {};
-        for (const [key, record] of indexedObjects.entries()) {
-          const payload = record.payload as PlatformObjectRecord;
-          if (!key.startsWith(objectKeyPrefix({ namespace, ...options }))) continue;
-          if (options.objectTypeId && payload.objectTypeId !== options.objectTypeId) continue;
-          if (options.providerId && payload.source?.providerId !== options.providerId) continue;
-          if (!matchesIndexedObjectQuery(payload, options.query)) continue;
-          if (!matchesIndexedObjectFilters(payload, options.filters)) continue;
-          if (!matchesFilterExpression(payload, options.filterExpression)) continue;
-          if (!matchesIndexedObjectScope(payload, options)) continue;
-          const secured = memorySecuredObjectRecord(payload, options.security);
-          if (!secured) continue;
-          counts[secured.objectTypeId] = (counts[secured.objectTypeId] ?? 0) + 1;
-        }
-        return {
-          total: Object.values(counts).reduce((sum, count) => sum + count, 0),
-          objectTypes: counts
-        };
-      },
+      countObjectsByType: async (namespace, options) => countObjectTypes(namespace, options),
       aggregateObjects: async (namespace, options) => {
+        const matchesMembership = membershipMatcher(namespace, options);
         const matchesFilterExpression = memoryIndexedObjectExpressionMatcher(
           namespace,
           options,
@@ -331,11 +386,15 @@ export function createMemoryObjectsPersistence(context: MemoryPlatformPersistenc
           if (!matchesIndexedObjectFilters(payload, options.filters)) continue;
           if (!matchesFilterExpression(payload, options.filterExpression)) continue;
           if (!matchesIndexedObjectScope(payload, options)) continue;
+          if (!matchesMembership(payload)) continue;
           const secured = memorySecuredObjectRecord(payload, options.security);
           if (secured) eligible.push(secured);
         }
         const response = aggregatePlatformObjectRecords(eligible, {
           objectTypeId: options.objectTypeId,
+          ...(options.projectId ? { projectId: options.projectId } : {}),
+          ...(options.resourceId ? { resourceId: options.resourceId } : {}),
+          ...(options.scope ? { scope: options.scope } : {}),
           ...(options.groupBy ? { groupBy: options.groupBy } : {}),
           ...(options.segmentBy ? { segmentBy: options.segmentBy } : {}),
           metric: options.metric,
@@ -348,6 +407,9 @@ export function createMemoryObjectsPersistence(context: MemoryPlatformPersistenc
         };
       },
       queryObjectIds: async (namespace, options) => {
+        const { cursor, expectedSnapshotId } = objectIndexPageRequest(options);
+        const snapshotId = objectIndexSnapshots.get(objectKey({ namespace, tenant: options, id: "latest" }))?.snapshotId;
+        assertObjectIndexPageSnapshot(expectedSnapshotId, snapshotId);
         const matchesFilterExpression = memoryIndexedObjectExpressionMatcher(
           namespace,
           options,
@@ -370,7 +432,6 @@ export function createMemoryObjectsPersistence(context: MemoryPlatformPersistenc
             updatedAt: record.updatedAt
           }))
           .sort(compareIndexedObjectRecords);
-        const cursor = decodePlatformObjectIndexCursor(options.cursor);
         const page = cursor
           ? matched.filter((record) => compareIndexedObjectRecordToCursor(record, cursor) > 0)
           : matched;
@@ -380,14 +441,17 @@ export function createMemoryObjectsPersistence(context: MemoryPlatformPersistenc
         const hasMore = probe.length > limit;
         const last = limited[limited.length - 1];
         return {
+          ...(snapshotId ? { snapshotId } : {}),
           total: limited.length + (hasMore ? 1 : 0),
           totalMode: "lower_bound",
           hasMore,
           objectIds: limited.map((record) => (record.payload as PlatformObjectRecord).objectId),
-          ...(last && hasMore ? {
+          ...(last && hasMore && snapshotId ? {
             nextCursor: encodePlatformObjectIndexCursor({
               updatedAt: last.updatedAt,
-              objectId: (last.payload as PlatformObjectRecord).objectId
+              objectId: last.payload.objectId,
+              objectTypeId: last.payload.objectTypeId,
+              snapshotId,
             })
           } : {})
         };
@@ -419,6 +483,8 @@ export function createMemoryObjectsPersistence(context: MemoryPlatformPersistenc
       },
       listLinks: async (namespace, options) => {
         if (!options) throw new Error("Object Index link reads require explicit server-owned security plans.");
+        assertObjectIndexPageSnapshot(options.expectedSnapshotId,
+          objectIndexSnapshots.get(objectKey({ namespace, tenant: options, id: "latest" }))?.snapshotId);
         return Array.from(indexedLinks.entries())
         .filter(([key, link]) =>
           key.startsWith(objectKeyPrefix({ namespace, ...options })) &&
@@ -452,10 +518,13 @@ export function createMemoryObjectsPersistence(context: MemoryPlatformPersistenc
           member.objectId === objectId
         ),
       queryObjectSetMembers: async (namespace, collectionKind, objectSetId, options = {}) => {
-        const cursor = decodePlatformObjectSetMemberCursor(options.cursor);
+        const { cursor, scopeKey, expectedMembershipVersion } = objectSetMemberPageRequest(namespace, collectionKind, objectSetId, options);
+        const membershipVersion = scopeKey ? savedObjectSets.get(objectKey({ namespace, tenant: options, id: objectSetId }))?.membershipVersion : undefined;
+        assertSavedObjectSetMembershipVersion(expectedMembershipVersion, membershipVersion);
         const limit = options.limit ?? 100;
         const matched = Array.from(objectSetMembers.entries())
           .filter(([key, member]) =>
+            (!scopeKey || membershipVersion !== undefined) &&
             key.startsWith(objectSetMemberKeyPrefix({ namespace, collectionKind, objectSetId, tenant: options })) &&
             member.collectionKind === collectionKind &&
             member.objectSetId === objectSetId &&
@@ -475,11 +544,14 @@ export function createMemoryObjectsPersistence(context: MemoryPlatformPersistenc
           limit,
           ...(options.cursor ? { cursor: options.cursor } : {}),
           members: limited,
-          ...(last && hasMore ? { nextCursor: encodePlatformObjectSetMemberCursor({ ordinal: last.ordinal }) } : {})
+          ...(last && hasMore ? { nextCursor: encodePlatformObjectSetMemberCursor({ ordinal: last.ordinal, scopeKey, membershipVersion }) } : {})
         };
       },
       queryObjectSetHistoryWindow: async (namespace, collectionKind, objectSetId, options) => {
         const startedAt = Date.now();
+        const { cursor, scopeKey, expectedMembershipVersion } = objectSetMemberPageRequest(namespace, collectionKind, objectSetId, options);
+        const membershipVersion = scopeKey ? savedObjectSets.get(objectKey({ namespace, tenant: options, id: objectSetId }))?.membershipVersion : undefined;
+        assertSavedObjectSetMembershipVersion(expectedMembershipVersion, membershipVersion);
         const latest = objectIndexSnapshots.get(objectKey({ namespace, tenant: options, id: "latest" }));
         const snapshots = objectIndexSnapshotHistory.get(objectKey({ namespace, tenant: options, id: "history" })) ?? [];
         const snapshot = latest ? snapshots
@@ -491,9 +563,11 @@ export function createMemoryObjectsPersistence(context: MemoryPlatformPersistenc
           .sort((left, right) =>
             right.indexedAt.localeCompare(left.indexedAt) || right.snapshotId.localeCompare(left.snapshotId)
           )[0] ?? null : null;
+        if (scopeKey) assertObjectIndexPageSnapshot(cursor?.snapshotId, snapshot?.snapshotId);
         const limit = Math.max(1, Math.min(options.limit ?? 100, 100));
         const coverageMembers = Array.from(objectSetMembers.entries())
           .filter(([key, member]) =>
+            (!scopeKey || membershipVersion !== undefined) &&
             key.startsWith(objectSetMemberKeyPrefix({ namespace, collectionKind, objectSetId, tenant: options })) &&
             member.collectionKind === collectionKind &&
             member.objectSetId === objectSetId &&
@@ -528,9 +602,9 @@ export function createMemoryObjectsPersistence(context: MemoryPlatformPersistenc
             spatialExecution: { engine: "memory", elapsedMs: Date.now() - startedAt }
           };
         }
-        const cursor = decodePlatformObjectSetMemberCursor(options.cursor);
         const matches = Array.from(objectSetMembers.entries())
           .filter(([key, member]) =>
+            (!scopeKey || membershipVersion !== undefined) &&
             key.startsWith(objectSetMemberKeyPrefix({ namespace, collectionKind, objectSetId, tenant: options })) &&
             member.collectionKind === collectionKind &&
             member.objectSetId === objectSetId &&
@@ -634,7 +708,11 @@ export function createMemoryObjectsPersistence(context: MemoryPlatformPersistenc
             hasMore,
             limit,
             ...(options.cursor ? { cursor: options.cursor } : {}),
-            ...(last ? { nextCursor: encodePlatformObjectSetMemberCursor({ ordinal: last.member.ordinal }) } : {}),
+            ...(last ? {
+              nextCursor: encodePlatformObjectSetMemberCursor({
+                ordinal: last.member.ordinal, scopeKey, membershipVersion, ...(scopeKey ? { snapshotId: snapshot.snapshotId } : {})
+              })
+            } : {}),
             members: limited.map((entry) => entry.member)
           },
           records: limited.map((entry) => entry.record)
@@ -644,6 +722,8 @@ export function createMemoryObjectsPersistence(context: MemoryPlatformPersistenc
         objectSets.get(objectKey({ namespace, tenant, id: objectSetId })) ?? null,
       getSavedObjectSet: async (namespace, objectSetId, tenant = {}) =>
         savedObjectSets.get(objectKey({ namespace, tenant, id: objectSetId })) ?? null,
+      getSavedObjectSetSourceChain: async (namespace, sourceId, tenant) =>
+        collectSavedObjectSetSourceChain(sourceId, id => savedObjectSets.get(objectKey({ namespace, tenant, id }))),
       listSavedObjectSets: async (namespace, limit = 100, tenant = {}) => Array.from(savedObjectSets.entries())
         .filter(([key]) => key.startsWith(objectKeyPrefix({ namespace, ...tenant })))
         .map(([, objectSet]) => objectSet)
@@ -694,6 +774,9 @@ export function createMemoryObjectsPersistence(context: MemoryPlatformPersistenc
       },
       getLatestSnapshot: async (namespace, tenant = {}) =>
         objectIndexSnapshots.get(objectKey({ namespace, tenant, id: "latest" })) ?? null,
+      getSnapshot: async (namespace, snapshotId, tenant = {}) =>
+        objectIndexSnapshotHistory.get(objectKey({ namespace, tenant, id: "history" }))
+          ?.find((snapshot) => snapshot.snapshotId === snapshotId) ?? null,
       listObjectHistory: async (namespace, objectTypeId, objectId, options) => {
         const cursor = decodePlatformObjectIndexHistoryCursor(options.cursor);
         const limit = Math.max(1, Math.min(Number.isFinite(options.limit ?? NaN) ? Math.floor(options.limit as number) : 20, 100));
@@ -781,119 +864,11 @@ export function createMemoryObjectsPersistence(context: MemoryPlatformPersistenc
         .map(([, provider]) => provider)
         .sort((left, right) => left.id.localeCompare(right.id))
     },
-      writeProposals: {
-        getWriteProposal: async (namespace, proposalId, filters = {}) => {
-        const proposal = writeProposals.get(memoryKey({
-          namespace,
-          organizationId: filters.organizationId,
-          spaceId: filters.spaceId,
-          id: proposalId
-        })) ?? null;
-        return proposal && writeProposalVisibleForScope(proposal, filters) ? proposal : null;
-      },
-      listWriteProposals: async (namespace, limit, filters = {}) => Array.from(writeProposals.entries())
-        .filter(([key, proposal]) =>
-          key.startsWith(memoryKeyPrefix({
-            namespace,
-            organizationId: filters.organizationId,
-            spaceId: filters.spaceId
-          })) &&
-          writeProposalVisibleForScope(proposal, filters)
-        )
-        .map(([, proposal]) => proposal)
-        .sort((left, right) => right.createdAt.localeCompare(left.createdAt) || right.proposalId.localeCompare(left.proposalId))
-        .slice(0, limit),
-      listAllWriteProposals: async (namespace, filters = {}) => Array.from(writeProposals.entries())
-        .filter(([key, proposal]) =>
-          key.startsWith(memoryKeyPrefix({
-            namespace,
-            organizationId: filters.organizationId,
-            spaceId: filters.spaceId
-          })) &&
-          writeProposalVisibleForScope(proposal, filters)
-        )
-        .map(([, proposal]) => proposal)
-        .sort((left, right) => right.createdAt.localeCompare(left.createdAt) || right.proposalId.localeCompare(left.proposalId)),
-      upsertWriteProposal: async (namespace, proposal, event) => {
-        writeProposals.set(memoryKey({
-          namespace,
-          organizationId: proposal.organizationId,
-          spaceId: proposal.spaceId,
-          id: proposal.proposalId
-        }), proposal);
-        governedWriteEvents.push(event);
-      },
-      listWriteExecutionOutbox: async (namespace, limit, filters = {}) => Array.from(writeExecutionOutbox.entries())
-        .filter(([key, outbox]) =>
-          key.startsWith(memoryKeyPrefix({
-            namespace,
-            organizationId: filters.organizationId,
-            spaceId: filters.spaceId
-          })) &&
-          writeOutboxVisibleForScope(outbox, filters)
-        )
-        .map(([, outbox]) => outbox)
-        .sort((left, right) =>
-          right.updatedAt.localeCompare(left.updatedAt) ||
-          right.createdAt.localeCompare(left.createdAt) ||
-          right.outboxId.localeCompare(left.outboxId)
-        )
-        .slice(0, limit),
-      listAllWriteExecutionOutbox: async (namespace, filters = {}) => Array.from(writeExecutionOutbox.entries())
-        .filter(([key, outbox]) =>
-          key.startsWith(memoryKeyPrefix({
-            namespace,
-            organizationId: filters.organizationId,
-            spaceId: filters.spaceId
-          })) &&
-          writeOutboxVisibleForScope(outbox, filters)
-        )
-        .map(([, outbox]) => outbox)
-        .sort((left, right) =>
-          right.updatedAt.localeCompare(left.updatedAt) ||
-          right.createdAt.localeCompare(left.createdAt) ||
-          right.outboxId.localeCompare(left.outboxId)
-        ),
-      getWriteExecutionOutbox: async (namespace, outboxId, filters = {}) => {
-        const outbox = writeExecutionOutbox.get(memoryKey({
-          namespace,
-          organizationId: filters.organizationId,
-          spaceId: filters.spaceId,
-          id: outboxId
-        })) ?? null;
-        return outbox && writeOutboxVisibleForScope(outbox, filters) ? outbox : null;
-      },
-      listWriteExecutionOutboxForDrain: async (namespace, limit, query) => Array.from(writeExecutionOutbox.entries())
-        .filter(([key, outbox]) =>
-          key.startsWith(memoryKeyPrefix({
-            namespace,
-            organizationId: query.organizationId,
-            spaceId: query.spaceId
-          })) &&
-          writeOutboxVisibleForScope(outbox, query) &&
-          writeOutboxEligibleForDrain(outbox, query.now, query.force === true)
-        )
-        .map(([, outbox]) => outbox)
-        .sort((left, right) =>
-          right.updatedAt.localeCompare(left.updatedAt) ||
-          right.createdAt.localeCompare(left.createdAt) ||
-          right.outboxId.localeCompare(left.outboxId)
-        )
-        .slice(0, limit),
-      upsertWriteExecutionOutbox: async (namespace, outbox, event) => {
-        writeExecutionOutbox.set(memoryKey({
-          namespace,
-          organizationId: outbox.organizationId,
-          spaceId: outbox.spaceId,
-          id: outbox.outboxId
-        }), outbox);
-        governedWriteEvents.push(event);
-      }
-    },
+    writeProposals: createMemoryWriteProposalsPersistence(context),
   };
 }
 
-function memorySecuredObjectRecord(
+export function memorySecuredObjectRecord(
   record: PlatformObjectRecord,
   security: PlatformObjectIndexSecurityPlan | undefined
 ): PlatformObjectRecord | null {
@@ -901,5 +876,13 @@ function memorySecuredObjectRecord(
   if (security.kind === "object_security_disabled") return record;
   const objectType = security.objectTypes.find((candidate) => candidate.id === record.objectTypeId);
   if (!objectType) return null;
-  return authorizePlatformObjectRecord(record, objectType, { principal: security.principal }).record ?? null;
+  const evidence = security.recordEvidence;
+  const access = { principal: security.principal, datasourceAccess: security.datasourceAccess,
+    ...(evidence ? { organizationId: evidence.organizationId, spaceId: evidence.spaceId, projectId: evidence.projectId } : {}) };
+  const scoped = evidence ? bindObjectRecordEvidence(access, evidence) : access;
+  // Like PostgreSQL RLS, persistence filters rows; the Object service projects
+  // cells once. Returning an already-redacted row would invalidate full-source
+  // attestation when the service checks the original materialized properties.
+  try { return authorizePlatformObjectRecord(record, objectType, scoped).decision.ok ? record : null; }
+  finally { if (evidence) releaseObjectRecordEvidence(scoped); }
 }

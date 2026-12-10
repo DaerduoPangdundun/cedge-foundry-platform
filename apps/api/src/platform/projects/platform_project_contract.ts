@@ -1,3 +1,13 @@
+import type {ProjectCommandPorts} from "./commands/platform_project_command_contract.js";
+import type {ProjectObjectEditWrite, ProjectObjectEditCommit} from "./model/platform_project_object_edit_journal.js";
+import type { PlatformFreeApplicationPublication, PlatformFreeApplicationPublishRequest } from "#shared/applications";
+import type { PlatformGeneratedJoinEdgeSnapshot } from "../../ontology/storage/platform_ontology_generated_join_edge_persistence.js";
+import type {
+  PIPELINE_DATASET_OUTPUT_COMMIT,
+  PipelineDatasetOutputCommit,
+  PipelineDatasetOutputCommitEvidence,
+  PipelineDatasetOutputFileWrite
+} from "./files/platform_project_pipeline_dataset_output.js";
 import type {
   PlatformProjectCreateRequest,
   PlatformProjectActivityItem,
@@ -35,6 +45,7 @@ import type {
   PlatformProjectResourceFileCompactionRequest,
   PlatformProjectResourceFileCompactionResponse,
   PlatformProjectResourceFileDatasetKernelReadDiagnostic,
+  PlatformProjectResourceFileLookupResponse,
   PlatformProjectResourceFileRecord,
   PlatformProjectResourceFileResponse,
   PlatformProjectResourceFileTransactionResponse,
@@ -61,6 +72,21 @@ import type {
   PlatformProjectUpdateRequest
 } from "#shared/projects";
 import type { PlatformPersistenceWriteOperation } from "../../core/persistence/platform_persistence_service.js";
+
+export type PlatformProjectFreeApplicationPublishRequest = PlatformProjectAccessOptions & {
+  expectedUpdatedAt: string;
+  sourceTransactionCommittedAt: string;
+  publication: Omit<PlatformFreeApplicationPublication, "artifact" | "publishedAt" | "publishedBy">;
+  artifact: { html: string; sha256: string };
+};
+
+export type PlatformProjectResourceFileReplacement = PlatformProjectResourceFileReplaceRequest & PlatformProjectAccessOptions & {
+  objectEdit?: ProjectObjectEditWrite;
+  freeApplicationSource?: {
+    expectedHead?: { transactionId: string; committedAt: string };
+    draft?: PlatformFreeApplicationPublishRequest | null;
+  };
+};
 
 export type {
   PlatformProjectCreateRequest,
@@ -102,6 +128,7 @@ export type {
   PlatformProjectResourceFileBranchRecord,
   PlatformProjectResourceFileBranchResponse,
   PlatformProjectResourceFileListResponse,
+  PlatformProjectResourceFileLookupResponse,
   PlatformProjectResourceFileMetadata,
   PlatformProjectResourceFileRecord,
   PlatformProjectResourceFileResponse,
@@ -168,6 +195,9 @@ export interface PlatformProjectAccessOptions {
   unrestricted?: boolean;
 }
 
+/** Agent Studio uses this marker when it plans a draft and resource rename in the same transaction. */
+export const AGENT_LIFECYCLE_RESOURCE_RENAME = Symbol("project.resource.agent-lifecycle-rename");
+
 export type PlatformProjectAccessElevation =
   | {
       kind: "platform_permission";
@@ -191,6 +221,11 @@ export interface PlatformProjectResourceAtomicUpdate {
 }
 
 export interface PlatformProjectResourceCreateOperationsResult {
+  resource: PlatformProjectResourceRecord;
+  operations: PlatformPersistenceWriteOperation[];
+}
+
+export interface PlatformProjectResourceDeleteOperationsResult {
   resource: PlatformProjectResourceRecord;
   operations: PlatformPersistenceWriteOperation[];
 }
@@ -228,7 +263,7 @@ export interface PlatformProjectOntologyResourceAccessPolicyResult {
   policyUpdatedAt?: string;
 }
 
-export interface PlatformProjectService {
+export interface PlatformProjectService extends ProjectCommandPorts {
   listProjects(options?: { limit?: number; status?: string | null; cursor?: string | null } & PlatformProjectAccessOptions): Promise<PlatformProjectListResponse>;
   getProject(projectId: string, options?: PlatformProjectAccessOptions): Promise<PlatformProjectResponse>;
   createProject(request: PlatformProjectCreateRequest & PlatformProjectAccessOptions): Promise<PlatformProjectResponse>;
@@ -308,7 +343,14 @@ export interface PlatformProjectService {
   ): Promise<PlatformProjectResourceListResponse>;
   createResource(
     projectId: string,
-    request: PlatformProjectResourceCreateRequest & PlatformProjectAccessOptions
+    request: PlatformProjectResourceCreateRequest & PlatformProjectAccessOptions & {
+      [PIPELINE_DATASET_OUTPUT_COMMIT]?: PipelineDatasetOutputCommitEvidence;
+    }
+  ): Promise<PlatformProjectResourceResponse>;
+  copyMapResource?(
+    projectId: string,
+    sourceResourceId: string,
+    request: { name: string; mapState: Record<string, unknown> } & PlatformProjectAccessOptions
   ): Promise<PlatformProjectResourceResponse>;
   getResourceCreateOperations?(
     projectId: string,
@@ -327,7 +369,9 @@ export interface PlatformProjectService {
   getResourceUpdateOperations?(
     projectId: string,
     resourceId: string,
-    request: PlatformProjectResourceUpdateRequest & PlatformProjectAccessOptions
+    request: PlatformProjectResourceUpdateRequest & PlatformProjectAccessOptions & {
+      [AGENT_LIFECYCLE_RESOURCE_RENAME]?: true;
+    }
   ): Promise<{ resource: PlatformProjectResourceRecord; operations: PlatformPersistenceWriteOperation[] }>;
   updateResourcesAtomically?(
     projectId: string,
@@ -360,6 +404,19 @@ export interface PlatformProjectService {
     resourceId: string,
     request?: PlatformProjectResourceArchiveRequest & PlatformProjectAccessOptions
   ): Promise<PlatformProjectResourceResponse>;
+  /** Plans a permanent resource deletion for composition into a caller-owned transaction. */
+  getResourceDeleteOperations?(
+    projectId: string,
+    resourceId: string,
+    request?: PlatformProjectResourceArchiveRequest & PlatformProjectAccessOptions
+  ): Promise<PlatformProjectResourceDeleteOperationsResult>;
+  /** Current metadata only; preserves resource-file authorization without a content stream or list proof envelope. */
+  getResourceFileMetadata?(
+    projectId: string,
+    resourceId: string,
+    fileId: string,
+    options?: PlatformProjectAccessOptions
+  ): Promise<PlatformProjectResourceFileRecord | null>;
   listResourceFiles(
     projectId: string,
     resourceId: string,
@@ -386,16 +443,51 @@ export interface PlatformProjectService {
     resourceId: string,
     options?: { limit?: number; cursor?: string } & PlatformProjectAccessOptions
   ): Promise<PlatformProjectResourceFileTransactionResponse>;
+  findResourceFileBySha256?(
+    projectId: string,
+    sha256: string,
+    options?: PlatformProjectAccessOptions
+  ): Promise<PlatformProjectResourceFileLookupResponse>;
   appendResourceFiles?(
     projectId: string,
     resourceId: string,
     request: PlatformProjectResourceFileAppendRequest & PlatformProjectAccessOptions
   ): Promise<PlatformProjectResourceFileWriteResponse>;
+  /** Commits the sealed build and its publication record in the owning file transaction. */
+  commitFreeApplicationPublication?(
+    projectId: string,
+    resourceId: string,
+    request: PlatformProjectFreeApplicationPublishRequest
+  ): Promise<PlatformFreeApplicationPublication>;
+  /** Internal Pipeline Dataset writer. File bytes, active manifest, resource metadata and receipt commit together. */
+  commitPipelineDatasetOutputFiles?(
+    projectId: string,
+    resourceId: string,
+    request: PipelineDatasetOutputFileWrite & PlatformProjectAccessOptions
+  ): Promise<void>;
+  readPipelineDatasetOutputCommit?(
+    projectId: string,
+    resourceId: string,
+    transactionId: string,
+    options: PlatformProjectAccessOptions
+  ): Promise<PipelineDatasetOutputCommit | null>;
+  readGeneratedJoinEdgeSnapshot?(
+    projectId: string,
+    resourceId: string,
+    maximumRows: number,
+    options: PlatformProjectAccessOptions
+  ): Promise<PlatformGeneratedJoinEdgeSnapshot>;
   replaceResourceFiles?(
     projectId: string,
     resourceId: string,
-    request: PlatformProjectResourceFileReplaceRequest & PlatformProjectAccessOptions
+    request: PlatformProjectResourceFileReplacement
   ): Promise<PlatformProjectResourceFileWriteResponse>;
+  getResourceObjectEditCommit?(
+    projectId:string, resourceId:string, idempotencyKey:string, options:PlatformProjectAccessOptions
+  ):Promise<ProjectObjectEditCommit | null>;
+  listResourceObjectEditCommits?(
+    projectId:string, resourceId:string, options:PlatformProjectAccessOptions & {afterSequence?:number}
+  ):Promise<import("./model/platform_project_object_edit_journal.js").ProjectObjectEditJournalEntry[]>;
   stageResourceFiles?(
     projectId: string,
     resourceId: string,
@@ -422,6 +514,13 @@ export interface PlatformProjectService {
   streamResourceFile?(
     projectId: string,
     resourceId: string,
+    fileId: string,
+    options?: PlatformProjectAccessOptions
+  ): Promise<PlatformProjectResourceFileStreamResponse>;
+  streamResourceFileAtTransaction?(
+    projectId: string,
+    resourceId: string,
+    transactionId: string,
     fileId: string,
     options?: PlatformProjectAccessOptions
   ): Promise<PlatformProjectResourceFileStreamResponse>;

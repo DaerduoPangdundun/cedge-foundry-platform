@@ -55,7 +55,7 @@ export function notepadDocumentPath(
   i18n: I18nApi
 ): string {
   const segments = [
-    projectContext?.portfolio,
+   ,
     projectContext?.name ?? document.projectName,
     i18n.t("notepad.title")
   ]

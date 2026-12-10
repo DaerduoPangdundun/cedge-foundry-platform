@@ -1,6 +1,6 @@
 import type { FoundryConfigValidationContext } from "../../platform/foundry-config/foundry_config.js";
 import type { PlatformPersistenceService } from "../../core/persistence/platform_persistence_service.js";
-import { projectContextFilters, type PlatformProjectContextFilters } from "../../platform/projects/project_context_filtering.js";
+import { projectContextFilters, type PlatformProjectContextFilters } from "../../platform/projects/access/project_context_filtering.js";
 import type { PlatformTenantScope } from "../../platform/tenancy/platform_tenant_scope.js";
 import type { PlatformStorageOptions } from "../../core/persistence/platform_storage.js";
 import type { PlatformProjectAccessOptions } from "../../platform/projects/platform_project_contract.js";
@@ -68,6 +68,7 @@ export interface MarketplaceRuntimeContext
     MarketplacePipelineResourceRuntimeContext,
     MarketplaceDeveloperApplicationRuntimeContext,
     MarketplaceVertexGraphResourceRuntimeContext {
+  runtimePluginOperations?: () => import("../../core/runtime/plugins/platform_runtime_plugin_operations.js").RuntimePluginOperationLifecycle | undefined;
   tools?: PlatformToolService;
   pipelineBuilds?: Pick<PlatformPipelineService, "workspace" | "deployWorkspace">;
   /** Server-derived, request-scoped authority for Pipeline Ontology outputs. */

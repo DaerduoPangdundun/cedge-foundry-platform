@@ -5,9 +5,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link data-foundry-brand-icon rel="icon" type="image/svg+xml" href="/assets/branding/cedge/mark.svg" />
     <title>CedgeCo. Foundry</title>
+    <style>
+      html, body { margin: 0; min-height: 100%; }
+      .app-bootstrap-loading { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; background: #fbfcfe; }
+      .app-bootstrap-loading svg { width: min(480px, 80vw); height: 200px; fill: #f0f3f7; stroke: #e0e6ee; }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"><div class="app-bootstrap-loading" role="status" aria-label="Loading application" aria-busy="true"><svg viewBox="0 0 480 200" aria-hidden="true"><path d="M180 32H240V168H180M240 100H300" fill="none"/><rect x="0" y="0" width="180" height="64" rx="4"/><rect x="0" y="136" width="180" height="64" rx="4"/><rect x="300" y="68" width="180" height="64" rx="4"/></svg></div></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

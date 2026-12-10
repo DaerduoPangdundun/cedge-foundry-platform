@@ -61,7 +61,7 @@ export function isDatasetProjectFile(file: ProjectWorkspaceFile): boolean {
 
 export function filesTabIcon(tabId: FilesTab): string {
   if (tabId === "projects") return "briefcase";
-  if (tabId === "portfolios") return "panel-table";
+  
   if (tabId === "files") return "user";
   if (tabId === "trash") return "trash";
   return "people";

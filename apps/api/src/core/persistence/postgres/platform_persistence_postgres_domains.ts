@@ -15,17 +15,17 @@ import type { PlatformMemoryPersistence } from "../../../memory/memory_persisten
 import type { PlatformOntologyDefinitionPersistence } from "../../../ontology/storage/platform_ontology_definition_persistence.js";
 import type { PlatformGeneratedJoinEdgePersistence } from "../../../ontology/storage/platform_ontology_generated_join_edge_persistence.js";
 import type { PlatformOntologyManagerPersistence } from "../../../ontology/manager/ontology_manager_persistence.js";
-import type { PlatformAgentPersistence } from "../../../platform/agents/platform_agent_persistence.js";
-import type { PlatformApplicationWorkbenchPersistence } from "../../../platform/applications/platform_application_workbench_persistence.js";
+import type { PlatformAgentPersistence } from "../../../platform/agents/support/platform_agent_persistence.js";
+import type { PlatformApplicationWorkbenchPersistence } from "../../../platform/applications/workbench/platform_application_workbench_persistence.js";
 import type { DeveloperApplicationPersistence } from "../../../platform/developer-applications/developer_application_persistence.js";
 import type { PlatformExperiencePersistence } from "../../../platform/experience_persistence.js";
 import type { PlatformExecutionKernelPersistence } from "../../../platform/executions/platform_execution_kernel.js";
-import type { PlatformLogicDraftPersistence } from "../../../platform/logic/platform_logic_draft_persistence.js";
+import type { PlatformLogicDraftPersistence } from "../../../platform/logic/drafts/platform_logic_draft_persistence.js";
 import type { PlatformModelResourceRegistryPersistence } from "../../../platform/model-resources/platform_model_resource_registry_persistence.js";
 import type { PlatformModelStudioPersistence } from "../../../platform/models/platform_model_studio_persistence.js";
-import type { PlatformObjectIndexPersistence } from "../../../platform/objects/platform_object_index_persistence.js";
-import type { PlatformProjectResourceFilePersistence } from "../../../platform/projects/platform_project_resource_file_persistence.js";
-import type { PlatformProjectResourcePersistence } from "../../../platform/projects/platform_project_resource_persistence.js";
+import type { PlatformObjectIndexPersistence } from "../../../platform/objects/index/platform_object_index_persistence.js";
+import type { PlatformProjectResourceFilePersistence } from "../../../platform/projects/files/platform_project_resource_file_persistence.js";
+import type { PlatformProjectResourcePersistence } from "../../../platform/projects/resources/platform_project_resource_persistence.js";
 import type { PlatformResourceManagementPersistence } from "../../../platform/resource-management/platform_resource_management_persistence.js";
 import type { PlatformScenarioRunPersistence } from "../../../platform/scenarios/platform_scenario_run_persistence.js";
 import type { PlatformSecretPersistence } from "../../../platform/secrets/platform_secret_persistence.js";
@@ -33,8 +33,8 @@ import type { PlatformGlobalSearchPersistence } from "../../../platform/search/p
 import type { PlatformNotepadAiAuditPersistence } from "../../../notepad_ai/audit/platform_notepad_ai_audit_persistence.js";
 import type { PlatformNotepadAiJobPersistence } from "../../../notepad_ai/jobs/platform_notepad_ai_job_persistence.js";
 import type { PlatformNotepadAiSessionPersistence } from "../../../notepad_ai/sessions/platform_notepad_ai_session_persistence.js";
-import type { PlatformSqlStudioPersistence } from "../../../platform/sql-studio/platform_sql_studio_persistence.js";
-import type { PlatformSubscriptionPersistence } from "../../../platform/subscriptions/platform_subscription_persistence.js";
+import type { PlatformSqlStudioPersistence } from "../../../platform/sql-studio/persistence/platform_sql_studio_persistence.js";
+import type { PlatformAccountUsagePersistence } from "../../../platform/identity/activity/platform_account_usage.js";
 import type { PlatformWorkflowLineagePersistence } from "../../../workflow_lineage/persistence/platform_workflow_lineage_persistence.js";
 import type { PlatformCoreAuditPersistence } from "../platform_core_audit_persistence.js";
 import type { PlatformMaterializationPersistence } from "../platform_materialization_persistence.js";
@@ -79,7 +79,7 @@ import { PostgresPlatformResourceManagementPersistence } from "./domains/platfor
 import { PostgresPlatformScenarioRunPersistence } from "./domains/platform_persistence_postgres_scenario_runs.js";
 import { PostgresPlatformSecretPersistence } from "./domains/platform_persistence_postgres_secrets.js";
 import { PostgresPlatformSqlStudioPersistence } from "./domains/platform_persistence_postgres_sql_studio.js";
-import { PostgresPlatformSubscriptionPersistence } from "./domains/platform_persistence_postgres_subscriptions.js";
+import { PostgresPlatformAccountUsagePersistence } from "./domains/platform_persistence_postgres_account_usage.js";
 import { PostgresPlatformWorkflowLineagePersistence } from "./domains/platform_persistence_postgres_workflow_lineage.js";
 import { PostgresPlatformWriteProposalPersistence } from "./domains/platform_persistence_postgres_write_proposals.js";
 import { PostgresPlatformDatasetKernelProjectionHeadPersistence } from "./domains/platform_persistence_postgres_dataset_kernel.js";
@@ -124,7 +124,7 @@ export interface PostgresPlatformPersistenceDomains {
   projectResources: PlatformProjectResourcePersistence;
   projectResourceFiles: PlatformProjectResourceFilePersistence;
   writeProposals: PlatformWriteProposalPersistence;
-  subscriptions: PlatformSubscriptionPersistence;
+  accountUsage: PlatformAccountUsagePersistence;
   resourceManagement: PlatformResourceManagementPersistence;
   globalSearch: PlatformGlobalSearchPersistence;
   notepadAiAudit: PlatformNotepadAiAuditPersistence;
@@ -173,7 +173,7 @@ export function createPostgresPlatformPersistenceDomains(
     projectResources: new PostgresPlatformProjectResourcePersistence(pool, ready),
     projectResourceFiles: new PostgresPlatformProjectResourceFilePersistence(pool, ready),
     writeProposals: new PostgresPlatformWriteProposalPersistence(pool, ready),
-    subscriptions: new PostgresPlatformSubscriptionPersistence(pool, ready),
+    accountUsage: new PostgresPlatformAccountUsagePersistence(pool, ready),
     resourceManagement: new PostgresPlatformResourceManagementPersistence(pool, ready),
     globalSearch: new PostgresPlatformGlobalSearchPersistence(pool, ready),
     notepadAiAudit: new PostgresPlatformNotepadAiAuditPersistence(pool, ready),

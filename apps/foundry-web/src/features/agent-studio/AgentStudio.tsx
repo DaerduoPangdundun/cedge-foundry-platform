@@ -84,6 +84,7 @@ export function AgentStudio({
   onCreateActionType,
   onLogicFunctionPublished,
   onOpenOntologyFunction,
+  onNavigate,
   onSelect
 }: {
   aipControl?: AipControlSettingsResponse | null;
@@ -94,6 +95,7 @@ export function AgentStudio({
   onCreateActionType: (request: OntologyActionTypeCreateRequest) => void;
   onLogicFunctionPublished: (definition: LogicFunctionDefinition) => void;
   onOpenOntologyFunction: (definition: LogicFunctionDefinition) => void;
+  onNavigate: (section: "marketplace") => void;
   onSelect: (selection: Selection) => void;
 }) {
   const i18n = useI18n();
@@ -140,25 +142,19 @@ export function AgentStudio({
   });
   const {
     currentRuntimeAgentBinding,
-    ensureRuntimeAgentBinding,
     liveRuntimeAgentBinding,
     openAgentRequestRef,
     openAgentRequestStillCurrent,
     requestScopeStillCurrent,
-    reserveRuntimeAgentResource,
     runRequestRef,
     runtimeAgentBinding,
     selectedRuntimeAgentBinding,
     setRuntimeAgentBinding
   } = useAgentRuntimeBinding({
     activeAgent,
-    currentProject,
     currentProjectId,
-    currentProjectName,
     projectContext,
-    projectRequiredMessage,
-    selection,
-    onSelect
+    selection
   });
   const {
     agentRowsForView,
@@ -277,6 +273,7 @@ export function AgentStudio({
     conversationRunIds,
     createConversation,
     deleteConversation,
+    persistedConversationIds,
     finishRunTranscript,
     failRunTranscript,
     hydrateRunHistory,
@@ -299,8 +296,6 @@ export function AgentStudio({
     toolResultError,
     loadAgentRunHistory,
     deleteAgentConversation,
-    resolveToolResult,
-    resolveRuntimeSession,
     openToolResult,
     closeToolResult,
     clearRunSelection,
@@ -459,7 +454,6 @@ export function AgentStudio({
     studioMode,
     applyAgentDraft,
     beginManualSave,
-    ensureRuntimeAgentBinding,
     isAutosaveBaseline,
     isAutosaveSequenceCurrent,
     loadAgents,
@@ -474,7 +468,6 @@ export function AgentStudio({
   });
 
   const { finishCreate, openExistingAgent, startNewAgent } = useAgentStudioHomeActions({
-    agentName,
     currentProject,
     currentProjectId,
     persistedEditorState,
@@ -483,7 +476,6 @@ export function AgentStudio({
     draftCreatedMessage: i18n.t("agentStudio.draftCreated"),
     loadDraftFailedMessage: i18n.t("agentStudio.loadDraftFailed"),
     selectedAgentType,
-    reserveRuntimeAgentResource,
     applyAgentDraft,
     loadAgents,
     loadPublishedApps,
@@ -585,12 +577,15 @@ export function AgentStudio({
   });
   const {
     cancelAgentRun,
+    supervision,
     runAgentTest,
     selectRunHistory: selectRunHistoryAction
   } = useAgentRunActions({
     activeAgent,
     activeConversationId,
     activeKnowledgeSessionId: agentKnowledgeSessions.activeSessionId,
+    supervisionEnabled: authSession?.authenticated === true,
+    supervisionIdentity: JSON.stringify([authSession?.user?.userId, authSession?.principal?.id, authSession?.session?.sessionId, authSession?.session?.organizationId, authSession?.session?.spaceId]),
     debugVariables: debugApplicationState.runVariables,
     agentName,
     persistedEditorSnapshot,
@@ -698,7 +693,15 @@ export function AgentStudio({
           actorDisplayNames={actorDisplayNames}
           onBackHome={onBackHome}
           onOpenExistingAgent={(row) => void openExistingAgent(row)}
+          onAgentChanged={() => void loadAgents()}
           onLoadMoreAgents={() => void loadMoreAgents()}
+          onOpenReferenceProduct={(productId) => {
+            const url = new URL(window.location.href);
+            url.searchParams.set("marketplaceProductId", productId);
+            url.searchParams.delete("marketplaceAction");
+            window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
+            onNavigate("marketplace");
+          }}
           onStartNewAgent={startNewAgent}
           projectContext={projectContext}
         />
@@ -793,6 +796,8 @@ export function AgentStudio({
           onCloseToolResult={closeToolResult}
           onCreateActionTypeFromPublishedFunction={createActionTypeFromPublishedFunction}
           onCreateConversation={() => {
+            cancelAgentRun();
+            void agentKnowledgeSessions.closeConversationSession(activeConversationId).catch(() => undefined);
             createConversation();
             setLastTestRun(null);
             setPreviewInput("");
@@ -803,12 +808,16 @@ export function AgentStudio({
           onResetDebugVariable={debugApplicationState.resetDebugVariable}
           onResetDebugVariables={debugApplicationState.resetDebugVariables}
           onDeleteConversation={async (conversationId) => {
+            if (conversationId === activeConversationId) cancelAgentRun();
             const hasPersistedRuns = conversationRunIds(conversationId).length > 0;
             if (hasPersistedRuns && activeAgent) {
-              const deleted = await deleteAgentConversation(activeAgent, conversationId);
-              if (!deleted) return false;
+              const persistedIds = persistedConversationIds(conversationId);
+              for (const persistedId of persistedIds.length ? persistedIds : [conversationId]) {
+                const deleted = await deleteAgentConversation(activeAgent, persistedId);
+                if (!deleted) return false;
+              }
             }
-            await agentKnowledgeSessions.closeConversationSession(conversationId).catch(() => undefined);
+            await agentKnowledgeSessions.closeConversationSession(conversationId);
             deleteConversation(conversationId);
             setLastTestRun(null);
             setPreviewInput("");
@@ -843,10 +852,16 @@ export function AgentStudio({
           onPublishActiveAgent={() => void publishActiveAgent()}
           onRefreshObjectTypes={() => void loadObjectTypes()}
           onRunAgentTest={(options) => runAgentTest(options)}
+          supervision={supervision}
+          supervisionEnabled={authSession?.authenticated === true}
+          supervisionIdentity={JSON.stringify([authSession?.user?.userId,authSession?.principal?.id,authSession?.session?.sessionId,authSession?.session?.organizationId,authSession?.session?.spaceId])}
           onSaveActiveAgent={() => void saveActiveAgent()}
           onFlushActiveAgentDraft={flushActiveAgentDraft}
           onSelectApplicationVariable={selectApplicationVariable}
           onSelectConversation={(conversationId) => {
+            if (conversationId === activeConversationId) return;
+            cancelAgentRun();
+            void agentKnowledgeSessions.closeConversationSession(activeConversationId).catch(() => undefined);
             selectConversation(conversationId);
             setLastTestRun(null);
             setPreviewInput("");
@@ -854,10 +869,6 @@ export function AgentStudio({
           }}
           onSelectRunHistory={selectRunHistory}
           onSubmitRunFeedback={(rating) => void submitRunFeedback(activeAgent, lastTestRun, rating)}
-          onResolveToolResult={resolveToolResult}
-          onResolveRuntimeSession={(runId) => activeAgent
-            ? resolveRuntimeSession(activeAgent.agentId, runId)
-            : Promise.resolve(null)}
           onOpenToolResult={(resultId) => void openToolResult(resultId)}
           onTemperatureChange={setTemperature}
           onToggleAgentTool={toggleAgentTool}

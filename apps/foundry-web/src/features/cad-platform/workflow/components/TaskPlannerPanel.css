@@ -1,0 +1,12 @@
+/* Verified publication source: components/TaskPlannerPanel.css */
+.cad-native-workflow .cad-planning-intent,.cad-native-workflow .cad-plan-intent-review{display:grid;gap:12px;min-width:0;margin-block:12px;padding:12px;border:1px solid var(--line,#e0e0e0);background:#fff;overflow-wrap:anywhere}
+.cad-native-workflow .cad-planning-intent fieldset{min-width:0;margin:0;padding:12px;border:1px solid var(--line,#e0e0e0)}.cad-native-workflow .cad-planning-intent fieldset+fieldset{margin-top:8px}.cad-native-workflow .cad-planning-intent legend{font-weight:600}
+.cad-native-workflow .cad-planning-intent textarea{width:100%;max-width:100%;min-width:0;box-sizing:border-box;resize:vertical}.cad-native-workflow .cad-planning-intent .cad-share-selection{max-height:200px;margin-block:8px}
+.cad-native-workflow .cad-planning-intent .cad-planning-toggle,.cad-native-workflow .cad-plan-intent-review .cad-planning-toggle,.cad-native-workflow .cad-planner>.cad-planning-toggle{display:flex;align-items:flex-start;gap:8px;line-height:1.5;overflow-wrap:anywhere}.cad-native-workflow .cad-planning-toggle input{flex:0 0 auto;margin-top:4px}
+.cad-native-workflow .cad-planning-intent pre,.cad-native-workflow .cad-plan-intent-review pre,.cad-native-workflow .cad-plan-review>details pre{max-height:min(35vh,16rem);overflow:auto;min-width:0;white-space:pre-wrap;overflow-wrap:anywhere;background:#f4f4f4;padding:10px}
+.cad-native-workflow .cad-plan-intent-review ul{margin:0;padding-left:20px}.cad-native-workflow .cad-plan-intent-review li+li{margin-top:8px}.cad-native-workflow .cad-plan-intent-review blockquote{margin:4px 0;white-space:pre-wrap}.cad-native-workflow .cad-planning-intent .cad-planning-actions{display:flex;flex-wrap:wrap;gap:8px}
+.cad-native-workflow .cad-planning-intent button:focus-visible,.cad-native-workflow .cad-planning-toggle input:focus-visible{outline:2px solid #0f62fe;outline-offset:2px}
+@media(max-width:600px){.cad-native-workflow .cad-planning-intent,.cad-native-workflow .cad-plan-intent-review{padding:10px}.cad-native-workflow .cad-planning-intent fieldset{padding:8px}.cad-native-workflow .cad-planning-intent .cad-planning-actions>button{width:100%;white-space:normal}}
+
+
+

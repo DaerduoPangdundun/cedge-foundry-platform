@@ -1,6 +1,11 @@
 import type { CodeLineageDataSource, CodeLineageSessionState } from "../integrations/code-lineage/CodeLineageModel";
 
 const CODE_LINEAGE_SESSION_STORAGE_PREFIX = "platform-workflow-lineage-code-session-v1";
+const CODE_LINEAGE_SAVED_LAYOUT_SUFFIX = ":saved-layout";
+
+export type SavedCodeLineageLayout = Pick<CodeLineageSessionState, "colorNodes" | "expanded" | "selectedVertexId" | "showLegend"> & {
+  sourceIds: string[];
+};
 
 export function codeLineageSessionStorageKey(
   projectId: string | null | undefined,
@@ -27,7 +32,9 @@ export function readCodeLineageSessionState(storageKey: string): CodeLineageSess
       ? parsed.selectedVertexId
       : null;
     return {
+      colorNodes: parsed?.colorNodes !== false,
       expanded: Boolean(parsed?.expanded && vertices.length),
+      showLegend: parsed?.showLegend !== false,
       selectedVertexId,
       vertices
     };
@@ -42,5 +49,32 @@ export function writeCodeLineageSessionState(storageKey: string, state: CodeLine
     window.sessionStorage.setItem(storageKey, JSON.stringify(state));
   } catch {
     // Session persistence is progressive enhancement; graph interaction remains available without storage.
+  }
+}
+
+export function readSavedCodeLineageLayout(storageKey: string): SavedCodeLineageLayout | null {
+  try {
+    const raw = window.localStorage.getItem(storageKey + CODE_LINEAGE_SAVED_LAYOUT_SUFFIX);
+    const layout = raw ? JSON.parse(raw) as Partial<SavedCodeLineageLayout> | null : null;
+    if (!layout || !Array.isArray(layout.sourceIds)) return null;
+    const sourceIds = [...new Set(layout.sourceIds.filter((id): id is string => typeof id === "string" && Boolean(id)))];
+    return {
+      colorNodes: layout.colorNodes !== false,
+      expanded: Boolean(layout.expanded),
+      selectedVertexId: typeof layout.selectedVertexId === "string" ? layout.selectedVertexId : null,
+      showLegend: layout.showLegend !== false,
+      sourceIds
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function saveCodeLineageLayout(storageKey: string, layout: SavedCodeLineageLayout): boolean {
+  try {
+    window.localStorage.setItem(storageKey + CODE_LINEAGE_SAVED_LAYOUT_SUFFIX, JSON.stringify(layout));
+    return true;
+  } catch {
+    return false;
   }
 }

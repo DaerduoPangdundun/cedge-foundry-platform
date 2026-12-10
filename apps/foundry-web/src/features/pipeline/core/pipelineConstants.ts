@@ -78,21 +78,8 @@ export const pipelineWelcomeActions: Array<{ id: PipelineWelcomeActionId; icon: 
 ];
 
 export const canvasToolGroups: Array<{ labelKey: MessageKey; tools: Array<{ id: PipelineActionId; icon: string; titleKey?: MessageKey }> }> = [
-  {
-    labelKey: "pipeline.tools",
-    tools: [
-      { id: "select", icon: "move", titleKey: "pipeline.tools" },
-      { id: "select", icon: "select" }
-    ]
-  },
-  { labelKey: "pipeline.tool.select", tools: [{ id: "select", icon: "locate" }] },
+  { labelKey: "pipeline.tool.select", tools: [{ id: "select", icon: "select" }] },
   { labelKey: "pipeline.tool.remove", tools: [{ id: "remove", icon: "trash" }] },
-  {
-    labelKey: "pipeline.tool.layout",
-    tools: [
-      { id: "layout", icon: "layout-auto" },
-      { id: "layout", icon: "grid" }
-    ]
-  },
+  { labelKey: "pipeline.tool.layout", tools: [{ id: "layout", icon: "layout-auto" }] },
   { labelKey: "pipeline.tool.text", tools: [{ id: "text", icon: "style" }] }
 ];

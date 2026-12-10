@@ -1,3 +1,5 @@
+import {bodylessMutationRequestSchema} from "../http/bodyless_mutation_request_schema.js";
+import {readJsonBodyWithLimitAndSchema} from "../http/route_helpers.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { z } from "zod";
 import type { PlatformMobileUploadInitiateRequest } from "#shared";
@@ -48,6 +50,7 @@ export async function handleMobileUploadRoutes(
     }
     const complete = matchRoutePath(url, "/api/mobile/uploads/:uploadId/complete");
     if (request.method === "POST" && complete) {
+      await readJsonBodyWithLimitAndSchema(request, 1024, bodylessMutationRequestSchema);
       sendJson(response, await context.uploads.complete(complete.uploadId, actor, tenant));
       return true;
     }
@@ -57,6 +60,7 @@ export async function handleMobileUploadRoutes(
       return true;
     }
     if (request.method === "DELETE" && upload) {
+      await readJsonBodyWithLimitAndSchema(request, 1024, bodylessMutationRequestSchema);
       sendJson(response, await context.uploads.cancel(upload.uploadId, actor, tenant));
       return true;
     }

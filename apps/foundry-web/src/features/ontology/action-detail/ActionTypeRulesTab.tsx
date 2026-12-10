@@ -15,12 +15,14 @@ import {
   TextArea
 } from "@blueprintjs/core";
 import { useEffect, useMemo, useState } from "react";
+import { ontologyInterfaceContract } from "#shared/ontology";
 import { LocalizedDialog } from "../../../components/LocalizedDialog";
 import type { MessageKey } from "../../../i18n";
 import { useI18n } from "../../../i18n/context";
 import type { ActionType, LinkType, LogicFunctionDefinition, OntologyInterface } from "../../../shared/types";
 import { ApiError, apiGet } from "../../../shared/api";
 import { actionName } from "../../../shared/action-type-model";
+import { interfaceActionPropertyMetadata } from "../../../shared/ontology-action-type-model";
 import { statusIntent } from "../../../shared/utils";
 import {
   actionTypeFunctionRuleRevisionPayload,
@@ -82,6 +84,7 @@ const MAPPING_SOURCE_MESSAGE_KEYS: Record<ActionTypeRuleMappingSource, MessageKe
 
 export function ActionTypeRulesTab({
   actionType,
+  canEdit = true,
   effects,
   functions,
   interfaces,
@@ -90,6 +93,7 @@ export function ActionTypeRulesTab({
   onCreateActionTypeDraft
 }: {
   actionType: ActionType;
+  canEdit?: boolean;
   effects: NonNullable<ActionType["effects"]>;
   functions: LogicFunctionDefinition[];
   interfaces: OntologyInterface[];
@@ -148,6 +152,11 @@ export function ActionTypeRulesTab({
   const [interfaceLinkConstraintId, setInterfaceLinkConstraintId] = useState("");
   const [interfaceDescription, setInterfaceDescription] = useState("");
   const [interfacePropertyIds, setInterfacePropertyIds] = useState<string[]>([]);
+  const selectedInterface = interfaces.find((candidate) => candidate.id === interfaceId);
+  const interfaceContract = selectedInterface ? ontologyInterfaceContract(selectedInterface, interfaces) : undefined;
+  const interfaceLinkConstraints = interfaceContract?.linkTypeConstraints ?? [];
+  const selectedInterfaceLinkConstraint = interfaceLinkConstraints.find((constraint) => constraint.id === interfaceLinkConstraintId);
+  const interfaceLinkRule = interfaceKind === "create_interface_link" || interfaceKind === "delete_interface_link";
   const [scheduleDialogOpen, setScheduleDialogOpen] = useState(false);
   const [scheduleEffectId, setScheduleEffectId] = useState<string | undefined>();
   const [scheduleRid, setScheduleRid] = useState("");
@@ -418,10 +427,8 @@ export function ActionTypeRulesTab({
   }
 
   async function saveInterfaceRule() {
-    const ontologyInterface = interfaces.find((candidate) => candidate.id === interfaceId);
-    if (!ontologyInterface) return;
-    const linkConstraint = ontologyInterface.linkTypeConstraints
-      ?.find((constraint) => constraint.id === interfaceLinkConstraintId);
+    if (!selectedInterface || (interfaceLinkRule && !selectedInterfaceLinkConstraint)) return;
+    const linkConstraint = selectedInterfaceLinkConstraint;
     const targetObjectTypeIds = linkConstraint?.targetKind === "interface"
       ? interfaces.find((candidate) => candidate.id === linkConstraint.targetId)?.implementedBy ?? []
       : linkConstraint?.targetId
@@ -433,10 +440,11 @@ export function ActionTypeRulesTab({
       await onCreateActionTypeDraft(actionTypeInterfaceRuleRevisionPayload(actionType, {
         id: interfaceEffectId,
         kind: interfaceKind,
-        interfaceId: ontologyInterface.id,
-        implementingObjectTypeIds: ontologyInterface.implementedBy,
+        interfaceId: selectedInterface.id,
+        implementingObjectTypeIds: selectedInterface.implementedBy,
         description: interfaceDescription,
         propertyIds: interfacePropertyIds,
+        ...interfaceActionPropertyMetadata(interfaceContract),
         linkConstraintId: linkConstraint?.id,
         targetKind: linkConstraint?.targetKind,
         targetId: linkConstraint?.targetId,
@@ -514,6 +522,7 @@ export function ActionTypeRulesTab({
   }
 
   function addRuleMenu(minimal: boolean) {
+    if (!canEdit) return null;
     const hasFunctionRule = effects.some((effect) => effect.kind === "function");
     return (
       <Popover
@@ -599,7 +608,7 @@ export function ActionTypeRulesTab({
               <Icon icon="function" />
               <strong>{selectedEntry?.title ?? actionName(actionType)}</strong>
             </span>
-            {selectedEntry ? <span>
+            {canEdit && selectedEntry ? <span>
               <Button
                 aria-label={i18n.t("actionDetail.rules.moveUp")}
                 disabled={saving || selectedEntryIndex <= 0}
@@ -691,7 +700,7 @@ export function ActionTypeRulesTab({
               {error && !dialogOpen && !functionDialogOpen && !scheduleDialogOpen && !linkDialogOpen && !interfaceDialogOpen ? (
                 <Callout intent="danger">{error}</Callout>
               ) : null}
-              <Button
+              {canEdit ? <Button
                 disabled={saving}
                 icon="trash"
                 intent="danger"
@@ -699,14 +708,14 @@ export function ActionTypeRulesTab({
                 outlined
                 text={i18n.t("actionDetail.rules.delete")}
                 onClick={() => void removeSelectedRule()}
-              />
+              /> : null}
             </div>
           ) : null}
         </aside> : null}
       </div>
 
       <LocalizedDialog
-        isOpen={dialogOpen}
+        isOpen={canEdit && dialogOpen}
         title={i18n.t(editingId ? "actionDetail.rules.editOntologyRule" : "actionDetail.rules.addOntologyRule")}
         onClose={() => !saving && setDialogOpen(false)}
       >
@@ -916,7 +925,7 @@ export function ActionTypeRulesTab({
 
       <LocalizedDialog
         className="action-type-function-dialog"
-        isOpen={functionDialogOpen}
+        isOpen={canEdit && functionDialogOpen}
         title={i18n.t("actionTypeWizard.tab.function")}
         onClose={() => !saving && setFunctionDialogOpen(false)}
       >
@@ -1086,7 +1095,7 @@ export function ActionTypeRulesTab({
       </LocalizedDialog>
 
       <LocalizedDialog
-        isOpen={scheduleDialogOpen}
+        isOpen={canEdit && scheduleDialogOpen}
         title={i18n.t(scheduleEffectId
           ? "actionDetail.rules.schedule.edit"
           : "actionDetail.rules.schedule.add")}
@@ -1224,7 +1233,7 @@ export function ActionTypeRulesTab({
         </div>
       </LocalizedDialog>
 
-      <LocalizedDialog isOpen={linkDialogOpen} title={i18n.t("actionTypeWizard.tab.link")} onClose={() => !saving && setLinkDialogOpen(false)}>
+      <LocalizedDialog isOpen={canEdit && linkDialogOpen} title={i18n.t("actionTypeWizard.tab.link")} onClose={() => !saving && setLinkDialogOpen(false)}>
         <div className={Classes.DIALOG_BODY}>
           <FormGroup label={i18n.t("actionTypeWizard.objectOperation")} labelFor="action-link-kind">
             <HTMLSelect
@@ -1264,7 +1273,7 @@ export function ActionTypeRulesTab({
       </LocalizedDialog>
 
       <LocalizedDialog
-        isOpen={interfaceDialogOpen}
+        isOpen={canEdit && interfaceDialogOpen}
         title={i18n.t("actionTypeWizard.tab.interface")}
         onClose={() => !saving && setInterfaceDialogOpen(false)}
       >
@@ -1310,7 +1319,7 @@ export function ActionTypeRulesTab({
               onChange={(event) => setInterfaceDescription(event.currentTarget.value)}
             />
           </FormGroup>
-          {interfaceKind === "create_interface_link" || interfaceKind === "delete_interface_link" ? (
+          {interfaceLinkRule ? (
             <FormGroup label={i18n.t("actionTypeWizard.interfaceLinkConstraint")} labelFor="action-interface-link-constraint">
               <HTMLSelect
                 disabled={saving}
@@ -1320,7 +1329,7 @@ export function ActionTypeRulesTab({
                 onChange={(event) => setInterfaceLinkConstraintId(event.currentTarget.value)}
               >
                 <option value="">{i18n.t("actionTypeWizard.selectInterfaceLinkConstraint")}</option>
-                {(interfaces.find((candidate) => candidate.id === interfaceId)?.linkTypeConstraints ?? []).map((constraint) => (
+                {interfaceLinkConstraints.map((constraint) => (
                   <option key={constraint.id} value={constraint.id}>{constraint.id} → {constraint.targetId}</option>
                 ))}
               </HTMLSelect>
@@ -1328,9 +1337,7 @@ export function ActionTypeRulesTab({
           ) : null}
           {!["delete_interface", "create_interface_link", "delete_interface_link"].includes(interfaceKind) ? (
             <FormGroup label={i18n.t("actionTypeWizard.objectProperties")}>
-              {(interfaces.find((candidate) => candidate.id === interfaceId)?.propertyRequirements?.map((property) => property.propertyId)
-                ?? interfaces.find((candidate) => candidate.id === interfaceId)?.propertyIds
-                ?? []).map((propertyId) => (
+              {(interfaceContract?.propertyIds ?? []).map((propertyId) => (
                   <Checkbox
                     disabled={saving}
                     checked={interfacePropertyIds.includes(propertyId)}
@@ -1352,9 +1359,9 @@ export function ActionTypeRulesTab({
             <Button
               disabled={
                 saving
-                || !interfaces.some((candidate) => candidate.id === interfaceId)
-                || ((interfaceKind === "create_interface_link" || interfaceKind === "delete_interface_link")
-                  ? !interfaceLinkConstraintId
+                || !selectedInterface
+                || (interfaceLinkRule
+                  ? !selectedInterfaceLinkConstraint
                   : interfaceKind !== "delete_interface" && !interfacePropertyIds.length)
               }
               intent="primary"

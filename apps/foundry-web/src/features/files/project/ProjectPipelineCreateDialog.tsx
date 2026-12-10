@@ -1,4 +1,5 @@
 import { Button, Icon, InputGroup } from "@blueprintjs/core";
+import { ProjectFolderIcon } from "./ProjectFolderIcon";
 import type { FormEvent } from "react";
 import { useI18n } from "../../../i18n/context";
 import type { PipelineCreateType } from "../catalog/filesExplorerCatalog";
@@ -63,7 +64,7 @@ export function ProjectPipelineCreateDialog({
               />
             </label>
             <div className="project-pipeline-location__path">
-              <Icon icon="folder-open" />
+              <ProjectFolderIcon open size={16} />
               <span>{locationLabel}</span>
             </div>
           </section>

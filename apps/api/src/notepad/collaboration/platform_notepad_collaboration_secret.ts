@@ -3,7 +3,7 @@ import { closeSync, openSync, writeFileSync } from "node:fs";
 import {
   platformRuntimeSecretPath,
   readPlatformRuntimeSecretFile
-} from "../../core/runtime/platform_runtime_secret_file.js";
+} from "../../core/runtime/security/platform_runtime_secret_file.js";
 
 export function configurePlatformNotepadCollaborationSecret(appRoot?: string): string {
   const configured = process.env.PLATFORM_NOTEPAD_COLLABORATION_SECRET?.trim();

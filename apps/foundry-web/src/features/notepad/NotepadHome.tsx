@@ -153,7 +153,7 @@ export function NotepadHome({
                       </td>
                       <td><Tag minimal>{i18n.t("notepad.documentType")}</Tag></td>
                       <td>{document.owner}</td>
-                      <td>{document.updatedAt}</td>
+                      <td>{formatDocumentDate(document.updatedAt, i18n)}</td>
                     </tr>
                   ))}
                   {!displayedDocuments.length ? (
@@ -200,6 +200,11 @@ export function NotepadHome({
       />
     </section>
   );
+}
+
+function formatDocumentDate(value: string, i18n: ReturnType<typeof useI18n>): string {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? value : i18n.dateTime(date);
 }
 
 function NotepadHomeContextSlots({

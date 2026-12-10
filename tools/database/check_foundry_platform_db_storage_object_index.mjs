@@ -1,6 +1,7 @@
 export const objectIndexStorageWatchTables = [
   ["platform_object_index_snapshots", "object index immutable snapshot metadata"],
   ["platform_object_index_snapshot_object_refs", "narrow logical-to-physical object snapshot references"],
+  ["platform_object_index_link_endpoint_refs", "retained links' physical object endpoints"],
   ["platform_indexed_objects", "object index projected object rows"],
   ["platform_object_providers", "object index projected provider rows"],
   ["platform_object_links", "object index projected link rows"],
@@ -264,10 +265,47 @@ with recursive latest as (
          count(*) filter (where gc_scanned_at is null)::bigint as unscanned_storage_segments,
          count(*) filter (
            where coalesce(gc_scanned_at, indexed_at) < now() - ($4::integer * interval '1 second')
+             and exists (
+               select 1 from platform_indexed_objects objects
+               where (objects.organization_id, objects.space_id, objects.namespace, objects.snapshot_id) =
+                 (segments.organization_id, segments.space_id, segments.namespace, segments.snapshot_id)
+                 and not exists (
+                   select 1 from platform_object_index_snapshot_object_refs refs
+                   where (refs.organization_id, refs.space_id, refs.namespace, refs.physical_snapshot_id, refs.object_key) =
+                     (objects.organization_id, objects.space_id, objects.namespace, objects.snapshot_id, objects.object_key)
+                 )
+                 and not exists (
+                   select 1 from platform_active_indexed_objects active
+                   where (active.organization_id, active.space_id, active.namespace, active.snapshot_id, active.object_key) =
+                     (objects.organization_id, objects.space_id, objects.namespace, objects.snapshot_id, objects.object_key)
+                 )
+                 and not exists (
+                   select 1 from platform_object_index_link_endpoint_refs endpoint
+                   where (endpoint.organization_id, endpoint.space_id, endpoint.namespace) =
+                     (objects.organization_id, objects.space_id, objects.namespace)
+                     and (
+                       (endpoint.source_physical_snapshot_id, endpoint.source_object_key) = (objects.snapshot_id, objects.object_key)
+                       or (endpoint.target_physical_snapshot_id, endpoint.target_object_key) = (objects.snapshot_id, objects.object_key)
+                     )
+                 )
+                 and not exists (
+                   select 1 from platform_object_links legacy_link
+                   where segments.legacy_local_endpoints
+                     and (legacy_link.organization_id, legacy_link.space_id, legacy_link.namespace, legacy_link.snapshot_id) =
+                       (objects.organization_id, objects.space_id, objects.namespace, objects.snapshot_id)
+                     and (
+                       (legacy_link.source_object_type_id, legacy_link.source_object_id) = (objects.object_type_id, objects.object_id)
+                       or (legacy_link.target_object_type_id, legacy_link.target_object_id) = (objects.object_type_id, objects.object_id)
+                     )
+                 )
+             )
          )::bigint as stale_storage_segment_gc,
          min(gc_scanned_at) as oldest_storage_segment_gc_scanned_at
   from (
-    select segments.indexed_at,
+    select segments.organization_id, segments.space_id, segments.namespace, segments.snapshot_id, segments.indexed_at,
+           not coalesce(segments.payload ->> 'linkEndpointReferencesCaptured' = 'true', false)
+             and not coalesce(segments.payload ->> 'objectReferenceCompacted' = 'true', false)
+             and not coalesce(segments.payload ->> 'linkReferenceCompacted' = 'true', false) as legacy_local_endpoints,
            case when segments.payload ? 'storageGcScannedAt'
              then (segments.payload ->> 'storageGcScannedAt')::timestamptz
            end as gc_scanned_at

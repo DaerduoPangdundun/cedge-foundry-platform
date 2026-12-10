@@ -76,12 +76,12 @@ export class PostgresPlatformAssetGraphPersistence implements PlatformAssetGraph
                 snapshots.summary,
                 snapshots.diagnostics,
                 snapshots.graph
-         from platform_asset_graph_latest latest
+         from platform_asset_graph_summary latest
          join platform_asset_graph_snapshots snapshots
            on snapshots.organization_id = latest.organization_id
           and snapshots.space_id = latest.space_id
           and snapshots.namespace = latest.namespace
-          and snapshots.snapshot_id = latest.snapshot_id
+          and snapshots.snapshot_id = latest.latest_snapshot_id
          where latest.organization_id = $1 and latest.space_id = $2 and latest.namespace = $3`,
         [tenant.organizationId, tenant.spaceId, namespace]
       );
@@ -211,15 +211,6 @@ export async function writePostgresAssetGraphSnapshot(
       ]
     );
   }
-  await client.query(
-    `insert into platform_asset_graph_latest (organization_id, space_id, namespace, runtime_id, snapshot_id, updated_at)
-     values ($1, $2, $3, $4, $5, $6::timestamptz)
-     on conflict (organization_id, space_id, namespace)
-     do update set runtime_id = excluded.runtime_id,
-                   snapshot_id = excluded.snapshot_id,
-                   updated_at = excluded.updated_at`,
-    [tenant.organizationId, tenant.spaceId, operation.namespace, operation.snapshot.runtimeId, snapshotId, persistedAt]
-  );
   await client.query(
     `insert into platform_asset_graph_summary
       (organization_id, space_id, namespace, runtime_id, latest_snapshot_id, latest_persisted_at,

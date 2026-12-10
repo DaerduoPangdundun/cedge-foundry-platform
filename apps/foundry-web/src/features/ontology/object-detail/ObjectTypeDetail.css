@@ -157,6 +157,21 @@
     padding: 10px 12px;
   }
 
+  .property-editor-side-toggle {
+    position: static;
+    flex-direction: row;
+    align-items: center;
+    width: 100%;
+    min-height: 36px;
+    border-left: 0;
+    border-top: 1px solid var(--line-soft);
+    padding: 6px 12px;
+  }
+
+  .property-editor-side-toggle span {
+    writing-mode: horizontal-tb;
+  }
+
   .property-name-cell {
     grid-template-columns: 22px minmax(0, 1fr) 18px;
   }

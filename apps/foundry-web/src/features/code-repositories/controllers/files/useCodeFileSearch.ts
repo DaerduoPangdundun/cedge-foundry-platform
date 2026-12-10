@@ -3,14 +3,14 @@ import type { FileExplorerRecord, FoundryCodeTreeItem } from "../../../../shared
 import { searchCodeRepositoryFiles } from "../../clients/codeRepositoryClient";
 
 type UseCodeFileSearchOptions = {
-  defaultPortfolio: string;
+  
   projectContext: FileExplorerRecord | null;
   repoId: string;
   query: string;
   onNotice: (message: string) => void;
 };
 
-export function useCodeFileSearch({ defaultPortfolio, projectContext, repoId, query, onNotice }: UseCodeFileSearchOptions) {
+export function useCodeFileSearch({ projectContext, repoId, query, onNotice }: UseCodeFileSearchOptions) {
   const [results, setResults] = useState<FoundryCodeTreeItem[]>([]);
   const [truncated, setTruncated] = useState(false);
   const [searching, setSearching] = useState(false);
@@ -30,7 +30,7 @@ export function useCodeFileSearch({ defaultPortfolio, projectContext, repoId, qu
     let active = true;
     setSearching(true);
     const handle = window.setTimeout(() => {
-      searchCodeRepositoryFiles(repoId, queryText, { defaultPortfolio, projectContext })
+      searchCodeRepositoryFiles(repoId, queryText, { projectContext })
         .then((result) => {
           if (!active) return;
           setResults(result.files);
@@ -49,7 +49,7 @@ export function useCodeFileSearch({ defaultPortfolio, projectContext, repoId, qu
       active = false;
       window.clearTimeout(handle);
     };
-  }, [clearResults, defaultPortfolio, onNotice, projectContext, query, repoId]);
+  }, [clearResults, onNotice, projectContext, query, repoId]);
 
   return {
     clearResults,

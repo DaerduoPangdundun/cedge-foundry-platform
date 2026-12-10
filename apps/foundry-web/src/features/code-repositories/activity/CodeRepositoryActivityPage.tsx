@@ -37,7 +37,6 @@ export type CodeRepositoryActivityPageProps = {
   filteredBuilds: FoundryCodeBuildRecord[];
   i18n: I18nApi;
   lineage: FoundryCodeLineage | null;
-  outputDatasets: string[];
   preview: FoundryCodePreview | null;
   proposal: FoundryCodeProposal | null;
   repoId: string;
@@ -48,7 +47,6 @@ export type CodeRepositoryActivityPageProps = {
   onCommitMessageChange: (value: string) => void;
   onDeleteRepository: () => Promise<boolean>;
   onOpenFile: (path: string) => void;
-  onPreview: (dataset?: string) => void;
   onSelect: (selection: Selection) => void;
   onSelectAllCommitPaths: (selected: boolean) => void;
   onSelectChangeFile: (file: FoundryCodeChangeSummary["files"][number]) => void;
@@ -74,7 +72,6 @@ export function CodeRepositoryActivityPage({
   filteredBuilds,
   i18n,
   lineage,
-  outputDatasets,
   preview,
   proposal,
   repoId,
@@ -85,7 +82,6 @@ export function CodeRepositoryActivityPage({
   onCommitMessageChange,
   onDeleteRepository,
   onOpenFile,
-  onPreview,
   onSelect,
   onSelectAllCommitPaths,
   onSelectChangeFile,
@@ -143,27 +139,27 @@ export function CodeRepositoryActivityPage({
         {activeBuild?.artifact ? (
           <div className="code-build-artifact">
             <div className="code-change-summary">
-              <Tag intent="success" minimal>Immutable artifact</Tag>
+              <Tag intent="success" minimal>{i18n.t("code.activity.immutableArtifact")}</Tag>
               <span>sha256:{activeBuild.artifact.sha256.slice(0, 12)}</span>
-              <span>{activeBuild.artifact.sizeBytes.toLocaleString(i18n.locale)} bytes</span>
-              <span>{activeBuild.artifact.compiledFiles} compiled files</span>
+              <span>{i18n.t("code.activity.artifactBytes", { count: activeBuild.artifact.sizeBytes.toLocaleString(i18n.locale) })}</span>
+              <span>{i18n.t("code.activity.compiledFiles", { count: activeBuild.artifact.compiledFiles })}</span>
               {activeBuild.artifact.npmDependencies ? (
                 <span>
-                  {activeBuild.artifact.npmDependencies.packageCount} locked NPM dependencies
+                  {i18n.t("code.activity.lockedNpmDependencies", { count: activeBuild.artifact.npmDependencies.packageCount })}
                   {" / "}
                   {activeBuild.artifact.npmDependencies.files} bundled files
                 </span>
               ) : null}
             </div>
             <HTMLSelect
-              aria-label="Artifact entrypoint"
+              aria-label={i18n.t("code.activity.artifactEntrypoint")}
               fill
               options={activeBuild.artifact.entrypoints}
               value={entrypoint}
               onChange={(event) => setEntrypoint(event.currentTarget.value)}
             />
             <TextArea
-              aria-label="Artifact JSON input"
+              aria-label={i18n.t("code.activity.artifactJsonInput")}
               fill
               value={executionInput}
               onChange={(event) => setExecutionInput(event.currentTarget.value)}
@@ -175,10 +171,10 @@ export function CodeRepositoryActivityPage({
               loading={executing}
               onClick={() => void handleExecuteArtifact()}
             >
-              Execute verified artifact
+              {i18n.t("code.activity.executeVerifiedArtifact")}
             </Button>
             {execution ? (
-              <Callout intent={execution.status === "succeeded" ? "success" : "danger"} title={`Worker ${execution.status}`}>
+              <Callout intent={execution.status === "succeeded" ? "success" : "danger"} title={i18n.t("code.activity.workerStatus", { status: execution.status })}>
                 <small>{execution.runtime} · {execution.durationMs} ms · {execution.entrypoint}</small>
                 <pre>{JSON.stringify(execution.output ?? execution.error, null, 2)}</pre>
               </Callout>
@@ -187,7 +183,7 @@ export function CodeRepositoryActivityPage({
           </div>
         ) : activeBuild ? (
           <Callout intent={activeBuild.status === "failed" ? "danger" : "warning"}>
-            This build has no published artifact. Run a successful build before execution.
+            {i18n.t("code.activity.noPublishedArtifact")}
           </Callout>
         ) : null}
       </section>
@@ -206,28 +202,35 @@ export function CodeRepositoryActivityPage({
 
       <section>
         <h2>{i18n.t("code.preview")}</h2>
-        <div className="code-preview-head">
-          <select value={preview?.dataset ?? ""} onChange={(event) => onPreview(event.currentTarget.value)}>
-            {(outputDatasets.length ? outputDatasets : [preview?.dataset ?? "workspace_preview"]).map((dataset) => (
-              <option key={dataset} value={dataset}>{dataset}</option>
-            ))}
-          </select>
-          <Tag minimal>{preview?.source ?? i18n.t("code.preview")}</Tag>
-        </div>
-        <div className="preview-table-wrap code-preview-table">
-          <HTMLTable compact striped className="preview-table">
-            <thead>
-              <tr>{(preview?.columns ?? []).map((column) => <th key={column}>{column}</th>)}</tr>
-            </thead>
-            <tbody>
-              {(preview?.rows ?? []).map((row, index) => (
-                <tr key={index}>
-                  {(preview?.columns ?? []).map((column) => <td key={column}>{String(row[column] ?? "")}</td>)}
-                </tr>
-              ))}
-            </tbody>
-          </HTMLTable>
-        </div>
+        {preview ? (
+          <>
+            <div className="code-preview-head">
+              <Tag minimal>{preview.source}</Tag>
+              <Tag minimal>{preview.entrypoint}</Tag>
+              <Tag minimal>{preview.buildId.slice(0, 8)}</Tag>
+              <Tag minimal>{preview.durationMs} ms</Tag>
+            </div>
+            <div className="preview-table-wrap code-preview-table">
+              <HTMLTable compact striped className="preview-table">
+                <thead>
+                  <tr>{preview.columns.map((column) => <th key={column}>{column}</th>)}</tr>
+                </thead>
+                <tbody>
+                  {preview.rows.map((row, index) => (
+                    <tr key={index}>
+                      {preview.columns.map((column) => <td key={column}>{String(row[column] ?? "")}</td>)}
+                    </tr>
+                  ))}
+                </tbody>
+              </HTMLTable>
+            </div>
+          </>
+        ) : (
+          <EmptyState
+            title={i18n.t("code.preview")}
+            description={i18n.t("code.checksRunner.noPreview")}
+          />
+        )}
       </section>
 
       <section>

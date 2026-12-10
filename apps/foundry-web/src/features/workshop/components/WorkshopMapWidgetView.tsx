@@ -760,9 +760,14 @@ export function WorkshopMapWidgetView(props: WorkshopMapWidgetViewProps) {
         {i18n.t("map.objectQueryFailed")}
       </div>
     ) : null}
-    {mapState === "ready" && (mapOverlays.error || overlayRestoreError) ? (
+    {mapState === "ready" && (mapOverlays.error || overlayRestoreError || mapOverlays.unavailableOverlays.length) ? (
       <div className="workshop-map-status is-error" role="status">
-        {mapOverlays.error ?? overlayRestoreError}
+        {mapOverlays.error ?? overlayRestoreError ?? (
+          <>
+            {i18n.t("map.layerLoadFailed")}{" "}
+            {mapOverlays.unavailableOverlays.map((overlay) => overlay.name ?? overlay.resourceId).join(", ")}
+          </>
+        )}
       </div>
     ) : null}
     {transitionError ? (

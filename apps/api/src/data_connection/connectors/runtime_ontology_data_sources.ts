@@ -45,7 +45,7 @@ export function heavyConnectorRuntimeOntologyDataSources(): OntologyDataSourceDe
       evidence: [
         "Open-source CAD Data Connection catalog",
         "CAD_CONNECTOR_SERVICE_URL health boundary",
-        "ezdxf and optional GNU LibreDWG process governance"
+        "native C++ CAD runtime and optional GNU LibreDWG process governance"
       ]
     }
   ];

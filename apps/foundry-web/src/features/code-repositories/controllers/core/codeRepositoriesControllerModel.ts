@@ -1,4 +1,9 @@
+import type { useCodeRepositoriesControllerState } from "./useCodeRepositoriesControllerState";
+import type { useCodeRepositoriesControllerActions } from "./useCodeRepositoriesControllerActions";
+
 type ControllerRecord = Record<string, unknown>;
+type CodeRepositoryControllerInput = ReturnType<typeof useCodeRepositoriesControllerState>["controllerState"]
+  & ReturnType<typeof useCodeRepositoriesControllerActions>["controllerActions"];
 
 function selectControllerFields<
   T extends ControllerRecord,
@@ -12,7 +17,7 @@ function selectControllerFields<
  * Views receive only the contract for the surface they compose instead of the
  * complete repository controller.
  */
-export function createCodeRepositoriesControllerModel<T extends ControllerRecord>(controller: T) {
+export function createCodeRepositoriesControllerModel(controller: CodeRepositoryControllerInput) {
   return {
     home: selectControllerFields(controller, [
       "closeRepositoryCreateDialog",
@@ -50,6 +55,7 @@ export function createCodeRepositoriesControllerModel<T extends ControllerRecord
         "handleRunChecks",
         "i18n",
         "mode",
+        "openFile",
         "setCodeActivityView",
         "setMode",
         "setNotice",
@@ -64,7 +70,7 @@ export function createCodeRepositoriesControllerModel<T extends ControllerRecord
         "handleBranchChange",
         "handleBuild",
         "handleDataLineage",
-        "handleOpenVSCode",
+        "handleDownloadSource",
         "handlePreview",
         "handleProposeChanges",
         "handleRunChecks",
@@ -107,14 +113,14 @@ export function createCodeRepositoriesControllerModel<T extends ControllerRecord
         ] as const),
         explorer: selectControllerFields(controller, [
           "activeFile", "creatingFile", "fileSearchQuery", "fileSearchResults",
-          "fileSearchTruncated", "handleCreateFile", "handleCreateFolder",
+          "fileSearchTruncated", "handleCreateFile", "handleCreateFolder", "handleUploadFile",
           "loadDirectoryChildren", "loadingTreePaths", "newFilePath", "openDeleteDialog",
           "openFile", "openRenameDialog", "searchingFiles", "setFileSearchQuery",
           "setNewFilePath", "setShowCreateFile", "showCreateFile", "tree"
         ] as const),
         libraries: selectControllerFields(controller, [
           "codeActivityView", "handleInstallLibrary", "i18n", "installingLibraryId",
-          "libraryPackages", "libraryQuery", "libraryTaskRunnerId", "selectedImportedSource",
+          "libraryPackages", "libraryQuery", "libraryTaskLogs", "libraryTaskRunnerId", "selectedImportedSource",
           "selectedLibrary", "selectedLibraryId", "setLibraryQuery", "setSelectedLibraryId"
         ] as const),
         search: selectControllerFields(controller, [
@@ -134,10 +140,10 @@ export function createCodeRepositoriesControllerModel<T extends ControllerRecord
           "setSelectedImportedSourceId"
         ] as const),
         resourceImports: selectControllerFields(controller, [
-          "defaultPortfolio", "navigateToSection", "openFile", "projectContext", "repoId"
+          "navigateToSection", "openFile", "projectContext", "repoId"
         ] as const),
         editor: selectControllerFields(controller, [
-          "activeFile", "activeFileChanged", "closeFileTab", "defaultPortfolio",
+          "activeFile", "activeFileChanged", "closeFileTab",
           "deletingFile", "discardingFile", "editorContent", "editorDirty", "fileBuffers",
           "handleDiscardActiveFile", "handleEditorChange", "handleRunChecks", "handleSaveFile",
           "openDeleteDialog", "openFile", "openRenameDialog", "openTabs", "projectContext",
@@ -146,14 +152,14 @@ export function createCodeRepositoriesControllerModel<T extends ControllerRecord
         checks: selectControllerFields(controller, [
           "checks", "checksRunnerBuild", "checksRunnerPreview", "checksRunnerStatus",
           "checksRunnerSummary", "checksRunnerTab", "currentBranch",
-          "handleOpenChecksRunnerDatasetPreview", "i18n", "repo", "setChecksRunnerTab", "setMode"
+          "i18n", "repo", "setChecksRunnerTab", "setMode"
         ] as const)
       },
       modes: {
         active: selectControllerFields(controller, ["mode"] as const),
         branches: selectControllerFields(controller, [
           "branchCompareBase", "branchCompareHead", "branchComparison", "branches", "checks",
-          "comparingBranch", "creatingBranch", "currentBranch", "defaultPortfolio",
+          "comparingBranch", "creatingBranch", "currentBranch",
           "deletingBranch", "handleBranchChange", "handleCompareBranches", "handleCreateBranch",
           "handleDeleteBranch", "handleMergeBranch", "handleOpenProposal", "handleProposeChanges",
           "i18n", "loadRepo", "mergeMessage", "mergingBranch", "newBranchName", "onSelect",
@@ -162,11 +168,11 @@ export function createCodeRepositoriesControllerModel<T extends ControllerRecord
           "setNewBranchName", "workingTreeDirty"
         ] as const),
         checks: selectControllerFields(controller, [
-          "branches", "building", "checks", "currentBranch", "failedChecks",
-          "handleBranchChange", "handleRunChecks", "onSelect", "warningChecks"
+          "branches", "building", "builds", "checks", "currentBranch", "failedChecks",
+          "handleBranchChange", "handleBuild", "handlePreview", "handleRunChecks", "onSelect", "preview", "warningChecks"
         ] as const),
         pullRequests: selectControllerFields(controller, [
-          "branches", "changes", "checks", "currentBranch", "defaultPortfolio",
+          "branches", "changes", "checks", "currentBranch",
           "handleProposalComment", "handleProposalMerge", "handleProposalReview",
           "handleProposeChanges", "onSelect", "projectContext", "proposal", "proposals",
           "repo", "repoId"

@@ -8,6 +8,7 @@ import type {
   PlatformMarketplaceConnectedHubPersistence,
 } from "../../marketplace/hubs/marketplace_connected_hub_persistence.js";
 import type { PlatformTenantScope } from "../../platform/tenancy/platform_tenant_scope.js";
+import { requireMarketplaceConnectedHubTenant } from "../../marketplace/hubs/marketplace_connected_hub_tenant.js";
 import { listAllPersistenceRecords } from "./platform_persistence_helpers.js";
 import type { PlatformPersistenceService } from "./platform_persistence_service.js";
 
@@ -21,24 +22,27 @@ export function createPlatformMarketplaceConnectedHubPersistence(
 ): PlatformMarketplaceConnectedHubPersistence {
   return {
     listHubs: async (namespace, tenant = {}, limit = MAX_PAGE_SIZE) => {
+      const recordScope = scope(namespace, tenant);
       const boundedLimit = Math.max(1, Math.min(Math.floor(limit), MAX_PAGE_SIZE));
       const records = await listAllPersistenceRecords<MarketplaceConnectedHub>(persistence, {
-        ...scope(namespace, tenant),
+        ...recordScope,
         recordType: HUB_RECORD_TYPE,
       }, boundedLimit, boundedLimit);
       return records.map(storedRecord);
     },
     getHub: async (namespace, hubId, tenant = {}) => {
+      const recordScope = scope(namespace, tenant);
       const record = await persistence.getRecord<MarketplaceConnectedHub>({
-        ...scope(namespace, tenant),
+        ...recordScope,
         recordType: HUB_RECORD_TYPE,
         recordId: hubId,
       });
       return record ? storedRecord(record) : null;
     },
     upsertHub: async (namespace, hub, options, tenant = {}) => {
+      const recordScope = scope(namespace, tenant);
       await persistence.upsertRecord({
-        ...scope(namespace, tenant),
+        ...recordScope,
         recordType: HUB_RECORD_TYPE,
         recordId: hub.hubId,
         payload: hub,
@@ -47,16 +51,18 @@ export function createPlatformMarketplaceConnectedHubPersistence(
       }, expectation(options));
     },
     getPublication: async (namespace, publicationId, tenant = {}) => {
+      const recordScope = scope(namespace, tenant);
       const record = await persistence.getRecord<MarketplaceConnectedHubPublication>({
-        ...scope(namespace, tenant),
+        ...recordScope,
         recordType: PUBLICATION_RECORD_TYPE,
         recordId: publicationId,
       });
       return record ? storedRecord(record) : null;
     },
     upsertPublication: async (namespace, publication, options, tenant = {}) => {
+      const recordScope = scope(namespace, tenant);
       await persistence.upsertRecord({
-        ...scope(namespace, tenant),
+        ...recordScope,
         recordType: PUBLICATION_RECORD_TYPE,
         recordId: publication.publicationId,
         payload: publication,
@@ -71,7 +77,7 @@ function scope(namespace: string, tenant: PlatformTenantScope) {
   return {
     namespace,
     area: AREA,
-    ...(tenant.organizationId ? { organizationId: tenant.organizationId } : {}),
+    ...requireMarketplaceConnectedHubTenant(tenant),
   };
 }
 

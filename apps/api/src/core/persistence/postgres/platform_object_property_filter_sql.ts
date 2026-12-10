@@ -3,17 +3,18 @@ import { normalizePlatformObjectPropertyFilters } from "#shared/objects";
 export function postgresObjectPropertyFilterPredicates(
   filters: Record<string, unknown> | undefined,
   params: unknown[],
-  column = "property_text",
-  propertyValuesColumn = "payload -> 'properties'"
+  column = "(record_data -> 'properties')"
 ): string[] {
   return normalizePlatformObjectPropertyFilters(filters).map((filter) => {
     params.push(filter.propertyId);
     const propertyParam = `$${params.length}`;
+    const rawValue = `${column} -> ${propertyParam}`;
+    const scalar = `platform_object_property_filter_scalar(${rawValue})`;
     if (filter.operator === "has_property") {
       return `(${column} ? ${propertyParam} and ${column} -> ${propertyParam} <> 'null'::jsonb)`;
     }
     if (filter.operator === "not_has_property") {
-      return `(not (${column} ? ${propertyParam}) or ${column} -> ${propertyParam} = 'null'::jsonb)`;
+      return `(not coalesce(${column} ? ${propertyParam}, false) or ${column} -> ${propertyParam} = 'null'::jsonb)`;
     }
     if ([
       "phrase",
@@ -30,7 +31,7 @@ export function postgresObjectPropertyFilterPredicates(
         filter.fuzziness === undefined || filter.fuzziness === "auto" ? -1 : filter.fuzziness
       );
       return `platform_object_text_filter_matches(
-        ${propertyValuesColumn} -> ${propertyParam},
+        ${rawValue},
         $${params.length - 2}::text,
         $${params.length - 1}::text,
         $${params.length}::integer
@@ -38,20 +39,20 @@ export function postgresObjectPropertyFilterPredicates(
     }
     if (filter.operator === "in") {
       params.push(filter.value);
-      return `${column} ->> ${propertyParam} = any($${params.length}::text[])`;
+      return `${scalar} = any($${params.length}::text[])`;
     }
     params.push(filter.value);
     const valueParam = `$${params.length}`;
     if (filter.operator === "not_equals") {
-      return `(${column} ? ${propertyParam} and ${column} ->> ${propertyParam} <> ${valueParam})`;
+      return `(${column} ? ${propertyParam} and ${scalar} <> ${valueParam})`;
     }
     if (filter.operator === "contains") {
       params[params.length - 1] = `%${escapePostgresLikePattern(String(filter.value))}%`;
-      return `${column} ->> ${propertyParam} like ${valueParam} escape '\\'`;
+      return `${scalar} like ${valueParam} escape '\\'`;
     }
     if (filter.operator === "starts_with") {
       params[params.length - 1] = `${escapePostgresLikePattern(String(filter.value))}%`;
-      return `${column} ->> ${propertyParam} like ${valueParam} escape '\\'`;
+      return `${scalar} like ${valueParam} escape '\\'`;
     }
     if (filter.operator === "lt" || filter.operator === "lte" || filter.operator === "gt" || filter.operator === "gte") {
       const sqlOperator = {
@@ -60,13 +61,9 @@ export function postgresObjectPropertyFilterPredicates(
         gt: ">",
         gte: ">="
       }[filter.operator];
-      if (filter.comparisonType === "number") {
-        params[params.length - 1] = Number(filter.value);
-        return `(case when ${column} ->> ${propertyParam} ~ '^[+-]?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:[eE][+-]?[0-9]+)?$' then (${column} ->> ${propertyParam})::numeric end) ${sqlOperator} ${valueParam}::numeric`;
-      }
-      return `${column} ->> ${propertyParam} ${sqlOperator} ${valueParam}`;
+      return `coalesce(platform_object_property_filter_compare(${rawValue}, ${valueParam}::text) ${sqlOperator} 0, false)`;
     }
-    return `${column} ->> ${propertyParam} = ${valueParam}`;
+    return `${scalar} = ${valueParam}`;
   });
 }
 

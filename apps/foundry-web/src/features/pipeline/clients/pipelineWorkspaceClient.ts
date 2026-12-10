@@ -34,9 +34,13 @@ export function savePipelineWorkspaceState(
 }
 
 export function loadPipelineBuildSchedulesState(
-  scopedPipelineUrl: ScopedPipelineUrl
+  scopedPipelineUrl: ScopedPipelineUrl,
+  signal?: AbortSignal
 ): Promise<PipelineBuildSchedulesResponse> {
-  return apiGet<PipelineBuildSchedulesResponse>(scopedPipelineUrl("/api/pipeline/schedules"));
+  const path = scopedPipelineUrl("/api/pipeline/schedules");
+  return signal
+    ? apiGet<PipelineBuildSchedulesResponse>(path, { signal })
+    : apiGet<PipelineBuildSchedulesResponse>(path);
 }
 
 export function mutatePipelineBuildScheduleState(
@@ -73,13 +77,15 @@ export function deployPipelineWorkspaceState(
   branch?: {
     branchName: string;
     expectedBranchHeadRevisionId: string;
-  }
+  },
+  deploymentRequestId?: string
 ): Promise<PipelineWorkspaceDeployResponse> {
   return apiPost<PipelineWorkspaceDeployResponse>(scopedPipelineUrl("/api/pipeline/deploy"), {
     ...(expectedResourceUpdatedAt ? { expectedResourceUpdatedAt } : {}),
     ...branch,
     workspace,
-    ...(scope ? { scope } : {})
+    ...(scope ? { scope } : {}),
+    ...(deploymentRequestId ? { deploymentRequestId } : {})
   }, {
     suppressAuthRequired: true
   });

@@ -1,26 +1,31 @@
+import {bodylessMutationRequestSchema} from "../../http/bodyless_mutation_request_schema.js";
+import {readJsonBodyWithLimitAndSchema} from "../../http/route_helpers.js";
 import type {
   OntologyMetadataBackfillPreviewResponse,
+  OntologyProjectScope,
   OntologyRegistryResponse,
   OntologySourcePromotionRequest
 } from "#shared/ontology";
+import { ontologyResourceBinding } from "#shared/ontology";
 import { isPlatformProjectOntologyResourceKind } from "#shared/projects";
 import { sendJson } from "../../http/http.js";
 import { HttpRouteError, matchRoutePath, readJsonBodyWithSchema, sendRouteError } from "../../http/route_helpers.js";
 import { PLATFORM_PERMISSION_PLATFORM_ADMIN } from "../../platform/identity/platform_auth.js";
 import { requireRoutePermission } from "../route_auth.js";
-import { requireRouteProjectAccess } from "../route_project_access.js";
+import { requireRouteProjectAccess } from "../access/route_project_access.js";
+import { analyzeOntologyLinkChange } from "../../ontology/change-impact/platform_ontology_link_change_impact.js";
 import {
   buildSourcePromotionDraft,
   ontologyHealthReplaceOperation,
   ontologyHealthPersistenceNamespace,
   ontologyHealthResponse,
-  ontologyHealthObservationsForRegistry,
-  ontologyVersionsResponse
+  ontologyHealthObservationsForRegistry
 } from "../../ontology/lifecycle/ontology_lifecycle_model.js";
 import {
   planPlatformOntologyLinkMetadataBackfills,
   planPlatformOntologyMetadataBackfill
 } from "../../ontology/promotion/platform_ontology_metadata_backfill.js";
+import { ontologyWorkingStateAffectedResources } from "../../ontology/working-state/ontology_working_state_model.js";
 import { ontologyRegistryForUrl } from "./ontology_registry_read_model.js";
 import {
   currentOntologyRegistry,
@@ -32,11 +37,12 @@ import {
   requiredOntologyWorkingStateScope
 } from "./ontology_route_scope.js";
 import {
-  ontologyHealthVisibleResources,
   ontologyRegistryForRead,
-  ontologyVersionsForVisibleProject
+  readOntologyProjectHealthFrame
 } from "./ontology_registry_read_model.js";
+import { historyResourceFromUrl, readOntologyVersionHistory } from "./ontology_version_history.js";
 import { ontologyRouteKernelOptions } from "./ontology_route_kernel.js";
+import { ontologyHealthRequestScope } from "./ontology_branch_registry.js";
 import {
   requireRouteOntologyProjectAccess,
   requireRouteOntologyProjectResourcesAccess
@@ -47,58 +53,21 @@ import {
   ontologySourcePromotionRequestBodySchema
 } from "./ontology_request_schemas.js";
 
-export async function handleOntologyLifecycleRoutes({
-  request,
-  response,
-  url,
-  context,
-  user,
-  tenant,
-  foundryConfig,
-  namespace
-}: OntologyRouteRequestContext): Promise<boolean> {
+export async function handleOntologyLifecycleRoutes(requestContext: OntologyRouteRequestContext): Promise<boolean> {
+  const { request, response, url, context, user, tenant, foundryConfig, namespace } = requestContext;
   const ontologyService = context.ontology;
 
   if (request.method === "GET" && url.pathname === "/api/ontology/versions") {
     try {
-      if (!context.persistence) throw new HttpRouteError("ontology version persistence is unavailable", 503);
-      const projectId = url.searchParams.get("projectId")?.trim();
-      if (projectId) {
-        await requireRouteProjectAccess(request, {
-          auth: context.auth,
-          projects: context.projects,
-          scope: { projectId },
-          mode: "read",
-          area: "ontology version history"
-        });
-      } else {
-        await requireRoutePermission(
-          request,
-          context.auth,
-          PLATFORM_PERMISSION_PLATFORM_ADMIN,
-          "global ontology version history requires platform admin permission"
-        );
-      }
-      const versions = await ontologyVersionsResponse(
-        context.persistence,
-        tenant,
+      sendJson(response, await readOntologyVersionHistory(
+        requestContext,
         positiveInteger(url.searchParams.get("limit"), 100),
-        namespace
-      );
-      sendJson(response, projectId
-        ? ontologyVersionsForVisibleProject(
-            versions,
-            projectId,
-            await ontologyRegistryForRead(
-              context,
-              ontologyService,
-              url,
-              user,
-              tenant,
-              await ontologyRouteKernelOptions(context, tenant)
-            )
-          )
-        : versions);
+        {
+          resource: historyResourceFromUrl(url),
+          cursor: url.searchParams.get("cursor") ?? undefined,
+          query: url.searchParams.get("query") ?? undefined
+        }
+      ));
     } catch (error) {
       sendRouteError(response, error);
     }
@@ -107,40 +76,10 @@ export async function handleOntologyLifecycleRoutes({
 
   if (request.method === "GET" && url.pathname === "/api/ontology/versions/active") {
     try {
-      if (!context.persistence) throw new HttpRouteError("ontology version persistence is unavailable", 503);
-      const projectId = url.searchParams.get("projectId")?.trim();
-      if (projectId) {
-        await requireRouteProjectAccess(request, {
-          auth: context.auth,
-          projects: context.projects,
-          scope: { projectId },
-          mode: "read",
-          area: "ontology active version"
-        });
-      } else {
-        await requireRoutePermission(
-          request,
-          context.auth,
-          PLATFORM_PERMISSION_PLATFORM_ADMIN,
-          "global ontology active version requires platform admin permission"
-        );
-      }
-      const versionsResponse = await ontologyVersionsResponse(context.persistence, tenant, 100, namespace);
-      const versions = projectId
-        ? ontologyVersionsForVisibleProject(
-            versionsResponse,
-            projectId,
-            await ontologyRegistryForRead(
-              context,
-              ontologyService,
-              url,
-              user,
-              tenant,
-              await ontologyRouteKernelOptions(context, tenant)
-            )
-          )
-        : versionsResponse;
-      const version = versions.versions.find((candidate) => candidate.state === "active");
+      const versions = await readOntologyVersionHistory(
+        requestContext, ontologyScopeFromUrl(url).projectId ? 1 : 100, { resource: historyResourceFromUrl(url) }
+      );
+      const version = versions.versions.find((candidate) => candidate.versionId === versions.activeVersion?.versionId);
       if (!versions.activeVersion || !version) throw new HttpRouteError("active ontology version is unavailable", 404);
       sendJson(response, {
         ok: true,
@@ -167,37 +106,22 @@ export async function handleOntologyLifecycleRoutes({
           "global ontology health requires platform admin permission"
         );
       }
-      const registry = projectId
-        ? await ontologyRegistryForRead(
-            context,
-            ontologyService,
-            url,
-            user,
-            tenant,
-            await ontologyRouteKernelOptions(context, tenant)
-          )
-        : undefined;
-      const visibleHealthResources = projectId
-        ? await ontologyHealthVisibleResources(context, url, user, tenant, registry)
-        : {};
+      const { scope: healthScope, scopedRequest } = await ontologyHealthRequestScope(requestContext);
+      const projectFrame = projectId ? await readOntologyProjectHealthFrame(scopedRequest) : undefined;
       const health = await ontologyHealthResponse(
         context.persistence,
         tenant,
         positiveInteger(url.searchParams.get("limit"), 1000),
-        ontologyHealthPersistenceNamespace(namespace, projectId),
-        projectId ? registry : undefined,
-        visibleHealthResources
+        ontologyHealthPersistenceNamespace(namespace, projectId, healthScope?.branchId),
+        projectFrame?.registry,
+        projectFrame?.visibleResources,
+        {
+          cursor: url.searchParams.get("cursor") ?? undefined,
+          query: url.searchParams.get("query") ?? undefined,
+          physicalScope: ontologyScopeFromUrl(scopedRequest.url)
+        }
       );
-      if (projectId && registry) {
-        const visibleVersions = ontologyVersionsForVisibleProject(
-          await ontologyVersionsResponse(context.persistence, tenant, 100, namespace),
-          projectId,
-          registry
-        );
-        if (visibleVersions.activeVersion) health.activeVersion = visibleVersions.activeVersion;
-        else delete health.activeVersion;
-      }
-      sendJson(response, health);
+      sendJson(response, { ...health, ...(healthScope ? { scope: healthScope } : {}) });
     } catch (error) {
       sendRouteError(response, error);
     }
@@ -208,7 +132,7 @@ export async function handleOntologyLifecycleRoutes({
   if (request.method === "PUT" && healthObservationRoute) {
     try {
       const store = context.persistence?.ontologyDefinitions;
-      if (!context.persistence || !store?.listHealthObservations || !store?.updateHealthObservation) {
+      if (!context.persistence || !store?.getHealthObservation || !store.pageHealthObservations || !store.updateHealthObservation) {
         throw new HttpRouteError("ontology health persistence is unavailable", 503);
       }
       const scope = requiredOntologyWorkingStateScope(url);
@@ -230,25 +154,26 @@ export async function handleOntologyLifecycleRoutes({
       if (body.status === "waived" && !remediation) {
         throw new HttpRouteError("remediation is required to waive an ontology health issue", 400);
       }
-      const kernelOptions = await ontologyRouteKernelOptions(context, tenant);
-      const registry = await ontologyRegistryForRead(context, ontologyService, url, user, tenant, kernelOptions);
-      const visibleHealthResources = await ontologyHealthVisibleResources(context, url, user, tenant, registry);
-      const healthNamespace = ontologyHealthPersistenceNamespace(namespace, scope.projectId);
-      const persistedObservations = await store.listHealthObservations(healthNamespace, 1000, tenant);
-      const scopedObservations = ontologyHealthObservationsForRegistry(persistedObservations, registry, visibleHealthResources);
-      const observation = scopedObservations.find((candidate) => candidate.issueId === healthObservationRoute.issueId);
+      const { scope: healthScope, scopedRequest } = await ontologyHealthRequestScope(requestContext);
+      const { registry, visibleResources } = await readOntologyProjectHealthFrame(scopedRequest);
+      const healthNamespace = ontologyHealthPersistenceNamespace(namespace, scope.projectId, healthScope?.branchId);
+      const persistedObservation = await store.getHealthObservation(healthNamespace, healthObservationRoute.issueId, tenant);
+      const [observation] = ontologyHealthObservationsForRegistry(persistedObservation ? [persistedObservation] : [], registry, visibleResources);
       if (!observation) {
         throw new HttpRouteError("ontology health issue was not found", 404);
       }
-      await requireRouteOntologyProjectAccess(request, {
+      const affectedResources = observation.code === "duplicate_api_name" && observation.resourceKind === "object_type"
+        ? observation.evidence.map(resourceId => ({ resourceKind: "object_type" as const, resourceId }))
+        : isPlatformProjectOntologyResourceKind(observation.resourceKind)
+          ? [{ resourceKind: observation.resourceKind, resourceId: observation.resourceId }]
+          : [];
+      await requireRouteOntologyProjectResourcesAccess(request, {
         auth: context.auth,
         projects: context.projects,
         scope,
         capability: "edit",
         area: "ontology health triage",
-        ...(isPlatformProjectOntologyResourceKind(observation.resourceKind)
-          ? { resource: { resourceKind: observation.resourceKind, resourceId: observation.resourceId } }
-          : {})
+        resources: affectedResources
       });
       const updated = await store.updateHealthObservation(healthNamespace, healthObservationRoute.issueId, {
         status: body.status,
@@ -258,14 +183,13 @@ export async function handleOntologyLifecycleRoutes({
         updatedBy: user.userId
       }, tenant);
       if (!updated) throw new HttpRouteError("ontology health issue was not found", 404);
-      sendJson(response, await ontologyHealthResponse(
-        context.persistence,
-        tenant,
-        1000,
-        healthNamespace,
-        registry,
-        visibleHealthResources
-      ));
+      const [health, storedUpdate] = await Promise.all([
+        ontologyHealthResponse(context.persistence, tenant, positiveInteger(url.searchParams.get("limit"), 1000),
+          healthNamespace, registry, visibleResources, { physicalScope: ontologyScopeFromUrl(scopedRequest.url) }),
+        store.getHealthObservation(healthNamespace, observation.issueId, tenant)
+      ]);
+      const [updatedObservation] = ontologyHealthObservationsForRegistry(storedUpdate ? [storedUpdate] : [], registry, visibleResources);
+      sendJson(response, { ...health, scope: healthScope, updatedObservation });
     } catch (error) {
       sendRouteError(response, error);
     }
@@ -274,10 +198,15 @@ export async function handleOntologyLifecycleRoutes({
 
   if (request.method === "POST" && url.pathname === "/api/ontology/health/evaluate") {
     try {
-      if (!context.persistence?.ontologyDefinitions?.getActiveVersion) {
+      const store = context.persistence?.ontologyDefinitions;
+      if (!context.persistence || !store?.getActiveVersion || !store.pageHealthObservations) {
         throw new HttpRouteError("ontology health persistence is unavailable", 503);
       }
-      const scope = ontologyScopeFromUrl(url);
+      // The report belongs to the branch; its evaluation can cover a subset of the project.
+      const evaluationUrl = new URL(url);
+      evaluationUrl.searchParams.delete("resourceId");
+      evaluationUrl.searchParams.delete("resourceType");
+      const scope = ontologyScopeFromUrl(evaluationUrl);
       if (!scope.projectId) {
         await requireRoutePermission(
           request,
@@ -286,10 +215,11 @@ export async function handleOntologyLifecycleRoutes({
           "platform admin permission is required for global ontology health evaluation"
         );
       }
-      const kernelOptions = await ontologyRouteKernelOptions(context, tenant);
-      const registry = scope.projectId
-        ? await ontologyRegistryForRead(context, ontologyService, url, user, tenant, kernelOptions)
-        : ontologyRegistryForUrl(currentOntologyRegistry(ontologyService), url, kernelOptions);
+      const evaluatedAt = new Date().toISOString();
+      const { scope: healthScope, scopedRequest } = await ontologyHealthRequestScope({ ...requestContext, url: evaluationUrl });
+      const projectFrame = scope.projectId ? await readOntologyProjectHealthFrame(scopedRequest) : undefined;
+      const registry = projectFrame?.registry ?? ontologyRegistryForUrl(currentOntologyRegistry(ontologyService), evaluationUrl,
+        await ontologyRouteKernelOptions(context, tenant));
       if (scope.projectId) {
         await requireRouteOntologyProjectResourcesAccess(request, {
           auth: context.auth,
@@ -303,32 +233,29 @@ export async function handleOntologyLifecycleRoutes({
           ]
         });
       }
-      const visibleHealthResources = scope.projectId
-        ? await ontologyHealthVisibleResources(context, url, user, tenant, registry)
-        : {};
-      const activeVersion = scope.projectId && registry
-        ? (context.persistence.ontologyDefinitions.listVersions
-          ? ontologyVersionsForVisibleProject(
-              await ontologyVersionsResponse(context.persistence, tenant, 100, namespace),
-              scope.projectId,
-              registry
-            ).activeVersion
-          : undefined)
-        : await context.persistence.ontologyDefinitions.getActiveVersion(namespace, tenant);
-      const healthNamespace = ontologyHealthPersistenceNamespace(namespace, scope.projectId);
+      const activeVersion = projectFrame
+        ? projectFrame.visibleResources.activeVersion
+        : await store.getActiveVersion(namespace, tenant);
+      const healthNamespace = ontologyHealthPersistenceNamespace(namespace, scope.projectId, healthScope?.branchId);
+      await readJsonBodyWithLimitAndSchema(request, 1024, bodylessMutationRequestSchema);
       await context.persistence.writeBatch([ontologyHealthReplaceOperation(registry, {
         activeVersionId: activeVersion?.versionId,
+        branchId: healthScope?.branchId,
+        evaluatedAt,
+        projectRegistry: projectFrame?.projectRegistry,
         tenant,
         namespace: healthNamespace
       })]);
-      sendJson(response, await ontologyHealthResponse(
+      const health = await ontologyHealthResponse(
         context.persistence,
         tenant,
-        1000,
+        positiveInteger(url.searchParams.get("limit"), 1000),
         healthNamespace,
-        scope.projectId ? registry : undefined,
-        visibleHealthResources
-      ));
+        projectFrame?.registry,
+        projectFrame?.visibleResources,
+        { physicalScope: ontologyScopeFromUrl(scopedRequest.url) }
+      );
+      sendJson(response, { ...health, ...(healthScope ? { scope: healthScope } : {}) });
     } catch (error) {
       sendRouteError(response, error);
     }
@@ -351,8 +278,11 @@ export async function handleOntologyLifecycleRoutes({
         resource: { resourceKind: "object_type", resourceId: body.targetObjectTypeId.trim() }
       });
       const kernelOptions = await ontologyRouteKernelOptions(context, tenant);
-      const registry = await ontologyRegistryForRead(context, ontologyService, url, user, tenant, kernelOptions);
-      const created = await foundryConfig.createDraft(buildSourcePromotionDraft({
+      const projectUrl = new URL(url);
+      projectUrl.searchParams.delete("resourceId");
+      projectUrl.searchParams.delete("resourceType");
+      const registry = await ontologyRegistryForRead(context, ontologyService, projectUrl, user, tenant, kernelOptions);
+      const draft = buildSourcePromotionDraft({
         registry,
         mappingId: sourcePromotionRoute.sourceMappingId,
         request: body,
@@ -361,8 +291,19 @@ export async function handleOntologyLifecycleRoutes({
         ...(scope.resourceId ? { resourceId: scope.resourceId } : {}),
         ...(scope.resourceType ? { resourceType: scope.resourceType } : {}),
         actor: user.userId
-      }));
-      const workingState = await foundryConfig.getOntologyWorkingState(created.draft.draftId, scope);
+      });
+      const projectScope = requiredOntologyWorkingStateScope(projectUrl);
+      await requireRouteOntologyProjectResourcesAccess(request, {
+        auth: context.auth,
+        projects: context.projects,
+        scope: projectScope,
+        capability: "edit",
+        area: "ontology source promotion",
+        resources: ontologyWorkingStateAffectedResources("ontology", draft.payload).flatMap(({ kind, id }) =>
+          isPlatformProjectOntologyResourceKind(kind) ? [{ resourceKind: kind, resourceId: id }] : [])
+      });
+      const created = await foundryConfig.createDraft(draft);
+      const workingState = await foundryConfig.getOntologyWorkingState(created.draft.draftId, projectScope);
       sendJson(response, {
         ok: true,
         kind: "ontology_source_promotion",
@@ -396,7 +337,7 @@ export async function handleOntologyLifecycleRoutes({
         ? metadataBackfillSelectionFromQuery(url)
         : metadataBackfillSelectionFromBody(await readJsonBodyWithSchema(request, ontologyMetadataBackfillSelectionRequestBodySchema));
       const kernelOptions = await ontologyRouteKernelOptions(context, tenant);
-      const registry = await ontologyRegistryForRead(context, ontologyService, url, user, tenant, kernelOptions);
+      const registry = await ontologyRegistryForRead(context, ontologyService, url, user, tenant, kernelOptions, { authoring: true });
       const preview = ontologyMetadataBackfillPreview(registry, scope.projectId, requested);
       if (request.method === "GET") {
         sendJson(response, preview);
@@ -427,12 +368,22 @@ export async function handleOntologyLifecycleRoutes({
           ...preview.linkPlans.map((plan) => ({ resourceKind: "link_type" as const, resourceId: plan.link.id }))
         ]
       });
+      const linkChangeImpacts = preview.linkPlans.map(({ link }) => analyzeOntologyLinkChange({
+        projectId: scope.projectId,
+        ...ontologyResourceBinding(link),
+        linkTypeId: link.id,
+        registry,
+        candidate: link
+      }));
+      const blockers = linkChangeImpacts.flatMap((impact) => impact.summary.blockers);
+      if (blockers.length) throw new HttpRouteError(blockers.join(" "), 409);
       const created = await foundryConfig!.createDraft({
         kind: "ontology",
         title: `Ontology metadata backfill for ${scope.projectId}`,
         payload: {
           objectTypes: preview.objectPlans.map((plan) => plan.objectType),
-          links: preview.linkPlans.map((plan) => plan.link)
+          links: preview.linkPlans.map((plan) => plan.link),
+          ...(linkChangeImpacts.length ? { linkChangeImpacts } : {})
         },
         projectId: scope.projectId,
         ...(scope.branchId ? { branchId: scope.branchId } : {}),
@@ -469,12 +420,16 @@ function ontologyMetadataBackfillPreview(
   projectId: string,
   selection: OntologyMetadataBackfillSelection = {}
 ): OntologyMetadataBackfillPreviewResponse {
-  validateMetadataBackfillSelection(registry, selection);
-  const plannedObjects = registry.objectTypes.flatMap((objectType) => {
+  const ownedByProject = (resource: OntologyProjectScope) =>
+    (resource.projectBinding?.projectId ?? resource.projectId) === projectId;
+  const objectTypes = registry.objectTypes.filter(ownedByProject);
+  const links = registry.links.filter(ownedByProject);
+  validateMetadataBackfillSelection({ objectTypes, links }, selection);
+  const plannedObjects = objectTypes.flatMap((objectType) => {
     const plan = planPlatformOntologyMetadataBackfill(objectType);
     return plan ? [plan] : [];
   });
-  const linkBatch = planPlatformOntologyLinkMetadataBackfills(registry.links, registry.objectTypes);
+  const linkBatch = planPlatformOntologyLinkMetadataBackfills(links, registry.objectTypes);
   const objectPlans = plannedObjects.filter((plan) =>
     !selection.objectTypeIds || selection.objectTypeIds.has(plan.objectType.id)
   );
@@ -494,8 +449,8 @@ function ontologyMetadataBackfillPreview(
     linkPlans,
     issues,
     summary: {
-      objectTypes: registry.objectTypes.length,
-      links: registry.links.length,
+      objectTypes: objectTypes.length,
+      links: links.length,
       changedObjectTypes: objectPlans.length,
       changedLinks: linkPlans.length,
       issues: issues.length
@@ -504,7 +459,7 @@ function ontologyMetadataBackfillPreview(
 }
 
 function validateMetadataBackfillSelection(
-  registry: OntologyRegistryResponse,
+  registry: Pick<OntologyRegistryResponse, "objectTypes" | "links">,
   selection: OntologyMetadataBackfillSelection
 ): void {
   const visibleObjectTypeIds = new Set(registry.objectTypes.map((objectType) => objectType.id));

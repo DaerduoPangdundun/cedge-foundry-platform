@@ -18,6 +18,8 @@ import {
 } from "#shared/projects";
 import "../../../styles/vendor/blueprint-deferred-forms.scss";
 import { ProjectOntologyAccessChecker } from "./ProjectOntologyAccessChecker";
+import { ProjectFolderIcon } from "./ProjectFolderIcon";
+import { ProjectCadUnitsPanel } from "./ProjectCadUnitsPanel";
 import {
   ProjectOntologyResourceAccessManager,
   type ResourceOption
@@ -37,6 +39,8 @@ type ProjectOverviewDetailsPanelProps = {
   activeProjectDisplayName: string;
   activeProjectMembers: PlatformProjectMemberRecord[];
   activePlatformProject: PlatformProjectRecord | null;
+  onProjectChanged: (project: PlatformProjectRecord) => void;
+  onProjectContextChange: (project: FileExplorerRecord) => void;
   availableProjectPrincipalOptions: PlatformProjectPrincipalRecord[];
   canManageProject: boolean;
   canManageMembers: boolean;
@@ -72,7 +76,6 @@ type ProjectOverviewDetailsPanelProps = {
   onSearchPrincipals: () => void;
   principalSearch: string;
   onPrincipalSearchChange: (search: string) => void;
-  portfolioLabel: (portfolio?: string) => string;
   renderProjectDescription: (project: FileExplorerRecord) => ReactNode;
 };
 
@@ -81,6 +84,8 @@ export function ProjectOverviewDetailsPanel({
   activeProjectDisplayName,
   activeProjectMembers,
   activePlatformProject,
+  onProjectChanged,
+  onProjectContextChange,
   availableProjectPrincipalOptions,
   canManageProject,
   canManageMembers,
@@ -116,7 +121,6 @@ export function ProjectOverviewDetailsPanel({
   onSearchPrincipals,
   principalSearch,
   onPrincipalSearchChange,
-  portfolioLabel,
   renderProjectDescription
 }: ProjectOverviewDetailsPanelProps) {
   const i18n = useI18n();
@@ -127,7 +131,7 @@ export function ProjectOverviewDetailsPanel({
         <div className="project-details-title">
           <div className="eyebrow">{i18n.t(mode === "access" ? "files.toolPermissions" : "files.projectOverview")}</div>
           <div>
-            <Icon icon={mode === "access" ? "lock" : "folder-close"} />
+            {mode === "access" ? <Icon icon="lock" /> : <ProjectFolderIcon className="project-details-title__carbon-icon" />}
             <strong>{activeProjectDisplayName}</strong>
           </div>
         </div>
@@ -153,6 +157,8 @@ export function ProjectOverviewDetailsPanel({
               </Button>
             </div>
           </section>
+          {activePlatformProject ? <ProjectCadUnitsPanel project={activePlatformProject} canManage={canManageProject}
+            onProjectChanged={onProjectChanged} onProjectContextChange={onProjectContextChange} /> : null}
         </>
       ) : null}
       {mode === "access" ? <section className="project-members-section">
@@ -350,10 +356,7 @@ export function ProjectOverviewDetailsPanel({
                 <dt>{i18n.t("files.location")}</dt>
                 <dd>{projectLocationLabelFromRecord(activeProject, activeProjectDisplayName)}</dd>
               </div>
-              <div>
-                <dt>{i18n.t("files.portfolio")}</dt>
-                <dd>{portfolioLabel(activeProject.portfolio)}</dd>
-              </div>
+
               <div>
                 <dt>{i18n.t("files.created")}</dt>
                 <dd>{activePlatformProject ? formatDate(activePlatformProject.createdAt) : i18n.t("common.notReported")}</dd>

@@ -81,7 +81,7 @@ export function AgentSessionLogsPanel({ runs, loading, error, agentId, binding }
                 onClick={() => setSelectedRid(session.sessionRid)} type="button">
                 <strong>{compactRid(session.sessionRid)}</strong>
                 <small>{i18n.t("agentStudio.sessionLogs.runCount", { count: i18n.number(session.runs.length) })}</small>
-                <time>{formatTime(session.latestAt)}</time>
+                <time>{formatTime(session.latestAt, i18n)}</time>
               </button>
             ))}
           </nav>
@@ -116,7 +116,7 @@ function SessionEventTimeline({ session }: { session: SessionGroup }) {
             <Tag minimal intent={event.content.event_name === "execution_error" ? "danger" : "none"}>
               {event.content.event_name}
             </Tag>
-            <time>{formatTime(event.time)}</time>
+            <time>{formatTime(event.time, i18n)}</time>
           </header>
           <dl>
             <div><dt>traceId</dt><dd><code>{event.traceId}</code></dd></div>
@@ -149,7 +149,7 @@ function compactRid(value: string): string {
   return value.length > 32 ? `...${value.slice(-24)}` : value;
 }
 
-function formatTime(value: string): string {
+function formatTime(value: string, i18n: ReturnType<typeof useI18n>): string {
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
+  return Number.isNaN(date.getTime()) ? value : i18n.dateTime(date);
 }

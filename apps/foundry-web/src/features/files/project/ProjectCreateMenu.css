@@ -146,22 +146,19 @@
   text-align: left;
 }
 
-.project-create-option:hover,
-.project-create-option--contour-analysis {
+.project-create-option:hover {
   background: #eaf2ff;
 }
 
-.project-create-option > .bp6-icon {
+.project-create-option__carbon-icon {
   margin-top: 2px;
-  color: #3e6c91;
+  color: var(--project-icon-color, #6f6f6f);
 }
 
-.project-create-option:first-child > .bp6-icon {
-  color: #d18a00;
-}
-
-.project-create-option--contour-analysis > .bp6-icon {
-  color: #b7791f;
+.project-create-option__carbon-icon {
+  width: 20px;
+  height: 20px;
+  flex: 0 0 20px;
 }
 
 .project-create-option span {

@@ -1,7 +1,20 @@
+import {
+  pipelineNodeUpstreamSyncIds as localOutputUpstreamSyncIds,
+  pipelineLocalUploadNodeParts as localUploadNodeParts,
+  pipelineUpstreamNodeIds,
+  pipelineWorkspaceInputIds
+} from "./pipeline_dependencies.js";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import {
+  isPipelineJsonInputFile,
+  parsePipelineDelimitedInput,
+  parsePipelineJsonInput,
+  PipelineDelimitedInputError,
+  pipelineJsonInputCell
+} from "#shared/pipeline";
 import type {
   PipelineBatchComputeProfile,
   PipelineDatasetReference,
@@ -18,15 +31,18 @@ import type {
   PlatformDataConnectionService,
   PlatformModelStudioService
 } from "../../core/runtime/platform_runtime_services.js";
+import type {PlatformOntologyService} from "../../core/runtime/platform_runtime_services.js";
+import {materializeObjectEditHistoryOutput} from "../outputs/object_edit_history_output.js";
 import type { DataConnectionMirrorDatasetPersistence } from "../../data_connection/storage/data_connection_mirror_dataset_persistence.js";
 import type { DataConnectionProjectScope } from "../../data_connection/scope/project_scope.js";
-import type { PlatformProjectContextFilters } from "../../platform/projects/project_context_filtering.js";
+import type { PlatformProjectContextFilters } from "../../platform/projects/access/project_context_filtering.js";
 import type {
   PlatformProjectAccessOptions,
   PlatformProjectService
 } from "../../platform/projects/platform_project_contract.js";
-import { propagatedProjectAccessElevation } from "../../platform/projects/platform_project_access_elevation.js";
-import { buildPipelineGraph } from "../core/graph.js";
+import { propagatedProjectAccessElevation } from "../../platform/projects/access/platform_project_access_elevation.js";
+import { graphFromRegistry } from "../core/graph.js";
+import { pipelineCatalogAccess, pipelineDatasetAccess } from "../core/pipeline_dataset_access.js";
 import { buildPipelinePreview } from "../preview/preview.js";
 import {
   buildPipelineIncrementalWriteWindow,
@@ -37,12 +53,18 @@ import {
 import { materializePipelineMediaSetArtifact } from "../outputs/media_set_deployment_artifact.js";
 import { requirePipelineVirtualTableOutputRuntime } from "../outputs/virtual_table_output.js";
 import { materializePipelineJobGroupOutputs } from "./deployment_job_group_executor.js";
+import {
+  createPipelineTabularMaterializer,
+  pipelineWorkspaceCombinations,
+  type PipelineTabularMaterialization
+} from "./tabular_transform_materialization.js";
 
 interface PipelineDeploymentExecutionOptions {
   dataConnection: PlatformDataConnectionService;
   mirrorDataset?: DataConnectionMirrorDatasetPersistence;
   modelStudio?: PlatformModelStudioService;
   projects?: PlatformProjectService;
+  ontology?: Pick<PlatformOntologyService,"registry">;
   namespace: string;
   executionId?: string;
 }
@@ -59,10 +81,12 @@ export interface PipelineDeploymentExecution {
 
 type PipelineDeploymentError = Error & { status?: number };
 
-interface DirectSyncMaterialization {
-  rows: string[][];
-  sourceIds: string[];
-  diagnostics: string[];
+interface LocalOutputMaterialization extends Omit<PipelineTabularMaterialization, "columns"> {
+  columns?: PipelinePreviewColumn[];
+  objectEditHistoryCoverage?: PipelineDeploymentArtifact["objectEditHistoryCoverage"];
+}
+
+interface DirectSyncMaterialization extends LocalOutputMaterialization {
   deltaMaterialized: boolean;
 }
 
@@ -171,37 +195,25 @@ export function pipelineDeploymentJobGroups(
   return groups;
 }
 
-function localNodeDependsOn(
-  workspace: PipelineWorkspaceState,
-  nodeId: string,
-  upstreamNodeId: string,
-  visited = new Set<string>()
-): boolean {
-  if (nodeId === upstreamNodeId) return true;
-  if (visited.has(nodeId)) return false;
-  visited.add(nodeId);
-  const transform = workspace.localTransforms.find((candidate) => candidate.id === nodeId);
-  if (transform) return localNodeDependsOn(workspace, transform.sourceNodeId, upstreamNodeId, visited);
-  const joinRecord = workspace.localJoins.find((candidate) => candidate.id === nodeId);
-  if (joinRecord) return (
-    localNodeDependsOn(workspace, joinRecord.leftNodeId, upstreamNodeId, new Set(visited))
-    || localNodeDependsOn(workspace, joinRecord.rightNodeId, upstreamNodeId, new Set(visited))
-  );
-  const unionRecord = workspace.localUnions?.find((candidate) => candidate.id === nodeId);
-  return Boolean(unionRecord?.inputNodeIds.some((inputNodeId) =>
-    localNodeDependsOn(workspace, inputNodeId, upstreamNodeId, new Set(visited))
-  ));
-}
-
 export function pipelineDeploymentCheckpoints(
   workspace: PipelineWorkspaceState,
   jobGroups: PipelineDeploymentJobGroup[]
 ): PipelineDeploymentCheckpoint[] {
+  const outputIdsByCheckpoint = new Map<string, string[]>();
+  for (const transform of workspace.localTransforms) {
+    if (transform.checkpoint) outputIdsByCheckpoint.set(transform.id, []);
+  }
+  if (!outputIdsByCheckpoint.size) return [];
+
+  const inputIdsByNode = pipelineWorkspaceInputIds(workspace);
+  for (const output of workspace.localOutputs) {
+    for (const nodeId of pipelineUpstreamNodeIds(inputIdsByNode, output.sourceNodeId)) {
+      outputIdsByCheckpoint.get(nodeId)?.push(output.id);
+    }
+  }
   return workspace.localTransforms.flatMap((transform) => {
     if (!transform.checkpoint) return [];
-    const outputIds = workspace.localOutputs
-      .filter((output) => localNodeDependsOn(workspace, output.sourceNodeId, transform.id))
-      .map((output) => output.id);
+    const outputIds = outputIdsByCheckpoint.get(transform.id)!;
     const outputIdSet = new Set(outputIds);
     const jobGroupIds = jobGroups
       .filter((group) => group.outputIds.some((outputId) => outputIdSet.has(outputId)))
@@ -235,7 +247,8 @@ async function materializePipelineCheckpoint(
   checkpoint: PipelineDeploymentCheckpoint,
   jobGroup: PipelineDeploymentJobGroup,
   registry: DataConnectionRegistryResponse,
-  materializedAt: string
+  materializedAt: string,
+  materializeNode: ReturnType<typeof createPipelineTabularMaterializer>
 ): Promise<{
   artifact?: PipelineDeploymentArtifact;
   diagnostic: string;
@@ -244,7 +257,8 @@ async function materializePipelineCheckpoint(
   if (!transform || transform.preview.kind !== "tabular") {
     throw deploymentError(`pipeline checkpoint ${checkpoint.transformId} is not a materializable tabular transform`, 400);
   }
-  const rows = await materializeCheckpointRows(transform.preview.rows, checkpoint.strategy);
+  const result = await materializeNode(transform.id);
+  const rows = await materializeCheckpointRows(result.rows, checkpoint.strategy);
   const upstreamSyncIds = localOutputUpstreamSyncIds(workspace, transform.sourceNodeId);
   const upstreamSources = sourceContractsForSyncIds(registry, upstreamSyncIds);
   const diagnostic = `Checkpoint ${transform.id} materialized with ${checkpoint.strategy} for job group ${jobGroup.name}.`;
@@ -261,14 +275,15 @@ async function materializePipelineCheckpoint(
       datasetName: `${transform.label} checkpoint`,
       materializedAt,
       rowCount: rows.length,
-      columns: transform.preview.columns,
+      columns: result.columns,
       rows,
       provenance: {
         provider: "pipeline_checkpoint_output_data",
-        sourceIds: upstreamSources.map((source) => source.id),
-        syncIds: upstreamSyncIds,
-        security: mergedSecurityMarkings(undefined, upstreamSources.map((source) => source.security)),
-        diagnostics: [diagnostic]
+        sourceIds: uniqueIds([...upstreamSources.map((source) => source.id), ...result.sourceIds]),
+        syncIds: uniqueIds([...upstreamSyncIds, ...(result.syncIds ?? [])]),
+        security: mergedSecurityMarkings(result.security, upstreamSources.map((source) => source.security)),
+        ...(result.inputDatasetFiles?.length ? { inputDatasetFiles: result.inputDatasetFiles } : {}),
+        diagnostics: [...result.diagnostics, diagnostic]
       }
     }
   };
@@ -281,7 +296,8 @@ async function deploymentArtifactFromLocalOutput(
   scope: PipelineDeploymentFilters,
   options: PipelineDeploymentExecutionOptions,
   materializedAt: string,
-  incrementalWindow: PipelineIncrementalWriteWindow
+  incrementalWindow: PipelineIncrementalWriteWindow,
+  materializeNode: ReturnType<typeof createPipelineTabularMaterializer>
 ): Promise<PipelineDeploymentArtifact> {
   const virtualTable = output.virtualTableOutput
     ? requirePipelineVirtualTableOutputRuntime(output, registry)
@@ -311,7 +327,8 @@ async function deploymentArtifactFromLocalOutput(
     options,
     incrementalWindow
   );
-  const fullMaterialization = directSyncMaterialization.materialization ?? await fullLocalOutputMaterialization(workspace, output, scope, options);
+  const fullMaterialization = directSyncMaterialization.materialization
+    ?? await fullLocalOutputMaterialization(workspace, output, scope, options, materializeNode);
   const datasetReference = output.preview.datasetReference;
   const mappingProvenance = output.materializationProvenance;
   const upstreamSyncIds = localOutputUpstreamSyncIds(workspace, output.sourceNodeId);
@@ -324,9 +341,10 @@ async function deploymentArtifactFromLocalOutput(
     datasetReference?.resourceId,
     datasetReference?.datasetId
   ].filter((value): value is string => Boolean(value)));
+  const syncIds = uniqueIds([...(mappingProvenance?.syncIds ?? []), ...upstreamSyncIds, ...(fullMaterialization.syncIds ?? [])]);
   const incrementalEvidence = pipelineDefaultWriteModeEvidence(
     incrementalWindow,
-    uniqueIds([...(mappingProvenance?.syncIds ?? []), ...upstreamSyncIds]),
+    syncIds,
     directSyncMaterialization.materialization?.deltaMaterialized === true
   );
   return {
@@ -335,19 +353,22 @@ async function deploymentArtifactFromLocalOutput(
     datasetName: output.targetName || output.preview.datasetName,
     materializedAt,
     rowCount: fullMaterialization.rows.length,
-    columns: output.preview.columns,
+    columns: fullMaterialization.columns ?? output.preview.columns,
     rows: fullMaterialization.rows,
+    ...(fullMaterialization.objectEditHistoryCoverage ? {objectEditHistoryCoverage:fullMaterialization.objectEditHistoryCoverage} : {}),
     ...(output.ontologyOutput ? { ontologyOutput: output.ontologyOutput } : {}),
     ...(virtualTable ? { virtualTableOutput: virtualTable.definition } : {}),
     ...(incrementalEvidence ? { defaultWriteModeEvidence: incrementalEvidence } : {}),
     provenance: {
       provider: mappingProvenance?.provider ?? "pipeline_workspace_local_output",
       sourceIds,
-      syncIds: uniqueIds([...(mappingProvenance?.syncIds ?? []), ...upstreamSyncIds]),
+      syncIds,
       security: mergedSecurityMarkings(mappingProvenance?.security, [
         ...upstreamSources.map((source) => source.security),
+        fullMaterialization.security,
         virtualTable?.source.security
       ]),
+      ...(fullMaterialization.inputDatasetFiles?.length ? { inputDatasetFiles: fullMaterialization.inputDatasetFiles } : {}),
       diagnostics: [
         `Materialized from local workspace output ${output.id}.`,
         ...upstreamSources.map((source) => `Resolved governed upstream Source ${source.id} from its sync contract.`),
@@ -374,68 +395,75 @@ async function materializeDirectSyncOutput(
   incrementalWindow: PipelineIncrementalWriteWindow
 ): Promise<DirectSyncMaterializationAttempt> {
   const syncId = directSyncId(output.sourceNodeId);
-  if (!syncId) return { diagnostics: [] };
+  if (!syncId || output.processLogOutput) return { diagnostics: [] };
 
   const configuredReadMode = workspace.layout.syncReadModes?.[syncId];
   const incrementalEvents = configuredReadMode === "incremental"
     ? pipelineIncrementalEvents(incrementalWindow, syncId)
     : undefined;
-  const useIncremental = incrementalEvents !== undefined;
-  const needsSnapshotRefresh = output.preview.rowCount > output.preview.rows.length;
-  if (!useIncremental && !needsSnapshotRefresh) {
-    return {
-      diagnostics: configuredReadMode === "incremental"
-        ? [`Direct sync ${syncId} has no complete append evidence; retained the stored local output snapshot.`]
-        : []
-    };
-  }
+  const storedMappedSnapshot = Boolean(output.materializationProvenance
+    && output.preview.rowCount === output.preview.rows.length);
+  if (storedMappedSnapshot && incrementalEvents === undefined) return { diagnostics: [] };
 
-  const readMode = useIncremental ? "incremental" : "snapshot";
-  const preview = await buildPipelinePreview(
+  const read = (mode: "snapshot" | "incremental") => buildPipelinePreview(
     options.dataConnection,
     {
       nodeKind: "sync",
       syncId,
-      limit: 1_000,
-      syncReadMode: readMode
+      syncReadMode: mode
     },
     scope,
     options.modelStudio,
     {
       mirrorDataset: options.mirrorDataset,
-      ...(useIncremental
+      ...(mode === "incremental" && incrementalEvents
         ? { incrementalEventsBySyncId: new Map([[syncId, incrementalEvents]]) }
         : {}),
       namespace: options.namespace,
       purpose: "materialization"
     }
   );
-  if (!preview.ok || !preview.provenance.actionable) {
-    return {
-      diagnostics: [`Direct sync ${syncId} ${readMode} materialization is unavailable; retained the stored local output snapshot.`]
-    };
+  let readMode: "snapshot" | "incremental" = incrementalEvents === undefined ? "snapshot" : "incremental";
+  let preview = await read(readMode);
+  const diagnostics: string[] = [];
+  if (readMode === "incremental" && !pipelineOutputSchemaMatchesInput(output.preview.columns, preview.columns)) {
+    diagnostics.push(`Direct sync ${syncId} schema differs from local output ${output.id}; incremental append is disabled.`);
+    if (storedMappedSnapshot) return { diagnostics };
+    readMode = "snapshot";
+    preview = await read(readMode);
   }
-  if (!pipelineOutputSchemaMatchesSync(output.preview.columns, preview.columns)) {
-    return {
-      diagnostics: [`Direct sync ${syncId} schema differs from local output ${output.id}; incremental append is disabled for this transformed output.`]
-    };
+  if (!preview.ok || !preview.provenance.actionable || preview.masked) {
+    throw deploymentError(
+      `pipeline output ${output.id} requires a complete governed ${readMode} from sync ${syncId}: ${preview.provenance.diagnostics.join(" ")}`,
+      422
+    );
   }
   if (preview.rows.length !== preview.rowCount) {
-    return {
-      diagnostics: [`Direct sync ${syncId} materialization returned an incomplete row set (${preview.rows.length}/${preview.rowCount}); retained the stored local output snapshot.`]
-    };
+    throw deploymentError(`pipeline output ${output.id} received only ${preview.rows.length}/${preview.rowCount} rows from governed sync ${syncId}`, 422);
+  }
+  let rows = preview.rows;
+  if (!pipelineOutputSchemaMatchesInput(output.preview.columns, preview.columns)) {
+    const indexByKey = new Map(preview.columns.map((column, index) => [column.key, index]));
+    const indexes = output.preview.columns.map(column => indexByKey.get(column.key) ?? -1);
+    const columns = indexes.flatMap(index => preview.columns[index] ?? []);
+    if (!indexes.length || new Set(indexes).size !== indexes.length || !pipelineOutputSchemaMatchesInput(output.preview.columns, columns)) {
+      throw deploymentError(`pipeline output ${output.id} schema changed during the full build; refresh the upstream node and review its output mapping`, 409);
+    }
+    rows = rows.map(row => indexes.map(index => row[index]!));
   }
   return {
     materialization: {
-      rows: preview.rows,
+      rows,
       sourceIds: preview.provenance.sourceIds,
+      syncIds: preview.provenance.syncIds,
+      security: preview.provenance.security,
       diagnostics: [
         `Materialized local output ${output.id} from governed sync ${syncId} in ${readMode} mode.`,
         ...preview.provenance.diagnostics
       ],
-      deltaMaterialized: useIncremental
+      deltaMaterialized: readMode === "incremental"
     },
-    diagnostics: []
+    diagnostics
   };
 }
 
@@ -443,15 +471,15 @@ function directSyncId(nodeId: string): string | undefined {
   return nodeId.startsWith("sync:") ? nodeId.slice("sync:".length).trim() || undefined : undefined;
 }
 
-function pipelineOutputSchemaMatchesSync(
+function pipelineOutputSchemaMatchesInput(
   outputColumns: PipelinePreviewColumn[],
-  syncColumns: PipelinePreviewColumn[]
+  inputColumns: PipelinePreviewColumn[]
 ): boolean {
-  if (outputColumns.length !== syncColumns.length) return false;
+  if (outputColumns.length !== inputColumns.length) return false;
   return outputColumns.every((column, index) => {
-    const syncColumn = syncColumns[index];
-    if (!syncColumn || column.key !== syncColumn.key || column.type !== syncColumn.type) return false;
-    if (column.sourceField && syncColumn.sourceField && column.sourceField !== syncColumn.sourceField) return false;
+    const inputColumn = inputColumns[index];
+    if (!inputColumn || column.key !== inputColumn.key || column.type !== inputColumn.type) return false;
+    if (column.sourceField && inputColumn.sourceField && column.sourceField !== inputColumn.sourceField) return false;
     return true;
   });
 }
@@ -481,86 +509,132 @@ function mergedSecurityMarkings(
   };
 }
 
-function localOutputUpstreamSyncIds(
-  workspace: PipelineWorkspaceState,
-  nodeId: string,
-  visited = new Set<string>()
-): string[] {
-  if (visited.has(nodeId)) return [];
-  visited.add(nodeId);
-
-  const transform = workspace.localTransforms.find((candidate) => candidate.id === nodeId);
-  if (transform) return localOutputUpstreamSyncIds(workspace, transform.sourceNodeId, visited);
-  const join = workspace.localJoins.find((candidate) => candidate.id === nodeId);
-  if (join) {
-    return uniqueIds([
-      ...localOutputUpstreamSyncIds(workspace, join.leftNodeId, visited),
-      ...localOutputUpstreamSyncIds(workspace, join.rightNodeId, visited)
-    ]);
-  }
-  const union = workspace.localUnions?.find((candidate) => candidate.id === nodeId);
-  if (union) {
-    return uniqueIds(union.inputNodeIds.flatMap((inputNodeId) =>
-      localOutputUpstreamSyncIds(workspace, inputNodeId, visited)
-    ));
-  }
-  return nodeId.startsWith("sync:") ? [nodeId.slice("sync:".length)] : [];
-}
 
 async function fullLocalOutputMaterialization(
   workspace: PipelineWorkspaceState,
   output: PipelineWorkspaceState["localOutputs"][number],
   scope: PipelineDeploymentFilters,
-  options: PipelineDeploymentExecutionOptions
-): Promise<{ rows: string[][]; sourceIds: string[]; diagnostics: string[] }> {
+  options: PipelineDeploymentExecutionOptions,
+  materializeNode: ReturnType<typeof createPipelineTabularMaterializer>
+): Promise<LocalOutputMaterialization> {
   if (output.processLogOutput) {
     return fullProcessLogOutputMaterialization(workspace, output, scope, options);
   }
-  if (output.preview.rowCount === output.preview.rows.length) {
+  const sourceNodeId = output.sourceNodeId;
+  const transform = workspace.localTransforms.find((candidate) => candidate.id === sourceNodeId);
+  const isRelational = /^(?:local-)?(?:join|union):/u.test(sourceNodeId)
+    || workspace.localJoins.some((join) => join.id === sourceNodeId)
+    || workspace.localUnions?.some((union) => union.id === sourceNodeId);
+  if (transform || isRelational) {
+    const result = await materializeNode(sourceNodeId);
+    const expectedKeys = output.preview.columns.map(column => column.key);
+    const schemaMatches = isRelational
+      ? pipelineOutputSchemaMatchesInput(output.preview.columns, result.columns)
+      : result.columns.length === expectedKeys.length
+        && result.columns.every((column, index) => column.key === expectedKeys[index]);
+    if (schemaMatches) return result;
+    if (transform && !transform.steps.length) {
+      // Older passthrough outputs saved a projection. Apply it to authoritative rows.
+      const upstreamIndexes = new Map(result.columns.map((column, index) => [column.key, index]));
+      const projection = expectedKeys.map(key => upstreamIndexes.get(key) ?? -1);
+      if (projection.length && projection.every(index => index >= 0) && new Set(projection).size === projection.length) {
+        return { ...result, columns: projection.map(index => result.columns[index]!),
+          rows: result.rows.map(row => projection.map(index => row[index]!)) };
+      }
+    }
+    throw deploymentError(`pipeline output ${output.id} schema changed during the full build; refresh the upstream node and review its output mapping`, 409);
+  }
+  const input = localUploadSource(workspace, output.sourceNodeId);
+  const uploadPreview = input?.preview;
+  const usesProjectFile = uploadPreview?.kind === "tabular" && isTabularUploadFile(
+    uploadPreview.datasetReference?.fileName ?? input?.sourceDataset?.fileName ?? uploadPreview.fileName,
+    uploadPreview.mimeType
+  );
+  if (output.preview.rowCount === output.preview.rows.length && !usesProjectFile) {
     return { rows: output.preview.rows, sourceIds: [], diagnostics: [] };
   }
   if (output.preview.rowCount < output.preview.rows.length) {
     throw deploymentError(`pipeline output ${output.id} preview row count is smaller than its stored rows`);
   }
-  const source = localUploadNodeParts(output.sourceNodeId);
-  if (!source) {
+  if (!input || uploadPreview?.kind !== "tabular") {
     throw deploymentError(
       `pipeline output ${output.id} contains only ${output.preview.rows.length}/${output.preview.rowCount} rows and its full source cannot be materialized server-side`
     );
   }
-  const projectId = scope.projectId?.trim();
-  const access = pipelineDeploymentProjectAccess(scope);
-  if (!projectId || !access || !options.projects) {
-    throw deploymentError(`pipeline output ${output.id} requires verified project file access for full materialization`, 403);
-  }
-  const upload = workspace.localUploads.find((candidate) => candidate.resourceId === source.resourceId);
-  const uploadPreview = upload?.files[source.fileIndex];
-  if (!upload || !uploadPreview || uploadPreview.kind !== "tabular") {
-    throw deploymentError(`pipeline output ${output.id} references an unavailable tabular upload source ${output.sourceNodeId}`);
-  }
   if (uploadPreview.rowCount !== output.preview.rowCount || uploadPreview.columns.length !== output.preview.columns.length) {
     throw deploymentError(`pipeline output ${output.id} no longer matches its uploaded source contract`);
   }
-  const datasetReference = uploadPreview.datasetReference ?? output.preview.datasetReference;
-  const projectResourceId = datasetReference?.resourceId?.trim() || upload.resourceId;
+  const result = await materializeLocalUpload(
+    workspace, input, scope, options, output.preview.datasetReference
+  );
+  return {
+    rows: result.rows, sourceIds: result.sourceIds, diagnostics: result.diagnostics,
+    inputDatasetFiles: result.inputDatasetFiles
+  };
+}
+
+function localUploadSource(workspace: PipelineWorkspaceState, nodeId: string) {
+  const source = localUploadNodeParts(nodeId);
+  const upload = source && workspace.localUploads.find((candidate) => candidate.resourceId === source.resourceId);
+  const preview = source && upload?.files[source.fileIndex];
+  return upload && preview ? { resourceId: upload.resourceId, sourceDataset: upload.sourceDataset, preview } : undefined;
+}
+
+function isTabularUploadFile(fileName: string, mimeType?: string): boolean {
+  return /\.(?:csv|tsv)$/i.test(fileName) || isPipelineJsonInputFile(fileName, mimeType);
+}
+
+async function materializeLocalUpload(
+  workspace: PipelineWorkspaceState,
+  source: NonNullable<ReturnType<typeof localUploadSource>>,
+  scope: PipelineDeploymentFilters,
+  options: PipelineDeploymentExecutionOptions,
+  fallbackReference?: PipelineDatasetReference
+): Promise<PipelineTabularMaterialization> {
+  const uploadPreview = source.preview;
+  const datasetReference = uploadPreview.datasetReference ?? source.sourceDataset ?? fallbackReference;
+  const fileName = datasetReference?.fileName ?? uploadPreview.fileName;
+  if (uploadPreview.kind !== "tabular" || !isTabularUploadFile(fileName, uploadPreview.mimeType)) {
+    throw deploymentError(`pipeline upload ${fileName} has no executable tabular file reader for this build`);
+  }
+  const projectId = scope.projectId?.trim();
+  let access = pipelineDeploymentProjectAccess(scope);
+  if (!projectId || !access || !options.projects) {
+    throw deploymentError(`pipeline upload ${fileName} requires verified project file access for full materialization`, 403);
+  }
+  const projectResourceId = datasetReference?.resourceId?.trim() || source.resourceId;
+  access = pipelineDatasetAccess(access, workspace.projectBinding, projectResourceId, "input");
   const listed = await options.projects.listResourceFiles(projectId, projectResourceId, access);
   const sourceFile = resolveLocalUploadSourceFile(listed.items, uploadPreview, datasetReference);
   if (!sourceFile) {
-    throw deploymentError(`pipeline output ${output.id} source file ${datasetReference?.fileName ?? uploadPreview.fileName} was not found`);
+    throw deploymentError(`pipeline upload source file ${fileName} was not found`);
+  }
+  if (!isTabularUploadFile(sourceFile.fileName, sourceFile.mimeType)) {
+    throw deploymentError(`pipeline upload ${sourceFile.fileName} no longer uses a supported tabular format`, 409);
   }
   if (datasetReference?.fileSha256 && datasetReference.fileSha256 !== sourceFile.sha256) {
-    throw deploymentError(`pipeline output ${output.id} source file checksum changed; reload the governed dataset before deploying`, 409);
+    throw deploymentError(`pipeline upload ${fileName} source file checksum changed; reload the governed dataset before deploying`, 409);
   }
   const content = await options.projects.readResourceFile(projectId, projectResourceId, sourceFile.fileId, access);
-  const rows = parseDelimitedFileRows(content.content.toString("utf8"), sourceFile.fileName, output.preview.columns.length);
-  if (rows.length !== output.preview.rowCount) {
+  const sha256 = createHash("sha256").update(content.content).digest("hex");
+  if (/^[a-f0-9]{64}$/i.test(sourceFile.sha256) && sha256 !== sourceFile.sha256.toLowerCase()) {
+    throw deploymentError(`pipeline upload ${fileName} content changed after it was listed`, 409);
+  }
+  const text = content.content.toString("utf8");
+  const labels = uploadPreview.columns.map((column) => column.label);
+  const rows = /\.(?:csv|tsv)$/i.test(sourceFile.fileName)
+    ? parseDelimitedFileRows(text, sourceFile.fileName, labels.length, labels)
+    : parseJsonUploadRows(text, sourceFile.fileName, labels, uploadPreview.recordPath);
+  if (rows.length !== uploadPreview.rowCount) {
     throw deploymentError(
-      `pipeline output ${output.id} full source row count changed: expected ${output.preview.rowCount}, received ${rows.length}`
+      `pipeline upload ${fileName} full source row count changed: expected ${uploadPreview.rowCount}, received ${rows.length}`
     );
   }
   return {
+    columns: uploadPreview.columns,
     rows,
     sourceIds: [projectResourceId, sourceFile.fileId],
+    inputDatasetFiles: [{ resourceId: projectResourceId, fileId: sourceFile.fileId, sha256 }],
     diagnostics: [
       `Materialized all ${rows.length} rows from verified project file ${sourceFile.fileName}.`,
       `Project file SHA-256 ${sourceFile.sha256}.`
@@ -568,12 +642,26 @@ async function fullLocalOutputMaterialization(
   };
 }
 
+function parseJsonUploadRows(text: string, fileName: string, labels: string[], recordPath?: string): string[][] {
+  const input = parsePipelineJsonInput(text, recordPath);
+  if (!input) {
+    throw deploymentError(`pipeline upload ${fileName} no longer contains a readable JSON table`);
+  }
+  const fields = new Set(input.records.flatMap((record) => Object.keys(record)));
+  if (fields.size !== labels.length || labels.some((label) => !fields.has(label))) {
+    throw deploymentError(`pipeline upload ${fileName} fields changed; reload the JSON source before publishing`, 409);
+  }
+  return input.records.map((record) => labels.map((label) =>
+    pipelineJsonInputCell(Object.hasOwn(record, label) ? record[label] : undefined)
+  ));
+}
+
 async function fullProcessLogOutputMaterialization(
   workspace: PipelineWorkspaceState,
   output: PipelineWorkspaceState["localOutputs"][number],
   scope: PipelineDeploymentFilters,
   options: PipelineDeploymentExecutionOptions
-): Promise<{ rows: string[][]; sourceIds: string[]; diagnostics: string[] }> {
+): Promise<{ rows: string[][]; sourceIds: string[]; diagnostics: string[]; objectEditHistoryCoverage?:PipelineDeploymentArtifact["objectEditHistoryCoverage"] }> {
   const contract = output.processLogOutput!;
   const source = localUploadNodeParts(output.sourceNodeId);
   if (!source) throw deploymentError(`Machinery Process Log output ${output.id} requires one project dataset source.`);
@@ -587,6 +675,14 @@ async function fullProcessLogOutputMaterialization(
   if (!upload || !preview || preview.kind !== "tabular") {
     throw deploymentError(`Machinery Process Log output ${output.id} references an unavailable tabular dataset.`);
   }
+  const reference = preview.datasetReference ?? upload.sourceDataset;
+  const projectResourceId = reference?.resourceId?.trim() || upload.resourceId;
+  const inputAccess = pipelineDatasetAccess(access, workspace.projectBinding, projectResourceId, "input");
+  if(contract.kind==="object_edit_history"){
+    if(!options.ontology)throw deploymentError("Object journal builds require the current published Ontology registry",503);
+    return materializeObjectEditHistoryOutput({projectId,sourceResourceId:projectResourceId,
+      output,access:inputAccess,projects:options.projects,ontology:options.ontology});
+  }
   const inputIndexes = new Map(preview.columns.map((column, index) => [column.key, index]));
   for (const key of [contract.processIdColumnKey, contract.stateColumnKey, contract.timestampColumnKey]) {
     if (!inputIndexes.has(key)) throw deploymentError(`Machinery changelog column '${key}' is unavailable.`);
@@ -594,12 +690,10 @@ async function fullProcessLogOutputMaterialization(
   if (contract.isDeletedColumnKey && !inputIndexes.has(contract.isDeletedColumnKey)) {
     throw deploymentError(`Machinery changelog column '${contract.isDeletedColumnKey}' is unavailable.`);
   }
-  const reference = preview.datasetReference ?? upload.sourceDataset;
-  const projectResourceId = reference?.resourceId?.trim() || upload.resourceId;
-  const listed = await options.projects.listResourceFiles(projectId, projectResourceId, access);
+  const listed = await options.projects.listResourceFiles(projectId, projectResourceId, inputAccess);
   const sourceFile = resolveLocalUploadSourceFile(listed.items, preview, reference);
   if (!sourceFile) throw deploymentError(`Machinery changelog source file for ${projectResourceId} was not found.`);
-  const content = await options.projects.readResourceFile(projectId, projectResourceId, sourceFile.fileId, access);
+  const content = await options.projects.readResourceFile(projectId, projectResourceId, sourceFile.fileId, inputAccess);
   const sourceRows = parseDelimitedFileRows(content.content.toString("utf8"), sourceFile.fileName, preview.columns.length);
   const processIdIndex = inputIndexes.get(contract.processIdColumnKey)!;
   const stateIndex = inputIndexes.get(contract.stateColumnKey)!;
@@ -658,6 +752,9 @@ async function fullProcessLogOutputMaterialization(
       if (outputIndexes.has("isLatest")) set("isLatest", next ? "false" : "true");
       if (outputIndexes.has("durationMillis")) {
         set("durationMillis", next ? String(next.timestampMillis - change.timestampMillis) : "");
+      }
+      if (outputIndexes.has("stateDurationMillis")) {
+        set("stateDurationMillis", next ? String(next.timestampMillis - change.timestampMillis) : "");
       }
       if (outputIndexes.has("path")) set("path", JSON.stringify(path));
       if (outputIndexes.has("actionTypeRid")) set("actionTypeRid", "");
@@ -721,59 +818,21 @@ function resolveLocalUploadSourceFile(
   return undefined;
 }
 
-function localUploadNodeParts(nodeId: string): { resourceId: string; fileIndex: number } | null {
-  const match = /^local-upload:(.+):(\d+)$/.exec(nodeId);
-  return match ? { resourceId: match[1]!, fileIndex: Number(match[2]) } : null;
-}
 
-function parseDelimitedFileRows(text: string, fileName: string, expectedColumns: number): string[][] {
-  const delimiter = fileName.toLowerCase().endsWith(".tsv") ? "\t" : ",";
-  const records: string[][] = [];
-  let row: string[] = [];
-  let cell = "";
-  let quoted = false;
-  for (let index = 0; index < text.length; index += 1) {
-    const char = text[index];
-    const next = text[index + 1];
-    if (quoted) {
-      if (char === "\"" && next === "\"") {
-        cell += "\"";
-        index += 1;
-      } else if (char === "\"") {
-        quoted = false;
-      } else {
-        cell += char;
-      }
-      continue;
+function parseDelimitedFileRows(text: string, fileName: string, expectedColumns: number, expectedLabels?: string[]): string[][] {
+  try {
+    const parsed = parsePipelineDelimitedInput(fileName, text);
+    if (parsed.header.length !== expectedColumns) {
+      throw deploymentError(`pipeline upload ${fileName} column count changed: expected ${expectedColumns}, received ${parsed.header.length}`);
     }
-    if (char === "\"") {
-      quoted = true;
-    } else if (char === delimiter) {
-      row.push(cell);
-      cell = "";
-    } else if (char === "\n" || char === "\r") {
-      row.push(cell);
-      if (row.some((value) => value.trim())) records.push(row);
-      row = [];
-      cell = "";
-      if (char === "\r" && next === "\n") index += 1;
-    } else {
-      cell += char;
+    if (expectedLabels && parsed.header.some((label, index) => label !== expectedLabels[index])) {
+      throw deploymentError(`pipeline upload ${fileName} header changed; reload the source before publishing`, 409);
     }
+    return parsed.rows;
+  } catch (error) {
+    if (error instanceof PipelineDelimitedInputError) throw deploymentError(error.message, 422);
+    throw error;
   }
-  if (cell || row.length) {
-    row.push(cell);
-    if (row.some((value) => value.trim())) records.push(row);
-  }
-  if (!records.length) throw deploymentError(`pipeline upload ${fileName} contains no delimited records`);
-  if (records[0]![0]) records[0]![0] = records[0]![0]!.replace(/^\uFEFF/, "");
-  const header = records[0]!;
-  if (header.length !== expectedColumns) {
-    throw deploymentError(`pipeline upload ${fileName} column count changed: expected ${expectedColumns}, received ${header.length}`);
-  }
-  return records.slice(1)
-    .filter((candidate) => candidate.some((value) => value.trim()))
-    .map((candidate) => header.map((_, index) => candidate[index] ?? ""));
 }
 
 async function deploymentArtifactFromGraphNode(
@@ -782,14 +841,15 @@ async function deploymentArtifactFromGraphNode(
   options: PipelineDeploymentExecutionOptions,
   materializedAt: string,
   workspace: PipelineWorkspaceState,
-  incrementalWindow: PipelineIncrementalWriteWindow
+  incrementalWindow: PipelineIncrementalWriteWindow,
+  snapshotOnly = false
 ): Promise<PipelineDeploymentArtifact> {
   if (!node.previewRequest) {
     throw deploymentError(`pipeline ${node.kind} ${node.id} has no executable preview request`);
   }
   const requestedSyncId = node.previewRequest.syncId;
   const syncReadMode = requestedSyncId
-    ? workspace.layout.syncReadModes?.[requestedSyncId]
+    ? snapshotOnly ? "snapshot" : workspace.layout.syncReadModes?.[requestedSyncId]
     : undefined;
   const incrementalEvents = requestedSyncId && syncReadMode === "incremental"
     ? pipelineIncrementalEvents(incrementalWindow, requestedSyncId)
@@ -797,7 +857,7 @@ async function deploymentArtifactFromGraphNode(
   const deltaMaterialized = node.previewRequest.nodeKind === "sync" && incrementalEvents !== undefined;
   const preview = await buildPipelinePreview(
     options.dataConnection,
-    { ...node.previewRequest, limit: 50, ...(syncReadMode ? { syncReadMode } : {}) },
+    { ...node.previewRequest, ...(syncReadMode ? { syncReadMode } : {}) },
     scope,
     options.modelStudio,
     {
@@ -817,6 +877,10 @@ async function deploymentArtifactFromGraphNode(
     throw deploymentError(
       `pipeline ${node.kind} ${node.id} materialization returned ${preview.rows.length} of ${preview.rowCount} rows`
     );
+  }
+  if (preview.rows.some((row) => row.length !== preview.columns.length)
+    || new Set(preview.columns.map((column) => column.key)).size !== preview.columns.length) {
+    throw deploymentError(`pipeline ${node.kind} ${node.id} materialization returned an inconsistent column schema`);
   }
   const incrementalEvidence = pipelineDefaultWriteModeEvidence(
     incrementalWindow,
@@ -850,8 +914,9 @@ export async function executePipelineDeployment(
 ): Promise<PipelineDeploymentExecution> {
   const startedAt = new Date().toISOString();
   const startedMs = Date.now();
-  const graph = await buildPipelineGraph(
-    options.dataConnection,
+  const registry = await options.dataConnection.registry(pipelineCatalogAccess(filters, workspace.projectBinding));
+  const graph = await graphFromRegistry(
+    registry,
     {
       joins: workspace.localJoins,
       unions: workspace.localUnions,
@@ -862,7 +927,6 @@ export async function executePipelineDeployment(
     options.modelStudio,
     { mirrorDataset: options.mirrorDataset, namespace: options.namespace }
   );
-  const registry = await options.dataConnection.registry(filters);
   const incrementalWindow = await buildPipelineIncrementalWriteWindow({
     dataConnection: options.dataConnection,
     mirrorDataset: options.mirrorDataset,
@@ -908,6 +972,48 @@ export async function executePipelineDeployment(
   }
 
   const materializedAt = new Date().toISOString();
+  const graphNodeById = new Map(graph.nodes.map((node) => [node.id, node]));
+  const workspaceCombinations = pipelineWorkspaceCombinations(workspace, graphNodeById);
+  const materializeNode = createPipelineTabularMaterializer(workspace.localTransforms, workspaceCombinations, async (nodeId) => {
+    const localUpload = localUploadSource(workspace, nodeId);
+    if (localUpload) return materializeLocalUpload(workspace, localUpload, filters, options);
+    const node = graphNodeById.get(nodeId);
+    if (!node) throw deploymentError(`pipeline input ${nodeId} is unavailable for the full-data build`);
+    const artifact = await deploymentArtifactFromGraphNode(
+      node, filters, options, materializedAt, workspace, incrementalWindow, true
+    );
+    return {
+      columns: artifact.columns,
+      rows: artifact.rows,
+      sourceIds: artifact.provenance.sourceIds,
+      syncIds: artifact.provenance.syncIds,
+      security: artifact.provenance.security,
+      inputDatasetFiles: artifact.provenance.inputDatasetFiles,
+      diagnostics: artifact.provenance.diagnostics
+    };
+  });
+  async function materializeCombinationArtifact(node: PipelineGraphNode): Promise<PipelineDeploymentArtifact> {
+    const combination = workspaceCombinations.get(node.id);
+    if (!combination) return deploymentArtifactFromGraphNode(node, filters, options, materializedAt, workspace, incrementalWindow);
+    const table = await materializeNode(node.id);
+    return {
+      targetId: node.id,
+      nodeKind: combination.kind,
+      datasetName: combination.record.label,
+      materializedAt,
+      rowCount: table.rows.length,
+      columns: table.columns,
+      rows: table.rows,
+      provenance: {
+        provider: combination.kind === "join" ? "derived_join_preview" : "derived_union_preview",
+        sourceIds: table.sourceIds,
+        syncIds: table.syncIds ?? [],
+        security: table.security ?? { markings: [] },
+        ...(table.inputDatasetFiles?.length ? { inputDatasetFiles: table.inputDatasetFiles } : {}),
+        diagnostics: table.diagnostics
+      }
+    };
+  }
   const artifacts: PipelineDeploymentArtifact[] = [];
   const jobGroups = pipelineDeploymentJobGroups(workspace, outputIds);
   const checkpoints = pipelineDeploymentCheckpoints(workspace, jobGroups);
@@ -920,7 +1026,8 @@ export async function executePipelineDeployment(
         checkpoint,
         jobGroup,
         registry,
-        materializedAt
+        materializedAt,
+        materializeNode
       );
       groupCheckpointDiagnostics.push(materialized.diagnostic);
       if (materialized.artifact && !persistedCheckpointIds.has(checkpoint.transformId)) {
@@ -931,7 +1038,9 @@ export async function executePipelineDeployment(
     const groupArtifacts = await materializePipelineJobGroupOutputs(jobGroup.outputIds, async (outputId) => {
       const localOutput = localOutputById.get(outputId);
       const artifact = localOutput
-        ? deploymentArtifactFromLocalOutput(workspace, localOutput, registry, filters, options, materializedAt, incrementalWindow)
+        ? deploymentArtifactFromLocalOutput(
+          workspace, localOutput, registry, filters, options, materializedAt, incrementalWindow, materializeNode
+        )
         : deploymentArtifactFromGraphNode(
           graphOutputById.get(outputId)!,
           filters,
@@ -952,24 +1061,10 @@ export async function executePipelineDeployment(
     artifacts.push(...applyPipelineJobGroupSecurityInheritance(groupArtifacts, jobGroup));
   }
   for (const joinId of joinIds) {
-    artifacts.push(await deploymentArtifactFromGraphNode(
-      graphJoinById.get(joinId)!,
-      filters,
-      options,
-      materializedAt,
-      workspace,
-      incrementalWindow
-    ));
+    artifacts.push(await materializeCombinationArtifact(graphJoinById.get(joinId)!));
   }
   for (const unionId of unionIds) {
-    artifacts.push(await deploymentArtifactFromGraphNode(
-      graphUnionById.get(unionId)!,
-      filters,
-      options,
-      materializedAt,
-      workspace,
-      incrementalWindow
-    ));
+    artifacts.push(await materializeCombinationArtifact(graphUnionById.get(unionId)!));
   }
 
   const syncIds = uniqueIds(artifacts.flatMap((artifact) => artifact.provenance.syncIds));

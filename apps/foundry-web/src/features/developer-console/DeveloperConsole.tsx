@@ -9,13 +9,14 @@ import {
   MenuItem,
   Popover,
 } from "@blueprintjs/core";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useProductContextActions } from "../../components/layout/ProductContextActions";
 import { useI18n } from "../../i18n/context";
 import type {
   FileExplorerRecord,
   PlatformAuthSessionResponse,
 } from "../../shared/types";
+import { projectIdFromWorkspaceRoute } from "../../shared/workspace-route-state";
 import { loadDeveloperConsoleCatalog } from "./developerConsoleClient";
 import {
   filterApplications,
@@ -57,7 +58,18 @@ export function DeveloperConsole({
   authSession,
   projectContext,
 }: DeveloperConsoleProps) {
+  const scopeProjectId = projectContext?.id ?? (
+    typeof window === "undefined" ? undefined : projectIdFromWorkspaceRoute(window.location.href, window.history.state) ?? undefined
+  );
+  return <DeveloperConsoleWorkspace key={scopeProjectId ?? "all"} authSession={authSession} scopeProjectId={scopeProjectId} />;
+}
+
+function DeveloperConsoleWorkspace({
+  authSession,
+  scopeProjectId,
+}: Pick<DeveloperConsoleProps, "authSession"> & { scopeProjectId?: string }) {
   const i18n = useI18n();
+  const mounted = useRef(true);
   const [applications, setApplications] = useState<
     DeveloperApplicationRecord[]
   >([]);
@@ -76,6 +88,15 @@ export function DeveloperConsole({
   >(() => selectedApplicationIdFromLocation());
   const [wizardStep, setWizardStep] = useState<WizardStep | null>(null);
   const [catalogRevision, setCatalogRevision] = useState(0);
+  const effectiveProjectFilter = scopeProjectId ?? projectFilter;
+  const scopedApplications = useMemo(
+    () => applications.filter((application) => effectiveProjectFilter === "all" || application.projectId === effectiveProjectFilter),
+    [applications, effectiveProjectFilter],
+  );
+  const scopedProjects = useMemo(
+    () => projects.filter((project) => effectiveProjectFilter === "all" || project.projectId === effectiveProjectFilter),
+    [projects, effectiveProjectFilter],
+  );
   const actor =
     [
       authSession?.principal?.id,
@@ -96,24 +117,33 @@ export function DeveloperConsole({
     [authSession],
   );
   const selectedApplication =
-    applications.find(
+    scopedApplications.find(
       (application) => application.applicationId === selectedApplicationId,
     ) ?? null;
   const customApplications = useMemo(
-    () => applications.filter((application) => !application.legacyOauthClient),
-    [applications],
+    () => scopedApplications.filter((application) => !application.legacyOauthClient),
+    [scopedApplications],
   );
   const legacyOauthClients = useMemo(
-    () => applications.filter((application) => application.legacyOauthClient),
-    [applications],
+    () => scopedApplications.filter((application) => application.legacyOauthClient),
+    [scopedApplications],
   );
 
   useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+
+  useEffect(() => {
     const controller = new AbortController();
+    setApplications([]);
+    setProjects([]);
+    setUnavailableProjectIds([]);
     setLoading(true);
     setLoadError(null);
-    loadDeveloperConsoleCatalog(controller.signal)
+    loadDeveloperConsoleCatalog(controller.signal, scopeProjectId)
       .then((catalog) => {
+        if (controller.signal.aborted) return;
         setApplications(catalog.applications);
         setProjects(catalog.projects);
         setUnavailableProjectIds(catalog.unavailableProjectIds);
@@ -126,7 +156,14 @@ export function DeveloperConsole({
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [catalogRevision]);
+  }, [catalogRevision, scopeProjectId]);
+
+  useEffect(() => {
+    if (!loading && selectedApplicationId && !selectedApplication) {
+      setSelectedApplicationId(null);
+      writeSelectedApplicationId(null);
+    }
+  }, [loading, selectedApplication, selectedApplicationId]);
 
   const filteredApplications = useMemo(
     () =>
@@ -135,27 +172,23 @@ export function DeveloperConsole({
         applicationView,
         applicationQuery,
         actorIds,
-        projectFilter,
+        effectiveProjectFilter,
       ),
     [
       actorIds,
       applicationQuery,
       applicationView,
       customApplications,
-      projectFilter,
+      effectiveProjectFilter,
     ],
   );
   const scopedApplicationCounts = useMemo(() => {
-    const scoped = customApplications.filter(
-      (application) =>
-        projectFilter === "all" || application.projectId === projectFilter,
-    );
     return {
-      active: scoped.filter((application) => application.status !== "archived")
+      active: customApplications.filter((application) => application.status !== "archived")
         .length,
-      all: scoped.length,
+      all: customApplications.length,
     };
-  }, [customApplications, projectFilter]);
+  }, [customApplications]);
   const projectById = useMemo(
     () => new Map(projects.map((project) => [project.projectId, project])),
     [projects],
@@ -170,6 +203,7 @@ export function DeveloperConsole({
     application: DeveloperApplicationRecord,
     initialTab: DetailTab = "overview",
   ) {
+    if (!mounted.current || (effectiveProjectFilter !== "all" && application.projectId !== effectiveProjectFilter)) return;
     setWizardStep(null);
     setSelectedApplicationId(application.applicationId);
     writeDeveloperApplicationTab(initialTab);
@@ -182,6 +216,7 @@ export function DeveloperConsole({
   }
 
   function openWizard() {
+    if (loading || !scopedProjects.length) return;
     setSelectedApplicationId(null);
     writeSelectedApplicationId(null);
     setWizardStep("basic");
@@ -197,7 +232,7 @@ export function DeveloperConsole({
             onClick={closeApplication}
             text={i18n.t("developerConsole.allApplications")}
           />
-        ) : (
+        ) : !scopeProjectId ? (
           <Popover
             content={
               <Menu className="developer-console__project-menu">
@@ -212,7 +247,6 @@ export function DeveloperConsole({
                     active={projectFilter === project.projectId}
                     icon="folder-close"
                     key={project.projectId}
-                    label={project.portfolio || undefined}
                     onClick={() => setProjectFilter(project.projectId)}
                     text={project.name}
                   />
@@ -228,9 +262,10 @@ export function DeveloperConsole({
               title={projectFilterLabel}
             />
           </Popover>
-        )}
+        ) : null}
         <Button
           className="developer-console__new-application"
+          disabled={loading || !scopedProjects.length}
           icon="plus"
           intent="success"
           onClick={openWizard}
@@ -238,7 +273,7 @@ export function DeveloperConsole({
         />
       </div>
     ),
-    [i18n, projectFilter, projectFilterLabel, projects, selectedApplication],
+    [i18n, loading, projectFilter, projectFilterLabel, projects, scopeProjectId, scopedProjects, selectedApplication],
   );
 
   const contextActions = useMemo(
@@ -261,6 +296,7 @@ export function DeveloperConsole({
   async function handleApplicationCreated(
     application: DeveloperApplicationRecord,
   ) {
+    if (!mounted.current) return;
     setApplications((current) => [
       application,
       ...current.filter(
@@ -274,6 +310,7 @@ export function DeveloperConsole({
   function handleLegacyOauthClientCreated(
     application: DeveloperApplicationRecord,
   ) {
+    if (!mounted.current) return;
     setApplications((current) => [
       application,
       ...current.filter(
@@ -297,8 +334,8 @@ export function DeveloperConsole({
     return (
       <DeveloperConsoleWizard
         actor={actor}
-        initialProjectId={projectContext?.id}
-        projects={projects}
+        initialProjectId={scopeProjectId ?? (projectFilter === "all" ? undefined : projectFilter)}
+        projects={scopedProjects}
         step={wizardStep}
         onCancel={() => setWizardStep(null)}
         onCreated={handleApplicationCreated}
@@ -328,7 +365,7 @@ export function DeveloperConsole({
         <header className="developer-console__masthead">
           <div className="developer-console__masthead-copy">
             <span className="developer-console__eyebrow">
-              OSDK · APPLICATION GOVERNANCE
+              {i18n.t("developerConsole.eyebrow.applicationGovernance")}
             </span>
             <h1>{i18n.t("developerConsole.welcome")}</h1>
             <p>{i18n.t("developerConsole.subtitle")}</p>
@@ -439,8 +476,9 @@ export function DeveloperConsole({
             onViewChange={setApplicationView}
           />
           <DeveloperConsoleOAuthClients
+            key={effectiveProjectFilter}
             applications={legacyOauthClients}
-            projects={projects}
+            projects={scopedProjects}
             onCreated={handleLegacyOauthClientCreated}
             onOpen={(application) => openApplication(application, "clients")}
           />

@@ -18,8 +18,12 @@ import {
   type CodeHomeCard,
   type CodeHomeCardId
 } from "../../home/domain/codeHomeModel";
-import { toVsCodeUri } from "../../domain/codeUtils";
-import { createCodeRepository, deleteCodeRepository, updateCodeRepository } from "../../clients/codeRepositoryClient";
+import {
+  createCodeRepository,
+  deleteCodeRepository,
+  downloadCodeRepositoryArchive,
+  updateCodeRepository
+} from "../../clients/codeRepositoryClient";
 
 type UseCodeRepositoryHomeActionsOptions = {
   codeProjectContext: FoundryCodeProjectContext | undefined;
@@ -149,11 +153,11 @@ export function useCodeRepositoryHomeActions({
       }
       setNotice(i18n.t("code.home.createdRepository", { name: result.repo.name }));
       onSelect({ type: "foundryCodeRepository", id: result.repo.repoId, payload: result.repo });
-      if (openTarget === "vscode") {
-        window.location.href = toVsCodeUri(result.repo.root);
-        setNotice(i18n.t("code.home.openingInVSCode", { name: result.repo.name }));
-      } else {
-        setNewRepositoryTemplateOpen(true);
+      if (openTarget === "download") {
+        await downloadCodeRepositoryArchive(result.repo.repoId, {
+          projectContext: result.repo.projectContext ?? null
+        });
+        setNotice(i18n.t("code.home.exportedSourceArchive", { name: result.repo.name }));
       }
       return true;
     } catch (err) {

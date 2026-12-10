@@ -1,0 +1,23 @@
+/* Verified publication source: styles/07-georeference.css */
+.cad-native-workflow .cad-georegistration{min-width:0;overflow-wrap:anywhere}
+.cad-native-workflow .cad-georegistration input,.cad-native-workflow .cad-georegistration select,.cad-native-workflow .cad-georegistration textarea{min-width:0;max-width:100%;box-sizing:border-box}
+.cad-native-workflow .cad-georegistration textarea{font-family:ui-monospace,monospace;font-size:12px;overflow-wrap:anywhere}
+.cad-native-workflow .cad-georegistration__anchors{display:flex;flex-direction:column;gap:12px;margin:20px 0}
+.cad-native-workflow .cad-georegistration__anchors h3{display:flex;align-items:center;gap:8px;font-size:15px;margin:0}
+.cad-native-workflow .cad-georegistration__anchor{border:1px solid var(--line);padding:10px;min-width:0;margin:0}
+.cad-native-workflow .cad-georegistration__anchor legend{font-size:12px;padding:0 5px}
+.cad-native-workflow .cad-georegistration__anchor>div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.cad-native-workflow .cad-georegistration__anchor .cad-field{font-size:12px;margin:0}
+.cad-native-workflow .cad-georegistration__anchor>.cad-link{font-size:12px;margin-top:8px}
+.cad-native-workflow .cad-georegistration__actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.cad-native-workflow .cad-georegistration__result{margin-top:22px;border-top:1px solid var(--line);padding-top:16px}
+.cad-native-workflow .cad-georegistration__result h3{font-size:15px;margin:0 0 14px}
+.cad-native-workflow .cad-georegistration__result dl{display:grid;gap:10px;margin:0 0 16px}
+.cad-native-workflow .cad-georegistration__result dt{font-size:12px;color:#4b5563}
+.cad-native-workflow .cad-georegistration__result dd{font-variant-numeric:tabular-nums;margin:5px 0 0;font-size:14px}
+.cad-native-workflow .cad-georegistration__result table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:12px}
+.cad-native-workflow .cad-georegistration__result th,.cad-native-workflow .cad-georegistration__result td{text-align:left;border-bottom:1px solid var(--line);padding:8px 4px;overflow-wrap:anywhere}
+.cad-native-workflow .cad-viewer-toolbar .cad-map-toggle{white-space:normal;font-size:12px;line-height:1.2;max-width:160px}
+@media(max-width:680px){.cad-native-workflow .cad-georegistration__anchor>div{grid-template-columns:minmax(0,1fr)}.cad-native-workflow .cad-georegistration__actions>.cad-button{max-width:100%;white-space:normal}.cad-native-workflow .cad-viewer-toolbar .cad-map-toggle{max-width:120px}}
+
+

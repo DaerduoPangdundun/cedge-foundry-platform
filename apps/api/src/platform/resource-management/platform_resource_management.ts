@@ -1,3 +1,6 @@
+import type {PlatformProjectService} from "../projects/platform_project_contract.js";
+import type {ResourceManagementProjectionRequest, ResourceManagementProjectProjection} from "./resource_management_projection_contract.js";
+import {readResourceManagementProjectProjection, readResourceManagementProjectQueueProjection} from "./resource_management_project_projection.js";
 import { randomUUID } from "node:crypto";
 import type {
   ResourceManagementAnomalyDetectionSummary,
@@ -9,6 +12,7 @@ import type {
   ResourceManagementBudgetRecord,
   ResourceManagementBudgetSummary,
   ResourceManagementBudgetUpsertRequest,
+  ResourceManagementProjectQueueSummary,
   ResourceManagementResourceQueueRecord,
   ResourceManagementResourceQueueSummary,
   ResourceManagementResourceQueueType,
@@ -29,7 +33,8 @@ import {
   platformTenantScope,
   type PlatformTenantScope
 } from "../tenancy/platform_tenant_scope.js";
-import type { PlatformResourceManagementPersistence } from "./platform_resource_management_persistence.js";
+import type { PlatformResourceManagementPersistence, PlatformResourceManagementQueueQuery } from "./platform_resource_management_persistence.js";
+import { resourceQueueBoundToProject, resourceQueuePriorityBranchesSchema } from "./resource_management_queue_bindings.js";
 import type {
   ResourceManagementSummarySnapshot,
   ResourceManagementSummarySnapshotCompactionOptions,
@@ -52,13 +57,15 @@ export interface ResourceManagementUsageQuery extends PlatformTenantScope {
   usageAccountId?: string;
 }
 
-export interface ResourceManagementBudgetQuery extends PlatformTenantScope {}
+export interface ResourceManagementBudgetQuery extends PlatformTenantScope {projectId?: string; limit?: number;}
 
 export interface ResourceManagementAnomalyDetectorQuery extends PlatformTenantScope {}
 
-export interface ResourceManagementQueueQuery extends PlatformTenantScope {}
+export type ResourceManagementQueueQuery = PlatformResourceManagementQueueQuery;
 
 export interface PlatformResourceManagementService {
+  readProjectProjection?(request: ResourceManagementProjectionRequest): Promise<ResourceManagementProjectProjection>;
+  readProjectQueueProjection?(request: ResourceManagementProjectionRequest): Promise<ResourceManagementProjectQueueSummary>;
   listAipUsage(query?: ResourceManagementAipUsageQuery): Promise<ResourceManagementAipUsageSummary>;
   recordAipUsage(
     request: ResourceManagementAipUsageRecordRequest,
@@ -103,6 +110,7 @@ export interface PlatformResourceManagementService {
 }
 
 interface PlatformResourceManagementServiceOptions {
+  projects?: () => PlatformProjectService | undefined;
   persistence?: PlatformPersistenceService;
   storage?: PlatformStorageOptions;
 }
@@ -120,6 +128,16 @@ export function createPlatformResourceManagementService(
   const memorySummarySnapshots = new Map<string, ResourceManagementSummarySnapshot[]>();
 
   return {
+    readProjectProjection: request => readResourceManagementProjectProjection(options.projects?.(), request, async () => ({
+      aipUsage: (await readAipUsageRecords(persistence, options.persistence, namespace, memoryUsage, {...platformTenantScope(request), projectId: request.projectId, limit: 500})).filter(row => row.projectId === request.projectId).slice(0, 500),
+      usage: (await readUsageRecords(persistence, options.persistence, namespace, memoryUsageCost, {...platformTenantScope(request), projectId: request.projectId, limit: 500})).filter(row => row.projectId === request.projectId).slice(0, 500),
+      budgets: await readBudgets(persistence, options.persistence, namespace, memoryBudgets, {...platformTenantScope(request), projectId: request.projectId, limit: 500}),
+      queues: await readResourceQueues(persistence, options.persistence, namespace, memoryQueues, {...platformTenantScope(request), projectId: request.projectId, limit: 500})
+    })),
+    readProjectQueueProjection: request => readResourceManagementProjectQueueProjection(options.projects?.(), request,
+      limit => readResourceQueues(persistence, options.persistence, namespace, memoryQueues, {
+        ...platformTenantScope(request), projectId: request.projectId, includeDefaults: true, limit
+      })),
     listAipUsage: async (query = {}) => {
       const records = await readAipUsageRecords(persistence, options.persistence, namespace, memoryUsage, query);
       return aipUsageSummary(filterAipUsageRecords(records, query), query.limit ?? 500);
@@ -357,10 +375,10 @@ async function readBudgets(
   memoryBudgets: Map<string, ResourceManagementBudgetRecord>,
   query: ResourceManagementBudgetQuery
 ): Promise<ResourceManagementBudgetRecord[]> {
-  if (!persistence) return memoryTenantValues(memoryBudgets, query);
+  if (!persistence) return memoryTenantValues(memoryBudgets, query).filter(row => !query.projectId || row.scope.kind === "project" && row.scope.id === query.projectId).slice(0, query.limit ?? Number.MAX_SAFE_INTEGER);
   const tenant = platformTenantScope(query);
   try {
-    return await persistence.listBudgets(namespace, tenant);
+    return await persistence.listBudgets(namespace, {...query, ...tenant});
   } catch (error) {
     rethrowConfiguredPersistenceError(configuredPersistence, error, "Read Resource Management budgets");
     throw error;
@@ -391,10 +409,15 @@ async function readResourceQueues(
   memoryQueues: Map<string, ResourceManagementResourceQueueRecord>,
   query: ResourceManagementQueueQuery
 ): Promise<ResourceManagementResourceQueueRecord[]> {
-  if (!persistence) return memoryTenantValues(memoryQueues, query);
+  if (!persistence) {
+    const { projectId, includeDefaults } = query;
+    return memoryTenantValues(memoryQueues, query)
+      .filter((queue) => !projectId || resourceQueueBoundToProject(queue, projectId) || (includeDefaults && queue.defaultQueue))
+      .slice(0, query.limit ?? Number.MAX_SAFE_INTEGER);
+  }
   const tenant = platformTenantScope(query);
   try {
-    return await persistence.listResourceQueues(namespace, tenant);
+    return await persistence.listResourceQueues(namespace, {...query, ...tenant});
   } catch (error) {
     rethrowConfiguredPersistenceError(configuredPersistence, error, "Read Resource Management resource queues");
     throw error;
@@ -518,6 +541,10 @@ function normalizeResourceQueue(
   const limit = nonNegativeInteger(request.limit, "limit", 0);
   const used = nonNegativeInteger(request.used, "used", 0);
   const queued = nonNegativeInteger(request.queued, "queued", 0);
+  const priorityBranches = resourceQueuePriorityBranchesSchema.safeParse(request.priorityBranches);
+  if (!priorityBranches.success) {
+    throw new ResourceManagementServiceError(`Invalid priorityBranches. ${priorityBranches.error.issues[0]?.message}`);
+  }
   return {
     queueId: optionalText(request.queueId) ?? slugId(name),
     name,
@@ -528,13 +555,14 @@ function normalizeResourceQueue(
     queued,
     utilization: limit > 0 ? Math.min(1, used / limit) : 0,
     projectIds: uniqueTexts(request.projectIds),
+    ...(priorityBranches.data !== undefined ? { priorityBranches: priorityBranches.data } : {}),
     defaultQueue: request.defaultQueue === true,
     updatedAt: new Date().toISOString(),
     ...(actor ? { updatedBy: actor } : {})
   };
 }
 
-function usageCostSummary(
+export function usageCostSummary(
   records: ResourceManagementUsageRecord[],
   limit: number
 ): ResourceManagementUsageCostSummary {
@@ -609,7 +637,7 @@ function hydrateBudgets(
   return budgets.map((budget) => hydrateBudget(budget, usageRecords));
 }
 
-function hydrateBudget(
+export function hydrateBudget(
   budget: ResourceManagementBudgetRecord,
   usageRecords: ResourceManagementUsageRecord[]
 ): ResourceManagementBudgetRecord {
@@ -648,7 +676,7 @@ function scopedSpend(
     .reduce((total, record) => total + usageSpend(record), 0);
 }
 
-function aipUsageSummary(
+export function aipUsageSummary(
   records: ResourceManagementAipUsageRecord[],
   limit: number
 ): ResourceManagementAipUsageSummary {

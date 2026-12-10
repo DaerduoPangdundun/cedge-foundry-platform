@@ -1,4 +1,4 @@
-import type { SimulationTickRunner } from "../../platform/simulation/simulation_adapters.js";
+import type { SimulationTickRunner } from "../../platform/simulation/runtime/simulation_adapters.js";
 import { createTownResourceNetworkProfile } from "../../platform/simulation/capabilities/town-resource-network/town_resource_network_profile.js";
 import { createManualSimulationProfile } from "../../platform/simulation/profile-registry/manual_simulation_profile.js";
 import { createSimulationProfileDispatcher } from "../../platform/simulation/profile-registry/simulation_profile_dispatcher.js";

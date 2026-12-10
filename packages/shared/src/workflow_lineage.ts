@@ -7,6 +7,9 @@ import type {
 } from "./platform_storage_kernel.js";
 import type { PlatformProjectRole } from "./projects.js";
 
+// Large graphs need an overview scale that survives saving and reopening.
+export const WORKFLOW_LINEAGE_MIN_ZOOM = 0.001;
+
 export type WorkflowLineageNodeKind =
   | "branch"
   | "source"
@@ -108,6 +111,22 @@ export interface WorkflowLineageNode {
   icon: string;
   branchState: WorkflowLineageBranchState;
   resourceId?: string;
+  artifact?: {
+    projectId: string;
+    resourceType: string;
+    createdAt?: string;
+    updatedAt?: string;
+    publication?: {
+      executionId: string;
+      transactionId: string;
+      outputId?: string;
+      dataBranchName?: string;
+      materializedAt: string;
+      rowCount: number;
+      columns?: Array<{ key: string; label: string; type: string }>;
+    };
+    inputFile?: { fileId: string; sha256: string };
+  };
   actionRule?: WorkflowLineageActionRuleMetadata;
   payload?: unknown;
   provenance: {
@@ -336,6 +355,7 @@ export interface WorkflowLineageRunHistoryResponse {
 export interface WorkflowLineageResponse {
   ok: true;
   kind: "workflow_lineage";
+  writeAllowed?: boolean;
   generatedAt: string;
   runtimeId: string;
   workflowName: string;
@@ -376,7 +396,6 @@ export type WorkflowLineageGraphColorMode =
   | "lastModified"
   | "folder"
   | "project"
-  | "portfolio"
   | "functionsRepository"
   | "status"
   | "branch"
@@ -488,6 +507,10 @@ export interface WorkflowLineageGraphState {
 
 export interface WorkflowLineageSettings {
   graph?: WorkflowLineageGraphState;
+  /** Orders complete settings snapshots within the same workflow. */
+  settingsRevision?: number;
+  graphRevision?: string;
+  nameRevision?: string;
   workflowName: string;
   updatedAt: string;
   updatedBy?: string;
@@ -569,6 +592,8 @@ export interface WorkflowLineageRelationshipHistoryResponse {
 
 export interface WorkflowLineageSettingsSaveRequest {
   graph?: WorkflowLineageGraphState;
+  expectedGraphRevision?: string;
+  expectedNameRevision?: string;
   workflowName?: string;
   name?: string;
   actor?: string;

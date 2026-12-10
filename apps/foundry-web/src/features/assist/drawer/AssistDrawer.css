@@ -64,8 +64,13 @@
   place-items: center;
   border: 1px solid var(--line);
   border-radius: 6px;
-  background: var(--surface-3);
-  color: var(--teal);
+  background: #0f62fe;
+  color: #ffffff;
+}
+
+.assist-logo svg {
+  color: inherit;
+  fill: currentColor;
 }
 
 .assist-header h2 {

@@ -27,7 +27,9 @@ export type CodeLineageDataSource = {
 };
 
 export type CodeLineageSessionState = {
+  colorNodes?: boolean;
   expanded: boolean;
+  showLegend?: boolean;
   selectedVertexId: string | null;
   vertices: CodeLineageDataSource[];
 };

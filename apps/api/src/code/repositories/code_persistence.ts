@@ -60,6 +60,12 @@ export type PlatformCodePersistenceFilters = PlatformTenantScope & {
 
 export type PlatformCodeBuildListFilters = PlatformTenantScope & {
   repoId?: string;
+  branch?: string;
+};
+
+export type PlatformCodeProposalListFilters = PlatformTenantScope & {
+  repoIds?: readonly string[];
+  statuses?: readonly FoundryCodeProposalRecord["status"][];
 };
 
 export interface CodeBuildUpsertOperation extends PlatformTenantScope {
@@ -80,6 +86,8 @@ export interface CodeRepositoryUpsertOperation extends PlatformTenantScope {
   repository: CodeRepository;
   createdAt: string;
   updatedAt: string;
+  /** Native repository mutation precondition; never accepted from request JSON. */
+  expected?: { absent: true } | { payload: CodeRepository };
 }
 
 export interface CodeBranchUpsertOperation extends PlatformTenantScope {
@@ -107,7 +115,7 @@ export interface PlatformCodePersistence {
   getBuild(namespace: string, buildId: string, tenant?: PlatformTenantScope): Promise<FoundryCodeBuildRecord | null>;
   listBuilds(namespace: string, limit?: number, filters?: PlatformCodeBuildListFilters): Promise<FoundryCodeBuildRecord[]>;
   getProposal(namespace: string, proposalId: string, tenant?: PlatformTenantScope): Promise<FoundryCodeProposalRecord | null>;
-  listProposals(namespace: string, limit?: number, tenant?: PlatformTenantScope): Promise<FoundryCodeProposalRecord[]>;
+  listProposals(namespace: string, limit?: number, filters?: PlatformCodeProposalListFilters): Promise<FoundryCodeProposalRecord[]>;
   getRepository(namespace: string, repoId: string, tenant?: PlatformTenantScope): Promise<CodeRepository | null>;
   listRepositories(namespace: string, limit?: number, filters?: PlatformCodePersistenceFilters): Promise<CodeRepository[]>;
   getFile(namespace: string, repoId: string, path: string, tenant?: PlatformTenantScope): Promise<PostgresCodeFileRecord | null>;
@@ -116,6 +124,7 @@ export interface PlatformCodePersistence {
   searchFileMetadata(namespace: string, repoId: string, query: string, limit?: number, tenant?: PlatformTenantScope): Promise<PostgresCodeFileMetadata[]>;
   listBranches(namespace: string, repoId: string, tenant?: PlatformTenantScope): Promise<PostgresCodeBranchRecord[]>;
   listCommits(namespace: string, repoId: string, limit?: number, tenant?: PlatformTenantScope): Promise<Array<CodeCommit & { repoId: string }>>;
+  findArchivedCommit(namespace: string, repoId: string, branchStoragePrefix: string, commitHash: string, tenant?: PlatformTenantScope): Promise<CodeCommit | null>;
 }
 
 export function projectIdForCodeRepository(repo: CodeRepository): string | undefined {
@@ -144,7 +153,6 @@ export function projectContextForCodeRepository(repo: CodeRepository): CodeProje
     ? {
         projectId: projectIdForCodeRepository(repo)!,
         name: repo.name,
-        portfolio: "",
         location: "",
         pathSegments: []
       }

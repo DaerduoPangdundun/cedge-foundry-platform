@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import type {
   PlatformDatasetKernelTransactionProjectionReadModel
 } from "#shared/platform-dataset-kernel";
@@ -11,6 +12,8 @@ import {
   type PlatformDatasetKernelProjectionPublishOptions,
   type PlatformDatasetKernelProjectionPublishResult
 } from "./platform_dataset_kernel_projection_writer.js";
+import { listPlatformDatasetKernelProjectionLedgerEntries } from "./platform_dataset_kernel_projection_ledger_reader.js";
+import { platformDatasetKernelProjectionLedgerTransaction } from "./platform_dataset_kernel_projection_transaction.js";
 import type {
   PlatformPersistenceService,
   PlatformPersistenceWriteOperation
@@ -20,6 +23,7 @@ export type PlatformDatasetKernelProjectionCommitOptions =
   PlatformDatasetKernelProjectionPublishOptions & {
     alreadyPublishedActiveView?: PlatformDatasetKernelProjectionPublishResult["activeView"];
     confirmActiveView?: boolean;
+    allowSupersededActiveView?: boolean;
   };
 
 export type PlatformDatasetKernelProjectionCommitResult =
@@ -31,7 +35,7 @@ export async function commitPlatformDatasetKernelProjectionWriteBatch(
   writeProjection: PlatformDatasetKernelTransactionProjectionReadModel,
   options: PlatformDatasetKernelProjectionCommitOptions = {}
 ): Promise<PlatformDatasetKernelProjectionPublishResult> {
-  const { alreadyPublishedActiveView, confirmActiveView = true, ...publishOptions } = options;
+  const { alreadyPublishedActiveView, confirmActiveView = true, allowSupersededActiveView, ...publishOptions } = options;
   if (!writeProjection) {
     throw new Error("DatasetKernel projection publish blocked for commit_gateway: projection_missing");
   }
@@ -54,6 +58,23 @@ export async function commitPlatformDatasetKernelProjectionWriteBatch(
     writeProjection,
     publishOptions
   );
+  if (!committedActiveView && allowSupersededActiveView) {
+    // The current view can advance after commit. Confirm the original immutable ledger entry.
+    const expected = platformDatasetKernelProjectionLedgerTransaction(writeProjection, publishOptions);
+    const [committed] = await listPlatformDatasetKernelProjectionLedgerEntries(persistence, {
+      namespace: expected.namespace,
+      organizationId: expected.organizationId,
+      spaceId: expected.spaceId,
+      transactionId: expected.transactionId,
+      limit: 1
+    });
+    if (committed && isDeepStrictEqual(
+      JSON.parse(JSON.stringify(committed.payload)),
+      JSON.parse(JSON.stringify(expected.payload))
+    )) {
+      return platformDatasetKernelProjectionPublishResultFromActiveView(writeProjection, writeProjection.activeView);
+    }
+  }
   return platformDatasetKernelProjectionPublishResultFromActiveView(
     writeProjection,
     committedActiveView
@@ -77,4 +98,14 @@ async function readCommittedPlatformDatasetKernelActiveView(
     { proofMode: "projection_head" }
   );
   return (await executePlatformDatasetKernelReadPlan(persistence, readPlan)).read.activeView;
+}
+
+/** Plan a projection inside an owning multi-resource atomic batch; callers must submit the returned operations together. */
+export function planPlatformDatasetKernelProjectionWriteBatch(
+  operations: PlatformPersistenceWriteOperation[],
+  writeProjection: PlatformDatasetKernelTransactionProjectionReadModel,
+  options: PlatformDatasetKernelProjectionPublishOptions = {}
+): PlatformPersistenceWriteOperation[] {
+  if (!writeProjection) throw new Error("DatasetKernel projection batch requires a write projection");
+  return [...operations, ...platformDatasetKernelProjectionPublishWriteOperations(writeProjection, options)];
 }

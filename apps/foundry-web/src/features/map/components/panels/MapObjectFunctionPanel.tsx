@@ -133,7 +133,7 @@ export function MapObjectFunctionPanel({
     setScalarError("");
     try {
       const response = await apiPost<LogicFunctionRunResponse>(
-        withProjectIdQuery("/api/v1/logic/runs", projectId),
+        withProjectIdQuery("/api/logic/runs", projectId),
         {
           functionId: scalarFunction.id,
           input: scalarInputs,
@@ -276,13 +276,13 @@ export function MapObjectFunctionPanel({
             </FormGroup>
           ))}
           {scalarResult !== null ? (
-            <Callout intent="success" title="AIP Logic result">
+            <Callout intent="success" title={i18n.t("map.objectFunction.aipLogicResult")}>
               {scalarFunction?.outputs[0]?.id}: {scalarResult} kn
             </Callout>
           ) : null}
           {scalarError ? <Callout intent="danger">{scalarError}</Callout> : null}
           <Callout compact icon="info-sign">
-            Weather-adjusted operational advisory only. Human review is required.
+            {i18n.t("map.objectFunction.weatherAdvisoryReview")}
           </Callout>
         </div>
         <div className="bp6-dialog-footer">

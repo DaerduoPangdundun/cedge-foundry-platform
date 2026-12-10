@@ -19,6 +19,7 @@ import type {
 export function useOntologySelectionView(options: {
   effectiveData: FoundryData;
   isOntologyObjectDetail: boolean;
+  projectId?: string | null;
   selection: Selection;
 }) {
   const selectedOntologyObjectType = useMemo<ObjectType | null>(() => {
@@ -45,6 +46,8 @@ export function useOntologySelectionView(options: {
     if (!selectedOntologyObjectType) return null;
     return buildObjectDetailNavStats({
       objectType: selectedOntologyObjectType,
+      objectTypes: options.effectiveData.ontology?.objectTypes,
+      projectId: options.projectId,
       links: options.effectiveData.ontology?.links ?? [],
       actionTypes: options.effectiveData.actions?.actionTypes ?? [],
       dataSources: options.effectiveData.ontology?.dataSources ?? []
@@ -53,6 +56,8 @@ export function useOntologySelectionView(options: {
     options.effectiveData.actions?.actionTypes,
     options.effectiveData.ontology?.dataSources,
     options.effectiveData.ontology?.links,
+    options.effectiveData.ontology?.objectTypes,
+    options.projectId,
     selectedOntologyObjectType
   ]);
 

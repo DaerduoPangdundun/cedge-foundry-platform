@@ -1,4 +1,8 @@
-import { lazy, Suspense, useMemo } from "react";
+import { lazy, Suspense, useMemo, type ReactNode } from "react";
+import { Icon } from "@blueprintjs/core";
+import { useI18n } from "../../../i18n/context";
+import type { CodeResourceWorkspaceAdapter } from "./CodeResourceWorkspaceAdapter";
+import { CodeRepositoryIdeView } from "./CodeRepositoryIdeView";
 import type { CodeRepositoriesController } from "../controllers/core/useCodeRepositoriesController";
 import type { CodeCommand } from "./CodeCommandPalette";
 import { CodeRepositoryCodeWorkspace } from "./CodeRepositoryCodeWorkspace";
@@ -14,7 +18,7 @@ const LazyCodeCommandPalette = lazy(() => import("./CodeCommandPalette").then((m
 const LazyCodeRepositoryWorkspaceDialogLayer = lazy(() => import("./CodeRepositoryWorkspaceDialogLayer").then((module) => ({ default: module.CodeRepositoryWorkspaceDialogLayer })));
 const LazyCodeStatusBar = lazy(() => import("./CodeStatusBar").then((module) => ({ default: module.CodeStatusBar })));
 
-export function CodeRepositoryWorkspaceView({
+function RepositoryWorkspaceView({
   controller
 }: {
   controller: CodeRepositoriesController["workspace"];
@@ -57,54 +61,54 @@ export function CodeRepositoryWorkspaceView({
     { id: "build", icon: "build", label: shell.i18n.t("code.build"), run: () => void shell.handleBuild() }
   ], [shell]);
 
-  return (
-    <div className="code-app">
-      <CodeRepositoryWorkspaceChromeView controller={controller.chrome} />
-      <Suspense fallback={null}>
-        <LazyCodeCommandPalette
-          commands={commands}
-          placeholder={shell.i18n.t("code.commandPalette.placeholder")}
-          title={shell.i18n.t("code.commandPalette.title")}
-        />
-      </Suspense>
+  return <CodeRepositoryWorkspaceFrame
+    chrome={<CodeRepositoryWorkspaceChromeView controller={controller.chrome} />}
+    commands={commands}
+    dialogs={<Suspense fallback={null}><LazyCodeRepositoryWorkspaceDialogLayer controller={controller.dialogs} /></Suspense>}
+    content={shell.mode === "code" ? <CodeRepositoryCodeWorkspace controller={controller.ide} />
+      : <Suspense fallback={<CodeWorkspaceLoadingFallback />}><LazyCodeRepositoryWorkspaceModeContent controller={controller.modes} /></Suspense>}
+    status={<Suspense fallback={null}><LazyCodeStatusBar
+      dirtyOpenTabCount={shell.dirtyOpenTabCount} failedChecks={shell.failedChecks} warningChecks={shell.warningChecks}
+      onBuild={() => void shell.handleBuild()}
+      onOpenDocs={() => { shell.setMode("code"); shell.setCodeActivityView("files"); void shell.openFile("README.md"); }}
+      onOpenChecks={() => shell.setMode("checks")}
+      onOpenDebugger={() => { shell.setMode("code"); shell.setCodeActivityView("files"); shell.setNotice("Set breakpoints in the editor margin, then run a test to start the debugger."); }}
+      onOpenExplorer={() => { shell.setMode("code"); shell.setCodeActivityView("files"); }}
+      onOpenFileChanges={() => { shell.setMode("code"); shell.setCodeActivityView("sourceControl"); }}
+      onOpenTaskRunner={() => shell.setMode("checks")}
+      onPreview={() => void shell.handlePreview()} onRunTests={() => void shell.handleRunChecks()}
+    /></Suspense>}
+  />;
+}
 
-      <main className="code-workspace-region">
-        <Suspense fallback={null}>
-          <LazyCodeRepositoryWorkspaceDialogLayer controller={controller.dialogs} />
-        </Suspense>
-        {shell.mode === "code" ? (
-          <CodeRepositoryCodeWorkspace controller={controller.ide} />
-        ) : (
-          <Suspense fallback={<CodeWorkspaceLoadingFallback />}>
-            <LazyCodeRepositoryWorkspaceModeContent controller={controller.modes} />
-          </Suspense>
-        )}
-      </main>
+export function CodeRepositoryWorkspaceView(props:
+  { controller: CodeRepositoriesController["workspace"] } | { adapter: CodeResourceWorkspaceAdapter }) {
+  if ("controller" in props) return <RepositoryWorkspaceView controller={props.controller} />;
+  const { adapter } = props;
+  return <CodeRepositoryWorkspaceFrame
+    chrome={<CodeRepositoryWorkspaceChromeView adapter={adapter.chrome} />}
+    commands={adapter.commands} dialogs={adapter.dialogs} message={adapter.message} theme={adapter.theme}
+    content={<CodeRepositoryIdeView {...adapter.ide} />}
+    status={<Suspense fallback={null}><LazyCodeStatusBar resource={adapter.status} /></Suspense>}
+  />;
+}
 
-      <Suspense fallback={null}>
-      <LazyCodeStatusBar
-        dirtyOpenTabCount={shell.dirtyOpenTabCount}
-        failedChecks={shell.failedChecks}
-        warningChecks={shell.warningChecks}
-        onBuild={() => void shell.handleBuild()}
-        onOpenChecks={() => shell.setMode("checks")}
-        onOpenDebugger={() => {
-          shell.setMode("code");
-          shell.setCodeActivityView("files");
-          shell.setNotice("Set breakpoints in the editor margin, then run a test to start the debugger.");
-        }}
-        onOpenExplorer={() => {
-          shell.setMode("code");
-          shell.setCodeActivityView("files");
-        }}
-        onOpenFileChanges={() => {
-          shell.setMode("code");
-          shell.setCodeActivityView("sourceControl");
-        }}
-        onPreview={() => void shell.handlePreview()}
-        onRunTests={() => void shell.handleRunChecks()}
-      />
-      </Suspense>
-    </div>
-  );
+/** The main IDE frame is shared by repositories and project-owned source adapters. */
+function CodeRepositoryWorkspaceFrame({ chrome, commands, dialogs, content, status, message, theme }: {
+  chrome: ReactNode; commands: CodeCommand[]; dialogs?: ReactNode; content: ReactNode; status: ReactNode;
+  message?: CodeResourceWorkspaceAdapter["message"]; theme?: CodeResourceWorkspaceAdapter["theme"];
+}) {
+  const i18n = useI18n();
+  return <div className="code-app" data-theme={theme}>
+    {chrome}
+    <Suspense fallback={null}><LazyCodeCommandPalette commands={commands}
+      placeholder={i18n.t("code.commandPalette.placeholder")} title={i18n.t("code.commandPalette.title")} /></Suspense>
+    <main className="code-workspace-region">
+      {dialogs}
+      {message ? <div className={message.error ? "code-workspace-message is-error" : "code-workspace-message"}
+        role={message.error ? "alert" : "status"}><Icon icon={message.error ? "error" : "info-sign"} />{message.text}</div> : null}
+      {content}
+    </main>
+    {status}
+  </div>;
 }

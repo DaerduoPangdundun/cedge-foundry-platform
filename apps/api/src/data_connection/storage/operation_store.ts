@@ -1,5 +1,8 @@
 import type { DataConnectionOperationRecord } from "#shared/data-connection";
-import type { PlatformPersistenceService } from "../../core/persistence/platform_persistence_service.js";
+import type {
+  PlatformPersistenceService,
+  PlatformPersistenceWriteOperation
+} from "../../core/persistence/platform_persistence_service.js";
 import type { PlatformStorageOptions } from "../../core/persistence/platform_storage.js";
 import {
   DATA_CONNECTION_AUDIT_AREA,
@@ -46,46 +49,54 @@ async function writeDataConnectionOperation(
   persistence?: PlatformPersistenceService
 ): Promise<void> {
   const namespace = storage.namespace?.trim() || "default";
-  const tenant = {
-    ...(scope.organizationId ? { organizationId: scope.organizationId } : {}),
-    ...(scope.spaceId ? { spaceId: scope.spaceId } : {})
-  };
   await writeDataConnectionAuditBatch({
     storage,
     persistence,
     errorContext: "Persist Data Connection operation",
-    operations: [
-      {
-        kind: "data-connection.operation.upsert",
+    operations: dataConnectionOperationWriteOperations(namespace, operation, scope)
+  });
+}
+
+export function dataConnectionOperationWriteOperations(
+  namespace: string,
+  operation: DataConnectionOperationRecord,
+  scope: DataConnectionProjectScope
+): PlatformPersistenceWriteOperation[] {
+  const tenant = {
+    ...(scope.organizationId ? { organizationId: scope.organizationId } : {}),
+    ...(scope.spaceId ? { spaceId: scope.spaceId } : {})
+  };
+  return [
+    {
+      kind: "data-connection.operation.upsert",
+      namespace,
+      ...tenant,
+      operation
+    },
+    {
+      kind: "event.append",
+      event: {
         namespace,
         ...tenant,
-        operation
-      },
-      {
-        kind: "event.append",
-        event: {
-          namespace,
-          ...tenant,
-          area: DATA_CONNECTION_AUDIT_AREA,
-          eventType: "data_connection.operation.recorded",
-          recordId: operation.operationId,
-          payload: {
-            operationId: operation.operationId,
-            projectId: operation.projectId,
-            resourceId: operation.resourceId,
-            resourceType: operation.resourceType,
-            operationType: operation.operationType,
-            targetKind: operation.targetKind,
-            targetId: operation.targetId,
-            sourceId: operation.sourceId,
-            status: operation.status,
-            createdAt: operation.createdAt,
-            finishedAt: operation.finishedAt
-          }
+        area: DATA_CONNECTION_AUDIT_AREA,
+        eventType: "data_connection.operation.recorded",
+        recordId: operation.operationId,
+        payload: {
+          operationId: operation.operationId,
+          projectId: operation.projectId,
+          resourceId: operation.resourceId,
+          resourceType: operation.resourceType,
+          operationType: operation.operationType,
+          targetKind: operation.targetKind,
+          targetId: operation.targetId,
+          sourceId: operation.sourceId,
+          status: operation.status,
+          createdAt: operation.createdAt,
+          finishedAt: operation.finishedAt
         }
       }
-    ]
-  });
+    }
+  ];
 }
 
 export async function listStoredDataConnectionOperationsPage(

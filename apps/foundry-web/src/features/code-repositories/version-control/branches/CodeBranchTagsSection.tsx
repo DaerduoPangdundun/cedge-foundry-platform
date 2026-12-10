@@ -5,10 +5,10 @@ import type { FileExplorerRecord, FoundryCodeBranch, FoundryCodeTag } from "../.
 import { formatTime } from "../../domain/codeUtils";
 import { createCodeTag, deleteCodeTag, loadCodeTags } from "../../clients/version-control/codeBranchClient";
 
-export function CodeBranchTagsSection({ branches, currentBranch, defaultPortfolio, i18n, projectContext, repoId }: {
+export function CodeBranchTagsSection({ branches, currentBranch, i18n, projectContext, repoId }: {
   branches: FoundryCodeBranch[];
   currentBranch?: FoundryCodeBranch;
-  defaultPortfolio: string;
+  
   i18n: I18nApi;
   projectContext: FileExplorerRecord | null;
   repoId: string;
@@ -23,10 +23,10 @@ export function CodeBranchTagsSection({ branches, currentBranch, defaultPortfoli
 
   useEffect(() => {
     if (!repoId) return;
-    void loadCodeTags(repoId, { defaultPortfolio, projectContext })
+    void loadCodeTags(repoId, { projectContext })
       .then((result) => setTags(result.tags))
       .catch(() => setTags([]));
-  }, [defaultPortfolio, projectContext?.id, repoId]);
+  }, [projectContext?.id, repoId]);
 
   useEffect(() => {
     if (currentBranch?.name) setSourceBranch(currentBranch.name);
@@ -38,7 +38,7 @@ export function CodeBranchTagsSection({ branches, currentBranch, defaultPortfoli
     setMutation(tagName);
     setError("");
     try {
-      const result = await createCodeTag(repoId, { defaultPortfolio, projectContext }, {
+      const result = await createCodeTag(repoId, { projectContext }, {
         name: tagName,
         sourceBranch,
         commitHash: commitHash.trim() || undefined
@@ -58,7 +58,7 @@ export function CodeBranchTagsSection({ branches, currentBranch, defaultPortfoli
     setMutation(tagName);
     setError("");
     try {
-      const result = await deleteCodeTag(repoId, { defaultPortfolio, projectContext }, tagName);
+      const result = await deleteCodeTag(repoId, { projectContext }, tagName);
       setTags(result.tags);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : i18n.t("code.tags.deleteFailed"));

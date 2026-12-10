@@ -1,10 +1,10 @@
 import type { PipelineBuildScheduleRecord } from "#shared/pipeline";
-import type { PlatformProjectContextFilters } from "../../platform/projects/project_context_filtering.js";
+import type { PlatformProjectContextFilters } from "../../platform/projects/access/project_context_filtering.js";
 import type {
   PlatformProjectAccessOptions,
   PlatformProjectService
 } from "../../platform/projects/platform_project_contract.js";
-import { propagatedProjectAccessElevation } from "../../platform/projects/platform_project_access_elevation.js";
+import { propagatedProjectAccessElevation } from "../../platform/projects/access/platform_project_access_elevation.js";
 import type { PlatformTenantScope } from "../../platform/tenancy/platform_tenant_scope.js";
 import {
   PIPELINE_BUILD_SCHEDULES_METADATA_KEY,

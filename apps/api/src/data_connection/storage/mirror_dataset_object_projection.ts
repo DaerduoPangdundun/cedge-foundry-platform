@@ -1,8 +1,10 @@
 import type { DataConnectionMirroredDatasetRowRecord } from "#shared/data-connection";
 import {
   ontologyPropertyTypeIsNumeric,
+  ontologySourceMappingMatchesTargetBinding,
   type OntologyObjectTypeDefinition,
   type OntologyPropertyDefinition,
+  type OntologySourceMappingDefinition,
   type OntologyRegistryResponse
 } from "#shared/ontology";
 import type {
@@ -19,7 +21,7 @@ import type {
   DataConnectionMirrorDatasetPersistence
 } from "./data_connection_mirror_dataset_persistence.js";
 import type { DataConnectionProjectScope } from "../scope/project_scope.js";
-import { projectOntologyCoordinateTransforms } from "../../platform/objects/platform_ontology_coordinate_transform.js";
+import { projectOntologyCoordinateTransforms } from "../../platform/objects/spatial/platform_ontology_coordinate_transform.js";
 
 export const DATA_CONNECTION_MIRROR_ONTOLOGY_DATA_SOURCE_ID = "data-connection:mirror";
 export const DATA_CONNECTION_MIRROR_PROVIDER_PREFIX = "data-connection.mirror";
@@ -33,7 +35,7 @@ export interface DataConnectionMirroredDatasetObjectScanOptions {
   filters?: DataConnectionProjectScope;
   pageLimit?: number;
   /** Published Ontology declarations used to project physical source fields into semantic properties. */
-  ontology?: Pick<OntologyRegistryResponse, "objectTypes">;
+  ontology?: Pick<OntologyRegistryResponse, "objectTypes"> & Partial<Pick<OntologyRegistryResponse, "sourceMappings">>;
 }
 
 /**
@@ -56,20 +58,22 @@ export async function* scanDataConnectionMirroredDatasetObjectRecordPages(
       limit: mirroredDatasetObjectScanPageLimit(options.pageLimit),
       ...(cursor ? { cursor } : {})
     });
-    const records = page.rows.flatMap((row) =>
-      row.targetObjectTypeId?.trim()
+    const records = page.rows.flatMap((row) => {
+      const promoted = promotedMirrorRecord(row, options.ontology?.sourceMappings ?? [], ontologyObjectTypes);
+      if (promoted) return [promoted];
+      return row.targetObjectTypeId?.trim()
         ? [dataConnectionMirroredDatasetRowObjectRecord(
           row,
           mirroredDatasetOntologyObjectType(row, ontologyObjectTypes)
         )]
-        : []
-    );
+        : [];
+    });
     if (records.length) yield records;
     const nextCursor = page.nextCursor;
     if (!nextCursor) {
       cursor = undefined;
     } else {
-      const cursorKey = `${nextCursor.updatedAt}:${nextCursor.rowId}`;
+      const cursorKey = JSON.stringify([nextCursor.updatedAt, nextCursor.rowId, nextCursor.mirrorId]);
       if (seenCursors.has(cursorKey)) {
         throw new Error("mirrored dataset object pagination cursor did not advance");
       }
@@ -77,6 +81,51 @@ export async function* scanDataConnectionMirroredDatasetObjectRecordPages(
       cursor = nextCursor;
     }
   } while (cursor);
+}
+
+/** Only an active, project-scoped published promotion can rename a physical
+ * entity into a semantic Object. A dataSources reference alone is insufficient. */
+function promotedMirrorRecord(
+  row: DataConnectionMirroredDatasetRowRecord,
+  mappings: readonly OntologySourceMappingDefinition[],
+  objectTypesById: ReadonlyMap<string, readonly OntologyObjectTypeDefinition[]>
+): PlatformObjectRecord | undefined {
+  if (!row.projectId || !row.resourceId) return undefined;
+  const dataSourceId = mirroredDatasetRowDataSourceId(row, row.targetObjectTypeId ?? "");
+  const active = mappings.filter(mapping => mapping.status === "active" && mapping.promotion?.state === "active"
+    && mapping.projectId === row.projectId && mapping.dataSourceId === dataSourceId
+    && mapping.sourceId === row.sourceId && mapping.entityId === row.targetObjectTypeId
+    && (!mapping.sourceInstanceId || mapping.sourceInstanceId === row.sourceInstanceId));
+  if (!active.length) return undefined;
+  if (active.length !== 1) throw new Error("Data Connection mirror has ambiguous active source promotions.");
+  const mapping = active[0]!;
+  if (!mapping.targetObjectTypeId || mapping.promotion?.targetObjectTypeId !== mapping.targetObjectTypeId)
+    throw new Error("Data Connection mirror promotion has inconsistent target identity.");
+  if (mapping.schemaDigest && mapping.schemaDigest !== row.schemaDigest)
+    throw new Error("Data Connection mirror promotion requires review after source schema drift.");
+  const candidates = (objectTypesById.get(mapping.targetObjectTypeId) ?? [])
+    .filter(type => (type.projectId ?? type.projectBinding?.projectId) === row.projectId
+      && type.dataSources.includes(dataSourceId) && ontologySourceMappingMatchesTargetBinding(mapping, type));
+  if (candidates.length !== 1) throw new Error("Data Connection mirror promotion requires one published project Object Type.");
+  const target = candidates[0]!;
+  const propertyIds = new Set(target.properties.map(property => property.id));
+  const targetFields = new Set<string>();
+  for (const field of mapping.fields) {
+    if (!field.targetPropertyId) continue;
+    if (!propertyIds.has(field.targetPropertyId) || targetFields.has(field.targetPropertyId))
+      throw new Error("Data Connection mirror promotion contains an invalid property mapping.");
+    targetFields.add(field.targetPropertyId);
+  }
+  const primary = mapping.fields.find(field => field.targetPropertyId === target.primaryKey);
+  if (!primary || primary.sourceField !== mapping.primaryKeyField)
+    throw new Error("Data Connection mirror promotion requires an explicit mapped primary key.");
+  const objectType = {...target, properties: target.properties.map(property => ({...property,
+    sourceField: mapping.fields.find(field => field.targetPropertyId === property.id)?.sourceField ?? property.sourceField}))};
+  const record = dataConnectionMirroredDatasetRowObjectRecord(row, objectType);
+  const primaryValue = record.properties[target.primaryKey];
+  if ((typeof primaryValue !== "string" && typeof primaryValue !== "number") || !String(primaryValue).trim())
+    throw new Error("Data Connection mirror promoted Object has no primary key value.");
+  return {...record, objectId: String(primaryValue)};
 }
 
 export function dataConnectionMirroredDatasetRowObjectRecord(

@@ -1,6 +1,8 @@
 import type { PlatformObjectRecord } from "#shared/objects";
+import type { OntologyResourceBinding } from "#shared/ontology";
 import { Button, Callout, Icon, InputGroup, Spinner, Tag } from "@blueprintjs/core";
 import { useEffect, useMemo, useRef, useState } from "react";
+import type { Locale } from "../../../i18n";
 import type { ActionType, ObjectType } from "../../../shared/types";
 import {
   loadObjectExplorerActionTypes,
@@ -13,32 +15,39 @@ import {
   objectExplorerInlineEditValue,
   type ObjectExplorerPendingInlineEdit
 } from "../domain/objectExplorerInlineEditModel";
-import { displayRecordValue, recordColumns } from "../domain/objectExplorerModel";
+import { displayRecordValue } from "../domain/objectExplorerModel";
+import { objectExplorerActionMatchesBinding } from "../domain/objectExplorerSelection";
+import { objectExplorerPropertyLabel } from "../domain/objectExplorerFilterModel";
 import {
   OBJECT_RESULTS_ROW_HEIGHT,
   objectResultsVirtualWindow
 } from "./objectResultsVirtualization";
 
 export function ObjectResultsTable({
+  actionBinding,
+  columns,
   copy,
-  error,
+  loadFailed,
   loading,
+  locale,
   objectType,
   projectId,
   records,
   selectedObjectId,
   onSelect
 }: {
+  actionBinding?: OntologyResourceBinding;
+  columns: string[];
   copy: ObjectExplorerCopy;
-  error: string | null;
+  loadFailed: boolean;
   loading: boolean;
+  locale: Locale;
   objectType: ObjectType;
   projectId?: string | null;
   records: PlatformObjectRecord[];
   selectedObjectId: string | null;
   onSelect: (record: PlatformObjectRecord) => void;
 }) {
-  const columns = recordColumns(objectType, records);
   const [actions, setActions] = useState<ActionType[]>([]);
   const [actionLoadError, setActionLoadError] = useState<string | null>(null);
   const [pending, setPending] = useState<Map<string, ObjectExplorerPendingInlineEdit>>(new Map());
@@ -52,6 +61,7 @@ export function ObjectResultsTable({
     () => objectExplorerInlineEditBindings(objectType, actions),
     [actions, objectType]
   );
+  const properties = new Map((objectType.properties ?? []).map((property) => [property.id, property]));
   const pendingEdits = [...pending.values()];
   const activeActionId = pendingEdits[0]?.actionTypeId;
   const virtualWindow = useMemo(() => objectResultsVirtualWindow({
@@ -89,7 +99,7 @@ export function ObjectResultsTable({
     const controller = new AbortController();
     setActionLoadError(null);
     void loadObjectExplorerActionTypes(projectId, controller.signal).then((response) => {
-      if (!controller.signal.aborted) setActions(response.actionTypes);
+      if (!controller.signal.aborted) setActions(response.actionTypes.filter(action => objectExplorerActionMatchesBinding(action, actionBinding)));
     }).catch((error: unknown) => {
       if (!controller.signal.aborted) {
         setActions([]);
@@ -97,7 +107,7 @@ export function ObjectResultsTable({
       }
     });
     return () => controller.abort();
-  }, [projectId]);
+  }, [actionBinding, projectId]);
 
   function updateInlineEdit(record: PlatformObjectRecord, propertyId: string, rawValue: string) {
     const binding = bindings.get(propertyId);
@@ -153,12 +163,10 @@ export function ObjectResultsTable({
     }
   }
 
-  if (loading && !records.length) {
-    return <div className="object-explorer-results-state"><Spinner size={28} /></div>;
+  if (loading) {
+    return <div className="object-explorer-results-state" role="status"><Spinner size={28} />{copy.searching}</div>;
   }
-  if (error) {
-    return <div className="object-explorer-results-state danger"><Icon icon="error" />{copy.loadFailed}<small>{error}</small></div>;
-  }
+  if (loadFailed) return null;
   if (!records.length) {
     return <div className="object-explorer-results-state"><Icon icon="search" />{copy.noRecords}</div>;
   }
@@ -172,16 +180,18 @@ export function ObjectResultsTable({
       <table aria-rowcount={records.length + 1} className="object-explorer-table">
         <thead>
           <tr>
-            <th aria-label="Selection" />
-            <th>Object</th>
-            {columns.map((column) => <th key={column}>{column}</th>)}
+            <th>{copy.objects}</th>
+            {columns.map((id) => {
+              const property = properties.get(id);
+              return <th key={id}>{property ? objectExplorerPropertyLabel(property, locale) : id}</th>;
+            })}
             <th />
           </tr>
         </thead>
         <tbody>
           {virtualWindow.topSpacerHeight > 0 ? (
             <tr aria-hidden="true" className="object-explorer-virtual-spacer">
-              <td colSpan={columns.length + 3} style={{ height: virtualWindow.topSpacerHeight }} />
+              <td colSpan={columns.length + 2} style={{ height: virtualWindow.topSpacerHeight }} />
             </tr>
           ) : null}
           {visibleRecords.map((record, visibleIndex) => (
@@ -191,7 +201,6 @@ export function ObjectResultsTable({
               key={`${record.objectTypeId}:${record.objectId}`}
               style={{ height: OBJECT_RESULTS_ROW_HEIGHT }}
             >
-              <td><input aria-label={`Select ${record.objectId}`} type="checkbox" /></td>
               <td>
                 <button className="object-explorer-record-link" onClick={() => onSelect(record)} type="button">
                   <strong>{record.displayName || record.objectId}</strong>
@@ -228,7 +237,7 @@ export function ObjectResultsTable({
           ))}
           {virtualWindow.bottomSpacerHeight > 0 ? (
             <tr aria-hidden="true" className="object-explorer-virtual-spacer">
-              <td colSpan={columns.length + 3} style={{ height: virtualWindow.bottomSpacerHeight }} />
+              <td colSpan={columns.length + 2} style={{ height: virtualWindow.bottomSpacerHeight }} />
             </tr>
           ) : null}
         </tbody>
@@ -243,7 +252,7 @@ export function ObjectResultsTable({
           <div>
             <Button
               disabled={submitting}
-              text="Discard inline edits"
+              text={copy.discardInlineEdits}
               onClick={() => {
                 setPending(new Map());
                 setSubmissionError(null);
@@ -252,7 +261,7 @@ export function ObjectResultsTable({
             <Button
               intent="primary"
               loading={submitting}
-              text="Submit inline edits"
+              text={copy.submitInlineEdits}
               onClick={() => void submitInlineEdits()}
             />
           </div>
@@ -261,7 +270,7 @@ export function ObjectResultsTable({
       {submissionError ? <Callout compact intent="danger">{submissionError}</Callout> : null}
       {proposalId ? (
         <Callout compact icon="endorsed" intent="success">
-          Inline edit proposal <code>{proposalId}</code> was created for governed review.
+          {copy.inlineEditProposalCreated(proposalId)}
         </Callout>
       ) : null}
     </div>

@@ -7,8 +7,11 @@ import type {
 } from "#shared/ontology";
 import type {
   DataConnectionMirroredDatasetRowCursor,
+  DataConnectionMirroredDatasetRowPageReader,
   DataConnectionMirrorDatasetPersistence
 } from "../../data_connection/storage/data_connection_mirror_dataset_persistence.js";
+import { requireDataConnectionTenantScope, type DataConnectionTenantScope } from "../../data_connection/scope/project_scope.js";
+import { dataConnectionSourceAccessAllowed } from "../../data_connection/scope/scope.js";
 
 const DEFAULT_PAGE_LIMIT = 1_000;
 const MAX_PAGE_LIMIT = 5_000;
@@ -44,8 +47,10 @@ export interface OntologyRelationshipCandidateObjectTypeDeclaration {
   properties: Array<{ id: string; sourceField?: string }>;
 }
 
-export interface OntologyRelationshipCandidateDiscoveryOptions {
+export interface OntologyRelationshipCandidateDiscoveryOptions extends DataConnectionTenantScope {
   projectId: string;
+  actor?: string;
+  actorGroups?: string[];
   objectTypes: readonly OntologyRelationshipCandidateObjectTypeDeclaration[];
   existingLinkEndpointPairs?: ReadonlySet<string>;
   existingLinkObjectTypePairs?: ReadonlySet<string>;
@@ -71,6 +76,8 @@ export async function discoverOntologyRelationshipCandidates(
 ): Promise<OntologyRelationshipCandidatesResponse> {
   const projectId = options.projectId.trim();
   if (!projectId) throw new Error("Relationship candidate discovery requires projectId.");
+  const tenant = requireDataConnectionTenantScope(options);
+  const sourceScope = { ...tenant, projectId, actor: options.actor, actorGroups: options.actorGroups, sourceAccessMode: "read" as const };
   const pageLimit = boundedInteger(options.pageLimit, DEFAULT_PAGE_LIMIT, 1, MAX_PAGE_LIMIT);
   const maxDistinctValues = boundedInteger(
     options.maxDistinctValuesPerProperty,
@@ -89,33 +96,30 @@ export async function discoverOntologyRelationshipCandidates(
   }
 
   let scannedRows = 0;
-  let cursor: DataConnectionMirroredDatasetRowCursor | undefined;
-  const seenCursors = new Set<string>();
-  do {
-    const page = await persistence.listRowsPage(namespace, {
-      activeOnly: true,
-      limit: pageLimit,
-      filters: { projectId },
-      ...(cursor ? { cursor } : {})
-    });
-    for (const row of page.rows) {
-      const objectTypeId = row.targetObjectTypeId?.trim();
-      if (!objectTypeId) continue;
-      const objectDeclarations = declarationsByObjectType.get(objectTypeId);
-      if (!objectDeclarations?.length) continue;
-      scannedRows += 1;
-      accumulateRelationshipPropertyValues(row, objectDeclarations, accumulators, maxDistinctValues);
-    }
-    const nextCursor = page.nextCursor;
-    if (!nextCursor) {
-      cursor = undefined;
-    } else {
-      const cursorKey = `${nextCursor.updatedAt}:${nextCursor.rowId}`;
-      if (seenCursors.has(cursorKey)) throw new Error("Relationship candidate discovery cursor did not advance.");
-      seenCursors.add(cursorKey);
+  const scan = async (readPage: DataConnectionMirroredDatasetRowPageReader) => {
+    let cursor: DataConnectionMirroredDatasetRowCursor | undefined;
+    const seenCursors = new Set<string>();
+    do {
+      const page = await readPage({ activeOnly: true, limit: pageLimit, filters: { ...tenant, projectId }, cursor });
+      for (const row of page.rows) {
+        const objectDeclarations = declarationsByObjectType.get(row.targetObjectTypeId?.trim() ?? "");
+        if (!objectDeclarations?.length || !dataConnectionSourceAccessAllowed(row.security, sourceScope)) continue;
+        scannedRows += 1;
+        accumulateRelationshipPropertyValues(row, objectDeclarations, accumulators, maxDistinctValues);
+      }
+      const nextCursor = page.nextCursor;
+      if (nextCursor) {
+        const cursorKey = JSON.stringify([nextCursor.updatedAt, nextCursor.rowId, nextCursor.mirrorId]);
+        if (seenCursors.has(cursorKey)) throw new Error("Relationship candidate discovery cursor did not advance.");
+        seenCursors.add(cursorKey);
+      }
       cursor = nextCursor;
-    }
-  } while (cursor);
+    } while (cursor);
+  };
+  if (declarationsByObjectType.size) {
+    if (persistence.withRowsSnapshot) await persistence.withRowsSnapshot(namespace, tenant, scan);
+    else await scan(page => persistence.listRowsPage(namespace, page));
+  }
 
   const candidates = relationshipCandidatesFromAccumulators(
     [...accumulators.values()],

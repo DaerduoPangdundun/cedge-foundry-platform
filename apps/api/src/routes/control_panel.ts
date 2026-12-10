@@ -157,8 +157,15 @@ export async function handleControlPanelRoutes(
       const actor = await requireControlPanelReader(request, context);
       const controlPanel = await controlPanelForRequest(request, context);
       const approval = await findControlPanelApproval(controlPanel, approvalDecisionRoute.approvalId);
+      const projectId = readControlPanelApprovalListQuery(url).projectId;
+      if (projectId && approval?.payload?.projectId !== projectId) {
+        throw new HttpRouteError("Control Panel approval does not belong to this project", 404);
+      }
       requireGenericApprovalOperation(approval?.payload, "decide");
       const body = await readJsonBodyWithSchema(request, controlPanelApprovalDecisionRequestSchema);
+      if (body.allowSelfApproval && !body.selfApprovalReason?.trim()) {
+        throw new HttpRouteError("Administrator self approval requires a review reason", 400);
+      }
       sendJson(response, await controlPanel.decideApproval(
         approvalDecisionRoute.approvalId,
         decision === "approve" ? "approved" : "rejected",
@@ -168,11 +175,11 @@ export async function handleControlPanelRoutes(
           actorPrincipalId: actor.userId,
           actorAliases: [actor.userId, actor.username, actor.displayName].filter((value): value is string => Boolean(value?.trim())),
           actorRoles: actor.roles,
-          // The route verifies platform.admin, but HTTP requests cannot grant
-          // themselves the separate break-glass exception required for self approval.
+          // Identity and admin permission come from the authenticated route guard.
+          // Explicit self approval is recorded by the service as an audited exception.
           actorIsPlatformAdmin: true,
-          allowSelfApproval: false,
-          selfApprovalReason: undefined
+          allowSelfApproval: body.allowSelfApproval === true,
+          selfApprovalReason: body.allowSelfApproval ? body.selfApprovalReason?.trim() : undefined
         }
       ));
     } catch (error) {
@@ -268,6 +275,10 @@ async function findControlPanelApproval(
 }
 
 function readControlPanelApprovalListQuery(url: URL): ControlPanelApprovalListQuery {
+  const projectId = url.searchParams.get("projectId")?.trim();
+  if (url.searchParams.has("projectId") && (!projectId || !/^[a-zA-Z0-9_.:-]+$/.test(projectId))) {
+    throw new HttpRouteError("invalid control panel approval project id", 400);
+  }
   const rawLimit = url.searchParams.get("limit")?.trim();
   const rawStatus = url.searchParams.get("status")?.trim();
   const moduleId = url.searchParams.get("moduleId")?.trim();
@@ -292,6 +303,7 @@ function readControlPanelApprovalListQuery(url: URL): ControlPanelApprovalListQu
   }
   return {
     ...(limit !== undefined ? { limit } : {}),
+    ...(projectId ? { projectId } : {}),
     ...(rawStatus ? { status: rawStatus as ControlPanelApprovalStatus } : {}),
     ...(moduleId ? { moduleId } : {}),
     ...(cursorCreatedAt && cursorApprovalId ? {

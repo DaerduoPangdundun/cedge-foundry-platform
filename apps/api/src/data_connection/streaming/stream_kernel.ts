@@ -17,6 +17,7 @@ import type {
 } from "../../core/persistence/platform_persistence_service.js";
 import type { PlatformBlobStore } from "../../core/persistence/platform_blob_store.js";
 import { requireDataConnectionTenantScope } from "../scope/project_scope.js";
+import type { DataConnectionStreamRecordPageOptions } from "../storage/data_connection_stream_persistence.js";
 import { compareDataConnectionSourceCheckpoints } from "./stream_checkpoint_order.js";
 
 const STREAM_RESOURCE_TYPE = "stream";
@@ -107,6 +108,7 @@ export interface DataConnectionStreamReadRequest {
   partitionId?: number;
   checkpointScope?: string;
   storageTier?: DataConnectionStreamRecord["storageTier"];
+  sourcePositions?: DataConnectionStreamRecordPageOptions["sourcePositions"];
   receivedAtOrAfter?: string;
   receivedAtBefore?: string;
   limit?: number;
@@ -404,6 +406,7 @@ export function createDataConnectionStreamKernel(
         ...(request.partitionId === undefined ? {} : { partitionId: request.partitionId }),
         ...(request.checkpointScope === undefined ? {} : { checkpointScope: request.checkpointScope.trim() }),
         ...(request.storageTier ? { storageTier: request.storageTier } : {}),
+        ...(request.sourcePositions ? { sourcePositions: request.sourcePositions } : {}),
         ...(request.receivedAtOrAfter ? { receivedAtOrAfter: request.receivedAtOrAfter } : {}),
         ...(request.receivedAtBefore ? { receivedAtBefore: request.receivedAtBefore } : {}),
         ...(request.limit === undefined ? {} : { limit: request.limit }),

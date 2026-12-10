@@ -1,3 +1,15 @@
+import {
+  previewPropertyKeys,
+  previewPropertyLabel,
+  formatPreviewValue,
+  formatPreviewMetricValue,
+  configurationString,
+  configurationStringArray,
+  configurationStringRecord,
+  configurationNumber,
+  message,
+  mapActionParameterValues,
+} from "./workshopCanonicalPreviewFormatting";
 import { Button, ButtonGroup, Callout, Card, Icon, Tag } from "@blueprintjs/core";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import {
@@ -11,6 +23,7 @@ import {
   type WorkshopWidgetInstance,
 } from "#shared/workshop";
 import type { PlatformObjectRecord } from "#shared/objects";
+import { filterWorkshopCollection } from "../model/workshopCollectionFilter";
 import {
   isMachineryWidgetSettings,
   machineryProcessObjectIdFromRootInputPort,
@@ -30,6 +43,8 @@ import {
   workshopRuntimeObjectFromPlatformRecord,
 } from "../model/workshopObjectRuntime";
 import { mergeMachineryRuntimeObjectSetPage } from "../model/workshopRuntimeObjectSetPagination";
+import { workshopLiveFilter } from "../model/workshopLiveQuery";
+import { startWorkshopLiveRefresh } from "../model/workshopLiveRefresh";
 import { executeWorkshopCanonicalEvent } from "../model/workshopCanonicalEventRuntime";
 import {
   isWorkshopTemporalRuntimeUpdate,
@@ -37,6 +52,7 @@ import {
 } from "../model/workshopCanonicalMapRuntime";
 import {
   loadWorkshopCanonicalObjectType,
+  loadWorkshopLiveObjectType,
   loadWorkshopSavedObjectSet,
   runWorkshopWidget,
 } from "../clients/workshopClient";
@@ -51,8 +67,10 @@ import { WorkshopCanonicalActionWidgetPreview } from "./WorkshopCanonicalActionW
 import { WorkshopNestedPreviewTabs } from "./WorkshopNestedPreviewTabs";
 import { WorkshopRuntimePageTabs } from "./WorkshopRuntimePageTabs";
 import { useI18n } from "../../../i18n/context";
+import { EditableWorkshopSection, WorkshopLayoutEditing } from "./WorkshopLayoutEditing";
 
-export function ModulePreview({ actionTypes, binding, compiled, module, onPageIdChange, onWidgetSelect, pageId, projectId, selectedWidgetId, variablesById }: {
+export function ModulePreview({ actionTypes, binding, compiled, module, onPageIdChange, onWidgetSelect, onLayoutUpdate, pageId, projectId, selectedWidgetId, variablesById }: {
+  onLayoutUpdate?: (change: (draft: WorkshopDraftPayload) => WorkshopDraftPayload) => void;
   actionTypes: ActionType[];
   binding: WorkshopResourceBinding | null;
   compiled?: WorkshopCompiledModule;
@@ -73,12 +91,9 @@ export function ModulePreview({ actionTypes, binding, compiled, module, onPageId
   const moduleLoadKeyRef = useRef<string | null>(null);
   const visibleLayerObjectsRef = useRef(new Map<string, Map<string, WorkshopRuntimeObject[]>>());
   const [runtimeError, setRuntimeError] = useState<string | null>(null);
-  const objectSetSourceKey = module.variables.map((variable) => {
-    const definition = variable.definition;
-    return definition.kind === "ontology_object_set"
-      ? `${variable.id}:${definition.savedObjectSetId ?? definition.objectTypeIds.join(",")}`
-      : "";
-  }).filter(Boolean).sort().join("\u0000");
+  const refreshingRef = useRef(false);
+  const refreshStateRef = useRef({ runtimeObjectSets, loadingObjectSetId });
+  refreshStateRef.current = { runtimeObjectSets, loadingObjectSetId };
   const staticRuntimeValues = useMemo(() => Object.fromEntries(
     module.variables.flatMap((variable) => {
       if (variable.definition.kind === "static") {
@@ -98,6 +113,30 @@ export function ModulePreview({ actionTypes, binding, compiled, module, onPageId
     [runtimeValueOverrides, staticRuntimeValues]
   );
 
+  const objectSetSourceKey = module.variables.map((variable) => {
+    const definition = variable.definition;
+    return definition.kind === "ontology_object_set"
+      ? `${variable.id}:${definition.membershipMode ?? "snapshot"}:${definition.savedObjectSetId ?? definition.objectTypeIds.join(",")}:${JSON.stringify([definition, (definition.filters ?? []).map(filter => filter.valueVariableId ? runtimeValues[filter.valueVariableId] : filter.value)])}`
+      : "";
+  }).filter(Boolean).sort().join("\u0000");
+  const hasLiveSource = module.variables.some(variable => variable.definition.kind === "ontology_object_set"
+    && variable.definition.membershipMode === "live" && !variable.definition.savedObjectSetId);
+  useEffect(() => {
+    if (!projectId || !hasLiveSource) return;
+    return startWorkshopLiveRefresh({
+      canRefresh: () => {
+        if (document.hidden || refreshingRef.current || refreshStateRef.current.loadingObjectSetId) return false;
+        const focused = document.activeElement;
+        if (focused instanceof HTMLElement && (focused.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(focused.tagName))) return false;
+        // Keep selected objects, action forms and expanded result pages stable while in use.
+        return !Object.values(refreshStateRef.current.runtimeObjectSets).some(set =>
+          (set.source.kind === "widget_materialized" && set.records.length > 0)
+          || (set.source.kind === "live_ontology" && set.records.length > 200));
+      },
+      refresh: () => setRuntimeRefreshRevision(revision => revision + 1),
+    });
+  }, [projectId, objectSetSourceKey, hasLiveSource]);
+
   useEffect(() => {
     eventRuntimeStateRef.current = compiled ? createWorkshopRuntimeState(compiled.module) : null;
   }, [compiled]);
@@ -114,6 +153,7 @@ export function ModulePreview({ actionTypes, binding, compiled, module, onPageId
       return;
     }
     const controller = new AbortController();
+    refreshingRef.current = true;
     const sources = module.variables.flatMap((variable) => {
       const definition = variable.definition;
       if (
@@ -123,13 +163,27 @@ export function ModulePreview({ actionTypes, binding, compiled, module, onPageId
       ) return [];
       return [{
         variableId: variable.id,
+        definition,
         objectSetId: definition.savedObjectSetId,
+        live: definition.membershipMode === "live",
         objectTypeIds: definition.objectTypeIds,
       }];
     });
     setRuntimeError(null);
     void Promise.all(sources.map(async (source) => {
       try {
+        if (source.live && !source.objectSetId && source.objectTypeIds.length === 1) {
+          const objectTypeId = source.objectTypeIds[0]!;
+          const filterExpression = workshopLiveFilter(source.definition, runtimeValues);
+          const response = await loadWorkshopLiveObjectType({ objectTypeId, projectId, filterExpression, signal: controller.signal });
+          return { variableId: source.variableId, error: null, objectSet: {
+            objectTypeId, records: response.items.map(workshopRuntimeObjectFromPlatformRecord),
+            total: response.total, totalMode: response.totalMode ?? "lower_bound" as const,
+            hasMore: Boolean(response.page.nextCursor),
+            ...(response.page.nextCursor ? { nextCursor: response.page.nextCursor } : {}),
+            source: { kind: "live_ontology" as const, projectId, objectTypeId, ...(filterExpression ? { filterExpression } : {}) },
+          } };
+        }
         if (source.objectSetId && binding) {
           const response = await loadWorkshopSavedObjectSet({
             binding,
@@ -186,8 +240,8 @@ export function ModulePreview({ actionTypes, binding, compiled, module, onPageId
       setRuntimeError(failures.length ? failures.join("\n") : null);
     }).catch((cause: unknown) => {
       if (!controller.signal.aborted) setRuntimeError(message(cause, i18n.t("workshop.operationFailed")));
-    });
-    return () => controller.abort();
+    }).finally(() => { if (!controller.signal.aborted) refreshingRef.current = false; });
+    return () => { controller.abort(); refreshingRef.current = false; };
   }, [binding?.projectId, binding?.resourceId, i18n, objectSetSourceKey, projectId, runtimeRefreshRevision]);
 
   const page = module.layout.pages.find((candidate) => candidate.id === pageId)
@@ -396,6 +450,24 @@ export function ModulePreview({ actionTypes, binding, compiled, module, onPageId
 
   async function loadMoreObjectSet(variableId: string): Promise<void> {
     const objectSet = runtimeObjectSets[variableId];
+    if (objectSet?.source.kind === "live_ontology" && objectSet.hasMore && objectSet.nextCursor && !loadingObjectSetId) {
+      const expected = objectSet;
+      setLoadingObjectSetId(variableId);
+      setRuntimeError(null);
+      try {
+        const output = await loadWorkshopLiveObjectType({ ...objectSet.source, cursor: objectSet.nextCursor });
+        if (output.page.nextCursor === objectSet.nextCursor) throw new Error("Object pagination did not advance");
+        setRuntimeObjectSets(current => {
+          if (current[variableId] !== expected) return current;
+          const records = new Map(expected.records.map(record => [record.id, record]));
+          for (const record of output.items.map(workshopRuntimeObjectFromPlatformRecord)) records.set(record.id, record);
+          return { ...current, [variableId]: { ...expected, records: [...records.values()], total: output.total,
+            totalMode: output.totalMode ?? "lower_bound", hasMore: Boolean(output.page.nextCursor), nextCursor: output.page.nextCursor ?? undefined } };
+        });
+      } catch (cause) { setRuntimeError(message(cause, i18n.t("workshop.operationFailed"))); }
+      finally { setLoadingObjectSetId(null); }
+      return;
+    }
     if (!objectSet?.hasMore || !objectSet.nextCursor
       || objectSet.source.kind !== "machinery_process_output"
       || loadingObjectSetId) return;
@@ -449,7 +521,7 @@ export function ModulePreview({ actionTypes, binding, compiled, module, onPageId
     );
   }
 
-  return <div className={`workshop-native-canonical__runtime-canvas${runtimeError ? " has-runtime-error" : ""}`}>
+  return <WorkshopLayoutEditing.Provider value={onLayoutUpdate}><div className={`workshop-native-canonical__runtime-canvas${runtimeError ? " has-runtime-error" : ""}`}>
     <WorkshopRuntimePageTabs
       activePageId={page?.id}
       label={i18n.t("workshop.pages.label")}
@@ -488,7 +560,7 @@ export function ModulePreview({ actionTypes, binding, compiled, module, onPageId
         onMapCreatedAction={runMapCreatedAction}
       />
     </div> : <Callout intent="warning">{i18n.t("workshop.preview.noPageConfigured")}</Callout>}
-  </div>;
+  </div></WorkshopLayoutEditing.Provider>;
 }
 
 interface PreviewNodeProps {
@@ -661,7 +733,9 @@ function PreviewNode({ actionTypes, binding, loadingObjectSetId, module, node, o
     if (widget.kind === "objectList" || widget.kind === "objectTable") {
       const inputVariableId = widget.inputs.objects?.variableId;
       const objectSet = inputVariableId ? runtimeObjectSets[inputVariableId] : undefined;
-      const records = objectSet?.records ?? [];
+      const sourceRecords = objectSet?.records ?? [];
+      const filter = widget.inputs.filter?.variableId ? runtimeValues[widget.inputs.filter.variableId] : undefined;
+      const records = filterWorkshopCollection(sourceRecords, filter);
       return wrapWidget(<PreviewObjectCollection
         hasMore={objectSet?.hasMore ?? false}
         kind={widget.kind}
@@ -671,9 +745,10 @@ function PreviewNode({ actionTypes, binding, loadingObjectSetId, module, node, o
         onLoadMore={inputVariableId ? () => void onLoadMoreObjectSet(inputVariableId) : undefined}
         onSelect={(record) => onWidgetOutput(widget, [workshopPlatformRecordFromRuntimeObject(record)])}
         pageSize={configurationNumber(widget.configuration.pageSize, 1, 100) ?? 12}
+        propertyLabels={configurationStringRecord(widget.configuration.propertyLabels)}
         propertyKeys={configurationStringArray(widget.configuration.propertyKeys)}
         records={records}
-        total={objectSet?.total ?? 0}
+        total={records === sourceRecords ? objectSet?.total ?? 0 : records.length}
       />);
     }
     if (widget.kind === "objectDetail") {
@@ -682,6 +757,7 @@ function PreviewNode({ actionTypes, binding, loadingObjectSetId, module, node, o
       return wrapWidget(<PreviewObjectDetail
         emptyMessage={configurationString(widget.configuration.emptyMessage) ?? i18n.t("workshop.preview.noSelectedObject")}
         name={widget.name}
+        propertyLabels={configurationStringRecord(widget.configuration.propertyLabels)}
         propertyKeys={configurationStringArray(widget.configuration.propertyKeys)}
         record={record}
       />);
@@ -719,7 +795,7 @@ function PreviewNode({ actionTypes, binding, loadingObjectSetId, module, node, o
     selectedWidgetId,
     variablesById
   };
-  if (node.kind === "section") return <section className="workshop-page-section preview"><header><span className="workshop-section-title-text">{node.title}</span></header><div className="workshop-section-body"><PreviewNode {...nestedPreviewProps} node={node.content} /></div></section>;
+  if (node.kind === "section") return <EditableWorkshopSection node={node}><PreviewNode {...nestedPreviewProps} node={node.content} /></EditableWorkshopSection>;
   if (node.kind === "container") return <div className={`workshop-canonical__preview-container workshop-canonical__preview-container--${node.direction}`}>{node.children.map((child) => <PreviewNode {...nestedPreviewProps} key={child.id} node={child} />)}</div>;
   if (node.kind === "tabs") return <WorkshopNestedPreviewTabs
     emptyMessage={i18n.t("workshop.preview.noTabsConfigured")}
@@ -773,7 +849,7 @@ function PreviewMetricCard({ label, name, precision, prefix, suffix, value }: {
   </Card>;
 }
 
-function PreviewObjectCollection({ emptyMessage, hasMore, kind, loading, name, onLoadMore, onSelect, pageSize, propertyKeys: configuredPropertyKeys, records, total }: {
+function PreviewObjectCollection({ emptyMessage, hasMore, kind, loading, name, onLoadMore, onSelect, pageSize, propertyKeys: configuredPropertyKeys, propertyLabels, records, total }: {
   emptyMessage: string;
   hasMore: boolean;
   kind: "objectList" | "objectTable";
@@ -782,6 +858,7 @@ function PreviewObjectCollection({ emptyMessage, hasMore, kind, loading, name, o
   onLoadMore?: () => void;
   onSelect: (record: WorkshopRuntimeObject) => void;
   pageSize: number;
+  propertyLabels: Record<string, string>;
   propertyKeys: string[];
   records: WorkshopRuntimeObject[];
   total: number;
@@ -806,7 +883,7 @@ function PreviewObjectCollection({ emptyMessage, hasMore, kind, loading, name, o
     {records.length === 0 ? <div className="workshop-canonical__empty-state" role="status">{emptyMessage}</div> : kind === "objectTable" ? (
       <div className="workshop-canonical__table-scroll">
         <table className="workshop-canonical__object-table">
-          <thead><tr><th>{i18n.t("workshop.preview.objectName")}</th>{propertyKeys.map((key) => <th key={key}>{previewPropertyLabel(key)}</th>)}</tr></thead>
+          <thead><tr><th>{i18n.t("workshop.preview.objectName")}</th>{propertyKeys.map((key) => <th key={key}>{propertyLabels[key] ?? previewPropertyLabel(key)}</th>)}</tr></thead>
           <tbody>{visibleRecords.map((record) => <tr key={`${record.objectTypeId}:${record.id}`}>
             <td><button type="button" onClick={() => onSelect(record)}>{record.title}</button></td>
             {propertyKeys.map((key) => <td key={key} title={formatPreviewValue(record.properties[key])}>{formatPreviewValue(record.properties[key])}</td>)}
@@ -840,9 +917,10 @@ function PreviewObjectCollection({ emptyMessage, hasMore, kind, loading, name, o
   </Card>;
 }
 
-function PreviewObjectDetail({ emptyMessage, name, propertyKeys: configuredPropertyKeys, record }: {
+function PreviewObjectDetail({ emptyMessage, name, propertyKeys: configuredPropertyKeys, propertyLabels, record }: {
   emptyMessage: string;
   name: string;
+  propertyLabels: Record<string, string>;
   propertyKeys: string[];
   record?: WorkshopRuntimeObject;
 }): JSX.Element {
@@ -855,7 +933,7 @@ function PreviewObjectDetail({ emptyMessage, name, propertyKeys: configuredPrope
     {record ? <>
       <h3>{record.title}</h3>
       <dl className="workshop-canonical__property-grid">
-        {propertyKeys.map((key) => <div key={key}><dt>{previewPropertyLabel(key)}</dt><dd>{formatPreviewValue(record.properties[key]) || i18n.t("workshop.none")}</dd></div>)}
+        {propertyKeys.map((key) => <div key={key}><dt>{propertyLabels[key] ?? previewPropertyLabel(key)}</dt><dd>{formatPreviewValue(record.properties[key]) || i18n.t("workshop.none")}</dd></div>)}
       </dl>
     </> : <div className="workshop-canonical__empty-state"><Icon icon="cube" /><span>{emptyMessage}</span></div>}
   </Card>;
@@ -876,103 +954,4 @@ function PreviewRelationshipGraph({ emptyMessage, maxNodes, name, onSelect, reco
       {visibleRecords.map((record, index) => <button className={index === 0 ? "workshop-graph-node primary" : "workshop-graph-node"} key={`${record.objectTypeId}:${record.id}`} onClick={() => onSelect(record)} type="button">{record.title}</button>)}
     </div> : <div className="workshop-canonical__empty-state"><Icon icon="layout-hierarchy" /><span>{emptyMessage}</span></div>}
   </Card>;
-}
-
-const WORKSHOP_PREVIEW_TECHNICAL_PROPERTIES = new Set([
-  "active", "contentDigest", "diagnostics", "displayName", "firstSeenAt", "kernel", "lastRunId",
-  "latestEventId", "mirrorId", "projectId", "provenance", "resourceId", "resourceType", "rowId",
-  "schemaDigest", "schemaVersion", "sourceId", "sourceInstanceId", "sourcePrimaryKey", "targetDatasetId",
-  "targetObjectTypeId", "updatedAt",
-]);
-
-function previewPropertyKeys(records: WorkshopRuntimeObject[], limit: number): string[] {
-  const keys = [...new Set(records.flatMap((record) => Object.keys(record.properties)))];
-  return keys
-    .filter((key) => !WORKSHOP_PREVIEW_TECHNICAL_PROPERTIES.has(key))
-    .filter((key) => records.some((record) => isPreviewScalar(record.properties[key])))
-    .filter((key) => records.some((record) => formatPreviewValue(record.properties[key]) !== record.title))
-    .sort((left, right) => previewPropertyScore(left) - previewPropertyScore(right))
-    .slice(0, limit);
-}
-
-function previewPropertyScore(key: string): number {
-  const normalized = key.toLowerCase();
-  if (normalized.endsWith("name")) return 0;
-  if (normalized.endsWith("id")) return 1;
-  if (normalized.includes("status") || normalized.includes("stage") || normalized.includes("priority")) return 2;
-  return 3;
-}
-
-function previewPropertyLabel(key: string): string {
-  const spaced = key.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replaceAll("_", " ");
-  return spaced.charAt(0).toUpperCase() + spaced.slice(1);
-}
-
-function isPreviewScalar(value: unknown): boolean {
-  return value == null || ["string", "number", "boolean"].includes(typeof value);
-}
-
-function formatPreviewValue(value: unknown): string {
-  if (value == null) return "";
-  if (typeof value === "boolean") return value ? "Yes" : "No";
-  if (typeof value === "string" || typeof value === "number") return String(value);
-  try {
-    return JSON.stringify(value);
-  } catch {
-    return String(value);
-  }
-}
-
-function formatPreviewMetricValue(value: unknown, precision?: number): string {
-  if (typeof value === "number" && precision !== undefined) {
-    return value.toLocaleString(undefined, {
-      maximumFractionDigits: precision,
-      minimumFractionDigits: precision,
-    });
-  }
-  return formatPreviewValue(value);
-}
-
-function configurationString(value: unknown): string | undefined {
-  return typeof value === "string" && value.trim() ? value : undefined;
-}
-
-function configurationStringArray(value: unknown): string[] {
-  return Array.isArray(value)
-    ? value.filter((entry): entry is string => typeof entry === "string" && entry.trim().length > 0)
-    : [];
-}
-
-function configurationNumber(value: unknown, minimum: number, maximum: number): number | undefined {
-  return typeof value === "number" && Number.isFinite(value)
-    ? Math.min(maximum, Math.max(minimum, Math.trunc(value)))
-    : undefined;
-}
-
-function message(cause: unknown, fallback = "Workshop operation failed."): string {
-  return cause instanceof Error ? cause.message : fallback;
-}
-
-function mapActionParameterValues(
-  value: unknown,
-  actionId: string,
-  runtimeValues: Readonly<Record<string, unknown>>,
-): Record<string, string> {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
-  const bindings = (value as Record<string, unknown>)[actionId];
-  if (!bindings || typeof bindings !== "object" || Array.isArray(bindings)) return {};
-  return Object.fromEntries(Object.entries(bindings).flatMap(([parameterId, variableId]) => {
-    if (typeof variableId !== "string" || !variableId.trim()) return [];
-    const current = runtimeValues[variableId];
-    const text = typeof current === "string"
-      ? current.trim()
-      : typeof current === "number" || typeof current === "boolean"
-        ? String(current)
-        : current && typeof current === "object" && !Array.isArray(current)
-          && (current as { __workshopTemporalTimestamp?: unknown }).__workshopTemporalTimestamp === true
-          && typeof (current as { timestamp?: unknown }).timestamp === "number"
-          ? String((current as { timestamp: number }).timestamp)
-          : undefined;
-    return text ? [[parameterId, text] as const] : [];
-  }));
 }

@@ -1,0 +1,67 @@
+section.cad-source-drawing-viewport[data-cad-appearance] {
+  --cad-border: #ccc;
+  --cad-accent: #4f79a6;
+  --cad-text: #333;
+  --cad-muted: #777;
+  --cad-panel: #fafafa;
+  --cad-toolbar: #eee;
+  --cad-input: #fff;
+  --cad-source-stage: #ededed;
+  color: var(--cad-text);
+  background: var(--cad-panel);
+  color-scheme: light;
+}
+
+section.cad-source-drawing-viewport[data-cad-appearance="dark"] {
+  --cad-border: #202020;
+  --cad-accent: #7b9fc5;
+  --cad-text: #d0d0d0;
+  --cad-muted: #a0a0a0;
+  --cad-panel: #2b2b2b;
+  --cad-toolbar: #303030;
+  --cad-input: #242424;
+  --cad-source-stage: #3b3b3b;
+  color-scheme: dark;
+}
+
+section.cad-source-drawing-viewport[data-cad-appearance] > .cad-native-model-stage.cad-source-drawing-stage {
+  color: var(--cad-text);
+  background: var(--cad-source-stage);
+}
+
+section.cad-source-drawing-viewport[data-cad-appearance] .cad-source-drawing-stage > .cad-viewport-toolbar {
+  color: var(--cad-text);
+  background: var(--cad-toolbar);
+  border-color: var(--cad-border);
+}
+
+section.cad-source-drawing-viewport[data-cad-appearance] .cad-source-drawing-stage > .cad-blender-tools {
+  color: var(--cad-text);
+  background: var(--cad-panel);
+  border-color: var(--cad-border);
+}
+
+section.cad-source-drawing-viewport[data-cad-appearance] .cad-source-drawing-stage > .cad-viewport-state {
+  color: var(--cad-text);
+  background: color-mix(in srgb, var(--cad-input) 85%, transparent);
+}
+
+section.cad-source-drawing-viewport[data-cad-appearance] .cad-viewport-toolbar .bp6-button.bp6-minimal:not(:disabled):not(.bp6-disabled),
+section.cad-source-drawing-viewport[data-cad-appearance] .cad-blender-tools .bp6-button.bp6-minimal:not(:disabled):not(.bp6-disabled) {
+  color: var(--cad-text);
+}
+
+section.cad-source-drawing-viewport[data-cad-appearance] .cad-viewport-toolbar .bp6-button.bp6-minimal:not(:disabled):not(.bp6-disabled) > .bp6-icon,
+section.cad-source-drawing-viewport[data-cad-appearance] .cad-blender-tools .bp6-button.bp6-minimal:not(:disabled):not(.bp6-disabled) > .bp6-icon {
+  color: inherit;
+}
+
+section.cad-source-drawing-viewport[data-cad-appearance] > .cad-source-drawing-handle {
+  color: var(--cad-muted);
+  background: var(--cad-toolbar);
+}
+
+section.cad-source-drawing-viewport[data-cad-appearance] > .cad-source-drawing-handle code {
+  color: var(--cad-text);
+  background: var(--cad-input);
+}

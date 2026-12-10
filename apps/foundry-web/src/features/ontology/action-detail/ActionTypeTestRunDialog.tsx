@@ -11,15 +11,17 @@ import {
   TextArea
 } from "@blueprintjs/core";
 import type {
-  ActionTestRunEvidenceRecord,
+  ActionTestRunEvidenceListResponse,
   ActionTestRunExecutionResponse,
   ActionTestRunPlanResponse
 } from "#shared/action-test-runs";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { LocalizedDialog } from "../../../components/LocalizedDialog";
 import { useI18n } from "../../../i18n/context";
+import { ApiError } from "../../../shared/api";
 import type { ActionParameter, ActionType } from "../../../shared/types";
 import {
+  actionTestRunPlanPath,
   executeActionTestRun,
   listActionTestRunEvidence,
   planActionTestRun
@@ -27,82 +29,181 @@ import {
 import "./ActionTypeTestRunDialog.css";
 
 type InputValues = Record<string, string | boolean>;
+type CheckedTestRun = { plan: ActionTestRunPlanResponse; parameters: Record<string, unknown> };
+
+type ActionTypeTestRunDialogProps = {
+  actionType: ActionType;
+  branchId: string;
+  projectId?: string | null;
+  isOpen: boolean;
+  onClose: () => void;
+};
 
 export function ActionTypeTestRunDialog({
   actionType,
+  branchId,
+  projectId,
   isOpen,
   onClose
-}: {
-  actionType: ActionType;
-  isOpen: boolean;
-  onClose: () => void;
+}: ActionTypeTestRunDialogProps) {
+  const anchor = useRef<HTMLSpanElement>(null);
+  const scopedAction = useMemo(() => projectId && !actionType.projectId?.trim() && !actionType.projectBinding?.projectId?.trim()
+    ? { ...actionType, projectId }
+    : actionType, [actionType, projectId]);
+  const parameters = useMemo(() => orderedParameters(actionType), [actionType]);
+  const requestPath = actionTestRunPlanPath(scopedAction, branchId);
+  const sessionKey = JSON.stringify([isOpen, actionType.id, actionType.version, requestPath, parameters]);
+  return (
+    <>
+      <span ref={anchor} hidden />
+      <ActionTypeTestRunSession
+        key={sessionKey}
+        actionType={scopedAction}
+        isOpen={isOpen}
+        onClose={onClose}
+        parameters={parameters}
+        portalContainer={anchor.current?.closest<HTMLElement>(".app-shell") ?? undefined}
+        requestPath={requestPath}
+      />
+    </>
+  );
+}
+
+function ActionTypeTestRunSession({
+  actionType,
+  isOpen,
+  onClose,
+  parameters,
+  portalContainer,
+  requestPath
+}: Omit<ActionTypeTestRunDialogProps, "branchId" | "projectId"> & {
+  parameters: ActionParameter[];
+  portalContainer?: HTMLElement;
+  requestPath: string | null;
 }) {
   const i18n = useI18n();
-  const parameters = useMemo(() => orderedParameters(actionType), [actionType]);
   const [values, setValues] = useState<InputValues>(() => initialValues(parameters));
-  const [plan, setPlan] = useState<ActionTestRunPlanResponse | null>(null);
+  const [checkedRun, setCheckedRun] = useState<CheckedTestRun | null>(null);
   const [execution, setExecution] = useState<ActionTestRunExecutionResponse | null>(null);
-  const [evidence, setEvidence] = useState<ActionTestRunEvidenceRecord[]>([]);
+  const [evidence, setEvidence] = useState<ActionTestRunEvidenceListResponse | null>(null);
   const [confirmed, setConfirmed] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const operation = useRef<AbortController | null>(null);
+  const plan = checkedRun?.plan ?? null;
+
+  useEffect(() => () => operation.current?.abort(), []);
 
   useEffect(() => {
-    if (!isOpen) return;
-    setValues(initialValues(parameters));
-    setPlan(null);
-    setExecution(null);
-    setConfirmed(false);
-    setError(null);
-  }, [actionType.id, actionType.version, isOpen, parameters]);
-
-  useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || !requestPath) return;
     const controller = new AbortController();
-    void listActionTestRunEvidence(actionType, controller.signal)
-      .then(setEvidence)
+    void listActionTestRunEvidence(requestPath, controller.signal)
+      .then((response) => {
+        if (!controller.signal.aborted) setEvidence(response);
+      })
       .catch((cause: unknown) => {
         if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : String(cause));
       });
     return () => controller.abort();
-  }, [actionType, isOpen]);
+  }, [actionType, isOpen, requestPath]);
 
-  async function submit(acknowledge = false) {
+  function startOperation() {
+    if (operation.current) return null;
+    const controller = new AbortController();
+    operation.current = controller;
     setLoading(true);
     setError(null);
+    return controller;
+  }
+
+  function finishOperation(controller: AbortController) {
+    if (controller.signal.aborted) return;
+    operation.current = null;
+    setLoading(false);
+  }
+
+  async function refreshAfterDefinitionChange(path: string, signal: AbortSignal) {
+    setCheckedRun(null);
+    setConfirmed(false);
+    setError(i18n.t("actionDetail.testRun.definitionChanged"));
+    setEvidence(null);
+    const updatedEvidence = await listActionTestRunEvidence(path, signal).catch(() => null);
+    if (!signal.aborted) setEvidence(updatedEvidence);
+  }
+
+  async function submit(acknowledge = false) {
+    if (!requestPath) return;
+    const controller = startOperation();
+    if (!controller) return;
     try {
-      const parametersPayload = parseParameters(parameters, values);
+      const previous = acknowledge ? checkedRun : null;
+      const parametersPayload = previous?.parameters ?? parseParameters(parameters, values);
       setExecution(null);
-      const result = await planActionTestRun(actionType, {
+      setConfirmed(false);
+      const result = await planActionTestRun(requestPath, {
         definitionVersion: actionType.version,
         parameters: parametersPayload,
-        ...(acknowledge && plan ? { acknowledgedExternalCallDigest: plan.externalCallDigest } : {})
-      });
-      setPlan(result);
+        ...(previous ? {
+          ...(previous.plan.supportsDefinitionDigestPin ? { expectedDefinitionDigest: previous.plan.definitionDigest } : {}),
+          acknowledgedExternalCallDigest: previous.plan.externalCallDigest
+        } : {})
+      }, controller.signal);
+      if (controller.signal.aborted) return;
+      if (previous && previous.plan.definitionDigest !== result.definitionDigest) {
+        await refreshAfterDefinitionChange(requestPath, controller.signal);
+        return;
+      }
+      setCheckedRun({ plan: result, parameters: parametersPayload });
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
-      setLoading(false);
+      finishOperation(controller);
     }
   }
 
   async function execute() {
-    if (!plan || plan.status !== "ready") return;
-    setLoading(true);
-    setError(null);
+    if (!requestPath || !checkedRun || checkedRun.plan.status !== "ready") return;
+    const controller = startOperation();
+    if (!controller) return;
     try {
-      const parametersPayload = parseParameters(parameters, values);
-      const result = await executeActionTestRun(actionType, {
-        definitionVersion: actionType.version,
-        parameters: parametersPayload,
-        acknowledgedExternalCallDigest: plan.externalCallDigest
-      });
+      const request = {
+        definitionVersion: checkedRun.plan.actionTypeVersion,
+        parameters: checkedRun.parameters,
+        acknowledgedExternalCallDigest: checkedRun.plan.externalCallDigest
+      };
+      // Older API instances still support the eligibility check, but reject an unknown request field.
+      const verified = checkedRun.plan.supportsDefinitionDigestPin
+        ? checkedRun.plan
+        : await planActionTestRun(requestPath, request, controller.signal);
+      if (controller.signal.aborted) return;
+      if (verified.definitionDigest !== checkedRun.plan.definitionDigest) {
+        await refreshAfterDefinitionChange(requestPath, controller.signal);
+        return;
+      }
+      if (verified.status !== "ready") {
+        setCheckedRun({ ...checkedRun, plan: verified });
+        setConfirmed(false);
+        return;
+      }
+      const result = await executeActionTestRun(requestPath, {
+        ...request,
+        ...(verified.supportsDefinitionDigestPin ? { expectedDefinitionDigest: verified.definitionDigest } : {})
+      }, controller.signal);
+      if (controller.signal.aborted) return;
       setExecution(result);
-      setEvidence(await listActionTestRunEvidence(actionType));
+      const refreshedEvidence = await listActionTestRunEvidence(requestPath, controller.signal);
+      if (!controller.signal.aborted) setEvidence(refreshedEvidence);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      if (controller.signal.aborted) return;
+      if (isDefinitionChange(cause)) {
+        await refreshAfterDefinitionChange(requestPath, controller.signal);
+      } else {
+        setCheckedRun(null);
+        setConfirmed(false);
+        setError(cause instanceof Error ? cause.message : String(cause));
+      }
     } finally {
-      setLoading(false);
+      finishOperation(controller);
     }
   }
 
@@ -111,6 +212,8 @@ export function ActionTypeTestRunDialog({
     <LocalizedDialog
       className="action-test-run-dialog"
       isOpen={isOpen}
+      portalClassName="action-test-run-portal"
+      portalContainer={portalContainer}
       title={i18n.t("actionDetail.testRun.title")}
       onClose={() => !loading && onClose()}
     >
@@ -122,18 +225,22 @@ export function ActionTypeTestRunDialog({
           <Callout intent="warning" title={i18n.t("actionDetail.testRun.unsavedTitle")}>
             {i18n.t("actionDetail.testRun.unsavedDescription")}
           </Callout>
+        ) : !requestPath ? <Callout intent="warning">{i18n.t("actionDetail.testRun.projectScopeRequired")}</Callout> : null}
+        {evidence ? (
+          <TestRunEvidenceSummary actionType={actionType} plan={plan} evidence={evidence} />
         ) : null}
-        <TestRunEvidenceSummary actionType={actionType} plan={plan} records={evidence} />
-        <section className="action-test-run-dialog__parameters">
+        <section className="action-test-run-dialog__parameters" aria-busy={loading}>
           <h4>{i18n.t("actionDetail.testRun.parameters")}</h4>
           {parameters.length ? parameters.map((parameter) => (
             <TestRunParameterInput
               key={parameter.id}
               parameter={parameter}
               value={values[parameter.id]}
+              busy={loading || !requestPath}
               onChange={(value) => {
+                if (operation.current) return;
                 setValues((current) => ({ ...current, [parameter.id]: value }));
-                setPlan(null);
+                setCheckedRun(null);
                 setExecution(null);
                 setConfirmed(false);
               }}
@@ -146,6 +253,7 @@ export function ActionTypeTestRunDialog({
         {plan?.status === "confirmation_required" ? (
           <Checkbox
             checked={confirmed}
+            disabled={loading}
             label={i18n.t("actionDetail.testRun.confirmExternalCalls", { count: i18n.number(plan.externalCalls.length) })}
             onChange={(event) => setConfirmed(event.currentTarget.checked)}
           />
@@ -158,7 +266,7 @@ export function ActionTypeTestRunDialog({
             intent="primary"
             icon="lab-test"
             loading={loading}
-            disabled={unsaved || (plan?.status === "confirmation_required" && !confirmed)}
+            disabled={!requestPath || (plan?.status === "confirmation_required" && !confirmed)}
             text={plan?.status === "ready"
               ? i18n.t("actionDetail.testRun.execute")
               : plan?.status === "confirmation_required"
@@ -174,20 +282,27 @@ export function ActionTypeTestRunDialog({
   );
 }
 
+function isDefinitionChange(cause: unknown): boolean {
+  return cause instanceof ApiError && cause.status === 409
+    && Boolean(cause.body && typeof cause.body === "object" && "code" in cause.body
+      && cause.body.code === "action_test_run_definition_changed");
+}
+
 function TestRunEvidenceSummary({
   actionType,
   plan,
-  records
+  evidence
 }: {
   actionType: ActionType;
   plan: ActionTestRunPlanResponse | null;
-  records: ActionTestRunEvidenceRecord[];
+  evidence: ActionTestRunEvidenceListResponse;
 }) {
   const i18n = useI18n();
-  const latest = plan ? records.find((record) =>
+  const definitionDigest = plan?.definitionDigest ?? evidence.definitionDigest;
+  const latest = definitionDigest ? evidence.records.find((record) =>
     record.status === "completed"
     && record.actionTypeVersion === actionType.version
-    && record.definitionDigest === plan.definitionDigest
+    && record.definitionDigest === definitionDigest
     && record.resultComputed
     && !record.ontologyEditsApplied
     && !record.postEffectsExecuted
@@ -313,23 +428,27 @@ function TestRunPlan({ plan }: { plan: ActionTestRunPlanResponse }) {
 function TestRunParameterInput({
   parameter,
   value,
+  busy,
   onChange
 }: {
   parameter: ActionParameter;
   value: string | boolean | undefined;
+  busy: boolean;
   onChange: (value: string | boolean) => void;
 }) {
   if (parameter.visibility === "hidden") return null;
+  const disabled = busy || parameter.inputMode === "read_only";
   const label = `${parameter.label ?? parameter.id}${parameter.required ? " *" : ""}`;
   if (parameter.type === "boolean") {
-    return <Checkbox checked={value === true} label={label} onChange={(event) => onChange(event.currentTarget.checked)} />;
+    return <Checkbox checked={value === true} disabled={disabled} label={label} onChange={(event) => onChange(event.currentTarget.checked)} />;
   }
-  if (parameter.type === "enum" && parameter.enumValues?.length) {
+  const choices = testRunParameterChoices(parameter);
+  if (choices) {
     return (
       <FormGroup label={label} labelFor={`test-run-${parameter.id}`} helperText={parameter.description}>
-        <HTMLSelect fill id={`test-run-${parameter.id}`} value={String(value ?? "")} onChange={(event) => onChange(event.currentTarget.value)}>
+        <HTMLSelect fill id={`test-run-${parameter.id}`} disabled={disabled} value={String(value ?? "")} onChange={(event) => onChange(event.currentTarget.value)}>
           <option value="" />
-          {parameter.enumValues.map((entry) => <option key={entry} value={entry}>{entry}</option>)}
+          {choices.map((entry) => <option key={entry} value={entry}>{entry}</option>)}
         </HTMLSelect>
       </FormGroup>
     );
@@ -341,6 +460,7 @@ function TestRunParameterInput({
         <TextArea
           fill
           id={`test-run-${parameter.id}`}
+          disabled={disabled}
           placeholder="JSON"
           rows={2}
           value={String(value ?? "")}
@@ -349,6 +469,7 @@ function TestRunParameterInput({
       ) : (
         <InputGroup
           id={`test-run-${parameter.id}`}
+          disabled={disabled}
           type={parameter.type === "number" ? "number" : "text"}
           value={String(value ?? "")}
           onChange={(event) => onChange(event.currentTarget.value)}
@@ -356,6 +477,15 @@ function TestRunParameterInput({
       )}
     </FormGroup>
   );
+}
+
+function testRunParameterChoices(parameter: ActionParameter): string[] | undefined {
+  const enumValues = parameter.enumValues?.length ? parameter.enumValues : undefined;
+  if (parameter.type === "enum") return enumValues;
+  if (parameter.type !== "object_type") return undefined;
+  const allowedTypes = parameter.allowedObjectTypeIds?.length ? parameter.allowedObjectTypeIds : undefined;
+  if (!enumValues || !allowedTypes) return enumValues ?? allowedTypes;
+  return enumValues.filter((value) => allowedTypes.includes(value));
 }
 
 function orderedParameters(actionType: ActionType): ActionParameter[] {
@@ -380,6 +510,7 @@ function initialValues(parameters: ActionParameter[]): InputValues {
 
 function parseParameters(parameters: ActionParameter[], values: InputValues): Record<string, unknown> {
   return Object.fromEntries(parameters.flatMap((parameter): Array<[string, unknown]> => {
+    if (parameter.visibility === "hidden" || parameter.inputMode === "read_only") return [];
     const value = values[parameter.id];
     if (typeof value === "boolean") return [[parameter.id, value]];
     const text = String(value ?? "").trim();
@@ -389,6 +520,7 @@ function parseParameters(parameters: ActionParameter[], values: InputValues): Re
       if (!Number.isFinite(number)) throw new Error(`${parameter.label ?? parameter.id} must be a number.`);
       return [[parameter.id, number]];
     }
+    if (parameter.type === "object_type" && testRunParameterChoices(parameter)) return [[parameter.id, text]];
     if (["array", "struct", "object_ref", "interface_ref", "object_type", "attachment", "media_reference", "file"].includes(parameter.type ?? "string")) {
       try {
         return [[parameter.id, JSON.parse(text) as unknown]];

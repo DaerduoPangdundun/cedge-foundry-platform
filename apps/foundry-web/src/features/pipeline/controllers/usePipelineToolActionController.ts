@@ -11,6 +11,7 @@ import type {
   JoinTransform,
   NodePosition,
   PipelineActionId,
+  PipelineDeployPanelEntryTab,
   PipelineEdge,
   PipelineLocalDeploymentStatus,
   PipelineLocalOutputRecord,
@@ -112,7 +113,7 @@ export interface UsePipelineToolActionControllerInput {
   openTransformEditorForNode: (node: PipelineNode | null, options?: { initialKind?: PipelineTransformEditorInitialKind }) => boolean;
   pipelineStarted: boolean;
   removeLocalPipelineNode: (nodeId: string) => boolean;
-  resetDeployPanelTab: () => void;
+  resetDeployPanelTab: (initialTab?: PipelineDeployPanelEntryTab) => void;
   removeUnavailableNotice: string;
   parametersNotice: string;
   runSelectedSyncs: (syncId: string | null, executionScope?: DataConnectionSyncRunExecutionScope) => Promise<void>;
@@ -156,7 +157,7 @@ export interface PipelineToolActionController {
   createGeotemporalSeriesSyncOutputFromMenu: () => void;
   deployPipeline: (scope?: PipelineDeploymentScope) => void;
   handleToolAction: (actionId: PipelineActionId, targetLabel?: string, origin?: PipelineToolActionOrigin) => void;
-  openDeployPanel: () => void;
+  openDeployPanel: (initialTab?: PipelineDeployPanelEntryTab) => void;
   openOutputTypeMenuForNode: (node: PipelineNode | null) => boolean;
   selectBatchInferenceNodeFor: (node: PipelineNode | null) => boolean;
   startPipelineFromWelcome: (actionId: PipelineWelcomeActionId) => void;
@@ -402,9 +403,9 @@ export function usePipelineToolActionController({
     closeModelPicker();
   }, [activeNode, closeModelPicker, selectBatchInferenceNodeFor]);
 
-  const openDeployPanel = useCallback(() => {
+  const openDeployPanel = useCallback((initialTab?: PipelineDeployPanelEntryTab) => {
     setOutputsCollapsed(false);
-    resetDeployPanelTab();
+    resetDeployPanelTab(initialTab);
     setOutputsPanelMode("deploy");
     startDeployPanelLoading();
     setActionMenuOpen(false);

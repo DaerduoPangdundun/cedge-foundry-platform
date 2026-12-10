@@ -2,6 +2,7 @@ import type { DeveloperApplicationRecord } from "#shared/developer-applications"
 import { AnchorButton, Button, Divider, Icon, Menu, MenuItem, Popover, Tag } from "@blueprintjs/core";
 import { useEffect, useRef, useState } from "react";
 import { useI18n } from "../../../i18n/context";
+import type { I18nApi, MessageKey } from "../../../i18n/core";
 import { localizedText } from "../../../shared/localized-text";
 import type { DeveloperApplicationOperations } from "../developerConsoleClient";
 import { copyToClipboard } from "../DeveloperConsoleModel";
@@ -13,6 +14,7 @@ export function DeveloperApplicationOntologyDocumentation({ application, operati
   operations: DeveloperApplicationOperations;
 }) {
   const i18n = useI18n();
+  const copy = developerApplicationDocumentationCopy(i18n);
   const readyVersion = operations.versions
     .filter((version) => version.status === "ready")
     .sort((left, right) => right.createdAt.localeCompare(left.createdAt))[0];
@@ -36,7 +38,7 @@ export function DeveloperApplicationOntologyDocumentation({ application, operati
   const linkedObject = objectTypes.find((objectType) => /supplier/i.test(objectType.id))
     ?? objectTypes.find((objectType) => objectType.id !== selectedObjectId);
   const linkedLabel = linkedObject ? osdkDocumentationLabel(localizedText(linkedObject.label, i18n.locale) ?? linkedObject.id) : "Supplier";
-  const objectSections = selectedObject ? osdkObjectDocumentationSections(objectLabel, linkedLabel) : [];
+  const objectSections = selectedObject ? osdkObjectDocumentationSections(objectLabel, linkedLabel, copy) : [];
 
   useEffect(() => {
     contentRef.current?.scrollTo({ top: 0 });
@@ -53,19 +55,19 @@ export function DeveloperApplicationOntologyDocumentation({ application, operati
   return (
     <section className="developer-console-api-docs" aria-label={i18n.t("developerConsole.detail.ontologySdkDocumentation")}>
       <aside className="developer-console-api-docs__sidebar">
-        <h2>API Documentation</h2>
-        <strong>GUIDES</strong>
-        <Button active={!selectedObject && !selectedInterface && !selectedAction && !selectedFunction} alignText="left" minimal onClick={() => { setSelectedObjectId(null); setSelectedInterfaceId(null); setSelectedActionId(null); setSelectedFunctionId(null); }} text="Load data" />
-        <Button alignText="left" minimal text="Upload attachments" />
-        <Button alignText="left" minimal text="Upload media" />
-        <AnchorButton alignText="left" href="#migrating" minimal rightIcon="share" text="Migrating to TypeScript SDK 2.0" />
-        <AnchorButton alignText="left" href="#marketplace" minimal rightIcon="share" text="Marketplace deployment" />
-        <AnchorButton alignText="left" href="#bootstrap" minimal rightIcon="share" text="Add an OSDK to a bootstrapped repository" />
+        <h2>{copy.apiDocumentation}</h2>
+        <strong>{copy.guides}</strong>
+        <Button active={!selectedObject && !selectedInterface && !selectedAction && !selectedFunction} alignText="left" minimal onClick={() => { setSelectedObjectId(null); setSelectedInterfaceId(null); setSelectedActionId(null); setSelectedFunctionId(null); }} text={copy.loadData} />
+        <Button alignText="left" minimal text={copy.uploadAttachments} />
+        <Button alignText="left" minimal text={copy.uploadMedia} />
+        <AnchorButton alignText="left" href="#migrating" minimal rightIcon="share" text={copy.migrateSdk} />
+        <AnchorButton alignText="left" href="#marketplace" minimal rightIcon="share" text={copy.marketplaceDeployment} />
+        <AnchorButton alignText="left" href="#bootstrap" minimal rightIcon="share" text={copy.addOsdkToRepository} />
         <Divider />
-        <strong>ADVANCED</strong>
-        <Button alignText="left" minimal text="Generate the SDK" />
+        <strong>{copy.advanced}</strong>
+        <Button alignText="left" minimal text={copy.generateSdk} />
         <Divider />
-        <strong>OBJECT TYPES</strong>
+        <strong>{copy.objectTypes}</strong>
         {objectTypes.map((objectType) => {
           const label = osdkDocumentationLabel(localizedText(objectType.label, i18n.locale) ?? objectType.id);
           const active = selectedObjectId === objectType.id;
@@ -91,25 +93,25 @@ export function DeveloperApplicationOntologyDocumentation({ application, operati
           );
         })}
         <Divider />
-        <strong>ACTION TYPES</strong>
+        <strong>{copy.actionTypes}</strong>
         {actionTypes.length ? actionTypes.map((actionType) => (
           <Button active={selectedActionId === actionType.id} alignText="left" icon="endorsed" key={actionType.id} minimal onClick={() => { setSelectedActionId(actionType.id); setSelectedObjectId(null); setSelectedInterfaceId(null); setSelectedFunctionId(null); }} text={actionType.title || actionType.id} />
-        )) : <span>No Action types</span>}
-        <strong>INTERFACES</strong>
+        )) : <span>{copy.noActionTypes}</span>}
+        <strong>{copy.interfaces}</strong>
         {interfaceTypes.length ? interfaceTypes.map((interfaceType) => (
           <Button active={selectedInterfaceId === interfaceType.id} alignText="left" icon="layout-auto" key={interfaceType.id} minimal onClick={() => { setSelectedInterfaceId(interfaceType.id); setSelectedObjectId(null); setSelectedActionId(null); setSelectedFunctionId(null); }} text={localizedText(interfaceType.label, i18n.locale) ?? interfaceType.id} />
-        )) : <span>No interfaces</span>}
-        <strong>FUNCTIONS</strong>
+        )) : <span>{copy.noInterfaces}</span>}
+        <strong>{copy.functions}</strong>
         {logicFunctions.length ? logicFunctions.map((definition) => (
           <Button active={selectedFunctionId === definition.id} alignText="left" icon="function" key={definition.id} minimal onClick={() => { setSelectedFunctionId(definition.id); setSelectedObjectId(null); setSelectedInterfaceId(null); setSelectedActionId(null); }} text={localizedText(definition.title, i18n.locale) ?? definition.id} />
-        )) : <span>No functions</span>}
+        )) : <span>{copy.noFunctions}</span>}
       </aside>
       <main className="developer-console-api-docs__content" ref={contentRef}>
         <header>
           <div>
             {selectedObject ? <Icon icon="folder-shared-open" size={26} /> : selectedInterface ? <Icon icon="layout-auto" size={26} /> : selectedAction ? <Icon icon="endorsed" size={26} /> : selectedFunction ? <Icon icon="function" size={26} /> : null}
-            <h1>{selectedObject ? `[OSDK] ${objectLabel}` : selectedInterface ? `[OSDK] ${interfaceLabel}` : selectedAction ? selectedAction.title : selectedFunction ? localizedText(selectedFunction.title, i18n.locale) ?? selectedFunction.id : "Loading data"}</h1>
-            {selectedObject ? <span>View in <strong>Ontologize Public Ontology</strong> <Icon icon="share" /></span> : null}
+            <h1>{selectedObject ? `[OSDK] ${objectLabel}` : selectedInterface ? `[OSDK] ${interfaceLabel}` : selectedAction ? selectedAction.title : selectedFunction ? localizedText(selectedFunction.title, i18n.locale) ?? selectedFunction.id : copy.loadingData}</h1>
+            {selectedObject ? <span>{copy.viewIn} <strong>{copy.publicOntology}</strong> <Icon icon="share" /></span> : null}
           </div>
           <div className="developer-console-api-docs__selectors">
             <Popover content={<Menu>{(["TypeScript", "Python", "Java", "cURL"] as const).map((item) => <MenuItem active={language === item} key={item} onClick={() => setLanguage(item)} text={item} />)}</Menu>} placement="bottom-end">
@@ -141,6 +143,8 @@ function DeveloperApplicationInterfaceDocumentation({ application, interfaceType
   interfaceType: DeveloperApplicationOperations["versions"][number]["resourceManifest"]["interfaceTypes"][number];
   language: DeveloperApplicationDocumentationLanguage;
 }) {
+  const i18n = useI18n();
+  const copy = developerApplicationDocumentationCopy(i18n);
   const properties = interfaceType.propertyRequirements ?? [];
   const accessor = interfaceType.id.replace(/[^A-Za-z0-9]+(.)/g, (_, character: string) => character.toUpperCase()).replace(/^[^A-Za-z_]/, "resource_");
   const code = language === "TypeScript"
@@ -152,10 +156,10 @@ function DeveloperApplicationInterfaceDocumentation({ application, interfaceType
         : `curl --request POST \\\n  --url "$FOUNDRY_URL/api/objects/query?projectId=${application.projectId}&scope=project" \\\n  --header "Authorization: Bearer $TOKEN"`;
   return (
     <article className="developer-console-api-docs__article">
-      <p>{localizedText(interfaceType.description, "en-US") ?? `Governed Ontology interface ${interfaceType.id}.`}</p>
-      <section><h2>Implemented by</h2><div>{interfaceType.implementedBy.map((id) => <Tag key={id}>{id}</Tag>)}</div></section>
-      <section><h2>Properties</h2>{properties.length ? <dl>{properties.map((property) => <div key={property.propertyId}><dt><code>{property.apiName ?? property.propertyId}</code></dt><dd>{property.type}{property.required ? " · required" : ""}</dd></div>)}</dl> : <p>No required properties.</p>}</section>
-      <section><h2>Query interface</h2><DeveloperApplicationReferenceCodeBlock code={code} endpoint="/api/objects/query" method="POST" /></section>
+      <p>{localizedText(interfaceType.description, i18n.locale) ?? copy.governedInterface(interfaceType.id)}</p>
+      <section><h2>{copy.implementedBy}</h2><div>{interfaceType.implementedBy.map((id) => <Tag key={id}>{id}</Tag>)}</div></section>
+      <section><h2>{copy.properties}</h2>{properties.length ? <dl>{properties.map((property) => <div key={property.propertyId}><dt><code>{property.apiName ?? property.propertyId}</code></dt><dd>{property.type}{property.required ? ` · ${copy.required}` : ""}</dd></div>)}</dl> : <p>{copy.noRequiredProperties}</p>}</section>
+      <section><h2>{copy.queryInterface}</h2><DeveloperApplicationReferenceCodeBlock code={code} endpoint="/api/objects/query" method="POST" /></section>
     </article>
   );
 }
@@ -164,24 +168,28 @@ export function osdkDocumentationLabel(label: string): string {
   return label.replace(/^\[OSDK\]\s*/i, "");
 }
 
-export function osdkObjectDocumentationSections(objectLabel: string, linkedLabel = "Supplier") {
+export function osdkObjectDocumentationSections(
+  objectLabel: string,
+  linkedLabel: string,
+  copy: DeveloperApplicationDocumentationCopy
+) {
   return [
-    { id: "load-single", label: `Load single [OSDK] ${objectLabel}` },
-    { id: "load-pages", label: `Load pages of [OSDK] ${objectLabel}s` },
-    { id: "load-all", label: `Load all [OSDK] ${objectLabel}s` },
-    { id: "load-ordered", label: "Load ordered results" },
-    { id: "load-linked", label: `Load linked [OSDK] ${linkedLabel}` },
-    { id: "filtering", label: "Filtering" },
-    { id: "search-filters", label: "Types of search filters" },
-    { id: "aggregations", label: "Aggregations" },
-    { id: "aggregation-types", label: "Types of aggregations" },
-    { id: "group-by-types", label: "Types of group bys" },
-    { id: "object-set-operations", label: "Object set operations" },
-    { id: "operation-types", label: "Types of operations" },
-    { id: "derived-properties", label: "Derived Properties" },
-    { id: "link-aggregations", label: "Types of link aggregations" },
-    { id: "metadata", label: `Load [OSDK] ${objectLabel} metadata` },
-    { id: "subscribe", label: "Subscribe to object sets" }
+    { id: "load-single", label: copy.loadSingle(objectLabel) },
+    { id: "load-pages", label: copy.loadPages(objectLabel) },
+    { id: "load-all", label: copy.loadAll(objectLabel) },
+    { id: "load-ordered", label: copy.loadOrderedResults },
+    { id: "load-linked", label: copy.loadLinked(linkedLabel) },
+    { id: "filtering", label: copy.filtering },
+    { id: "search-filters", label: copy.searchFilterTypes },
+    { id: "aggregations", label: copy.aggregations },
+    { id: "aggregation-types", label: copy.aggregationTypes },
+    { id: "group-by-types", label: copy.groupByTypes },
+    { id: "object-set-operations", label: copy.objectSetOperations },
+    { id: "operation-types", label: copy.operationTypes },
+    { id: "derived-properties", label: copy.derivedProperties },
+    { id: "link-aggregations", label: copy.linkAggregationTypes },
+    { id: "metadata", label: copy.loadMetadata(objectLabel) },
+    { id: "subscribe", label: copy.subscribeObjectSets }
   ];
 }
 
@@ -190,22 +198,23 @@ function DeveloperApplicationLoadingDataDocumentation({ application, language, o
   language: DeveloperApplicationDocumentationLanguage;
   objectTypes: NonNullable<DeveloperApplicationOperations["versions"][number]["resourceManifest"]>["objectTypes"];
 }) {
+  const copy = developerApplicationDocumentationCopy(useI18n());
   const objectType = objectTypes.find((candidate) => /delivery/i.test(candidate.id)) ?? objectTypes[0];
   const apiName = objectType?.id.replace(/^[^.]*\./, "") ?? "OsdkDeliveryLog";
   const endpoint = `/v2/ontologies/${application.projectId}/objects/${apiName}`;
   return (
     <div className="developer-console-api-docs__article">
-      <p>Load data from your Ontology through Foundry REST APIs or by using the auto-generated bindings in your application-specific SDK. You can load individual objects directly by their primary key, or load filtered and ordered lists of objects.</p>
+      <p>{copy.loadDataIntro}</p>
       <Divider />
-      <h2>Loading individual objects</h2>
-      <p>If you already have the primary key value for a given object, you can load that data using the API specific to the object type&apos;s API name. This returns the specific object if one exists, including all of its property values.</p>
-      <p>When using an SDK the returned object instance comes pre-prepared with methods for performing link traversal from the specific object to its related data.</p>
+      <h2>{copy.loadingIndividualObjects}</h2>
+      <p>{copy.loadingIndividualObjectsHelp}</p>
+      <p>{copy.sdkLinkTraversalHelp}</p>
       <DeveloperApplicationDocsCodeBlock application={application} endpoint={`${endpoint}/{primaryKey}`} language={language} objectName={apiName} variant="one" />
       <Divider />
-      <h2>Loading lists of objects</h2>
-      <h3>Loading pages</h3>
-      <p>The best way to load large sets of data is through paging. Specify the page size to request and pass a page token from a previous request to load additional pages.</p>
-      <p>This method returns a maximum of 10,000 objects; requests beyond this limit return an <code>ObjectsExceededLimit</code> error.</p>
+      <h2>{copy.loadingObjectLists}</h2>
+      <h3>{copy.loadingPages}</h3>
+      <p>{copy.loadingPagesHelp}</p>
+      <p>{copy.objectsLimitHelp}</p>
       <DeveloperApplicationDocsCodeBlock application={application} endpoint={endpoint} language={language} objectName={apiName} variant="page" />
     </div>
   );
@@ -220,35 +229,36 @@ function DeveloperApplicationObjectTypeDocumentation({ apiName, application, lan
   objectType: DeveloperApplicationOperations["versions"][number]["resourceManifest"]["objectTypes"][number];
 }) {
   const i18n = useI18n();
+  const copy = developerApplicationDocumentationCopy(i18n);
   const endpoint = `/v2/ontologies/${application.projectId}/objects/${apiName}`;
   return (
     <div className="developer-console-api-docs__article developer-console-api-docs__article--object">
-      <h3>Description</h3>
-      <p><em>{localizedText(objectType.description, i18n.locale) || "No description"}</em></p>
-      <h3>Properties</h3>
-      <div className="developer-console-api-docs__properties" role="table" aria-label={`${objectLabel} properties`}>
-        <div role="row"><strong>Property</strong><strong>API Name</strong><strong>Type</strong><strong>Description</strong></div>
+      <h3>{copy.description}</h3>
+      <p><em>{localizedText(objectType.description, i18n.locale) || copy.noDescription}</em></p>
+      <h3>{copy.properties}</h3>
+      <div className="developer-console-api-docs__properties" role="table" aria-label={copy.objectProperties(objectLabel)}>
+        <div role="row"><strong>{copy.property}</strong><strong>{copy.apiName}</strong><strong>{copy.type}</strong><strong>{copy.description}</strong></div>
         {objectType.properties.map((property) => (
           <div key={property.id} role="row">
             <span>{localizedText(property.label, i18n.locale) ?? property.id}</span>
             <code>{property.id}</code>
             <span>{property.type}</span>
-            <em>{localizedText(property.description, i18n.locale) || "No description"}</em>
+            <em>{localizedText(property.description, i18n.locale) || copy.noDescription}</em>
           </div>
         ))}
       </div>
       <Divider />
-      <section data-doc-section="load-single"><h2>Load single [OSDK] {objectLabel}</h2><h3>Parameters</h3><p><strong>primaryKey</strong> <code>string</code></p><p>The primary key of the [OSDK] {objectLabel} you want to fetch.</p><DeveloperApplicationDocsCodeBlock application={application} endpoint={`${endpoint}/{primaryKey}`} language={language} objectName={apiName} variant="one" /></section>
+      <section data-doc-section="load-single"><h2>{copy.loadSingle(objectLabel)}</h2><h3>{copy.parameters}</h3><p><strong>primaryKey</strong> <code>string</code></p><p>{copy.primaryKeyHelp(objectLabel)}</p><DeveloperApplicationDocsCodeBlock application={application} endpoint={`${endpoint}/{primaryKey}`} language={language} objectName={apiName} variant="one" /></section>
       <Divider />
-      <section data-doc-section="load-pages"><h2>Load pages of [OSDK] {objectLabel}s</h2><p>Load a list of objects of a requested page size, after a given page token if present.</p><h3>Parameters</h3><p><strong>pageSize</strong> <code>integer</code> (optional)</p><p><strong>pageToken</strong> <code>string</code> (optional)</p><DeveloperApplicationDocsCodeBlock application={application} endpoint={endpoint} language={language} objectName={apiName} variant="page" /></section>
+      <section data-doc-section="load-pages"><h2>{copy.loadPages(objectLabel)}</h2><p>{copy.loadPagesHelp}</p><h3>{copy.parameters}</h3><p><strong>pageSize</strong> <code>integer</code> ({copy.optional})</p><p><strong>pageToken</strong> <code>string</code> ({copy.optional})</p><DeveloperApplicationDocsCodeBlock application={application} endpoint={endpoint} language={language} objectName={apiName} variant="page" /></section>
       <Divider />
-      <section data-doc-section="load-all"><h2>Load all [OSDK] {objectLabel}s</h2><p>Loads all objects. Depending on the language, results can be a list with all rows or an iterator to loop through all rows.</p><DeveloperApplicationDocsCodeBlock application={application} endpoint="/v2/ontologies/objectSets/loadObjects" language={language} objectName={apiName} variant="all" /></section>
+      <section data-doc-section="load-all"><h2>{copy.loadAll(objectLabel)}</h2><p>{copy.loadAllHelp}</p><DeveloperApplicationDocsCodeBlock application={application} endpoint="/v2/ontologies/objectSets/loadObjects" language={language} objectName={apiName} variant="all" /></section>
       <Divider />
-      <section data-doc-section="load-ordered"><h2>Load ordered results</h2><p>Load an ordered list by specifying a sort direction for specific properties. Multiple <code>orderBy</code> calls can be chained together.</p><h3>Parameters</h3><p><strong>field</strong> <code>string</code></p><p><strong>direction</strong> <code>asc</code> | <code>desc</code></p><DeveloperApplicationDocsCodeBlock application={application} endpoint={endpoint} language={language} objectName={apiName} variant="ordered" /></section>
+      <section data-doc-section="load-ordered"><h2>{copy.loadOrderedResults}</h2><p>{copy.loadOrderedHelp}</p><h3>{copy.parameters}</h3><p><strong>field</strong> <code>string</code></p><p><strong>direction</strong> <code>asc</code> | <code>desc</code></p><DeveloperApplicationDocsCodeBlock application={application} endpoint={endpoint} language={language} objectName={apiName} variant="ordered" /></section>
       <Divider />
-      <section data-doc-section="load-linked"><h2>Load linked [OSDK] {linkedLabel}</h2><p>Load linked [OSDK] {linkedLabel} from an instance of [OSDK] {objectLabel}.</p><p><strong>primaryKey</strong> <code>string</code></p><p><strong>pageSize</strong> <code>integer</code> (optional)</p><p><strong>pageToken</strong> <code>string</code> (optional)</p><DeveloperApplicationDocsCodeBlock application={application} endpoint={`${endpoint}/{primaryKey}/links/${linkedLabel}`} language={language} objectName={apiName} variant="linked" /></section>
+      <section data-doc-section="load-linked"><h2>{copy.loadLinked(linkedLabel)}</h2><p>{copy.loadLinkedHelp(linkedLabel, objectLabel)}</p><p><strong>primaryKey</strong> <code>string</code></p><p><strong>pageSize</strong> <code>integer</code> ({copy.optional})</p><p><strong>pageToken</strong> <code>string</code> ({copy.optional})</p><DeveloperApplicationDocsCodeBlock application={application} endpoint={`${endpoint}/{primaryKey}/links/${linkedLabel}`} language={language} objectName={apiName} variant="linked" /></section>
       <Divider />
-      <section data-doc-section="filtering"><h2>Filtering</h2><p>The types of filtering you can perform depend on the properties on a given object type. Filters can be combined together via Boolean expressions to construct more complex filters.</p><h3>Parameters</h3><p><strong>where</strong> <code>SearchQuery</code> (optional)</p><p><strong>orderBy</strong> <code>OrderByQuery</code> (optional)</p><DeveloperApplicationDocsCodeBlock application={application} endpoint={`${endpoint}/search`} language={language} objectName={apiName} variant="filter" /></section>
+      <section data-doc-section="filtering"><h2>{copy.filtering}</h2><p>{copy.filteringHelp}</p><h3>{copy.parameters}</h3><p><strong>where</strong> <code>SearchQuery</code> ({copy.optional})</p><p><strong>orderBy</strong> <code>OrderByQuery</code> ({copy.optional})</p><DeveloperApplicationDocsCodeBlock application={application} endpoint={`${endpoint}/search`} language={language} objectName={apiName} variant="filter" /></section>
     </div>
   );
 }
@@ -258,16 +268,17 @@ function DeveloperApplicationActionDocumentation({ action, application, language
   application: DeveloperApplicationRecord;
   language: DeveloperApplicationDocumentationLanguage;
 }) {
+  const copy = developerApplicationDocumentationCopy(useI18n());
   const endpoint = `/v2/ontologies/${application.projectId}/actions/${action.id}/apply`;
   const parameters = action.parameters.map((parameter) => parameter.id);
   const code = developerApplicationOperationSnippet(language, "action", action.id, endpoint, parameters);
   return (
     <div className="developer-console-api-docs__article">
-      <p>{action.description || "No description"}</p>
-      <h2>Apply action</h2>
+      <p>{action.description || copy.noDescription}</p>
+      <h2>{copy.applyAction}</h2>
       <p><Tag minimal>{action.operation}</Tag> <Tag minimal>{action.riskLevel}</Tag></p>
-      <h3>Parameters</h3>
-      {action.parameters.length ? <ul>{action.parameters.map((parameter) => <li key={parameter.id}><code>{parameter.id}</code> · {parameter.type}{parameter.required ? " · required" : ""}</li>)}</ul> : <p>No parameters</p>}
+      <h3>{copy.parameters}</h3>
+      {action.parameters.length ? <ul>{action.parameters.map((parameter) => <li key={parameter.id}><code>{parameter.id}</code> · {parameter.type}{parameter.required ? ` · ${copy.required}` : ""}</li>)}</ul> : <p>{copy.noParameters}</p>}
       <DeveloperApplicationReferenceCodeBlock code={code} endpoint={endpoint} method="POST" />
     </div>
   );
@@ -279,18 +290,19 @@ function DeveloperApplicationFunctionDocumentation({ application, definition, la
   language: DeveloperApplicationDocumentationLanguage;
 }) {
   const i18n = useI18n();
+  const copy = developerApplicationDocumentationCopy(i18n);
   const apiName = definition.apiName || definition.id;
   const endpoint = `/v2/functions/${apiName}/execute`;
   const code = developerApplicationOperationSnippet(language, "function", apiName, endpoint, definition.inputs.map((input) => input.id));
   return (
     <div className="developer-console-api-docs__article">
-      <p>{localizedText(definition.description, i18n.locale) || "No description"}</p>
-      <h2>Execute function</h2>
+      <p>{localizedText(definition.description, i18n.locale) || copy.noDescription}</p>
+      <h2>{copy.executeFunction}</h2>
       <p><Tag minimal>{definition.status}</Tag> <Tag minimal>{definition.version}</Tag></p>
-      <h3>Inputs</h3>
-      {definition.inputs.length ? <ul>{definition.inputs.map((input) => <li key={input.id}><code>{input.id}</code> · {input.type}{input.required ? " · required" : ""}</li>)}</ul> : <p>No inputs</p>}
-      <h3>Outputs</h3>
-      {definition.outputs.length ? <ul>{definition.outputs.map((output) => <li key={output.id}><code>{output.id}</code> · {output.type}</li>)}</ul> : <p>No outputs</p>}
+      <h3>{copy.inputs}</h3>
+      {definition.inputs.length ? <ul>{definition.inputs.map((input) => <li key={input.id}><code>{input.id}</code> · {input.type}{input.required ? ` · ${copy.required}` : ""}</li>)}</ul> : <p>{copy.noInputs}</p>}
+      <h3>{copy.outputs}</h3>
+      {definition.outputs.length ? <ul>{definition.outputs.map((output) => <li key={output.id}><code>{output.id}</code> · {output.type}</li>)}</ul> : <p>{copy.noOutputs}</p>}
       <DeveloperApplicationReferenceCodeBlock code={code} endpoint={endpoint} method="POST" />
     </div>
   );
@@ -309,13 +321,55 @@ function DeveloperApplicationDocsCodeBlock({ application, endpoint, language, ob
 }
 
 function DeveloperApplicationReferenceCodeBlock({ code, endpoint, method }: { code: string; endpoint: string; method: "GET" | "POST" }) {
+  const copy = developerApplicationDocumentationCopy(useI18n());
   return (
     <div className="developer-console-api-docs__code">
-      <header><strong>{method}</strong><code>{endpoint}</code><Button icon="clipboard" minimal aria-label="Copy code" onClick={() => void copyToClipboard(code)} /></header>
+      <header><strong>{method}</strong><code>{endpoint}</code><Button icon="clipboard" minimal aria-label={copy.copyCode} onClick={() => void copyToClipboard(code)} /></header>
       <pre><code>{code}</code></pre>
     </div>
   );
 }
+
+export function developerApplicationDocumentationCopy(i18n: I18nApi) {
+  const t = (key: string, values?: Record<string, string | number>) =>
+    i18n.t(`developerConsole.docs.${key}` as MessageKey, values);
+  return {
+    actionTypes: t("actionTypes"), addOsdkToRepository: t("addOsdkToRepository"),
+    advanced: t("advanced"), aggregationTypes: t("aggregationTypes"), aggregations: t("aggregations"),
+    apiDocumentation: t("apiDocumentation"), apiName: t("apiName"), applyAction: t("applyAction"),
+    copyCode: t("copyCode"), derivedProperties: t("derivedProperties"), description: t("description"),
+    executeFunction: t("executeFunction"), filtering: t("filtering"), filteringHelp: t("filteringHelp"),
+    functions: t("functions"), generateSdk: t("generateSdk"), groupByTypes: t("groupByTypes"),
+    guides: t("guides"), implementedBy: t("implementedBy"), inputs: t("inputs"),
+    interfaces: t("interfaces"), linkAggregationTypes: t("linkAggregationTypes"), loadAllHelp: t("loadAllHelp"),
+    loadData: t("loadData"), loadDataIntro: t("loadDataIntro"), loadOrderedHelp: t("loadOrderedHelp"),
+    loadOrderedResults: t("loadOrderedResults"), loadPagesHelp: t("loadPagesHelp"),
+    loadingData: t("loadingData"), loadingIndividualObjects: t("loadingIndividualObjects"),
+    loadingIndividualObjectsHelp: t("loadingIndividualObjectsHelp"), loadingObjectLists: t("loadingObjectLists"),
+    loadingPages: t("loadingPages"), loadingPagesHelp: t("loadingPagesHelp"), marketplaceDeployment: t("marketplaceDeployment"),
+    migrateSdk: t("migrateSdk"), noActionTypes: t("noActionTypes"), noDescription: t("noDescription"),
+    noFunctions: t("noFunctions"), noInputs: t("noInputs"), noInterfaces: t("noInterfaces"),
+    noOutputs: t("noOutputs"), noParameters: t("noParameters"), noRequiredProperties: t("noRequiredProperties"),
+    objectSetOperations: t("objectSetOperations"), objectTypes: t("objectTypes"), objectsLimitHelp: t("objectsLimitHelp"),
+    operationTypes: t("operationTypes"), optional: t("optional"), outputs: t("outputs"),
+    parameters: t("parameters"), properties: t("properties"), property: t("property"),
+    publicOntology: t("publicOntology"), queryInterface: t("queryInterface"), required: t("required"),
+    sdkLinkTraversalHelp: t("sdkLinkTraversalHelp"), searchFilterTypes: t("searchFilterTypes"),
+    subscribeObjectSets: t("subscribeObjectSets"), type: t("type"), uploadAttachments: t("uploadAttachments"),
+    uploadMedia: t("uploadMedia"), viewIn: t("viewIn"),
+    governedInterface: (id: string) => t("governedInterface", { id }),
+    loadAll: (object: string) => t("loadAll", { object }),
+    loadLinked: (object: string) => t("loadLinked", { object }),
+    loadLinkedHelp: (linked: string, object: string) => t("loadLinkedHelp", { linked, object }),
+    loadMetadata: (object: string) => t("loadMetadata", { object }),
+    loadPages: (object: string) => t("loadPages", { object }),
+    loadSingle: (object: string) => t("loadSingle", { object }),
+    objectProperties: (object: string) => t("objectProperties", { object }),
+    primaryKeyHelp: (object: string) => t("primaryKeyHelp", { object })
+  };
+}
+
+export type DeveloperApplicationDocumentationCopy = ReturnType<typeof developerApplicationDocumentationCopy>;
 
 export function developerApplicationDocumentationSnippet(
   applicationSlug: string,

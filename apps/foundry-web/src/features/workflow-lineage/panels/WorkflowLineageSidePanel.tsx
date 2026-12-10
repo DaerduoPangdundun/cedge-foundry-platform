@@ -7,6 +7,7 @@ import { compact, formatTime, isRelationshipOverlayEdge, statusLabels, type Rela
 import { WorkflowLineageActionLog } from "./WorkflowLineageActionLog";
 import { WorkflowLineageObjectLinks } from "./WorkflowLineageObjectLinks";
 import { WorkflowLineageResourceDetails } from "./WorkflowLineageResourceDetails";
+import { WorkflowLineageLogicLink } from "./WorkflowLineageLogicLink";
 import { loadWorkflowLineageRelationshipHistory } from "../client/workflowLineageClient";
 
 function relationshipHistoryTitle(item: WorkflowLineageRelationshipHistoryItem, i18n: I18nApi): string {
@@ -211,7 +212,7 @@ export function WorkflowLineageSidePanel({
           />
           <Button
             aria-label={i18n.t("workflowLineage.collapseScope")}
-            icon="double-chevron-left"
+            icon="double-chevron-right"
             minimal
             onClick={() => onCollapsedChange(true)}
             small
@@ -224,6 +225,7 @@ export function WorkflowLineageSidePanel({
         <strong>{selectedNode?.label ?? i18n.t("workflowLineage.noSelection")}</strong>
       </div>
       <div className="workflow-lineage-side-body">
+        <WorkflowLineageLogicLink i18n={i18n} node={selectedNode} projectId={projectId} />
         <section className="workflow-lineage-side-section">
           <button
             aria-expanded={sectionExpanded("details")}

@@ -11,8 +11,8 @@ import {
   marketplaceInstallationStatusLabelKey,
   marketplaceInstallationJobLabelKey,
   marketplaceUninstallStatusLabelKey
-} from "../MarketplaceModel";
-import { marketplaceProductDisplay } from "../MarketplaceDisplayModel";
+} from "../model/MarketplaceModel";
+import { marketplaceProductDisplay } from "../model/MarketplaceDisplayModel";
 
 export function MarketplaceInstallationsPanel({
   activeInstallationId,

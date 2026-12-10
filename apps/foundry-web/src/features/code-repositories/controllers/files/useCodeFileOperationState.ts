@@ -20,7 +20,7 @@ export function useCodeFileOperationState({ activeFilePath, editorDirty, onNotic
       return;
     }
     setRenameDialogPath(path);
-    setRenameDialogValue(path);
+    setRenameDialogValue(path.replace(/\/$/, ""));
   }
 
   function openDeleteDialog(path = activeFilePath) {

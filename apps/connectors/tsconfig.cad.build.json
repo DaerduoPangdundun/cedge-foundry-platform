@@ -1,0 +1,11 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {"rootDir": "../.."},
+  "include": [
+    "src/vendors/cad_takeoff/server.ts"
+  ],
+  "exclude": [
+    "src/**/*.test.ts",
+    "src/**/*.test_support.ts"
+  ]
+}

@@ -16,7 +16,7 @@ import {
   sessionHasPlatformPermission
 } from "../../http/route_session_auth.js";
 import type { PlatformNotepadCollaborationSessionService } from "./platform_notepad_collaboration_runtime.js";
-import { projectManageAccessElevation } from "../../platform/projects/platform_project_access_elevation.js";
+import { projectManageAccessElevation } from "../../platform/projects/access/platform_project_access_elevation.js";
 
 export interface PlatformNotepadCollaborationRouteContext {
   auth?: PlatformAuthService;

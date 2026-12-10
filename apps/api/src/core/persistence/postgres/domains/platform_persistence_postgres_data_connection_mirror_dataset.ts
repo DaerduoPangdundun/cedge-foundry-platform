@@ -36,19 +36,23 @@ import type {
   DataConnectionWriteBackProposalUpsertOperation
 } from '../../platform_persistence_extensions.js';
 import type {
+  DataConnectionLegacyImportedRowEventScope,
   DataConnectionMirroredDatasetRowCursor,
   DataConnectionMirroredDatasetRowEventFilters,
   DataConnectionMirroredDatasetRowFilters,
   DataConnectionMirroredDatasetRowPage,
   DataConnectionMirroredDatasetRowPageOptions,
+  DataConnectionMirroredDatasetRowPageReader,
   DataConnectionMirrorDatasetPersistence
 } from '../../platform_persistence_extensions.js';
 import type { DataConnectionProjectScope } from '../../platform_persistence_extensions.js';
-import { platformTenantScope } from '../../../../platform/tenancy/platform_tenant_scope.js';
+import { platformTenantScope, type PlatformTenantScope } from '../../../../platform/tenancy/platform_tenant_scope.js';
 import { boundedLimit, iso } from '../platform_persistence_postgres_model.js';
+import { mirrorGenerationRowPayloadJoinSql } from './platform_persistence_postgres_data_connection_mirror_generation_stage_sql.js';
+import { mirroredDatasetRowFromResultRow, readPostgresLegacyImportedMirrorRowEvents } from './platform_persistence_postgres_data_connection_mirror_rows.js';
 import {
   queryPostgresTenant,
-  setPostgresTenantContext
+  withPostgresTenantClient
 } from '../platform_persistence_postgres_tenant.js';
 
 function appendMirroredDatasetProjectFilters(
@@ -124,8 +128,8 @@ function appendMirroredDatasetRowEventFilters(
   filters: DataConnectionMirroredDatasetRowEventFilters
 ): void {
   appendMirroredDatasetRowFilters(where, params, filters);
-  const eventIds = (filters.eventIds ?? []).filter((eventId) => eventId.trim().length > 0);
-  if (eventIds.length) {
+  if (filters.eventIds !== undefined) {
+    const eventIds = [...new Set(filters.eventIds.filter((eventId) => eventId.trim().length > 0))];
     params.push(eventIds);
     where.push(`event_id = any($${params.length}::text[])`);
   }
@@ -143,17 +147,26 @@ function appendMirroredDatasetRowEventFilters(
   }
 }
 
-function mirroredDatasetRowReadSource(active: boolean | undefined): string {
+function mirroredDatasetRowsSql(
+  active: boolean | undefined,
+  conditions: string[],
+  limitParameter: number,
+  columns = "*"
+): string {
   const activeRows = `select organization_id, space_id, namespace, mirror_id, row_id,
                              project_id, resource_id, resource_type, source_id, source_instance_id,
-                             source_primary_key, target_dataset_id, target_object_type_id,
-                             schema_version, schema_digest, content_digest, row_payload, search_text,
+                             source_primary_key, generation_rows.target_dataset_id, generation_rows.target_object_type_id,
+                             schema_version, schema_digest, content_digest,
+                             coalesce(generation_rows.row_payload, active_payload.payload) as row_payload, search_text,
                              latest_event_id, last_run_id, first_seen_at, updated_at,
                              null::timestamptz as deleted_at, true as active,
-                             security, diagnostics, provenance
+                             security, diagnostics, coalesce(generation_rows.provenance, generation.row_provenance_default) as provenance
                       from platform_data_connection_mirror_generation_rows generation_rows
                       join platform_data_connection_mirror_heads heads
                         using (organization_id, space_id, namespace, mirror_id)
+                      join platform_data_connection_mirror_generations generation
+                        using (organization_id, space_id, namespace, mirror_id, generation_id)
+                      ${mirrorGenerationRowPayloadJoinSql("generation_rows", "active_payload")}
                      where generation_rows.generation_id = heads.active_generation_id`;
   const tombstones = `select events.organization_id, events.space_id, events.namespace,
                              events.mirror_id, events.row_id,
@@ -189,44 +202,13 @@ function mirroredDatasetRowReadSource(active: boolean | undefined): string {
                          and base.row_id = events.row_id
                        where events.generation_id = heads.active_generation_id
                          and events.operation = 'delete'`;
-  if (active === true) return `(${activeRows})`;
-  if (active === false) return `(${tombstones})`;
-  return `(${activeRows} union all ${tombstones})`;
-}
-
-export function mirroredDatasetRowFromResultRow(
-  row: pg.QueryResultRow
-): DataConnectionMirroredDatasetRowRecord {
-  return {
-    rowId: String(row.row_id),
-    mirrorId: String(row.mirror_id),
-    ...(row.project_id ? { projectId: String(row.project_id) } : {}),
-    ...(row.resource_id ? { resourceId: String(row.resource_id) } : {}),
-    ...(row.resource_type ? { resourceType: String(row.resource_type) } : {}),
-    sourceId: String(row.source_id),
-    ...(row.source_instance_id ? { sourceInstanceId: String(row.source_instance_id) } : {}),
-    sourcePrimaryKey: String(row.source_primary_key),
-    ...(row.target_dataset_id ? { targetDatasetId: String(row.target_dataset_id) } : {}),
-    ...(row.target_object_type_id ? { targetObjectTypeId: String(row.target_object_type_id) } : {}),
-    ...(row.schema_version ? { schemaVersion: String(row.schema_version) } : {}),
-    ...(row.schema_digest ? { schemaDigest: String(row.schema_digest) } : {}),
-    contentDigest: String(row.content_digest),
-    payload: (row.row_payload ?? {}) as Record<string, unknown>,
-    ...(row.search_text !== null && row.search_text !== undefined
-      ? { searchText: String(row.search_text) }
-      : {}),
-    latestEventId: String(row.latest_event_id),
-    lastRunId: String(row.last_run_id),
-    active: Boolean(row.active),
-    firstSeenAt: iso(row.first_seen_at),
-    updatedAt: iso(row.updated_at),
-    ...(row.deleted_at ? { deletedAt: iso(row.deleted_at) } : {}),
-    ...(row.security
-      ? { security: row.security as NonNullable<DataConnectionMirroredDatasetRowRecord["security"]> }
-      : {}),
-    diagnostics: (row.diagnostics ?? []) as string[],
-    provenance: row.provenance as DataConnectionMirroredDatasetRowRecord["provenance"]
-  };
+  const window = `order by updated_at desc, row_id asc, mirror_id asc limit $${limitParameter}`;
+  const branch = (source: string, projection = "*") => `select ${projection}
+    from (${source}) mirrored_rows where ${conditions.join(" and ")} ${window}`;
+  if (active === true) return branch(activeRows, columns);
+  if (active === false) return branch(tombstones, columns);
+  // Only the top page from either source can contribute to the merged page.
+  return `select ${columns} from ((${branch(activeRows)}) union all (${branch(tombstones)})) mirrored_rows ${window}`;
 }
 
 function mirroredDatasetRowEventFromResultRow(
@@ -269,8 +251,9 @@ function mirroredDatasetRowCursorFromResultRow(
 ): DataConnectionMirroredDatasetRowCursor | undefined {
   if (!row) return undefined;
   return {
-    updatedAt: iso(row.updated_at),
-    rowId: String(row.row_id)
+    updatedAt: String(row.cursor_updated_at),
+    rowId: String(row.row_id),
+    mirrorId: String(row.mirror_id)
   };
 }
 
@@ -290,16 +273,11 @@ export class PostgresDataConnectionMirrorDatasetPersistence implements DataConne
     const params: unknown[] = [tenant.organizationId, tenant.spaceId, namespace];
     const where = ["organization_id = $1", "space_id = $2", "namespace = $3"];
     appendMirroredDatasetRowFilters(where, params, filters);
-    const source = mirroredDatasetRowReadSource(filters.active);
     params.push(boundedLimit(limit, 50, 1000));
     const result = await queryPostgresTenant(
       this.pool,
       tenant,
-      `select *
-       from ${source} mirrored_rows
-       where ${where.join(" and ")}
-       order by updated_at desc, row_id asc
-       limit $${params.length}`,
+      mirroredDatasetRowsSql(filters.active, where, params.length),
       params
     );
     return result.rows.map(mirroredDatasetRowFromResultRow);
@@ -310,6 +288,36 @@ export class PostgresDataConnectionMirrorDatasetPersistence implements DataConne
     options: DataConnectionMirroredDatasetRowPageOptions = {}
   ): Promise<DataConnectionMirroredDatasetRowPage> {
     await this.ready();
+    return this.readRowsPage(namespace, options);
+  }
+
+  async withRowsSnapshot<T>(
+    namespace: string,
+    scope: PlatformTenantScope,
+    read: (listRowsPage: DataConnectionMirroredDatasetRowPageReader) => Promise<T>
+  ): Promise<T> {
+    await this.ready();
+    return withPostgresTenantClient(this.pool, scope, async (client, tenant) => {
+      await client.query("begin transaction isolation level repeatable read read only");
+      try {
+        const result = await read((options = {}) => this.readRowsPage(namespace, {
+          ...options,
+          filters: { ...options.filters, ...tenant }
+        }, client));
+        await client.query("commit");
+        return result;
+      } catch (error) {
+        await client.query("rollback").catch(() => undefined);
+        throw error;
+      }
+    });
+  }
+
+  private async readRowsPage(
+    namespace: string,
+    options: DataConnectionMirroredDatasetRowPageOptions,
+    client?: pg.PoolClient
+  ): Promise<DataConnectionMirroredDatasetRowPage> {
     const limit = boundedLimit(options.limit ?? 500, 500, 1000);
     const filters = options.activeOnly
       ? { ...(options.filters ?? {}), active: true }
@@ -318,25 +326,22 @@ export class PostgresDataConnectionMirrorDatasetPersistence implements DataConne
     const params: unknown[] = [tenant.organizationId, tenant.spaceId, namespace];
     const where = ["organization_id = $1", "space_id = $2", "namespace = $3"];
     appendMirroredDatasetRowFilters(where, params, filters);
-    const source = mirroredDatasetRowReadSource(filters.active);
     if (options.cursor) {
       const updatedAtParam = params.push(options.cursor.updatedAt);
       const rowIdParam = params.push(options.cursor.rowId);
+      const afterRow = options.cursor.mirrorId
+        ? `(row_id, mirror_id) > ($${rowIdParam}, $${params.push(options.cursor.mirrorId)})`
+        : `row_id > $${rowIdParam}`;
       where.push(
-        `(updated_at < $${updatedAtParam}::timestamptz or (updated_at = $${updatedAtParam}::timestamptz and row_id > $${rowIdParam}))`
+        `(updated_at < $${updatedAtParam}::timestamptz or (updated_at = $${updatedAtParam}::timestamptz and ${afterRow}))`
       );
     }
     params.push(limit + 1);
-    const result = await queryPostgresTenant(
-      this.pool,
-      tenant,
-      `select *
-       from ${source} mirrored_rows
-       where ${where.join(" and ")}
-       order by updated_at desc, row_id asc
-       limit $${params.length}`,
-      params
-    );
+    const sql = mirroredDatasetRowsSql(filters.active, where, params.length,
+      `*, to_char(updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as cursor_updated_at`);
+    const result = client
+      ? await client.query(sql, params)
+      : await queryPostgresTenant(this.pool, tenant, sql, params);
     const pageRows = result.rows;
     const hasMore = pageRows.length > limit;
     const rows = pageRows.slice(0, limit);
@@ -365,23 +370,38 @@ export class PostgresDataConnectionMirrorDatasetPersistence implements DataConne
     const where = ["organization_id = $1", "space_id = $2", "namespace = $3"];
     appendMirroredDatasetRowEventFilters(where, params, filters);
     params.push(boundedLimit(limit, 50, 1000));
+    const historyOrder = "committed_at desc, event_id desc, mirror_id asc, generation_id asc";
+    const events = `select events.*
+           from platform_data_connection_mirror_generation_events events
+           join platform_data_connection_mirror_generations generations
+             using (organization_id, space_id, namespace, mirror_id, generation_id)
+          where generations.status in ('published', 'retired')`;
+    const matchingEvents = `from (${events}) mirrored_events where ${where.join(" and ")}`;
+    // A copied event must not consume another ID's slot in the replay batch.
+    const rowEventSource = filters.eventIds === undefined ? matchingEvents :
+      `from (
+         select distinct on (mirror_id, event_id) event_payload, committed_at, event_id, mirror_id, generation_id
+         ${matchingEvents}
+         order by mirror_id, event_id, committed_at desc, generation_id asc
+       ) distinct_events`;
     const result = await queryPostgresTenant(
       this.pool,
       tenant,
       `select event_payload
-       from (
-         select events.*
-           from platform_data_connection_mirror_generation_events events
-           join platform_data_connection_mirror_generations generations
-             using (organization_id, space_id, namespace, mirror_id, generation_id)
-          where generations.status in ('published', 'retired')
-       ) mirrored_events
-       where ${where.join(" and ")}
-       order by committed_at desc, event_id desc
+       ${rowEventSource}
+       order by ${historyOrder}
        limit $${params.length}`,
       params
     );
     return result.rows.map((row) => row.event_payload as DataConnectionMirroredDatasetRowEventRecord);
+  }
+
+  async readLegacyImportedRowEvents(
+    namespace: string,
+    scope: DataConnectionLegacyImportedRowEventScope
+  ): Promise<DataConnectionMirroredDatasetRowEventRecord[]> {
+    await this.ready();
+    return readPostgresLegacyImportedMirrorRowEvents(this.pool, namespace, { ...scope, ...platformTenantScope(scope) });
   }
 
   private async listPayloads<T>(

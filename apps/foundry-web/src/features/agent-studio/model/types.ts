@@ -45,9 +45,11 @@ export type AgentRunProgressEvent = {
   toolName?: string;
   toolCallId?: string;
   error?: string;
+  metadata?: Record<string, unknown>;
 };
 
 export type AgentRunTranscriptTurn = {
+  imageUrls?: string[];
   id: string;
   input: string;
   progressEvents?: AgentRunProgressEvent[];
@@ -260,6 +262,9 @@ export type ReferenceExample = {
   id: string;
   titleKey: MessageKey;
   descriptionKey: MessageKey;
+  marketplaceProductId: string;
+  icon: "video" | "application" | "function";
+  tone: "blue" | "teal" | "violet";
 };
 
 export type StudioCopy = {

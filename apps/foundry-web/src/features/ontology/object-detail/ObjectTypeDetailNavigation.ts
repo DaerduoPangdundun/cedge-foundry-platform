@@ -1,29 +1,35 @@
 import { objectExplorerObjectTypeRoute } from "../../object-explorer/public/objectExplorerPublic";
-import { ontologyResourcePath, parseOntologyCanonicalRoute } from "../../../shared/ontology-route";
+import type { OntologyResourceBinding } from "#shared/ontology";
+import { ontologyResourcePath, ontologyRoutePathWithBranch, parseOntologyCanonicalRoute } from "../../../shared/ontology-route";
 
 export function ontologyObjectTypePermalink(
   currentHref: string,
   objectTypeId: string,
-  projectId?: string | null
+  projectId?: string | null,
+  branchId?: string,
+  binding?: OntologyResourceBinding
 ): string {
   const url = new URL(currentHref);
   const normalizedProjectId = projectId?.trim()
     || parseOntologyCanonicalRoute(url)?.projectId
     || url.searchParams.get("projectId")?.trim();
   if (!normalizedProjectId) throw new Error("projectId is required for an ontology permalink");
-  return ontologyResourcePath({
+  return ontologyRoutePathWithBranch(ontologyResourcePath({
     projectId: normalizedProjectId,
     resourceType: "objectType",
-    resourceId: requiredId(objectTypeId)
-  });
+    resourceId: requiredId(objectTypeId),
+    binding
+  }), branchId);
 }
 
 export function ontologyObjectTypeExplorerPath(
   currentHref: string,
   objectTypeId: string,
-  projectId?: string | null
+  projectId?: string | null,
+  binding?: OntologyResourceBinding
 ): string {
   return objectExplorerObjectTypeRoute(currentHref, {
+    ...binding,
     objectTypeId: requiredId(objectTypeId),
     ...(projectId?.trim() ? { projectId: projectId.trim() } : {})
   });

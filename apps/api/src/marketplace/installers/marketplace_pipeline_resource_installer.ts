@@ -366,8 +366,17 @@ export async function installedPipelineWorkspace(
       input.nodeId,
       nodeId,
     ) as MarketplacePipelinePackage["workspace"];
-    uploads.push(
-      pipelineDatasetUpload(resolved.resource, resolved.file, resolved.columns),
+    const upload = pipelineDatasetUpload(resolved.resource, resolved.file, resolved.columns);
+    uploads.push(upload);
+    // Portable direct outputs carry no source-project preview rows. Bind their
+    // row contract so deployment materializes the complete governed input file.
+    const inputPreview = upload.files[0]!;
+    portable.localOutputs = portable.localOutputs.map((output) =>
+      output.sourceNodeId === nodeId && !output.processLogOutput &&
+        output.preview.rowCount === 0 && output.preview.rows.length === 0
+        ? { ...output, preview: { ...output.preview, columns: resolved.columns,
+            rowCount: inputPreview.rowCount, rows: [], datasetReference: inputPreview.datasetReference } }
+        : output,
     );
   }
   return {
@@ -475,7 +484,7 @@ async function pipelineDatasetInputIssues(
   return issues;
 }
 
-async function resolvePipelineDatasetInput(
+export async function resolvePipelineDatasetInput(
   inputId: string,
   expectedColumns: PipelinePreviewColumn[],
   projectId: string,

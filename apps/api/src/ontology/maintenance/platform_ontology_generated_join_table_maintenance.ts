@@ -49,7 +49,7 @@ export interface PlatformGeneratedJoinTableMaintenanceResponse {
 }
 
 interface GovernanceContext {
-  ontology?: Pick<PlatformOntologyService, "registry">;
+  ontology?: Pick<PlatformOntologyService, "registry" | "readRegistry">;
   objects?: Pick<PlatformObjectService, "query">;
   objectAccess?: PlatformObjectSetAccessRequest;
 }

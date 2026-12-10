@@ -1,5 +1,7 @@
+import { ontologyScopedResourceKey } from "#shared/ontology";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { apiGet } from "../../shared/api";
+import { projectBindingFromUnknown } from "../../shared/project-binding-model";
 import { useI18n } from "../../i18n/context";
 import type { PlatformSearchResponse, ProductRailNavItem, SectionId } from "../../shared/types";
 import { ProductRailIcon } from "./ProductRailIcon";
@@ -229,7 +231,7 @@ export function GlobalSearchDialog({
     title: command.title
   }));
   const resultRows: SearchRow[] = visibleSearchResults.map((result) => ({
-    id: `result-${result.kind}-${result.id}`,
+    id: `result-${ontologyScopedResourceKey({ kind: result.kind, id: result.id, ...projectBindingFromUnknown(result.raw) })}`,
     context: result.context || result.kind,
     icon: iconForResult(result),
     run: () => {

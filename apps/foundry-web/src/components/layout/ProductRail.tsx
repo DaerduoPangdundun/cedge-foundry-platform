@@ -4,6 +4,8 @@ import { apiGet } from "../../shared/api";
 import { useI18n } from "../../i18n/context";
 import type { PlatformSearchResponse, ProductRailNavItem, SectionId } from "../../shared/types";
 import { ProductRailIcon } from "./ProductRailIcon";
+import { ChatBot } from "@carbon/icons-react";
+import { SectionCarbonIcon } from "./SectionCarbonIcon";
 
 type ProductRailProps = {
   activeSection: SectionId;
@@ -275,7 +277,9 @@ export function ProductRail({
           title={item.label}
           type="button"
         >
-          <ProductRailIcon icon={item.icon} />
+          {item.action === "assist" ? <ChatBot className="product-rail__carbon-icon" size={22} aria-hidden="true" />
+            : item.targetSection === "modelStudio" ? <SectionCarbonIcon sectionId="modelStudio" className="product-rail__carbon-icon" />
+            : <ProductRailIcon icon={item.icon} />}
           <span>{item.label}</span>
         </button>
       </div>

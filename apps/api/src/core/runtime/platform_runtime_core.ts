@@ -9,6 +9,7 @@ import type {
   PlatformRuntimeCapabilityRegistry
 } from "./platform_runtime_capabilities.js";
 import type { PlatformRuntimeServices } from "./platform_runtime_services.js";
+import type { PlatformRuntimeToolProvider } from "./platform_runtime_tool_provider.js";
 
 export interface PlatformRuntimeMetadata extends Omit<PlatformRuntimeResponse, "capabilityDescriptors"> {
   capabilityDescriptors?: PlatformRuntimeCapabilityDescriptor[];
@@ -29,8 +30,10 @@ export interface PlatformRuntimePresetSummary {
 }
 
 export interface PlatformRuntimePresetDescriptor extends PlatformRuntimePresetSummary {
-  create(appRoot: string): Promise<PlatformRuntime>;
+  create(appRoot: string, options?: PlatformRuntimeCompositionOptions): Promise<PlatformRuntime>;
 }
+
+export type PlatformRuntimeCompositionOptions = { toolProviders?: readonly PlatformRuntimeToolProvider[] };
 
 export interface PlatformRuntimePluginState {
   id: string;

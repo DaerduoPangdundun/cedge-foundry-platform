@@ -11,7 +11,7 @@ import {
   ResourcePanel,
   ResourceProgress,
   ResourceSignalState
-} from "../ResourceManagementShared";
+} from "../components/ResourceManagementShared";
 
 type AnalysisDimension = "projects" | "accounts" | "types";
 

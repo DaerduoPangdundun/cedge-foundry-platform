@@ -1,20 +1,21 @@
 import type {
   PlatformRuntime,
+  PlatformRuntimeCompositionOptions,
   PlatformRuntimeMetadata,
   PlatformRuntimePresetDescriptor
 } from "../../core/runtime/platform_runtime_core.js";
 import type { ActionTypeDefinition } from "#shared/actions";
+import { platformBuiltInContent } from "../../core/runtime/platform_builtin_content.js";
 import type { OntologyRegistryResponse } from "#shared/ontology";
-import type { DataConnectionConnectorAdapter } from "../../data_connection/connectors/adapter.js";
-import { createManufacturingSeedDataConnectionConnectorAdapter } from "../../data_connection/manufacturing_seed/manufacturing_seed_connector.js";
 import {
   buildManufacturingSeedObjectRecords,
   MANUFACTURING_DEMO_SENTINEL_OBJECT_TYPE,
   manufacturingSeedObjectProviderRegistry
 } from "../../data_connection/manufacturing_seed/manufacturing_seed_objects.js";
-import { platformPlugins } from "../../plugins/index.js";
+import { platformPlugins, platformPluginRegistry } from "../../plugins/index.js";
+import { composePlatformPluginNativeContributors } from "../../core/runtime/plugins/platform_runtime_plugin_native_contributors.js";
 import type { PlatformRuntimeCapabilityRegistry } from "../../core/runtime/platform_runtime_capabilities.js";
-import { composePlatformRuntime } from "../../core/runtime/platform_runtime_composition.js";
+import { composePlatformRuntime } from "../../core/runtime/composition/platform_runtime_composition.js";
 import type { PlatformRuntimeServices } from "../../core/runtime/platform_runtime_services.js";
 import {
   PLATFORM_DEMO_CAPABILITIES,
@@ -34,7 +35,7 @@ import {
   AIP_LOGIC_INCIDENT_OBJECT_TYPE_ID,
   createEmptyFoundryOntologyRegistry
 } from "./foundry_platform_ontology.js";
-import { simulationWorkerFleetCapacityChangeActionType } from "../../platform/simulation/simulation_worker_fleet_scaling_governance.js";
+import { simulationWorkerFleetCapacityChangeActionType } from "../../platform/simulation/workers/fleet/simulation_worker_fleet_scaling_governance.js";
 import { configuredPlatformActionBranchService } from "../../actions/branching/action_branch_http_service.js";
 import { configuredPlatformActionScheduleService } from "../../actions/scheduling/action_schedule_http_service.js";
 import { platformSystemTenantScope } from "../../platform/tenancy/platform_tenant_scope.js";
@@ -60,16 +61,18 @@ class FoundryPlatformRuntime implements PlatformRuntime {
   services!: PlatformRuntimeServices;
   capabilities!: PlatformRuntimeCapabilityRegistry;
 
-  private constructor(private readonly appRoot: string) {
+  private constructor(private readonly appRoot: string, private readonly composition: PlatformRuntimeCompositionOptions) {
     this.id = foundryRuntimeId();
   }
 
   private coreRuntimeServiceOptions(): Parameters<typeof createPlatformCoreRuntimeServicesAsync>[1] {
-    const ontologyContributions = installedPluginOntologyContributions(this);
+    const native = composePlatformPluginNativeContributors({appRoot: this.appRoot, runtime: this, registry: platformPluginRegistry});
     const actionContributions = [
-      ...foundryPlatformAipLogicActionTypes(),
+      ...(platformBuiltInContent().logicFunctions?.some((item) => item.id === AIP_LOGIC_INCIDENT_LOGIC_FUNCTION_ID)
+        ? foundryPlatformAipLogicActionTypes()
+        : []),
       simulationWorkerFleetCapacityChangeActionType(),
-      ...installedPluginActionContributions(this)
+      ...native.actionTypes
     ];
     return {
       runtimeId: this.id,
@@ -82,27 +85,28 @@ class FoundryPlatformRuntime implements PlatformRuntime {
       enableFoundryCoreServices: true,
       marketplaceCatalog: FOUNDRY_PLATFORM_MARKETPLACE_CATALOG,
       runtime: () => this,
+      toolProviders: this.composition.toolProviders,
       actionTypes: actionContributions,
+      actionRuntimeAuthority: native.actionRuntimeAuthority,
       actionBranchService: configuredPlatformActionBranchService(),
       actionScheduleService: configuredPlatformActionScheduleService(),
-      governedWriteExecutorBindings: installedPluginGovernedWriteExecutorContributions(this),
-      ontologyRegistry: () => createEmptyFoundryOntologyRegistry(this.id, ontologyContributions),
+      governedWriteExecutorBindings: native.governedWriteExecutorBindings,
+      ontologyRegistry: () => createEmptyFoundryOntologyRegistry(this.id, native.ontologyContributions),
       objectRecords: [],
-      dataConnectionConnectorAdapters: [
-        createManufacturingSeedDataConnectionConnectorAdapter({ appRoot: this.appRoot }),
-        ...installedPluginDataConnectionConnectorAdapters(this)
-      ],
+      dataConnectionConnectorAdapters: native.dataConnectionConnectorAdapters,
+      dataConnectionSourceRuntimeAuthority: native.dataConnectionSourceRuntimeAuthority,
       objectRecordExtensions: [
         (ontology) => hasManufacturingDemoOntology(ontology)
           ? buildManufacturingSeedObjectRecords(this.appRoot)
           : []
       ],
-      dataConnectionObjectRecordExtensions: installedPluginDataConnectionObjectRecordExtensions(this),
+      dataConnectionObjectRecordExtensions: native.dataConnectionObjectRecordExtensions,
+      ontologyObjectSourceProviders: native.ontologyObjectSourceProviders,
       objectProviderRegistryExtensions: [
         (ontology) => hasManufacturingDemoOntology(ontology)
           ? manufacturingSeedObjectProviderRegistry()
           : undefined,
-        ...installedPluginObjectProviderRegistryExtensions(this)
+        ...native.objectProviderRegistryExtensions
       ]
     };
   }
@@ -110,6 +114,7 @@ class FoundryPlatformRuntime implements PlatformRuntime {
   private compose(services: PlatformRuntimeServices): void {
     const composition = composePlatformRuntime({
       plugins: platformPlugins,
+      pluginRegistry: platformPluginRegistry,
       services
     });
     this.services = composition.services;
@@ -120,8 +125,8 @@ class FoundryPlatformRuntime implements PlatformRuntime {
     return "source-neutral Foundry platform";
   }
 
-  static async create(appRoot: string): Promise<FoundryPlatformRuntime> {
-    const runtime = new FoundryPlatformRuntime(appRoot);
+  static async create(appRoot: string, composition: PlatformRuntimeCompositionOptions): Promise<FoundryPlatformRuntime> {
+    const runtime = new FoundryPlatformRuntime(appRoot, composition);
     runtime.compose(await createPlatformCoreRuntimeServicesAsync(
       runtime.appRoot,
       runtime.coreRuntimeServiceOptions()
@@ -189,11 +194,12 @@ class FoundryPlatformRuntime implements PlatformRuntime {
             "/api/foundry-config",
             "/api/marketplace",
             "/api/code",
-            "/api/foundry-code",
             "/api/memory",
             "/api/workshop",
             "/api/ask",
-            ...PLATFORM_AGENT_STUDIO_TOOLS.map((tool) => tool.name)
+            ...PLATFORM_AGENT_STUDIO_TOOLS.map((tool) => tool.name),
+            ...(this.composition.toolProviders ?? []).filter(({descriptor}) => descriptor.toolboxId === PLATFORM_AGENT_STUDIO_TOOLBOX.id)
+              .map(({descriptor}) => descriptor.name)
           ],
           actionTypes: this.services.actions?.registry().actionTypes.map((action) => action.id) ?? [],
           scenarios: ["platform-runtime-smoke"],
@@ -255,20 +261,8 @@ class FoundryPlatformRuntime implements PlatformRuntime {
   }
 }
 
-export async function createFoundryPlatformRuntime(appRoot: string): Promise<PlatformRuntime> {
-  return FoundryPlatformRuntime.create(appRoot);
-}
-
-function installedPluginDataConnectionConnectorAdapters(runtime: PlatformRuntime): DataConnectionConnectorAdapter[] {
-  return platformPlugins.flatMap((plugin) => plugin.dataConnectionConnectorAdapters?.(runtime) ?? []);
-}
-
-function installedPluginActionContributions(runtime: PlatformRuntime): ActionTypeDefinition[] {
-  return platformPlugins.flatMap((plugin) => plugin.actionContributions?.(runtime) ?? []);
-}
-
-function installedPluginGovernedWriteExecutorContributions(runtime: PlatformRuntime) {
-  return platformPlugins.flatMap((plugin) => plugin.governedWriteExecutorContributions?.(runtime) ?? []);
+export async function createFoundryPlatformRuntime(appRoot: string, composition: PlatformRuntimeCompositionOptions = {}): Promise<PlatformRuntime> {
+  return FoundryPlatformRuntime.create(appRoot, composition);
 }
 
 export function foundryPlatformAipLogicActionTypes(): ActionTypeDefinition[] {
@@ -327,20 +321,6 @@ export function foundryPlatformAipLogicActionTypes(): ActionTypeDefinition[] {
     } as LogicExecutor),
     guardrails: ["proposal_required", "human_review_required"]
   }];
-}
-
-function installedPluginOntologyContributions(
-  runtime: PlatformRuntime
-): Parameters<typeof createEmptyFoundryOntologyRegistry>[1] {
-  return platformPlugins.flatMap((plugin) => plugin.ontologyContributions?.(runtime) ?? []);
-}
-
-function installedPluginDataConnectionObjectRecordExtensions(runtime: PlatformRuntime) {
-  return platformPlugins.flatMap((plugin) => plugin.dataConnectionObjectRecordExtensions?.(runtime) ?? []);
-}
-
-function installedPluginObjectProviderRegistryExtensions(runtime: PlatformRuntime) {
-  return platformPlugins.flatMap((plugin) => plugin.objectProviderRegistryExtensions?.(runtime) ?? []);
 }
 
 export const foundryPlatformRuntimePreset: PlatformRuntimePresetDescriptor = {

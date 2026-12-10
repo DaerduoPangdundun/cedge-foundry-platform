@@ -21,29 +21,29 @@ import {
 import type { PlatformDataConnectionService } from "../core/runtime/platform_runtime_services.js";
 import type { PlatformAuthService } from "../platform/identity/platform_auth.js";
 import type { PlatformProjectService } from "../platform/projects/platform_project_contract.js";
-import { projectContextFiltersFromUrl } from "../platform/projects/project_context_filtering.js";
+import { projectContextFiltersFromUrl } from "../platform/projects/access/project_context_filtering.js";
 import { dataConnectionProjectScope } from "../data_connection/scope/project_scope.js";
-import { sendDataConnectionControllerJson } from "./data_connection_http_result.js";
+import { sendDataConnectionControllerJson } from "./data-connection/data_connection_http_result.js";
 import {
   dataConnectionProjectAccessMode,
   dataConnectionSourceAccessMode
-} from "./data_connection_route_modes.js";
-import { requireRouteProjectAccess } from "./route_project_access.js";
+} from "./data-connection/data_connection_route_modes.js";
+import { requireRouteProjectAccess } from "./access/route_project_access.js";
 import { requireRouteSessionUser, routeSessionTenantScope } from "./route_auth.js";
 import type { DataConnectionStreamKernel } from "../data_connection/streaming/stream_kernel.js";
 import type {
   DataConnectionStreamWorkerRegistry
 } from "../data_connection/streaming/stream_worker_registry.js";
-import { handleDataConnectionStreamRoutes } from "./data_connection_stream_routes.js";
-import { handleDataConnectionSourceRoutes } from "./data_connection_source_routes.js";
-import { handleDataConnectionCatalogRoutes } from "./data_connection_catalog_routes.js";
-import { handleDataConnectionSyncRoutes } from "./data_connection_sync_routes.js";
-import { handleDataConnectionMirrorWritebackRoutes } from "./data_connection_mirror_writeback_routes.js";
+import { handleDataConnectionStreamRoutes } from "./data-connection/data_connection_stream_routes.js";
+import { handleDataConnectionSourceRoutes } from "./data-connection/data_connection_source_routes.js";
+import { handleDataConnectionCatalogRoutes } from "./data-connection/data_connection_catalog_routes.js";
+import { handleDataConnectionSyncRoutes } from "./data-connection/data_connection_sync_routes.js";
+import { handleDataConnectionMirrorWritebackRoutes } from "./data-connection/data_connection_mirror_writeback_routes.js";
 import {
   dataConnectionProjectlessSourceMirrorSummaryRequested,
   dataConnectionSourceMirrorSummaryRequiresExplicitScope,
   handleDataConnectionSourceMirrorRoutes
-} from "./data_connection_source_mirror_routes.js";
+} from "./data-connection/data_connection_source_mirror_routes.js";
 
 interface DataConnectionRouteContext {
   dataConnection: PlatformDataConnectionService;

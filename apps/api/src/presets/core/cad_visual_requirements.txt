@@ -1,0 +1,2 @@
+# CAD visual partitions only; engineering quantities remain owned by the native CAD engine.
+Shapely==2.1.2

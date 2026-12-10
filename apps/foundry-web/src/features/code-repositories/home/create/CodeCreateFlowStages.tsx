@@ -1,4 +1,4 @@
-import { Button, Icon, Tag } from "@blueprintjs/core";
+import { Button, Icon } from "@blueprintjs/core";
 import type { I18nApi } from "../../../../i18n";
 import type { FoundryCodeRepositoryTemplate } from "../../../../shared/types";
 import { codeHomeCards, type CodeHomeCard } from "../domain/codeHomeModel";
@@ -6,30 +6,25 @@ import type { CodeCreateOpenTarget } from "../../domain/codeTypes";
 
 export function CodeCreateBuildingStep({
   i18n,
-  onSelectCard
+  onSelectCard,
+  onCreateFreeApplication
 }: {
   i18n: I18nApi;
   onSelectCard: (card: CodeHomeCard) => void;
+  onCreateFreeApplication?: () => void;
 }) {
   return (
     <section className="code-create-flow-panel">
-      <div className="code-home-toolbar">
-        <nav aria-label={i18n.t("code.home.repositoryTypesAria")} className="code-home-tabs">
-          <button className="active" type="button">{i18n.t("code.home.all")}</button>
-          <button type="button">{i18n.t("code.home.vsCode")}</button>
-          <button type="button">{i18n.t("code.home.learnMore")}</button>
-        </nav>
-        <label className="code-home-search">
-          <span className="code-home-visually-hidden">{i18n.t("code.home.searchLabel")}</span>
-          <input placeholder={i18n.t("code.home.searchPlaceholder")} type="search" />
-          <Icon icon="search" />
-        </label>
-      </div>
       <div className="code-home-heading-row">
         <h1>{i18n.t("code.home.whatBuilding")}</h1>
       </div>
       <div className="code-home-card-grid">
-        {codeHomeCards.map((card) => (
+        {codeHomeCards.map((card) => card.id === "applications" && onCreateFreeApplication ? (
+          <button className="code-home-card code-home-card--free-application" key={card.id} onClick={onCreateFreeApplication} type="button">
+            <span className="code-home-card__copy"><strong>{i18n.t("code.freeApplication.title")}</strong><small>{i18n.t("code.freeApplication.cardDescription")}</small></span>
+            <span className="code-home-card__art"><Icon icon="application" /></span>
+          </button>
+        ) : (
           <button className="code-home-card" key={card.id} onClick={() => onSelectCard(card)} type="button">
             <span className="code-home-card__copy">
               <strong>{i18n.t(card.titleKey)}</strong>
@@ -39,7 +34,6 @@ export function CodeCreateBuildingStep({
           </button>
         ))}
       </div>
-      <button className="code-home-else" type="button">{i18n.t("code.home.buildingElse")}</button>
     </section>
   );
 }
@@ -175,16 +169,15 @@ export function CodeCreateDetailsStep({
         </span>
       </label>
       <div className="code-create-location-options">
-        <p><Icon icon="clean" /> {i18n.t("code.home.vscodeUpgradeMessage")}</p>
+        <p><Icon icon="download" /> {i18n.t("code.home.downloadAfterCreateDescription")}</p>
         <label>
           <input
-            checked={openTarget === "vscode"}
+            checked={openTarget === "download"}
             name="code-create-open-target"
             type="radio"
-            onChange={() => onOpenTargetChange("vscode")}
+            onChange={() => onOpenTargetChange("download")}
           />
-          {i18n.t("code.home.openWithVSCode")}
-          <Tag minimal>{i18n.t("code.home.recommended")}</Tag>
+          {i18n.t("code.home.downloadAfterCreate")}
         </label>
         <label>
           <input

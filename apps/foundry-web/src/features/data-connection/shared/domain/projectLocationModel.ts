@@ -5,15 +5,12 @@ import type {
 import type { SourceProjectPickerItem } from "../../source-creation/domain/sourceCreationModel";
 
 export function projectLocationRootPath(project: FileExplorerRecord): string {
-  return `/${[project.portfolio, project.name].filter(Boolean).join("/")}`;
+  return `/${[project.name].filter(Boolean).join("/")}`;
 }
 
 export function projectResourceParentMetadataPath(project: FileExplorerRecord, parentPath: string): string {
   const normalized = parentPath.replace(/^\/+/, "");
-  const portfolioPrefix = `${project.portfolio}/`;
-  const projectScoped = normalized.startsWith(portfolioPrefix)
-    ? normalized.slice(portfolioPrefix.length)
-    : normalized;
+  const projectScoped = normalized;
   return projectScoped.split("/").map((segment) => segment.trim()).filter(Boolean).join(" / ");
 }
 
@@ -87,8 +84,8 @@ export function projectResourceLocationPath(project: FileExplorerRecord, resourc
   const parentPath = typeof resource.metadata?.parentFolderPath === "string" ? resource.metadata.parentFolderPath : "";
   const parentSegments = parentPath.split(/\s*\/\s*/).map((segment) => segment.trim()).filter(Boolean);
   const segments = parentSegments.length
-    ? [project.portfolio, ...parentSegments, resource.name]
-    : [project.portfolio, project.name, resource.name];
+    ? [...parentSegments, resource.name]
+    : [project.name, resource.name];
   const normalizedSegments = segments
     .filter(Boolean)
     .filter((segment, index, allSegments) => index === 0 || segment.toLowerCase() !== allSegments[index - 1]?.toLowerCase());

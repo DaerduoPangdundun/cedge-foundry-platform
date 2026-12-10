@@ -25,9 +25,15 @@ export interface NotepadKnowledgeSource {
 const NOTEPAD_KNOWLEDGE_SOURCE_PAGE_LIMIT = 100;
 
 export function notepadKnowledgeSourceFromResource(resource: PlatformProjectResourceRecord): NotepadKnowledgeSource | null {
+  if (booleanValue(plainRecord(resource.metadata).aipAssist) !== true) return null;
+  return notepadReferenceCandidateFromResource(resource);
+}
+
+// Agent Studio presents accessible documents for explicit binding. This picker
+// must not depend on the legacy AI-assistance flag; listing is not injection.
+export function notepadReferenceCandidateFromResource(resource: PlatformProjectResourceRecord): NotepadKnowledgeSource | null {
   if (resource.resourceType !== RUNTIME_NOTEPAD_RESOURCE_TYPE || resource.status === "archived") return null;
   const metadata = plainRecord(resource.metadata);
-  if (booleanValue(metadata.aipAssist) !== true) return null;
   const title = textValue(metadata.documentationTitle) ?? textValue(metadata.title) ?? resource.name;
   const content = requireNotepadContent(metadata.content, `Notepad knowledge source ${resource.resourceId}`);
   return {

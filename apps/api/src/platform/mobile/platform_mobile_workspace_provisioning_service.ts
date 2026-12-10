@@ -20,8 +20,8 @@ import type {
   PlatformProjectRecord,
   PlatformProjectService
 } from "../projects/platform_project_contract.js";
-import { projectServiceAccessElevation } from "../projects/platform_project_access_elevation.js";
-import { projectOntologyAccessResponse } from "../projects/platform_project_ontology_access.js";
+import { projectServiceAccessElevation } from "../projects/access/platform_project_access_elevation.js";
+import { projectOntologyAccessResponse } from "../projects/access/platform_project_ontology_access.js";
 import type { PlatformOntologyAuthorization } from "../../core/runtime/platform_runtime_services.js";
 
 const PROJECT_PAGE_LIMIT = 100;
@@ -151,7 +151,6 @@ async function provisionUnderLock(
     const created = await options.projects.createProject({
       name: provisionedProjectName(policy.projectName, context.actor.displayName),
       description: policy.projectDescription,
-      portfolio: policy.projectPortfolio,
       actor: context.actor.userId,
       actorGroups: context.actor.groups,
       actorPermissions: context.actor.permissions,

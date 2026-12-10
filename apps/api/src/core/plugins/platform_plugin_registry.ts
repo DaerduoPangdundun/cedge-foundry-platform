@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
-import { mkdir, open, writeFile } from "node:fs/promises";
+import { mkdir, open, readFile, rename, unlink } from "node:fs/promises";
+import { createHash, randomUUID } from "node:crypto";
 import { dirname, isAbsolute, relative, resolve } from "node:path";
 import { pathToFileURL, fileURLToPath } from "node:url";
 import type { PlatformPluginDescriptor } from "./platform_plugins.js";
@@ -20,6 +21,11 @@ export interface PlatformPluginRegistryEntry {
   exportName?: string;
   enabled?: boolean;
   builtIn?: boolean;
+  activationScope?: "platform" | "marketplace";
+  /** Server-owned enablement epoch; only native registry commits may rotate it. */
+  activationId?: string;
+  moduleSha256?: string;
+  descriptorVersion?: string;
 }
 
 export interface PlatformPluginRegistryManifest {
@@ -72,6 +78,13 @@ export interface InstallPlatformPluginRegistryEntryOptions {
   appRoot: string;
   entry: PlatformPluginRegistryEntry;
   manifestPath?: string;
+  withRegistryLock: <T>(key: string, task: () => Promise<T>) => Promise<T>;
+  /** Internal global-admin replacement only; never bypasses immutable-module checks. */
+  allowModuleReplacement?: boolean;
+  /** Internal metadata migration: verify/pin the artifact while preserving enabled:false. */
+  validateDisabledModule?: boolean;
+  /** Server-only validation of executable contributions before registry commit. */
+  validatePlugin?: (descriptor: PlatformPluginDescriptor, entry: PlatformPluginRegistryEntry) => Promise<void> | void;
 }
 
 export interface InstallPlatformPluginRegistryEntryResult {
@@ -81,6 +94,16 @@ export interface InstallPlatformPluginRegistryEntryResult {
 }
 
 type PluginModule = Record<string, unknown>;
+const loadedLocalModuleHashes = new Map<string, string>();
+
+function registryConflict(message: string): Error & { status: number } {
+  return Object.assign(new Error(message), { status: 409 });
+}
+
+export async function readPlatformPluginRegistryManifest(options: { appRoot: string; manifestPath?: string }): Promise<{ source: string; manifest: PlatformPluginRegistryManifest }> {
+  const source = resolveConfiguredPluginRegistryManifestPath(options, options.appRoot);
+  return { source, manifest: await readMutablePluginRegistryManifest(source) };
+}
 
 interface LoadedPlatformPluginContributions {
   plugins: PlatformPluginDescriptor[];
@@ -160,26 +183,100 @@ export function platformPluginRegistryStatus(registry: PlatformPluginRegistry): 
 export async function installPlatformPluginRegistryEntry(
   options: InstallPlatformPluginRegistryEntryOptions
 ): Promise<InstallPlatformPluginRegistryEntryResult> {
-  const diagnostics: PlatformPluginRegistryDiagnostic[] = [];
-  const entry = normalizePluginRegistryEntry(options.entry, diagnostics);
-  if (!entry) {
-    throw new Error(`Invalid platform plugin registry entry: ${diagnostics.map((item) => item.message).join("; ")}`);
-  }
-  const source = resolveExplicitPluginRegistryManifestPath(options.manifestPath, options.appRoot);
-  const current = await readMutablePluginRegistryManifest(source);
-  const plugins = upsertPluginRegistryEntry(current.plugins, entry);
-  const manifest: PlatformPluginRegistryManifest = {
-    kind: PLATFORM_PLUGIN_REGISTRY_KIND,
-    version: current.version || PLATFORM_PLUGIN_REGISTRY_VERSION,
-    plugins
-  };
-  await mkdir(dirname(source), { recursive: true });
-  await writeFile(source, `${JSON.stringify(manifest, null, 2)}\n`);
-  const registry = await loadPlatformPluginRegistry({
-    appRoot: options.appRoot,
-    manifestPath: source
+  if (typeof options.withRegistryLock !== "function") throw new Error("Cross-instance registry locking is required.");
+  const source = resolveConfiguredPluginRegistryManifestPath(options, options.appRoot);
+  return options.withRegistryLock(`platform-plugin-registry:${source}`, async () => {
+    const original = await registryFileDigest(source);
+    const diagnostics: PlatformPluginRegistryDiagnostic[] = [];
+    const entry = normalizePluginRegistryEntry(options.entry, diagnostics);
+    if (!entry) {
+      throw new Error(`Invalid platform plugin registry entry: ${diagnostics.map((item) => item.message).join("; ")}`);
+    }
+    const current = await readMutablePluginRegistryManifest(source);
+    const previous = current.plugins.find((item) => item.id === entry.id);
+    const activationId = !previous || (previous.enabled !== false) !== (entry.enabled !== false) ? randomUUID() : previous.activationId;
+    if (activationId) entry.activationId = activationId; else delete entry.activationId;
+    if (entry.activationScope === "marketplace" && previous && (previous.activationScope === "platform" || previous.builtIn)) {
+      throw registryConflict("Marketplace cannot replace a platform-owned plugin entry.");
+    }
+    if (previous?.builtIn) entry.builtIn = true;
+    if (previous?.activationScope && !entry.activationScope) entry.activationScope = previous.activationScope;
+    if (entry.enabled === false && previous && (previous.module !== entry.module || previous.exportName !== entry.exportName)) {
+      throw registryConflict("Disabling a plugin cannot replace its module or export.");
+    }
+    const verifyModule = entry.enabled !== false || options.validateDisabledModule === true;
+    if (verifyModule) {
+      if (previous && previous.enabled !== false && !options.allowModuleReplacement
+        && (previous.module !== entry.module || previous.exportName !== entry.exportName
+          || (entry.moduleSha256 !== undefined && previous.moduleSha256 !== undefined && entry.moduleSha256 !== previous.moduleSha256)
+          || (entry.descriptorVersion !== undefined && previous.descriptorVersion !== undefined && entry.descriptorVersion !== previous.descriptorVersion))) {
+        throw registryConflict("An enabled plugin already uses a different module, export, version or hash.");
+      }
+      const module = await localModuleIdentity(entry.module, options.appRoot);
+      assertImmutableModule(module.specifier, module.sha256);
+      if (previous && previous.module === entry.module && previous.moduleSha256 && previous.moduleSha256 !== module.sha256) {
+        throw registryConflict("Plugin module contents changed at the same path; use an immutable new module path.");
+      }
+      const targetDiagnostics: PlatformPluginRegistryDiagnostic[] = [];
+      const loaded = await loadPluginContribution(entry, targetDiagnostics, options.appRoot);
+      if (!loaded || targetDiagnostics.some((item) => item.level === "error")) throw new Error("Plugin module or descriptor validation failed.");
+      if ((await localModuleIdentity(entry.module, options.appRoot)).sha256 !== module.sha256) throw registryConflict("Plugin module changed during validation.");
+      entry.moduleSha256 = module.sha256;
+      entry.descriptorVersion = loaded.plugin.version;
+      if (previous?.enabled !== false && previous && !options.allowModuleReplacement &&
+        (previous.module !== entry.module || previous.exportName !== entry.exportName
+          || (previous.moduleSha256 !== undefined && previous.moduleSha256 !== entry.moduleSha256)
+          || (previous.descriptorVersion !== undefined && previous.descriptorVersion !== entry.descriptorVersion))) {
+        throw registryConflict("An enabled plugin already uses a different module, export, version or hash.");
+      }
+      await options.validatePlugin?.(loaded.plugin, Object.freeze({ ...entry }));
+    } else if (previous) {
+      if (previous.module !== entry.module || previous.exportName !== entry.exportName) throw registryConflict("Disabling a plugin cannot replace its module or export.");
+      entry.moduleSha256 = previous.moduleSha256;
+      entry.descriptorVersion = previous.descriptorVersion;
+    }
+    const plugins = upsertPluginRegistryEntry(current.plugins, entry);
+    const manifest: PlatformPluginRegistryManifest = {
+      kind: PLATFORM_PLUGIN_REGISTRY_KIND,
+      version: current.version || PLATFORM_PLUGIN_REGISTRY_VERSION,
+      plugins
+    };
+    const body = `${JSON.stringify(manifest, null, 2)}\n`;
+    if (Buffer.byteLength(body, "utf8") > PLATFORM_PLUGIN_REGISTRY_MAX_BYTES) throw new Error("Platform plugin registry exceeds its byte limit.");
+    await mkdir(dirname(source), { recursive: true });
+    const temporary = `${source}.${randomUUID()}.tmp`;
+    try {
+      const handle = await open(temporary, "wx");
+      try { await handle.writeFile(body, "utf8"); await handle.sync(); } finally { await handle.close(); }
+      if (verifyModule && (await localModuleIdentity(entry.module, options.appRoot)).sha256 !== entry.moduleSha256) {
+        throw registryConflict("Plugin module changed before registry commit; use an immutable module path.");
+      }
+      if (await registryFileDigest(source) !== original) throw registryConflict("Plugin registry changed outside its lock; retry against current state.");
+      await rename(temporary, source);
+    } finally { await unlink(temporary).catch((error) => { if (!isNodeError(error) || error.code !== "ENOENT") throw error; }); }
+    const registry = await loadPlatformPluginRegistry({
+      appRoot: options.appRoot,
+      manifestPath: source
   });
   return { source, manifest, registry };
+  });
+}
+
+async function registryFileDigest(path: string): Promise<string | null> {
+  try { return createHash("sha256").update(await readBoundedPluginRegistryManifest(path)).digest("hex"); }
+  catch (error) { if (isNodeError(error) && error.code === "ENOENT") return null; throw error; }
+}
+
+async function localModuleIdentity(modulePath: string, appRoot: string): Promise<{ specifier: string; sha256: string }> {
+  const initial = resolvePluginModuleSpecifier(modulePath, appRoot);
+  const specifier = initial.startsWith("file:") ? initial : import.meta.resolve(initial);
+  if (!specifier.startsWith("file:")) throw new Error("Plugin modules must resolve to a local immutable artifact.");
+  return { specifier, sha256: createHash("sha256").update(await readFile(fileURLToPath(specifier))).digest("hex") };
+}
+
+function assertImmutableModule(specifier: string, sha256: string): void {
+  const loaded = loadedLocalModuleHashes.get(specifier);
+  if (loaded && loaded !== sha256) throw registryConflict("Plugin module contents changed at the same path; use an immutable new module path.");
 }
 
 async function resolvePluginRegistryManifest(
@@ -238,15 +335,11 @@ function resolveConfiguredPluginRegistryManifestPath(
   return configuredPath ? resolve(appRoot, configuredPath) : platformPluginRegistryManifestPath(appRoot);
 }
 
-function resolveExplicitPluginRegistryManifestPath(manifestPath: string | undefined, appRoot: string): string {
-  return manifestPath ? resolve(appRoot, manifestPath) : platformPluginRegistryManifestPath(appRoot);
-}
-
 async function readMutablePluginRegistryManifest(path: string): Promise<PlatformPluginRegistryManifest> {
   try {
     const diagnostics: PlatformPluginRegistryDiagnostic[] = [];
     const manifest = normalizePluginRegistryManifest(JSON.parse(await readBoundedPluginRegistryManifest(path)) as unknown, diagnostics);
-    if (manifest) {
+    if (manifest && diagnostics.every((item) => item.level !== "error") && new Set(manifest.plugins.map((item) => item.id)).size === manifest.plugins.length) {
       return manifest;
     }
     throw new Error(`Platform plugin registry manifest is invalid: ${diagnostics.map((item) => item.message).join("; ")}`);
@@ -286,9 +379,10 @@ function upsertPluginRegistryEntry(
   plugins: PlatformPluginRegistryEntry[],
   entry: PlatformPluginRegistryEntry
 ): PlatformPluginRegistryEntry[] {
-  const next = plugins.filter((plugin) => plugin.id !== entry.id);
-  next.push({ ...entry, enabled: entry.enabled !== false });
-  return next;
+  const replacement = { ...entry, enabled: entry.enabled !== false };
+  return plugins.some((plugin) => plugin.id === entry.id)
+    ? plugins.map((plugin) => plugin.id === entry.id ? replacement : plugin)
+    : [...plugins, replacement];
 }
 
 function findPlatformAppRoot(start: string): string | null {
@@ -383,12 +477,23 @@ function normalizePluginRegistryEntry(
     return null;
   }
   const exportName = nonEmptyString(value.exportName) ?? undefined;
+  if ((value.activationScope !== undefined && value.activationScope !== "platform" && value.activationScope !== "marketplace")
+    || (value.moduleSha256 !== undefined && (typeof value.moduleSha256 !== "string" || !/^[a-f0-9]{64}$/.test(value.moduleSha256)))
+    || (value.descriptorVersion !== undefined && !nonEmptyString(value.descriptorVersion))
+    || (value.activationId !== undefined && (!nonEmptyString(value.activationId) || String(value.activationId).length > 160))) {
+    diagnostics.push({ level: "error", code: "plugin_entry_invalid_metadata", message: "Plugin entry metadata is invalid." });
+    return null;
+  }
   return {
     id,
     module,
     exportName,
     enabled: value.enabled === false ? false : true,
-    builtIn: value.builtIn === true
+    builtIn: value.builtIn === true,
+    ...(value.activationScope ? { activationScope: value.activationScope as "platform" | "marketplace" } : {}),
+    ...(value.activationId ? {activationId: nonEmptyString(value.activationId)!} : {}),
+    ...(value.moduleSha256 ? { moduleSha256: value.moduleSha256 as string } : {}),
+    ...(value.descriptorVersion ? { descriptorVersion: nonEmptyString(value.descriptorVersion)! } : {})
   };
 }
 
@@ -451,7 +556,11 @@ async function loadPluginContribution(
   appRoot: string
 ): Promise<{ plugin: PlatformPluginDescriptor; runtimePresets: PlatformRuntimePresetDescriptor[] } | null> {
   try {
-    const moduleSpecifier = resolvePluginModuleSpecifier(entry.module, appRoot);
+    const identity = await localModuleIdentity(entry.module, appRoot);
+    assertImmutableModule(identity.specifier, identity.sha256);
+    if (entry.moduleSha256 && entry.moduleSha256 !== identity.sha256) throw new Error("Plugin module hash does not match its pin.");
+    loadedLocalModuleHashes.set(identity.specifier, identity.sha256);
+    const moduleSpecifier = identity.specifier;
     const pluginModule = await import(moduleSpecifier) as PluginModule;
     const descriptor = selectPluginDescriptor(pluginModule, entry.exportName);
     if (!isPlatformPluginDescriptor(descriptor)) {
@@ -474,6 +583,7 @@ async function loadPluginContribution(
       });
       return null;
     }
+    if (entry.descriptorVersion && descriptor.version !== entry.descriptorVersion) throw new Error("Plugin descriptor version does not match its pin.");
     const runtimePresets = selectPluginRuntimePresets(pluginModule, entry, diagnostics);
     return { plugin: descriptor, runtimePresets };
   } catch {
@@ -577,7 +687,8 @@ function isPlatformPluginDescriptor(value: unknown): value is PlatformPluginDesc
   if (!isRecord(value)) {
     return false;
   }
-  return typeof value.id === "string" && isRecord(value.title);
+  return typeof value.id === "string" && isRecord(value.title)
+    && (value.version === undefined || (typeof value.version === "string" && value.version.trim().length > 0));
 }
 
 function isPlatformRuntimePresetDescriptor(value: unknown): value is PlatformRuntimePresetDescriptor {

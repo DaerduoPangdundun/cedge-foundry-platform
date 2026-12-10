@@ -341,9 +341,9 @@ export function MapAddObjectsDialog({
                       />
                       <span>
                         {filterCount ? <Tag icon="filter" minimal>{filterCount}</Tag> : null}
-                        <Tag minimal>
-                          {queryState.hasMore ? "100+" : queryState.total.toLocaleString()}
-                        </Tag>
+                        {queryState.total !== null ? (
+                          <Tag minimal>{i18n.number(queryState.total)}{queryState.totalMode === "lower_bound" ? "+" : ""}</Tag>
+                        ) : null}
                         <Tag minimal>{i18n.t("map.selectedObjectCount", {
                           count: selectedObjectIds.size
                         })}</Tag>
@@ -444,7 +444,7 @@ export function MapAddObjectsDialog({
             }}
             text={canAddEntireObjectType
               ? i18n.t("map.addEntireObjectType", {
-                  count: activeSelectedObjectType?.objectCount ?? queryState.total
+                  count: activeSelectedObjectType?.objectCount ?? queryState.total ?? records.length
                 })
               : i18n.t("map.addAllCount", { count: records.length })}
             title={queryState.hasMore && !canAddEntireObjectType

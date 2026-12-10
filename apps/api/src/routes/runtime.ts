@@ -8,22 +8,22 @@ import type {
 } from "#shared/runtime";
 import { sendJson } from "../http/http.js";
 import type { PlatformPluginRegistryStatus } from "../core/plugins/platform_plugin_registry.js";
-import type { PlatformPluginRegistrySnapshot } from "../core/runtime/platform_runtime_plugins.js";
+import type { PlatformPluginRegistrySnapshot } from "../core/runtime/plugins/platform_runtime_plugins.js";
 import type {
   PlatformRuntime,
   PlatformRuntimePresetSummary
 } from "../core/runtime/platform_runtime_core.js";
 import type { PlatformPluginDescriptor, PlatformPluginSummary } from "../core/plugins/platform_plugins.js";
-import { buildRuntimePluginsResponse } from "../core/runtime/platform_runtime_plugin_summary.js";
-import { validateRuntimeBusinessCapabilities } from "../core/runtime/runtime_business_capability_validation.js";
+import { buildRuntimePluginsResponse } from "../core/runtime/plugins/platform_runtime_plugin_summary.js";
+import { validateRuntimeBusinessCapabilities } from "../core/runtime/validation/runtime_business_capability_validation.js";
 import {
   PLATFORM_PERMISSION_PLATFORM_ADMIN,
   type PlatformAuthService
 } from "../platform/identity/platform_auth.js";
 import type { PlatformProjectService } from "../platform/projects/platform_project_contract.js";
-import { projectContextFiltersFromUrl } from "../platform/projects/project_context_filtering.js";
+import { projectContextFiltersFromUrl } from "../platform/projects/access/project_context_filtering.js";
 import { requireRoutePermission, requireRouteUser } from "./route_auth.js";
-import { requireRouteProjectAccess } from "./route_project_access.js";
+import { requireRouteProjectAccess } from "./access/route_project_access.js";
 
 interface RuntimeRouteContext {
   runtime: PlatformRuntime;

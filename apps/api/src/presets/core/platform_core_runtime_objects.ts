@@ -5,12 +5,17 @@ import type {
   PlatformOntologyService,
   PlatformModelResourceRegistryService
 } from "../../core/runtime/platform_runtime_services.js";
+import type { PlatformObjectSourceReadMode } from "../../core/runtime/services/platform_runtime_object_services.js";
 import type { PlatformOntologyRegistryProvider } from "../../ontology/registry/platform_ontology_registry.js";
+import {effectiveOntologyObjectReadRegistry, type OntologyNativeContractCheck} from "../../ontology/registry/ontology_effective_object_contract.js";
+import type {OntologyCodeDependencySelection} from "../../ontology/registry/ontology_code_dependencies.js";
+import {authorizeOntologyCodeDependencies,ontologyCodeDependencyContracts,ontologyCodeDependencyAuthorityRevision,projectAuthorizedOntologyCodeRegistry,type OntologyCodeDependencyServices} from "../../ontology/registry/ontology_code_dependency_authority.js";
+import {ontologySourceDigest} from "../../ontology/sources/ontology_source_errors.js";
 import type { PlatformProjectService } from "../../platform/projects/platform_project_contract.js";
 import {
   materializeOntologyProjectDatasetObjects,
   ontologyDatasetObjectProviderRegistry
-} from "../../platform/objects/platform_project_dataset_objects.js";
+} from "../../platform/objects/sources/platform_project_dataset_objects.js";
 import type { DataConnectionService } from "../../data_connection/service_contract.js";
 import {
   dataConnectionMirroredDatasetProviderRegistry,
@@ -19,7 +24,7 @@ import {
 import {
   governedWriteObjectProviderRegistry,
   materializeGovernedWriteObjectRecords
-} from "../../platform/objects/platform_governed_write_objects.js";
+} from "../../platform/objects/access/platform_governed_write_objects.js";
 import type { PlatformPersistenceService } from "../../core/persistence/platform_persistence_service.js";
 import { persistenceNamespace } from "../../core/persistence/platform_persistence_helpers.js";
 import type { PlatformStorageOptions } from "../../core/persistence/platform_storage.js";
@@ -27,10 +32,24 @@ import type { PlatformCoreRuntimeServiceOptions } from "./platform_core_runtime_
 import { nowIso } from "./platform_core_runtime_model.js";
 import { PLATFORM_OBJECTS } from "./platform_core_runtime_seed.js";
 
-export function createPlatformCoreOntologyService(provider: PlatformOntologyRegistryProvider): PlatformOntologyService {
+export function createPlatformCoreOntologyService(provider: PlatformOntologyRegistryProvider, nativeContract?: OntologyNativeContractCheck,codeDependencies?:OntologyCodeDependencyServices): PlatformOntologyService {
   const refresh = provider.refresh;
   return {
-    registry: (scope) => provider.registry(scope),
+    registry: (scope) => effectiveOntologyObjectReadRegistry(provider.registry(scope), scope, nativeContract, {inventory: true}),
+    ...(provider.registryForAuthoring ? {registryForAuthoring: provider.registryForAuthoring.bind(provider)} : {}),
+    ...(provider.readRegistryForAuthoring ? { readRegistryForAuthoring: provider.readRegistryForAuthoring.bind(provider) } : {}),
+    ...(provider.readRegistry ? { readRegistry: async (...args: Parameters<NonNullable<PlatformOntologyService["readRegistry"]>>) =>
+      effectiveOntologyObjectReadRegistry(await provider.readRegistry!(...args), args[0], nativeContract, {inventory: true}) } : {}),
+    ...(provider.registryForCodeDependencies&&codeDependencies?{registryForCodeDependencies:async(selection:OntologyCodeDependencySelection,access:PlatformObjectSetAccessRequest)=>{
+      const scope={organizationId:access.organizationId,spaceId:access.spaceId,projectId:access.projectId,scope:"project" as const};
+      const read=async()=>provider.registryForCodeDependencies!(selection,scope);
+      const result=await read();await authorizeOntologyCodeDependencies(result,access,codeDependencies);
+      const fresh=await read();if(ontologySourceDigest(ontologyCodeDependencyContracts(result))!==ontologySourceDigest(ontologyCodeDependencyContracts(fresh)))throw Object.assign(new Error("Ontology Code dependency changed during source authorization."),{status:409});
+      await authorizeOntologyCodeDependencies(fresh,access,codeDependencies);
+      if(ontologyCodeDependencyAuthorityRevision(result)!==ontologyCodeDependencyAuthorityRevision(fresh))throw Object.assign(new Error("Ontology Code dependency source epoch changed during authorization."),{status:409});
+      const projected=projectAuthorizedOntologyCodeRegistry(fresh,selection);projected.version=`code-dependencies:${ontologySourceDigest(ontologyCodeDependencyContracts(projected))}`;return projected;
+    }}:{}),
+    ...(provider.withRegistry ? { withRegistry: provider.withRegistry.bind(provider) } : {}),
     ...(refresh ? { refresh: () => refresh() } : {})
   };
 }
@@ -40,11 +59,13 @@ function resolveObjectRecords(records: PlatformObjectRecord[] | (() => PlatformO
 }
 
 export type PlatformCoreObjectRecordPageSource = (
-  access?: PlatformObjectSetAccessRequest
+  access?: PlatformObjectSetAccessRequest,
+  mode?: PlatformObjectSourceReadMode
 ) => AsyncIterable<readonly PlatformObjectRecord[]>;
 
 export type PlatformCoreObjectRecordSource = ((
-  access?: PlatformObjectSetAccessRequest
+  access?: PlatformObjectSetAccessRequest,
+  mode?: PlatformObjectSourceReadMode
 ) => Promise<PlatformObjectRecord[]>) & {
   pages: PlatformCoreObjectRecordPageSource;
 };
@@ -58,15 +79,24 @@ export function createPlatformCoreObjectRecordSource(
   storage?: PlatformStorageOptions,
   persistence?: PlatformPersistenceService
 ): PlatformCoreObjectRecordSource {
-  const pages: PlatformCoreObjectRecordPageSource = async function* (access?: PlatformObjectSetAccessRequest) {
+  const pages: PlatformCoreObjectRecordPageSource = async function* (access, mode) {
     const baseRecords = resolveObjectRecords(options.objectRecords ?? PLATFORM_OBJECTS);
-    const ontology = ontologyProvider.registry();
+    const scope = {
+      ...(access?.projectId ? { scope: "project" as const, projectId: access.projectId } : {}),
+      ...(access?.organizationId ? { organizationId: access.organizationId } : {}),
+      ...(access?.spaceId ? { spaceId: access.spaceId } : {}),
+      ...(access?.resourceId ? { resourceId: access.resourceId } : {}),
+      ...(access?.resourceType ? { resourceType: access.resourceType } : {})
+    };
+    const ontology = ontologyProvider.readRegistry
+      ? await ontologyProvider.readRegistry(scope)
+      : ontologyProvider.registry(Object.keys(scope).length ? scope : undefined);
     const extensionRecords = (options.objectRecordExtensions ?? []).flatMap((extension) => extension(ontology));
     const dataConnectionExtensionRecords = await Promise.all(
       (options.dataConnectionObjectRecordExtensions ?? []).map((extension) =>
         extension({ ontology, dataConnection, access }))
     );
-    const projectDatasetRecords = await materializeOntologyProjectDatasetObjects(ontology, projects, access);
+    const projectDatasetRecords = await materializeOntologyProjectDatasetObjects(ontology, projects, access, mode);
     const modelResourceRecords = modelResources ? await modelResources.objectRecords(access) : [];
     if (baseRecords.length) yield baseRecords;
     if (extensionRecords.length) yield extensionRecords;
@@ -100,9 +130,11 @@ export function createPlatformCoreObjectRecordSource(
     if (governedWriteRecords.length) yield governedWriteRecords;
   };
 
-  const source = async (access?: PlatformObjectSetAccessRequest): Promise<PlatformObjectRecord[]> => {
+  const source = async (access?: PlatformObjectSetAccessRequest, mode?: PlatformObjectSourceReadMode): Promise<PlatformObjectRecord[]> => {
     const records: PlatformObjectRecord[] = [];
-    for await (const page of pages(access)) records.push(...page);
+    for await (const page of pages(access, mode)) {
+      for (const record of page) records.push(record);
+    }
     return records;
   };
   source.pages = pages;
@@ -112,13 +144,13 @@ export function createPlatformCoreObjectRecordSource(
 export function createPlatformCoreObjectProviderRegistrySource(
   ontologyProvider: PlatformOntologyRegistryProvider,
   options: PlatformCoreRuntimeServiceOptions
-): (() => PlatformObjectProviderRegistryResponse) | PlatformObjectProviderRegistryResponse | undefined {
-  return () => mergeObjectProviderRegistries([
+): ((scope?: Parameters<PlatformOntologyService["registry"]>[0]) => PlatformObjectProviderRegistryResponse) | PlatformObjectProviderRegistryResponse | undefined {
+  return (scope) => mergeObjectProviderRegistries([
     options.objectProviderRegistry,
-    ontologyDatasetObjectProviderRegistry(ontologyProvider.registry()),
-    dataConnectionMirroredDatasetProviderRegistry(ontologyProvider.registry().objectTypes),
-    governedWriteObjectProviderRegistry(ontologyProvider.registry()),
-    ...(options.objectProviderRegistryExtensions ?? []).map((extension) => extension(ontologyProvider.registry()))
+    ontologyDatasetObjectProviderRegistry(ontologyProvider.registry(scope)),
+    dataConnectionMirroredDatasetProviderRegistry(ontologyProvider.registry(scope).objectTypes),
+    governedWriteObjectProviderRegistry(ontologyProvider.registry(scope)),
+    ...(options.objectProviderRegistryExtensions ?? []).map((extension) => extension(ontologyProvider.registry(scope)))
   ]);
 }
 

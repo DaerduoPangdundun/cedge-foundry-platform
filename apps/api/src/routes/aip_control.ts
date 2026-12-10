@@ -1,3 +1,5 @@
+import {bodylessMutationRequestSchema} from "../http/bodyless_mutation_request_schema.js";
+import {readJsonBodyWithLimitAndSchema} from "../http/route_helpers.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type {
   AipControlSettings,
@@ -12,11 +14,12 @@ import type {
   AipRegisteredModel,
   PlatformSecretRef
 } from "#shared/aip-control";
-import type { PlatformAuthSessionResponse } from "#shared/identity";
 import { sendJson } from "../http/http.js";
+import { createRouteAipModelAccess } from "../http/route_aip_model_access.js";
 import {
   PLATFORM_PERMISSION_AIP_CONTROL_MANAGE,
   PLATFORM_PERMISSION_AIP_CREDENTIAL_WRITE_PLATFORM,
+  type PlatformAuthRouteSession,
   type PlatformAuthService,
   type PlatformAuthUser
 } from "../platform/identity/platform_auth.js";
@@ -32,7 +35,7 @@ import {
   aipControlSettingsUpdateRequestSchema,
   aipLlmConnectionTestRequestSchema,
   aipModelCredentialUpdateRequestSchema
-} from "./aip_control_request_schemas.js";
+} from "./system/aip_control_request_schemas.js";
 
 interface AipControlRouteContext {
   aipControl: PlatformAipControlService;
@@ -56,7 +59,8 @@ export async function handleAipControlRoutes(
       const body = await readJsonBodyWithSchema(request, aipLlmConnectionTestRequestSchema);
       sendJson(response, await context.aipControl.testLlmConnection(
         body,
-        aipRouteActor(session)
+        aipRouteActor(session),
+        context.auth ? createRouteAipModelAccess(request, context.auth, session) : undefined
       ));
     } catch (error) {
       sendRouteError(response, error);
@@ -100,6 +104,7 @@ export async function handleAipControlRoutes(
       if (credential.scope === "platform" && !includePlatform) {
         throw new HttpRouteError("platform model credentials require platform credential permission", 403);
       }
+      await readJsonBodyWithLimitAndSchema(request, 1024, bodylessMutationRequestSchema);
       const result = await context.aipControl.deleteModelCredential(
         credentialDeleteRoute.credentialRef,
         aipRouteActor(session)
@@ -223,11 +228,11 @@ function aipModelCredentialsResponse(
   };
 }
 
-function aipRouteTenant(session: PlatformAuthSessionResponse & { user: PlatformAuthUser }) {
+function aipRouteTenant(session: PlatformAuthRouteSession & { user: PlatformAuthUser }) {
   return routeSessionTenantScope(session);
 }
 
-function aipRouteActor(session: PlatformAuthSessionResponse & { user: PlatformAuthUser }) {
+function aipRouteActor(session: PlatformAuthRouteSession & { user: PlatformAuthUser }) {
   return {
     userId: session.user.userId,
     username: session.user.username,

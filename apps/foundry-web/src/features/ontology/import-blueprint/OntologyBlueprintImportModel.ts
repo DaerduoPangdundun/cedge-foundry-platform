@@ -1,11 +1,13 @@
 import type { OntologyBlueprintDraft } from "../../../shared/ontology-blueprint-model";
 import { pluralizeObjectName } from "../../../shared/ontology-model";
+import type { LocalizedText } from "../../../shared/types";
 import type { PlatformObjectSpatialProjection } from "#shared/objects";
 import {
   ontologyPropertyRenderHints,
   ontologyPropertyTypeIsNumeric,
   ontologyWritablePropertyTypes,
   type OntologyCoordinateTransformDefinition,
+  type OntologyLinkDefinition,
   type OntologyPropertyRenderHint
 } from "#shared/ontology";
 
@@ -19,7 +21,7 @@ const CARDINALITIES = new Set(["one-to-one", "one-to-many", "many-to-one", "many
 
 type BlueprintProperty = {
   id: string;
-  label: string;
+  label?: string;
   type: string;
   required: boolean;
   sourceField?: string;
@@ -71,6 +73,10 @@ type BlueprintLink = {
 export type ExistingOntologyObjectType = {
   [key: string]: unknown;
   id: string;
+  name?: string;
+  label?: LocalizedText;
+  pluralName?: LocalizedText;
+  description?: LocalizedText;
   projectId?: string;
   resourceId?: string;
   resourceType?: string;
@@ -84,9 +90,13 @@ export type ExistingOntologyObjectType = {
   primaryKey?: string;
   displayField?: string;
   dataSources?: string[];
+  lifecycleStates?: string[];
+  generatedActionKinds?: string[];
   properties?: Array<{
     [key: string]: unknown;
     id: string;
+    label?: LocalizedText;
+    description?: LocalizedText;
     type?: string;
     required?: boolean;
     sourceField?: string;
@@ -108,7 +118,9 @@ export type ExistingOntologyLinkType = {
   sourceProperty?: string;
   targetProperty?: string;
   cardinality?: string;
-};
+} & Partial<Pick<OntologyLinkDefinition,
+  "apiName" | "label" | "description" | "fromSide" | "toSide" | "joinMethod" | "dataSources" | "resolverTools" | "implemented"
+>>;
 
 export type ExistingOntologySourceMapping = {
   id: string;
@@ -222,9 +234,11 @@ export function parseOntologyBlueprintImport(
       ...(existing ?? {}),
       id: object.apiName,
       name: object.displayName,
-      pluralName: object.pluralDisplayName ?? pluralizeObjectName(object.displayName),
-      label: object.displayName,
-      ...(object.description ? { description: object.description } : {}),
+      ...(object.pluralDisplayName
+        ? { pluralName: withDefaultText(existing?.pluralName, object.pluralDisplayName) }
+        : existing ? {} : { pluralName: pluralizeObjectName(object.displayName) }),
+      label: withDefaultText(existing?.label, object.displayName),
+      ...(object.description ? { description: withDefaultText(existing?.description, object.description) } : {}),
       primaryKey: object.primaryKey,
       displayField: object.titleProperty,
       keyProperties: [object.primaryKey],
@@ -232,11 +246,11 @@ export function parseOntologyBlueprintImport(
       // Keeping an existing source here would silently mix legacy/demo rows into
       // a governed migration whose review UI describes the source as replaced.
       dataSources: uniqueStrings(object.sources.map((source) => ontologyBlueprintDataSourceId(source, projectId))),
-      lifecycleStates: [],
+      lifecycleStates: existing?.lifecycleStates ?? [],
       properties: mergeOntologyProperties(existing?.properties ?? [], object.properties),
       ...(object.spatial ? { spatial: object.spatial } : {}),
       ...(object.coordinateTransforms?.length ? { coordinateTransforms: object.coordinateTransforms } : {}),
-      generatedActionKinds: [],
+      generatedActionKinds: existing?.generatedActionKinds ?? [],
       sourceBlueprint: object.source,
       ...resourceScope
     };
@@ -316,21 +330,27 @@ export function parseOntologyBlueprintImport(
   const linkTypes = links.map((link) => {
     const sourceObject = objectById.get(link.sourceObject)!;
     const targetObject = objectById.get(link.targetObject)!;
+    const existing = existingLinkTypes.get(link.apiName);
+    const retainedEndpoints = existing?.from === link.sourceObject && existing?.to === link.targetObject;
+    const cardinality = existing?.cardinality && normalizeCardinality(existing.cardinality) === link.cardinality
+      ? existing.cardinality
+      : link.cardinality.replaceAll("-", "_");
     return {
+      ...existing,
       id: link.apiName,
-      apiName: link.apiName,
-      label: link.displayName,
-      ...(link.description ? { description: link.description } : {}),
+      apiName: existing?.apiName ?? link.apiName,
+      label: withDefaultText(existing?.label, link.displayName),
+      ...(link.description ? { description: withDefaultText(existing?.description, link.description) } : {}),
       from: link.sourceObject,
       to: link.targetObject,
-      fromSide: {
+      fromSide: (retainedEndpoints ? existing?.fromSide : undefined) ?? {
         objectTypeId: link.sourceObject,
         displayName: targetObject.displayName,
         pluralDisplayName: targetObject.pluralDisplayName ?? pluralizeObjectName(targetObject.displayName),
         apiName: lowerCamelApiName(link.apiName),
         visibility: "normal" as const
       },
-      toSide: {
+      toSide: (retainedEndpoints ? existing?.toSide : undefined) ?? {
         objectTypeId: link.targetObject,
         displayName: sourceObject.displayName,
         pluralDisplayName: sourceObject.pluralDisplayName ?? pluralizeObjectName(sourceObject.displayName),
@@ -339,13 +359,15 @@ export function parseOntologyBlueprintImport(
       },
       sourceProperty: link.sourceProperty,
       targetProperty: link.targetProperty,
-      cardinality: link.cardinality,
-      ...(link.joinMethod ? { joinMethod: link.joinMethod } : {}),
-      dataSources: [],
-      resolverTools: [],
-      implemented: true,
+      cardinality,
+      ...(link.joinMethod && link.joinMethod !== existing?.joinMethod
+        ? { joinMethod: link.joinMethod, datasetJoin: undefined, backingObject: undefined }
+        : {}),
+      dataSources: existing?.dataSources ?? [],
+      resolverTools: existing?.resolverTools ?? [],
+      implemented: existing?.implemented ?? true,
       status: "draft",
-      ...ontologyImportResourceScope(existingLinkTypes.get(link.apiName), projectId)
+      ...ontologyImportResourceScope(existing, projectId)
     };
   });
   const linkChanges = linkTypes.map((linkType) => linkTypeChange(linkType, existingLinkTypes.get(linkType.id)));
@@ -443,7 +465,7 @@ export function parseOntologyBlueprintImport(
 function mergeOntologyProperties(
   existing: NonNullable<ExistingOntologyObjectType["properties"]>,
   imported: BlueprintProperty[]
-): Array<Record<string, unknown> & { id: string }> {
+): NonNullable<ExistingOntologyObjectType["properties"]> {
   const importedById = new Map(imported.map((property) => [property.id, property]));
   return [
     ...existing.map((property) => {
@@ -453,11 +475,13 @@ function mergeOntologyProperties(
       return {
         ...property,
         ...next,
+        ...(next.label ? { label: withDefaultText(property.label, next.label) } : {}),
+        ...(next.description ? { description: withDefaultText(property.description, next.description) } : {}),
         type: property.type ?? next.type,
         required: property.required ?? next.required
       };
     }),
-    ...imported.filter((property) => importedById.has(property.id))
+    ...[...importedById.values()].map((property) => ({ ...property, label: property.label ?? property.id }))
   ];
 }
 
@@ -492,14 +516,11 @@ function ontologyImportResourceScope(
 }
 
 function objectTypeChange(
-  next: {
-    id: string;
+  next: ExistingOntologyObjectType & {
     primaryKey: string;
     displayField: string;
     dataSources: string[];
-    spatial?: PlatformObjectSpatialProjection;
-    coordinateTransforms?: OntologyCoordinateTransformDefinition[];
-    properties: Array<Pick<BlueprintProperty, "id"> & Partial<Pick<BlueprintProperty, "type" | "required" | "sourceField" | "renderHints">>>;
+    properties: NonNullable<ExistingOntologyObjectType["properties"]>;
   },
   previous?: ExistingOntologyObjectType
 ): OntologyBlueprintResourceChange {
@@ -510,11 +531,13 @@ function objectTypeChange(
   const removedProperties = (previous.properties ?? []).filter((property) => !nextProperties.has(property.id)).map((property) => property.id);
   const changedProperties = next.properties.filter((property) => {
     const current = previousProperties.get(property.id);
-    return Boolean(current) && (
-      normalizePropertyType(current?.type) !== normalizePropertyType(property.type)
-      || Boolean(current?.required) !== Boolean(property.required)
-      || stringValue(current?.sourceField) !== stringValue(property.sourceField)
-      || !sameStrings(current?.renderHints ?? [], property.renderHints ?? [])
+    return current && (
+      normalizePropertyType(current.type) !== normalizePropertyType(property.type)
+      || Boolean(current.required) !== Boolean(property.required)
+      || stringValue(current.sourceField) !== stringValue(property.sourceField)
+      || !sameStrings(current.renderHints ?? [], property.renderHints ?? [])
+      || defaultText(current.label) !== defaultText(property.label)
+      || defaultText(current.description) !== defaultText(property.description)
     );
   }).map((property) => property.id);
   const primaryKeyChanged = stringValue(previous.primaryKey) !== next.primaryKey;
@@ -523,6 +546,9 @@ function objectTypeChange(
   const spatialChanged = JSON.stringify(previous.spatial ?? null) !== JSON.stringify(next.spatial ?? null);
   const coordinateTransformsChanged = JSON.stringify(previous.coordinateTransforms ?? [])
     !== JSON.stringify(next.coordinateTransforms ?? []);
+  const metadataChanged = defaultText(previous.label ?? previous.name) !== defaultText(next.label)
+    || defaultText(previous.pluralName) !== defaultText(next.pluralName)
+    || defaultText(previous.description) !== defaultText(next.description);
   const operation = addedProperties.length
     || removedProperties.length
     || changedProperties.length
@@ -531,6 +557,7 @@ function objectTypeChange(
     || dataSourcesChanged
     || spatialChanged
     || coordinateTransformsChanged
+    || metadataChanged
     ? "update"
     : "unchanged";
   return {
@@ -548,14 +575,7 @@ function objectTypeChange(
 }
 
 function linkTypeChange(
-  next: {
-    id: string;
-    from: string;
-    to: string;
-    sourceProperty: string;
-    targetProperty: string;
-    cardinality: string;
-  },
+  next: ExistingOntologyLinkType,
   previous?: ExistingOntologyLinkType
 ): OntologyBlueprintResourceChange {
   if (!previous) return { id: next.id, operation: "create" };
@@ -563,8 +583,19 @@ function linkTypeChange(
     && stringValue(previous.to) === next.to
     && stringValue(previous.sourceProperty) === next.sourceProperty
     && stringValue(previous.targetProperty) === next.targetProperty
-    && normalizeCardinality(previous.cardinality) === normalizeCardinality(next.cardinality);
+    && normalizeCardinality(previous.cardinality) === normalizeCardinality(next.cardinality)
+    && (previous.joinMethod ?? "foreign_key") === (next.joinMethod ?? "foreign_key")
+    && defaultText(previous.label) === defaultText(next.label)
+    && defaultText(previous.description) === defaultText(next.description);
   return { id: next.id, operation: unchanged ? "unchanged" : "update" };
+}
+
+function defaultText(value: LocalizedText | undefined): string {
+  return stringValue(typeof value === "string" ? value : value?.default);
+}
+
+function withDefaultText(previous: LocalizedText | undefined, value: string): LocalizedText {
+  return typeof previous === "object" && previous ? { ...previous, default: value } : value;
 }
 
 function sameStrings(left: string[], right: string[]): boolean {
@@ -637,7 +668,7 @@ function parseProperty(objectId: string, value: Record<string, unknown>, derived
   }
   return {
     id,
-    label: stringValue(value.label) || id,
+    ...(stringValue(value.label) ? { label: stringValue(value.label) } : {}),
     type,
     required: value.required === true,
     ...(sourceField ? { sourceField } : {}),

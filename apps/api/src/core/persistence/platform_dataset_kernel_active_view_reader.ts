@@ -41,6 +41,7 @@ export async function listPlatformDatasetKernelActiveViewInventory(
     datasetId: record.payload.dataset.datasetId,
     viewId: record.payload.viewId,
     ...(record.payload.transactionId ? { transactionId: record.payload.transactionId } : {}),
+    ...(record.payload.coverage ? { coverage: record.payload.coverage } : {}),
     ...(record.payload.rowCount === undefined ? {} : { rowCount: record.payload.rowCount }),
     updatedAt: record.updatedAt
   }));

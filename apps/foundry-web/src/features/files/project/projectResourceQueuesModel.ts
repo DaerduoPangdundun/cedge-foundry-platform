@@ -1,21 +1,24 @@
 import type {
-  ResourceManagementResourceQueueRecord,
-  ResourceManagementSummaryResponse
-} from "../../../shared/types";
+  ResourceManagementProjectQueue,
+  ResourceManagementProjectQueueSummary
+} from "#shared/resource-management";
 
 export type ProjectResourceQueueAssignment = {
-  assignment: "explicit" | "default";
-  queue: ResourceManagementResourceQueueRecord;
+  assignment?: "explicit" | "branch-only";
+  isDefaultFallback: boolean;
+  queue: ResourceManagementProjectQueue;
 };
 
 export function projectResourceQueueAssignments(
-  summary: ResourceManagementSummaryResponse | null,
-  projectId: string
+  summary: ResourceManagementProjectQueueSummary | null
 ): ProjectResourceQueueAssignment[] {
-  if (!summary || summary.resourceQueues.status !== "connected") return [];
-  const explicit = summary.resourceQueues.queues.filter((queue) => queue.projectIds.includes(projectId));
-  if (explicit.length) return explicit.map((queue) => ({ assignment: "explicit", queue }));
-  return summary.resourceQueues.queues
-    .filter((queue) => queue.defaultQueue)
-    .map((queue) => ({ assignment: "default", queue }));
+  if (summary?.status !== "connected") return [];
+  const assignments = new Map<string, ProjectResourceQueueAssignment>(summary.queues.map((queue) => [
+    queue.queueId, { assignment: queue.assignment, isDefaultFallback: false, queue }
+  ]));
+  for (const queue of summary.defaultQueues ?? []) {
+    const binding = assignments.get(queue.queueId);
+    assignments.set(queue.queueId, { queue: binding?.queue ?? queue, assignment: binding?.assignment, isDefaultFallback: true });
+  }
+  return [...assignments.values()];
 }

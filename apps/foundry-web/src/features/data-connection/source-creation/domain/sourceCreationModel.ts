@@ -232,6 +232,10 @@ export function sourceTypeCatalogOrder(sourceType: SourceType, index: number): n
   return index;
 }
 
+export function sourceTypeHasBrandedIcon(sourceType: SourceType): boolean {
+  return Boolean(sourceType.iconUrl?.trim());
+}
+
 export function sourceTypeCssClass(sourceType: SourceType): string {
   return `source-type-${sourceType.id.replace(/[^a-zA-Z0-9_-]/g, "-")}`;
 }
@@ -263,6 +267,9 @@ export function sourceTypeCardModels(sourceTypes: SourceType[], query: string, l
       sourceType.setupRequirements.map(localize)
     ))
     .sort((left, right) => {
+      const byBrandedIcon = Number(sourceTypeHasBrandedIcon(right.sourceType))
+        - Number(sourceTypeHasBrandedIcon(left.sourceType));
+      if (byBrandedIcon !== 0) return byBrandedIcon;
       const byOrder = sourceTypeCatalogOrder(left.sourceType, left.index) - sourceTypeCatalogOrder(right.sourceType, right.index);
       if (byOrder !== 0) return byOrder;
       return left.sourceType.name.localeCompare(right.sourceType.name);

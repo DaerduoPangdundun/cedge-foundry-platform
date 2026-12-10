@@ -2,10 +2,11 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import type { PlatformPluginRegistryStatus } from "../core/plugins/platform_plugin_registry.js";
 import type { PlatformPluginDescriptor, PlatformPluginSummary } from "../core/plugins/platform_plugins.js";
 import type { PlatformRuntime, PlatformRuntimePresetSummary } from "../core/runtime/platform_runtime_core.js";
-import type { PlatformPluginRegistrySnapshot } from "../core/runtime/platform_runtime_plugins.js";
+import type { PlatformPluginRegistrySnapshot } from "../core/runtime/plugins/platform_runtime_plugins.js";
 import { runtimeCapabilityService } from "../core/runtime/runtime_capabilities.js";
 import type { PlatformAuthService } from "../platform/identity/platform_auth.js";
 import type { PlatformNotepadCollaborationSessionService } from "../notepad/collaboration/platform_notepad_collaboration_runtime.js";
+import type { PlatformOpenApiExtension } from "./platform_openapi.js";
 
 export type ApiRouteHandler = (request: IncomingMessage, response: ServerResponse, url: URL) => Promise<boolean>;
 export type PlatformApiHandler = (request: IncomingMessage, response: ServerResponse, url: URL) => Promise<void>;
@@ -27,6 +28,9 @@ export interface PlatformApiRouterContext {
   plugin?: PlatformPluginDescriptor;
   pluginRouteContext?: unknown;
   auth?: PlatformAuthService;
+  authExtension?: ApiRouteHandler;
+  accountUsageReadPermissions?: readonly string[];
+  openApiExtension?: PlatformOpenApiExtension;
   notepadCollaboration?: PlatformNotepadCollaborationSessionService;
 }
 

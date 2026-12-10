@@ -24,6 +24,8 @@ import type {
   PlatformAgentHarnessSuiteScheduleClaimOptions,
   PlatformAgentJobUpsertOperation,
   PlatformAgentJobClaimOptions,
+  PlatformAgentJobPage,
+  PlatformAgentJobPageOptions,
   PlatformAgentPersistence,
   PlatformAgentDraftPage,
   PlatformAgentDraftPageOptions,
@@ -41,7 +43,7 @@ import type {
   PlatformAgentProviderUsageAlertUpsertOperation,
   PlatformAgentRuntimeBudgetPolicyUpsertOperation,
   PlatformAgentRunUpsertOperation
-} from "../../../../platform/agents/platform_agent_persistence.js";
+} from "../../../../platform/agents/support/platform_agent_persistence.js";
 import {
   claimPlatformAgentRuntimeDynamicSubplanLease,
   platformAgentJobRuntimeDynamicNodeQueueItems,
@@ -51,7 +53,7 @@ import {
   platformAgentJobsRuntimeDynamicNodeQueueItems,
   platformAgentRuntimeDynamicNodeQueueItemWithActiveRowLifecycle,
   sortPlatformAgentRuntimeDynamicNodeQueueItems
-} from "../../../../platform/agents/platform_agent_runtime_dynamic_subplan.js";
+} from "../../../../platform/agents/runtime/platform_agent_runtime_dynamic_subplan.js";
 import type { PlatformTenantScope } from "../../../../platform/tenancy/platform_tenant_scope.js";
 import { platformTenantScope } from "../../../../platform/tenancy/platform_tenant_scope.js";
 import { boundedLimit, writeBatchTransactionGuardStatements } from "../platform_persistence_postgres_model.js";
@@ -469,6 +471,7 @@ export class PostgresPlatformAgentPersistence implements PlatformAgentPersistenc
       "correlation_id = $5"
     ];
     addAgentExecutionFilters(where, params, filters);
+    if (filters.excludeDeleted) where.push("coalesce(body->>'historyStatus', '') <> 'deleted'");
     params.push(boundedLimit(limit, 100, 500));
     const result = await queryPostgresTenant(
       this.pool,
@@ -737,6 +740,61 @@ export class PostgresPlatformAgentPersistence implements PlatformAgentPersistenc
     return result.rows.map((row) => row.payload as PlatformAgentJobRecord);
   }
 
+  async listAgentJobsPage(
+    namespace: string,
+    agentId: string,
+    options: PlatformAgentJobPageOptions = {}
+  ): Promise<PlatformAgentJobPage> {
+    await this.ready();
+    const bounded = boundedLimit(options.limit ?? 100, 100, 500);
+    const tenant = platformTenantScope(options);
+    const params: unknown[] = [tenant.organizationId, tenant.spaceId, namespace, agentId];
+    const where = [
+      "organization_id = $1",
+      "space_id = $2",
+      "namespace = $3",
+      "agent_id = $4"
+    ];
+    this.addProjectFilters(where, params, options);
+    if (options.status) {
+      params.push(options.status);
+      where.push(`status = $${params.length}`);
+    }
+    if (options.jobCursor) {
+      params.push(options.jobCursor.updatedAt, options.jobCursor.jobId);
+      const updatedAtParam = params.length - 1;
+      const jobIdParam = params.length;
+      where.push(`(
+        updated_at < $${updatedAtParam}::timestamptz
+        or (updated_at = $${updatedAtParam}::timestamptz and job_id < $${jobIdParam})
+      )`);
+    }
+    params.push(bounded + 1);
+    const result = await queryPostgresTenant(
+      this.pool,
+      tenant,
+      `select payload, updated_at, job_id
+       from platform_agent_jobs
+       where ${where.join(" and ")}
+       order by updated_at desc, job_id desc
+       limit $${params.length}`,
+      params
+    );
+    const rows = result.rows.slice(0, bounded);
+    const last = result.rows.length > bounded ? rows.at(-1) : undefined;
+    return {
+      jobs: rows.map((row) => row.payload as PlatformAgentJobRecord),
+      ...(last
+        ? {
+            nextCursor: {
+              updatedAt: isoDateValue(last.updated_at) ?? String(last.updated_at),
+              jobId: String(last.job_id)
+            }
+          }
+        : {})
+    };
+  }
+
   async listAgentRuntimeDynamicNodeQueueItems(
     namespace: string,
     limit = 100,
@@ -957,9 +1015,10 @@ export class PostgresPlatformAgentPersistence implements PlatformAgentPersistenc
           "organization_id = $1",
           "space_id = $2",
           "namespace = $3",
-          "(status = 'queued' or (status = 'running' and lease_until <= $4::timestamptz))"
+          "(status = 'queued' or (status in ('running', 'cancel_requested') and lease_until <= $4::text::timestamptz))"
         ];
         this.addProjectFilters(where, params, options);
+        if (options.jobId) { params.push(options.jobId); where.push(`job_id = $${params.length}`); }
         const excludeProjectIds = normalizedExcludeProjectIds(options.excludeProjectIds);
         if (excludeProjectIds.length) {
           params.push(excludeProjectIds);
@@ -1078,8 +1137,8 @@ export class PostgresPlatformAgentPersistence implements PlatformAgentPersistenc
         }
         const claimed: PlatformAgentJobRecord = {
           ...current,
-          status: "running",
-          attempts: current.attempts + 1,
+          status: current.status === "cancel_requested" ? "cancel_requested" : "running",
+          attempts: current.attempts + (current.status === "cancel_requested" ? 0 : 1),
           startedAt: current.startedAt ?? now,
           updatedAt: now,
           updatedBy: options.workerId,

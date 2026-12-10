@@ -27,6 +27,8 @@ import {
 import { platformDatasetKernelFixedCollectionDigest } from "./platform_dataset_kernel_fixed_digest.js";
 
 type GovernedActionSchemaKind = "action-write-proposal" | "action-write-execution-outbox";
+type GovernedActionDatasetKind = "action-write-proposals" | "action-write-execution-outbox";
+type GovernedActionDatasetScope = Pick<PlatformDatasetKernelDatasetRef, "projectId" | "resourceId">;
 
 const GOVERNED_ACTION_SCHEMA_FIELDS: Record<GovernedActionSchemaKind, string[]> = {
   "action-write-proposal": [
@@ -81,8 +83,10 @@ export function platformDatasetKernelReadModelFromActionWriteProposals(options: 
 }): PlatformDatasetKernelActiveViewReadModel {
   const activeView = options.activeView ?? activeViewFromGovernedActions({
     generatedAt: options.generatedAt,
-    projectId: options.projectId ?? firstDefined(options.proposals, (proposal) => proposal.projectId),
-    resourceId: options.resourceId ?? firstDefined(options.proposals, (proposal) => proposal.resourceId),
+    dataset: platformDatasetKernelDatasetRefFromActionWriteProposalHistory({
+      projectId: options.projectId ?? firstDefined(options.proposals, (proposal) => proposal.projectId),
+      resourceId: options.resourceId ?? firstDefined(options.proposals, (proposal) => proposal.resourceId)
+    }),
     rowCount: options.proposals.length,
     contentDigest: actionWriteProposalsContentDigest(options.proposals),
     viewKind: "proposals"
@@ -104,8 +108,10 @@ export function platformDatasetKernelReadModelFromActionWriteExecutionOutbox(opt
 }): PlatformDatasetKernelActiveViewReadModel {
   const activeView = options.activeView ?? activeViewFromGovernedActions({
     generatedAt: options.generatedAt,
-    projectId: options.projectId ?? firstDefined(options.outbox, (record) => record.projectId),
-    resourceId: options.resourceId ?? firstDefined(options.outbox, (record) => record.resourceId),
+    dataset: platformDatasetKernelDatasetRefFromActionWriteExecutionOutboxHistory({
+      projectId: options.projectId ?? firstDefined(options.outbox, (record) => record.projectId),
+      resourceId: options.resourceId ?? firstDefined(options.outbox, (record) => record.resourceId)
+    }),
     rowCount: options.outbox.length,
     contentDigest: actionWriteOutboxContentDigest(options.outbox),
     viewKind: "execution-outbox"
@@ -177,10 +183,12 @@ export function platformDatasetKernelWriteProjectionFromActionWriteExecutionOutb
     activeViewOutbox?: WriteExecutionOutboxRecord[];
   }
 ): PlatformDatasetKernelTransactionProjectionReadModel {
-  const dataset = platformDatasetKernelDatasetRefFromActionWriteProposalHistory(outbox);
-  const transactionId = options.transactionId ?? `action-write-outbox:${outbox.outboxId}:${outbox.status}:${outbox.attempt}`;
+  const dataset = platformDatasetKernelDatasetRefFromActionWriteExecutionOutboxHistory(outbox);
+  const contentDigest = actionWriteOutboxContentDigest([outbox]);
+  const revisionId = `action-write-outbox:${outbox.outboxId}:${outbox.status}:${outbox.attempt}:${contentDigest}`;
+  const transactionId = options.transactionId ?? revisionId;
   const schemaGovernance = platformDatasetKernelSchemaGovernanceFromActionWriteExecutionOutbox(outbox);
-  const rowEvent = actionWriteOutboxRowEvent(outbox, dataset, transactionId, schemaGovernance);
+  const rowEvent = actionWriteOutboxRowEvent(outbox, dataset, transactionId, revisionId, contentDigest, schemaGovernance);
   const activeViewOutbox = options.activeViewOutbox ?? [outbox];
   const activeView = actionWriteActiveView({
     dataset,
@@ -214,16 +222,25 @@ export function platformDatasetKernelWriteProjectionFromActionWriteExecutionOutb
   }));
 }
 
-export function platformDatasetKernelDatasetRefFromActionWriteProposalHistory(options: {
-  projectId?: string;
-  resourceId?: string;
-}): PlatformDatasetKernelDatasetRef {
+export function platformDatasetKernelDatasetRefFromActionWriteProposalHistory(
+  options: GovernedActionDatasetScope
+): PlatformDatasetKernelDatasetRef {
+  return governedActionDatasetRef("action-write-proposals", options);
+}
+
+export function platformDatasetKernelDatasetRefFromActionWriteExecutionOutboxHistory(
+  options: GovernedActionDatasetScope
+): PlatformDatasetKernelDatasetRef {
+  return governedActionDatasetRef("action-write-execution-outbox", options);
+}
+
+function governedActionDatasetRef(kind: GovernedActionDatasetKind, options: GovernedActionDatasetScope): PlatformDatasetKernelDatasetRef {
   const scope = [options.projectId, options.resourceId].filter((value): value is string => Boolean(value)).join(":") || "global";
   return {
-    datasetId: `action-write-proposals:${scope}`,
+    datasetId: `${kind}:${scope}`,
     ...(options.projectId ? { projectId: options.projectId } : {}),
     ...(options.resourceId ? { resourceId: options.resourceId } : {}),
-    resourceType: "action-write-proposals"
+    resourceType: kind
   };
 }
 
@@ -243,7 +260,7 @@ export function platformDatasetKernelSchemaGovernanceFromActionWriteProposal(pro
 
 export function platformDatasetKernelSchemaGovernanceFromActionWriteExecutionOutbox(outbox: WriteExecutionOutboxRecord): PlatformDatasetKernelSchemaGovernance {
   return schemaGovernanceFromGovernedActions({
-    dataset: platformDatasetKernelDatasetRefFromActionWriteProposalHistory(outbox),
+    dataset: platformDatasetKernelDatasetRefFromActionWriteExecutionOutboxHistory(outbox),
     schemaKind: "action-write-execution-outbox",
     schemaVersion: "action-write-proposal.execution-outbox.v1",
     fieldFingerprint: GOVERNED_ACTION_SCHEMA_FIELDS["action-write-execution-outbox"].join(","),
@@ -274,16 +291,14 @@ function schemaGovernanceFromGovernedActions(options: {
 
 function activeViewFromGovernedActions(options: {
   generatedAt: string;
-  projectId?: string;
-  resourceId?: string;
+  dataset: PlatformDatasetKernelDatasetRef;
   rowCount: number;
   contentDigest: string;
   viewKind: string;
 }): PlatformDatasetKernelActiveView {
-  const dataset = platformDatasetKernelDatasetRefFromActionWriteProposalHistory(options);
   return platformDatasetKernelActiveView({
-    dataset,
-    viewId: `action-write-proposals:${options.viewKind}:${dataset.datasetId}`,
+    dataset: options.dataset,
+    viewId: `${options.dataset.resourceType}:${options.viewKind}:${options.dataset.datasetId}`,
     rowCount: options.rowCount,
     contentDigest: options.contentDigest,
     generatedAt: options.generatedAt
@@ -301,7 +316,7 @@ function actionWriteActiveView(options: {
 }): PlatformDatasetKernelActiveView {
   return platformDatasetKernelActiveView({
     dataset: options.dataset,
-    viewId: `action-write-proposals:active-view:${options.dataset.datasetId}`,
+    viewId: `${options.dataset.resourceType}:active-view:${options.dataset.datasetId}`,
     transactionId: options.transactionId,
     transactionCommittedAt: options.transactionCommittedAt,
     rowCount: options.rowCount,
@@ -387,16 +402,18 @@ function actionWriteOutboxRowEvent(
   outbox: WriteExecutionOutboxRecord,
   dataset: PlatformDatasetKernelDatasetRef,
   transactionId: string,
+  revisionId: string,
+  contentDigest: string,
   schemaGovernance?: PlatformDatasetKernelSchemaGovernance
 ): PlatformDatasetKernelRowEvent {
   return platformDatasetKernelRowEventFromProvider("action_write_proposal", {
-    eventId: `action-write-outbox:${outbox.outboxId}:${outbox.status}:${outbox.attempt}`,
+    eventId: revisionId,
     rowId: `execution-outbox:${outbox.outboxId}`,
     dataset,
     operation: "upsert",
     transactionId,
     sourcePrimaryKey: outbox.outboxId,
-    contentDigest: actionWriteOutboxContentDigest([outbox]),
+    contentDigest,
     payload: {
       recordType: "action-write-execution-outbox",
       outboxId: outbox.outboxId,
@@ -445,16 +462,10 @@ function actionWriteProposalsContentDigest(proposals: WriteProposalRecord[]): st
 }
 
 function actionWriteProposalRevisionIdentity(proposal: WriteProposalRecord): string {
-  const latestReview = proposal.decisionReviews?.[proposal.decisionReviews.length - 1];
-  if (latestReview) return `review:${latestReview.inputDigest}`;
-  const latestObservation = proposal.outcomeObservations?.[proposal.outcomeObservations.length - 1];
-  if (latestObservation) return `outcome:${latestObservation.inputDigest}`;
-  if (proposal.shadowExecution) return `shadow:${proposal.shadowExecution.inputDigest}`;
-  if (proposal.dryRunAt) return `dry-run:${proposal.dryRunAt}`;
-  if (proposal.rejectedAt) return `rejected:${proposal.rejectedAt}`;
-  if (proposal.withdrawnAt) return `withdrawn:${proposal.withdrawnAt}`;
-  if (proposal.approvedAt) return `approved:${proposal.approvedAt}`;
-  return `created:${proposal.createdAt}`;
+  // A later decision retains earlier dry-run/review timestamps. Their presence
+  // cannot identify the current revision: that reuses a committed transaction
+  // ID for a different payload. Equal proposal snapshots remain idempotent.
+  return `${proposal.status}:${platformDatasetKernelFixedCollectionDigest("action-write-proposal-revision", [proposal])}`;
 }
 
 function actionWriteProposalActualOutcomeStatus(proposal: WriteProposalRecord): "not_observed" | "observed" | "reviewed" | undefined {
@@ -465,15 +476,12 @@ function actionWriteProposalActualOutcomeStatus(proposal: WriteProposalRecord): 
 
 function actionWriteProposalRevisionCommittedAt(proposal: WriteProposalRecord): string {
   const latestReview = proposal.decisionReviews?.[proposal.decisionReviews.length - 1];
-  if (latestReview) return latestReview.reviewedAt;
   const latestObservation = proposal.outcomeObservations?.[proposal.outcomeObservations.length - 1];
-  if (latestObservation) return latestObservation.recordedAt;
-  return proposal.shadowExecution?.recordedAt
-    ?? proposal.dryRunAt
-    ?? proposal.rejectedAt
-    ?? proposal.withdrawnAt
-    ?? proposal.approvedAt
-    ?? proposal.createdAt;
+  return [latestReview?.reviewedAt, latestObservation?.recordedAt,
+    proposal.shadowExecution?.recordedAt, proposal.dryRunAt, proposal.rejectedAt,
+    proposal.withdrawnAt, proposal.approvedAt, proposal.createdAt]
+    .filter((value): value is string => typeof value === "string" && Number.isFinite(Date.parse(value)))
+    .sort((left, right) => Date.parse(right) - Date.parse(left))[0] ?? proposal.createdAt;
 }
 
 function actionWriteOutboxContentDigest(outbox: WriteExecutionOutboxRecord[]): string {

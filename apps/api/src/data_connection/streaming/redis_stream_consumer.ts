@@ -1,4 +1,5 @@
 import { createClient } from "redis";
+import { isDeepStrictEqual } from "node:util";
 import type { PlatformPersistenceService } from "../../core/persistence/platform_persistence_service.js";
 import type { DataConnectionStreamKernel } from "./stream_kernel.js";
 
@@ -9,13 +10,14 @@ export interface RedisStreamMessage {
 
 export interface RedisStreamTransport {
   ensureGroup(streamKey: string, group: string, startId: string): Promise<void>;
+  /** Null means no pending messages. An empty array means the oldest message is still in its idle period. */
   claimPending(input: {
     streamKey: string;
     group: string;
     consumer: string;
     minimumIdleMs: number;
     count: number;
-  }): Promise<RedisStreamMessage[]>;
+  }): Promise<RedisStreamMessage[] | null>;
   readNew(input: {
     streamKey: string;
     group: string;
@@ -126,12 +128,14 @@ export function createDataConnectionRedisStreamConsumer(
         ) {
           throw new Error("Redis Stream consumer binding does not match the persisted Stream definition");
         }
-        const checkpoints = await streamPersistence.listCheckpoints(options.namespace, {
+        const scope = {
           organizationId: options.organizationId,
           spaceId: options.spaceId,
           projectId: options.projectId,
-          streamId: options.streamId,
-          partitionId
+          streamId: options.streamId
+        };
+        const checkpoints = await streamPersistence.listCheckpoints(options.namespace, {
+          ...scope, partitionId, checkpointScope: ""
         });
         const checkpoint = checkpoints[0];
         if (checkpoint && checkpoint.checkpointKind !== "redis_stream_id") {
@@ -153,7 +157,7 @@ export function createDataConnectionRedisStreamConsumer(
           count: batchSize
         });
         if (signal?.aborted) throw abortError(signal);
-        const read = claimed.length === 0
+        const read = claimed === null
           ? await options.transport.readNew({
               streamKey: options.streamKey,
               group: options.consumerGroup,
@@ -162,24 +166,43 @@ export function createDataConnectionRedisStreamConsumer(
               blockMs
             })
           : [];
-        const messages = claimed.length ? claimed : read;
+        const messages = claimed ?? read;
         if (messages.length === 0) {
-          return { claimed: claimed.length, read: read.length, committed: 0, acknowledged: 0 };
+          return { claimed: 0, read: 0, committed: 0, acknowledged: 0 };
         }
         assertUniqueOrderedMessageIds(messages);
         if (signal?.aborted) throw abortError(signal);
-        await options.kernel.append({
-          organizationId: options.organizationId,
-          spaceId: options.spaceId,
-          projectId: options.projectId,
-          streamId: options.streamId,
-          records: messages.map((message) => ({
-            partitionId,
-            checkpointKind: "redis_stream_id",
-            sourceCheckpoint: message.id,
-            payload: redisStreamPayload(message, payloadField)
-          }))
-        });
+        const records = messages.map((message) => ({
+          partitionId,
+          checkpointKind: "redis_stream_id" as const,
+          sourceCheckpoint: message.id,
+          payload: redisStreamPayload(message, payloadField)
+        }));
+        let replayCount = 0;
+        if (checkpoint) {
+          const committedPosition = redisStreamId(checkpoint.sourceCheckpoint);
+          const firstUncommitted = records.findIndex(record =>
+            compareRedisStreamIds(redisStreamId(record.sourceCheckpoint), committedPosition) > 0
+          );
+          replayCount = firstUncommitted === -1 ? records.length : firstUncommitted;
+        }
+        if (replayCount) {
+          // A lost ACK may return already archived messages. Match their durable payloads before acknowledging.
+          const replay = records.slice(0, replayCount);
+          const page = await options.kernel.read({
+            ...scope, partitionId, checkpointScope: "", limit: replayCount,
+            sourcePositions: { kind: "redis_stream_id", checkpoints: replay.map(record => record.sourceCheckpoint) }
+          });
+          const payloads = new Map(page.items.map(record => [record.sourceCheckpoint, record.payload]));
+          const mismatched = replay.find(record => !isDeepStrictEqual(payloads.get(record.sourceCheckpoint), record.payload));
+          if (mismatched) {
+            throw new Error(`Redis Stream message ${mismatched.sourceCheckpoint} does not match a durably committed record`);
+          }
+        }
+        if (signal?.aborted) throw abortError(signal);
+        if (replayCount < records.length) {
+          await options.kernel.append({ ...scope, records: records.slice(replayCount) });
+        }
         if (signal?.aborted) {
           // The durable append is already committed. Do not acknowledge while
           // cancellation is active; pending replay is idempotent.
@@ -196,7 +219,7 @@ export function createDataConnectionRedisStreamConsumer(
           );
         }
         return {
-          claimed: claimed.length,
+          claimed: claimed?.length ?? 0,
           read: read.length,
           committed: messages.length,
           acknowledged
@@ -229,17 +252,25 @@ export async function createRedisStreamTransport(
       }
     },
     claimPending: async ({ streamKey, group, consumer, minimumIdleMs, count }) => {
-      const response = await client.sendCommand([
-        "XAUTOCLAIM",
-        streamKey,
-        group,
-        consumer,
-        String(minimumIdleMs),
-        "0-0",
-        "COUNT",
-        String(count)
-      ]);
-      return parseAutoClaimResponse(response);
+      const pending = await client.sendCommand(["XPENDING", streamKey, group, "-", "+", String(count)]);
+      if (!Array.isArray(pending)) throw new Error("Redis XPENDING returned an invalid response");
+      if (pending.length === 0) return null;
+      const ids: string[] = [];
+      for (const row of pending) {
+        if (!Array.isArray(row) || typeof row[0] !== "string" || typeof row[2] !== "number") {
+          throw new Error("Redis XPENDING returned an invalid pending message");
+        }
+        // Never move the durable checkpoint beyond an earlier pending message that cannot yet be reclaimed.
+        if (row[2] < minimumIdleMs) break;
+        ids.push(row[0]);
+      }
+      if (ids.length === 0) return [];
+      const claimed = await client.sendCommand(["XCLAIM", streamKey, group, consumer, String(minimumIdleMs), ...ids]);
+      const messages = Array.isArray(claimed) ? parseRedisMessageList(claimed) : [];
+      if (messages.length !== ids.length || messages.some((message, index) => message.id !== ids[index])) {
+        throw new Error("Redis Stream pending messages changed before they could be reclaimed");
+      }
+      return messages;
     },
     readNew: async ({ streamKey, group, consumer, count, blockMs }) => {
       const command = [
@@ -263,11 +294,6 @@ export async function createRedisStreamTransport(
       if (client.isOpen) await client.quit();
     }
   };
-}
-
-export function parseAutoClaimResponse(response: unknown): RedisStreamMessage[] {
-  if (!Array.isArray(response) || !Array.isArray(response[1])) return [];
-  return parseRedisMessageList(response[1]);
 }
 
 export function parseReadGroupResponse(response: unknown): RedisStreamMessage[] {

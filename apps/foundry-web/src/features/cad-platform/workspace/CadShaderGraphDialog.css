@@ -1,0 +1,67 @@
+.cad-shader-dialog.bp6-dialog {
+  width:min(1220px,calc(100vw - 26px));
+  margin:2vh auto;
+  padding:0 0 10px;
+  background:#252a32;
+  color:#e0e6ed;
+}
+.cad-shader-body.bp6-dialog-body { margin:0; padding:0; }
+.cad-shader-toolbar { display:flex; align-items:center; flex-wrap:wrap; gap:5px; padding:8px 12px; border-bottom:1px solid #414a56; background:#2d343e; }
+.cad-shader-toolbar-spacer { flex:1; }
+.cad-shader-zoom { min-width:37px; text-align:center; color:#b5c0cb; font-size:11px; font-variant-numeric:tabular-nums; }
+.cad-shader-add-menu { width:210px; display:grid; gap:6px; padding:8px; }
+.cad-shader-add-menu > div:last-child { display:grid; max-height:280px; overflow:auto; }
+.cad-shader-alert.bp6-callout { margin:0; border-radius:0; }
+.cad-shader-layout { display:grid; grid-template-columns:minmax(0,1fr) 260px; height:min(64vh,660px); min-height:300px; }
+.cad-shader-canvas {
+  position:relative; overflow:hidden; min-width:0; min-height:0; outline:none; touch-action:none;
+  background-color:#20262e;
+  background-image:radial-gradient(circle at 1px 1px,#56626c86 1px,transparent 1.15px);
+  cursor:grab;
+}
+.cad-shader-canvas:active { cursor:grabbing; }
+.cad-shader-canvas:focus-visible { box-shadow:inset 0 0 0 2px #79a7ca; }
+.cad-shader-world { position:absolute; inset:0; transform-origin:top left; pointer-events:none; }
+.cad-shader-wires { position:absolute; inset:0; width:100%; height:100%; overflow:visible; pointer-events:none; }
+.cad-shader-wires path { fill:none; stroke:var(--cad-shader-socket-color,#8aaaaf); stroke-width:2.2; opacity:.9; }
+.cad-shader-wires .cad-shader-pending-wire { stroke:#f6e2af; stroke-dasharray:5 3; }
+.cad-shader-node-block { position:absolute; border-radius:6px; box-shadow:0 0 0 1px #546170,0 4px 12px #11182095; background:#313a45; pointer-events:auto; }
+.cad-shader-node-block[data-selected="true"] { box-shadow:0 0 0 2px #c58c53,0 6px 14px #131820a6; }
+.cad-shader-node-title { display:flex; width:100%; height:34px; align-items:center; padding:0 10px; border:0; border-radius:6px 6px 0 0; color:#f1f4f7; background:#45536a; font:600 12px/1 system-ui,sans-serif; cursor:grab; text-align:left; }
+.cad-shader-node-title:active { cursor:grabbing; }
+.cad-shader-node-block:is([data-kind="image"],[data-kind="sky"],[data-kind="environment"],[data-kind="noise"],[data-kind="checker"],[data-kind="wave"],[data-kind="brick"],[data-kind="voronoi"]) > button { background:#6a4f3f; }
+.cad-shader-node-block:is([data-kind="principled"],[data-kind="diffuse"],[data-kind="glossy"],[data-kind="glass"],
+  [data-kind="emission"],[data-kind="transparent"],[data-kind="background"],[data-kind="mixShader"],[data-kind="addShader"]) > button { background:#356158; }
+.cad-shader-node-block[data-kind="output"] > button { background:#6b4b56; }
+.cad-shader-port { position:relative; display:flex; height:25px; align-items:center; padding:0 13px; font-size:11px; color:#e4e9ef; }
+.cad-shader-port-output { justify-content:flex-end; }
+.cad-shader-port + .cad-shader-port { box-shadow:inset 0 1px 0 #ffffff09; }
+.cad-shader-socket { position:absolute; top:50%; width:13px; height:13px; padding:0; border-radius:50%; border:2px solid #26303a; background:var(--cad-shader-socket-color,#8aaaaf); cursor:crosshair; }
+.cad-shader-socket::after { content:""; position:absolute; inset:-4px -8px; }
+.cad-shader-port-input .cad-shader-socket { left:0; transform:translate(-50%,-50%); }
+.cad-shader-port-output .cad-shader-socket { right:0; transform:translate(50%,-50%); }
+.cad-shader-socket[data-connected="true"],.cad-shader-socket[aria-pressed="true"] { box-shadow:0 0 0 1px var(--cad-shader-socket-color); }
+.cad-shader-socket:focus-visible { outline:2px solid #fff; }
+.cad-shader-socket[data-socket-type="value"],.cad-shader-wires [data-socket-type="value"] { --cad-shader-socket-color:#adb9c3; }
+.cad-shader-socket[data-socket-type="color"],.cad-shader-wires [data-socket-type="color"] { --cad-shader-socket-color:#dfb85d; }
+.cad-shader-socket[data-socket-type="vector"],.cad-shader-wires [data-socket-type="vector"] { --cad-shader-socket-color:#828adc; }
+.cad-shader-socket[data-socket-type="normal"],.cad-shader-wires [data-socket-type="normal"] { --cad-shader-socket-color:#9f94e8; }
+.cad-shader-socket[data-socket-type="shader"],.cad-shader-wires [data-socket-type="shader"] { --cad-shader-socket-color:#75c2a1; }
+.cad-shader-socket[data-socket-type="displacement"],.cad-shader-wires [data-socket-type="displacement"] { --cad-shader-socket-color:#b59be8; }
+.cad-shader-inspector { min-width:0; overflow:auto; padding:10px; background:#2b323c; border-left:1px solid #434b57; }
+.cad-shader-inspector .cad-material-preview { border-color:#45505c; }
+.cad-shader-node-fields { display:grid; gap:8px; }
+.cad-shader-node-fields h3 { margin:0; font-size:13px; }
+.cad-shader-node-fields .cad-scene-position { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px; }
+.cad-shader-note { margin:0; font-size:12px; line-height:1.45; color:#b8c6d2; }
+.cad-shader-link-field { display:flex; align-items:center; gap:5px; font-size:11px; }
+.cad-shader-link-field .bp6-button { margin-left:auto; }
+.cad-shader-ramp-preview { min-height:22px; border-radius:3px; }
+.cad-shader-ramp-stop { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto; gap:4px; align-items:end; }
+.cad-shader-dialog .bp6-dialog-footer { padding:10px 12px 0; margin:0; }
+@media (max-width:780px) {
+  .cad-shader-layout { grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,1fr) minmax(100px,38%); height:68vh; }
+  .cad-shader-inspector { display:grid; grid-template-columns:minmax(92px,128px) minmax(0,1fr); gap:9px; align-items:start; border-top:1px solid #434b57; border-left:0; }
+  .cad-shader-inspector[data-preview="false"] { grid-template-columns:minmax(0,1fr); }
+}
+.cad-shader-volume-note { grid-column:1/-1; }

@@ -53,7 +53,6 @@ export function DataConnectionWriteBackProposalQueue({
   const proposalMetrics = proposalQueueMetrics(proposals);
   const outboxSummary = summary ?? proposalSummaryFromMetrics(proposalMetrics);
   const filteredProposals = proposals.filter((proposal) => proposalMatchesFilter(proposal, filter));
-  const runnableCount = proposals.filter(isRunnableProposal).length;
   const auditExportHref = writeBackProposalAuditDownloadHref(proposals, outboxSummary);
   function updateDecisionInput(proposalId: string, patch: WriteBackProposalDecisionInput) {
     setDecisionInputs((current) => ({
@@ -117,7 +116,7 @@ export function DataConnectionWriteBackProposalQueue({
         </a>
         <Button
           aria-label={i18n.t("dataConnection.writebackDrain")}
-          disabled={loading || runnableCount === 0}
+          disabled={loading || proposalMetrics.runnable === 0}
           icon="play"
           intent="primary"
           onClick={onDrain}
@@ -126,7 +125,7 @@ export function DataConnectionWriteBackProposalQueue({
         />
         <Button
           aria-label={i18n.t("dataConnection.writebackDrainProjectionWorker")}
-          disabled={loading || runnableCount === 0 || !onDrainWorker}
+          disabled={loading || proposalMetrics.runnable === 0 || !onDrainWorker}
           icon="flows"
           minimal
           onClick={onDrainWorker}
@@ -213,6 +212,10 @@ export function DataConnectionWriteBackProposalQueue({
       ) : null}
       <div className="dc-writeback-proposal-list">
         {filteredProposals.map((proposal) => {
+          const hold = proposalExecutionHold(proposal);
+          const holdDetail = hold ? i18n.t(executionHoldDetailKeys[hold]) : undefined;
+          const actionsHeld = proposal.executionDispatch != null || hold === "previous_completion";
+          const actionsDisabled = loading || pendingIds.has(proposal.proposalId) || actionsHeld;
           const latestAttempt = latestExecutionAttempt(proposal);
           const expectedRevision = expectedProposalRevision(proposal);
           const reconciliable = canReconcileProposal(proposal);
@@ -230,13 +233,18 @@ export function DataConnectionWriteBackProposalQueue({
               </span>
               <div className="dc-writeback-proposal-tags">
                 <Tag minimal intent={proposalStatusIntent(proposal)}>{proposalStatusLabel(proposal, i18n)}</Tag>
+                {hold ? (
+                  <Tag minimal intent="warning">
+                    {i18n.t(hold === "dispatching" ? "dataConnection.writebackDispatchStarted" : "dataConnection.writebackHoldForReview")}
+                  </Tag>
+                ) : null}
                 {proposal.executionAttempts?.length ? <Tag minimal>{proposal.executionAttempts.length} {i18n.t("dataConnection.writebackAttempts")}</Tag> : null}
                 {proposal.reconciledAt ? <Tag minimal intent="primary">{i18n.t("dataConnection.writebackReconciled")}</Tag> : null}
               </div>
               <div className="dc-writeback-proposal-actions">
                 <Button
                   aria-label={`${i18n.t("dataConnection.writebackApprove")} ${proposal.proposalId}`}
-                  disabled={loading || pendingIds.has(proposal.proposalId) || proposal.status !== "dry_run_ready"}
+                  disabled={actionsDisabled || proposal.status !== "dry_run_ready"}
                   icon="tick"
                   minimal
                   onClick={() => onApprove(proposal.proposalId, decisionInputs[proposal.proposalId])}
@@ -245,7 +253,7 @@ export function DataConnectionWriteBackProposalQueue({
                 />
                 <Button
                   aria-label={`${i18n.t("dataConnection.writebackReject")} ${proposal.proposalId}`}
-                  disabled={loading || pendingIds.has(proposal.proposalId) || proposal.status !== "dry_run_ready"}
+                  disabled={actionsDisabled || proposal.status !== "dry_run_ready"}
                   icon="cross"
                   minimal
                   onClick={() => onReject(proposal.proposalId, decisionInputs[proposal.proposalId])}
@@ -254,7 +262,7 @@ export function DataConnectionWriteBackProposalQueue({
                 />
                 <Button
                   aria-label={`${i18n.t("dataConnection.writebackExecute")} ${proposal.proposalId}`}
-                  disabled={loading || pendingIds.has(proposal.proposalId) || !isRunnableProposal(proposal)}
+                  disabled={actionsDisabled || !isRunnableProposal(proposal)}
                   icon="play"
                   minimal
                   onClick={() => onExecute(proposal.proposalId)}
@@ -263,7 +271,7 @@ export function DataConnectionWriteBackProposalQueue({
                 />
                 <Button
                   aria-label={`${i18n.t("dataConnection.writebackReconcileRevision")} ${proposal.proposalId}`}
-                  disabled={loading || pendingIds.has(proposal.proposalId) || !reconciliable}
+                  disabled={actionsDisabled || !reconciliable}
                   icon="refresh"
                   minimal
                   onClick={() => onReconcile(proposal.proposalId)}
@@ -271,7 +279,7 @@ export function DataConnectionWriteBackProposalQueue({
                   title={i18n.t("dataConnection.writebackReconcileRevision")}
                 />
                 <Button
-                  disabled={loading || pendingIds.has(proposal.proposalId) || !currentFieldResolutions.length}
+                  disabled={actionsDisabled || !currentFieldResolutions.length}
                   icon="changes"
                   minimal
                   onClick={() => onReconcile(proposal.proposalId, {
@@ -282,7 +290,7 @@ export function DataConnectionWriteBackProposalQueue({
                   text={i18n.t("dataConnection.writebackAcceptCurrentFields")}
                 />
                 <Button
-                  disabled={loading || pendingIds.has(proposal.proposalId) || !proposedFieldResolutions.length}
+                  disabled={actionsDisabled || !proposedFieldResolutions.length}
                   icon="arrow-right"
                   minimal
                   onClick={() => onReconcile(proposal.proposalId, {
@@ -293,7 +301,7 @@ export function DataConnectionWriteBackProposalQueue({
                   text={i18n.t("dataConnection.writebackKeepProposedFields")}
                 />
                 <Button
-                  disabled={loading || pendingIds.has(proposal.proposalId) || !editedFieldResolutions.length}
+                  disabled={actionsDisabled || !editedFieldResolutions.length}
                   icon="edit"
                   minimal
                   onClick={() => onReconcile(proposal.proposalId, {
@@ -304,7 +312,12 @@ export function DataConnectionWriteBackProposalQueue({
                   text={i18n.t("dataConnection.writebackUseEditedFields")}
                 />
               </div>
-              {proposal.status === "dry_run_ready" ? (
+              {holdDetail ? (
+                <div className="dc-writeback-proposal-attempt">
+                  <small title={holdDetail}>{holdDetail}</small>
+                </div>
+              ) : null}
+              {proposal.status === "dry_run_ready" && !actionsHeld ? (
                 <div className="dc-writeback-proposal-review">
                   <label>
                     <span>{i18n.t("dataConnection.writebackReviewReason")}</span>
@@ -353,6 +366,7 @@ export function DataConnectionWriteBackProposalQueue({
                         <small>{fieldConflictLabel(conflict, i18n)}</small>
                         <input
                           aria-label={`${i18n.t("dataConnection.writebackEditedFieldValue")} ${conflict.field}`}
+                          disabled={actionsHeld}
                           onChange={(event) => updateFieldEdit(
                             proposal.proposalId,
                             fieldResolutionKey(write.recordId, conflict.field),
@@ -604,8 +618,33 @@ function formatProposalTimestamp(value: string, locale: string): string {
     : date.toLocaleString(locale, { month: "short", day: "2-digit", year: "numeric", hour: "numeric", minute: "2-digit" });
 }
 
+type ExecutionHold = "dispatching" | "uncertain" | "partial_completion" | "previous_completion";
+
+const executionHoldDetailKeys: Record<ExecutionHold, MessageKey> = {
+  dispatching: "dataConnection.writebackDispatchStartedHelp",
+  uncertain: "dataConnection.writebackUncertainHoldHelp",
+  partial_completion: "dataConnection.writebackPartialHoldHelp",
+  previous_completion: "dataConnection.writebackPartialHoldHelp"
+};
+
+function proposalExecutionHold(proposal: DataConnectionWriteBackProposalRecord): ExecutionHold | undefined {
+  const dispatch = proposal.executionDispatch;
+  if (dispatch != null) {
+    if (dispatch.state === "dispatching") return "dispatching";
+    return dispatch.reason === "partial_completion" ? "partial_completion" : "uncertain";
+  }
+  if (proposal.status !== "execution_recorded" && proposal.status !== "rejected"
+    && proposal.executionAttempts?.some((attempt) => attempt.status === "completed")) {
+    return "previous_completion";
+  }
+  if (proposal.executionAttempts?.some((attempt) => attempt.status === "blocked" && attempt.completedCount > 0)) {
+    return "partial_completion";
+  }
+  return undefined;
+}
+
 function isRunnableProposal(proposal: DataConnectionWriteBackProposalRecord): boolean {
-  return proposal.status === "approved" || proposal.status === "execution_failed";
+  return (proposal.status === "approved" || proposal.status === "execution_failed") && !proposalExecutionHold(proposal);
 }
 
 function canReconcileProposal(proposal: DataConnectionWriteBackProposalRecord): boolean {

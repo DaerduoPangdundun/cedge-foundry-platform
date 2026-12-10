@@ -65,7 +65,7 @@ export function pipelineGovernedOutputMarkings(
   }))].sort();
 }
 
-export function pipelineMetadataWithDescription(
+export function pipelineDescriptionMetadataPatch(
   metadata: Record<string, unknown> | undefined,
   description: string
 ): Record<string, unknown> {
@@ -74,7 +74,6 @@ export function pipelineMetadataWithDescription(
     ? currentDetails as Record<string, unknown>
     : {};
   return {
-    ...(metadata ?? {}),
     pipelineDetails: {
       ...details,
       description: description.trim().slice(0, 10_000)
@@ -89,7 +88,8 @@ export async function savePipelineDescription(
   const response = await apiPatch<PlatformProjectResourceResponse>(
     pipelineProjectResourcePath(record.project.projectId, record.resource.resourceId),
     {
-      metadata: pipelineMetadataWithDescription(record.resource.metadata, description)
+      expectedUpdatedAt: record.resource.updatedAt,
+      metadataPatch: pipelineDescriptionMetadataPatch(record.resource.metadata, description)
     }
   );
   return {

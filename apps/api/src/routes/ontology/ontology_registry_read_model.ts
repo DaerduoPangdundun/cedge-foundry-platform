@@ -1,10 +1,13 @@
-import type {
-  OntologyDiscoverPreferences,
-  OntologyRegistryResponse,
-  OntologyVersionsResponse,
-  OntologyWorkingStateResourceRef
+import {
+  ontologyDefinitionScope,
+  ontologyObjectTypeReference,
+  ontologyScopedResourceKey,
+  type OntologyDiscoverPreferences,
+  type OntologyObjectTypeReference,
+  type OntologyRegistryResponse
 } from "#shared/ontology";
-import { HttpRouteError } from "../../http/route_helpers.js";
+import { DATA_PIPELINE_RESOURCE_TYPE } from "#shared/pipeline";
+import { HttpRouteError, routeErrorStatus } from "../../http/route_helpers.js";
 import type {
   PlatformObjectSetAccessRequest,
   PlatformOntologyService
@@ -12,56 +15,81 @@ import type {
 import type { PlatformPersistenceService } from "../../core/persistence/platform_persistence_service.js";
 import type { PlatformProjectAccessOptions } from "../../platform/projects/platform_project_contract.js";
 import type { PlatformProjectService } from "../../platform/projects/platform_project_contract.js";
-import { projectPrincipalOntologyResourceCapabilities } from "../../platform/projects/platform_project_model.js";
+import { projectPrincipalOntologyResourceCapabilities } from "../../platform/projects/model/platform_project_model.js";
 import type { PlatformAuthUser } from "../../platform/identity/platform_auth.js";
 import type { ResolvedPlatformTenantScope } from "../../platform/tenancy/platform_tenant_scope.js";
 import {
-  ontologyVersionsResponse,
+  ontologyHealthResourceCoverage,
+  type OntologyHealthResourceCoverage,
   type OntologyHealthVisibleResources
 } from "../../ontology/lifecycle/ontology_lifecycle_model.js";
-import { readActiveOntologyObjectIndex } from "../../platform/objects/platform_object_index_lifecycle.js";
+import { ontologySourceDigest } from "../../ontology/sources/ontology_source_errors.js";
 import type { HistoricalOntologyDefinitionSource } from "../../ontology/storage/platform_ontology_history.js";
 import {
   scopeOntologyRegistryForGlobalDefinitions,
   scopeOntologyRegistryForProject,
+  scopeOntologyValueTypeUsage,
   withOntologyRegistryKernel,
   withOntologyRegistryObjectIndexState
 } from "../../ontology/registry/registry_route_model.js";
 import {
   ontologyRegistryWithPipelineRuntimeMetadata,
-  ontologyRegistryWithProviderRuntimeMetadata,
-  type OntologyPipelineRuntimeEvidence
+  ontologyRegistryWithProviderRuntimeMetadata
 } from "../../ontology/registry/ontology_runtime_metadata.js";
 import { parseOntologyProjectDatasetDataSourceId } from "../../ontology/registry/platform_ontology_dataset_sources.js";
 import type {
   OntologyRouteContext,
-  OntologyRouteKernelOptions
+  OntologyRouteKernelOptions,
+  OntologyRouteRequestContext
 } from "./ontology_route_context.js";
-import {
-  currentOntologyRegistry,
-  ontologyControlPlaneNamespace
-} from "./ontology_route_context.js";
+import { ontologyControlPlaneNamespace, readOntologyAuthoringRegistry } from "./ontology_route_context.js";
+import { readOntologyVersionHistory } from "./ontology_version_history.js";
 import { ontologyRegistryForBranch } from "./ontology_branch_registry.js";
 import {
   ontologyScopeFromUrl,
+  ontologyObjectScopeFromUrl,
   requiredOntologyWorkingStateScope,
   type OntologyRouteScope
 } from "./ontology_route_scope.js";
-import { loadOntologyPipelineRuntimeResources } from "./ontology_pipeline_runtime_evidence.js";
+import { loadOntologyPipelineRuntimeResources, type OntologyPipelineRuntimeResource } from "./ontology_pipeline_runtime_evidence.js";
+import { ontologyRouteKernelOptions } from "./ontology_route_kernel.js";
 
 export function ontologyRegistryForUrl(
   ontology: OntologyRegistryResponse,
   url: URL,
-  kernelOptions: OntologyRouteKernelOptions = {}
+  kernelOptions: OntologyRouteKernelOptions = {},
+  spaceId?: string
 ): OntologyRegistryResponse {
   const scope = ontologyScopeFromUrl(url);
   if (scope.projectId) {
-    return scopeOntologyRegistryForProject(ontology, scope.projectId, scope, kernelOptions);
+    return scopeOntologyRegistryForProject(ontology, scope.projectId, { ...scope, spaceId }, kernelOptions);
   }
   if (url.searchParams.get("scope")?.trim() === "all") {
     return withOntologyRegistryKernel(ontology, kernelOptions);
   }
-  return scopeOntologyRegistryForGlobalDefinitions(ontology, kernelOptions);
+  const global = scopeOntologyRegistryForGlobalDefinitions(ontology, kernelOptions, spaceId);
+  return { ...global, valueTypes: global.valueTypes?.map((resource) => valueTypeForProject(resource, undefined)) };
+}
+
+function valueTypeForProject(resource: NonNullable<OntologyRegistryResponse["valueTypes"]>[number], projectId?: string) {
+  const owner = resource.projectId ?? resource.projectBinding?.projectId;
+  if (!resource.spaceId || !owner || owner === projectId) return resource;
+  const { projectId: _owner, projectBinding: _binding, resourceId: _resourceId,
+    resourceName: _resourceName, resourceType: _resourceType, ...spaceType } = resource;
+  return { ...spaceType, editableInProject: false };
+}
+
+function ontologyRegistryForTenant(
+  ontologyService: PlatformOntologyService,
+  url: URL,
+  tenant: ResolvedPlatformTenantScope,
+  authoring = false,
+  fresh = false
+) {
+  const { projectId } = ontologyScopeFromUrl(url);
+  if (authoring) return readOntologyAuthoringRegistry(ontologyService, tenant, projectId);
+  const scope = { ...tenant, ...(projectId ? { projectId, scope: "project" as const } : {}) };
+  return ontologyService.readRegistry?.(scope, { fresh }) ?? ontologyService.registry(scope);
 }
 
 export function ontologyRegistryForLinkChange(
@@ -81,15 +109,41 @@ export async function ontologyRegistryForRead(
   url: URL,
   user: PlatformAuthUser,
   tenant: ResolvedPlatformTenantScope,
-  kernelOptions: OntologyRouteKernelOptions
+  kernelOptions: OntologyRouteKernelOptions,
+  options?: { authoring?: boolean }
 ): Promise<OntologyRegistryResponse> {
-  const scopedRegistry = await ontologyRegistryForBranch(
-    ontologyRegistryForUrl(currentOntologyRegistry(ontologyService), url, kernelOptions),
-    context,
-    url,
-    tenant,
-    kernelOptions
-  );
+  return (await ontologyRegistryReadFrame(context, ontologyService, url, user, tenant, kernelOptions, options)).registry;
+}
+
+export async function readOntologyProjectRegistryFrame(requestContext: OntologyRouteRequestContext) {
+  const { context, url, user, tenant } = requestContext;
+  return ontologyRegistryReadFrame(context, context.ontology, url, user, tenant,
+    await ontologyRouteKernelOptions(context, tenant), { includeWholeProjectRegistry: true });
+}
+
+export async function readOntologyProjectHealthFrame(requestContext: OntologyRouteRequestContext) {
+  const frame = await readOntologyProjectRegistryFrame(requestContext);
+  const coverage = ontologyHealthResourceCoverage(frame.registry, frame.projectRegistry);
+  return { ...frame, visibleResources: await ontologyHealthVisibleResources(requestContext, coverage) };
+}
+
+async function ontologyRegistryReadFrame(
+  context: OntologyRouteContext,
+  ontologyService: PlatformOntologyService,
+  url: URL,
+  user: PlatformAuthUser,
+  tenant: ResolvedPlatformTenantScope,
+  kernelOptions: OntologyRouteKernelOptions,
+  { authoring = false, includeWholeProjectRegistry = false }: { authoring?: boolean; includeWholeProjectRegistry?: boolean } = {}
+): Promise<{ registry: OntologyRegistryResponse; projectRegistry: OntologyRegistryResponse }> {
+  const countAccess = authoring ? undefined : ontologyCountAccess(context.objectReadAccess, url);
+  const activeVersion = countAccess && context.objects?.readOntologyIndexCounts
+    ? await context.persistence?.ontologyDefinitions?.getActiveVersion?.(ontologyControlPlaneNamespace(context), tenant)
+    : undefined;
+  // A policy refresh that started before the active-version read could contain the previous rules.
+  const published = await ontologyRegistryForTenant(ontologyService, url, tenant, authoring, Boolean(activeVersion));
+  const withBranch = await ontologyRegistryForBranch(published, context, url, tenant, kernelOptions);
+  const scopedRegistry = ontologyRegistryForUrl(withBranch, url, kernelOptions, tenant.spaceId);
   const visible = await ontologyRegistryWithProjectAccess(
     scopedRegistry,
     url,
@@ -98,8 +152,17 @@ export async function ontologyRegistryForRead(
     tenant,
     context.projects
   );
-  const indexed = await ontologyRegistryWithObjectIndexState(visible, url, context, tenant);
-  return ontologyRegistryWithRuntimeMetadata(indexed, url, context, user, tenant);
+  if (authoring) return { registry: visible, projectRegistry: scopedRegistry };
+  const publishedScope = withBranch === published ? visible : ontologyRegistryForUrl(published, url, kernelOptions, tenant.spaceId);
+  const indexed = await ontologyRegistryWithObjectIndexState(visible, publishedScope, context, countAccess, activeVersion?.versionId);
+  const registry = await ontologyRegistryWithRuntimeMetadata(indexed, url, context, user, tenant);
+  if (includeWholeProjectRegistry && (url.searchParams.has("resourceId") || url.searchParams.has("resourceType"))) {
+    const projectUrl = new URL(url);
+    projectUrl.searchParams.delete("resourceId");
+    projectUrl.searchParams.delete("resourceType");
+    return { registry, projectRegistry: ontologyRegistryForUrl(withBranch, projectUrl, kernelOptions, tenant.spaceId) };
+  }
+  return { registry, projectRegistry: scopedRegistry };
 }
 
 async function ontologyRegistryWithRuntimeMetadata(
@@ -136,7 +199,6 @@ async function ontologyRegistryWithRuntimeMetadata(
   };
   try {
     const providers = await context.objects.providers(providerScope, access);
-    const providerEnriched = ontologyRegistryWithProviderRuntimeMetadata(ontology, providers);
     try {
       const pipelineEvidence = await ontologyPipelineRuntimeEvidence(
         ontology,
@@ -146,12 +208,20 @@ async function ontologyRegistryWithRuntimeMetadata(
         user,
         tenant
       );
+      const publishedProviders = providers.providers.filter(provider => {
+        const workspace = pipelineEvidence.get(provider.objectTypeId);
+        if (!workspace) return true;
+        const dataset = parseOntologyProjectDatasetDataSourceId(provider.dataSourceId);
+        // The workspace's own deployment evidence determines whether it can serve records.
+        return dataset?.projectId !== workspace.projectId || dataset.resourceId !== workspace.resourceId;
+      });
+      const providerEnriched = ontologyRegistryWithProviderRuntimeMetadata(ontology, { ...providers, providers: publishedProviders });
       return ontologyRegistryWithPipelineRuntimeMetadata(providerEnriched, pipelineEvidence);
     } catch {
       // Pipeline resources are an optional second source of runtime evidence.
       // Preserve provider-backed storage/schema status when that lookup is
       // unavailable instead of erasing already verified runtime facts.
-      return providerEnriched;
+      return ontologyRegistryWithProviderRuntimeMetadata(ontology, providers);
     }
   } catch {
     // Runtime evidence is an enrichment only. If its provider registry is
@@ -168,10 +238,16 @@ async function ontologyPipelineRuntimeEvidence(
   context: OntologyRouteContext,
   user: PlatformAuthUser,
   tenant: ResolvedPlatformTenantScope
-): Promise<ReadonlyMap<string, OntologyPipelineRuntimeEvidence>> {
+): Promise<ReadonlyMap<string, OntologyPipelineRuntimeResource>> {
   const scope = ontologyScopeFromUrl(url);
   if (!scope.projectId || !context.projects?.getResource) return new Map();
   const resourceBindings = new Map<string, { projectId: string; resourceId: string }>();
+  for (const objectType of ontology.objectTypes) {
+    const binding = ontologyDefinitionScope(objectType);
+    if (binding.resourceType !== DATA_PIPELINE_RESOURCE_TYPE || !binding.resourceId || binding.projectId !== scope.projectId) continue;
+    if (scope.resourceId && binding.resourceId !== scope.resourceId) continue;
+    resourceBindings.set(`${binding.projectId}\u0000${binding.resourceId}`, { projectId: binding.projectId, resourceId: binding.resourceId });
+  }
   for (const provider of providers) {
     const binding = parseOntologyProjectDatasetDataSourceId(provider.dataSourceId);
     if (!binding || binding.projectId !== scope.projectId) continue;
@@ -195,16 +271,15 @@ async function ontologyPipelineRuntimeEvidence(
   );
   if (!pipelineResources.length) return new Map();
 
-  const evidence = new Map<string, OntologyPipelineRuntimeEvidence>();
+  const evidence = new Map<string, OntologyPipelineRuntimeResource>();
   for (const objectType of ontology.objectTypes) {
-    const candidates = pipelineResources.filter((resource) => resource.workspace.localOutputs.some((output) =>
-      output.ontologyOutput?.objectTypeId === objectType.id
-      || (
-        objectType.sourceBlueprint?.kind === "pipeline_output"
-        && typeof objectType.sourceBlueprint.outputName === "string"
-        && objectType.sourceBlueprint.outputName.trim() === output.targetName.trim()
-      )
-    ));
+    const owner = ontologyDefinitionScope(objectType);
+    const candidates = pipelineResources.filter(resource => {
+      if (owner.resourceType === DATA_PIPELINE_RESOURCE_TYPE && owner.resourceId && owner.resourceId !== resource.resourceId) return false;
+      return resource.workspace.localOutputs.some(output => output.ontologyOutput?.objectTypeId === objectType.id
+        || (objectType.sourceBlueprint?.kind === "pipeline_output" && typeof objectType.sourceBlueprint.outputName === "string"
+          && objectType.sourceBlueprint.outputName.trim() === output.targetName.trim()));
+    });
     const selected = candidates.sort((left, right) => right.observedAt.localeCompare(left.observedAt))[0];
     if (selected) evidence.set(objectType.id, selected);
   }
@@ -219,13 +294,10 @@ export async function ontologyRegistryForAuxiliaryRead(
   tenant: ResolvedPlatformTenantScope,
   kernelOptions: OntologyRouteKernelOptions = {}
 ): Promise<OntologyRegistryResponse> {
-  const scopedRegistry = await ontologyRegistryForBranch(
-    ontologyRegistryForUrl(currentOntologyRegistry(ontologyService), url, kernelOptions),
-    context,
-    url,
-    tenant,
-    kernelOptions
+  const withBranch = await ontologyRegistryForBranch(
+    await ontologyRegistryForTenant(ontologyService, url, tenant), context, url, tenant, kernelOptions
   );
+  const scopedRegistry = ontologyRegistryForUrl(withBranch, url, kernelOptions, tenant.spaceId);
   return ontologyRegistryWithProjectAccess(
     scopedRegistry,
     url,
@@ -245,13 +317,11 @@ export async function ontologyRegistryForAuxiliaryRead(
  * observation. An unavailable auxiliary registry intentionally produces an
  * empty set (fail closed).
  */
-export async function ontologyHealthVisibleResources(
-  context: OntologyRouteContext,
-  url: URL,
-  user: PlatformAuthUser,
-  tenant: ResolvedPlatformTenantScope,
-  registry?: OntologyRegistryResponse
+async function ontologyHealthVisibleResources(
+  requestContext: OntologyRouteRequestContext,
+  projectCoverage: OntologyHealthResourceCoverage | undefined
 ): Promise<OntologyHealthVisibleResources> {
+  const { context, url, user, tenant } = requestContext;
   const scope = ontologyScopeFromUrl(url);
   if (!scope.projectId) return {};
 
@@ -304,15 +374,14 @@ export async function ontologyHealthVisibleResources(
     }
   }
 
-  const visibleResources: OntologyHealthVisibleResources = { actionTypeIds, functionIds };
-  if (registry && context.persistence?.ontologyDefinitions?.listVersions) {
+  const visibleResources: OntologyHealthVisibleResources = {
+    actionTypeIds, functionIds, definitionResourceFiltered: Boolean(scope.resourceId || scope.resourceType), projectCoverage
+  };
+  if (context.persistence?.ontologyDefinitions?.listVersions) {
     try {
-      const versions = ontologyVersionsForVisibleProject(
-        await ontologyVersionsResponse(context.persistence, tenant, 100, ontologyControlPlaneNamespace(context)),
-        scope.projectId,
-        registry
-      );
+      const versions = await readOntologyVersionHistory(requestContext, 100);
       visibleResources.ontologyVersionIds = new Set(versions.versions.map((version) => version.versionId));
+      visibleResources.activeVersion = versions.activeVersion;
     } catch {
       // Version history is optional for health reads; leave version IDs redacted.
     }
@@ -357,18 +426,51 @@ export function ontologyDiscoverPreferencesForVisibleRegistry(
   preferences: OntologyDiscoverPreferences,
   registry: OntologyRegistryResponse
 ): OntologyDiscoverPreferences {
-  const visibleObjectTypeIds = new Set(registry.objectTypes.map((objectType) => objectType.id));
+  const visible = visibleOntologyDiscoverObjectTypes(registry);
+  const visibleObjectTypeIds = new Set(visible.map(objectType => objectType.id));
   const visibleGroupIds = registry.groups
     ? new Set(registry.groups.map((group) => group.id))
     : undefined;
   return {
     ...preferences,
     favoriteObjectTypeIds: preferences.favoriteObjectTypeIds.filter((objectTypeId) => visibleObjectTypeIds.has(objectTypeId)),
+    favoriteObjectTypes: visibleDiscoverReferences(preferences.favoriteObjectTypes, preferences.favoriteObjectTypeIds, visible),
     recentObjectTypeIds: preferences.recentObjectTypeIds.filter((objectTypeId) => visibleObjectTypeIds.has(objectTypeId)),
+    recentObjectTypes: visibleDiscoverReferences(preferences.recentObjectTypes, preferences.recentObjectTypeIds, visible).slice(0, 20),
     ...(visibleGroupIds
       ? { favoriteGroupIds: preferences.favoriteGroupIds.filter((groupId) => visibleGroupIds.has(groupId)) }
       : {})
   };
+}
+
+export function visibleOntologyDiscoverObjectTypes(registry: OntologyRegistryResponse): OntologyObjectTypeReference[] {
+  const refs = registry.objectTypes.map(ontologyObjectTypeReference);
+  return [...new Map(refs.map(ref => [ontologyScopedResourceKey(ref), ref])).values()];
+}
+
+export function requireVisibleOntologyDiscoverObjectTypes(visible: readonly OntologyObjectTypeReference[], refs: readonly OntologyObjectTypeReference[]): void {
+  const visibleKeys = new Set(visible.map(ontologyScopedResourceKey));
+  if (refs.some(ref => !visibleKeys.has(ontologyScopedResourceKey(ref)))) {
+    throw new HttpRouteError("ontology object type is not visible", 404);
+  }
+}
+
+function visibleDiscoverReferences(
+  exact: OntologyObjectTypeReference[] | undefined,
+  legacyIds: string[],
+  visible: OntologyObjectTypeReference[]
+): OntologyObjectTypeReference[] {
+  const visibleKeys = new Set(visible.map(ontologyScopedResourceKey));
+  const exactIds = new Set(exact?.map(ref => ref.id));
+  const legacyMatches = new Map<string, OntologyObjectTypeReference | null>();
+  for (const ref of visible) legacyMatches.set(ref.id, legacyMatches.has(ref.id) ? null : ref);
+  return [
+    ...(exact ?? []).filter(ref => visibleKeys.has(ontologyScopedResourceKey(ref))),
+    ...legacyIds.flatMap(id => {
+      const resolved = !exactIds.has(id) && legacyMatches.get(id);
+      return resolved ? [resolved] : [];
+    })
+  ];
 }
 
 export function historicalOntologySourceIsVisible(
@@ -403,80 +505,34 @@ export function historicalOntologySourceIsVisible(
   }
 }
 
-export function ontologyVersionsForVisibleProject(
-  response: OntologyVersionsResponse,
-  projectId: string,
-  registry: OntologyRegistryResponse
-): OntologyVersionsResponse {
-  const visibleResources = new Map<OntologyWorkingStateResourceRef["kind"], Set<string>>([
-    ["object_type", new Set(registry.objectTypes.map((resource) => resource.id))],
-    ["link_type", new Set(registry.links.map((resource) => resource.id))],
-    ["source_mapping", new Set((registry.sourceMappings ?? []).map((resource) => resource.id))],
-    ["shared_property", new Set((registry.sharedProperties ?? []).map((resource) => resource.id))],
-    ["group", new Set((registry.groups ?? []).map((resource) => resource.id))],
-    ["interface", new Set((registry.interfaces ?? []).map((resource) => resource.id))],
-    ["value_type", new Set((registry.valueTypes ?? []).map((resource) => resource.id))],
-    ["ontology_code_repository", new Set((registry.ontologyCodeRepositories ?? []).map((resource) => resource.id))]
-  ]);
-  const visibleSourceMappingIds = visibleResources.get("source_mapping") ?? new Set<string>();
-  const versions = response.versions.flatMap((version) => {
-    const changeSetProjectId = typeof version.changeSet.projectId === "string"
-      ? version.changeSet.projectId.trim()
-      : undefined;
-    if (changeSetProjectId && changeSetProjectId !== projectId) return [];
-    const affectedResources = version.affectedResources.filter((resource) => {
-      if (resource.kind === "ontology") return true;
-      return visibleResources.get(resource.kind)?.has(resource.id) ?? false;
-    });
-    // A project-scoped history entry with no visible resources is not useful
-    // to the caller and would still reveal the existence of a hidden change.
-    if (version.affectedResources.length && !affectedResources.length) return [];
-    const sourceMappingIds = version.sourceMappingIds.filter((id) => visibleSourceMappingIds.has(id));
-    const changeSet: Record<string, unknown> = {
-      ...(typeof version.changeSet.draftKind === "string" ? { draftKind: version.changeSet.draftKind } : {}),
-      ...(changeSetProjectId ? { projectId: changeSetProjectId } : {}),
-      ...(typeof version.changeSet.publishedVersion === "string" ? { publishedVersion: version.changeSet.publishedVersion } : {}),
-      affectedResources
-    };
-    return [{
-      ...version,
-      affectedResources,
-      definitionCount: affectedResources.length,
-      sourceMappingIds,
-      changeSet
-    }];
-  });
-  const visibleVersionIds = new Set(versions.map((version) => version.versionId));
-  return {
-    ...response,
-    ...(response.activeVersion && visibleVersionIds.has(response.activeVersion.versionId)
-      ? { activeVersion: response.activeVersion }
-      : { activeVersion: undefined }),
-    versions
-  };
-}
-
 async function ontologyRegistryWithObjectIndexState(
   ontology: OntologyRegistryResponse,
-  url: URL,
+  published: OntologyRegistryResponse,
   context: OntologyRouteContext,
-  tenant: ResolvedPlatformTenantScope
+  access: PlatformObjectSetAccessRequest | undefined,
+  expectedActiveOntologyVersionId: string | undefined,
 ): Promise<OntologyRegistryResponse> {
-  const scope = ontologyScopeFromUrl(url);
-  const result = await readActiveOntologyObjectIndex(context.persistence, {
-    namespace: ontologyControlPlaneNamespace(context),
-    options: {
-      ...tenant,
-      ...(scope.projectId ? { projectId: scope.projectId } : {}),
-      ...(scope.resourceId ? { resourceId: scope.resourceId } : {}),
-      scope: scope.projectId
-        ? "project"
-        : url.searchParams.get("scope")?.trim() === "all"
-          ? "all"
-          : "global"
-    }
-  });
-  return withOntologyRegistryObjectIndexState(ontology, result.state, result.objectTypes);
+  if (!context.objects?.readOntologyIndexCounts || !access || !expectedActiveOntologyVersionId) {
+    return withOntologyRegistryObjectIndexState(ontology, { status: "unavailable" });
+  }
+  const publishedContracts = published === ontology ? undefined : new Set(published.objectTypes.map(ontologySourceDigest));
+  const changedIds = new Set(publishedContracts ? ontology.objectTypes
+    .filter(type => !publishedContracts.has(ontologySourceDigest(type))).map(type => type.id) : []);
+  const objectTypeIds = [...new Set(ontology.objectTypes.map(type => type.id))].filter(id => !changedIds.has(id));
+  try {
+    const result = await context.objects.readOntologyIndexCounts({ objectTypeIds, expectedActiveOntologyVersionId }, access);
+    return withOntologyRegistryObjectIndexState(ontology, result.state, result.objectTypes);
+  } catch (error) {
+    if (![403, 404, 409, 413, 422, 503].includes(routeErrorStatus(error))) throw error;
+    return withOntologyRegistryObjectIndexState(ontology, { status: "unavailable" });
+  }
+}
+
+function ontologyCountAccess(access: PlatformObjectSetAccessRequest | undefined, url: URL): PlatformObjectSetAccessRequest | undefined {
+  if (!access) return undefined;
+  const scope = ontologyObjectScopeFromUrl(url);
+  return scope.scope === access.scope && scope.projectId === access.projectId
+    && scope.resourceId === access.resourceId && scope.resourceType === access.resourceType ? access : undefined;
 }
 
 export async function ontologyRegistryWithProjectAccess(
@@ -492,13 +548,25 @@ export async function ontologyRegistryWithProjectAccess(
   if (!projects) throw new HttpRouteError("ontology project service is unavailable", 503);
   let project: Awaited<ReturnType<PlatformProjectService["getProject"]>>["project"];
   try {
-    const response = await projects.getProject(projectId, {
+    const access = {
       ...tenant,
       actor: user.userId,
       ...(user.groups.length ? { actorGroups: user.groups } : {})
-    });
+    };
+    const response = await projects.getProject(projectId, access);
     project = response.project;
     if (!project) throw new HttpRouteError("ontology project access is forbidden", 403);
+    if (projects.hydrateOntologyResourceAccess) {
+      const resources = [
+        ["object_type", ontology.objectTypes], ["link_type", ontology.links],
+        ["data_source", ontology.dataSources], ["source_mapping", ontology.sourceMappings],
+        ["query_pattern", ontology.queryPatterns], ["shared_property", ontology.sharedProperties],
+        ["group", ontology.groups], ["interface", ontology.interfaces],
+        ["value_type", ontology.valueTypes], ["ontology_code_repository", ontology.ontologyCodeRepositories]
+      ] as const;
+      project = await projects.hydrateOntologyResourceAccess(project, resources.flatMap(([resourceKind, definitions]) =>
+        (definitions ?? []).map(({ id: resourceId }) => ({ resourceKind, resourceId }))), access);
+    }
   } catch (error) {
     if (error instanceof HttpRouteError) throw error;
     throw new HttpRouteError("ontology project access is forbidden", 403);
@@ -546,7 +614,7 @@ export async function ontologyRegistryWithProjectAccess(
         dataSources,
         sourceMappings,
         queryPatterns
-      }, projectId)
+      }, projectId, { spaceId: tenant.spaceId })
     : {
         ...ontology,
         objectTypes,
@@ -558,7 +626,9 @@ export async function ontologyRegistryWithProjectAccess(
   const visibleAuxiliaryResources = ontologyAuxiliaryResourcesForVisibleObjectTypes(
     visibleScopedRegistry,
     visibleObjectTypeIds,
-    canView
+    canView,
+    tenant.spaceId,
+    projectId
   );
   return {
     ...visibleScopedRegistry,
@@ -584,7 +654,9 @@ function ontologyAuxiliaryResourcesForVisibleObjectTypes(
   canView: (
     resourceKind: Parameters<typeof projectPrincipalOntologyResourceCapabilities>[2]["resourceKind"],
     resourceId: string
-  ) => boolean
+  ) => boolean,
+  spaceId: string,
+  projectId: string
 ): Pick<OntologyRegistryResponse, "sharedProperties" | "groups" | "interfaces" | "valueTypes" | "ontologyCodeRepositories"> {
   const sharedProperties = ontology.sharedProperties?.flatMap((resource) => {
     if (!canView("shared_property", resource.id)) return [];
@@ -611,9 +683,7 @@ function ontologyAuxiliaryResourcesForVisibleObjectTypes(
   });
   const valueTypes = ontology.valueTypes?.flatMap((resource) => {
     if (!canView("value_type", resource.id)) return [];
-    const usedByProperties = resource.usedByProperties.filter((propertyId) => visibleObjectTypeIds.has(propertyId.split(".")[0] ?? ""));
-    if (resource.usedByProperties.length && !usedByProperties.length) return [];
-    return [{ ...resource, usedByProperties: usedByProperties.length ? usedByProperties : resource.usedByProperties }];
+    return scopeOntologyValueTypeUsage(resource, visibleObjectTypeIds, spaceId).map((type) => valueTypeForProject(type, projectId));
   });
   const ontologyCodeRepositories = ontology.ontologyCodeRepositories?.filter((resource) =>
     canView("ontology_code_repository", resource.id)

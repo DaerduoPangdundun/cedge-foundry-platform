@@ -13,7 +13,6 @@ import type { UseCodeFileCreateActionsOptions } from "./codeFileActionTypes";
 
 export function useCodeFileCreateActions({
   clearFileSearchResults,
-  defaultPortfolio,
   i18n,
   newFilePath,
   openFile,
@@ -41,13 +40,13 @@ export function useCodeFileCreateActions({
     setCreatingFile(true);
     setNotice(null);
     try {
-      const result = await createCodeFile(repoId, { defaultPortfolio, projectContext }, {
+      const result = await createCodeFile(repoId, { projectContext }, {
         path,
         content: starterContentForPath(path),
         createOnly: true
       });
       const [treeResult] = await Promise.all([
-        loadCodeFileTree(repoId, { defaultPortfolio, projectContext }),
+        loadCodeFileTree(repoId, { projectContext }),
         refreshChecksAndChanges(repoId)
       ]);
       setTree(treeResult.root);
@@ -75,14 +74,14 @@ export function useCodeFileCreateActions({
     setCreatingFile(true);
     setNotice(null);
     try {
-      const placeholderPath = `${folderPath}/.folder.md`;
-      const result = await createCodeFile(repoId, { defaultPortfolio, projectContext }, {
+      const placeholderPath = `${folderPath}/.gitkeep`;
+      await createCodeFile(repoId, { projectContext }, {
         path: placeholderPath,
         content: "",
         createOnly: true
       });
       const [treeResult] = await Promise.all([
-        loadCodeFileTree(repoId, { defaultPortfolio, projectContext }),
+        loadCodeFileTree(repoId, { projectContext }),
         refreshChecksAndChanges(repoId)
       ]);
       setTree(treeResult.root);
@@ -91,10 +90,47 @@ export function useCodeFileCreateActions({
       setNewFilePath("");
       setFileSearchQuery("");
       clearFileSearchResults();
-      await openFile(result.file.path);
       setNotice(i18n.t("code.explorer.createdFolder", { path: folderPath }));
     } catch (err) {
       setNotice(err instanceof Error ? err.message : i18n.t("code.explorer.createFolderFailed"));
+    } finally {
+      setCreatingFile(false);
+    }
+  }
+
+  async function handleUploadFile(file: File) {
+    if (!repoId) return;
+    const path = file.name.trim().replace(/\\/g, "/").split("/").pop() ?? "";
+    if (!path || path === "." || path === "..") {
+      setNotice("Uploaded file must have a valid repository file name.");
+      return;
+    }
+    if (file.size > 900 * 1024) {
+      setNotice("Uploaded code files must be 900 KiB or smaller.");
+      return;
+    }
+    setCreatingFile(true);
+    setNotice(null);
+    try {
+      const content = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
+      if (content.includes("\u0000")) throw new Error("Uploaded code files must be UTF-8 text, not binary data.");
+      const result = await createCodeFile(repoId, { projectContext }, {
+        path,
+        content,
+        createOnly: true
+      });
+      const [treeResult] = await Promise.all([
+        loadCodeFileTree(repoId, { projectContext }),
+        refreshChecksAndChanges(repoId)
+      ]);
+      setTree(treeResult.root);
+      setLoadingTreePaths(new Set());
+      setFileSearchQuery("");
+      clearFileSearchResults();
+      await openFile(result.file.path);
+      setNotice(`Uploaded ${result.file.path} into the working tree.`);
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : "Failed to upload code file.");
     } finally {
       setCreatingFile(false);
     }
@@ -110,14 +146,14 @@ export function useCodeFileCreateActions({
     setCreatingFile(true);
     setNotice(null);
     try {
-      const result = await createCodeFile(repoId, { defaultPortfolio, projectContext }, {
+      const result = await createCodeFile(repoId, { projectContext }, {
         path: filePath,
         content: codeNewRepositoryTemplateContent(template.id, outputDataset),
         createOnly: true
       });
       for (const scaffold of codeNewRepositoryScaffoldFiles(filePath)) {
         try {
-          await createCodeFile(repoId, { defaultPortfolio, projectContext }, {
+          await createCodeFile(repoId, { projectContext }, {
             path: scaffold.path,
             content: scaffold.content,
             createOnly: true
@@ -128,7 +164,7 @@ export function useCodeFileCreateActions({
         }
       }
       const [treeResult] = await Promise.all([
-        loadCodeFileTree(repoId, { defaultPortfolio, projectContext }),
+        loadCodeFileTree(repoId, { projectContext }),
         refreshChecksAndChanges(repoId)
       ]);
       setTree(treeResult.root);
@@ -152,6 +188,7 @@ export function useCodeFileCreateActions({
     creatingFile,
     handleCreateFile,
     handleCreateFileFromTemplate,
-    handleCreateFolder
+    handleCreateFolder,
+    handleUploadFile
   };
 }

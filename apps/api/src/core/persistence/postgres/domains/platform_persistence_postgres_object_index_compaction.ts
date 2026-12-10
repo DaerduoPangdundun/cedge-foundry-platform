@@ -2,32 +2,32 @@ import pg from "pg";
 import type {
   PlatformObjectIndexSnapshotCompactionOptions,
   PlatformObjectIndexSnapshotCompactionResult
-} from "../../../../platform/objects/platform_object_index_persistence.js";
+} from "../../../../platform/objects/index/platform_object_index_persistence.js";
 import {
   releasePostgresTenantClient,
   setPostgresTenantContext
 } from "../platform_persistence_postgres_tenant.js";
-import { TRUSTED_OBJECT_INDEX_MAINTENANCE_SECURITY } from "../../../../platform/objects/platform_object_index_security_plan.js";
+import { TRUSTED_OBJECT_INDEX_MAINTENANCE_SECURITY } from "../../../../platform/objects/index/platform_object_index_security_plan.js";
 import {
   objectIndexCompactionMutationRowLimit,
   objectIndexCompactionStatementTimeoutMs,
-  objectIndexDeltaSquashWithinMutationBudget,
-  objectIndexDeltaSquashDepth,
   emptyObjectIndexCompactionResult,
   objectIndexPruneBatchSize,
   objectIndexRetainedSnapshots,
   objectIndexStorageSegmentGcFamilyBatchSize,
   objectIndexStorageSegmentGcScanSize,
+  objectIndexSnapshotHasNoChildrenSql,
+  preserveRetiringLinkEndpoints,
+  selectLatestObjectIndexSnapshot,
+  unreferencedPhysicalLinkKeys,
   withObjectIndexCompactionTransaction
 } from "./platform_persistence_postgres_object_index_compaction_support.js";
+import {
+  advanceObjectIndexCheckpoint,
+  pruneRetiredObjectIndexCheckpointReferences
+} from "./platform_persistence_postgres_object_index_checkpoint.js";
 
 type Tenant = { organizationId: string; spaceId: string };
-
-type LatestObjectIndexSnapshot = {
-  snapshotId?: string;
-  deltaDepth: number;
-  referenceCompacted: boolean;
-};
 
 type ObjectIndexPrimitiveCleanupResult = {
   primitiveRowsDeleted: number;
@@ -35,11 +35,7 @@ type ObjectIndexPrimitiveCleanupResult = {
   deferredTransactionIds: string[];
 };
 
-type ObjectIndexDeltaSquashResult = {
-  objectReferenceRowsWritten: number;
-  providerReferenceRowsWritten: number;
-  linkReferenceRowsWritten: number;
-};
+type ObjectIndexSnapshotRetirement = "inline" | "segment" | "references";
 
 export async function compactPostgresObjectIndexSnapshots(
   pool: pg.Pool,
@@ -71,45 +67,7 @@ export async function compactPostgresObjectIndexSnapshots(
       return result;
     };
 
-    const deltaSquash = await runTransaction(async () => {
-      const latest = await selectLatestObjectIndexSnapshot(client, tenant, namespace);
-      if (!latest.snapshotId) {
-        return {
-          latestSnapshotId: undefined,
-          deltaSquashRequested: false,
-          squashedDeltaLayers: false,
-          referenceCompacted: false,
-          referenceRowsWritten: 0,
-          providerReferenceRowsWritten: 0,
-          linkReferenceRowsWritten: 0
-        };
-      }
-      const deltaSquashRequested = latest.deltaDepth >= objectIndexDeltaSquashDepth();
-      const squashedDeltaLayers = deltaSquashRequested
-        && await objectIndexDeltaSquashWithinMutationBudget(
-          client,
-          tenant,
-          namespace,
-          latest.snapshotId,
-          mutationRowLimit
-        );
-      const references = squashedDeltaLayers
-        ? await squashPostgresObjectIndexDeltaLayers(client, tenant, namespace, latest.snapshotId)
-        : {
-          objectReferenceRowsWritten: 0,
-          providerReferenceRowsWritten: 0,
-          linkReferenceRowsWritten: 0
-        };
-      return {
-        latestSnapshotId: latest.snapshotId,
-        deltaSquashRequested,
-        squashedDeltaLayers,
-        referenceCompacted: squashedDeltaLayers || latest.referenceCompacted,
-        referenceRowsWritten: references.objectReferenceRowsWritten,
-        providerReferenceRowsWritten: references.providerReferenceRowsWritten,
-        linkReferenceRowsWritten: references.linkReferenceRowsWritten
-      };
-    });
+    const deltaSquash = await runTransaction(() => advanceObjectIndexCheckpoint(client, tenant, namespace, mutationRowLimit));
     let latestSnapshotId = deltaSquash.latestSnapshotId;
     if (!latestSnapshotId) {
       return emptyObjectIndexCompactionResult(
@@ -125,6 +83,7 @@ export async function compactPostgresObjectIndexSnapshots(
         client,
         tenant,
         namespace,
+        mutationRowLimit,
         objectIndexStorageSegmentGcFamilyBatchSize(mutationRowLimit),
         objectIndexStorageSegmentGcScanSize(),
         limit
@@ -144,9 +103,7 @@ export async function compactPostgresObjectIndexSnapshots(
         namespace,
         latestSnapshotId: latest.snapshotId,
         retainedHistoricalSnapshots,
-        limit,
-        referenceCompacted: deltaSquash.referenceCompacted
-          && deltaSquash.latestSnapshotId === latest.snapshotId
+        limit
       });
       return { latestSnapshotId: latest.snapshotId, staleSnapshotIds };
     });
@@ -158,6 +115,7 @@ export async function compactPostgresObjectIndexSnapshots(
       objectRowsDeleted: 0,
       linkRowsDeleted: 0,
       providerRowsDeleted: 0,
+      linkEndpointReferenceRowsWritten: 0,
       storageSegmentsRetained: 0
     };
     for (const staleSnapshotId of retirementCandidates.staleSnapshotIds) {
@@ -165,25 +123,30 @@ export async function compactPostgresObjectIndexSnapshots(
         if (!await lockRetirableObjectIndexSnapshot(client, tenant, namespace, staleSnapshotId)) {
           return { state: "skipped" as const };
         }
-        if (!await objectIndexSnapshotRetirementWithinMutationBudget(
+        const endpointRefs = await preserveRetiringLinkEndpoints(client, tenant, namespace, staleSnapshotId, mutationRowLimit);
+        if (!endpointRefs.complete || endpointRefs.written >= mutationRowLimit) {
+          return { state: "deferred" as const, endpointReferenceRowsWritten: endpointRefs.written };
+        }
+        const retirementPlan = await objectIndexSnapshotRetirementPlan(
           client,
           tenant,
           namespace,
           staleSnapshotId,
-          mutationRowLimit
-        )) {
-          return { state: "deferred" as const };
-        }
+          mutationRowLimit - endpointRefs.written
+        );
         return {
           state: "retired" as const,
+          endpointReferenceRowsWritten: endpointRefs.written,
           result: await retirePostgresObjectIndexSnapshot(
             client,
             tenant,
             namespace,
-            staleSnapshotId
+            staleSnapshotId,
+            retirementPlan
           )
         };
       });
+      retirement.linkEndpointReferenceRowsWritten += retired.endpointReferenceRowsWritten ?? 0;
       if (retired.state === "deferred") {
         retirement.deferredSnapshotIds.push(staleSnapshotId);
       } else if (retired.state === "retired") {
@@ -237,8 +200,11 @@ export async function compactPostgresObjectIndexSnapshots(
       referenceRowsWritten: deltaSquash.referenceRowsWritten,
       providerReferenceRowsWritten: deltaSquash.providerReferenceRowsWritten,
       linkReferenceRowsWritten: deltaSquash.linkReferenceRowsWritten,
+      linkEndpointReferenceRowsWritten: retirement.linkEndpointReferenceRowsWritten,
       storageSegmentsRetained: retirement.storageSegmentsRetained,
-      deltaSquashDeferred: deltaSquash.deltaSquashRequested && !deltaSquash.squashedDeltaLayers,
+      storageSegmentGcPending: storageSegmentGc.moreWork,
+      deltaSquashDeferred: deltaSquash.checkpointPending,
+      ...(deltaSquash.checkpointPending ? { checkpointPending: true } : {}),
       mutationRowLimit,
       committedTransactions,
       transactionStatementTimeoutMs
@@ -251,36 +217,13 @@ export async function compactPostgresObjectIndexSnapshots(
   }
 }
 
-async function selectLatestObjectIndexSnapshot(
-  client: pg.PoolClient,
-  tenant: Tenant,
-  namespace: string
-): Promise<LatestObjectIndexSnapshot> {
-  const latest = await client.query(
-    `select snapshot_id, delta_depth,
-            coalesce((payload ->> 'objectReferenceCompacted')::boolean, false)
-              and coalesce((payload ->> 'providerReferenceCompacted')::boolean, false)
-              and coalesce((payload ->> 'linkReferenceCompacted')::boolean, false) as reference_compacted
-     from platform_object_index_snapshots
-     where organization_id = $1 and space_id = $2 and namespace = $3 and is_latest = true
-     order by indexed_at desc, snapshot_id desc
-     limit 1`,
-    [tenant.organizationId, tenant.spaceId, namespace]
-  );
-  return {
-    snapshotId: latest.rows[0]?.snapshot_id ? String(latest.rows[0].snapshot_id) : undefined,
-    deltaDepth: Number(latest.rows[0]?.delta_depth ?? 0),
-    referenceCompacted: latest.rows[0]?.reference_compacted === true
-  };
-}
-
-async function objectIndexSnapshotRetirementWithinMutationBudget(
+async function objectIndexSnapshotRetirementPlan(
   client: pg.PoolClient,
   tenant: Tenant,
   namespace: string,
   snapshotId: string,
   mutationRowLimit: number
-): Promise<boolean> {
+): Promise<ObjectIndexSnapshotRetirement> {
   const scanLimit = mutationRowLimit + 1;
   const result = await client.query(
     `select
@@ -307,17 +250,25 @@ async function objectIndexSnapshotRetirementWithinMutationBudget(
        (select count(*)::int from (
           select 1 from platform_object_links
           where organization_id = $1 and space_id = $2 and namespace = $3 and snapshot_id = $4 limit $5
-        ) rows) as link_rows`,
+        ) rows) as link_rows,
+       (select count(*)::int from (
+          select 1 from platform_object_index_link_endpoint_refs
+          where organization_id = $1 and space_id = $2 and namespace = $3 and link_snapshot_id = $4 limit $5
+        ) rows) as link_endpoint_rows`,
     [tenant.organizationId, tenant.spaceId, namespace, snapshotId, scanLimit]
   );
-  return 1
+  const retirementRows = 1
     + Number(result.rows[0]?.object_reference_rows ?? scanLimit)
     + Number(result.rows[0]?.provider_reference_rows ?? scanLimit)
-    + Number(result.rows[0]?.link_reference_rows ?? scanLimit)
-    + Number(result.rows[0]?.object_rows ?? scanLimit)
+    + Number(result.rows[0]?.link_reference_rows ?? scanLimit);
+  if (retirementRows > mutationRowLimit) return "references";
+  const physicalRows = Number(result.rows[0]?.object_rows ?? scanLimit)
     + Number(result.rows[0]?.provider_rows ?? scanLimit)
     + Number(result.rows[0]?.link_rows ?? scanLimit)
-    <= mutationRowLimit;
+    + Number(result.rows[0]?.link_endpoint_rows ?? scanLimit);
+  // Storage segments let GC remove logical references and physical rows in
+  // separate batches once a snapshot has left every retained lineage.
+  return retirementRows + physicalRows <= mutationRowLimit ? "inline" : "segment";
 }
 
 async function lockRetirableObjectIndexSnapshot(
@@ -326,90 +277,22 @@ async function lockRetirableObjectIndexSnapshot(
   namespace: string,
   snapshotId: string
 ): Promise<boolean> {
+  const params = [tenant.organizationId, tenant.spaceId, namespace, snapshotId];
   const result = await client.query(
     `select 1
        from platform_object_index_snapshots
       where organization_id = $1 and space_id = $2 and namespace = $3 and snapshot_id = $4
         and is_latest = false and is_storage_segment = false
       for update`,
-    [tenant.organizationId, tenant.spaceId, namespace, snapshotId]
-  );
-  return result.rowCount === 1;
-}
-
-async function squashPostgresObjectIndexDeltaLayers(
-  client: pg.PoolClient,
-  tenant: Tenant,
-  namespace: string,
-  latestSnapshotId: string
-): Promise<ObjectIndexDeltaSquashResult> {
-  const params = [tenant.organizationId, tenant.spaceId, namespace, latestSnapshotId];
-  await client.query(
-    `delete from platform_object_index_snapshot_object_refs
-     where organization_id = $1 and space_id = $2 and namespace = $3 and logical_snapshot_id = $4`,
     params
   );
-  const references = await client.query(
-    `insert into platform_object_index_snapshot_object_refs
-      (organization_id, space_id, namespace, logical_snapshot_id, object_key, physical_snapshot_id)
-     select organization_id, space_id, namespace, $4, object_key, snapshot_id
-     from platform_active_indexed_objects
-     where organization_id = $1 and space_id = $2 and namespace = $3
-     on conflict (organization_id, space_id, namespace, logical_snapshot_id, object_key)
-     do update set physical_snapshot_id = excluded.physical_snapshot_id, created_at = now()`,
-    params
+  if (result.rowCount !== 1) return false;
+  // Use a fresh statement after locking the parent. A child could have been
+  // published since selection, or committed while the row lock was waiting.
+  const { rows: [lineage] } = await client.query<{ leaf: boolean }>(
+    `select ${objectIndexSnapshotHasNoChildrenSql("$4")} as leaf`, params
   );
-  await client.query(
-    `delete from platform_object_index_snapshot_provider_refs
-     where organization_id = $1 and space_id = $2 and namespace = $3 and logical_snapshot_id = $4`,
-    params
-  );
-  const providerReferences = await client.query(
-    `insert into platform_object_index_snapshot_provider_refs
-      (organization_id, space_id, namespace, logical_snapshot_id, provider_id, physical_snapshot_id)
-     select organization_id, space_id, namespace, $4, provider_id, snapshot_id
-     from platform_active_object_providers
-     where organization_id = $1 and space_id = $2 and namespace = $3
-     on conflict (organization_id, space_id, namespace, logical_snapshot_id, provider_id)
-     do update set physical_snapshot_id = excluded.physical_snapshot_id, created_at = now()`,
-    params
-  );
-  await client.query(
-    `delete from platform_object_index_snapshot_link_refs
-     where organization_id = $1 and space_id = $2 and namespace = $3 and logical_snapshot_id = $4`,
-    params
-  );
-  const linkReferences = await client.query(
-    `insert into platform_object_index_snapshot_link_refs
-      (organization_id, space_id, namespace, logical_snapshot_id, link_key, physical_snapshot_id)
-     select organization_id, space_id, namespace, $4, link_key, snapshot_id
-     from platform_active_object_links
-     where organization_id = $1 and space_id = $2 and namespace = $3
-     on conflict (organization_id, space_id, namespace, logical_snapshot_id, link_key)
-     do update set physical_snapshot_id = excluded.physical_snapshot_id, created_at = now()`,
-    params
-  );
-  await client.query(
-    `update platform_object_index_snapshots
-     set parent_snapshot_id = null,
-         replacement_data_source_prefix = null,
-         delta_depth = 0,
-         payload = (payload - 'parentSnapshotId' - 'replacementDataSourcePrefix' - 'deltaDepth')
-                   || jsonb_build_object(
-                        'deltaDepth', 0,
-                        'referenceCompactedAt', now(),
-                        'objectReferenceCompacted', true,
-                        'providerReferenceCompacted', true,
-                        'linkReferenceCompacted', true
-                      )
-     where organization_id = $1 and space_id = $2 and namespace = $3 and snapshot_id = $4`,
-    params
-  );
-  return {
-    objectReferenceRowsWritten: references.rowCount ?? 0,
-    providerReferenceRowsWritten: providerReferences.rowCount ?? 0,
-    linkReferenceRowsWritten: linkReferences.rowCount ?? 0
-  };
+  return lineage?.leaf === true;
 }
 
 async function lockActivePrimitiveTransaction(
@@ -440,7 +323,6 @@ async function selectStaleSnapshotIds(
     latestSnapshotId: string;
     retainedHistoricalSnapshots: number;
     limit: number;
-    referenceCompacted: boolean;
   }
 ): Promise<string[]> {
   const result = await client.query(
@@ -451,31 +333,45 @@ async function selectStaleSnapshotIds(
        where organization_id = $1 and space_id = $2 and namespace = $3
          and is_latest = false and is_storage_segment = false and snapshot_id <> $4
      ), protected_snapshots as (
-       select snapshots.snapshot_id, snapshots.parent_snapshot_id
+       select snapshots.snapshot_id, snapshots.parent_snapshot_id, snapshots.snapshot_id = $4 as latest_path
        from platform_object_index_snapshots snapshots
        where snapshots.organization_id = $1 and snapshots.space_id = $2 and snapshots.namespace = $3
-         and snapshots.snapshot_id = $4
+         and (snapshots.snapshot_id = $4 or snapshots.snapshot_id = (
+           select build.snapshot_id from platform_object_index_checkpoint_builds build
+           where build.organization_id = $1 and build.space_id = $2 and build.namespace = $3
+         ))
        union
-       select snapshots.snapshot_id, snapshots.parent_snapshot_id
+       select snapshots.snapshot_id, snapshots.parent_snapshot_id, false
        from platform_object_index_snapshots snapshots
        join ranked retained on retained.snapshot_id = snapshots.snapshot_id
        where snapshots.organization_id = $1 and snapshots.space_id = $2 and snapshots.namespace = $3
          and retained.snapshot_rank <= $5
        union
-       select parent.snapshot_id, parent.parent_snapshot_id
+       select parent.snapshot_id, parent.parent_snapshot_id, protected.latest_path
        from protected_snapshots protected
        join platform_object_index_snapshots parent
          on parent.organization_id = $1 and parent.space_id = $2 and parent.namespace = $3
         and parent.snapshot_id = protected.parent_snapshot_id
+     ), active_checkpoint as (
+       select 1
+       from protected_snapshots protected
+       join platform_object_index_snapshots root
+         on root.organization_id = $1 and root.space_id = $2 and root.namespace = $3
+        and root.snapshot_id = protected.snapshot_id
+       where protected.latest_path and protected.parent_snapshot_id is null
+         and root.payload->>'objectReferenceCompacted' = 'true'
+         and root.payload->>'providerReferenceCompacted' = 'true'
+         and root.payload->>'linkReferenceCompacted' = 'true'
      ), stale_candidates as (
        select ranked.*
        from ranked
        where ranked.snapshot_rank > $5
+         and ${objectIndexSnapshotHasNoChildrenSql("ranked.snapshot_id")}
          and not exists (
            select 1 from protected_snapshots protected
            where protected.snapshot_id = ranked.snapshot_id
          )
-         and ($7::boolean or (
+         and (exists (select 1 from active_checkpoint) or (
            not exists (
              select 1 from platform_active_indexed_objects active
              where active.organization_id = $1 and active.space_id = $2 and active.namespace = $3
@@ -505,8 +401,7 @@ async function selectStaleSnapshotIds(
       input.namespace,
       input.latestSnapshotId,
       input.retainedHistoricalSnapshots,
-      input.limit,
-      input.referenceCompacted
+      input.limit
     ]
   );
   return result.rows.map((row) => String(row.snapshot_id)).filter(Boolean);
@@ -516,7 +411,8 @@ async function retirePostgresObjectIndexSnapshot(
   client: pg.PoolClient,
   tenant: Tenant,
   namespace: string,
-  snapshotId: string
+  snapshotId: string,
+  retirementPlan: ObjectIndexSnapshotRetirement
 ): Promise<{
   snapshotRowsDeleted: number;
   objectRowsDeleted: number;
@@ -532,14 +428,18 @@ async function retirePostgresObjectIndexSnapshot(
          parent_snapshot_id = null,
          replacement_data_source_prefix = null,
          delta_depth = 0,
-         payload = payload || jsonb_build_object('storageSegment', true, 'retiredAt', now())
+         payload = payload || jsonb_build_object('storageSegment', true, 'retiredAt', now(), 'linkEndpointReferencesCaptured', true)
+                   || case when $5::boolean then '{"retiredReferencesPending":true}'::jsonb else '{}'::jsonb end
      where organization_id = $1 and space_id = $2 and namespace = $3 and snapshot_id = $4
        and is_latest = false`,
-    params
+    [...params, retirementPlan === "references"]
   );
   if (retirement.rowCount !== 1) {
     throw new Error(`Object Index snapshot ${snapshotId} is not eligible for retirement`);
   }
+  const storageOnly = { snapshotRowsDeleted: 0, objectRowsDeleted: 0, linkRowsDeleted: 0,
+    providerRowsDeleted: 0, storageSegmentsRetained: 1 };
+  if (retirementPlan === "references") return storageOnly;
   await client.query(
     `delete from platform_object_index_snapshot_object_refs
      where organization_id = $1 and space_id = $2 and namespace = $3 and logical_snapshot_id = $4`,
@@ -555,21 +455,12 @@ async function retirePostgresObjectIndexSnapshot(
      where organization_id = $1 and space_id = $2 and namespace = $3 and logical_snapshot_id = $4`,
     params
   );
+  if (retirementPlan === "segment") return storageOnly;
   const links = await client.query(
-    `delete from platform_object_links links
+    `with unreferenced as materialized (${unreferencedPhysicalLinkKeys("$4")})
+     delete from platform_object_links links
      where organization_id = $1 and space_id = $2 and namespace = $3 and snapshot_id = $4
-       and not exists (
-         select 1 from platform_active_object_links active
-         where active.organization_id = links.organization_id and active.space_id = links.space_id
-            and active.namespace = links.namespace and active.snapshot_id = links.snapshot_id
-            and active.link_key = links.link_key
-        )
-        and not exists (
-          select 1 from platform_object_index_snapshot_link_refs refs
-          where refs.organization_id = links.organization_id and refs.space_id = links.space_id
-            and refs.namespace = links.namespace and refs.physical_snapshot_id = links.snapshot_id
-            and refs.link_key = links.link_key
-        )`,
+       and links.link_key = any(array(select link_key from unreferenced))`,
     params
   );
   const providers = await client.query(
@@ -598,6 +489,10 @@ async function retirePostgresObjectIndexSnapshot(
        select 1 from platform_active_indexed_objects active
        where active.organization_id = $1 and active.space_id = $2 and active.namespace = $3
          and active.snapshot_id = $4
+     ) or exists (
+       select 1 from platform_object_index_link_endpoint_refs endpoint
+       where endpoint.organization_id = $1 and endpoint.space_id = $2 and endpoint.namespace = $3
+         and (endpoint.source_physical_snapshot_id = $4 or endpoint.target_physical_snapshot_id = $4)
      ) as retained`,
     params
   );
@@ -648,6 +543,7 @@ async function prunePostgresObjectIndexStorageSegments(
   client: pg.PoolClient,
   tenant: Tenant,
   namespace: string,
+  mutationRowLimit: number,
   rowLimit: number,
   scanLimit: number,
   snapshotLimit: number
@@ -656,30 +552,32 @@ async function prunePostgresObjectIndexStorageSegments(
   providerRowsDeleted: number;
   linkRowsDeleted: number;
   snapshotRowsDeleted: number;
+  moreWork: boolean;
 }> {
+  if (await pruneRetiredObjectIndexCheckpointReferences(client, tenant, namespace, mutationRowLimit)) {
+    return { objectRowsDeleted: 0, providerRowsDeleted: 0, linkRowsDeleted: 0, snapshotRowsDeleted: 0, moreWork: true };
+  }
   const params = [tenant.organizationId, tenant.spaceId, namespace, rowLimit, scanLimit];
   const links = await client.query(
-    `with candidates as (
+    `with segment as materialized (
+       select segments.snapshot_id
+       from platform_object_index_snapshots segments
+       where segments.organization_id = $1 and segments.space_id = $2 and segments.namespace = $3
+         and segments.is_storage_segment = true
+         and ${objectIndexSnapshotHasNoChildrenSql("segments.snapshot_id")}
+         and exists (${unreferencedPhysicalLinkKeys("segments.snapshot_id")})
+       order by segments.indexed_at asc, segments.snapshot_id asc
+       limit 1 for update of segments skip locked
+     ), unreferenced as materialized (
+       ${unreferencedPhysicalLinkKeys("(select snapshot_id from segment)")}
+       order by link_key limit $4
+     ), candidates as (
        select links.ctid
        from platform_object_links links
-       join platform_object_index_snapshots segments
-         on segments.organization_id = links.organization_id and segments.space_id = links.space_id
-        and segments.namespace = links.namespace and segments.snapshot_id = links.snapshot_id
        where links.organization_id = $1 and links.space_id = $2 and links.namespace = $3
-         and segments.is_storage_segment = true
-         and not exists (
-           select 1 from platform_object_index_snapshot_link_refs refs
-           where refs.organization_id = links.organization_id and refs.space_id = links.space_id
-             and refs.namespace = links.namespace and refs.physical_snapshot_id = links.snapshot_id
-             and refs.link_key = links.link_key
-         )
-         and not exists (
-           select 1 from platform_active_object_links active
-           where active.organization_id = links.organization_id and active.space_id = links.space_id
-             and active.namespace = links.namespace and active.snapshot_id = links.snapshot_id
-             and active.link_key = links.link_key
-         )
-       order by segments.indexed_at asc, segments.snapshot_id asc, links.link_key asc
+         and links.snapshot_id = (select snapshot_id from segment)
+         and links.link_key = any(array(select link_key from unreferenced))
+       order by links.link_key asc
        limit $4
        for update of links skip locked
      )
@@ -697,6 +595,7 @@ async function prunePostgresObjectIndexStorageSegments(
         and segments.namespace = providers.namespace and segments.snapshot_id = providers.snapshot_id
        where providers.organization_id = $1 and providers.space_id = $2 and providers.namespace = $3
          and segments.is_storage_segment = true
+         and ${objectIndexSnapshotHasNoChildrenSql("segments.snapshot_id")}
          and not exists (
            select 1 from platform_object_index_snapshot_provider_refs refs
            where refs.organization_id = providers.organization_id and refs.space_id = providers.space_id
@@ -722,10 +621,14 @@ async function prunePostgresObjectIndexStorageSegments(
     `with segment as materialized (
        select segments.ctid as segment_ctid,
               segments.snapshot_id,
-              coalesce(segments.payload ->> 'storageGcObjectKeyCursor', '') as object_key_cursor
+              coalesce(segments.payload ->> 'storageGcObjectKeyCursor', '') as object_key_cursor,
+              not coalesce(segments.payload->>'linkEndpointReferencesCaptured' = 'true', false)
+                and not coalesce(segments.payload->>'objectReferenceCompacted' = 'true', false)
+                and not coalesce(segments.payload->>'linkReferenceCompacted' = 'true', false) as legacy_local_endpoints
        from platform_object_index_snapshots segments
        where segments.organization_id = $1 and segments.space_id = $2 and segments.namespace = $3
          and segments.is_storage_segment = true
+         and ${objectIndexSnapshotHasNoChildrenSql("segments.snapshot_id")}
          and exists (
            select 1 from platform_indexed_objects objects
            where objects.organization_id = segments.organization_id and objects.space_id = segments.space_id
@@ -738,11 +641,11 @@ async function prunePostgresObjectIndexStorageSegments(
        for update of segments skip locked
      ), scanned as materialized (
        select objects.ctid, objects.organization_id, objects.space_id, objects.namespace,
-              objects.snapshot_id, objects.object_key
+              objects.snapshot_id, objects.object_key, objects.object_type_id, objects.object_id
        from platform_indexed_objects objects
-       join segment on segment.snapshot_id = objects.snapshot_id
        where objects.organization_id = $1 and objects.space_id = $2 and objects.namespace = $3
-         and objects.object_key > segment.object_key_cursor
+         and objects.snapshot_id = (select snapshot_id from segment)
+         and objects.object_key > (select object_key_cursor from segment)
        order by objects.object_key asc
        limit $5
        for update of objects skip locked
@@ -760,6 +663,21 @@ async function prunePostgresObjectIndexStorageSegments(
            where active.organization_id = scanned.organization_id and active.space_id = scanned.space_id
              and active.namespace = scanned.namespace and active.snapshot_id = scanned.snapshot_id
              and active.object_key = scanned.object_key
+         )
+         and not exists (
+           select 1 from platform_object_index_link_endpoint_refs endpoint
+           where endpoint.organization_id = scanned.organization_id and endpoint.space_id = scanned.space_id
+             and endpoint.namespace = scanned.namespace
+             and ((endpoint.source_physical_snapshot_id = scanned.snapshot_id and endpoint.source_object_key = scanned.object_key)
+               or (endpoint.target_physical_snapshot_id = scanned.snapshot_id and endpoint.target_object_key = scanned.object_key))
+         )
+         and not exists (
+           select 1 from platform_object_links legacy_link
+           where (select legacy_local_endpoints from segment)
+             and legacy_link.organization_id = scanned.organization_id and legacy_link.space_id = scanned.space_id
+             and legacy_link.namespace = scanned.namespace and legacy_link.snapshot_id = scanned.snapshot_id
+             and ((legacy_link.source_object_type_id = scanned.object_type_id and legacy_link.source_object_id = scanned.object_id)
+               or (legacy_link.target_object_type_id = scanned.object_type_id and legacy_link.target_object_id = scanned.object_id))
          )
        order by scanned.object_key asc
        limit $4
@@ -792,7 +710,7 @@ async function prunePostgresObjectIndexStorageSegments(
      )
      from progress
      where segments.ctid = progress.segment_ctid
-     returning progress.deleted_rows`,
+     returning progress.deleted_rows, progress.scanned_rows`,
     params
   );
   const snapshots = await client.query(
@@ -801,6 +719,8 @@ async function prunePostgresObjectIndexStorageSegments(
        from platform_object_index_snapshots segments
        where segments.organization_id = $1 and segments.space_id = $2 and segments.namespace = $3
          and segments.is_storage_segment = true
+         and ${objectIndexSnapshotHasNoChildrenSql("segments.snapshot_id")}
+         and (segments.payload->>'retiredReferencesPending') is distinct from 'true'
          and not exists (
            select 1 from platform_indexed_objects objects
            where objects.organization_id = segments.organization_id and objects.space_id = segments.space_id
@@ -829,7 +749,10 @@ async function prunePostgresObjectIndexStorageSegments(
     objectRowsDeleted: Number(objects.rows[0]?.deleted_rows ?? 0),
     providerRowsDeleted: providers.rowCount ?? 0,
     linkRowsDeleted: links.rowCount ?? 0,
-    snapshotRowsDeleted: snapshots.rowCount ?? 0
+    snapshotRowsDeleted: snapshots.rowCount ?? 0,
+    moreWork: (links.rowCount ?? 0) >= rowLimit
+      || (providers.rowCount ?? 0) >= rowLimit
+      || Number(objects.rows[0]?.scanned_rows ?? 0) >= scanLimit
   };
 }
 

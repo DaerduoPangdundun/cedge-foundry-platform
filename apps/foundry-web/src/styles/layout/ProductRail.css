@@ -38,6 +38,20 @@
   stroke-width: 1.55;
 }
 
+.product-rail__carbon-icon {
+  justify-self: center;
+  width: 22px;
+  height: 22px;
+  color: inherit;
+  fill: currentColor;
+  stroke: none;
+}
+
+.product-rail__item.active > .product-rail__icon,
+.product-rail__item.active > .product-rail__carbon-icon {
+  color: #ffffff;
+}
+
 .product-rail__toggle {
   display: grid;
   width: 40px;

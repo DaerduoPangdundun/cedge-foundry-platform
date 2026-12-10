@@ -6,7 +6,7 @@ import type {
   MarketplaceScenarioPackage
 } from "#shared/marketplace";
 import type { SimulationScenario } from "#shared/simulation";
-import type { PlatformSimulationService } from "../../core/runtime/platform_runtime_object_services.js";
+import type { PlatformSimulationService } from "../../core/runtime/services/platform_runtime_object_services.js";
 import type {
   PlatformPersistenceService,
   PlatformPersistenceWriteOperation

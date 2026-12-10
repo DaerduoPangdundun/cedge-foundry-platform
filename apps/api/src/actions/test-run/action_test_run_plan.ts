@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import type {
+  ActionEffectKind,
   ActionTypeDefinition
 } from "#shared/actions";
 import type {
@@ -10,7 +11,18 @@ import type {
   ActionTestRunSkippedEffect
 } from "#shared/action-test-runs";
 import type { PlatformObjectSetPrincipal } from "../../core/runtime/platform_runtime_services.js";
+import { LOGIC_FUNCTION_ACTION_EXECUTOR_NAME } from "../execution/logic_function_action_executor.js";
 import { evaluateActionSubmissionCriteria } from "../validation/action_submission_criteria.js";
+
+const ruleEdits = new Set<ActionEffectKind>([
+  "create", "update", "delete", "create_link", "delete_link",
+  "create_interface", "update_interface", "delete_interface", "create_interface_link", "delete_interface_link"
+]);
+const testRunExecutors = new Set([
+  LOGIC_FUNCTION_ACTION_EXECUTOR_NAME,
+  "data_connection_writeback",
+  "interface_data_connection_writeback"
+]);
 
 export interface BuildActionTestRunPlanInput {
   actionType: ActionTypeDefinition;
@@ -30,14 +42,16 @@ export function buildActionTestRunPlan(input: BuildActionTestRunPlanInput): Acti
   const skippedPostEffects = actionTestRunSkippedEffects(actionType);
   const definitionDigest = actionTestRunDefinitionDigest(actionType);
   const externalCallDigest = digest({ definitionDigest, externalCalls });
+  const definitionBlockers = savedDefinitionBlockers(actionType, request, definitionDigest);
   const blockers = unique([
     ...(input.preparationBlockers ?? []),
     ...(input.resourceAccessBlockers ?? []),
-    ...savedDefinitionBlockers(actionType, request),
+    ...definitionBlockers,
     ...formLayoutBlockers(actionType),
     ...currentUserBlockers(actionType, principal),
     ...submissionCriteriaBlockers(actionType, principal, normalizedParameters, input.organizationId),
-    ...undeclaredExternalCallBlockers(externalCalls)
+    ...undeclaredExternalCallBlockers(externalCalls),
+    ...actionTestRunConfigurationBlockers(actionType, externalCalls)
   ]);
   const confirmationRequired = externalCalls.length > 0
     && request.acknowledgedExternalCallDigest !== externalCallDigest;
@@ -47,7 +61,7 @@ export function buildActionTestRunPlan(input: BuildActionTestRunPlanInput): Acti
       ? "confirmation_required"
       : "ready";
   const checks: ActionTestRunCheck[] = [
-    check("saved_definition", savedDefinitionBlockers(actionType, request)),
+    check("saved_definition", definitionBlockers),
     check("form_layout", formLayoutBlockers(actionType)),
     check("current_user", unique([
       ...(input.resourceAccessBlockers ?? []),
@@ -73,6 +87,7 @@ export function buildActionTestRunPlan(input: BuildActionTestRunPlanInput): Acti
     actionTypeId: actionType.id,
     actionTypeVersion: actionType.version,
     definitionDigest,
+    supportsDefinitionDigestPin: true,
     externalCallDigest,
     status,
     ...(principal.id ? { currentPrincipalId: principal.id } : {}),
@@ -90,6 +105,50 @@ export function buildActionTestRunPlan(input: BuildActionTestRunPlanInput): Acti
     ],
     normalizedParameters: redactedParameters(actionType, normalizedParameters)
   };
+}
+
+export function actionTestRunExecutionMode(actionType: ActionTypeDefinition): "ontology_rules" | "executor" | null {
+  if (actionType.executionMode === "executor_v0" && actionType.executor?.supported === true
+    && testRunExecutors.has(actionType.executor.name)) return "executor";
+  if (actionType.executionMode !== "proposal_only" || actionType.executor?.name !== "ontology_rules"
+    || !actionType.effects.some((effect) => ruleEdits.has(effect.kind))) return null;
+  return actionType.effects.every((effect) =>
+    (ruleEdits.has(effect.kind) || effect.kind === "notify" || effect.kind === "schedule"
+      || (effect.kind === "webhook" && effect.webhook?.mode === "side_effect"))
+    && !effect.propertyMappings?.some(({ value }) =>
+      value.source === "writeback_response" || value.source === "schedule_run_rid"
+    )
+  ) ? "ontology_rules" : null;
+}
+
+export function actionTestRunConfigurationBlockers(
+  actionType: ActionTypeDefinition,
+  externalCalls: ActionTestRunExternalCall[]
+): string[] {
+  if (!actionTestRunExecutionMode(actionType)) {
+    return ["Test Run requires declarative Ontology rules or a supported Function or Data Connection executor."];
+  }
+  const functionExecutor = actionType.executor?.name === LOGIC_FUNCTION_ACTION_EXECUTOR_NAME;
+  const functionEffect = actionType.effects.find((effect) => effect.kind === "function" && effect.function);
+  const writebacks = new Map(actionType.effects.flatMap((effect) =>
+    effect.kind === "webhook" && effect.webhook?.mode === "writeback"
+      ? [[effect.id, effect.webhook] as const]
+      : []
+  ));
+  const expectedCalls = (functionExecutor ? 1 : 0) + writebacks.size
+    + Array.from(writebacks.values()).filter((webhook) => webhook.inputFunctionId).length;
+  const unsupportedCall = externalCalls.some((call) => {
+    if (call.kind === "function") return !functionExecutor || call.sourceId !== functionEffect?.function?.functionId;
+    const writeback = writebacks.get(call.effectId);
+    return call.sourceId !== (call.kind === "writeback_webhook" ? writeback?.webhookId : writeback?.inputFunctionId);
+  });
+  return expectedCalls !== externalCalls.length || unsupportedCall
+    ? ["Every result-producing external call must be owned by the selected Test Run executor."]
+    : [];
+}
+
+export function isActionTestRunRuleEdit(kind: ActionEffectKind | undefined): boolean {
+  return kind !== undefined && ruleEdits.has(kind);
 }
 
 export function actionTestRunDefinitionDigest(actionType: ActionTypeDefinition): string {
@@ -169,10 +228,14 @@ export function actionTestRunSkippedEffects(actionType: ActionTypeDefinition): A
   });
 }
 
-function savedDefinitionBlockers(actionType: ActionTypeDefinition, request: ActionTestRunRequest): string[] {
-  return request.definitionVersion === actionType.version
-    ? []
-    : [`Test Run requires saved definition version '${actionType.version}'; received '${request.definitionVersion}'.`];
+function savedDefinitionBlockers(actionType: ActionTypeDefinition, request: ActionTestRunRequest, definitionDigest: string): string[] {
+  if (request.definitionVersion !== actionType.version) {
+    return [`Test Run requires saved definition version '${actionType.version}'; received '${request.definitionVersion}'.`];
+  }
+  if (request.expectedDefinitionDigest && request.expectedDefinitionDigest !== definitionDigest) {
+    return ["The saved Action definition changed. Check Test Run again before executing."];
+  }
+  return [];
 }
 
 function formLayoutBlockers(actionType: ActionTypeDefinition): string[] {

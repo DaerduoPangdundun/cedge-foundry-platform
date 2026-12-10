@@ -7,7 +7,7 @@ import type {
 import type {
   PlatformRuntimeDependencyProbe,
   PlatformRuntimeDependencyProbeResult
-} from "../../core/runtime/platform_runtime_dependency_health.js";
+} from "../../core/runtime/diagnostics/platform_runtime_dependency_health.js";
 import { mapWithConcurrency } from "../../core/limits/platform_concurrency.js";
 
 export const PLATFORM_MAP_RUNTIME_POLICY_PATH_ENV = "PLATFORM_MAP_RUNTIME_POLICY_PATH";

@@ -104,10 +104,13 @@ export function marketplaceOntologyObjectTypePackageIssues(
       `Ontology object type '${objectType.id}' uses a streaming datasource, which Marketplace does not support.`
     );
   }
-  if (packaged.datasourceMode === "none" || !objectType.dataSources.length) {
+  if (packaged.datasourceMode === "none" || (!objectType.dataSources.length && !packaged.datasetInputId?.trim())) {
     issues.push(
       `Ontology object type '${objectType.id}' has no datasource, which Marketplace does not support.`
     );
+  }
+  if (packaged.datasetInputId && (packaged.datasourceMode !== "batch" || objectType.dataSources.length)) {
+    issues.push(`Ontology object type '${objectType.id}' must use an unbound batch datasource for a project Dataset input.`);
   }
   const unsupportedPropertyTypes = unique(objectType.properties.flatMap((property) =>
     property.type === "cipher"

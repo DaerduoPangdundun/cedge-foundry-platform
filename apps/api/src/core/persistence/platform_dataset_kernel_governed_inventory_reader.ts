@@ -30,6 +30,7 @@ import {
   planPlatformDatasetKernelGovernedActiveViewRead,
 } from "./platform_dataset_kernel_read_planner.js";
 import {
+  platformDatasetKernelProjectionStatusAttentionReasons,
   platformDatasetKernelReadPlanPublishAttentionReasons
 } from "./platform_dataset_kernel_read_plan_policy.js";
 import type { PlatformPersistenceService } from "./platform_persistence_service.js";
@@ -167,7 +168,7 @@ export async function readPlatformDatasetKernelGovernedProjectionPublishInventor
 function projectionHeadPublishInventoryItem(
   head: PlatformDatasetKernelProjectionHead
 ): PlatformDatasetKernelProjectionPublishInventoryItem {
-  const attentionReasons = head.projectionStatus === "ready" ? [] : ["projection_not_ready"];
+  const attentionReasons = platformDatasetKernelProjectionStatusAttentionReasons(head.projectionStatus);
   return {
     kind: "platform_dataset_kernel_projection_publish_receipt",
     status: "published",

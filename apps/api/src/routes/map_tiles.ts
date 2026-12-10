@@ -6,7 +6,7 @@ import {
   platformMapRuntimePolicy,
   type PlatformMapRuntimePolicy
 } from "../platform/maps/platform_map_runtime.js";
-import { handleMapGeocodingRoutes } from "./map_geocoding.js";
+import { handleMapGeocodingRoutes } from "./maps/map_geocoding.js";
 import { logPlatformHttpError } from "../http/platform_http_observability.js";
 
 const MAPLIBRE_DEFAULT_FONT_STACK = "Open Sans Regular,Arial Unicode MS Regular";

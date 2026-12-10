@@ -1,23 +1,14 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import type { OntologyRegistryResponse } from "#shared/ontology";
-import { OFFICIAL_DEMO_HAUNTED_HOUSE_PIPELINE_RESOURCE_ID, OFFICIAL_DEMO_PROJECT_ID } from "#shared/projects";
+import { platformBuiltInContent } from "../../core/runtime/platform_builtin_content.js";
 import { heavyConnectorRuntimeOntologyDataSources } from "../../data_connection/connectors/runtime_ontology_data_sources.js";
 import { dataConnectionMirroredDatasetOntologyContribution } from "../../data_connection/storage/mirror_dataset_object_projection.js";
 import { manufacturingSeedOntologyDataSources } from "../../data_connection/manufacturing_seed/manufacturing_seed_connector.js";
 import { withDerivedOntologyResources } from "../../ontology/registry/ontology_resource_derivation.js";
 import { localized } from "../core/platform_core_runtime_model.js";
 import { platformModelResourceOntologySlice } from "../core/platform_core_runtime_registry.js";
-import {
-  AIP_LOGIC_INCIDENT_OBJECT_TYPE_ID,
-  HALLOWEEN_HAUNTED_HOUSE_OBJECT_TYPE_ID,
-  HALLOWEEN_RECOMMEND_HAUNTED_HOUSE_LOGIC_FUNCTION_ID,
-  HALLOWEEN_MONSTER_OBJECT_TYPE_ID
-} from "./foundry_platform_demo_ids.js";
+import { AIP_LOGIC_INCIDENT_OBJECT_TYPE_ID } from "./foundry_platform_demo_ids.js";
 
 export type FoundryPlatformOntologyContribution = Pick<OntologyRegistryResponse, "dataSources" | "objectTypes" | "links" | "queryPatterns">;
-
-const OFFICIAL_DEMO_ONTOLOGY_ASSET_DIR = join(process.cwd(), "apps", "foundry-web", "public", "assets", "demo-ontology");
 
 export {
   AIP_LOGIC_INCIDENT_ACTION_TYPE_ID,
@@ -34,7 +25,7 @@ export function createEmptyFoundryOntologyRegistry(
 ): OntologyRegistryResponse {
   const generatedAt = new Date().toISOString();
   const aipLogicDemoOntology = foundryPlatformAipLogicDemoOntology();
-  const halloweenRagOntology = foundryPlatformHalloweenRagDemoOntology();
+  const builtInOntology = platformBuiltInContent().ontology;
   const coffeeOsdkDemoOntology = foundryPlatformCoffeeOsdkDemoOntology();
   const mirrorDatasetOntology = dataConnectionMirroredDatasetOntologyContribution();
   const modelResourceOntology = platformModelResourceOntologySlice({
@@ -62,7 +53,7 @@ export function createEmptyFoundryOntologyRegistry(
     ...heavyConnectorRuntimeOntologyDataSources(),
     ...mirrorDatasetOntology.dataSources,
     ...aipLogicDemoOntology.dataSources,
-    ...halloweenRagOntology.dataSources,
+    ...(builtInOntology?.dataSources ?? []),
     ...coffeeOsdkDemoOntology.dataSources,
     ...manufacturingSeedOntologyDataSources(),
     ...contributions.flatMap((contribution) => contribution.dataSources)
@@ -71,7 +62,7 @@ export function createEmptyFoundryOntologyRegistry(
     ...modelResourceOntology.objectTypes,
     ...mirrorDatasetOntology.objectTypes,
     ...aipLogicDemoOntology.objectTypes,
-    ...halloweenRagOntology.objectTypes,
+    ...(builtInOntology?.objectTypes ?? []),
     ...coffeeOsdkDemoOntology.objectTypes,
     ...contributions.flatMap((contribution) => contribution.objectTypes)
   ] satisfies OntologyRegistryResponse["objectTypes"];
@@ -79,7 +70,7 @@ export function createEmptyFoundryOntologyRegistry(
     ...modelResourceOntology.links,
     ...mirrorDatasetOntology.links,
     ...aipLogicDemoOntology.links,
-    ...halloweenRagOntology.links,
+    ...(builtInOntology?.links ?? []),
     ...coffeeOsdkDemoOntology.links,
     ...contributions.flatMap((contribution) => contribution.links)
   ] satisfies OntologyRegistryResponse["links"];
@@ -87,7 +78,7 @@ export function createEmptyFoundryOntologyRegistry(
     ...modelResourceOntology.queryPatterns,
     ...mirrorDatasetOntology.queryPatterns,
     ...aipLogicDemoOntology.queryPatterns,
-    ...halloweenRagOntology.queryPatterns,
+    ...(builtInOntology?.queryPatterns ?? []),
     ...coffeeOsdkDemoOntology.queryPatterns,
     ...contributions.flatMap((contribution) => contribution.queryPatterns)
   ] satisfies OntologyRegistryResponse["queryPatterns"];
@@ -136,33 +127,6 @@ export function createEmptyFoundryOntologyRegistry(
       "Create ontology object types in the active project before querying domain objects."
     ]
   });
-}
-
-export function foundryPlatformHalloweenRagDemoOntology(): FoundryPlatformOntologyContribution {
-  return readOfficialDemoOntologyContribution("official-demo-hauntology-ontology.json");
-}
-
-function readOfficialDemoOntologyContribution(fileName: string): FoundryPlatformOntologyContribution {
-  const parsed = JSON.parse(readFileSync(join(OFFICIAL_DEMO_ONTOLOGY_ASSET_DIR, fileName), "utf8")) as Partial<FoundryPlatformOntologyContribution>;
-  const hauntedHouse = parsed.objectTypes?.find((objectType) => objectType.id === HALLOWEEN_HAUNTED_HOUSE_OBJECT_TYPE_ID);
-  const monster = parsed.objectTypes?.find((objectType) => objectType.id === HALLOWEEN_MONSTER_OBJECT_TYPE_ID);
-  const queryPattern = parsed.queryPatterns?.find((pattern) => pattern.id === "official-demo-hauntology-rag");
-  if (
-    !Array.isArray(parsed.dataSources) ||
-    !Array.isArray(parsed.objectTypes) ||
-    !Array.isArray(parsed.links) ||
-    !Array.isArray(parsed.queryPatterns) ||
-    hauntedHouse?.projectBinding?.projectId !== OFFICIAL_DEMO_PROJECT_ID ||
-    hauntedHouse.projectBinding.resourceId !== OFFICIAL_DEMO_HAUNTED_HOUSE_PIPELINE_RESOURCE_ID ||
-    hauntedHouse.projectBinding.resourceType !== "data-pipeline" ||
-    monster?.projectBinding?.projectId !== OFFICIAL_DEMO_PROJECT_ID ||
-    monster.projectBinding.resourceId !== OFFICIAL_DEMO_HAUNTED_HOUSE_PIPELINE_RESOURCE_ID ||
-    monster.projectBinding.resourceType !== "data-pipeline" ||
-    !queryPattern?.tools.includes(HALLOWEEN_RECOMMEND_HAUNTED_HOUSE_LOGIC_FUNCTION_ID)
-  ) {
-    throw new Error(`invalid official demo ontology asset: ${fileName}`);
-  }
-  return parsed as FoundryPlatformOntologyContribution;
 }
 
 export function foundryPlatformAipLogicDemoOntology(): FoundryPlatformOntologyContribution {

@@ -1,0 +1,19 @@
+/* Verified publication source: components/PdfAlignmentAnchorPreview.css */
+.cad-native-workflow .cad-anchor-preview{display:grid;gap:9px;min-width:0;border:1px solid #cbd8eb;border-radius:5px;background:#f8fbff;padding:10px}
+.cad-native-workflow .cad-anchor-preview>h5{font-size:13px;line-height:1.6;margin:0;overflow-wrap:anywhere}
+.cad-native-workflow .cad-anchor-preview>p{font-size:12px;line-height:1.7;margin:0;overflow-wrap:anywhere}
+.cad-native-workflow .cad-anchor-preview>small{font-size:12px;line-height:1.6;overflow-wrap:anywhere}
+.cad-native-workflow .cad-anchor-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;min-width:0}
+.cad-native-workflow .cad-anchor-preview .cad-anchor-actions>label{display:flex;gap:7px;align-items:center;min-width:0;font-size:12px}
+.cad-native-workflow .cad-anchor-preview .cad-anchor-actions select{width:auto;max-width:100%;padding:7px;font:inherit}
+.cad-native-workflow .cad-anchor-actions>button{font-size:12px;padding:7px 10px;max-width:100%;white-space:normal}
+.cad-native-workflow .cad-anchor-actions>button[aria-pressed=true]{background:#edf4ff;border-color:#0f62fe}
+.cad-native-workflow .cad-anchor-region{min-width:0}
+.cad-native-workflow .cad-anchor-region>.cad-anchor-actions{padding:0 10px 9px}
+.cad-native-workflow .cad-anchor-image-scroll{--cad-anchor-fit-height:420px;width:100%;max-height:var(--cad-anchor-fit-height);overflow:auto;overscroll-behavior:contain;background:#fff;min-width:0}
+.cad-native-workflow .cad-anchor-image-scroll>svg{display:block;margin-inline:auto;max-width:none;height:auto;max-height:none;cursor:crosshair;touch-action:pan-y}
+.cad-native-workflow .cad-anchor-region>small{display:block;padding:9px 10px;font-size:12px;line-height:1.7}
+.cad-native-workflow .cad-anchor-preview>.cad-anchor-error{background:#fff1f1;border-left:3px solid #b81932;color:#8a1024;padding:9px 10px}
+@media(max-width:520px){.cad-native-workflow .cad-anchor-preview{padding:9px}.cad-native-workflow .cad-anchor-actions{gap:6px}.cad-native-workflow .cad-anchor-actions>button{padding:7px 9px}.cad-native-workflow .cad-anchor-image-scroll{--cad-anchor-fit-height:320px}.cad-native-workflow .cad-anchor-preview .cad-anchor-actions>label{flex-wrap:wrap}}
+
+

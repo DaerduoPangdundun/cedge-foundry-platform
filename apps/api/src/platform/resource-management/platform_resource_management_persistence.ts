@@ -50,6 +50,15 @@ export interface PlatformResourceManagementListUsageRecordsOptions extends Platf
   usageAccountId?: string;
 }
 
+export interface PlatformResourceManagementProjectQuery extends PlatformTenantScope {
+  projectId?: string;
+  limit?: number;
+}
+
+export interface PlatformResourceManagementQueueQuery extends PlatformResourceManagementProjectQuery {
+  includeDefaults?: boolean;
+}
+
 export interface PlatformResourceManagementPersistence {
   listAipUsage(
     namespace: string,
@@ -71,7 +80,7 @@ export interface PlatformResourceManagementPersistence {
   ): Promise<void>;
   listBudgets(
     namespace: string,
-    tenant?: PlatformTenantScope
+    tenant?: PlatformResourceManagementProjectQuery
   ): Promise<ResourceManagementBudgetRecord[]>;
   upsertBudget(
     namespace: string,
@@ -89,7 +98,7 @@ export interface PlatformResourceManagementPersistence {
   ): Promise<void>;
   listResourceQueues(
     namespace: string,
-    tenant?: PlatformTenantScope
+    tenant?: PlatformResourceManagementQueueQuery
   ): Promise<ResourceManagementResourceQueueRecord[]>;
   upsertResourceQueue(
     namespace: string,

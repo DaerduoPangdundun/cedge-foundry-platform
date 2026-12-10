@@ -9,6 +9,7 @@ import type { ObjectType } from "../../../../shared/types";
 import type { MapFunctionStyleCandidate } from "../../../map/model/functions/mapFunctionStyle";
 import { workshopMapFunctionValueSource } from "../../model/workshopMapFunctionStyle";
 import { WorkshopMapValueSourceEditor } from "./WorkshopMapValueSourceEditor";
+import { useI18n } from "../../../../i18n/context";
 
 export function WorkshopMapLineWidthConfiguration({
   fixedWidth,
@@ -27,6 +28,7 @@ export function WorkshopMapLineWidthConfiguration({
   onFixedWidthChange: (width: number) => void;
   onStyleChange: (style: WorkshopMapLineWidthStyle | undefined) => void;
 }) {
+  const i18n = useI18n();
   const source = style?.mode === "value"
     ? style.valueSource
     : defaultNumericSource(objectType, functionCandidates);
@@ -35,7 +37,7 @@ export function WorkshopMapLineWidthConfiguration({
     && candidate.output.mapValueType !== "string"
   ));
   return <>
-    <FormGroup label="Stroke width from">
+    <FormGroup label={i18n.t("workshop.map.lineWidth.source")}>
       <HTMLSelect fill value={style?.mode === "value" ? "value" : "fixed"} onChange={(event) => {
         if (event.currentTarget.value === "fixed") return onStyleChange(undefined);
         if (source) onStyleChange({
@@ -47,58 +49,58 @@ export function WorkshopMapLineWidthConfiguration({
           outputMax: 10
         });
       }}>
-        <option value="fixed">Fixed</option>
-        <option disabled={!source} value="value">Property, Function, or Measure</option>
+        <option value="fixed">{i18n.t("workshop.map.lineWidth.fixed")}</option>
+        <option disabled={!source} value="value">{i18n.t("workshop.map.lineWidth.propertyFunctionMeasure")}</option>
       </HTMLSelect>
     </FormGroup>
     {style?.mode === "value" && source ? <>
       <WorkshopMapValueSourceEditor
         allowTimeSeries
         functionCandidates={valueCandidates}
-        label="Stroke width value"
+        label={i18n.t("workshop.map.lineWidth.value")}
         numericOnly
         objectType={objectType}
         onChange={(valueSource) => onStyleChange({ ...style, valueSource })}
         value={source}
         variables={variables}
       />
-      <FormGroup label="Numeric mapping">
+      <FormGroup label={i18n.t("workshop.map.lineWidth.numericMapping")}>
         <HTMLSelect fill value={style.mapping ?? "scaled"} onChange={(event) => onStyleChange({
           ...style,
           mapping: event.currentTarget.value as "scaled" | "none"
         })}>
-          <option value="scaled">Scaled</option>
-          <option value="none">None</option>
+          <option value="scaled">{i18n.t("workshop.map.lineWidth.scaled")}</option>
+          <option value="none">{i18n.t("workshop.map.lineWidth.none")}</option>
         </HTMLSelect>
       </FormGroup>
       {style.mapping !== "none" ? <>
-        <FormGroup label="Input range">
+        <FormGroup label={i18n.t("workshop.map.lineWidth.inputRange")}>
           <HTMLSelect fill value={style.domainMode ?? "automatic"} onChange={(event) => onStyleChange({
             ...style,
             domainMode: event.currentTarget.value as "automatic" | "manual"
           })}>
-            <option value="automatic">Automatic</option>
-            <option value="manual">Manual</option>
+            <option value="automatic">{i18n.t("workshop.map.lineWidth.automatic")}</option>
+            <option value="manual">{i18n.t("workshop.map.lineWidth.manual")}</option>
           </HTMLSelect>
         </FormGroup>
         {style.domainMode === "manual" ? <div className="workshop-canonical__map-zoom-range">
-          <NumberField label="Input minimum" value={style.inputMin ?? 0} onChange={(inputMin) => onStyleChange({ ...style, inputMin })} />
-          <NumberField label="Input maximum" value={style.inputMax ?? 100} onChange={(inputMax) => onStyleChange({ ...style, inputMax })} />
+          <NumberField label={i18n.t("workshop.map.lineWidth.inputMinimum")} value={style.inputMin ?? 0} onChange={(inputMin) => onStyleChange({ ...style, inputMin })} />
+          <NumberField label={i18n.t("workshop.map.lineWidth.inputMaximum")} value={style.inputMax ?? 100} onChange={(inputMax) => onStyleChange({ ...style, inputMax })} />
         </div> : null}
         <div className="workshop-canonical__map-zoom-range">
-          <NumberField label="Width minimum" max={20} min={1} value={style.outputMin ?? 1} onChange={(outputMin) => onStyleChange({ ...style, outputMin })} />
-          <NumberField label="Width maximum" max={20} min={1} value={style.outputMax ?? 10} onChange={(outputMax) => onStyleChange({ ...style, outputMax })} />
+          <NumberField label={i18n.t("workshop.map.lineWidth.widthMinimum")} max={20} min={1} value={style.outputMin ?? 1} onChange={(outputMin) => onStyleChange({ ...style, outputMin })} />
+          <NumberField label={i18n.t("workshop.map.lineWidth.widthMaximum")} max={20} min={1} value={style.outputMax ?? 10} onChange={(outputMax) => onStyleChange({ ...style, outputMax })} />
         </div>
       </> : null}
     </> : <NumberField
-      label="Stroke width"
+      label={i18n.t("workshop.map.lineWidth.strokeWidth")}
       max={20}
       min={1}
       value={fixedWidth}
       onChange={onFixedWidthChange}
     />}
     {style?.mode === "value" && !source ? <Callout intent="warning">
-      Publish a numeric property, Function, or time-series Measure to style stroke width.
+      {i18n.t("workshop.map.lineWidth.publishNumericSource")}
     </Callout> : null}
   </>;
 }

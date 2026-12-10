@@ -3,6 +3,11 @@ import type {
   WorkflowLineageRelationships
 } from "#shared/workflow-lineage";
 import type { PlatformPersistenceWriteOperation } from "../../core/persistence/platform_persistence_service.js";
+import type { PlatformPersistenceEvent } from "../../core/persistence/platform_persistence_primitives.js";
+import type {
+  PlatformWorkflowLineageOverlayCompactionOptions,
+  PlatformWorkflowLineageOverlayCompactionResult
+} from "../persistence/platform_workflow_lineage_persistence.js";
 import { persistenceNamespace } from "../../core/persistence/platform_persistence_helpers.js";
 import {
   normalizeRelationshipRecord,
@@ -23,6 +28,33 @@ export const WORKFLOW_LINEAGE_REMOVED_EDGE_RECORD_TYPE = "removed-edge";
 
 export function workflowLineageNamespace(): string {
   return persistenceNamespace();
+}
+
+export function workflowLineageCompactionEvent(
+  namespace: string,
+  storageRuntimeId: string,
+  scope: WorkflowLineageStorageScope,
+  audit: PlatformWorkflowLineageOverlayCompactionOptions["audit"],
+  result: PlatformWorkflowLineageOverlayCompactionResult
+): PlatformPersistenceEvent {
+  const scopePayload = workflowLineageScopePayload(scope);
+  const { runtimeId, compactedAt, compactedBy } = audit;
+  return {
+    namespace,
+    area: WORKFLOW_LINEAGE_AREA,
+    eventType: "workflow-lineage.projection.compacted",
+    recordId: storageRuntimeId,
+    organizationId: scopePayload.organizationId,
+    spaceId: scopePayload.spaceId,
+    payload: {
+      runtimeId,
+      ...(storageRuntimeId !== runtimeId ? { storageRuntimeId } : {}),
+      ...scopePayload,
+      ...result,
+      compactedAt,
+      compactedBy
+    }
+  };
 }
 
 function activeRelationshipDedicatedOperation(

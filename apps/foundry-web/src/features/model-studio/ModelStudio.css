@@ -1,3 +1,4 @@
+@import "./styles/TrainingHome.css";
 @import "./styles/ModelStudioBase.css";
 @import "./styles/ModelStudioPanels.css";
 .model-studio-live-panel__publish {

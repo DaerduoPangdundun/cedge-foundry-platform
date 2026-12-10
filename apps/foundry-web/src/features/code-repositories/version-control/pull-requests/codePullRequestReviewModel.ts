@@ -10,6 +10,30 @@ export type PullRequestReviewerRequirementStatus = {
   satisfied: boolean;
 };
 
+export type PullRequestMergeBlockerMessages = {
+  closed: string;
+  alreadyMerged: string;
+  mergeModeDisabled: string;
+  checksRequired: string;
+  approvalRequired: string;
+  rejectionsUnresolved: string;
+  reviewerRequired: (principalType: string, principalId: string) => string;
+  oneAdvancedRuleRequired: string;
+  advancedApprovalRequired: (rules: string) => string;
+};
+
+const defaultMergeBlockerMessages: PullRequestMergeBlockerMessages = {
+  closed: "This pull request is closed.",
+  alreadyMerged: "This pull request has already been merged.",
+  mergeModeDisabled: "The selected merge mode is not enabled for this repository.",
+  checksRequired: "All required checks must finish successfully.",
+  approvalRequired: "At least one approving review is required.",
+  rejectionsUnresolved: "Rejected reviews must be resolved.",
+  reviewerRequired: (principalType, principalId) => `Approval required from ${principalType} ${principalId}.`,
+  oneAdvancedRuleRequired: "One matching advanced approval rule must pass.",
+  advancedApprovalRequired: (rules) => `Advanced approval required: ${rules}.`
+};
+
 export function getPullRequestReviewerRequirements(
   proposal: FoundryCodeProposal,
   settings: FoundryCodeRepo["settings"] | undefined
@@ -24,15 +48,16 @@ export function getPullRequestReviewerRequirements(
 export function getPullRequestMergeBlockers(
   proposal: FoundryCodeProposal,
   settings: FoundryCodeRepo["settings"] | undefined,
-  mergeMode: CodeMergeMode
+  mergeMode: CodeMergeMode,
+  messages: PullRequestMergeBlockerMessages = defaultMergeBlockerMessages
 ): string[] {
   const blockers: string[] = [];
-  if (proposal.status === "closed") blockers.push("This pull request is closed.");
-  if (proposal.status === "merged") blockers.push("This pull request has already been merged.");
+  if (proposal.status === "closed") blockers.push(messages.closed);
+  if (proposal.status === "merged") blockers.push(messages.alreadyMerged);
 
   const enabledModes = settings?.mergeModes ?? ["squash", "merge", "fast-forward"];
   if (!enabledModes.includes(mergeMode)) {
-    blockers.push("The selected merge mode is not enabled for this repository.");
+    blockers.push(messages.mergeModeDisabled);
   }
 
   const protection = settings?.protectedBranches.find((rule) => rule.branch === proposal.targetBranch);
@@ -42,17 +67,17 @@ export function getPullRequestMergeBlockers(
     protection.requireSuccessfulChecks
     && (proposal.checks.length === 0 || proposal.checks.some((check) => check.status !== "passing"))
   ) {
-    blockers.push("All required checks must finish successfully.");
+    blockers.push(messages.checksRequired);
   }
   if (protection.requireApproval && !proposal.reviews.some((review) => review.state === "approved")) {
-    blockers.push("At least one approving review is required.");
+    blockers.push(messages.approvalRequired);
   }
   if (protection.requireNoRejections && proposal.reviews.some((review) => review.state === "rejected")) {
-    blockers.push("Rejected reviews must be resolved.");
+    blockers.push(messages.rejectionsUnresolved);
   }
   for (const { requirement, satisfied } of getPullRequestReviewerRequirements(proposal, settings)) {
     if (!satisfied) {
-      blockers.push(`Approval required from ${requirement.principalType} ${requirement.principalId}.`);
+      blockers.push(messages.reviewerRequired(requirement.principalType, requirement.principalId));
     }
   }
   const policy = protection.advancedApprovalPolicy;
@@ -69,8 +94,8 @@ export function getPullRequestMergeBlockers(
     if (results.length && !combineResults(policy.operator, results.map((result) => result.passed))) {
       blockers.push(
         policy.operator === "ANY"
-          ? "One matching advanced approval rule must pass."
-          : `Advanced approval required: ${results.filter((result) => !result.passed).map((result) => result.name).join(", ")}.`
+          ? messages.oneAdvancedRuleRequired
+          : messages.advancedApprovalRequired(results.filter((result) => !result.passed).map((result) => result.name).join(", "))
       );
     }
   }

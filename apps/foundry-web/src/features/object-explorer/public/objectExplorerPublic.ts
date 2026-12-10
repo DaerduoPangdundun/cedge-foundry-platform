@@ -14,6 +14,14 @@ export {
 } from "../domain/objectExplorerModel";
 export { useObjectExplorerQuery } from "../controllers/useObjectExplorerQuery";
 export {
+  loadObjectExplorerActionTypes,
+  loadObjectExplorerRecord,
+  saveObjectExplorerActionTarget,
+  submitObjectExplorerProposal
+} from "../client/objectExplorerClient";
+export { ActionParameterField, objectExplorerActionParameters } from "../records/ObjectRecordActions";
+export {
+  clearObjectExplorerTargetParams,
   objectExplorerObjectTypeRoute,
   objectExplorerRecordRoute
 } from "../routing/objectExplorerRoute";

@@ -1,3 +1,4 @@
+import { workshopPublishedStateSha256, workshopPublicationSha256 } from "../../../../platform/workshop_publication_identity.js";
 import pg from "pg";
 import type { ControlPanelApprovalRecord } from "#shared/control-panel";
 import type { MarketplaceInstallation } from "#shared/marketplace";
@@ -11,6 +12,7 @@ import type {
   ExperienceListFilters,
   MarketplaceInstallationPage,
   MarketplaceInstallationPageOptions,
+  MarketplacePluginInstallationAuthorityOptions,
   MarketplaceInstallationUpsertOperation,
   PlatformExperiencePersistence,
   WorkshopDraftDeleteOperation,
@@ -41,6 +43,7 @@ import {
 } from "./platform_persistence_postgres_resource_kernel.js";
 import { assertMarketplaceInstallationPayload } from "../../../../marketplace/installation/marketplace_installation_payload_budget.js";
 import { summarizePostgresMarketplaceInstallationView } from "./platform_persistence_postgres_marketplace_installation_summary.js";
+import { assertMarketplacePluginAuthorityLookup, marketplacePluginInstallationMatches } from "../../platform_marketplace_plugin_installation_authority.js";
 
 export const WORKSHOP_DRAFT_RESOURCE_KIND = "platform.workshop.draft";
 export const WORKSHOP_PUBLISHED_APP_RESOURCE_KIND = "platform.workshop.published-app";
@@ -222,10 +225,33 @@ export async function upsertPostgresWorkshopDrafts(
   }
 }
 
+async function assertWorkshopPublicationDraft(client: pg.PoolClient, operation: WorkshopPublishedAppUpsertOperation): Promise<void> {
+  const tenant = await setPostgresTenantContext(client, operation);
+  // All publication writers serialize on the exact tenant/project/resource identity,
+  // including first publication where no row exists to lock yet.
+  const publicationLock = `workshop-publication:${workshopPublicationSha256([tenant.organizationId, tenant.spaceId, operation.namespace, workshopPublishedAppResourceId(operation.app)])}`;
+  await client.query("select pg_advisory_xact_lock(hashtextextended($1, 0))", [publicationLock]);
+  if (operation.expectedPublishedVersion !== undefined || operation.expectedPublishedStateSha256 !== undefined) {
+    const current = await client.query<{ body: WorkshopPublishedAppRecord }>(
+      `select body from platform_resources where organization_id=$1 and space_id=$2 and namespace=$3 and resource_id=$4 and kind_id=$5 and project_id=$6 for update`,
+      [tenant.organizationId, tenant.spaceId, operation.namespace, workshopPublishedAppResourceId(operation.app), WORKSHOP_PUBLISHED_APP_RESOURCE_KIND, operation.app.projectId]);
+    if (operation.expectedPublishedVersion !== undefined && (!Number.isSafeInteger(operation.expectedPublishedVersion) || operation.expectedPublishedVersion < 0 || (current.rows[0]?.body.version ?? 0) !== operation.expectedPublishedVersion)) throw new PlatformPersistenceConflictError();
+    if (operation.expectedPublishedStateSha256 !== undefined && (current.rows[0]?.body ? workshopPublishedStateSha256(current.rows[0].body) : null) !== operation.expectedPublishedStateSha256) throw new PlatformPersistenceConflictError();
+  }
+  if (!operation.expectedDraft) return;
+  const result = await client.query<{ body: WorkshopDraftRecord }>(
+    `select body from platform_resources where organization_id=$1 and space_id=$2 and namespace=$3 and resource_id=$4 and kind_id=$5 and project_id=$6 for update`,
+    [tenant.organizationId, tenant.spaceId, operation.namespace, workshopDraftResourceId(operation.app), WORKSHOP_DRAFT_RESOURCE_KIND, operation.app.projectId]);
+  const draft = result.rows[0]?.body;
+  if (!draft || draft.draftId !== operation.app.draftId || draft.projectId !== operation.app.projectId || draft.resourceId !== operation.app.resourceId || draft.resourceType !== operation.app.resourceType
+    || draft.version !== operation.expectedDraft.version || workshopPublicationSha256(draft.payload) !== operation.expectedDraft.payloadSha256) throw new PlatformPersistenceConflictError();
+}
+
 export async function upsertPostgresWorkshopPublishedApp(
   client: pg.PoolClient,
   operation: WorkshopPublishedAppUpsertOperation
 ): Promise<void> {
+  await assertWorkshopPublicationDraft(client, operation);
   await registerWorkshopPublishedAppResourceKind(client, operation);
   await upsertPostgresPlatformResource(client, workshopPublishedAppResourceInput(operation));
   await upsertPostgresPlatformResourceRelation(client, workshopPublishedFromRelationInput(operation));
@@ -235,6 +261,7 @@ export async function upsertPostgresWorkshopPublishedApps(
   client: pg.PoolClient,
   operations: WorkshopPublishedAppUpsertOperation[]
 ): Promise<void> {
+  for (const operation of operations) await assertWorkshopPublicationDraft(client, operation);
   for (const group of workshopPublishedAppOperationGroups(operations)) {
     const newest = group.reduce((current, operation) => (
       workshopPublishedChangedAt(operation.app) > workshopPublishedChangedAt(current.app) ? operation : current
@@ -507,6 +534,22 @@ export class PostgresPlatformExperiencePersistence implements PlatformExperience
     this.resources = new PostgresPlatformResourceKernelPersistence(pool, ready);
   }
 
+  async getMarketplacePluginInstallationAuthority(namespace: string, options: MarketplacePluginInstallationAuthorityOptions): Promise<MarketplaceInstallation | null> {
+    assertMarketplacePluginAuthorityLookup(namespace, options);
+    await this.ready();
+    const params: unknown[] = [options.organizationId, options.spaceId, namespace, options.projectId, options.pluginId, options.module, options.exportName ?? null];
+    const where = ["organization_id = $1", "space_id = $2", "namespace = $3", "project_id = $4", "status = 'installed'",
+      "payload #>> '{activation,runtime,status}' = 'active'", "payload #>> '{activation,runtime,plugin,pluginId}' = $5",
+      "payload #>> '{activation,runtime,plugin,module}' = $6", "(payload #>> '{activation,runtime,plugin,exportName}') is not distinct from $7::text"];
+    for (const key of ["moduleSha256", "descriptorVersion"] as const) {
+      if (options[key] !== undefined) where.push(`payload #>> '{activation,runtime,plugin,${key}}' = $${params.push(options[key])}`);
+    }
+    const result = await queryPostgresTenant(this.pool, options,
+      `select payload from platform_marketplace_installations where ${where.join(" and ")} order by installed_at desc, installation_id desc limit 1`, params);
+    const installation = result.rows[0]?.payload as MarketplaceInstallation | undefined;
+    return installation && marketplacePluginInstallationMatches(installation, options) ? installation : null;
+  }
+
   async listMarketplaceInstallations(
     namespace: string,
     limit = 500,
@@ -720,6 +763,10 @@ export class PostgresPlatformExperiencePersistence implements PlatformExperience
       params.push(options.moduleId);
       where.push(`module_id = $${params.length}`);
     }
+    if (options.projectId) {
+      params.push(options.projectId);
+      where.push(`payload -> 'payload' ->> 'projectId' = $${params.length}`);
+    }
     if (options.cursor) {
       const createdAtParam = params.push(options.cursor.createdAt);
       const approvalIdParam = params.push(options.cursor.approvalId);
@@ -751,7 +798,7 @@ export class PostgresPlatformExperiencePersistence implements PlatformExperience
 
   async countControlPanelApprovals(
     namespace: string,
-    filters: Pick<ControlPanelApprovalPageOptions, "moduleId" | "organizationId" | "spaceId"> = {}
+    filters: Pick<ControlPanelApprovalPageOptions, "projectId" | "moduleId" | "organizationId" | "spaceId"> = {}
   ): Promise<ControlPanelApprovalCounts> {
     await this.ready();
     const tenant = platformTenantScope(filters);
@@ -760,6 +807,10 @@ export class PostgresPlatformExperiencePersistence implements PlatformExperience
     if (filters.moduleId) {
       params.push(filters.moduleId);
       where.push(`module_id = $${params.length}`);
+    }
+    if (filters.projectId) {
+      params.push(filters.projectId);
+      where.push(`payload -> 'payload' ->> 'projectId' = $${params.length}`);
     }
     const result = await queryPostgresTenant(
       this.pool,

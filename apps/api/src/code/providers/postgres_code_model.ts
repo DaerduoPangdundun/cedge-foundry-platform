@@ -95,7 +95,7 @@ export function assertTagName(name: string): void {
 }
 
 export function isTextFilePath(path: string): boolean {
-  return TEXT_EXTENSIONS.has(extname(path).toLowerCase());
+  return /(?:^|\/)\.gitkeep$/u.test(path) || TEXT_EXTENSIONS.has(extname(path).toLowerCase());
 }
 
 export function joinDiffParts(parts: string[]): string {

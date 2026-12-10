@@ -19,8 +19,6 @@ Un type d'objet décrit une entité métier telle qu'un navire, un port, un ordr
    - **Utiliser un jeu ou une source de données existante** pour déduire les propriétés des champs présents.
 4. Sans source existante, choisissez l'emplacement du jeu de données de permissions. Sinon, sélectionnez la bonne source et vérifiez son origine.
 
-![Choisir la source de données du type d'objet](../images/create-object-03-source.png)
-
 5. Configurez les métadonnées :
    - **Nom** : nom singulier affiché dans l'interface.
    - **Nom pluriel** : libellé utilisé dans les listes et synthèses.

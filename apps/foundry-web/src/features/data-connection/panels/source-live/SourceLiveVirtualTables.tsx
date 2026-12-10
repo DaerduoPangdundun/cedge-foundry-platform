@@ -253,7 +253,7 @@ export function SourceLiveVirtualTables({
                     </thead>
                     <tbody>
                       {group.rows.slice(0, 8).map((row) => (
-                        <tr key={row.rowId}>
+                        <tr key={JSON.stringify([row.mirrorId, row.rowId])}>
                           <td>{row.sourcePrimaryKey}</td>
                           {group.columns.map((column) => <td key={column}>{formatPayloadValue(row.payload[column])}</td>)}
                           <td>{formatConnectionDate(row.updatedAt, i18n.locale)}</td>

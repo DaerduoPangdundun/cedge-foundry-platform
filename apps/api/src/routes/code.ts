@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
+import JSZip from "jszip";
 import type {
   CodeBranchComparisonResponse,
   CodeBranchCheckoutRequest,
@@ -15,8 +16,13 @@ import type {
   CodeCommitsResponse,
   CodeDiffResponse,
   CodeLineage,
+  CodeNpmDependenciesResponse,
+  CodeNpmDependencyInstallRequest,
+  CodeNpmDependencyInstallResponse,
   CodeProjectContext,
   CodePreview,
+  CodePreviewRequest,
+  CodeProposalsResponse,
   CodeRepositoriesResponse,
   CodeRepositoryCreateRequest,
   CodeRepositoryCreateResult,
@@ -35,6 +41,7 @@ import type {
 } from "#shared/code";
 import { CodeServiceError } from "../code/core/domain.js";
 import { sendJson } from "../http/http.js";
+import { logPlatformHttpError } from "../http/platform_http_observability.js";
 import { matchRoutePath, readJsonBodyWithSchema, readPositiveIntegerQueryParam, routeErrorBody, routeErrorStatus } from "../http/route_helpers.js";
 import type { PlatformCodeService } from "../core/runtime/platform_runtime_services.js";
 import type { PlatformAuthService } from "../platform/identity/platform_auth.js";
@@ -44,10 +51,10 @@ import {
   requireRouteUser,
   routeSessionTenantScope
 } from "./route_auth.js";
-import { requireCodeRouteProjectAccess, routeCodeActor } from "./route_code_project_access.js";
-import { handleCodeBuildDebugRoutes } from "./code_build_debug_routes.js";
-import { handleCodeProposalRoutes } from "./code_proposal_routes.js";
-import { handleCodeRepositoryFileRoutes } from "./code_repository_file_routes.js";
+import { requireCodeRouteProjectAccess, routeCodeActor } from "./access/route_code_project_access.js";
+import { handleCodeBuildDebugRoutes } from "./code/code_build_debug_routes.js";
+import { handleCodeProposalRoutes } from "./code/code_proposal_routes.js";
+import { handleCodeRepositoryFileRoutes } from "./code/code_repository_file_routes.js";
 import type {
   AuthorizedCodeRepositoryCreateRequest,
   AuthorizedCodeRepositoryDeleteRequest,
@@ -59,12 +66,16 @@ import {
   codeBranchDeleteRequestBodySchema,
   codeBranchMergeRequestBodySchema,
   codeCommitRequestBodySchema,
+  codeNpmDependencyInstallRequestBodySchema,
+  codePreviewRequestBodySchema,
   codeRepositoryCreateRequestBodySchema,
   codeRepositoryDeleteRequestBodySchema,
   codeRepositoryUpdateRequestBodySchema,
   codeTagCreateRequestBodySchema,
   codeTagDeleteRequestBodySchema
-} from "./code_request_schemas.js";
+} from "./code/code_request_schemas.js";
+import { runWithCodeBranch } from "../code/repositories/code_branch_context.js";
+import {codeBuildRouteSourceAuthority,codeBuildRouteReadAuthority} from "./capabilities/code_build_source_access.js";
 
 interface CodeRouteContext {
   code: PlatformCodeService;
@@ -93,14 +104,12 @@ function projectContextFromQuery(url: URL): CodeProjectContext | undefined {
   const projectId = url.searchParams.get("projectId") || "";
   const name = url.searchParams.get("projectName") || "";
   if (!projectId) return undefined;
-  const portfolio = url.searchParams.get("portfolio") || "Runtime Workspace";
   const displayName = name || projectId;
   return {
     projectId,
     name: displayName,
-    portfolio,
-    location: `/${portfolio}/${displayName}`,
-    pathSegments: [portfolio, displayName]
+    location: `/${displayName}`,
+    pathSegments: [displayName]
   };
 }
 
@@ -110,16 +119,14 @@ function projectContextFromBody(value: unknown): CodeProjectContext | undefined 
   const projectId = typeof record.projectId === "string" ? record.projectId : "";
   const name = typeof record.name === "string" ? record.name : "";
   if (!projectId) return undefined;
-  const portfolio = typeof record.portfolio === "string" && record.portfolio ? record.portfolio : "Runtime Workspace";
   const displayName = name || projectId;
   const pathSegments = Array.isArray(record.pathSegments)
     ? record.pathSegments.filter((segment): segment is string => typeof segment === "string" && segment.length > 0)
-    : [portfolio, displayName];
+    : [displayName];
   return {
     projectId,
     name: displayName,
-    portfolio,
-    location: typeof record.location === "string" && record.location ? record.location : `/${portfolio}/${displayName}`,
+    location: typeof record.location === "string" && record.location ? record.location : `/${displayName}`,
     pathSegments
   };
 }
@@ -142,6 +149,17 @@ export async function handleCodeRoutes(
   url: URL,
   context: CodeRouteContext
 ): Promise<boolean> {
+  return runWithCodeBranch(url.searchParams.get("branch") || undefined, () =>
+    handleCodeRoutesInBranchContext(request, response, url, context)
+  );
+}
+
+async function handleCodeRoutesInBranchContext(
+  request: IncomingMessage,
+  response: ServerResponse,
+  url: URL,
+  context: CodeRouteContext
+): Promise<boolean> {
   if (!url.pathname.startsWith("/api/code")) {
     return false;
   }
@@ -158,6 +176,7 @@ export async function handleCodeRoutes(
     const builds = context.code.builds;
     if (await handleCodeBuildDebugRoutes(request, response, url, context, projectContext)) return true;
     if (await handleCodeProposalRoutes(request, response, url, {
+      auth:context.auth,
       provider,
       builds,
       projectContext,
@@ -165,6 +184,8 @@ export async function handleCodeRoutes(
         requireCodeRepositoryProjectAccess(proposalRequest, context, repoId, proposalProjectContext, mode)
     })) return true;
     if (await handleCodeRepositoryFileRoutes(request, response, url, {
+      auth: context.auth,
+      projects: context.projects,
       provider,
       builds,
       projectContext,
@@ -184,6 +205,22 @@ export async function handleCodeRoutes(
         repos: await provider.listRepositories(projectContext, {
           includeArchived: boolQuery(url.searchParams.get("includeArchived"), false)
         })
+      };
+      sendJson(response, body);
+      return true;
+    }
+
+    if (request.method === "GET" && url.pathname === "/api/code/proposals") {
+      await requireCodeRouteProjectAccess(request, context, projectContext, "read");
+      const repositories = await provider.listRepositories(projectContext, { includeArchived: false });
+      const limit = readPositiveIntegerQueryParam(url, "limit", 500, 500);
+      if(!builds.readProposalsForRepositories)throw new CodeServiceError("Native Code validation read owner is unavailable",{status:503});
+      const body: CodeProposalsResponse = {
+        proposals: await builds.readProposalsForRepositories(
+          repositories.map((repository) => repository.repoId),
+          limit,
+          await codeBuildRouteReadAuthority(request,url,context.auth)
+        )
       };
       sendJson(response, body);
       return true;
@@ -228,6 +265,33 @@ export async function handleCodeRoutes(
         return true;
       }
 
+      if (request.method === "GET" && action === "archive") {
+        await requireCodeRepositoryProjectAccess(request, context, repoId, projectContext, "read");
+        const files = await provider.listFiles(repoId);
+        const sourceBytes = files.reduce((total, file) => total + Buffer.byteLength(file.content), 0);
+        if (sourceBytes > 20 * 1024 * 1024) {
+          throw new CodeServiceError("repository export exceeds the 20 MiB source limit", { status: 413 });
+        }
+        const zip = new JSZip();
+        for (const file of files) zip.file(file.path, file.content, { date: new Date(0) });
+        const archive = await zip.generateAsync({
+          type: "nodebuffer",
+          compression: "DEFLATE",
+          compressionOptions: { level: 6 },
+          platform: "UNIX"
+        });
+        const filename = `${repoId.replace(/[^A-Za-z0-9._-]+/g, "-") || "repository"}.zip`;
+        response.writeHead(200, {
+          "cache-control": "no-store",
+          "content-disposition": `attachment; filename="${filename}"`,
+          "content-length": archive.byteLength,
+          "content-type": "application/zip",
+          "x-content-type-options": "nosniff"
+        });
+        response.end(archive);
+        return true;
+      }
+
       if (request.method === "PATCH" && !action) {
         const body = await readJsonBodyWithSchema(request, codeRepositoryUpdateRequestBodySchema) as CodeRepositoryUpdateRouteRequest;
         const updateProjectContext = projectContext ?? projectContextFromBody(body.projectContext);
@@ -269,7 +333,7 @@ export async function handleCodeRoutes(
 
       if (request.method === "POST" && action === "branches" && subAction === "checkout") {
         const body = await readJsonBodyWithSchema(request, codeBranchCheckoutRequestBodySchema) as CodeBranchCheckoutRequest;
-        await requireCodeRepositoryProjectAccess(request, context, repoId, projectContext, "write");
+        await requireCodeRepositoryProjectAccess(request, context, repoId, projectContext, "read");
         const result: CodeBranchResponse = await provider.checkoutBranch(repoId, body);
         sendJson(response, result);
         return true;
@@ -380,7 +444,11 @@ export async function handleCodeRoutes(
         const body = await readJsonBodyWithSchema(request, codeCommitRequestBodySchema) as CodeCommitRequest;
         const access = await requireCodeRepositoryProjectAccess(request, context, repoId, projectContext, "write");
         const actor = routeCodeActor(access);
-        const validation = await builds.runChecks(repoId, actor);
+        const commitRequest = {...body, actor};
+        if (!provider.prepareCommit) throw new CodeServiceError("Native checked-source commit preparation is unavailable", {status: 503});
+        const prepared = await provider.prepareCommit(repoId, commitRequest);
+        const authority = await codeBuildRouteSourceAuthority(request, url, context.auth, await provider.getRepository(repoId, projectContext));
+        const validation = await builds.runChecks(repoId, actor, {}, authority ? {...authority, sourceSnapshot: prepared} : {sourceSnapshot: prepared});
         const failedChecks = validation.checks.filter((check) => check.status === "failed");
         if (validation.build.status !== "succeeded" || failedChecks.length) {
           const details = failedChecks.map((check) => check.name).join(", ");
@@ -391,10 +459,18 @@ export async function handleCodeRoutes(
             { status: 409 }
           );
         }
-        const result: CodeCommitResponse = await provider.createCommit(repoId, {
-          ...body,
-          actor
-        });
+        if (validation.build.artifact?.sourceDigest !== prepared.sourceDigest)
+          throw new CodeServiceError("Commit checks did not attest the selected native source snapshot", {status: 409});
+        const result: CodeCommitResponse = await provider.createCommit(repoId, commitRequest, prepared, authority
+          ? {authorize: () => builds.authorizeBuildSourceSelection
+            ? builds.authorizeBuildSourceSelection(repoId, actor!, prepared, authority)
+            : Promise.reject(new CodeServiceError("Native commit dependency authority is unavailable", {status: 503})),
+            authorizeAfterCommit: async commit => {
+              if (!builds.authorizeBuildSourceSelection) throw new CodeServiceError("Native commit dependency authority is unavailable", {status: 503});
+              const completed = await provider.getCommittedBranchSnapshot(repoId, prepared.branch, commit.hash);
+              await builds.authorizeBuildSourceSelection(repoId, actor!, completed, authority);
+            }}
+          : undefined);
         sendJson(response, result, 201);
         return true;
       }
@@ -406,11 +482,34 @@ export async function handleCodeRoutes(
         return true;
       }
 
-      if (request.method === "GET" && action === "preview") {
-        await requireCodeRepositoryProjectAccess(request, context, repoId, projectContext, "read");
-        const dataset = url.searchParams.get("dataset") || undefined;
-        const body: CodePreview = await builds.preview(repoId, dataset);
+      if (request.method === "POST" && action === "preview") {
+        const access = await requireCodeRepositoryProjectAccess(request, context, repoId, projectContext, "write");
+        const previewRequest = await readJsonBodyWithSchema(request, codePreviewRequestBodySchema) as CodePreviewRequest;
+        const actor = routeCodeActor(access);
+        if (!actor) throw new CodeServiceError("verified actor is required for code preview", { status: 401 });
+        const body: CodePreview = await builds.preview(repoId, actor, previewRequest,
+          await codeBuildRouteSourceAuthority(request, url, context.auth, await provider.getRepository(repoId, projectContext)));
         sendJson(response, body);
+        return true;
+      }
+
+      if (request.method === "GET" && action === "dependencies") {
+        await requireCodeRepositoryProjectAccess(request, context, repoId, projectContext, "read");
+        const body: CodeNpmDependenciesResponse = await builds.npmDependencies(repoId);
+        sendJson(response, body);
+        return true;
+      }
+
+      if (request.method === "POST" && action === "dependencies") {
+        const access = await requireCodeRepositoryProjectAccess(request, context, repoId, projectContext, "write");
+        const installRequest = await readJsonBodyWithSchema(
+          request,
+          codeNpmDependencyInstallRequestBodySchema
+        ) as CodeNpmDependencyInstallRequest;
+        const actor = routeCodeActor(access);
+        if (!actor) throw new CodeServiceError("verified actor is required for dependency installation", { status: 401 });
+        const body: CodeNpmDependencyInstallResponse = await builds.installNpmDependency(repoId, installRequest, actor);
+        sendJson(response, body, 201);
         return true;
       }
 
@@ -420,6 +519,9 @@ export async function handleCodeRoutes(
     return true;
   } catch (error) {
     const status = error instanceof CodeServiceError ? error.status : routeErrorStatus(error);
+    if (status >= 500) {
+      logPlatformHttpError(error, { component: "code_routes" });
+    }
     sendJson(response, routeErrorBody(error), status);
     return true;
   }

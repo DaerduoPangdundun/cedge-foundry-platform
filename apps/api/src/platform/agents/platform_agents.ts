@@ -1,3 +1,14 @@
+import { sessionFilesGoalEvent } from "../agent-supervision/platform_agent_supervision.js";
+import {createAgentMemoryMaintenanceAuthority} from "./support/platform_agent_memory_maintenance.js";
+import {createAgentSupervisionService} from "../agent-supervision/platform_agent_supervision.js";
+import { createSupervisorJobControl } from "./jobs/platform_agent_supervisor_job_control.js";
+import { createAgentHistoryAccess } from "../agent-supervision/platform_agent_supervision.js";
+import {createPlatformAgentSessionToolService} from "./sessions/platform_agent_session_tools.js";
+import {agentLiteSessionRuntimeContext} from "./support/platform_agent_service_support.js";
+import {createAgentMemorySourceAuthority} from "./access/platform_agent_memory_source_authority.js";
+import {agentMemoryInvocation, registerAgentMemorySourceAuthority} from "./access/platform_agent_memory_access.js";
+import {sessionFileDocument} from "./sessions/platform_agent_session_file_store.js";
+import {createPlatformAgentSessionCleanup} from "./sessions/platform_agent_session_cleanup.js";
 import type {
   PlatformAgentDraftRecord,
   PlatformAgentJobProgress,
@@ -20,7 +31,7 @@ import type {
   PlatformAgentSessionResponse
 } from "#shared/agents";
 import type { PlatformLongTurnMemoryAccessScope } from "#shared/memory";
-import { platformAgentIdFromPublishedAppId } from "./platform_agent_apps.js";
+import { platformAgentIdFromPublishedAppId } from "./support/platform_agent_apps.js";
 import type { PlatformPersistenceService } from "../../core/persistence/platform_persistence_service.js";
 import { persistenceNamespace } from "../../core/persistence/platform_persistence_helpers.js";
 import { createPlatformBlobStore } from "../../core/persistence/platform_blob_store.js";
@@ -31,51 +42,54 @@ import type {
   PlatformAgentProviderUsageAlert,
   PlatformAgentProviderUsageAlertPublisher,
   PlatformAgentProjectResourceFilters,
+  PlatformAgentSessionFileBufferUploadRequest,
   PlatformAgentStudioService,
   PlatformAgentStudioServiceOptions
 } from "./platform_agent_contract.js";
 import { mapWithConcurrency } from "../../core/limits/platform_concurrency.js";
-import { boundedLimit, nowIso, PlatformAgentError, stringValue } from "./platform_agent_model.js";
-import { createPlatformAgentRunJobProgressModel } from "./platform_agent_job_progress_model.js";
-import { createPlatformAgentJobStore } from "./platform_agent_job_store.js";
-import { createPlatformAgentJobExecutor } from "./platform_agent_job_execution.js";
-import { createPlatformAgentHarnessStore } from "./platform_agent_harness_store.js";
-import { createPlatformAgentRunStore } from "./platform_agent_run_store.js";
+import { boundedLimit, nowIso, PlatformAgentError, stringValue } from "./models/platform_agent_model.js";
+import { createPlatformAgentRunJobProgressModel } from "./jobs/platform_agent_job_progress_model.js";
+import { createPlatformAgentJobStore } from "./jobs/platform_agent_job_store.js";
+import { createPlatformAgentJobExecutor } from "./jobs/platform_agent_job_execution.js";
+import { createPlatformAgentHarnessStore } from "./harness/platform_agent_harness_store.js";
+import { createPlatformAgentRunStore } from "./runs/platform_agent_run_store.js";
 import {
   createPlatformAgentSessionStore,
+  platformAgentSessionRetrievalContext,
   platformAgentSessionMemoryDatasetId
-} from "./platform_agent_session_store.js";
-import { isPlatformAgentLitePublicRequest } from "./platform_agent_lite_public_access.js";
-import { createPlatformAgentSessionFileStore } from "./platform_agent_session_file_store.js";
-import { createPlatformAgentDraftStore } from "./platform_agent_draft_store.js";
-import { createPlatformAgentRuntimeBudgetStore } from "./platform_agent_runtime_budget_store.js";
+} from "./sessions/platform_agent_session_store.js";
+import { isPlatformAgentLitePublicRequest } from "./access/platform_agent_lite_public_access.js";
+import { createPlatformAgentSessionFileStore, PROJECT_FILE_REFERENCES } from "./sessions/platform_agent_session_file_store.js";
+import { createPlatformAgentDraftStore } from "./registry/platform_agent_draft_store.js";
+import { createPlatformAgentRuntimeBudgetStore } from "./runtime/platform_agent_runtime_budget_store.js";
 import {
   createPlatformAgentPersistenceContextCompactionStore,
   defaultPlatformAgentContextCompactionPolicy,
   isUsablePlatformAgentContextCompaction
-} from "./platform_agent_context_compaction.js";
+} from "./context/platform_agent_context_compaction.js";
 import type { PlatformTenantScope } from "../tenancy/platform_tenant_scope.js";
+import type { PlatformProjectAccessOptions } from "../projects/platform_project_contract.js";
 import {
   createInMemoryPlatformAgentProviderUsageLedger,
   createPlatformAgentPersistenceProviderUsageLedger
-} from "./platform_agent_provider_usage_ledger.js";
-import { createInProcessPlatformAgentJobProgressHub } from "./platform_agent_progress_hub.js";
+} from "./models/platform_agent_provider_usage_ledger.js";
+import { createInProcessPlatformAgentJobProgressHub } from "./jobs/platform_agent_progress_hub.js";
 import {
   platformAgentRuntimeDynamicNodeQueueHealth,
   platformAgentRuntimeDynamicNodeQueueLifecycleAuthorityForStorage,
   platformAgentJobsRuntimeDynamicNodeQueueItems,
   summarizePlatformAgentRuntimeDynamicNodeQueueItems,
   summarizePlatformAgentRuntimeDynamicNodeTerminalEvidence
-} from "./platform_agent_runtime_dynamic_subplan.js";
-import { createPlatformAgentHarnessExecutor } from "./platform_agent_harness_execution.js";
-import { createPlatformAgentRunExecutor } from "./platform_agent_run_execution.js";
+} from "./runtime/platform_agent_runtime_dynamic_subplan.js";
+import { createPlatformAgentHarnessExecutor } from "./harness/platform_agent_harness_execution.js";
+import { createPlatformAgentRunExecutor } from "./runtime/platform_agent_run_execution.js";
 import {
   assertAgentProjectResource,
   assertAgentScopeMatchesDraft,
   PLATFORM_AGENT_AREA,
   requireAgentTenantScope,
   requireVerifiedAgentActor
-} from "./platform_agent_service_scope.js";
+} from "./access/platform_agent_service_scope.js";
 import {
   boundedAgentPlanMaxParallelNodes,
   DEFAULT_AGENT_CONTEXT_COMPACTION_INLINE_MAX_BYTES,
@@ -83,20 +97,20 @@ import {
   PLATFORM_AGENT_RUNTIME_DEFAULT_MODEL,
   providerUsageAlertRecord,
   requireAgentDedicatedPersistence
-} from "./platform_agent_service_support.js";
-import { createPlatformAgentSessionOperations } from "./platform_agent_session_operations.js";
-import { createPlatformAgentJobOperations } from "./platform_agent_job_operations.js";
-import { createPlatformAgentDraftOperations } from "./platform_agent_draft_operations.js";
-import { createPlatformAgentRegistryOperations } from "./platform_agent_registry_operations.js";
-import { createPlatformAgentRuntimeSessionReadOperations } from "./platform_agent_runtime_session_read.js";
+} from "./support/platform_agent_service_support.js";
+import { createPlatformAgentSessionOperations } from "./sessions/platform_agent_session_operations.js";
+import { createPlatformAgentJobOperations } from "./jobs/platform_agent_job_operations.js";
+import { createPlatformAgentDraftOperations } from "./registry/platform_agent_draft_operations.js";
+import { createPlatformAgentRegistryOperations } from "./registry/platform_agent_registry_operations.js";
+import { createPlatformAgentRuntimeSessionReadOperations } from "./runtime/platform_agent_runtime_session_read.js";
 
 export type {
   PlatformAgentOperationContext,
   PlatformAgentStudioService,
   PlatformAgentStudioServiceOptions
 } from "./platform_agent_contract.js";
-export { PlatformAgentError } from "./platform_agent_model.js";
-export { evaluateAgentHarnessCase } from "./platform_agent_harness_evaluation.js";
+export { PlatformAgentError } from "./models/platform_agent_model.js";
+export { evaluateAgentHarnessCase } from "./harness/platform_agent_harness_evaluation.js";
 
 export const PLATFORM_AGENT_SESSION_STATUS_CONCURRENCY = 4;
 const PLATFORM_AGENT_PROJECT_FILE_READ_CONCURRENCY = 4;
@@ -107,6 +121,7 @@ export function createPlatformAgentStudioService(
   options: PlatformAgentStudioServiceOptions
 ): PlatformAgentStudioService {
   const namespace = persistenceNamespace(storage.namespace);
+  const historyAccess=createAgentHistoryAccess(namespace,persistence?.agentGoals,persistence?.agentSituations,options,()=>service);
   let objectSecurityPrincipalResolver: PlatformAgentObjectSecurityPrincipalResolver | undefined =
     options.resolveObjectSecurityPrincipal;
   const sessionBlobStore =
@@ -232,7 +247,7 @@ export function createPlatformAgentStudioService(
     jobProgressSubscriber: options.jobProgressSubscriber ?? inProcessProgressHub,
     agentPlanMaxParallelNodes
   };
-  const { saveJob, loadJobRecord, listJobRecords, claimNextJob, claimNextRuntimeDynamicNodes } =
+  const { saveJob, loadJobRecord, listJobRecords, listJobRecordsPage, claimNextJob, claimNextRuntimeDynamicNodes } =
     createPlatformAgentJobStore({
       namespace,
       persistence,
@@ -286,12 +301,24 @@ export function createPlatformAgentStudioService(
     persistence,
     now: runtimeOptions.sessionNow
   });
+  const memoryMaintenance = createAgentMemoryMaintenanceAuthority({
+    load: async session => (await getSession(session.agentId, session.sessionId, {
+      ...requireAgentTenantScope(session), ...session.projectBinding, projectBinding: session.projectBinding, actor: session.createdBy
+    })).session,
+    now: runtimeOptions.sessionNow
+  });
   const { uploadSessionFiles, listSessionFiles, readSessionFile, deleteSessionFiles } =
     createPlatformAgentSessionFileStore({
       area: PLATFORM_AGENT_AREA,
       namespace,
       persistence,
       blobStore: sessionBlobStore,
+      readProjectFile: async (session, reference, request) => {
+        if (!options.projects) throw new PlatformAgentError("project file service is unavailable", 503);
+        const response = await options.projects.readResourceFile(session.projectId, reference.resourceId, reference.fileId,
+          projectAccessForSession(session, request));
+        return response.content;
+      },
       textExtractor: runtimeOptions.sessionFileTextExtractor
     });
   const {
@@ -389,7 +416,10 @@ export function createPlatformAgentStudioService(
       job.jobId,
       requireAgentTenantScope(job)
     );
-    return isUsablePlatformAgentContextCompaction(stored) ? stored : undefined;
+    // A terminal recovery starts a new execution window. Do not resurrect an
+    // external checkpoint from the earlier, exhausted execution.
+    return isUsablePlatformAgentContextCompaction(stored)
+      && Date.parse(stored.updatedAt) >= Date.parse(job.queuedAt) ? stored : undefined;
   }
 
   async function defaultModel(tenant: PlatformTenantScope = {}): Promise<string> {
@@ -426,6 +456,7 @@ export function createPlatformAgentStudioService(
 
   const { runPublishedAgentFunction, executePublishedAgentRunRecord, executeAgentTestRun } =
     createPlatformAgentRunExecutor({
+      historyAccess,
       namespace,
       storage: {
         ...storage,
@@ -500,6 +531,8 @@ export function createPlatformAgentStudioService(
   });
 
   const { executeNextJob } = createPlatformAgentJobExecutor({
+    historyAccess,
+    validateSupervisionJob: async job => await service.supervision?.validateJob(job) === true,
     namespace,
     persistence,
     agentPlanMaxParallelNodes,
@@ -511,8 +544,20 @@ export function createPlatformAgentStudioService(
     loadHarnessSuiteRecord,
     projects: options.projects,
     objectSecurityPrincipalResolver: () => objectSecurityPrincipalResolver,
+    resolveModelAuthorityCredential: options.resolveModelAuthorityCredential,
     recordScheduledJobResult,
-    executePublishedAgentRunRecord,
+    executePublishedAgentRunRecord: async (agentId, request, context, hooks) => {
+      if (!request.sessionId || context?.supervisionRole !== "worker") return executePublishedAgentRunRecord(agentId, request, context, hooks);
+      const session = await getOwnedAgentSession(agentId, request.sessionId, request, "run goal worker session");
+      if (session.status !== "active") throw new PlatformAgentError("goal file session is no longer active", 410);
+      const files = await listSessionFiles(session, request);
+      const statuses = await agentSessionIngestJobStatuses(session, files.files, agentMemoryInvocation(request));
+      const sessionTools = createPlatformAgentSessionToolService({base: context?.tools ?? runtimeOptions.tools, session,
+        listSessionFiles: async () => (await listSessionFiles(session, request)).files,
+        readSessionFile: r => readSessionFile(session, {...request, ...r}), memory: runtimeOptions.memory, modelAccess: context?.modelAccess});
+      return executePublishedAgentRunRecord(agentId, {...request, runtimeSessionContext: agentLiteSessionRuntimeContext(session, files.files, statuses),
+        runtimeRetrievalContexts: [platformAgentSessionRetrievalContext(session)], runtimeRetrievalMode: "append"}, {...context, tools: sessionTools}, hooks);
+    },
     executeAgentHarness,
     requireAgentDedicatedPersistence,
     externalizeAgentRunContextCompaction,
@@ -540,6 +585,7 @@ export function createPlatformAgentStudioService(
     request:
       | PlatformAgentSessionCreateRequest
       | PlatformAgentSessionFileUploadRequest
+      | PlatformAgentSessionFileBufferUploadRequest
       | PlatformAgentSessionProjectFilesImportRequest
       | PlatformAgentSessionFilesListRequest
       | PlatformAgentSessionGetRequest
@@ -603,7 +649,8 @@ export function createPlatformAgentStudioService(
 
   async function agentSessionIngestJobStatuses(
     session: PlatformAgentSessionRecord,
-    files: PlatformAgentSessionFileRecord[]
+    files: PlatformAgentSessionFileRecord[],
+    invocation?: import("../../memory/retrieval/memory_runtime_authority.js").MemoryInvocationOptions
   ): Promise<Map<string, string>> {
     const memory = runtimeOptions.memory;
     if (!memory || typeof memory.getLongTurnIngestJob !== "function") return new Map();
@@ -612,7 +659,7 @@ export function createPlatformAgentStudioService(
     const scope = agentSessionMemoryAccessScope(session);
     const statusEntries = await mapWithConcurrency(jobIds, PLATFORM_AGENT_SESSION_STATUS_CONCURRENCY, async (jobId) => {
       try {
-        const response = await memory.getLongTurnIngestJob(jobId, scope);
+        const response = await memory.getLongTurnIngestJob(jobId, scope, invocation);
         return [jobId, response.job.status] as const;
       } catch {
         return [jobId, "queued"] as const;
@@ -634,6 +681,8 @@ export function createPlatformAgentStudioService(
           platformAgentSessionMemoryDatasetId(session),
           agentSessionMemoryAccessScope(session),
           {
+            ...agentMemoryInvocation(request),
+            ...(!agentMemoryInvocation(request).modelAccess ? {indexMaintenanceDeletion: memoryMaintenance.issue(session)} : {}),
             ...(session.vectorCollectionName
               ? {
                   collectionName: session.vectorCollectionName,
@@ -677,14 +726,9 @@ export function createPlatformAgentStudioService(
           throw new PlatformAgentError("agent session project file selection is invalid", 400);
         }
         const contentResponse = await options.projects!.readResourceFile(session.projectId, resourceId, fileId, {
-          actor: request.actor,
-          organizationId: request.organizationId,
-          spaceId: request.spaceId
+          ...projectAccessForSession(session, request)
         });
         const content = contentResponse.content;
-        if (content.byteLength > 5 * 1024 * 1024) {
-          throw new PlatformAgentError("agent session project file is too large", 413);
-        }
         return {
           fileName: contentResponse.file.fileName,
           ...(contentResponse.file.mimeType ? { mimeType: contentResponse.file.mimeType } : {}),
@@ -701,92 +745,35 @@ export function createPlatformAgentStudioService(
       session,
       {
         ...request,
-        files: uploadFiles
+        files: uploadFiles,
+        [PROJECT_FILE_REFERENCES]: request.files.map(file => ({ resourceId: file.resourceId, fileId: file.fileId }))
       },
       runtimeOptions.memory
     );
   }
 
-  function cleanupRequestForSession(
+  function projectAccessForSession(
     session: PlatformAgentSessionRecord,
-    request: PlatformAgentSessionCleanupRequest
-  ): PlatformAgentSessionCloseRequest {
+    request: { actor?: string; organizationId?: string; spaceId?: string }
+  ): PlatformProjectAccessOptions {
+    const candidate = request as PlatformProjectAccessOptions;
     const tenant = requireAgentTenantScope(session);
     return {
-      actor: requireVerifiedAgentActor(request.actor, "session cleanup"),
-      organizationId: tenant.organizationId,
-      spaceId: tenant.spaceId,
-      projectId: session.projectId,
-      resourceId: session.resourceId,
-      resourceType: session.resourceType,
-      projectBinding: session.projectBinding
+      actor: request.actor,
+      ...tenant,
+      ...(candidate.actorGroups?.length ? { actorGroups: candidate.actorGroups } : {}),
+      ...(candidate.actorPermissions?.length ? { actorPermissions: candidate.actorPermissions } : {}),
+      ...(candidate.actorMarkingIds?.length ? { actorMarkingIds: candidate.actorMarkingIds } : {}),
+      ...(candidate.elevation ? { elevation: candidate.elevation } : {}),
+      ...(candidate.unrestricted !== undefined ? { unrestricted: candidate.unrestricted } : {})
     };
   }
 
-  async function cleanupSessionsBatch(
-    request: PlatformAgentSessionCleanupRequest
-  ): Promise<PlatformAgentSessionCleanupResponse> {
-    const candidates = await listSessionCleanupCandidates(request);
-    const sessions: PlatformAgentSessionCleanupResponse["sessions"] = [];
-    for (const session of candidates) {
-      const previousStatus = session.status;
-      const closeRequest = cleanupRequestForSession(session, request);
-      try {
-        const closing = await closeSession(session.agentId, session.sessionId, closeRequest);
-        const cleaned =
-          closing.session.status === "deleted"
-            ? closing
-            : await cleanupAgentSession(session.agentId, session.sessionId, closeRequest, closing.session);
-        sessions.push({
-          agentId: session.agentId,
-          sessionId: session.sessionId,
-          projectId: session.projectId,
-          resourceId: session.resourceId,
-          resourceType: session.resourceType,
-          datasetId: platformAgentSessionMemoryDatasetId(session),
-          previousStatus,
-          status: cleaned.session.status
-        });
-      } catch (error) {
-        sessions.push({
-          agentId: session.agentId,
-          sessionId: session.sessionId,
-          projectId: session.projectId,
-          resourceId: session.resourceId,
-          resourceType: session.resourceType,
-          datasetId: platformAgentSessionMemoryDatasetId(session),
-          previousStatus,
-          status: "cleanup_failed",
-          error: error instanceof Error ? error.message : String(error)
-        });
-      }
-    }
-    return {
-      ok: true,
-      kind: "agent_session_cleanup",
-      generatedAt: nowIso(),
-      total: sessions.length,
-      cleaned: sessions.filter((session) => session.status === "deleted").length,
-      failed: sessions.filter((session) => session.status === "cleanup_failed").length,
-      sessions
-    };
-  }
+  const {cleanupSessionsWithLease, cleanupAgentSessionsForDeletion} = createPlatformAgentSessionCleanup({
+    namespace, persistence, listSessionCleanupCandidates, closeSession, cleanupAgentSession
+  });
 
-  async function cleanupSessionsWithLease(
-    request: PlatformAgentSessionCleanupRequest
-  ): Promise<PlatformAgentSessionCleanupResponse> {
-    const tenant = requireAgentTenantScope(request);
-    const lockKey = `${namespace}:agents:session-cleanup:${tenant.organizationId}:${tenant.spaceId}`;
-    return persistence?.withAdvisoryLock
-      ? persistence.withAdvisoryLock(lockKey, () => cleanupSessionsBatch(request))
-      : cleanupSessionsBatch(request);
-  }
-
-  return {
-    attachObjectSecurityPrincipalResolver: (resolver) => {
-      objectSecurityPrincipalResolver = resolver;
-    },
-    ...createPlatformAgentRegistryOperations({
+  const registryOperations = createPlatformAgentRegistryOperations({
       options,
       save,
       listDraftRecords,
@@ -795,7 +782,12 @@ export function createPlatformAgentStudioService(
       loadPublishedFunctionDraft,
       loadPublishedAppDraft,
       runPublishedAgentFunction
-    }),
+  });
+  const service: PlatformAgentStudioService = {
+    attachObjectSecurityPrincipalResolver: (resolver) => {
+      objectSecurityPrincipalResolver = resolver;
+    },
+    ...registryOperations,
     ...createPlatformAgentSessionOperations({
       runtimeOptions,
       requireAgentSessionDraft,
@@ -806,6 +798,7 @@ export function createPlatformAgentStudioService(
       cleanupAgentSession,
       cleanupSessionsWithLease,
       uploadSessionFiles,
+      uploadSessionFilesBinary: uploadSessionFiles,
       importSelectedProjectFiles,
       listSessionFiles,
       readSessionFile,
@@ -817,11 +810,16 @@ export function createPlatformAgentStudioService(
       saveLiteSessionRun
     }),
     ...createPlatformAgentRuntimeSessionReadOperations({
+      historyAccess,
       requireDraft,
       loadRunRecord,
       loadRuntimeSession
     }),
     ...createPlatformAgentJobOperations({
+      historyAccess,
+      resultAuthorityServices: () => ({projects: options.projects, tools: options.tools, agents: registryOperations,
+        auth: {resolveObjectSecurityPrincipal: objectSecurityPrincipalResolver} as import("../identity/platform_auth.js").PlatformAuthService}),
+      loadRunRecord,
       namespace,
       persistence,
       options,
@@ -832,7 +830,7 @@ export function createPlatformAgentStudioService(
       listRuntimeDynamicNodeQueueResponse,
       saveJob,
       loadJobRecord,
-      listJobRecords,
+      listJobRecordsPage,
       claimNextRuntimeDynamicNodes,
       listHarnessRunRecords,
       loadHarnessRunRecord,
@@ -856,6 +854,7 @@ export function createPlatformAgentStudioService(
       cancelAgentRunJobProgress
     }),
     ...createPlatformAgentDraftOperations({
+      historyAccess,
       storage,
       persistence,
       options,
@@ -871,7 +870,38 @@ export function createPlatformAgentStudioService(
       agentRunResponseFromRecord,
       executePublishedAgentRunRecord,
       executeAgentTestRun,
-      executeAgentHarness
+      executeAgentHarness,
+      cleanupAgentSessionsForDeletion
     })
   };
+  if (persistence?.agentGoals && options.supervisionEnabled !== false) {
+    service.supervision = createAgentSupervisionService(namespace, persistence.agentGoals, () => service, options, persistence.agentSituations,
+      createSupervisorJobControl(namespace,{loadJobRecord,saveJob,loadRunRecord,cancelProgress:cancelAgentRunJobProgress,modelKernel:persistence.executions}));
+    const notifyFiles = async (agentId: string, request: PlatformAgentProjectResourceFilters, result: PlatformAgentSessionFilesResponse) => {
+      const tenant = requireAgentTenantScope(request);
+      if (!request.actor || !request.projectId || !request.resourceId) return;
+      try {
+        await service.supervision!.receive({...tenant, projectId:request.projectId, resourceId:request.resourceId, agentId, actor:request.actor}, sessionFilesGoalEvent(result));
+      } catch {
+        // Upload already committed. The supervisor's trusted manifest reconciliation retries admission.
+        console.warn("Agent session upload committed; supervision file notification is pending reconciliation.");
+      }
+    };
+    const previousUpload=service.uploadSessionFiles;
+    if(previousUpload)service.uploadSessionFiles=async(a,id,r)=>{const result=await previousUpload(a,id,r);await notifyFiles(a,r,result);return result;};
+    const previousBinaryUpload=service.uploadSessionFilesBinary;
+    if(previousBinaryUpload)service.uploadSessionFilesBinary=async(a,id,r)=>{const result=await previousBinaryUpload(a,id,r);await notifyFiles(a,r,result);return result;};
+  }
+  registerAgentMemorySourceAuthority(service, {...createAgentMemorySourceAuthority({
+    session: async (agentId, sessionId, request) => {
+      const draft = await requireDraft(agentId, request);
+      const binding = assertAgentScopeMatchesDraft({...request, resourceId: request.resourceId ?? draft.resourceId, resourceType: draft.resourceType}, draft);
+      const scoped = {...request, ...binding, projectBinding: binding};
+      await requireAgentSessionDraft(agentId, scoped, "read Agent memory source");
+      return getOwnedAgentSession(agentId, sessionId, scoped, "read Agent memory source");
+    },
+    read: readSessionFile,
+    extract: (session, file) => sessionFileDocument(session, file, runtimeOptions.sessionFileTextExtractor)
+  }), authorizeIndexMaintenanceDeletion: memoryMaintenance.authorize});
+  return service;
 }

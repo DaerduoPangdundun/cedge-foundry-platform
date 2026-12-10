@@ -1,3 +1,5 @@
+import type { PlatformDatasetKernelReadPlanStrategy, PlatformDatasetKernelReadPlanProofMode, PlatformDatasetKernelReadPlan, PlatformDatasetKernelReadPlanResult } from "./platform_dataset_kernel_read_plan_contract.js";
+export type { PlatformDatasetKernelReadPlanStrategy, PlatformDatasetKernelReadPlanProofMode, PlatformDatasetKernelReadPlan, PlatformDatasetKernelReadPlanResult } from "./platform_dataset_kernel_read_plan_contract.js";
 import type { PlatformDatasetKernelDatasetRef } from "#shared/platform-dataset-kernel";
 import { readDatasetKernelGovernedActiveView } from "./platform_dataset_kernel_governed_active_view_reads.js";
 import { platformDatasetKernelGovernedActiveViewProofStatus } from "./platform_dataset_kernel_governed_active_view_proof.js";
@@ -6,39 +8,15 @@ import {
   type PlatformDatasetKernelGovernedActiveViewRead
 } from "./platform_dataset_kernel_governed_reader.js";
 import { platformDatasetKernelGovernedActiveViewReadResult } from "./platform_dataset_kernel_governed_read_result.js";
-import type {
-  PlatformDatasetKernelPrimitiveRecordQuery,
-  PlatformDatasetKernelReadPlanAction,
-  PlatformDatasetKernelReadPlanProofStep
-} from "./platform_dataset_kernel_projection_model.js";
+import type { PlatformDatasetKernelPrimitiveRecordQuery, PlatformDatasetKernelReadPlanAction } from "./platform_dataset_kernel_projection_model.js";
 import {
   platformDatasetKernelReadPlanFailedProofStep,
   platformDatasetKernelReadPlanRecommendedAction
 } from "./platform_dataset_kernel_read_plan_policy.js";
 import type { PlatformPersistenceService } from "./platform_persistence_service.js";
+import { platformDatasetKernelDatasetScopeFields } from "./platform_dataset_kernel_projection_head_persistence.js";
 
 export type { PlatformDatasetKernelReadPlanAction };
-
-export type PlatformDatasetKernelReadPlanStrategy = "governed_active_view";
-export type PlatformDatasetKernelReadPlanProofMode = "full" | "projection_head";
-
-export interface PlatformDatasetKernelReadPlan {
-  kind: "platform_dataset_kernel_read_plan";
-  strategy: PlatformDatasetKernelReadPlanStrategy;
-  planId: string;
-  dataset: Pick<PlatformDatasetKernelDatasetRef, "datasetId" | "projectId" | "resourceId" | "resourceType" | "objectTypeId">;
-  query: Omit<PlatformDatasetKernelPrimitiveRecordQuery, "datasetId">;
-  proofMode: PlatformDatasetKernelReadPlanProofMode;
-  proofChain: PlatformDatasetKernelReadPlanProofStep[];
-}
-
-export interface PlatformDatasetKernelReadPlanResult {
-  kind: "platform_dataset_kernel_read_plan_result";
-  plan: PlatformDatasetKernelReadPlan;
-  read: PlatformDatasetKernelGovernedActiveViewRead;
-  recommendedAction: PlatformDatasetKernelReadPlanAction;
-  failedProofStep?: PlatformDatasetKernelReadPlanProofStep;
-}
 
 export function planPlatformDatasetKernelGovernedActiveViewRead(
   dataset: Pick<PlatformDatasetKernelDatasetRef, "datasetId" | "projectId" | "resourceId" | "resourceType" | "objectTypeId">,
@@ -100,7 +78,12 @@ async function readPlatformDatasetKernelProjectionHeadActiveViewPlan(
   }
   const head = await persistence.datasetKernelProjectionHeads.getLatest({
     namespace: plan.query.namespace ?? "default",
-    datasetId: plan.dataset.datasetId,
+    ...plan.dataset,
+    projectId: plan.dataset.projectId || plan.query.projectId,
+    resourceId: plan.dataset.resourceId || plan.query.resourceId,
+    resourceType: plan.dataset.resourceType || plan.query.resourceType,
+    objectTypeId: plan.dataset.objectTypeId || plan.query.objectTypeId,
+    datasetTransactionId: plan.query.transactionId,
     ...(plan.query.organizationId ? { organizationId: plan.query.organizationId } : {}),
     ...(plan.query.spaceId ? { spaceId: plan.query.spaceId } : {})
   });
@@ -114,7 +97,10 @@ async function readPlatformDatasetKernelProjectionHeadActiveViewPlan(
   if (!activeView || platformDatasetKernelGovernedActiveViewProofStatus({ activeView, dataset: plan.dataset })) {
     return undefined;
   }
-  if (activeView.transactionId !== head.datasetTransactionId) {
+  if (activeView.transactionId !== head.datasetTransactionId
+    || activeView.dataset.datasetId !== head.dataset.datasetId
+    || platformDatasetKernelDatasetScopeFields.some((field) =>
+      (activeView.dataset[field] ?? "") !== (head.dataset[field] ?? ""))) {
     return undefined;
   }
   return platformDatasetKernelGovernedActiveViewReadResult("ready", plan.dataset, new Date().toISOString(), {

@@ -110,6 +110,7 @@ export function PreviewDock({
     location,
     previewProfile,
     previewProvenance,
+    previewCanShowTotalCount,
     previewRowLabel,
     previewTotalRowCount,
     previewTabs,
@@ -361,6 +362,7 @@ export function PreviewDock({
               isTrainedModelPreview={isTrainedModelPreview}
               previewLoading={previewLoading}
               previewProfile={previewProfile}
+              previewCanShowTotalCount={previewCanShowTotalCount}
               previewRowLabel={previewRowLabel}
               previewTotalRowCount={previewTotalRowCount}
               calculateRowCount={calculateRowCount}

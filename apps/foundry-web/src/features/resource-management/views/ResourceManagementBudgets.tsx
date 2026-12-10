@@ -12,7 +12,7 @@ import {
   ResourcePanel,
   ResourceProgress,
   ResourceSignalState
-} from "../ResourceManagementShared";
+} from "../components/ResourceManagementShared";
 
 export function ResourceManagementBudgets({ summary }: { summary: ResourceManagementSummaryResponse | null }) {
   const i18n = useI18n();

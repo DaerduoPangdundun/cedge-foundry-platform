@@ -42,6 +42,7 @@ export function normalizeProjectResourceFileCompactionCandidate(
     resourceId: row.resource_id,
     status: reasons.length ? "candidate" : "ok",
     reasons,
+    ...(row.history_compaction_blocked_reason ? { historyCompactionBlockedReason: row.history_compaction_blocked_reason } : {}),
     transactionCount,
     appendTransactionCount,
     manifestFileRows: manifestRows,
@@ -69,7 +70,9 @@ export function projectResourceFileTablesPresent(tables) {
   const required = new Set([
     "platform_project_resource_files",
     "platform_project_resource_file_transactions",
-    "platform_project_resource_file_manifests"
+    "platform_project_resource_file_manifests",
+    "platform_resources",
+    "platform_transactions"
   ]);
   for (const table of tables) {
     if (table.present) required.delete(table.table);
@@ -104,7 +107,22 @@ export async function loadProjectResourceFileCompactionRows(client, limit) {
             tx.transaction_count, tx.append_transaction_count,
             coalesce(manifest.manifest_file_rows, 0)::integer as manifest_file_rows,
             coalesce(active.active_file_rows, 0)::integer as active_file_rows,
-            tx.latest_committed_at
+            tx.latest_committed_at,
+            case when resource.resource_id is null then 'missing_resource'
+                 when resource.status in ('archived', 'deleted') then 'inactive_resource'
+                 when resource.body ->> 'resourceType' = 'runtime-free-application' and (
+                   coalesce(resource.body #> '{metadata,freeApplicationPublication}', 'null'::jsonb) <> 'null'::jsonb
+                   or coalesce(resource.body #> '{metadata,freeApplicationPublicationHistory}', 'null'::jsonb)
+                     not in ('null'::jsonb, '[]'::jsonb)
+                 ) then 'published_application_history'
+                 when exists (
+                   select 1 from platform_transactions journal
+                   where (journal.organization_id, journal.space_id, journal.namespace) =
+                     (tx.organization_id, tx.space_id, tx.namespace)
+                     and journal.area = 'object-edits'
+                     and journal.stream = 'dataset:' || replace(tx.project_id, ':', '%3A') || ':' || replace(tx.resource_id, ':', '%3A')
+                 ) then 'object_edit_journal_history'
+            end as history_compaction_blocked_reason
      from transaction_summary tx
      left join manifest_summary manifest
        on manifest.organization_id = tx.organization_id
@@ -118,9 +136,15 @@ export async function loadProjectResourceFileCompactionRows(client, limit) {
       and active.namespace = tx.namespace
       and active.project_id = tx.project_id
       and active.resource_id = tx.resource_id
+     left join platform_resources resource
+       on (resource.organization_id, resource.space_id, resource.namespace, resource.project_id) =
+          (tx.organization_id, tx.space_id, tx.namespace, tx.project_id)
+      and resource.kind_id = 'platform.project-resource'
+      and resource.resource_id = 'project-resource/' || tx.project_id || '/' || tx.resource_id
      where tx.transaction_count > 1
         or coalesce(manifest.manifest_file_rows, 0) > coalesce(active.active_file_rows, 0)
-     order by tx.transaction_count desc, coalesce(manifest.manifest_file_rows, 0) desc, tx.latest_committed_at asc
+     order by history_compaction_blocked_reason asc nulls first,
+              tx.transaction_count desc, coalesce(manifest.manifest_file_rows, 0) desc, tx.latest_committed_at asc
      limit $1`,
     [limit]
   );

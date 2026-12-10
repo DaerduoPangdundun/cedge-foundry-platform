@@ -13,7 +13,7 @@ export function startCodeDebugSession(
   request: CodeDebugStartRequest
 ) {
   return apiPost<CodeDebugSession>(
-    withProjectQuery(`/api/code/repos/${encodeURIComponent(repoId)}/debug-sessions`, context.projectContext, context.defaultPortfolio),
+    withProjectQuery(`/api/code/repos/${encodeURIComponent(repoId)}/debug-sessions`, context.projectContext),
     request
   );
 }
@@ -25,8 +25,7 @@ export function loadCodeDebugSession(
 ) {
   const path = withProjectQuery(
     `/api/code/debug-sessions/${encodeURIComponent(sessionId)}`,
-    context.projectContext,
-    context.defaultPortfolio
+    context.projectContext
   );
   return signal ? apiGet<CodeDebugSession>(path, { signal }) : apiGet<CodeDebugSession>(path);
 }
@@ -37,7 +36,7 @@ export function commandCodeDebugSession(
   command: CodeDebugCommand
 ) {
   return apiPost<CodeDebugSession>(
-    withProjectQuery(`/api/code/debug-sessions/${encodeURIComponent(sessionId)}/commands`, context.projectContext, context.defaultPortfolio),
+    withProjectQuery(`/api/code/debug-sessions/${encodeURIComponent(sessionId)}/commands`, context.projectContext),
     { command }
   );
 }
@@ -49,7 +48,7 @@ export function evaluateCodeDebugSession(
   frameId?: string
 ) {
   return apiPost<CodeDebugEvaluateResponse>(
-    withProjectQuery(`/api/code/debug-sessions/${encodeURIComponent(sessionId)}/evaluate`, context.projectContext, context.defaultPortfolio),
+    withProjectQuery(`/api/code/debug-sessions/${encodeURIComponent(sessionId)}/evaluate`, context.projectContext),
     { expression, frameId }
   );
 }

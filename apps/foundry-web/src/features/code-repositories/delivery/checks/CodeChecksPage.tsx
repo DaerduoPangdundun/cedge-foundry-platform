@@ -1,16 +1,26 @@
 import { Button, Icon, Tag } from "@blueprintjs/core";
 import { useState } from "react";
 import { useI18n } from "../../../../i18n/context";
-import type { FoundryCodeBranch, FoundryCodeCheck, Selection } from "../../../../shared/types";
+import type {
+  FoundryCodeBranch,
+  FoundryCodeBuildRecord,
+  FoundryCodeCheck,
+  FoundryCodePreview,
+  Selection
+} from "../../../../shared/types";
 import { checkIntent } from "../../domain/codeUtils";
 
 export type CodeChecksPageProps = {
   building: boolean;
   branches: FoundryCodeBranch[];
+  builds: FoundryCodeBuildRecord[];
   checks: FoundryCodeCheck[];
   currentBranch: FoundryCodeBranch | undefined;
   failedChecks: number;
   warningChecks: number;
+  preview: FoundryCodePreview | null;
+  onBuild: () => void;
+  onPreview: () => void;
   onRunChecks: () => void;
   onBranchChange: (branchName: string) => void;
   onSelect: (selection: Selection) => void;
@@ -19,10 +29,14 @@ export type CodeChecksPageProps = {
 export function CodeChecksPage({
   building,
   branches,
+  builds,
   checks,
   currentBranch,
   failedChecks,
   warningChecks,
+  preview,
+  onBuild,
+  onPreview,
   onBranchChange,
   onRunChecks,
   onSelect
@@ -47,6 +61,49 @@ export function CodeChecksPage({
           <Button icon="tick-circle" loading={building} onClick={onRunChecks}>{i18n.t("code.checks.runChecks")}</Button>
         </div>
       </div>
+      <section className="code-task-runner-page" aria-label={i18n.t("code.status.taskRunner")}>
+        <div className="code-task-runner-page-heading">
+          <div>
+            <h3>{i18n.t("code.status.taskRunner")}</h3>
+            <p>{i18n.t("code.checksRunner.branchContext", { branch: currentBranch?.name ?? "-" })}</p>
+          </div>
+          <div className="code-task-runner-page-actions">
+            <Button disabled={building} icon="build" loading={building} onClick={onBuild}>{i18n.t("code.build")}</Button>
+            <Button disabled={building} icon="tick-circle" loading={building} onClick={onRunChecks}>{i18n.t("code.test")}</Button>
+            <Button disabled={building} icon="play" loading={building} onClick={onPreview}>{i18n.t("code.preview")}</Button>
+          </div>
+        </div>
+        <div className="code-task-runner-history" role="table" aria-label={i18n.t("code.builds")}>
+          <div role="row">
+            <strong role="columnheader">{i18n.t("code.checksRunner.executionBuild", { build: "" }).replace(": ", "")}</strong>
+            <strong role="columnheader">{i18n.t("code.branch")}</strong>
+            <strong role="columnheader">{i18n.t("code.checksRunner.status")}</strong>
+            <strong role="columnheader">{i18n.t("code.more.history")}</strong>
+          </div>
+          {builds.slice(0, 10).map((build) => (
+            <Button
+              alignText="left"
+              className="code-task-runner-history-row"
+              fill
+              key={build.buildId}
+              minimal
+              onClick={() => onSelect({ type: "foundryCodeBuild", id: build.buildId, payload: build })}
+              role="row"
+            >
+              <code role="cell">{build.buildId.slice(0, 12)}</code>
+              <span role="cell">{build.branch}</span>
+              <Tag minimal intent={build.status === "succeeded" ? "success" : build.status === "failed" ? "danger" : "primary"} role="cell">
+                {i18n.status(build.status)}
+              </Tag>
+              <time dateTime={build.requestedAt} role="cell">{i18n.dateTime(build.requestedAt)}</time>
+            </Button>
+          ))}
+          {!builds.length ? <p>{i18n.t("code.noBuilds")}</p> : null}
+        </div>
+        {preview ? (
+          <small>{i18n.t("code.checksRunner.executionBuild", { build: preview.buildId.slice(0, 12) })} · {i18n.t("code.checksRunner.executionDuration", { duration: preview.durationMs })}</small>
+        ) : null}
+      </section>
       <div className="code-check-grid">
         {checks.map((check) => (
           <button

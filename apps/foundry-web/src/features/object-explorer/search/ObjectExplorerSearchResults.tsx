@@ -1,6 +1,7 @@
 import type { PlatformObjectRecord } from "#shared/objects";
 import { Button, Icon, Spinner, Tag } from "@blueprintjs/core";
 import type { ReactNode } from "react";
+import type { ObjectType } from "../../../shared/types";
 import type { ObjectExplorerCopy } from "../presentation/objectExplorerCopy";
 import type { ObjectExplorerView, ObjectTypeGroupModel } from "../domain/objectExplorerModel";
 import { uniqueArtifactResults, uniqueObjectTypeCards } from "../domain/objectExplorerSearchModel";
@@ -21,7 +22,7 @@ export function ObjectExplorerSearchResults({
   groups: ObjectTypeGroupModel[];
   query: string;
   search: ObjectExplorerGlobalSearchState;
-  onOpenObjectType: (objectTypeId: string) => void;
+  onOpenObjectType: (objectType: ObjectType) => void;
   onOpenRecord: (record: PlatformObjectRecord) => void;
   onViewChange: (view: ObjectExplorerView) => void;
 }) {
@@ -58,7 +59,7 @@ export function ObjectExplorerSearchResults({
       {!search.loading && !visibleCount && !search.syntaxError ? <div className="object-explorer-empty">{copy.noSearchResults}</div> : null}
 
       {showObjects && search.objectRecords.length ? (
-        <SearchSection count={search.objectTotal} title={copy.objectResults}>
+        <SearchSection copy={copy} count={search.objectTotal} title={copy.objectResults}>
           <div className="object-explorer-search-object-list">
             {objectRecords.map((record) => (
               <button key={`${record.objectTypeId}:${record.objectId}`} onClick={() => onOpenRecord(record)} type="button">
@@ -76,15 +77,15 @@ export function ObjectExplorerSearchResults({
       ) : null}
 
       {showTypes && typeCards.length ? (
-        <SearchSection count={typeCards.length} title={copy.objectTypeResults}>
+        <SearchSection copy={copy} count={typeCards.length} title={copy.objectTypeResults}>
           <div className="object-explorer-search-type-grid">
             {visibleTypeCards.map((card) => (
-              <button key={card.id} onClick={() => onOpenObjectType(card.id)} type="button">
+              <button key={card.key} onClick={() => onOpenObjectType(card.source)} type="button">
                 <span className="object-explorer-type-icon" style={{ background: card.color }}>
                   <Icon icon={card.icon as never} />
                 </span>
                 <span><strong>{card.label}</strong><small>{card.description}</small></span>
-                {card.count === undefined ? null : <Tag minimal>{card.count.toLocaleString()}</Tag>}
+                {card.count === undefined ? null : <Tag minimal>{copy.number(card.count)}</Tag>}
               </button>
             ))}
           </div>
@@ -93,7 +94,7 @@ export function ObjectExplorerSearchResults({
       ) : null}
 
       {showArtifacts && artifacts.length ? (
-        <SearchSection count={artifacts.length} title={copy.artifactResults}>
+        <SearchSection copy={copy} count={artifacts.length} title={copy.artifactResults}>
           <div className="object-explorer-search-artifact-grid">
             {visibleArtifacts.map((result) => (
               <article key={`${result.kind}:${result.id}`}>
@@ -116,16 +117,18 @@ function ViewAll({ copy, onClick }: { copy: ObjectExplorerCopy; onClick: () => v
 
 function SearchSection({
   children,
+  copy,
   count,
   title
 }: {
   children: ReactNode;
+  copy: ObjectExplorerCopy;
   count: number;
   title: string;
 }) {
   return (
     <section className="object-explorer-search-section">
-      <header><h3>{title}</h3><Tag minimal>{count.toLocaleString()}</Tag></header>
+      <header><h3>{title}</h3><Tag minimal>{copy.number(count)}</Tag></header>
       {children}
     </section>
   );

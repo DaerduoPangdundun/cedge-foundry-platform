@@ -1,9 +1,11 @@
 import pg from "pg";
 import type { CodeCommit, CodeRepository } from "../../../../code/core/domain.js";
+import {CodeServiceError} from "../../../../code/core/domain.js";
 import type {
   CodeBranchUpsertOperation,
   CodeBuildUpsertOperation,
   PlatformCodeBuildListFilters,
+  PlatformCodeProposalListFilters,
   CodeCommitUpsertOperation,
   CodeFileUpsertOperation,
   CodeProposalUpsertOperation,
@@ -145,6 +147,27 @@ export async function upsertPostgresCodeRepository(
 ): Promise<void> {
   const tenant = await setPostgresTenantContext(client, operation);
   const repo = operation.repository;
+  if (operation.expected) {
+    const values = [tenant.organizationId, tenant.spaceId, operation.namespace, repo.repoId,
+      repo.projectId ?? repo.projectBinding?.projectId ?? repo.projectContext?.projectId ?? null,
+      repo.resourceId ?? repo.projectBinding?.resourceId ?? null,
+      repo.resourceType ?? repo.projectBinding?.resourceType ?? null,
+      repo.name, repo.kind ?? null, repo.status ?? "active", repo.branch, operation.updatedAt,
+      serializedPostgresJsonbValue(repo, {valueLabel: "Code repository"}).json];
+    const result = "payload" in operation.expected
+      ? await client.query(`update platform_code_repositories set
+          project_id=$5, resource_id=$6, resource_type=$7, name=$8, kind=$9,
+          status=$10, branch=$11, updated_at=$12::timestamptz, payload=$13::jsonb
+          where organization_id=$1 and space_id=$2 and namespace=$3 and repo_id=$4
+            and payload=$14::jsonb returning repo_id`,
+          [...values, serializedPostgresJsonbValue(operation.expected.payload, {valueLabel: "Expected Code repository"}).json])
+      : await client.query(`insert into platform_code_repositories
+          (organization_id,space_id,namespace,repo_id,project_id,resource_id,resource_type,name,kind,status,branch,updated_at,payload)
+          values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::timestamptz,$13::jsonb)
+          on conflict (organization_id,space_id,namespace,repo_id) do nothing returning repo_id`, values);
+    if (result.rowCount !== 1) throw new CodeServiceError("Repository changed during the native mutation; reload before retrying", {status: 409});
+    return;
+  }
   await client.query(
     `insert into platform_code_repositories
       (organization_id, space_id, namespace, repo_id, project_id, resource_id, resource_type, name, kind, status, branch, updated_at, payload)
@@ -181,6 +204,10 @@ export async function upsertPostgresCodeRepositories(
   client: pg.PoolClient,
   operations: CodeRepositoryUpsertOperation[]
 ): Promise<void> {
+  if (operations.some(operation => operation.expected)) {
+    for (const operation of operations) await upsertPostgresCodeRepository(client, operation);
+    return;
+  }
   for (const group of codeOperationTenantGroups(operations)) {
     await setPostgresTenantContext(client, group[0]);
     for (const batch of serializedPostgresJsonbBatches(group, (operation) => {
@@ -594,6 +621,10 @@ export class PostgresPlatformCodePersistence implements PlatformCodePersistence 
       values.push(filters.repoId);
       clauses.push(`correlation_id = $${values.length}`);
     }
+    if (filters.branch) {
+      values.push(filters.branch);
+      clauses.push(`body ->> 'branch' = $${values.length}`);
+    }
     values.push(boundedLimit(limit, 20, 500));
     const result = await queryPostgresTenant(
       this.pool,
@@ -613,9 +644,37 @@ export class PostgresPlatformCodePersistence implements PlatformCodePersistence 
     return this.getPayload<FoundryCodeProposalRecord>("platform_code_proposals", "proposal_id", namespace, proposalId, tenantScope);
   }
 
-  async listProposals(namespace: string, limit = 100, tenantScope: PlatformTenantScope = {}): Promise<FoundryCodeProposalRecord[]> {
+  async listProposals(
+    namespace: string,
+    limit = 100,
+    filters: PlatformCodeProposalListFilters = {}
+  ): Promise<FoundryCodeProposalRecord[]> {
     await this.ready();
-    return this.listPayloads<FoundryCodeProposalRecord>("platform_code_proposals", namespace, "created_at desc, proposal_id desc", boundedLimit(limit, 20, 500), tenantScope);
+    const tenant = platformTenantScope(filters);
+    const clauses = ["organization_id = $1", "space_id = $2", "namespace = $3"];
+    const values: Array<string | number | readonly string[]> = [tenant.organizationId, tenant.spaceId, namespace];
+    if (filters.repoIds) {
+      if (!filters.repoIds.length) return [];
+      values.push([...new Set(filters.repoIds)]);
+      clauses.push(`repo_id = any($${values.length}::text[])`);
+    }
+    if (filters.statuses) {
+      if (!filters.statuses.length) return [];
+      values.push([...new Set(filters.statuses)]);
+      clauses.push(`status = any($${values.length}::text[])`);
+    }
+    values.push(boundedLimit(limit, 20, 500));
+    const result = await queryPostgresTenant(
+      this.pool,
+      tenant,
+      `select payload
+       from platform_code_proposals
+       where ${clauses.join(" and ")}
+       order by created_at desc, proposal_id desc
+       limit $${values.length}`,
+      values
+    );
+    return result.rows.map((row) => row.payload as FoundryCodeProposalRecord);
   }
 
   async getRepository(namespace: string, repoId: string, tenantScope: PlatformTenantScope = {}): Promise<CodeRepository | null> {
@@ -807,6 +866,24 @@ export class PostgresPlatformCodePersistence implements PlatformCodePersistence 
       [tenant.organizationId, tenant.spaceId, namespace, repoId, boundedLimit(limit, 1, 100)]
     );
     return result.rows.map((row) => row.payload as CodeCommit & { repoId: string });
+  }
+
+  async findArchivedCommit(namespace: string, repoId: string, branchStoragePrefix: string, commitHash: string, tenantScope: PlatformTenantScope = {}): Promise<CodeCommit | null> {
+    await this.ready();
+    const tenant = platformTenantScope(tenantScope);
+    const result = await queryPostgresTenant(
+      this.pool,
+      tenant,
+      `select payload
+       from platform_code_commits
+       where organization_id = $1 and space_id = $2 and namespace = $3
+         and (repo_id = $4 or starts_with(repo_id, $5)) and commit_hash = $6
+         and nullif(payload->>'snapshotRepoId', '') is not null
+       order by repo_id
+       limit 1`,
+      [tenant.organizationId, tenant.spaceId, namespace, repoId, branchStoragePrefix, commitHash]
+    );
+    return (result.rows[0]?.payload as CodeCommit | undefined) ?? null;
   }
 
   private async getPayload<T>(

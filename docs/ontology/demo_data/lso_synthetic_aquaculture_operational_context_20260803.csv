@@ -1,2 +1,0 @@
-contextId,displayName,farmId,unitId,batchId,decisionCaseId,dataClass,coordinateMethod,interpretationBoundary,latitude,longitude,locationGeoPoint,updatedAt
-DEMO-SG-OPS-CONTEXT-001,LSO 合成运营场（非真实场址）,DEMO-FARM-SG-001,DEMO-RAS-GROW-01,DEMO-BATCH-20260701-01,DEMO-CASE-20260720-RAIN,synthetic_demo,synthetic_country_centroid,"仅用于把合成运营对象放入新加坡 Demo 的空间语境；不代表真实养殖场、许可证地址、池塘、网箱或当前生产位置。",1.3521,103.8198,,2026-08-03T13:30:00+08:00

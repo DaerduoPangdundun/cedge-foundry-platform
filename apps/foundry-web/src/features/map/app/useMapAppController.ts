@@ -21,10 +21,9 @@ import { mapSpatialSearchFilterExpression, type MapSpatialQuery } from "../model
 import { parseMapCoordinateQuery } from "../model/navigation/mapNavigation";
 import {
   MAP_RESOURCE_TYPE,
-  isMapResource,
   mapResourceBinding,
-  savedMapState,
-  savedMapStateNeedsMigration,
+  savedMapRequiresOntologyCatalog,
+  type UnavailableSavedMapLayer,
   writeRecentMapResourceId
 } from "../model/resource/mapResource";
 import { buildSavedMapState } from "../model/resource/mapStateBuilder";
@@ -35,7 +34,7 @@ import { loadAllMapFilteredObjectRecords, mapProjectScope } from "../runtime/ser
 import { useMapSelectionHydration } from "../runtime/hooks/useMapSelectionHydration";
 import type { MapTemplateSaveConfiguration } from "../components/dialogs/MapTemplateSaveDialog";
 import type { MapSelectionMenuPosition } from "../components/selection/MapSelectionContextMenu";
-import { MAP_TEMPLATE_RESOURCE_TYPE, isMapTemplateResource, savedMapTemplateState, type SavedMapTemplateState } from "../model/templates/mapTemplate";
+import { MAP_TEMPLATE_RESOURCE_TYPE, type SavedMapTemplateState } from "../model/templates/mapTemplate";
 import {
   instantiateMapTemplate,
   mapTemplateParameterValuesFromUrl,
@@ -64,7 +63,7 @@ import {
   type MapSearchAroundOverlay,
   type MapSelection
 } from "../model/shared/mapTypes";
-import { createMapLayerId } from "../model/layers/mapLayers";
+import { clearMapLayerObjectLoadErrors, createMapLayerId } from "../model/layers/mapLayers";
 import { defaultMapLayerStyleForObjectType } from "../model/layers/mapLayerStyle";
 import {
   mapSelectionSupportsSearchAround,
@@ -129,11 +128,11 @@ import { mapLogicDefinitionText } from "../model/functions/mapFunctionText";
 import { useMapShapeSelectionRuntime } from "../runtime/hooks/useMapShapeSelectionRuntime";
 import { mapEmbeddedObjectFilterPointKeys } from "../model/embedded/mapEmbeddedOutputs";
 import { applyMapLatestRecordUpdates, hasMapLatestPollingLayers, loadMapLatestRecordUpdates, shouldPollMapLatest } from "../runtime/services/mapLatestPolling";
-import { moveMapToRestoredState, restoreMapResourceLayers } from "../runtime/services/mapResourceRestoration";
+import { moveMapToRestoredState, readRestorableMapResource, restoreMapResourceLayers } from "../runtime/services/mapResourceRestoration";
 import { measureMapPerformance } from "../runtime/services/mapPerformance";
 import { mapAppSavingPolicy, type MapAppProps } from "./mapAppShell";
 import { useMapAutoSave } from "./useMapAutoSave";
-import { runMapSaveWorkflow } from "./mapSaveWorkflow";
+import { useMapSaveWorkflow, type MapSaveResult } from "./mapSaveWorkflow";
 import { useSynchronizedMapLayers } from "./useSynchronizedMapLayers";
 import { useMapObjectAddition } from "./useMapObjectAddition";
 import { useMapLayerSelectionActions } from "./useMapLayerSelectionActions";
@@ -143,6 +142,7 @@ import { useMapInitialResourceRecovery } from "./useMapInitialResourceRecovery";
 import { useMapPinnedTimeSeries } from "./useMapPinnedTimeSeries";
 import { useMapAppExternalBindings } from "./useMapAppExternalBindings";
 import { mapTemporalControls } from "./mapTemporalControls";
+import {useMapPresentationImages} from "../runtime/hooks/useMapPresentationImages";
 export function useMapAppController({
   actionParameterDefaults,
   applicationRegistry,
@@ -165,10 +165,12 @@ export function useMapAppController({
   onViewportBoundsChange,
   autoPauseAt,
   drawingShapesInput,
+  presentationImages,
   playbackStateInput,
   preferredProjectId,
   resourceBinding,
   selectedDrawingInput,
+  selectedDrawingIdInput,
   selectedTimeInput,
   suppliedTemplateParameterValues,
   timeWindowInput, viewportBoundsInput, viewportFollowObjects,
@@ -214,6 +216,7 @@ export function useMapAppController({
     catalog: null
   });
   const { layers, layersRef, setLayers } = useSynchronizedMapLayers();
+  const [unavailableLayers, setUnavailableLayers] = useState<UnavailableSavedMapLayer[]>([]);
   const [selectionMenuPosition, setSelectionMenuPosition] = (
     useState<MapSelectionMenuPosition | null>(null)
   );
@@ -244,6 +247,7 @@ export function useMapAppController({
   const [settingsDialogOpen, setSettingsDialogOpen] = useState(false);
   const [saveName, setSaveName] = useState("");
   const [saving, setSaving] = useState(false);
+  const { save: saveMapInEditor, getPendingSave, saveConflict } = useMapSaveWorkflow(initialResourceKey, projectScope.projectId, setSaving);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [findQuery, setFindQuery] = useState("");
   const [histogramQuery, setHistogramQuery] = useState("");
@@ -277,15 +281,17 @@ export function useMapAppController({
   });
   useMapViewportFollow({ layers, loadState, mapRef, selectedTime, targets: viewportFollowObjects });
   const savingPolicy = mapAppSavingPolicy({ embedded, embeddedOptions });
-  const saveMapRef = useRef<(name: string, templateConfiguration?: MapTemplateSaveConfiguration, autoSave?: boolean) => Promise<void>>(async () => undefined);
+  const saveMapRef = useRef<(name: string, templateConfiguration?: MapTemplateSaveConfiguration, autoSave?: boolean) => Promise<MapSaveResult | undefined>>(async () => undefined);
   const {
     dirty,
+    readChanges,
     setDirty,
     captureRevision,
     completeRevision,
     blockRevision
   } = useMapAutoSave({
     enabled: savingPolicy.enabled,
+    suspended: saveConflict,
     mapTitle,
     resourceId: mapResource?.resourceId,
     resourceLoading,
@@ -294,7 +300,8 @@ export function useMapAppController({
     supportedResourceType: MAP_RESOURCE_TYPE,
     onAutoSave: () => void saveMapRef.current(mapTitle, undefined, true)
   });
-  const mapSavedStyles = useMapSavedStyles({ defaultName: i18n.t("map.defaultStyling"), layers, setDirty, setLayers });
+  const unavailableLayerIds = useMemo(() => new Set(unavailableLayers.map(({ layer }) => layer.id)), [unavailableLayers]);
+  const mapSavedStyles = useMapSavedStyles({ defaultName: i18n.t("map.defaultStyling"), layers, setDirty, setLayers, unavailableLayerIds });
   const selection = selections.at(-1) ?? null;
   useEffect(() => {
     if (searchAroundOpen && !mapSelectionsSupportSearchAround(selections)) {
@@ -470,6 +477,7 @@ export function useMapAppController({
     playbackStateInput,
     resourceLoading,
     selectedDrawingInput,
+    selectedDrawingIdInput,
     selectedTime,
     selectedTimeInput,
     setLatestTime,
@@ -518,7 +526,9 @@ export function useMapAppController({
     const controller = new AbortController();
     setCatalogState({ status: "loading", catalog: null });
     loadMapOntologyCatalog(projectScope, controller.signal)
-      .then((catalog) => setCatalogState({ status: "ready", catalog }))
+      .then((catalog) => {
+        if (!controller.signal.aborted) setCatalogState({ status: "ready", catalog });
+      })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
         setCatalogState({
@@ -530,13 +540,8 @@ export function useMapAppController({
     return () => controller.abort();
   }, [catalogReloadToken, i18n, projectScope]);
   useEffect(() => {
-    if (!initialResourceKey || catalogState.status !== "error") return;
-    markInitialResourceFailure(catalogState.message);
-  }, [catalogState, initialResourceKey, markInitialResourceFailure]);
-  useEffect(() => {
     if (
-      catalogState.status !== "ready"
-      || !initialResourceKey
+      !initialResourceKey
       || loadedInitialResource?.key !== initialResourceKey
       || restoredResourceIdRef.current === initialResourceBinding.resourceId
     ) {
@@ -545,18 +550,16 @@ export function useMapAppController({
     const controller = new AbortController();
     const restore = async () => {
       const response = loadedInitialResource.response;
-      const template = isMapTemplateResource(response.resource)
-        ? savedMapTemplateState(response.resource.metadata)
-        : null;
-      if (!isMapResource(response.resource) && !template) {
-        throw new Error(i18n.t("map.invalidResource"));
+      const restorable = readRestorableMapResource(response.resource);
+      if (!restorable) throw new Error(i18n.t("map.invalidResource"));
+      const { template, migratedLegacyMap } = restorable;
+      let persisted = restorable.state;
+      const catalog = catalogState.catalog;
+      if ((template || savedMapRequiresOntologyCatalog(persisted)) && !catalog) {
+        if (catalogState.status === "error") throw new Error(catalogState.message);
+        return;
       }
-      let persisted = template?.mapState ?? savedMapState(response.resource.metadata);
-      if (!persisted) {
-        throw new Error(i18n.t("map.invalidResource"));
-      }
-      const migratedLegacyMap = !template && savedMapStateNeedsMigration(response.resource.metadata);
-      if (template) {
+      if (template && catalog) {
         const values = templateParameterValues
           ?? mapTemplateParameterValuesFromUrl(window.location.search, template.parameters);
         setActiveTemplate(template);
@@ -572,26 +575,27 @@ export function useMapAppController({
           values,
           mapTemplateInstantiationLoaders(
             initialResourceBinding.projectId!,
-            [...catalogState.catalog.canonicalObjectTypes, ...catalogState.catalog.draftObjectTypes].map((objectType) => objectType.id)
+            [...catalog.canonicalObjectTypes, ...catalog.draftObjectTypes].map((objectType) => objectType.id)
           ),
           controller.signal
         );
       } else {
         setActiveTemplate(null);
       }
-      const [restoredLayers] = await Promise.all([
-        restoreMapResourceLayers({
-          catalog: catalogState.catalog,
+      const [{ layers: restoredLayers, unavailableLayers: restoredUnavailableLayers }] = await Promise.all([
+        catalog ? restoreMapResourceLayers({
+          catalog,
           fallbackError: i18n.t("map.layerLoadFailed"),
           layerName: (objectType) => objectTypeDisplayName(objectType, i18n),
           persisted,
           projectScope,
           signal: controller.signal
-        }),
+        }) : { layers: [], unavailableLayers: [] },
         mapOverlays.restore(persisted.overlays ?? [], controller.signal)
       ]);
       if (controller.signal.aborted) return;
       setLayers(restoredLayers);
+      setUnavailableLayers(restoredUnavailableLayers);
       pinnedTimeSeries.restore(persisted.time?.series ?? []);
       searchAroundMeasures.restore(persisted.searchAround?.measures, restoredLayers);
       mapSavedStyles.restore(persisted.savedStyles ?? [], persisted.activeSavedStyleId);
@@ -625,7 +629,6 @@ export function useMapAppController({
         suppressMoveDirtyRef.current = true;
         map.once("idle", () => {
           suppressMoveDirtyRef.current = false;
-          setDirty(Boolean(template) || migratedLegacyMap);
         });
         moveMapToRestoredState(map, persisted.viewport, restoredLayers, template?.interface.flyToObjects === true);
         hasFittedInitialLayerRef.current = true;
@@ -639,6 +642,7 @@ export function useMapAppController({
       restore
     ).catch((error: unknown) => {
       if (controller.signal.aborted) return;
+      controller.abort();
       const message = error instanceof Error ? error.message : i18n.t("map.invalidResource");
       markInitialResourceFailure(message);
     });
@@ -731,6 +735,7 @@ export function useMapAppController({
     searchAroundOverlay
   });
   useMapLayerOrderRuntime({ layers, loadState, mapRef, overlays: mapOverlays.overlays });
+  useMapPresentationImages({images:presentationImages,loadState,mapRef});
   const {
     beginDrawingSelection,
     invertVisibleMapSelection,
@@ -755,7 +760,6 @@ export function useMapAppController({
     updateLayerColor,
     updateLayerStyle
   } = useMapLayerSelectionActions({
-    dirty,
     filteredPointKeys,
     layers,
     mapTools,
@@ -1008,7 +1012,8 @@ export function useMapAppController({
               (objectId) => !restoredObjectIds.has(objectId)
             ),
             status: "ready",
-            message: undefined
+            message: undefined,
+            ...clearMapLayerObjectLoadErrors(layer, restoredObjectIds)
           }
         : layer);
     });
@@ -1074,7 +1079,8 @@ export function useMapAppController({
         pitch: map.getPitch()
       },
       layers: layersRef.current,
-      overlays: mapOverlays.overlays,
+      unavailableLayers,
+      overlays: mapOverlays.savedOverlays,
       drawings: mapTools.drawings,
       annotations: mapTools.annotations,
       settings: timeSettings,
@@ -1092,14 +1098,16 @@ export function useMapAppController({
   async function saveMap(
     name: string,
     templateConfiguration?: MapTemplateSaveConfiguration,
-    autoSave = false
+    autoSave = false,
+    latestMapResource = mapResource
   ) {
-    await runMapSaveWorkflow({
+    return saveMapInEditor({
       autoSave,
       blockRevision,
       captureRevision,
       completeRevision,
-      currentResource: mapResource,
+      copyFromResourceId: saveConflict && !latestMapResource ? mapResource?.resourceId : undefined,
+      currentResource: latestMapResource,
       defaultFolderId: savingPolicy.defaultFolderId,
       name,
       onMapCreated,
@@ -1107,28 +1115,25 @@ export function useMapAppController({
       projectRequiredMessage: i18n.t("map.projectRequired"),
       restoredResourceIdRef,
       saveFailedMessage: i18n.t("map.saveFailed"),
+      saveConflictMessage: i18n.t("map.saveConflict"),
       setMapResource,
       setMapTitle,
       setResourceError,
       setSaveDialogTarget,
       setSaveError,
       setSaveName,
-      setSaving,
       state: currentMapState(),
-      templateConfiguration
+      templateConfiguration,
+      updateLocation: !embedded
     });
   }
 
   function handleSaveClick() {
-    if (mapResource) {
-      void saveMap(mapTitle);
+    if (!saveConflict && (mapResource || savingPolicy.saveWithoutDialog)) {
+      void saveMap(mapResource ? mapTitle : savingPolicy.defaultResourceName);
       return;
     }
-    if (savingPolicy.saveWithoutDialog) {
-      void saveMap(savingPolicy.defaultResourceName);
-      return;
-    }
-    setSaveName(savingPolicy.defaultResourceName);
+    setSaveName(saveConflict ? "" : savingPolicy.defaultResourceName);
     setSaveError(null);
     setSaveDialogTarget("map");
   }
@@ -1142,7 +1147,7 @@ export function useMapAppController({
     changeTimeRange, coordinateMatch, currentZoom, dirty, embedded,
     embeddedOptions, filteredPointKeys, findError: findRuntime.error,
     findLoading: findRuntime.loading, findQuery, findResults, focusFindResult,
-    focusMapPoint, handleSaveClick, histogramFilters, histogramQuery,
+    focusMapPoint, getPendingSave, handleSaveClick, histogramFilters, histogramQuery, readChanges,
     histogramError: histogramRuntime.error, histogramLoading: histogramRuntime.loading, histogramSections, invertVisibleMapSelection, i18n, latestTime, layers,
     loadState, mapBasemaps, mapContainerRef, mapNavigation, mapOverlays, mapPolicy,
     mapCategoricalCounts, mapChoroplethLegends: mapChoropleth.legendsByLayerId,
@@ -1160,7 +1165,7 @@ export function useMapAppController({
     removeSelectedObjectsFromMap, renameLayer, resourceError: resourceError ?? selectionHydration.error, resourceLoading,
     resourceUnavailable, restoredResourceIdRef, retryInitialResource,
     runFunctionSearchAround, runSearchAround, runSpatialSearch,
-    saveDialogTarget,
+    saveConflict, saveDialogTarget,
     saveError, saveMap, saveName, saving, savingPolicy, searchAroundError,
     searchAroundFunctionCandidates,
     searchAroundFunctionsError: searchAroundFunctions.error,
@@ -1183,7 +1188,7 @@ export function useMapAppController({
     templateParameterDialogOpen, templateParameterValues, timeBindings,
     timeExtent, timeFilter, timelineBuckets: timelineAggregation.buckets,
     timelineEntries, timelineOpen, timelinePlaying, timelineSeries: searchAroundMeasures.series,
-    timeRange, viewportBounds, searchAroundMeasures,
+    timeRange, unavailableLayers, viewportBounds, searchAroundMeasures,
     timeSettings, toggleLayer, toggleLayerLock, undoSelectedObjectRemoval,
     changeTimelinePlaying, onPlaybackPositionChange,
     updateLayerColor, updateLayerStyle, userSettings, viewLatestTime

@@ -1,9 +1,13 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { createHash } from "node:crypto";
+import {CAD_STEP_WORKBENCH_FRAME_PATH} from "#shared/cad-model-preview";
+import {cadStepWorkbenchShell} from "../platform/mcp/apps/platform_mcp_apps_resource.js";
 import Fastify, { LogController, type FastifyContentTypeParser, type FastifyInstance, type FastifyReply, type FastifyRequest } from "fastify";
 import fastifyCors from "@fastify/cors";
 import { allowedCorsOriginValue } from "./cors.js";
-import { MAX_REQUEST_BODY_BYTES, type ParsedBodyRequest, readBody, sendJson } from "./http.js";
+import { PLATFORM_MCP_HTTP_PATH, PLATFORM_MCP_HTTP_BODY_LIMIT, platformMcpHttpBoundaryError, isPlatformMcpCredentialPath } from "./platform_mcp_http_security.js";
+import { HttpBodyError, MAX_REQUEST_BODY_BYTES, type ParsedBodyRequest, readBody, readBuffer, sendJson } from "./http.js";
+import { signedHttpCallbackForRequest, type PlatformSignedHttpCallback } from "./signed_http_callbacks.js";
 import {
   MAX_MULTIPART_REQUEST_BODY_BYTES,
   parseSingleFileMultipart,
@@ -11,15 +15,15 @@ import {
   type PlatformMultipartFile
 } from "./multipart.js";
 import { sendRouteError } from "./route_helpers.js";
-import { PLATFORM_API_VERSION, platformApiVersionRequiredResponse, resolvePlatformApiUrl } from "./api_versioning.js";
 import { PLATFORM_IDENTITY_SESSION_COOKIE } from "../platform/identity/platform_identity.js";
 import {
   constantTimeStringEqual,
   PLATFORM_AUTH_CSRF_COOKIE,
   PLATFORM_AUTH_CSRF_HEADER,
   requestIp
-} from "../platform/identity/platform_auth_session_model.js";
-import type { PlatformRuntimeReadinessResponse } from "../core/runtime/platform_runtime_shutdown.js";
+} from "../platform/identity/sessions/platform_auth_session_model.js";
+import type { PlatformRuntimeReadinessResponse } from "../core/runtime/lifecycle/platform_runtime_shutdown.js";
+import { PLATFORM_RUNTIME_CONTROL_HEADER, PLATFORM_RUNTIME_SHUTDOWN_PATH } from "../core/runtime/lifecycle/platform_runtime_control.js";
 import {
   createInMemoryPlatformRateLimitService,
   type PlatformRateLimitDecision,
@@ -43,6 +47,9 @@ const API_ALLOWED_HEADERS = [
   "X-Requested-With",
   "X-Request-Id",
   "Traceparent",
+  "MCP-Protocol-Version",
+  "Mcp-Method",
+  "Mcp-Name",
   "Idempotency-Key",
   "If-Match",
   "If-None-Match",
@@ -58,6 +65,7 @@ const API_ALLOWED_HEADERS = [
 
 interface CreateAppOptions {
   handleApi: ApiHandler;
+  signedCallbacks?: readonly PlatformSignedHttpCallback[];
   readiness?: () => PlatformRuntimeReadinessResponse;
   rateLimit?: {
     maxRequests?: number;
@@ -67,8 +75,6 @@ interface CreateAppOptions {
     windowMs?: number;
   };
   serveStatic: StaticHandler;
-  serveMicroportStatic: StaticHandler;
-  serveWeichaiStatic: StaticHandler;
 }
 
 export interface PlatformHttpRateLimitRejection {
@@ -83,6 +89,9 @@ export interface PlatformHttpRateLimitRejection {
 
 const DEFAULT_RATE_LIMIT_WINDOW_MS = 60000;
 const DEFAULT_RATE_LIMIT_MAX_REQUESTS = 200; // 200 per minute
+const ACCOUNT_USAGE_WRITE_SCOPE = "account-usage:mutation";
+const ACCOUNT_USAGE_WRITE_LIMIT = 12;
+const ACCOUNT_USAGE_WRITE_WINDOW_SECONDS = 60;
 
 function normalizePositiveInteger(value: number | undefined, fallback: number): number {
   return typeof value === "number" && Number.isInteger(value) && value > 0 ? value : fallback;
@@ -101,6 +110,7 @@ function shouldApplyRateLimit(method: string, pathname: string): boolean {
 }
 
 function rateLimitPartition(method: string, pathname: string): string {
+  if (method === "POST" && pathname === "/api/auth/me/usage/heartbeat") return ACCOUNT_USAGE_WRITE_SCOPE;
   const surface = pathname.startsWith("/api/public/agent-lite/")
     ? "agent-lite-public"
     : pathname === "/api/projects" || /^\/api\/projects\/[^/]+$/u.test(pathname)
@@ -131,6 +141,7 @@ const STABLE_API_SURFACES = new Set([
   "data-connection",
   "logic",
   "marketplace",
+  "mcp",
   "memory",
   "notepad",
   "notepad-ai",
@@ -189,6 +200,7 @@ function attachParsedBody(request: FastifyRequest): void {
     return;
   }
   if (Buffer.isBuffer(request.body)) {
+    raw.platformParsedBytes = request.body;
     raw.platformParsedBody = request.body.toString("utf8");
     return;
   }
@@ -220,33 +232,35 @@ function applyRawCorsHeaders(request: FastifyRequest, response: ServerResponse):
   );
   response.setHeader(
     "Access-Control-Expose-Headers",
-    "X-Request-Id, Traceparent, X-Foundry-API-Version, Retry-After, X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Scope, ETag"
+    "X-Request-Id, Traceparent, Retry-After, X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Scope, ETag, WWW-Authenticate, MCP-Protocol-Version"
   );
 }
 
 function applySecurityHeaders(response: ServerResponse): void {
-  response.setHeader("X-Frame-Options", "DENY");
-  response.setHeader("X-Content-Type-Options", "nosniff");
-  response.setHeader("X-XSS-Protection", "0");
+  // These are defaults. Routes can set an explicit response policy, and an
+  // error must not overwrite that policy when defaults are applied again.
+  const setDefault=(name:string,value:string)=>{if(!response.hasHeader(name))response.setHeader(name,value);};
+  setDefault("X-Frame-Options", "DENY");
+  setDefault("X-Content-Type-Options", "nosniff");
+  setDefault("X-XSS-Protection", "0");
   // Enforced by browsers on HTTPS deployments only; ignored over plain HTTP.
-  response.setHeader("Strict-Transport-Security", "max-age=31536000");
-  response.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
-  response.setHeader("Permissions-Policy", "camera=(), microphone=(self), geolocation=(self), payment=(), usb=()");
-  response.setHeader(
+  setDefault("Strict-Transport-Security", "max-age=31536000");
+  setDefault("Referrer-Policy", "strict-origin-when-cross-origin");
+  setDefault("Permissions-Policy", "camera=(), microphone=(self), geolocation=(self), payment=(), usb=()");
+  setDefault(
     "Content-Security-Policy",
-    // The built frontend ships no inline scripts, so script-src stays strict.
+    // The CAD material kernel compiles bundled WebAssembly in the browser.
     // style-src keeps 'unsafe-inline' because UI libraries inject styles at runtime.
-    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; worker-src 'self' blob:;"
+    "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; worker-src 'self' blob:;"
   );
 }
 
 export async function createApp({
   handleApi,
+  signedCallbacks,
   readiness,
   rateLimit,
-  serveStatic,
-  serveMicroportStatic,
-  serveWeichaiStatic
+  serveStatic
 }: CreateAppOptions): Promise<FastifyInstance> {
   const app = Fastify({
     bodyLimit: MAX_MULTIPART_REQUEST_BODY_BYTES,
@@ -273,10 +287,18 @@ export async function createApp({
     requestTraceIds.set(request, traceId);
     reply.raw.setHeader("X-Request-Id", request.id);
     reply.raw.setHeader("Traceparent", platformHttpTraceparent(traceId, spanId));
-    if (requestUrl(request).pathname.startsWith(`/api/${PLATFORM_API_VERSION}/`)) {
-      reply.raw.setHeader("X-Foundry-API-Version", PLATFORM_API_VERSION);
-    }
     applySecurityHeaders(reply.raw);
+    if (isPlatformMcpCredentialPath(request.raw.url?.split("?")[0] ?? "")) {
+      reply.header("Cache-Control", "no-store");
+      reply.raw.setHeader("Cache-Control", "no-store");
+    }
+    if (request.raw.url?.split("?")[0] === PLATFORM_MCP_HTTP_PATH) {
+      const boundary = platformMcpHttpBoundaryError(request.raw);
+      if (boundary) { reply.status(boundary.status).send({ error: boundary.error }); return; }
+      if (request.method === "POST" && !/^application\/json(?:\s*;.*)?$/iu.test(headerText(request.headers["content-type"]) ?? "")) {
+        reply.status(415).send({ error: "MCP requests require application/json" });
+      }
+    }
   });
   app.addHook("onResponse", async (request, reply) => {
     await cleanupMultipartBody(request);
@@ -319,12 +341,14 @@ export async function createApp({
     windowSeconds: Math.ceil(normalizePositiveInteger(rateLimit?.windowMs, DEFAULT_RATE_LIMIT_WINDOW_MS) / 1_000)
   };
   const localRateLimits = createInMemoryPlatformRateLimitService();
-  const consumeRateLimitKey = async (key: string, limit: number): Promise<PlatformRateLimitDecision> => {
+  const consumeRateLimitKey = async (
+    key: string, limit: number, windowSeconds = rateLimitConfig.windowSeconds
+  ): Promise<PlatformRateLimitDecision> => {
     if (rateLimit?.service) {
       try {
         return await rateLimit.service.consume(key, {
           limit,
-          windowSeconds: rateLimitConfig.windowSeconds
+          windowSeconds
         });
       } catch {
         // Keep the API available during a rate-limit backend outage, while retaining per-process protection.
@@ -332,42 +356,56 @@ export async function createApp({
     }
     return localRateLimits.consume(key, {
       limit,
-      windowSeconds: rateLimitConfig.windowSeconds
+      windowSeconds
     });
   };
   const consumeRateLimit = async (request: FastifyRequest, method: string, pathname: string) => {
     const scope = rateLimitPartition(method, pathname);
+    const isUsageWrite = scope === ACCOUNT_USAGE_WRITE_SCOPE;
+    const limit = isUsageWrite ? Math.min(ACCOUNT_USAGE_WRITE_LIMIT, rateLimitConfig.maxRequests) : rateLimitConfig.maxRequests;
+    const windowSeconds = isUsageWrite ? ACCOUNT_USAGE_WRITE_WINDOW_SECONDS : rateLimitConfig.windowSeconds;
     const sessionSubject = sessionRateLimitSubject(request);
     // Rate-limit buckets must key on the client behind trusted proxies, not on
     // the proxy socket address, or every client shares one bucket.
     const networkSubject = requestIp(request.raw) ?? request.ip;
     if (!sessionSubject) {
       return {
-        decision: await consumeRateLimitKey(`http-api:${scope}:network:${networkSubject}`, rateLimitConfig.maxRequests),
+        decision: await consumeRateLimitKey(`http-api:${scope}:network:${networkSubject}`, limit, windowSeconds),
         scope,
         subjectKind: "network" as const
       };
     }
     const sessionDecision = await consumeRateLimitKey(
       `http-api:${scope}:session:${sessionSubject}`,
-      rateLimitConfig.maxRequests
+      limit,
+      windowSeconds
     );
     if (!sessionDecision.allowed) {
       return { decision: sessionDecision, scope, subjectKind: "session" as const };
     }
     const networkDecision = await consumeRateLimitKey(
       `http-api:${scope}:network-guard:${networkSubject}`,
-      rateLimitConfig.maxRequests * rateLimitConfig.networkGuardMultiplier
+      rateLimitConfig.maxRequests * rateLimitConfig.networkGuardMultiplier,
+      windowSeconds
     );
     return networkDecision.allowed
       ? { decision: sessionDecision, scope, subjectKind: "session" as const }
       : { decision: networkDecision, scope, subjectKind: "network" as const };
   };
 
-  const boundedBodyParser: FastifyContentTypeParser = async (_request: FastifyRequest, payload: IncomingMessage) =>
-    readBody(payload, MAX_REQUEST_BODY_BYTES);
-  const multipartBodyParser: FastifyContentTypeParser = async (request: FastifyRequest, payload: IncomingMessage) =>
-    parseSingleFileMultipart(request.headers, payload);
+  const boundedBodyParser: FastifyContentTypeParser = async (request: FastifyRequest, payload: IncomingMessage) => {
+    const path = request.raw.url?.split("?")[0] ?? "";
+    const callback = signedHttpCallbackForRequest(signedCallbacks, request.method, path);
+    if (callback?.rawBodyLimit !== undefined) return readBuffer(payload, callback.rawBodyLimit);
+    if (path === "/api/cad/modeling/step-preview") return readBuffer(payload);
+    if (path === PLATFORM_MCP_HTTP_PATH) return readBody(payload, PLATFORM_MCP_HTTP_BODY_LIMIT);
+    return readBody(payload, MAX_REQUEST_BODY_BYTES);
+  };
+  const multipartBodyParser: FastifyContentTypeParser = async (request: FastifyRequest, payload: IncomingMessage) => {
+    const callback = signedHttpCallbackForRequest(signedCallbacks, request.method, request.raw.url?.split("?")[0] ?? "");
+    if (callback?.rawBodyLimit !== undefined) throw new HttpBodyError("unsupported callback content type", 415);
+    return parseSingleFileMultipart(request.headers, payload);
+  };
   app.removeContentTypeParser("application/json");
   app.addContentTypeParser(/^multipart\/form-data(?:;.*)?$/, multipartBodyParser);
   app.addContentTypeParser(/^application\/json(?:;.*)?$/, boundedBodyParser);
@@ -384,17 +422,25 @@ export async function createApp({
     exposedHeaders: [
       "X-Request-Id",
       "Traceparent",
-      "X-Foundry-API-Version",
       "Retry-After",
       "X-RateLimit-Limit",
       "X-RateLimit-Remaining",
       "X-RateLimit-Scope",
-      "ETag"
+      "ETag",
+      "WWW-Authenticate",
+      "MCP-Protocol-Version"
     ],
     maxAge: 600
   });
 
-  app.all("/api/*", async (request: FastifyRequest, reply: FastifyReply) => runWithPlatformHttpRequestContext({
+  app.get(CAD_STEP_WORKBENCH_FRAME_PATH,async (_request,reply)=>{
+    reply.raw.setHeader("X-Frame-Options","SAMEORIGIN");
+    reply.raw.setHeader("Content-Security-Policy",cadStepWorkbenchShell.policy);
+    reply.raw.setHeader("Referrer-Policy","no-referrer");
+    return reply.header("Cache-Control","no-store").type("text/html; charset=utf-8").send(cadStepWorkbenchShell.html);
+  });
+
+  const handlePlatformApi = async (request: FastifyRequest, reply: FastifyReply) => runWithPlatformHttpRequestContext({
     logger: request.log,
     method: request.method,
     pathname: requestUrl(request).pathname,
@@ -405,13 +451,7 @@ export async function createApp({
       reply.status(204).send();
       return;
     }
-    const requestedUrl = requestUrl(request);
-    const apiUrl = resolvePlatformApiUrl(requestedUrl);
-    if (!apiUrl) {
-      reply.status(410).send(platformApiVersionRequiredResponse());
-      return;
-    }
-    const url = apiUrl.internalUrl;
+    const url = requestUrl(request);
     if (request.method === "GET" && url.pathname === "/api/ready") {
       const generatedAt = new Date().toISOString();
       const status = readiness?.() ?? {
@@ -454,7 +494,8 @@ export async function createApp({
     }
 
     const isMutation = ["POST", "PUT", "PATCH", "DELETE"].includes(request.method);
-    const csrfError = isMutation ? csrfMutationError(request.headers, url.pathname) : null;
+    const callback = signedHttpCallbackForRequest(signedCallbacks, request.method, url.pathname);
+    const csrfError = isMutation ? csrfMutationError(request.headers, url.pathname, request.method, callback) : null;
     if (csrfError) {
       reply.status(403).send({ error: csrfError });
       return;
@@ -473,7 +514,12 @@ export async function createApp({
     } finally {
       await cleanupMultipartBody(request);
     }
-  }));
+  });
+  app.all("/api/*", handlePlatformApi);
+  for (const path of ["/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/api/mcp", "/.well-known/oauth-authorization-server"]) {
+    app.all(path, handlePlatformApi);
+  }
+
 
   app.setNotFoundHandler(async (request: FastifyRequest, reply: FastifyReply) => runWithPlatformHttpRequestContext({
     logger: request.log,
@@ -487,14 +533,6 @@ export async function createApp({
       const url = requestUrl(request);
       if (isRemovedWorkspaceBasePath(url.pathname)) {
         sendJson(reply.raw, { error: "not found" }, 404);
-        return;
-      }
-      if (url.pathname === "/weichai" || url.pathname.startsWith("/weichai/")) {
-        await serveWeichaiStatic(url.pathname, reply.raw);
-        return;
-      }
-      if (url.pathname === "/microport" || url.pathname.startsWith("/microport/")) {
-        await serveMicroportStatic(url.pathname, reply.raw);
         return;
       }
       await serveStatic(url.pathname, reply.raw);
@@ -534,14 +572,47 @@ function hasExternalApiCredential(headers: FastifyRequest["headers"]): boolean {
   return Boolean(headerText(headers["x-platform-api-key"]) || headerText(headers["x-api-key"]));
 }
 
-function csrfMutationError(headers: FastifyRequest["headers"], pathname: string): string | null {
+function csrfMutationError(
+  headers: FastifyRequest["headers"],
+  pathname: string,
+  method: string,
+  signedCallback: PlatformSignedHttpCallback | undefined
+): string | null {
   const sessionToken = cookieHeaderValue(headers, PLATFORM_IDENTITY_SESSION_COOKIE);
+  // This exact transport always authenticates in the router and needs to issue
+  // a 401 challenge to credential-free clients. Cookie requests retain CSRF.
+  if (!sessionToken && pathname === PLATFORM_MCP_HTTP_PATH) return null;
+  // This exact read-only capability endpoint authenticates its signed token and
+  // optional password in the body. It never resolves an ambient login session.
+  // Cookie-bearing requests and every other method/path retain normal CSRF.
+  if (!sessionToken && method === "POST"
+    && /^\/api\/public\/result-shares\/[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}\/(?:open|image)$/u.test(pathname)) return null;
+  // Application capability routes never use an ambient login session.
+  if (!sessionToken && method === "POST"
+    && /^\/api\/public\/application-shares\/[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}\/(?:open|request)$/u.test(pathname)) return null;
+  // Public Agent sessions use explicit signed-link + visitor capabilities, not
+  // ambient cookies. The route validates both; this is not an authorization grant.
+  if (!sessionToken && /^\/api\/public\/agent-lite\/[^/]+\/sessions(?:\/[^/]+(?:\/(?:files|heartbeat|runs\/stream))?)?$/u.test(pathname)
+    && /^falt_v1_[A-Za-z0-9_-]+$/u.test(headerText(headers["x-agent-lite-access-token"]) ?? "")
+    && /^[A-Za-z0-9_-]{32,256}$/u.test(headerText(headers["x-agent-lite-visitor-token"]) ?? "")) return null;
+  // This dedicated route authenticates its own non-cookie control token and
+  // requires a loopback socket. Browser sessions must still satisfy CSRF.
+  if (!sessionToken && pathname === PLATFORM_RUNTIME_SHUTDOWN_PATH
+    && headerText(headers[PLATFORM_RUNTIME_CONTROL_HEADER])) return null;
   // Native login and refresh return device-bound Bearer credentials and do not
   // authenticate with browser cookies. They must be callable by installed
   // clients that cannot already possess an API credential. If a cookie is
   // attached, keep the normal CSRF rule so browser session precedence cannot
   // be abused by a cross-site native-auth request.
   if (!sessionToken && isNativeAuthBootstrapMutation(pathname)) return null;
+  if (!sessionToken && method === "POST" && ["/api/mcp/oauth/token", "/api/mcp/oauth/revoke", "/api/mcp/oauth/register"].includes(pathname)) return null;
+  // Registered callbacks authenticate the provider in their handlers. Browser sessions retain CSRF.
+  if (!sessionToken && signedCallback
+    && (!signedCallback.signatureHeader || headerText(headers[signedCallback.signatureHeader]))) return null;
+  // Doubao uses explicit host login codes and bound MCP credentials. Its router
+  // validates the origin and every private operation independently of cookies.
+  if (!sessionToken && method === "POST" && headerText(headers["content-type"])?.split(";")[0] === "application/json"
+    && /^\/api\/mcp\/doubao(?:\/(?:login|token|refresh|delete-userinfo))?$/u.test(pathname)) return null;
   // Session cookies take precedence during request resolution, so external API
   // credentials are only allowed to bypass CSRF checks when no session cookie
   // is attached; otherwise a forged cross-site request could pair the victim's

@@ -40,12 +40,17 @@ export function SqlStudioWorksheetVersionHistory({
                   <span>
                     <strong>
                       {i18n.t(current ? "sqlStudio.versionHistory.currentVersion" : "sqlStudio.versionHistory.version", {
-                        version: worksheetDisplayVersion({ ...worksheet, version: version.version }).toLocaleString()
+                        version: i18n.number(worksheetDisplayVersion({ ...worksheet, version: version.version }))
                       })}
                     </strong>
                     <small>{i18n.t("sqlStudio.versionHistory.versionMeta", {
-                      lines: lineCount.toLocaleString(),
-                      savedAt: formatWorksheetVersionDate(version.savedAt)
+                      lines: i18n.number(lineCount),
+                      savedAt: i18n.dateTime(version.savedAt, {
+                        month: "short",
+                        day: "numeric",
+                        hour: "2-digit",
+                        minute: "2-digit"
+                      })
                     })}</small>
                   </span>
                 </button>
@@ -57,19 +62,8 @@ export function SqlStudioWorksheetVersionHistory({
       placement="bottom-start"
     >
       <Button icon="history" minimal small>
-        {i18n.t("sqlStudio.versionHistory.button", { count: versions.length.toLocaleString() })}
+        {i18n.t("sqlStudio.versionHistory.button", { count: i18n.number(versions.length) })}
       </Button>
     </Popover>
   );
-}
-
-function formatWorksheetVersionDate(savedAt: string) {
-  const date = new Date(savedAt);
-  if (Number.isNaN(date.getTime())) return savedAt;
-  return date.toLocaleString(undefined, {
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit"
-  });
 }

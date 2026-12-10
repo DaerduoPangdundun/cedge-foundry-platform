@@ -7,13 +7,21 @@ type CodeActivityRailProps = {
   i18n: I18nApi;
   onModeChange: (mode: CodeMode) => void;
   onViewChange: (view: CodeActivityView) => void;
+  availableViews?: CodeActivityView[];
+  allowBranches?: boolean;
+  allowExternalSystems?: boolean;
+  onSettings?: () => void;
 };
 
 export function CodeActivityRail({
   activeView,
   i18n,
   onModeChange,
-  onViewChange
+  onViewChange,
+  availableViews,
+  allowBranches = true,
+  allowExternalSystems = true,
+  onSettings
 }: CodeActivityRailProps) {
   return (
     <aside className="code-activity">
@@ -23,7 +31,7 @@ export function CodeActivityRail({
         { id: "libraries", icon: "briefcase", label: i18n.t("code.libraries.title") },
         { id: "resourceImports", icon: "import", label: "Resource imports" },
         { id: "sourceControl", icon: "changes", label: i18n.t("code.activity.sourceControl") }
-      ].map((item) => (
+      ].filter(item => !availableViews || availableViews.includes(item.id as CodeActivityView)).map((item) => (
         <button
           aria-label={item.label}
           className={activeView === item.id ? "active" : ""}
@@ -37,9 +45,10 @@ export function CodeActivityRail({
         </button>
       ))}
       {[
-        { icon: "git-branch", label: i18n.t("code.activity.branches"), onClick: () => onModeChange("branches") },
-        { icon: "globe-network", label: i18n.t("code.activity.externalSystems"), onClick: () => onViewChange("externalSystems") }
-      ].map((item) => (
+        { icon: "git-branch", enabled: allowBranches, label: i18n.t("code.activity.branches"), onClick: () => onModeChange("branches") },
+        { icon: "globe-network", enabled: allowExternalSystems, label: i18n.t("code.activity.externalSystems"), onClick: () => onViewChange("externalSystems") },
+        { icon: "cog", enabled: Boolean(onSettings), label: i18n.t("code.tab.settings"), onClick: onSettings }
+      ].filter(item => item.enabled).map((item) => (
         <button aria-label={item.label} data-tooltip={item.label} key={item.icon} title={item.label} type="button" onClick={item.onClick}>
           <Icon icon={item.icon as never} />
         </button>

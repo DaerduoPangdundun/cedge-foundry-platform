@@ -6,7 +6,6 @@ import { useCodeFileSaveActions } from "./useCodeFileSaveActions";
 
 export function useCodeRepositoriesFileControllerActions(state: CodeRepositoriesControllerState) {
   const {
-    defaultPortfolio,
     shell,
     editor,
     repository,
@@ -23,7 +22,6 @@ export function useCodeRepositoriesFileControllerActions(state: CodeRepositories
   });
   const fileCreateActions = useCodeFileCreateActions({
     clearFileSearchResults: fileSearch.clearResults,
-    defaultPortfolio,
     i18n,
     newFilePath: fileOperationState.newFilePath,
     openFile: editor.openFile,
@@ -41,7 +39,6 @@ export function useCodeRepositoriesFileControllerActions(state: CodeRepositories
   });
   const fileSaveActions = useCodeFileSaveActions({
     activeFile: editor.activeFile,
-    defaultPortfolio,
     editorContent: editor.editorContent,
     fileBuffers: editor.fileBuffers,
     i18n,
@@ -61,9 +58,9 @@ export function useCodeRepositoriesFileControllerActions(state: CodeRepositories
   });
   const fileMutationActions = useCodeFileMutationActions({
     activeFile: editor.activeFile,
+    fileBuffers: editor.fileBuffers,
     clearFileSearchResults: fileSearch.clearResults,
     closeFileOperationDialogs: fileOperationState.closeFileOperationDialogs,
-    defaultPortfolio,
     deleteDialogPath: fileOperationState.deleteDialogPath,
     editorDirty: derived.editorDirty,
     openFile: editor.openFile,
@@ -107,6 +104,7 @@ export function useCodeRepositoriesFileControllerActions(state: CodeRepositories
       handleCreateFile: fileCreateActions.handleCreateFile,
       handleCreateFileFromTemplate: fileCreateActions.handleCreateFileFromTemplate,
       handleCreateFolder: fileCreateActions.handleCreateFolder,
+      handleUploadFile: fileCreateActions.handleUploadFile,
       handleSaveFile: fileSaveActions.handleSaveFile,
       saving: fileSaveActions.saving,
       deletingFile: fileMutationActions.deletingFile,

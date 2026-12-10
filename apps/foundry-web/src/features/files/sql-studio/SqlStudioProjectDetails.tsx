@@ -22,10 +22,8 @@ type SqlStudioProjectText = {
   metadata: string;
   noCollections: string;
   noDocumentation: string;
-  noPortfolio: string;
   noStatus: string;
   noTags: string;
-  portfolio: string;
   projectOverview: string;
   projectPointOfContact: string;
   projectPointOfContactDescription: string;
@@ -60,10 +58,8 @@ export function SqlStudioProjectDetails({
   const metadataRows = [
     { id: "rid", label: projectText.rid, value: detail.rid, copy: detail.rid },
     { id: "location", label: projectText.location, value: detail.location, copy: detail.location, linkCopy: true },
-    { id: "space", label: projectText.space, value: activeProject?.portfolio ?? projectText.noPortfolio, muted: !activeProject?.portfolio },
-    { id: "tags", label: projectText.tags, value: detail.tags.length ? detail.tags.join(", ") : projectText.noTags, muted: !detail.tags.length },
-    { id: "portfolio", label: projectText.portfolio, value: activeProject?.portfolio ?? projectText.noPortfolio, muted: !activeProject?.portfolio },
-    { id: "status", label: projectText.status, value: detail.status ?? projectText.noStatus, muted: !detail.status },
+        { id: "tags", label: projectText.tags, value: detail.tags.length ? detail.tags.join(", ") : projectText.noTags, muted: !detail.tags.length },
+        { id: "status", label: projectText.status, value: detail.status ?? projectText.noStatus, muted: !detail.status },
     { id: "collections", label: projectText.collections, value: projectText.noCollections, muted: true },
     { id: "created", label: projectText.created, value: detail.created },
     { id: "lastModified", label: projectText.lastModified, value: detail.lastModified },
@@ -178,7 +174,7 @@ function sqlStudioDetail(
     lastModified: resource
       ? formatSqlStudioTimestamp(resource.updatedAt, resource.updatedBy, timestampByActor)
       : formatSqlStudioTimestamp(projectRecord?.updatedAt ?? activeProject?.lastViewed, projectRecord?.updatedBy, timestampByActor),
-    location: metadataString(resource, "path") ?? `/${[activeProject?.portfolio, activeProject?.name, detailTarget?.name].filter(Boolean).join("/")}`,
+    location: metadataString(resource, "path") ?? `/${[activeProject?.name, detailTarget?.name].filter(Boolean).join("/")}`,
     name: detailTarget?.name ?? activeProject?.name ?? "",
     rid: resource?.resourceId ?? activeProject?.id ?? "",
     status: resource?.status ?? projectRecord?.status,

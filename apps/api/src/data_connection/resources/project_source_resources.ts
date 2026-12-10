@@ -551,7 +551,7 @@ function configuredSavedSourceResource(
     sourceTypeId: metadata.sourceTypeId,
     name: resource.name,
     ...(metadata.description ? { description: metadata.description } : {}),
-    syncIds: metadata.sourceTypeId === "postgresql"
+    syncIds: metadata.sourceTypeId === "public-web-knowledge" ? [`${resource.resourceId}:sync-web-pages`] : metadata.sourceTypeId === "postgresql"
       ? [configuredPostgresSyncId(resource.resourceId)]
       : metadata.sourceTypeId === "school-knowledge-documents"
         ? configuredSchoolKnowledgeSyncIds(resource.resourceId, metadata.configuration)
@@ -603,15 +603,28 @@ export function applyDataConnectionProjectSourceResources(
   const unavailableConnectorGaps: string[] = [];
 
   for (const saved of savedSources) {
-    const baseSource = registry.sources.find((source) => source.id === saved.metadata.sourceId)
+    const parent = configuredSources.find(candidate => candidate.resource.resourceId === saved.metadata.sourceId
+      && candidate.resource.projectId === saved.resource.projectId
+      && candidate.resource.status === "active" && candidate.metadata.sourceTypeId === saved.metadata.sourceTypeId);
+    const connectorBase = registry.sources.find((source) => source.id === saved.metadata.sourceId)
       ?? registry.sources.find((source) => source.kind === saved.metadata.sourceTypeId);
-    if (!baseSource) {
+    if (!connectorBase) {
       unavailableConnectorGaps.push(
         `Saved Data Connection source ${saved.resource.resourceId} is unavailable because connector ${saved.metadata.sourceTypeId} did not materialize.`
       );
       continue;
     }
-    consumedSourceIds.add(baseSource.id);
+    if (saved.metadata.sourceTypeId === "cad-drawing-open-source" && saved.metadata.sourceId.startsWith("data-connection-") && !parent) {
+      unavailableConnectorGaps.push(`Saved CAD source ${saved.resource.resourceId} has no active configured parent in its project.`);
+      continue;
+    }
+    const baseSource = parent ? {
+      ...connectorBase,
+      ...(configuredSourceEndpoint(parent.metadata.configuration) ? { endpoint: configuredSourceEndpoint(parent.metadata.configuration) } : {}),
+      status: "partial" as const,
+      health: { configured: false, summary: "Run a connection test for this saved source using its project runtime.", diagnostics: [] }
+    } : connectorBase;
+    consumedSourceIds.add(connectorBase.id);
     const savedSyncIds = new Set(dataConnectionDiscoveredSourceSyncIds({
       baseSource,
       declaredSyncIds: saved.metadata.syncIds,
@@ -762,7 +775,7 @@ function configuredDataConnectionSource(
     ...(sourceType.iconUrl ? { iconUrl: sourceType.iconUrl } : {}),
     ontologyDataSources: [],
     capabilities: [...sourceType.capabilities],
-    syncIds: sourceType.id === "postgresql"
+    syncIds: sourceType.id === "public-web-knowledge" ? [`${resource.resourceId}:sync-web-pages`] : sourceType.id === "postgresql"
       ? [configuredPostgresSyncId(resource.resourceId)]
       : sourceType.id === "rest-api" || sourceType.id === "oceans-x-weather" || sourceType.id === "oceans-x-vessel"
         ? [configuredRestApiSyncId(resource.resourceId)]
@@ -818,6 +831,10 @@ function configuredSourceEditableConfiguration(
 }
 
 function configuredDataConnectionSyncs(source: DataConnectionSource): DataConnectionSync[] {
+  if (source.kind === "public-web-knowledge") return [{id:`${source.id}:sync-web-pages`,sourceId:source.id,connectorSourceId:source.id,
+    connectorSyncId:"sync-web-pages",name:`${source.name} citation snapshots`,mode:"batch",transactionType:"snapshot",status:source.status,
+    target:"Web Knowledge/Pages",description:"Bounded public website collection with source URL, timestamp and checksum evidence.",
+    schedule:"On demand",tools:["web.collect"],blockers:source.status==="blocked"?[...source.health.diagnostics]:[],objectRefs:["web:pages"]}];
   if (source.kind === "school-knowledge-documents") return configuredSchoolKnowledgeSyncs(source);
   if (source.kind === "gmail-personal") return configuredGmailSyncs(source);
   if (source.kind !== "postgresql" && source.kind !== "rest-api" && source.kind !== "oceans-x-weather" && source.kind !== "oceans-x-vessel") return [];
@@ -1138,7 +1155,7 @@ function normalizedOutputFolderDisplayPath(path: string | undefined): string | u
   return normalized;
 }
 
-function dataConnectionSourceResourceMetadata(
+export function dataConnectionSourceResourceMetadata(
   resource: PlatformProjectResourceRecord
 ): DataConnectionSourceResourceMetadata | null {
   if (resource.resourceType !== DATA_CONNECTION_SOURCE_RESOURCE_TYPE) return null;

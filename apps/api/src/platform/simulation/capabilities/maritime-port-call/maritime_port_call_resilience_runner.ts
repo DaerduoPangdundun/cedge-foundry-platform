@@ -3,7 +3,7 @@ import type {
   SimulationMetricInput,
   SimulationObjectStatePatch
 } from "#shared/simulation";
-import type { SimulationTickRunner } from "../../simulation_adapters.js";
+import type { SimulationTickRunner } from "../../runtime/simulation_adapters.js";
 import {
   maritimePortCallResilienceScenarioSetFromParameters
 } from "./maritime_port_call_resilience_input.js";

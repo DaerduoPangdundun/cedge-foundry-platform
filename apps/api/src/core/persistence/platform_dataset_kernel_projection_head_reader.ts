@@ -19,19 +19,19 @@ export async function visitAllPlatformDatasetKernelProjectionHeadPages(
   query: PlatformDatasetKernelProjectionHeadPageQuery,
   visit: (page: PlatformDatasetKernelProjectionHead[]) => Promise<void> | void
 ): Promise<void> {
-  let cursorDatasetId = query.cursorDatasetId;
+  let cursor = query.cursor;
   const seenCursors = new Set<string>();
   for (;;) {
     const page = await persistence.listLatestPage({
       ...query,
-      ...(cursorDatasetId ? { cursorDatasetId } : {})
+      ...(cursor ? { cursor } : {})
     });
     await visit(page.items);
     if (!page.nextCursor) break;
-    if (page.nextCursor === cursorDatasetId || seenCursors.has(page.nextCursor)) {
+    if (page.nextCursor === cursor || seenCursors.has(page.nextCursor)) {
       throw new Error("dataset kernel projection head pagination cursor did not advance");
     }
     seenCursors.add(page.nextCursor);
-    cursorDatasetId = page.nextCursor;
+    cursor = page.nextCursor;
   }
 }

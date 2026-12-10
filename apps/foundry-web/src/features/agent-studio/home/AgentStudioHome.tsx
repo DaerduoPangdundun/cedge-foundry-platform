@@ -1,3 +1,5 @@
+import { projectDisplayName } from "../../../shared/project-records";
+export { projectDisplayName } from "../../../shared/project-records";
 import { Button, Icon } from "@blueprintjs/core";
 import { useMemo, useRef, useState } from "react";
 import {
@@ -12,6 +14,7 @@ import { displayActor } from "../lib/utils";
 import { referenceExamples } from "../model/constants";
 import { studioCopy } from "../model/copy";
 import type { AgentHomeRow } from "../model/types";
+import { AgentHomeActions } from "./AgentHomeActions";
 
 export function AgentStudioHome({
   agentNotice,
@@ -22,7 +25,9 @@ export function AgentStudioHome({
   actorDisplayNames,
   onBackHome,
   onOpenExistingAgent,
+  onAgentChanged,
   onLoadMoreAgents,
+  onOpenReferenceProduct,
   onStartNewAgent,
   projectContext
 }: {
@@ -34,7 +39,9 @@ export function AgentStudioHome({
   actorDisplayNames: ReadonlyMap<string, string>;
   onBackHome: () => void;
   onOpenExistingAgent: (row: AgentHomeRow) => void;
+  onAgentChanged?: () => void;
   onLoadMoreAgents: () => void;
+  onOpenReferenceProduct: (productId: string) => void;
   onStartNewAgent: () => void;
   projectContext: FileExplorerRecord | null;
 }) {
@@ -77,29 +84,18 @@ export function AgentStudioHome({
               <p>{copy.homeSubtitle}</p>
             </div>
             <div className="agent-studio-home__hero-art" aria-hidden="true">
-              <svg className="agent-studio-home__hero-svg" viewBox="0 0 320 118" role="presentation">
-                <g className="hero-grid">
-                  <path d="M32 16H304" />
-                  <path d="M32 58H304" />
-                  <path d="M32 100H304" />
-                  <path d="M70 8V108" />
-                  <path d="M154 8V108" />
-                  <path d="M238 8V108" />
+              <svg className="agent-studio-home__hero-svg" viewBox="0 0 520 260" role="presentation">
+                <path className="hero-geometry-grid" d="M48 210h420M48 150h420M48 90h420M110 36v190M230 36v190M350 36v190M468 36v190" />
+                <g className="hero-geometry-tile hero-geometry-tile--blue">
+                  <rect className="hero-geometry-shape" x="78" y="118" width="96" height="96" />
                 </g>
-                <path className="hero-plane plane-blue" d="M78 68h82l28 24-28 24H78z" />
-                <path className="hero-plane plane-green" d="M174 22h80l32 28-32 28h-80z" />
-                <path className="hero-plane plane-neutral" d="M212 66h76l26 22-26 22h-76z" />
-                <path className="hero-flow flow-muted" d="M18 38c42 20 82 22 122 18 46-4 72-28 118-28" />
-                <path className="hero-flow flow-blue" d="M22 88c42-58 86-52 122-12 32 36 70 24 106-20 20-25 41-36 66-35" />
-                <path className="hero-flow flow-blue flow-secondary" d="M34 102c28-34 58-42 88-30 33 14 58 42 96 18 31-20 48-54 90-62" />
-                <g className="hero-nodes">
-                  <circle className="node-blue" cx="54" cy="72" r="8" />
-                  <circle className="node-blue" cx="120" cy="56" r="8" />
-                  <circle className="node-blue" cx="190" cy="52" r="8" />
-                  <circle className="node-blue" cx="266" cy="38" r="8" />
-                  <circle className="node-green" cx="218" cy="78" r="7" />
-                  <circle className="node-neutral" cx="286" cy="84" r="5" />
+                <g className="hero-geometry-tile hero-geometry-tile--teal">
+                  <rect className="hero-geometry-shape" x="246" y="62" width="154" height="94" />
                 </g>
+                <g className="hero-geometry-tile hero-geometry-tile--gray">
+                  <circle className="hero-geometry-shape" cx="404" cy="190" r="48" />
+                </g>
+                <path className="hero-geometry-flow" d="M62 178c54-82 107-98 160-48c62 60 122 51 182-27c25-32 53-48 86-50" />
               </svg>
             </div>
           </div>
@@ -132,16 +128,16 @@ export function AgentStudioHome({
                 <span role="columnheader">{copy.resource}</span>
                 <span role="columnheader">{copy.createdBy}</span>
                 <span role="columnheader">{copy.lastModified}</span>
+                <span role="columnheader">{i18n.t("resourceManagement.actionsAria")}</span>
               </div>
               {visibleRows.map((row) => (
-                <button
+                <div
                   className="agent-studio-home__row"
                   key={row.id}
-                  type="button"
-                  onClick={() => onOpenExistingAgent(row)}
                   role="row"
                 >
                   <span className="agent-studio-home__resource" role="cell">
+                    <button className="agent-studio-home__open-resource" type="button" onClick={() => onOpenExistingAgent(row)}>
                     <span className="agent-studio-home__row-icon">
                       <RobotAvatar className="compact" />
                     </span>
@@ -149,10 +145,12 @@ export function AgentStudioHome({
                       <strong>{row.title}</strong>
                       <small>{row.status ? `${i18n.status(row.status)} - ${row.subtitle}` : row.subtitle}</small>
                     </span>
+                    </button>
                   </span>
                   <span role="cell">{displayActor(row.createdBy, actorDisplayNames, i18n.t("agentStudio.platformActor"))}</span>
                   <span role="cell">{row.lastModified}</span>
-                </button>
+                  <span role="cell" className="agent-studio-home__row-actions"><AgentHomeActions row={row} onChanged={onAgentChanged} onOpen={() => onOpenExistingAgent(row)} /></span>
+                </div>
               ))}
               {loadingAgents && !agentRowsForView.length ? (
                 <div className="agent-studio-home__row is-empty" role="row">
@@ -200,11 +198,25 @@ export function AgentStudioHome({
             <p>{copy.exploreSubtitle}</p>
             <div className="agent-studio-home__example-grid">
               {referenceExamples.map((example) => (
-                <button className="agent-studio-home__example-card" key={example.id} type="button" onClick={onStartNewAgent}>
-                  <span className="agent-studio-home__example-thumb" aria-hidden="true" />
+                <button
+                  className={`agent-studio-home__example-card tone-${example.tone}`}
+                  key={example.id}
+                  type="button"
+                  onClick={() => onOpenReferenceProduct(example.marketplaceProductId)}
+                >
+                  <span className="agent-studio-home__example-thumb" aria-hidden="true">
+                    <span className="agent-studio-home__example-symbol">
+                      <Icon icon={example.icon} size={32} />
+                    </span>
+                    <span className="agent-studio-home__example-orbit agent-studio-home__example-orbit--one" />
+                    <span className="agent-studio-home__example-orbit agent-studio-home__example-orbit--two" />
+                  </span>
                   <span className="agent-studio-home__example-body">
                     <strong>{i18n.t(example.titleKey)}</strong>
                     <small>{i18n.t(example.descriptionKey)}</small>
+                    <span className="agent-studio-home__example-link" aria-hidden="true">
+                      Marketplace <Icon icon="arrow-right" size={12} />
+                    </span>
                   </span>
                 </button>
               ))}
@@ -216,9 +228,7 @@ export function AgentStudioHome({
   );
 }
 
-export function projectDisplayName(project: Pick<FileExplorerRecord, "name"> | null, fallback: string): string {
-  return project?.name.trim() || fallback;
-}
+
 
 export function filterAgentHomeRows(rows: AgentHomeRow[], query: string): AgentHomeRow[] {
   const normalized = query.trim().toLocaleLowerCase();

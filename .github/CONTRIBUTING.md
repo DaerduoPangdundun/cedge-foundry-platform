@@ -20,3 +20,7 @@ Contributors must preserve third-party notices and identify the source and
 licence of any permitted third-party material. Cedge may require a separate
 contributor licence agreement before accepting a contribution.
 
+Build the Public Edition using the [installation guide](../docs/deployment/en-US/source-deployment.md).
+The repository checks cover public source boundaries, a fresh PostgreSQL
+installation, the native drawing engine, and Docker Compose startup.
+

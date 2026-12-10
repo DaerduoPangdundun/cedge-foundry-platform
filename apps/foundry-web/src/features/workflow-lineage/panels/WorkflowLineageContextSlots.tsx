@@ -6,13 +6,19 @@ import type { I18nApi } from "../../../i18n";
 import type { NodePosition } from "../domain/WorkflowLineageModel";
 import { WorkflowLineageApplicationMenus } from "./WorkflowLineageApplicationMenus";
 import { WorkflowLineageTopActions } from "./WorkflowLineageTopActions";
+import { CodeLineageTopActions, type CodeLineageTopActionState } from "./CodeLineageControls";
 
 export function WorkflowLineageGraphContextSlots({
+  artifactViewActive = false,
   branchLabel,
   canRedo,
   canUndo,
+  codeLineageActions,
   codeLineageMode,
+  historyMode = false,
+  titleEditable = true,
   editingTitle,
+  graphReadOnly,
   graphSaving,
   i18n,
   loading,
@@ -40,11 +46,16 @@ export function WorkflowLineageGraphContextSlots({
   onTitleDraftChange,
   onUndo
 }: {
+  artifactViewActive?: boolean;
   branchLabel: string;
   canRedo: boolean;
   canUndo: boolean;
+  codeLineageActions?: CodeLineageTopActionState;
   codeLineageMode: boolean;
+  historyMode?: boolean;
+  titleEditable?: boolean;
   editingTitle: boolean;
+  graphReadOnly: boolean;
   graphSaving: boolean;
   i18n: I18nApi;
   loading: boolean;
@@ -86,7 +97,8 @@ export function WorkflowLineageGraphContextSlots({
     onSaveLayoutSnapshot,
     onSaveTitle,
     onTitleDraftChange,
-    onUndo
+    onUndo,
+    codeLineageActions
   });
   handlersRef.current = {
     onCancelTitleEdit,
@@ -102,13 +114,14 @@ export function WorkflowLineageGraphContextSlots({
     onSaveLayoutSnapshot,
     onSaveTitle,
     onTitleDraftChange,
-    onUndo
+    onUndo,
+    codeLineageActions
   };
 
   const crumb = useMemo(() => (
     <WorkflowLineagePath
-      editable={!codeLineageMode}
-      editing={!codeLineageMode && editingTitle}
+      editable={!codeLineageMode && !historyMode && titleEditable}
+      editing={!codeLineageMode && !historyMode && titleEditable && editingTitle}
       i18n={i18n}
       loading={loading}
       saving={savingTitle}
@@ -116,16 +129,36 @@ export function WorkflowLineageGraphContextSlots({
       titleAudit={titleAudit}
       titleDraft={titleDraft}
       workspaceLabel={workspaceLabel}
-      showBranchingTag={!codeLineageMode}
+      showBranchingTag={!artifactViewActive && !codeLineageMode && !historyMode}
       onCancelEdit={() => handlersRef.current.onCancelTitleEdit()}
       onEdit={() => handlersRef.current.onEditTitle()}
       onSaveTitle={(nextValue) => handlersRef.current.onSaveTitle(nextValue)}
       onTitleDraftChange={(value) => handlersRef.current.onTitleDraftChange(value)}
     />
-  ), [codeLineageMode, editingTitle, i18n, loading, savingTitle, title, titleAudit, titleDraft, workspaceLabel]);
+  ), [artifactViewActive, codeLineageMode, historyMode, titleEditable, editingTitle, i18n, loading, savingTitle, title, titleAudit, titleDraft, workspaceLabel]);
 
-  const actions = useMemo(() => (
-    codeLineageMode ? null : (
+  const codeHasNodes = codeLineageActions?.hasNodes ?? false;
+  const codeFlowAnimationEnabled = codeLineageActions?.flowAnimationEnabled ?? false;
+  const codeSavedLayoutAvailable = codeLineageActions?.savedLayoutAvailable ?? false;
+  const actions = useMemo(() => {
+    if (historyMode) return null;
+    if (codeLineageMode) {
+      return (
+        <CodeLineageTopActions
+          branchLabel={branchLabel}
+          flowAnimationEnabled={codeFlowAnimationEnabled}
+          hasNodes={codeHasNodes}
+          i18n={i18n}
+          savedLayoutAvailable={codeSavedLayoutAvailable}
+          onFit={() => handlersRef.current.codeLineageActions?.onFit()}
+          onFlowAnimationToggle={() => handlersRef.current.codeLineageActions?.onFlowAnimationToggle()}
+          onOpenDataset={() => handlersRef.current.codeLineageActions?.onOpenDataset()}
+          onOpenSavedLayout={() => handlersRef.current.codeLineageActions?.onOpenSavedLayout()}
+          onSaveLayout={() => handlersRef.current.codeLineageActions?.onSaveLayout()}
+        />
+      );
+    }
+    return (
       <WorkflowLineageTopActions
         branchLabel={branchLabel}
         canRedo={canRedo}
@@ -133,6 +166,7 @@ export function WorkflowLineageGraphContextSlots({
         graphSaving={graphSaving}
         i18n={i18n}
         nodePositions={nodePositions}
+        readOnly={graphReadOnly}
         selectedNode={selectedNode}
         onCenterSelectedNode={() => handlersRef.current.onCenterSelectedNode()}
         onFocusBranchResources={() => handlersRef.current.onFocusBranchResources()}
@@ -142,12 +176,13 @@ export function WorkflowLineageGraphContextSlots({
         onSaveGraph={() => handlersRef.current.onSaveLayoutSnapshot()}
         onUndo={() => handlersRef.current.onUndo()}
       />
-    )
-  ), [branchLabel, canRedo, canUndo, codeLineageMode, graphSaving, i18n, nodePositions, selectedNode]);
+    );
+  }, [branchLabel, canRedo, canUndo, codeFlowAnimationEnabled, codeHasNodes, codeLineageMode, codeSavedLayoutAvailable, historyMode, graphReadOnly, graphSaving, i18n, nodePositions, selectedNode]);
 
   const menu = useMemo(() => (
-    codeLineageMode ? null : (
+    artifactViewActive || codeLineageMode || historyMode ? null : (
       <WorkflowLineageApplicationMenus
+        graphReadOnly={graphReadOnly}
         graphSaving={graphSaving}
         i18n={i18n}
         savedGraphAvailable={savedGraphAvailable}
@@ -158,7 +193,7 @@ export function WorkflowLineageGraphContextSlots({
         onSaveLayoutSnapshot={() => handlersRef.current.onSaveLayoutSnapshot()}
       />
     )
-  ), [codeLineageMode, graphSaving, i18n, savedGraphAvailable, shareCopied]);
+  ), [artifactViewActive, codeLineageMode, historyMode, graphReadOnly, graphSaving, i18n, savedGraphAvailable, shareCopied]);
 
   useProductContextCrumb(crumb);
   useProductContextMenu(menu);

@@ -29,7 +29,14 @@
   box-shadow: none;
   padding: 0;
 }
-.workflow-lineage-branch-search-result > .bp6-button { justify-self: end; }
+.workflow-lineage-branch-search-result > .bp6-button:last-child { justify-self: end; }
+
+.app-shell[data-theme="dark"] .workflow-lineage-branch-search-result {
+  border-top-color: #2c3c4d;
+  border-right-color: #2c3c4d;
+  border-bottom-color: #2c3c4d;
+  background: #17212c;
+}
 
 .workflow-lineage-multi-selection-panel > header {
   display: flex;

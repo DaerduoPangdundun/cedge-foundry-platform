@@ -10,10 +10,22 @@ import {
   FoundryCodeError,
   listFoundryCodeBuilds,
   listFoundryCodeChecks,
+  checksForValidationBuild,
   listFoundryCodeProposals,
-  previewFoundryCodeDataset,
+  listFoundryCodeProposalsForRepositories,
   reviewFoundryCodeProposal
 } from "../core/foundry_code.js";
+import type { CodeBuildSourceSnapshot } from "../core/foundry_code.js";
+import type {CodeBuildAuthorityOptions, CodeBuildDependencyLease, ResolveCodeBuildDependencies} from "./code_build_dependency_contract.js";
+import type {RepositoryProvider} from "../repositories/repository_provider.js";
+import {codeBuildSourceFiles, codeSourceDigest} from "./code_source_digest.js";
+import {assertPureCodeBuildArtifact} from "./code_build_capabilities.js";
+import {openCodeBuildArtifactRead,openCodeRepositoryRead} from "./code_build_artifact_read_authority.js";
+import {readVerifiedCodeBuildBundle} from "./code_build_artifact.js";
+import {createPlatformBlobStore} from "../../core/persistence/platform_blob_store.js";
+import type {PlatformProjectService} from "../../platform/projects/platform_project_contract.js";
+import {currentCodeBranch} from "../repositories/code_branch_context.js";
+import {isDeepStrictEqual} from "node:util";
 import type {
   CodeBuildExecuteRequest,
   CodeBuildExecutionResponse,
@@ -23,6 +35,9 @@ import type {
   CodeDebugEvaluateResponse,
   CodeDebugSession,
   CodeDebugStartRequest,
+  CodeNpmDependenciesResponse,
+  CodeNpmDependencyInstallRequest,
+  CodeNpmDependencyInstallResponse,
   CodeBranchMergeResult,
   CodeBranchComparison,
   CodeProposalCommentRequest,
@@ -31,6 +46,7 @@ import type {
   CodeProposalMergeResponse,
   CodeProposalResponse,
   CodeProposalReviewRequest,
+  CodePreviewRequest,
   CodeRepositorySettings,
   CodeRunChecksResponse,
   CodeResourceImportsResponse,
@@ -45,6 +61,7 @@ import {
   executeCodeBuildArtifact,
   type CodeBuildExecutionOptions
 } from "./code_build_worker.js";
+import { codeBuildArtifactContainerRuntime } from "../runtime/code_build_container_runtime.js";
 import type { PlatformPersistenceService } from "../../core/persistence/platform_persistence_service.js";
 import type { PlatformStorageOptions } from "../../core/persistence/platform_storage.js";
 import type { PlatformTenantScope } from "../../platform/tenancy/platform_tenant_scope.js";
@@ -55,9 +72,16 @@ import type { PlatformModelResourceRegistryService } from "../../platform/model-
 import type { PlatformLogicService } from "../../core/runtime/platform_runtime_services.js";
 import { createFunctionLanguageModelCaller } from "../core/function_language_model_broker.js";
 import {
+  getFoundryCodeRepo,
   listFoundryCodeBuildFiles,
   saveFoundryCodeFile
 } from "../repositories/foundry_code_repositories.js";
+import {
+  assertNpmDependencyRequest,
+  isFoundryBuiltinNpmPackage,
+  npmDependencyRegistryStatus,
+  resolveNpmDependencyLock
+} from "./code_build_npm_dependencies.js";
 import {
   buildCodeResourceImportsResponse,
   updateCodeResourceImports
@@ -98,6 +122,44 @@ export type FunctionRuntimeBrokerRequest =
       request: Record<string, unknown>;
     };
 
+function previewRowsFromExecutionOutput(output: unknown): Array<Record<string, unknown>> {
+  const values = Array.isArray(output) ? output.slice(0, 100) : [output];
+  return values
+    .filter((value) => value !== undefined)
+    .map((value) => (
+      value !== null && typeof value === "object" && !Array.isArray(value)
+        ? value as Record<string, unknown>
+        : { value }
+    ));
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+function parseNpmObject(content: string, path: string): Record<string, unknown> {
+  try {
+    const value = JSON.parse(content) as unknown;
+    if (!isRecord(value)) throw new Error("must contain an object");
+    return value;
+  } catch (error) {
+    throw new FoundryCodeError(`Invalid ${path}: ${error instanceof Error ? error.message : String(error)}`, 409);
+  }
+}
+
+function parseNpmDependencyMap(value: unknown): Record<string, string> {
+  if (value === undefined) return {};
+  if (!isRecord(value)) throw new FoundryCodeError("package.json dependencies must contain an object", 409);
+  const dependencies: Record<string, string> = {};
+  for (const [name, spec] of Object.entries(value)) {
+    if (typeof spec !== "string") {
+      throw new FoundryCodeError(`package.json dependency ${name} must use a string version`, 409);
+    }
+    dependencies[name] = spec;
+  }
+  return dependencies;
+}
+
 export class CodeBuildService {
   constructor(
     private readonly appRoot: string,
@@ -114,8 +176,50 @@ export class CodeBuildService {
         access?: PlatformObjectSetAccessRequest
       ): Promise<PlatformObjectAggregationResponse>;
     },
-    private readonly logic?: Pick<PlatformLogicService, "registry" | "runFunction">
+    private readonly logic?: Pick<PlatformLogicService, "registry" | "runFunction">,
+    private readonly native?: {repositories: RepositoryProvider; resolveDependencies?: ResolveCodeBuildDependencies;projects?:PlatformProjectService}
   ) {}
+
+  private async prepareSelectedSource(repoId: string, actor: string, snapshot?: CodeBuildSourceSnapshot, authority?: CodeBuildAuthorityOptions) {
+    if (authority?.access && authority.access.principal?.id !== actor) throw new FoundryCodeError("Code requester differs from the original capability", 403);
+    const repositories = this.native?.repositories;
+    const repo = repositories ? await repositories.getRepository(repoId)
+      : await getFoundryCodeRepo(this.appRoot, repoId, undefined, this.storage, this.persistence, this.tenant);
+    const selected = snapshot ?? authority?.sourceSnapshot ?? await repositories?.getWorkingBranchSnapshot?.(repoId);
+    if (!selected) {
+      // Compatibility for explicitly constructed legacy trusted services. The
+      // production factory always supplies its real snapshot/dependency ports.
+      return undefined;
+    }
+    const dependency: CodeBuildDependencyLease = this.native?.resolveDependencies
+      ? await this.native.resolveDependencies(repo, selected, authority)
+      : {ontology: this.ontology?.(), dataConnections: await this.dataConnections?.(), logic: await this.logic?.registry(this.tenant), revalidate: async () => undefined};
+    const authorize = async () => {
+      authority?.signal?.throwIfAborted();
+      if (repositories?.validateBuildSourceSnapshot) await repositories.validateBuildSourceSnapshot(repoId, selected);
+      else if (codeSourceDigest(codeBuildSourceFiles(selected.files)) !== selected.sourceDigest)
+        throw new FoundryCodeError("Selected Code source digest changed", 409);
+      await dependency.revalidate();
+      if (repositories?.validateBuildSourceSnapshot) await repositories.validateBuildSourceSnapshot(repoId, selected);
+      await dependency.revalidateRequester?.();
+      authority?.signal?.throwIfAborted();
+    };
+    await authorize();
+    return {selected, dependency, authorize};
+  }
+
+  async authorizeBuildSourceSelection(repoId: string, actor: string, snapshot: CodeBuildSourceSnapshot, authority: CodeBuildAuthorityOptions): Promise<void> {
+    await this.prepareSelectedSource(repoId, actor, snapshot, authority);
+  }
+
+  private async buildSelectedSource(repoId: string, actor: string, snapshot?: CodeBuildSourceSnapshot, authority?: CodeBuildAuthorityOptions): Promise<CodeBuildResponse> {
+    const prepared = await this.prepareSelectedSource(repoId, actor, snapshot, authority);
+    if (!prepared) return createFoundryCodeBuild(this.appRoot, repoId, {actor}, this.storage, this.persistence, this.tenant,
+      this.ontology?.(), await this.dataConnections?.(), await this.logic?.registry(this.tenant));
+    const {dependency, selected, authorize} = prepared;
+    return createFoundryCodeBuild(this.appRoot, repoId, {actor}, this.storage, this.persistence, this.tenant,
+      dependency.ontology, dependency.dataConnections, dependency.logic, selected, {authorize});
+  }
 
   async resourceImports(repoId: string): Promise<CodeResourceImportsResponse> {
     const { files } = await listFoundryCodeBuildFiles(
@@ -180,6 +284,135 @@ export class CodeBuildService {
     return this.resourceImports(repoId);
   }
 
+  async npmDependencies(repoId: string): Promise<CodeNpmDependenciesResponse> {
+    const repository = await getFoundryCodeRepo(
+      this.appRoot,
+      repoId,
+      undefined,
+      this.storage,
+      this.persistence,
+      this.tenant
+    );
+    if (repository.kind !== "function" || !repository.languages.some((language) => /typescript|javascript/i.test(language))) {
+      throw new FoundryCodeError("NPM dependencies require a TypeScript or JavaScript Function repository", 409);
+    }
+    const { files } = await listFoundryCodeBuildFiles(
+      this.appRoot,
+      repoId,
+      this.storage,
+      this.persistence,
+      this.tenant
+    );
+    const manifestFile = files.find((file) => file.path === "package.json");
+    const lockFile = files.find((file) => file.path === "package-lock.json");
+    const manifest = parseNpmObject(manifestFile?.content ?? "{}", "package.json");
+    const dependencies = parseNpmDependencyMap(manifest.dependencies);
+    const lock = lockFile ? parseNpmObject(lockFile.content, "package-lock.json") : {};
+    const lockPackages = isRecord(lock.packages) ? lock.packages : {};
+    const registry = npmDependencyRegistryStatus();
+    return {
+      ok: true,
+      repoId,
+      ecosystem: "npm",
+      manifestPath: "package.json",
+      lockPath: "package-lock.json",
+      ...(manifestFile ? { manifestModifiedAt: manifestFile.modifiedAt } : {}),
+      ...(lockFile ? { lockModifiedAt: lockFile.modifiedAt } : {}),
+      registryEnabled: registry.enabled,
+      ...(registry.reason ? { registryReason: registry.reason } : {}),
+      dependencies: Object.entries(dependencies).sort(([left], [right]) => left.localeCompare(right)).map(([name, spec]) => {
+        const builtin = isFoundryBuiltinNpmPackage(name);
+        const lockedPackage = lockPackages[`node_modules/${name}`];
+        const resolvedVersion = isRecord(lockedPackage) && typeof lockedPackage.version === "string"
+          ? lockedPackage.version
+          : undefined;
+        return {
+          name,
+          spec,
+          ...(resolvedVersion ? { resolvedVersion } : {}),
+          locked: builtin || Boolean(resolvedVersion),
+          builtin
+        };
+      })
+    };
+  }
+
+  async installNpmDependency(
+    repoId: string,
+    request: CodeNpmDependencyInstallRequest,
+    actor: string
+  ): Promise<CodeNpmDependencyInstallResponse> {
+    try {
+      assertNpmDependencyRequest(request.name, request.spec);
+    } catch (error) {
+      throw new FoundryCodeError(error instanceof Error ? error.message : String(error), 400);
+    }
+    const current = await this.npmDependencies(repoId);
+    if (
+      request.expectedManifestModifiedAt !== undefined
+      && request.expectedManifestModifiedAt !== current.manifestModifiedAt
+    ) {
+      throw new FoundryCodeError("package.json changed since Libraries loaded it", 409);
+    }
+    if (
+      request.expectedLockModifiedAt !== undefined
+      && request.expectedLockModifiedAt !== current.lockModifiedAt
+    ) {
+      throw new FoundryCodeError("package-lock.json changed since Libraries loaded it", 409);
+    }
+    const { files } = await listFoundryCodeBuildFiles(
+      this.appRoot,
+      repoId,
+      this.storage,
+      this.persistence,
+      this.tenant
+    );
+    const manifestFile = files.find((file) => file.path === "package.json");
+    const lockFile = files.find((file) => file.path === "package-lock.json");
+    const manifest = parseNpmObject(manifestFile?.content ?? JSON.stringify({
+      name: repoId,
+      private: true,
+      version: "1.0.0"
+    }), "package.json");
+    const dependencies = parseNpmDependencyMap(manifest.dependencies);
+    dependencies[request.name] = request.spec;
+    manifest.dependencies = Object.fromEntries(Object.entries(dependencies).sort(([left], [right]) => left.localeCompare(right)));
+    const manifestContent = `${JSON.stringify(manifest, null, 2)}\n`;
+    const externalDependencyNames = Object.keys(dependencies).filter((name) => !isFoundryBuiltinNpmPackage(name));
+    let lockResolution: Awaited<ReturnType<typeof resolveNpmDependencyLock>> | undefined;
+    if (externalDependencyNames.length) {
+      try {
+        lockResolution = await resolveNpmDependencyLock(manifestContent, externalDependencyNames);
+      } catch (error) {
+        throw new FoundryCodeError(error instanceof Error ? error.message : String(error), 422);
+      }
+      await saveFoundryCodeFile(this.appRoot, repoId, {
+        path: "package-lock.json",
+        content: lockResolution.lockContent,
+        actor,
+        ...(lockFile
+          ? { expectedModifiedAt: current.lockModifiedAt ?? lockFile.modifiedAt }
+          : { createOnly: true })
+      }, this.storage, this.persistence, this.tenant);
+    }
+    await saveFoundryCodeFile(this.appRoot, repoId, {
+      path: "package.json",
+      content: manifestContent,
+      actor,
+      ...(manifestFile
+        ? { expectedModifiedAt: current.manifestModifiedAt ?? manifestFile.modifiedAt }
+        : { createOnly: true })
+    }, this.storage, this.persistence, this.tenant);
+    const updated = await this.npmDependencies(repoId);
+    const installed = updated.dependencies.find((dependency) => dependency.name === request.name);
+    if (!installed) throw new FoundryCodeError("installed NPM dependency was not persisted", 500);
+    return {
+      ...updated,
+      installed,
+      logs: lockResolution?.logs ?? ["Resolved built-in Foundry Functions package from the runtime."]
+    };
+  }
+
   listBuilds(repoId?: string, limit = 20): Promise<FoundryCodeBuildRecord[]> {
     return listFoundryCodeBuilds(this.appRoot, { repoId, limit }, this.storage, this.persistence, this.tenant);
   }
@@ -188,18 +421,38 @@ export class CodeBuildService {
     return getFoundryCodeBuild(this.appRoot, buildId, this.storage, this.persistence, this.tenant);
   }
 
-  async createBuild(repoId: string, actor: string): Promise<CodeBuildResponse> {
-    return createFoundryCodeBuild(
-      this.appRoot,
-      repoId,
-      { actor },
-      this.storage,
-      this.persistence,
-      this.tenant,
-      this.ontology?.(),
-      await this.dataConnections?.(),
-      await this.logic?.registry(this.tenant)
-    );
+  async readBuild(buildId:string,authority:CodeBuildAuthorityOptions={}):Promise<FoundryCodeBuildRecord>{
+    const session=await this.openBuildRead(buildId,authority);await session.revalidate();return session.build;
+  }
+  private async openBuildRead(buildId:string,authority:CodeBuildAuthorityOptions){
+    if(!this.native)throw new FoundryCodeError("Native Code sensitive artifact reader is unavailable",503);
+    const build=structuredClone(await this.getBuild(buildId));
+    const repository=await this.native!.repositories.getRepository(build.repoId);
+    return openCodeBuildArtifactRead({build,repository,projects:this.native?.projects,authority,resolveDependencies:this.native?.resolveDependencies,
+      readBundle:()=>readVerifiedCodeBuildBundle(build.artifact!,createPlatformBlobStore(this.appRoot,this.storage)),currentBuild:()=>this.getBuild(buildId)});
+  }
+  async readBuilds(repoId:string|undefined,limit:number,authority:CodeBuildAuthorityOptions={}):Promise<FoundryCodeBuildRecord[]>{
+    const records=await this.listBuilds(repoId,limit),sessions=[];
+    for(const record of records)sessions.push(await this.openBuildRead(record.buildId,authority));
+    for(const session of sessions)await session.revalidate();return sessions.map(session=>session.build);
+  }
+  async readChecks(repoId:string,authority:CodeBuildAuthorityOptions={}):Promise<FoundryCodeCheck[]>{
+    const latest=(await listFoundryCodeBuilds(this.appRoot,{repoId,branch:currentCodeBranch(),limit:1},this.storage,this.persistence,this.tenant))[0];
+    if(!latest){if(!this.native)throw new FoundryCodeError("Native Code check reader is unavailable",503);const revalidate=await openCodeRepositoryRead(await this.native.repositories.getRepository(repoId),this.native.projects,authority),checks=await this.listChecks(repoId);await revalidate();return checks;}
+    const session=await this.openBuildRead(latest.buildId,authority),checks=await checksForValidationBuild(this.appRoot,this.storage,session.build);await session.revalidate();return checks;
+  }
+
+  async createBuild(repoId: string, actor: string, authority?: CodeBuildAuthorityOptions): Promise<CodeBuildResponse> {
+    return this.buildSelectedSource(repoId, actor, undefined, authority);
+  }
+
+  async createValidationBuild(
+    repoId: string,
+    actor: string,
+    sourceSnapshot: CodeBuildSourceSnapshot,
+    authority?: CodeBuildAuthorityOptions
+  ): Promise<CodeBuildResponse> {
+    return this.buildSelectedSource(repoId, actor, sourceSnapshot, authority);
   }
 
   async executeBuild(
@@ -209,6 +462,10 @@ export class CodeBuildService {
     options: CodeBuildExecutionOptions = {}
   ): Promise<CodeBuildExecutionResponse> {
     const build = await this.getBuild(buildId);
+    if (options.capabilityMode === "pure") {
+      if (!build.artifact) throw new FoundryCodeError("Pure execution requires a published artifact", 409);
+      assertPureCodeBuildArtifact(build.artifact, request.entrypoint);
+    }
     const webhookCaller = this.dataConnectionOperations?.runOperation
       ? async (webhookId: string, input: Record<string, unknown>) => {
           const organizationId = this.tenant.organizationId?.trim();
@@ -292,7 +549,8 @@ export class CodeBuildService {
       persistence: this.persistence,
       modelResources: this.modelResources,
       tenant: this.tenant,
-      actor,
+      actor: options.modelAccess?.actorId ?? actor,
+      modelAccess: options.modelAccess,
       signal: options.signal
     });
     const queryCaller = this.logic?.runFunction
@@ -316,6 +574,8 @@ export class CodeBuildService {
             ...tenant
           }, {
             signal: options.signal,
+            modelAccess: options.modelAccess,
+            modelPrincipal: options.modelAccess?.principal,
             caller: {
               resourceId: build.repoId,
               resourceType: "code-repository"
@@ -390,7 +650,9 @@ export class CodeBuildService {
           ? {}
           : objectAggregateCaller
             ? { objectAggregateCaller }
-            : {})
+            : {}),
+        ...(options.capabilityMode === "pure" ? {webhookCaller: undefined, sourceHttpCaller: undefined, modelCaller: undefined,
+          queryCaller: undefined, objectAggregateCaller: undefined, binaryResources: undefined} : {})
       }
     );
   }
@@ -400,7 +662,10 @@ export class CodeBuildService {
     artifactSha256: string,
     request: FunctionRuntimeBrokerRequest,
     actor?: string,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    modelAccess?: import("../../aip_control/aip_control.js").AipModelAccessContext,
+    executionBudgetIdentity?: import("../../platform/model-resources/platform_model_execution_budget.js").ModelExecutionIdentity,
+    modelSource?: {publication: import("../../platform/identity/credentials/platform_function_runtime_token.js").PlatformFunctionRuntimeModelPublication; authorize(): Promise<void>}
   ): Promise<unknown> {
     const build = await this.getBuild(buildId);
     const artifact = build.artifact;
@@ -472,15 +737,23 @@ export class CodeBuildService {
         text: result.responseText
       };
     }
+    if (!modelSource || modelSource.publication.buildId !== buildId || modelSource.publication.artifactSha256 !== artifactSha256
+      || modelSource.publication.repositoryId !== build.repoId) {
+      throw Object.assign(new Error("A verified immutable Function model publication is required."), {status: 403});
+    }
+    await modelSource.authorize();
     const imported = artifact.aliases?.models.some((model) => model.rid === request.modelId) === true;
-    if (!imported) throw new Error("Function runtime broker model is not imported by this build.");
+    if (!imported) throw Object.assign(new Error("Function runtime broker model is not imported by this build."), {status: 403});
     return createFunctionLanguageModelCaller({
       appRoot: this.appRoot,
       storage: this.storage,
       persistence: this.persistence,
       modelResources: this.modelResources,
       tenant: this.tenant,
-      actor,
+      actor: modelAccess?.actorId ?? actor,
+      modelAccess,
+      executionBudgetIdentity,
+      authorizeModelSource: modelSource.authorize,
       signal
     })(request.modelId, request.operation, request.request);
   }
@@ -492,46 +765,29 @@ export class CodeBuildService {
   async runChecks(
     repoId: string,
     actor: string,
-    selection: Partial<Pick<CodeChecksRunRequest, "testPath" | "testName">> = {}
+    selection: Partial<Pick<CodeChecksRunRequest, "testPath" | "testName">> = {},
+    authority?: CodeBuildAuthorityOptions
   ): Promise<CodeRunChecksResponse> {
-    const result = await createFoundryCodeBuild(
-      this.appRoot,
-      repoId,
-      { actor },
-      this.storage,
-      this.persistence,
-      this.tenant,
-      this.ontology?.(),
-      await this.dataConnections?.()
-    );
-    return {
-      ...result,
-      checks: await listFoundryCodeChecks(
-        this.appRoot,
-        repoId,
-        this.storage,
-        this.persistence,
-        this.tenant,
-        selection
-      )
-    };
+    const prepared = await this.prepareSelectedSource(repoId, actor, authority?.sourceSnapshot, authority);
+    const result = prepared
+      ? await createFoundryCodeBuild(this.appRoot, repoId, {actor}, this.storage, this.persistence, this.tenant,
+        prepared.dependency.ontology, prepared.dependency.dataConnections, prepared.dependency.logic,
+        prepared.selected, {authorize: prepared.authorize})
+      : await this.buildSelectedSource(repoId, actor, authority?.sourceSnapshot, authority);
+    // Both static checks and actual Function tests consume this exact build,
+    // never another concurrently completed build or a later workspace scan.
+    const checks = await checksForValidationBuild(this.appRoot, this.storage, result.build, selection);
+    await prepared?.authorize();
+    return {...result, checks};
   }
 
   async startDebugSession(
     repoId: string,
     actor: string,
-    request: CodeDebugStartRequest
+    request: CodeDebugStartRequest,
+    authority?: CodeBuildAuthorityOptions
   ): Promise<CodeDebugSession> {
-    const result = await createFoundryCodeBuild(
-      this.appRoot,
-      repoId,
-      { actor },
-      this.storage,
-      this.persistence,
-      this.tenant,
-      this.ontology?.(),
-      await this.dataConnections?.()
-    );
+    const result = await this.buildSelectedSource(repoId, actor, undefined, authority);
     return startCodeBuildDebugSession(
       this.appRoot,
       this.storage,
@@ -582,32 +838,127 @@ export class CodeBuildService {
     return getFoundryCodeLineage(this.appRoot, repoId, this.storage, this.persistence, this.tenant);
   }
 
-  async preview(repoId: string, dataset?: string): Promise<FoundryCodePreview> {
-    return previewFoundryCodeDataset(this.appRoot, repoId, dataset, this.storage, this.persistence, this.tenant);
+  async preview(
+    repoId: string,
+    actor: string,
+    request: CodePreviewRequest = {},
+    authority?: CodeBuildAuthorityOptions
+  ): Promise<FoundryCodePreview> {
+    const repository = await getFoundryCodeRepo(
+      this.appRoot,
+      repoId,
+      undefined,
+      this.storage,
+      this.persistence,
+      this.tenant
+    );
+    if (repository.kind !== "function") {
+      throw new FoundryCodeError(
+        "Repository preview requires a Function repository. Dataset transforms must preview a governed source dataset instead of generated sample rows.",
+        409
+      );
+    }
+    const readSession = request.buildId && authority ? await this.openBuildRead(request.buildId,authority) : undefined;
+    const build = request.buildId
+      ? readSession?.build ?? await this.getBuild(request.buildId)
+      : (await this.createBuild(repoId, actor, authority)).build;
+    if (build.repoId !== repoId) {
+      throw new FoundryCodeError("preview build does not belong to this repository", 409);
+    }
+    if (build.status !== "succeeded" || !build.artifact) {
+      throw new FoundryCodeError("repository preview requires a successful immutable build", 409);
+    }
+    const entrypoint = build.artifact.entrypoints[0];
+    if (!entrypoint) {
+      throw new FoundryCodeError("repository preview build has no executable entrypoint", 409);
+    }
+    const execution = await this.executeBuild(build.buildId, {
+      entrypoint,
+      input: request.input ?? {},
+      timeoutMs: 5_000
+    }, actor, {
+      expectedArtifactSha256: build.artifact.sha256,
+      functionRuntime: codeBuildArtifactContainerRuntime(build.artifact, entrypoint)
+    });
+    if (execution.status !== "succeeded") {
+      throw new FoundryCodeError(execution.error || "repository preview execution failed", 422);
+    }
+    const rows = previewRowsFromExecutionOutput(execution.output);
+    const columns = [...new Set(rows.flatMap((row) => Object.keys(row)))];
+    await readSession?.revalidate();
+    return {
+      ok: true,
+      repoId,
+      dataset: entrypoint,
+      source: "build_execution",
+      buildId: execution.buildId,
+      artifactSha256: execution.artifactSha256,
+      entrypoint,
+      generatedAt: execution.completedAt,
+      durationMs: execution.durationMs,
+      columns,
+      rows,
+      logs: execution.logs
+    };
   }
 
   async createProposal(
     repoId: string,
     request: CodeProposalCreateRequest,
-    branchComparison?: CodeBranchComparison
+    branchComparison?: CodeBranchComparison,
+    validationBuild?: FoundryCodeBuildRecord,
+    authority?:CodeBuildAuthorityOptions
   ): Promise<CodeProposalResponse> {
-    return createFoundryCodeProposal(
+    if(authority&&validationBuild)await this.readBuild(validationBuild.buildId,authority);
+    const result=await createFoundryCodeProposal(
       this.appRoot,
       repoId,
       request,
       this.storage,
       this.persistence,
       this.tenant,
-      branchComparison
+      branchComparison,
+      validationBuild
     );
+    if(authority)await this.readProposal(repoId,result.proposal.proposalId,authority);return result;
   }
 
   async listProposals(repoId: string, limit = 100) {
     return listFoundryCodeProposals(this.appRoot, repoId, limit, this.storage, this.persistence, this.tenant);
   }
 
+  async listProposalsForRepositories(repoIds: readonly string[], limit = 500) {
+    return listFoundryCodeProposalsForRepositories(
+      this.appRoot,
+      repoIds,
+      limit,
+      this.storage,
+      this.persistence,
+      this.tenant
+    );
+  }
+
   async getProposal(repoId: string, proposalId: string) {
     return getFoundryCodeProposal(repoId, proposalId, this.storage, this.persistence, this.tenant);
+  }
+
+  private async openProposalRead(repoId:string,proposalId:string,authority:CodeBuildAuthorityOptions){
+    if(!this.native)throw new FoundryCodeError("Native Code validation reader is unavailable",503);
+    const proposal=structuredClone(await this.getProposal(repoId,proposalId)),authorizeCode=await openCodeRepositoryRead(await this.native.repositories.getRepository(repoId),this.native.projects,authority);
+    if(!proposal.validationBuildId&&proposal.checks.length)throw new FoundryCodeError("Historical validation details have no verifiable build; rerun validation under current authority",409);
+    const validation=proposal.validationBuildId?await this.openBuildRead(proposal.validationBuildId,authority):undefined;
+    if(validation&&(validation.build.repoId!==repoId||validation.build.branch!==proposal.branch||validation.build.sourceCommitHash!==proposal.sourceCommitHash||validation.build.artifact?.sourceDigest!==proposal.validationSourceDigest))throw new FoundryCodeError("Proposal validation differs from its immutable source",409);
+    const revalidate=async()=>{await validation?.revalidate();if(!isDeepStrictEqual(await this.getProposal(repoId,proposalId),proposal))throw new FoundryCodeError("Proposal changed during its metadata read",409);await authorizeCode();};
+    await revalidate();return{proposal,revalidate};
+  }
+  async readProposal(repoId:string,proposalId:string,authority:CodeBuildAuthorityOptions={}){
+    const session=await this.openProposalRead(repoId,proposalId,authority);await session.revalidate();return session.proposal;
+  }
+  async readProposals(repoId:string,limit=100,authority:CodeBuildAuthorityOptions={}){
+    const proposals=await this.listProposals(repoId,limit),sessions=[];for(const proposal of proposals)sessions.push(await this.openProposalRead(repoId,proposal.proposalId,authority));for(const session of sessions)await session.revalidate();return sessions.map(session=>session.proposal);
+  }
+  async readProposalsForRepositories(repoIds:readonly string[],limit=500,authority:CodeBuildAuthorityOptions={}){
+    const proposals=await this.listProposalsForRepositories(repoIds,limit),sessions=[];for(const proposal of proposals)sessions.push(await this.openProposalRead(proposal.repoId,proposal.proposalId,authority));for(const session of sessions)await session.revalidate();return sessions.map(session=>session.proposal);
   }
 
   async commentOnProposal(repoId: string, proposalId: string, request: CodeProposalCommentRequest) {

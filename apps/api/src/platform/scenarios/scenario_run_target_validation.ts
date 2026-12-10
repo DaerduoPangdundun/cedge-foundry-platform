@@ -18,7 +18,7 @@ import {
   savedObjectSetTargetLabel,
   textValue,
   unavailableSavedObjectSetExecutionTarget
-} from "../objects/object_set_target_validation.js";
+} from "../objects/access/object_set_target_validation.js";
 
 interface ScenarioRunTargetValidationOptions {
   objects?: PlatformObjectService;

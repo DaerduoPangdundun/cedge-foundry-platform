@@ -32,10 +32,10 @@ import {
   modelStudioProjectScopeFromUrl,
   modelStudioTrainingJobScopeFromUrl
 } from "../platform/models/platform_model_studio_route_model.js";
-import type { PlatformProjectContextFilters } from "../platform/projects/project_context_filtering.js";
+import type { PlatformProjectContextFilters } from "../platform/projects/access/project_context_filtering.js";
 import type { PlatformProjectService } from "../platform/projects/platform_project_contract.js";
 import { requireRoutePermission, requireRouteUser } from "./route_auth.js";
-import { requireRouteProjectAccess, type RouteProjectAccessMode } from "./route_project_access.js";
+import { requireRouteProjectAccess, type RouteProjectAccessMode } from "./access/route_project_access.js";
 
 interface ModelStudioRouteContext {
   modelStudio: PlatformModelStudioService;

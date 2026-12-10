@@ -19,7 +19,7 @@ import {
   type PlatformResourceVersionRecord,
   type PlatformResourceUpsert
 } from "../../../../platform/resources/platform_resource_kernel.js";
-import { boundedLimit, writeBatchTransactionGuardStatements } from "../platform_persistence_postgres_model.js";
+import { boundedLimit, preciseCursorTimestampSql, writeBatchTransactionGuardStatements } from "../platform_persistence_postgres_model.js";
 import {
   serializedPostgresJsonbBatches,
   serializedPostgresJsonbValue
@@ -33,9 +33,11 @@ import { PlatformPersistenceConflictError } from "../../platform_persistence_hel
 
 export type PostgresPlatformResourceUpsert<T = unknown> = PlatformResourceUpsert<T> & {
   expectedUpdatedAt?: string;
+  foundryConfigDraftTransactionId?: string;
 };
 
 interface PlatformResourceRow {
+  cursor_timestamp?: string | null;
   organization_id: string;
   space_id: string;
   namespace: string;
@@ -189,12 +191,29 @@ export async function upsertPostgresPlatformResource<T>(
      ), versioned as (
        insert into platform_resource_versions
         (organization_id, space_id, namespace, resource_id, revision, kind_id, project_id, name, status,
-         schema_version, body, metadata, change_kind, changed_at, changed_by)
-       select organization_id, space_id, namespace, resource_id, revision, kind_id, project_id, name, status,
-              schema_version, body, metadata,
+         schema_version, body, metadata, change_kind, changed_at, changed_by, foundry_config_draft_body_digest)
+       select saved.organization_id, saved.space_id, saved.namespace, saved.resource_id, saved.revision,
+              saved.kind_id, saved.project_id, saved.name, saved.status, saved.schema_version,
+              case when shared.payload_digest is null then saved.body else '{}'::jsonb end, saved.metadata,
               case when revision = 1 then 'created' else $14 end,
-              updated_at, updated_by
+              saved.updated_at, saved.updated_by, shared.payload_digest
        from saved
+       left join lateral (
+         select receipt.payload_digest
+         from platform_transaction_idempotency receipt
+         join platform_transaction_payload_records blob using (organization_id, space_id, namespace, payload_digest)
+         where (receipt.organization_id, receipt.space_id, receipt.namespace) =
+               (saved.organization_id, saved.space_id, saved.namespace)
+           and receipt.area = 'foundry-config' and receipt.stream = 'foundry-config'
+           and receipt.transaction_id = $16::text
+           and receipt.transaction_type in ('APPEND', 'UPDATE')
+           and receipt.requested_created_at = saved.updated_at
+           and saved.kind_id = 'platform.foundry-config.draft'
+           and receipt.subject_id = saved.body ->> 'draftId'
+           and saved.resource_id = 'foundry-config/draft/' || receipt.subject_id
+           and blob.payload ->> 'operationKind' = 'foundry-config.draft.upsert'
+           and (blob.payload -> 'draft')::text collate pg_catalog."C" = saved.body::text collate pg_catalog."C"
+       ) shared on true
        returning resource_id
      )
      select saved.* from saved join versioned using (resource_id)`,
@@ -213,7 +232,8 @@ export async function upsertPostgresPlatformResource<T>(
       resource.changedAt,
       resource.changedBy ?? null,
       resource.changeKind ?? "updated",
-      resource.expectedUpdatedAt ?? null
+      resource.expectedUpdatedAt ?? null,
+      resource.foundryConfigDraftTransactionId ?? null
     ]
   );
   const row = result.rows[0];
@@ -587,7 +607,7 @@ export class PostgresPlatformResourceKernelPersistence implements PlatformResour
     const result = await queryPostgresTenant<PlatformResourceRow>(
       this.pool,
       tenant,
-      `select * from platform_resources
+      `select *, ${preciseCursorTimestampSql("updated_at")} from platform_resources
        where ${where.join(" and ")}
        order by updated_at desc, resource_id asc
        limit $${params.length}`,
@@ -597,7 +617,7 @@ export class PostgresPlatformResourceKernelPersistence implements PlatformResour
     const last = result.rows.length > limit ? rows.at(-1) : undefined;
     return {
       resources: rows.map((row) => platformResourceFromRow<T>(row)),
-      ...(last ? { nextCursor: { updatedAt: isoString(last.updated_at), resourceId: last.resource_id } } : {})
+      ...(last ? { nextCursor: { updatedAt: last.cursor_timestamp ?? isoString(last.updated_at), resourceId: last.resource_id } } : {})
     };
   }
 
@@ -612,7 +632,7 @@ export class PostgresPlatformResourceKernelPersistence implements PlatformResour
     const result = await queryPostgresTenant<PlatformResourceVersionRow>(
       this.pool,
       tenant,
-      `select * from platform_resource_versions
+      `select * from platform_resource_version_records
        where organization_id = $1 and space_id = $2 and namespace = $3
          and resource_id = $4 and revision = $5
        limit 1`,
@@ -644,7 +664,7 @@ export class PostgresPlatformResourceKernelPersistence implements PlatformResour
     const result = await queryPostgresTenant<PlatformResourceVersionRow>(
       this.pool,
       tenant,
-      `select * from platform_resource_versions
+      `select * from platform_resource_version_records
        where ${where.join(" and ")}
        order by revision desc
        limit $${params.length}`,

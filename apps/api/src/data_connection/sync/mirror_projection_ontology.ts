@@ -71,7 +71,9 @@ export function mirroredDatasetOntologyDefinitionsFromSnapshot(
     fieldFingerprint: schemaGovernance.fieldFingerprint,
     status: schemaGovernance.publication.reviewState === "schema_changed_review_recommended"
       ? "review_required"
-      : "unmapped",
+      : schemaGovernance.publication.reviewState === "schema_changed_review_approved"
+        ? "mapped"
+        : "unmapped",
     fields: (artifact.fields ?? []).map((field) => ({
       sourceField: field.name,
       sourceType: field.type,

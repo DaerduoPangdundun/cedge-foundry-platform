@@ -1,7 +1,7 @@
 import type {
+  OntologyHealthObservation,
   OntologyCleanupSettingsUpdateRequest,
-  OntologyCleanupSnoozeRequest,
-  OntologyDiscoverPreferencesUpdateRequest
+  OntologyCleanupSnoozeRequest
 } from "#shared/ontology";
 import { sendJson } from "../../http/http.js";
 import { HttpRouteError, matchRoutePath, readJsonBodyWithSchema, sendRouteError } from "../../http/route_helpers.js";
@@ -9,7 +9,7 @@ import {
   ontologyHealthPersistenceNamespace,
   ontologyHealthResponse
 } from "../../ontology/lifecycle/ontology_lifecycle_model.js";
-import { buildOntologyCatalogRouteResponse } from "../../ontology/registry/ontology_catalog_model.js";
+import { buildOntologyCatalogRouteResponse, ontologyObjectTypesByResource } from "../../ontology/registry/ontology_catalog_model.js";
 import {
   appendOntologyCleanupAction,
   ontologyCleanupResponse,
@@ -18,20 +18,25 @@ import {
   recordOntologyUsage,
   rememberOntologyDiscoverObject,
   saveOntologyDiscoverPreferences,
+  setOntologyDiscoverFavorite,
   saveOntologyCleanupSettings,
   snoozeOntologyCleanupCandidates
 } from "../../ontology/manager/ontology_manager_experience.js";
 import type { OntologyRouteRequestContext } from "./ontology_route_context.js";
 import { ontologyRouteKernelOptions } from "./ontology_route_kernel.js";
+import { ontologyHealthRequestScope } from "./ontology_branch_registry.js";
 import {
-  ontologyHealthVisibleResources,
   ontologyRegistryForRead,
+  readOntologyProjectHealthFrame,
+  readOntologyProjectRegistryFrame,
   ontologyDiscoverPreferencesForVisibleRegistry,
-  requireVisibleOntologyObjectTypes
+  requireVisibleOntologyDiscoverObjectTypes,
+  requireVisibleOntologyObjectTypes,
+  visibleOntologyDiscoverObjectTypes
 } from "./ontology_registry_read_model.js";
 import { requiredOntologyWorkingStateScope } from "./ontology_route_scope.js";
-import { findOntologyObjectType } from "../../ontology/registry/registry_route_model.js";
-import { requireRouteProjectAccess } from "../route_project_access.js";
+import { requireCleanupTargets, requireUsageTarget } from "./ontology_cleanup_scope.js";
+import { requireRouteProjectAccess } from "../access/route_project_access.js";
 import {
   requireRouteOntologyProjectAccess,
   requireRouteOntologyProjectResourcesAccess
@@ -45,46 +50,46 @@ import {
   ontologyUsageRecordRequestBodySchema
 } from "./ontology_request_schemas.js";
 
-export async function handleOntologyManagerRoutes({
-  request,
-  response,
-  url,
-  context,
-  user,
-  tenant,
-  namespace
-}: OntologyRouteRequestContext): Promise<boolean> {
-  const ontologyService = context.ontology;
+async function readPublishedDiscoverRegistry({ context, url, user, tenant }: OntologyRouteRequestContext) {
+  const publishedUrl = new URL(url);
+  publishedUrl.searchParams.delete("branchId");
+  const kernelOptions = await ontologyRouteKernelOptions(context, tenant);
+  return ontologyRegistryForRead(context, context.ontology, publishedUrl, user, tenant, kernelOptions);
+}
+
+export async function handleOntologyManagerRoutes(requestContext: OntologyRouteRequestContext): Promise<boolean> {
+  const { request, response, url, context, user, tenant, namespace } = requestContext;
 
   if (url.pathname === "/api/ontology/cleanup") {
     try {
       if (!context.persistence) throw new HttpRouteError("ontology cleanup persistence is unavailable", 503);
       const scope = requiredOntologyWorkingStateScope(url);
       if (request.method === "GET") {
-        const kernelOptions = await ontologyRouteKernelOptions(context, tenant);
-        const registry = await ontologyRegistryForRead(context, ontologyService, url, user, tenant, kernelOptions);
+        const { scope: healthScope, scopedRequest } = await ontologyHealthRequestScope(requestContext);
+        const { registry, projectRegistry, visibleResources } = await readOntologyProjectHealthFrame(scopedRequest);
         const catalog = buildOntologyCatalogRouteResponse(registry);
-        const visibleHealthResources = await ontologyHealthVisibleResources(context, url, user, tenant, registry);
-        const health = await ontologyHealthResponse(
-          context.persistence,
-          tenant,
-          1000,
-          ontologyHealthPersistenceNamespace(namespace, scope.projectId),
-          registry,
-          visibleHealthResources
-        );
+        const healthNamespace = ontologyHealthPersistenceNamespace(namespace, scope.projectId, healthScope?.branchId);
+        const observations: OntologyHealthObservation[] = [];
+        let cursor: string | undefined;
+        do {
+          const health = await ontologyHealthResponse(context.persistence, tenant, 1000, healthNamespace, registry, visibleResources,
+            { cursor, activeOnly: true, codes: ["source_stale", "indexing_failed"], physicalScope: scope });
+          observations.push(...health.observations);
+          cursor = health.nextCursor ?? undefined;
+        } while (cursor);
         sendJson(response, await ontologyCleanupResponse({
           persistence: context.persistence,
           namespace,
           tenant,
           projectId: scope.projectId,
+          branchId: healthScope?.branchId,
+          branchReference: healthScope?.branchReference,
           userId: user.userId,
-          registry,
+          registry: { ...registry, objectTypes: ontologyObjectTypesByResource(registry.objectTypes), sourceMappings: catalog.sourceMappings },
+          projectObjectTypes: projectRegistry.objectTypes,
           healthIssues: [
             ...catalog.healthIssues,
-            ...health.observations.filter((observation) =>
-              observation.status === "open" || observation.status === "acknowledged"
-            )
+            ...observations
           ]
         }));
         return true;
@@ -121,8 +126,7 @@ export async function handleOntologyManagerRoutes({
       if (!context.persistence) throw new HttpRouteError("ontology discover persistence is unavailable", 503);
       const scope = requiredOntologyWorkingStateScope(url);
       if (request.method === "GET") {
-        const kernelOptions = await ontologyRouteKernelOptions(context, tenant);
-        const registry = await ontologyRegistryForRead(context, ontologyService, url, user, tenant, kernelOptions);
+        const registry = await readPublishedDiscoverRegistry(requestContext);
         const preferences = await readOntologyDiscoverPreferences({
           persistence: context.persistence,
           namespace,
@@ -145,24 +149,30 @@ export async function handleOntologyManagerRoutes({
           mode: "read",
           area: "ontology discover preferences"
         });
-        const body = await readJsonBodyWithSchema(request, ontologyDiscoverPreferencesUpdateRequestBodySchema) as OntologyDiscoverPreferencesUpdateRequest;
+        const body = await readJsonBodyWithSchema(request, ontologyDiscoverPreferencesUpdateRequestBodySchema);
         if (body.projectId !== scope.projectId) throw new HttpRouteError("request projectId must match route projectId", 400);
-        const kernelOptions = await ontologyRouteKernelOptions(context, tenant);
-        const registry = await ontologyRegistryForRead(context, ontologyService, url, user, tenant, kernelOptions);
-        requireVisibleOntologyObjectTypes(registry, body.favoriteObjectTypeIds);
+        const registry = await readPublishedDiscoverRegistry(requestContext);
+        const visible = visibleOntologyDiscoverObjectTypes(registry);
+        const input = { persistence: context.persistence, namespace, tenant, projectId: scope.projectId, userId: user.userId };
+        let preferences;
+        if ("favorite" in body) {
+          requireVisibleOntologyDiscoverObjectTypes(visible, [body.objectType]);
+          preferences = await setOntologyDiscoverFavorite({ ...input, objectType: body.objectType, favorite: body.favorite });
+        } else {
+          requireVisibleOntologyObjectTypes(registry, body.favoriteObjectTypeIds);
+          requireVisibleOntologyDiscoverObjectTypes(visible, body.favoriteObjectTypes ?? []);
+          preferences = await saveOntologyDiscoverPreferences({
+            ...input, visibleObjectTypes: visible,
+            favoriteObjectTypeIds: body.favoriteObjectTypeIds,
+            favoriteObjectTypes: body.favoriteObjectTypes,
+            favoriteGroupIds: body.favoriteGroupIds,
+            sections: body.sections
+          });
+        }
         sendJson(response, {
           ok: true,
           kind: "ontology_discover_preferences",
-          preferences: ontologyDiscoverPreferencesForVisibleRegistry(await saveOntologyDiscoverPreferences({
-            persistence: context.persistence,
-            namespace,
-            tenant,
-            projectId: scope.projectId,
-            userId: user.userId,
-            favoriteObjectTypeIds: body.favoriteObjectTypeIds,
-            favoriteGroupIds: body.favoriteGroupIds,
-            sections: body.sections
-          }), registry)
+          preferences: ontologyDiscoverPreferencesForVisibleRegistry(preferences, registry)
         });
         return true;
       }
@@ -178,9 +188,18 @@ export async function handleOntologyManagerRoutes({
       const scope = requiredOntologyWorkingStateScope(url);
       const body = await readJsonBodyWithSchema(request, ontologyDiscoverRecentRequestBodySchema);
       if (body.projectId !== scope.projectId) throw new HttpRouteError("request projectId must match route projectId", 400);
-      const kernelOptions = await ontologyRouteKernelOptions(context, tenant);
-      const registry = await ontologyRegistryForRead(context, ontologyService, url, user, tenant, kernelOptions);
-      requireVisibleOntologyObjectTypes(registry, [body.objectTypeId]);
+      const registry = await readPublishedDiscoverRegistry(requestContext);
+      const visible = visibleOntologyDiscoverObjectTypes(registry);
+      const objectTypeId = "objectType" in body ? body.objectType.id : body.objectTypeId;
+      let objectType;
+      if ("objectType" in body) {
+        requireVisibleOntologyDiscoverObjectTypes(visible, [body.objectType]);
+        objectType = body.objectType;
+      } else {
+        requireVisibleOntologyObjectTypes(registry, [objectTypeId]);
+        const matches = visible.filter(ref => ref.id === objectTypeId);
+        objectType = matches.length === 1 ? matches[0] : undefined;
+      }
       sendJson(response, {
         ok: true,
         kind: "ontology_discover_preferences",
@@ -190,7 +209,8 @@ export async function handleOntologyManagerRoutes({
           tenant,
           projectId: scope.projectId,
           userId: user.userId,
-          objectTypeId: body.objectTypeId
+          objectTypeId,
+          objectType
         }), registry)
       });
     } catch (error) {
@@ -212,19 +232,19 @@ export async function handleOntologyManagerRoutes({
       });
       const body = await readJsonBodyWithSchema(request, ontologyCleanupSnoozeRequestBodySchema) as OntologyCleanupSnoozeRequest;
       if (body.projectId !== scope.projectId) throw new HttpRouteError("request projectId must match route projectId", 400);
-      const kernelOptions = await ontologyRouteKernelOptions(context, tenant);
-      const registry = await ontologyRegistryForRead(context, ontologyService, url, user, tenant, kernelOptions);
-      requireVisibleOntologyObjectTypes(registry, body.objectTypeIds);
+      const { scope: queueScope, scopedRequest } = await ontologyHealthRequestScope(requestContext);
+      const objectTypes = requireCleanupTargets(await readOntologyProjectRegistryFrame(scopedRequest), body);
       const saved = await snoozeOntologyCleanupCandidates({
         persistence: context.persistence,
         namespace,
         tenant,
         projectId: scope.projectId,
+        branchId: queueScope?.branchId,
         userId: user.userId,
-        objectTypeIds: body.objectTypeIds,
+        objectTypes,
         until: body.until
       });
-      sendJson(response, { ok: true, kind: "ontology_cleanup_snooze", snoozes: saved.snoozes, updatedAt: saved.updatedAt });
+      sendJson(response, { ok: true, kind: "ontology_cleanup_snooze", ...saved, objectTypes });
     } catch (error) {
       sendRouteError(response, error);
     }
@@ -244,18 +264,19 @@ export async function handleOntologyManagerRoutes({
         scope,
         capability: "edit",
         area: "ontology cleanup",
-        resources: body.objectTypeIds.map((resourceId) => ({ resourceKind: "object_type", resourceId }))
+        resources: ("objectTypes" in body ? body.objectTypes.map(ref => ref.id) : body.objectTypeIds)
+          .map(resourceId => ({ resourceKind: "object_type", resourceId }))
       });
-      const kernelOptions = await ontologyRouteKernelOptions(context, tenant);
-      const registry = await ontologyRegistryForRead(context, ontologyService, url, user, tenant, kernelOptions);
-      requireVisibleOntologyObjectTypes(registry, body.objectTypeIds);
+      const { scope: queueScope, scopedRequest } = await ontologyHealthRequestScope(requestContext);
+      const objectTypes = requireCleanupTargets(await readOntologyProjectRegistryFrame(scopedRequest), body);
       await appendOntologyCleanupAction({
         persistence: context.persistence,
         namespace,
         tenant,
         projectId: scope.projectId,
+        branchId: queueScope?.branchId,
         userId: user.userId,
-        objectTypeIds: body.objectTypeIds,
+        objectTypes,
         action: body.action
       });
       sendJson(response, { ok: true, kind: "ontology_cleanup_action", action: body.action });
@@ -270,18 +291,18 @@ export async function handleOntologyManagerRoutes({
   try {
     if (!context.persistence) throw new HttpRouteError("ontology usage persistence is unavailable", 503);
     const scope = requiredOntologyWorkingStateScope(url);
-    const kernelOptions = await ontologyRouteKernelOptions(context, tenant);
-    const registry = await ontologyRegistryForRead(context, ontologyService, url, user, tenant, kernelOptions);
-    if (!findOntologyObjectType(registry, ontologyObjectTypeUsageRoute.objectTypeId, scope)) {
-      throw new HttpRouteError("unknown ontology object type", 404);
-    }
+    const { scopedRequest } = await ontologyHealthRequestScope(requestContext);
+    const frame = await readOntologyProjectRegistryFrame(scopedRequest);
+    const objectType = requireUsageTarget(frame, scope, url, ontologyObjectTypeUsageRoute.objectTypeId);
     if (request.method === "GET") {
       sendJson(response, await ontologyObjectUsage({
         persistence: context.persistence,
         namespace,
         tenant,
         projectId: scope.projectId,
-        objectTypeId: ontologyObjectTypeUsageRoute.objectTypeId
+        objectTypeId: objectType.id,
+        objectType,
+        projectObjectTypes: frame.projectRegistry.objectTypes
       }));
       return true;
     }
@@ -294,7 +315,8 @@ export async function handleOntologyManagerRoutes({
         namespace,
         tenant,
         projectId: scope.projectId,
-        objectTypeId: ontologyObjectTypeUsageRoute.objectTypeId,
+        objectTypeId: objectType.id,
+        objectType,
         operation: body.operation,
         userId: user.userId,
         ...(body.applicationId?.trim() ? { applicationId: body.applicationId.trim() } : {})

@@ -2,6 +2,8 @@ import type { PlatformMemoryService, PlatformToolRun } from "../../core/runtime/
 import { PLATFORM_AGENT_SEARCH_LONG_TURN_MEMORY_TOOL } from "./platform_core_runtime_seed.js";
 import type { PlatformCoreToolRunOptions, PlatformCoreToolServiceDependencies } from "./platform_core_runtime_tool_types.js";
 import { mapPlatformCoreCatalogFanout } from "./platform_core_runtime_concurrency.js";
+import { verifiedPlatformObjectAccess } from "../../platform/identity/access/platform_verified_object_access.js";
+import { readPlatformModelAccessContext } from "../../platform/model-resources/platform_model_access_context.js";
 import {
   firstStringValue,
   numberLimit,
@@ -19,7 +21,7 @@ function combineLongTurnMemorySearchResponses(
   responses: Array<Awaited<ReturnType<PlatformMemoryService["searchLongTurn"]>>>,
   query: string,
   datasetId: string | undefined,
-  indexId: string,
+  indexId: string | undefined,
   limit: number
 ) {
   const retrievalModes = Array.from(new Set(responses.map((response) => response.retrieval).filter(Boolean)));
@@ -61,9 +63,11 @@ export async function createLongTurnMemoryToolRun(
   const requestedScope = stringValue(record.scope);
   const accountScope = requestedScope === "account" || requestedScope === "all" || requestedScope === "cross_project";
   const credentialActor = recordValue(record.credentialActor);
-  const organizationId = firstStringValue(record.organizationId, credentialActor.organizationId) ?? "platform";
-  const spaceId = firstStringValue(record.spaceId, credentialActor.spaceId) ?? "platform-default";
-  const indexId = stringValue(record.indexId) ?? "platform_long_turn_memory";
+  const verified = verifiedPlatformObjectAccess(input);
+  const modelAccess = verified ? readPlatformModelAccessContext(verified) : undefined;
+  const organizationId = verified?.organizationId ?? firstStringValue(record.organizationId, credentialActor.organizationId) ?? "platform";
+  const spaceId = verified?.spaceId ?? firstStringValue(record.spaceId, credentialActor.spaceId) ?? "platform-default";
+  const indexId = stringValue(record.indexId);
   const toolConfig = recordValue(record.toolConfig);
   const memoryResourceId = firstStringValue(record.memoryResourceId, toolConfig.memoryResourceId);
   const memoryResourceType = firstStringValue(record.memoryResourceType, toolConfig.memoryResourceType);
@@ -108,7 +112,7 @@ export async function createLongTurnMemoryToolRun(
       ...(memoryResourceId && !accountScope ? { resourceId: memoryResourceId } : {}),
       ...(memoryResourceType && !accountScope ? { resourceType: memoryResourceType } : {}),
       indexId
-    }, { signal: runOptions.signal })
+    }, { signal: runOptions.signal, modelAccess })
   );
   throwIfAborted(runOptions.signal);
   const response = accountScope

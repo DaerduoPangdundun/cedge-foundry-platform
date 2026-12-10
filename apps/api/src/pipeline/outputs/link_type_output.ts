@@ -229,6 +229,10 @@ export function pipelineLinkTypeContract(
     ...relationshipPayload,
     resolverTools: [],
     implemented: true,
+    // Foundry Config normalizes newly published Link Types to experimental.
+    // Emit that default explicitly so a subsequent declarative Pipeline deploy
+    // does not look like an attempt to remove the active development status.
+    developmentStatus: "experimental",
     projectId: binding.projectId,
     resourceId: binding.resourceId,
     resourceType: binding.resourceType

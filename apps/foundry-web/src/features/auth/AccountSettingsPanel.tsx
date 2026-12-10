@@ -1,6 +1,7 @@
-import { Callout, DialogBody, Icon } from "@blueprintjs/core";
+import { Button, Callout, DialogBody, Icon } from "@blueprintjs/core";
 import { useLayoutEffect, useRef } from "react";
 import { LocalizedDialog } from "../../components/LocalizedDialog";
+import { useWorkspaceEdition } from "../../app/WorkspaceEdition";
 import { useI18n } from "../../i18n/context";
 import type { PlatformAuthSessionResponse } from "../../shared/types";
 import { AccountSettingsNavigation } from "./account-settings/AccountSettingsNavigation";
@@ -8,8 +9,7 @@ import { AccountSettingsProfileView } from "./account-settings/AccountSettingsPr
 import { AccountSettingsSecurityView } from "./account-settings/AccountSettingsSecurityView";
 import { AccountSettingsSessionsView } from "./account-settings/AccountSettingsSessionsView";
 import {
-  ACCOUNT_SETTINGS_VIEW_ICONS,
-  accountAdministrationTargets
+  ACCOUNT_SETTINGS_VIEW_ICONS
 } from "./account-settings/accountSettingsModel";
 import type { AccountAdministrationTarget } from "./account-settings/accountSettingsTypes";
 import { useAccountSettingsController } from "./account-settings/useAccountSettingsController";
@@ -23,7 +23,6 @@ export function AccountSettingsPanel({
   session,
   onClose,
   onLogout,
-  onOpenAdministration,
   onSessionRefresh,
   securityEnrollmentRequired = false
 }: {
@@ -36,30 +35,21 @@ export function AccountSettingsPanel({
   securityEnrollmentRequired?: boolean;
 }) {
   const i18n = useI18n();
+  const { AccountUsageView } = useWorkspaceEdition();
   const controller = useAccountSettingsController({ open, session, onSessionRefresh });
   const { error, message, setView, user, view } = controller;
   const mainRef = useRef<HTMLElement>(null);
+  const hasPasskey = Boolean(user?.mfa?.passkeys?.length);
+  const hasStrongSession = session?.session?.assurance === "phishing_resistant"
+    || session?.session?.assurance === "multi_factor";
 
   useLayoutEffect(() => {
     if (!open || !mainRef.current) return;
     mainRef.current.scrollTop = 0;
   }, [open, view]);
 
-  function openAdministration(target: AccountAdministrationTarget) {
-    onClose();
-    onOpenAdministration(target);
-  }
-
-  const viewTitle = view === "profile"
-    ? i18n.t("account.nav.profile")
-    : view === "security"
-      ? i18n.t("account.nav.security")
-      : i18n.t("account.nav.sessions");
-  const viewSubtitle = view === "profile"
-    ? i18n.t("account.subtitle.profile")
-    : view === "security"
-      ? i18n.t("account.subtitle.security")
-      : i18n.t("account.subtitle.sessions");
+  const viewTitle = i18n.t(`account.nav.${view}`);
+  const viewSubtitle = i18n.t(`account.subtitle.${view}`);
 
   return (
     <LocalizedDialog
@@ -72,10 +62,9 @@ export function AccountSettingsPanel({
     >
       <DialogBody className="account-center-dialog-body">
         <AccountSettingsNavigation
-          administrationTargets={accountAdministrationTargets(session)}
+          showUsage={Boolean(AccountUsageView)}
           user={user}
           view={view}
-          onOpenAdministration={openAdministration}
           onSelectView={setView}
         />
 
@@ -88,9 +77,17 @@ export function AccountSettingsPanel({
             </div>
           </header>
 
-          {securityEnrollmentRequired ? (
-            <Callout intent="warning" icon="shield" title={i18n.t("account.auth.strongAuthenticationRequired")}>
-              <p>{i18n.t("account.auth.strongAuthenticationRequiredDescription")}</p>
+          {securityEnrollmentRequired && !hasStrongSession ? (
+            <Callout intent="warning" icon="shield" title={i18n.t(hasPasskey || user?.mfa?.totpEnabled
+              ? "account.auth.sessionVerificationRequired" : "account.auth.strongAuthenticationRequired")}>
+              <p>{i18n.t(hasPasskey ? "account.auth.existingPasskeyVerificationDescription"
+                : user?.mfa?.totpEnabled ? "account.auth.existingTotpVerificationDescription"
+                : "account.auth.strongAuthenticationRequiredDescription")}</p>
+              {hasPasskey && session ? <Button intent="primary" icon="key"
+                loading={controller.security.verifyingPasskey}
+                onClick={() => void controller.security.verifyPasskey(session)}>
+                {i18n.t("account.auth.verifyWithPasskey")}
+              </Button> : null}
             </Callout>
           ) : null}
 
@@ -99,18 +96,19 @@ export function AccountSettingsPanel({
 
           {view === "profile" ? (
             <AccountSettingsProfileView
-              effectiveAccess={controller.effectiveAccess}
               manager={controller.manager}
               session={session}
               user={controller.user}
               onLogout={onLogout}
-              onOpenAdministration={openAdministration}
             />
           ) : null}
           {view === "security" ? (
-            <AccountSettingsSecurityView controller={controller.security} user={controller.user} onOpenAdministration={openAdministration} />
+            <AccountSettingsSecurityView controller={controller.security} user={controller.user} />
           ) : null}
           {view === "sessions" ? <AccountSettingsSessionsView controller={controller.sessions} /> : null}
+          {view === "usage" && session?.authenticated && AccountUsageView ? (
+            <AccountUsageView key={session.session?.sessionId} session={session} />
+          ) : null}
         </main>
       </DialogBody>
     </LocalizedDialog>

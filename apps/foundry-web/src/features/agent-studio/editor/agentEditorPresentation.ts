@@ -1,6 +1,8 @@
 import type { MessageKey } from "../../../i18n";
+import { CAD_BOQ_TOOL_PRESENTATION } from "./agentCadBoqToolPresentation";
 
 export const AGENT_DETAILS_TOOL_PRESENTATION: Record<string, { titleKey: MessageKey; icon: string }> = {
+  ...CAD_BOQ_TOOL_PRESENTATION,
   "agent.apply_action": { titleKey: "agentStudio.tool.applyAction", icon: "edit" },
   "agent.call_function": { titleKey: "agentStudio.tool.callFunction", icon: "function" },
   "agent.list_action_types": { titleKey: "agentStudio.tool.listActionTypes", icon: "endorsed" },

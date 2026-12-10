@@ -5,16 +5,16 @@ import { loadCodeDiff } from "../codeFileClient";
 
 export function createCodeCommit(repoId: string, context: CodeProjectQueryContext, input: { message: string; files?: string[] }) {
   return apiPost<CodeCommitResponse>(
-    withProjectQuery(`/api/code/repos/${encodeURIComponent(repoId)}/commits`, context.projectContext, context.defaultPortfolio),
+    withProjectQuery(`/api/code/repos/${encodeURIComponent(repoId)}/commits`, context.projectContext),
     input
   );
 }
 
 export async function loadCodeCommitRefreshState(repoId: string, context: CodeProjectQueryContext) {
   const [branchResult, diffResult, commitsResult] = await Promise.all([
-    apiGet<CodeBranchesResponse>(withProjectQuery(`/api/code/repos/${encodeURIComponent(repoId)}/branches`, context.projectContext, context.defaultPortfolio)),
+    apiGet<CodeBranchesResponse>(withProjectQuery(`/api/code/repos/${encodeURIComponent(repoId)}/branches`, context.projectContext)),
     loadCodeDiff(repoId, context),
-    apiGet<CodeCommitsResponse>(withProjectQuery(`/api/code/repos/${encodeURIComponent(repoId)}/commits?limit=20`, context.projectContext, context.defaultPortfolio))
+    apiGet<CodeCommitsResponse>(withProjectQuery(`/api/code/repos/${encodeURIComponent(repoId)}/commits?limit=20`, context.projectContext))
   ]);
   return { branches: branchResult.branches, commits: commitsResult.commits, diff: diffResult.diff };
 }

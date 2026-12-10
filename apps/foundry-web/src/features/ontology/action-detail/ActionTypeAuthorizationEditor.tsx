@@ -40,15 +40,18 @@ interface AuthorizationDrafts {
 
 export function ActionTypeAuthorizationEditor({
   actionType,
+  canEdit = true,
   onCreateActionTypeDraft
 }: {
   actionType: ActionType;
+  canEdit?: boolean;
   onCreateActionTypeDraft: (payload: Record<string, unknown>) => Promise<void>;
 }) {
   const i18n = useI18n();
   const [drafts, setDrafts] = useState(() => authorizationDrafts(editableActionAuthorization(actionType)));
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const editsDisabled = saving || !canEdit;
   const authorization = useMemo(() => authorizationFromDrafts(drafts), [drafts]);
   const issues = useMemo(() => actionAuthorizationIssues(authorization), [authorization]);
   const blockingIssues = issues.filter((issue) => issue.severity === "error");
@@ -91,14 +94,14 @@ export function ActionTypeAuthorizationEditor({
       <div className="action-type-authorization-editor__body">
         <div className="action-type-authorization-editor__grid">
           <IdentifierField
-            disabled={saving}
+            disabled={editsDisabled}
             id="action-authorization-allowedGroups"
             label={i18n.t("actionDetail.authorization.allowedGroups")}
             value={drafts.allowedGroups}
             onChange={(value) => setDrafts((current) => ({ ...current, allowedGroups: value }))}
           />
           <IdentifierField
-            disabled={saving}
+            disabled={editsDisabled}
             id="action-authorization-approvalGroups"
             label={i18n.t("actionDetail.authorization.approvalGroups")}
             value={drafts.approvalGroups}
@@ -109,7 +112,7 @@ export function ActionTypeAuthorizationEditor({
         <div className="action-type-authorization-editor__access-toggle">
           <Checkbox
             checked={drafts.accessConstraintsEnabled}
-            disabled={saving}
+            disabled={editsDisabled}
             label={i18n.t("actionDetail.authorization.accessConstraints")}
             onChange={(event) => setDrafts((current) => ({
               ...current,
@@ -122,13 +125,13 @@ export function ActionTypeAuthorizationEditor({
         {drafts.accessConstraintsEnabled ? (
           <div className="action-type-authorization-editor__boundaries">
             <SecurityBoundaryEditor
-              disabled={saving}
+              disabled={editsDisabled}
               kind="read"
               value={drafts.read}
               onChange={(read) => setDrafts((current) => ({ ...current, read }))}
             />
             <SecurityBoundaryEditor
-              disabled={saving}
+              disabled={editsDisabled}
               kind="write"
               value={drafts.write}
               onChange={(write) => setDrafts((current) => ({ ...current, write }))}
@@ -148,7 +151,7 @@ export function ActionTypeAuthorizationEditor({
         ))}
         {saveError ? <Callout intent="danger">{saveError}</Callout> : null}
         <Button
-          disabled={saving || blockingIssues.length > 0}
+          disabled={editsDisabled || blockingIssues.length > 0}
           intent="primary"
           loading={saving}
           text={i18n.t("actionDetail.metadata.createDraft")}

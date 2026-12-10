@@ -4,15 +4,17 @@ import { platformTenantScope } from "../../../../platform/tenancy/platform_tenan
 import {
   assertPlatformExecutionKindDefinition,
   assertPlatformExecutionUpsert,
+  assertPlatformExecutionExpectedRevision,
   type PlatformExecutionAttemptRecord,
   type PlatformExecutionKernelPersistence,
   type PlatformExecutionKindDefinition,
   type PlatformExecutionListOptions,
   type PlatformExecutionPage,
   type PlatformExecutionRecord,
+  type PlatformExecutionReadPair,
   type PlatformExecutionUpsert
 } from "../../../../platform/executions/platform_execution_kernel.js";
-import { boundedLimit, writeBatchTransactionGuardStatements } from "../platform_persistence_postgres_model.js";
+import { boundedLimit, preciseCursorTimestampSql, writeBatchTransactionGuardStatements } from "../platform_persistence_postgres_model.js";
 import {
   serializedPostgresJsonbBatches,
   serializedPostgresJsonbValue
@@ -28,6 +30,7 @@ import {
 } from "../platform_persistence_postgres_tenant.js";
 
 interface PlatformExecutionRow {
+  cursor_timestamp?: string | null;
   organization_id: string;
   space_id: string;
   namespace: string;
@@ -205,10 +208,22 @@ export async function upsertPostgresPlatformExecution<T>(
   client: pg.PoolClient,
   input: PlatformExecutionUpsert<T>
 ): Promise<PlatformExecutionRecord<T>> {
+  const result = await writePostgresPlatformExecution(client, input);
+  if (!result) throw new Error(`platform execution ${input.executionId} was rejected by its kind or attempt contract`);
+  return result;
+}
+
+export async function compareAndSetPostgresPlatformExecution<T>(client: pg.PoolClient, input: PlatformExecutionUpsert<T>, expectedRevision: number | null): Promise<PlatformExecutionRecord<T> | null> {
+  assertPlatformExecutionExpectedRevision(expectedRevision);
+  return writePostgresPlatformExecution(client, input, { expectedRevision });
+}
+
+async function writePostgresPlatformExecution<T>(client: pg.PoolClient, input: PlatformExecutionUpsert<T>, cas?: { expectedRevision: number | null }): Promise<PlatformExecutionRecord<T> | null> {
   const execution = assertPlatformExecutionUpsert(input);
   const tenantScope = platformTenantScope(execution);
   const payloads = encodedExecutionPayloads(execution);
   const params = executionParams(tenantScope, execution, payloads);
+  params.push(Boolean(cas), cas?.expectedRevision ?? null);
   await setPostgresTenantContext(client, execution);
   await ensurePostgresExecutionPayloads(client, tenantScope, execution.namespace, payloads);
   const result = await client.query<PlatformExecutionRow>(
@@ -238,6 +253,11 @@ export async function upsertPostgresPlatformExecution<T>(
         and attempt_payload.namespace = $3 and attempt_payload.payload_digest = $23
         and attempt_payload.payload = coalesce($21::jsonb, $16::jsonb)
        where coalesce($11::integer, kind.default_max_attempts) >= $10
+         and (not $24::boolean or $25::bigint is null or exists (
+           select 1 from platform_executions current
+           where current.organization_id=$1 and current.space_id=$2 and current.namespace=$3 and current.execution_id=$4
+             and current.revision=$25 and current.kind_id=$5 and current.project_id is not distinct from $7::text
+         ))
        on conflict (organization_id, space_id, namespace, execution_id)
        do update set kind_id = excluded.kind_id,
                      parent_execution_id = excluded.parent_execution_id,
@@ -258,6 +278,9 @@ export async function upsertPostgresPlatformExecution<T>(
                      updated_at = excluded.updated_at,
                      updated_by = excluded.updated_by
        where excluded.current_attempt >= platform_executions.current_attempt
+         and (not $24::boolean or ($25::bigint is not null and platform_executions.revision=$25
+           and platform_executions.kind_id=excluded.kind_id
+           and platform_executions.project_id is not distinct from excluded.project_id))
        returning organization_id, space_id, namespace, execution_id, kind_id, parent_execution_id,
                  project_id, resource_id, correlation_id, status, current_attempt, max_attempts,
                  priority, queued_at, started_at, finished_at, revision, created_at, created_by,
@@ -315,7 +338,7 @@ export async function upsertPostgresPlatformExecution<T>(
   );
   const row = result.rows[0];
   if (!row) {
-    throw new Error(`platform execution ${execution.executionId} was rejected by its kind or attempt contract`);
+    return null;
   }
   return platformExecutionFromRow<T>({
     ...row,
@@ -400,7 +423,7 @@ export async function upsertPostgresPlatformExecutions<T>(
                          updated_at = excluded.updated_at,
                          updated_by = excluded.updated_by
            where excluded.current_attempt >= platform_executions.current_attempt
-           returning organization_id, space_id, namespace, execution_id, current_attempt
+           returning organization_id, space_id, namespace, execution_id, current_attempt, started_at
          ), claimed as (
            insert into platform_execution_attempt_refs
             (organization_id, space_id, namespace, execution_id, attempt, attempt_started_at)
@@ -528,6 +551,25 @@ export class PostgresPlatformExecutionKernelPersistence implements PlatformExecu
     }
   }
 
+  async compareAndSetExecution<T>(execution: PlatformExecutionUpsert<T>, expectedRevision: number | null): Promise<PlatformExecutionRecord<T> | null> {
+    await this.ready();
+    assertPlatformExecutionExpectedRevision(expectedRevision);
+    const client = await this.pool.connect();
+    let operationFailed = false;
+    try {
+      await client.query("begin");
+      for (const statement of writeBatchTransactionGuardStatements()) await client.query(statement);
+      const saved = await compareAndSetPostgresPlatformExecution(client, execution, expectedRevision);
+      // A rejected CAS must not leave unreferenced payload blobs behind.
+      await client.query(saved ? "commit" : "rollback");
+      return saved;
+    } catch (error) {
+      operationFailed = true;
+      await client.query("rollback");
+      throw error;
+    } finally { await releasePostgresTenantClient(client, operationFailed); }
+  }
+
   async upsertExecutions<T>(executions: PlatformExecutionUpsert<T>[]): Promise<void> {
     if (!executions.length) return;
     await this.ready();
@@ -564,6 +606,62 @@ export class PostgresPlatformExecutionKernelPersistence implements PlatformExecu
     return result.rows[0] ? platformExecutionFromRow<T>(result.rows[0]) : null;
   }
 
+  /** Two fresh autocommit reads, one captured tenant, and no callback-owned client. */
+  async withExecutionReadPair<T>(namespace: string, firstExecutionId: string, tenantScope: PlatformTenantScope,
+    work: (reader: PlatformExecutionReadPair) => Promise<T>): Promise<T> {
+    const captured = platformTenantScope({...tenantScope});
+    const tenant = {organizationId: captured.organizationId, spaceId: captured.spaceId};
+    const boundNamespace = namespace, boundFirstId = firstExecutionId;
+    await this.ready();
+    const client = await this.pool.connect();
+    let operationFailed = false;
+    try {
+      await setPostgresTenantContext(client, tenant);
+      let active = true, busy = false, phase = 0, failed = false, failure: unknown;
+      const pending = new Set<Promise<unknown>>();
+      const fail = (error: unknown) => {if (!failed) {failed = true; failure = error;} return failure;};
+      const read = <V>(expected: number, executionId: string): Promise<PlatformExecutionRecord<V> | null> => {
+        if (!active) return Promise.reject(new Error("Execution read pair is closed"));
+        if (failed) return Promise.reject(failure);
+        if (busy || phase !== expected) return Promise.reject(fail(new Error("Execution read pair order is invalid")));
+        busy = true;
+        const task = (async () => {
+          try {
+            const result = await client.query<PlatformExecutionRow>(
+              `select * from platform_execution_records
+       where organization_id = $1 and space_id = $2 and namespace = $3 and execution_id = $4`,
+              [tenant.organizationId, tenant.spaceId, boundNamespace, executionId]
+            );
+            const value = result.rows[0] ? platformExecutionFromRow<V>(result.rows[0]) : null;
+            phase++;
+            return value;
+          } catch (error) {fail(error); throw error;} finally {busy = false;}
+        })();
+        pending.add(task);
+        void task.then(() => pending.delete(task), () => pending.delete(task));
+        return task;
+      };
+      const reader: PlatformExecutionReadPair = Object.freeze({
+        readFirst: <V = unknown>() => read<V>(0, boundFirstId),
+        readSecond: <V = unknown>(executionId: string) => read<V>(1, executionId)
+      });
+      try {
+        const value = await work(reader);
+        if (failed) throw failure;
+        if (phase !== 2 || busy) throw fail(new Error("Execution read pair must complete both reads"));
+        return value;
+      } finally {
+        active = false;
+        await Promise.allSettled([...pending]);
+      }
+    } catch (error) {operationFailed = true; throw error;}
+    finally {
+      // A cleanup failure must not replace the original callback/query/abort reason.
+      try {await releasePostgresTenantClient(client, operationFailed);}
+      catch (error) {if (!operationFailed) throw error;}
+    }
+  }
+
   async listExecutions<T>(options: PlatformExecutionListOptions): Promise<PlatformExecutionPage<T>> {
     await this.ready();
     const tenant = platformTenantScope(options);
@@ -582,22 +680,33 @@ export class PostgresPlatformExecutionKernelPersistence implements PlatformExecu
       params.push(value);
       where.push(`${column} = $${params.length}`);
     }
+    if (options.statuses !== undefined) {
+      params.push(options.statuses);
+      where.push(`status = any($${params.length}::text[])`);
+    }
     if (options.bodyContains && Object.keys(options.bodyContains).length) {
       params.push(serializedPostgresJsonbValue(options.bodyContains, { valueLabel: "execution body filter" }).json);
       where.push(`body @> $${params.length}::jsonb`);
     }
+    if (options.updatedAtOrAfter) {
+      params.push(options.updatedAtOrAfter);
+      where.push(`updated_at >= $${params.length}::timestamptz`);
+    }
+    const ascending = options.order === "oldest";
+    const direction = ascending ? "asc" : "desc";
+    const cursorComparison = ascending ? ">" : "<";
     if (options.cursor) {
       params.push(options.cursor.updatedAt, options.cursor.executionId);
-      where.push(`(updated_at < $${params.length - 1}::timestamptz
-        or (updated_at = $${params.length - 1}::timestamptz and execution_id < $${params.length}))`);
+      where.push(`(updated_at ${cursorComparison} $${params.length - 1}::timestamptz
+        or (updated_at = $${params.length - 1}::timestamptz and execution_id ${cursorComparison} $${params.length}))`);
     }
     params.push(limit + 1);
     const result = await queryPostgresTenant<PlatformExecutionRow>(
       this.pool,
       tenant,
-      `select * from platform_execution_records
+      `select *, ${preciseCursorTimestampSql("updated_at")} from platform_execution_records
        where ${where.join(" and ")}
-       order by updated_at desc, execution_id desc
+       order by updated_at ${direction}, execution_id ${direction}
        limit $${params.length}`,
       params
     );
@@ -605,7 +714,7 @@ export class PostgresPlatformExecutionKernelPersistence implements PlatformExecu
     const last = result.rows.length > limit ? rows.at(-1) : undefined;
     return {
       executions: rows.map(platformExecutionFromRow<T>),
-      ...(last ? { nextCursor: { updatedAt: iso(last.updated_at), executionId: last.execution_id } } : {})
+      ...(last ? { nextCursor: { updatedAt: last.cursor_timestamp ?? iso(last.updated_at), executionId: last.execution_id } } : {})
     };
   }
 

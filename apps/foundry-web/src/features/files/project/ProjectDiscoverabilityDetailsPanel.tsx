@@ -55,10 +55,7 @@ export function ProjectDiscoverabilityDetailsPanel({
             <dt>{i18n.t("files.status")}</dt>
             <dd><Tag intent={project.status === "active" ? "success" : "none"} minimal>{project.status}</Tag></dd>
           </div>
-          <div>
-            <dt>{i18n.t("files.portfolio")}</dt>
-            <dd>{project.portfolio || i18n.t("files.noPortfolio")}</dd>
-          </div>
+          
         </dl>
       </section>
       <section className="project-discoverability-section">

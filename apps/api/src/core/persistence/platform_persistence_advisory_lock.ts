@@ -171,6 +171,8 @@ export function platformAdvisoryLockConnectionSlotCapacity(
 export class PlatformPersistenceAdvisoryLockConnectionAdmission {
   private active = 0;
   private readonly waiters: PlatformPersistenceAdvisoryLockConnectionWaiter[] = [];
+  private closed = false;
+  private readonly drainWaiters: (() => void)[] = [];
 
   constructor(
     readonly capacity: number,
@@ -191,7 +193,22 @@ export class PlatformPersistenceAdvisoryLockConnectionAdmission {
     };
   }
 
+  close(): void {
+    this.closed = true;
+    for (const waiter of this.waiters.splice(0)) {
+      waiter.settled = true;
+      if (waiter.timeoutHandle) clearTimeout(waiter.timeoutHandle);
+      waiter.reject(new Error("Persistence connection admission is closed"));
+    }
+  }
+
+  async drained(): Promise<void> {
+    if (this.active === 0) return;
+    await new Promise<void>(resolve => this.drainWaiters.push(resolve));
+  }
+
   async enter(timeoutMs: number): Promise<PlatformPersistenceAdvisoryLockPermit> {
+    if (this.closed) throw new Error("Persistence connection admission is closed");
     if (this.active < this.capacity) {
       this.active += 1;
       return this.permit();
@@ -224,6 +241,7 @@ export class PlatformPersistenceAdvisoryLockConnectionAdmission {
         released = true;
         this.active = Math.max(0, this.active - 1);
         this.admitNext();
+        if (this.active === 0) for (const resolve of this.drainWaiters.splice(0)) resolve();
       }
     };
   }

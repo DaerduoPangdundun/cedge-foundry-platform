@@ -4,6 +4,62 @@ import type {
 } from "#shared/sql-studio";
 
 export const SQL_STUDIO_TABLE_ROUTE_PARAM = "sqlTable";
+export const SQL_STUDIO_WORKSHEET_ROUTE_PARAM = "worksheetId";
+const publishedFunctionParams = ["sqlFunctionId", "sqlFunctionVersion", "sqlFunctionResourceId"] as const;
+
+export type SqlStudioPublishedFunctionRouteTarget = {
+  projectId: string;
+  worksheetId: string;
+  functionId: string;
+  version: string;
+  functionResourceId?: string;
+};
+
+export function sqlStudioWorksheetPath(projectId: string, worksheetId: string): string {
+  return `/foundry/?${new URLSearchParams({
+    section: "sqlStudio", projectId, [SQL_STUDIO_WORKSHEET_ROUTE_PARAM]: worksheetId
+  })}`;
+}
+
+export function sqlStudioPublishedFunctionPath(target: SqlStudioPublishedFunctionRouteTarget): string {
+  const params = new URLSearchParams({
+    section: "sqlStudio", projectId: target.projectId, [SQL_STUDIO_WORKSHEET_ROUTE_PARAM]: target.worksheetId,
+    sqlFunctionId: target.functionId, sqlFunctionVersion: target.version
+  });
+  if (target.functionResourceId) params.set("sqlFunctionResourceId", target.functionResourceId);
+  return `/foundry/?${params}`;
+}
+
+export function sqlStudioPublishedFunctionRouteTarget(href: string): SqlStudioPublishedFunctionRouteTarget | null | undefined {
+  const { searchParams } = new URL(href, "http://localhost");
+  if (searchParams.get("section") !== "sqlStudio" || !publishedFunctionParams.some(key => searchParams.has(key))) return undefined;
+  const projectId = searchParams.get("projectId")?.trim();
+  const worksheetId = searchParams.get(SQL_STUDIO_WORKSHEET_ROUTE_PARAM)?.trim();
+  const functionId = searchParams.get("sqlFunctionId")?.trim();
+  const version = searchParams.get("sqlFunctionVersion")?.trim();
+  if (!projectId || !worksheetId || !functionId || !version) return null;
+  return { projectId, worksheetId, functionId, version, functionResourceId: searchParams.get("sqlFunctionResourceId")?.trim() || undefined };
+}
+
+export function clearSqlStudioPublishedFunctionRouteTarget(url: URL): void {
+  if (!publishedFunctionParams.some(key => url.searchParams.has(key))) return;
+  for (const key of publishedFunctionParams) url.searchParams.delete(key);
+  url.searchParams.delete(SQL_STUDIO_WORKSHEET_ROUTE_PARAM);
+}
+
+export function consumeSqlStudioWorksheetRouteTarget(
+  workspace: Pick<SqlStudioWorkspace, "project" | "worksheets">
+) {
+  if (typeof window === "undefined") return null;
+  const url = new URL(window.location.href);
+  const worksheetId = url.searchParams.get(SQL_STUDIO_WORKSHEET_ROUTE_PARAM)?.trim();
+  if (!worksheetId || url.searchParams.get("section") !== "sqlStudio"
+    || publishedFunctionParams.some(key => url.searchParams.has(key))
+    || url.searchParams.get("projectId") !== workspace.project.id) return null;
+  url.searchParams.delete(SQL_STUDIO_WORKSHEET_ROUTE_PARAM);
+  window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
+  return { worksheetId, worksheet: workspace.worksheets.find((worksheet) => worksheet.id === worksheetId) ?? null };
+}
 
 export function sqlStudioTableRouteTargetFromHref(
   href = typeof window === "undefined" ? null : window.location.href

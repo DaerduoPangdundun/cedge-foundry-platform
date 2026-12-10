@@ -1,5 +1,5 @@
 import { Button, Icon, InputGroup } from "@blueprintjs/core";
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { useI18n } from "../../../i18n/context";
 import type { FileExplorerRecord } from "../../../shared/types";
 
@@ -15,6 +15,8 @@ export function CreateObjectTypeSaveLocationStep({
   onProjectChange: (projectId: string) => void;
 }) {
   const i18n = useI18n();
+  const pickerId = useId();
+  const triggerId = `${pickerId}-trigger`;
   const [pickerOpen, setPickerOpen] = useState(true);
   const [permissionsOpen, setPermissionsOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -22,12 +24,13 @@ export function CreateObjectTypeSaveLocationStep({
     const normalizedQuery = query.trim().toLocaleLowerCase(i18n.locale);
     if (!normalizedQuery) return projectOptions;
     return projectOptions.filter((project) =>
-      `${project.portfolio} ${project.name} ${project.id}`.toLocaleLowerCase(i18n.locale).includes(normalizedQuery)
+      `${project.name} ${project.id}`.toLocaleLowerCase(i18n.locale).includes(normalizedQuery)
     );
   }, [i18n.locale, projectOptions, query]);
   const selectedProjectLabel = selectedProject
-    ? (selectedProject.portfolio ? `${selectedProject.portfolio} / ${selectedProject.name}` : selectedProject.name)
+    ? (selectedProject.name)
     : i18n.t("objectWizard.selectProject");
+  const closePicker = () => { setPickerOpen(false); document.getElementById(triggerId)?.focus(); };
 
   return (
     <div className="object-wizard-stack object-wizard-save-location-step">
@@ -42,8 +45,10 @@ export function CreateObjectTypeSaveLocationStep({
             <Icon icon="caret-down" />
           </div>
           <Button
+            id={triggerId}
             aria-expanded={pickerOpen}
             aria-haspopup="listbox"
+            aria-controls={pickerId}
             className="object-wizard-save-browser-toggle"
             rightIcon={pickerOpen ? "chevron-up" : "chevron-down"}
             onClick={() => setPickerOpen((open) => !open)}
@@ -52,58 +57,37 @@ export function CreateObjectTypeSaveLocationStep({
           </Button>
         </div>
         {pickerOpen ? (
-          <div className="object-wizard-project-picker">
-            <div className="object-wizard-project-search-row">
-              <InputGroup
-                autoFocus
-                aria-label={i18n.t("objectWizard.searchProjects")}
-                leftIcon="search"
-                placeholder={i18n.t("objectWizard.searchProjects")}
-                value={query}
-                onChange={(event) => setQuery(event.currentTarget.value)}
-              />
-              <span className="object-wizard-project-filter">
-                <Icon icon="filter" />
-                {i18n.t("objectWizard.projectFilter")}
-              </span>
-            </div>
-            <div className="object-wizard-project-breadcrumbs">
-              <span>{i18n.t("objectWizard.allLocations")}</span>
-              <Icon icon="chevron-right" />
-              <span>{i18n.t("objectWizard.allProjects")}</span>
-              {selectedProject?.portfolio ? (
-                <>
-                  <Icon icon="chevron-right" />
-                  <span>{selectedProject.portfolio}</span>
-                </>
-              ) : null}
-            </div>
-            <div className="object-wizard-project-picker-list" role="listbox">
-              {visibleProjects.length ? visibleProjects.map((project) => (
-                <Button
-                  aria-selected={project.id === selectedProjectId}
-                  className={project.id === selectedProjectId ? "selected" : ""}
-                  key={project.id}
-                  role="option"
-                  type="button"
-                  onClick={() => {
-                    onProjectChange(project.id);
-                    setQuery("");
-                  }}
-                >
-                  <Icon icon={(project.icon || "folder-close") as never} />
-                  <span>
-                    <strong>{project.name}</strong>
-                    <small>{project.portfolio || project.id}</small>
-                  </span>
-                  {project.id === selectedProjectId ? <Icon icon="tick-circle" /> : <Icon icon="chevron-right" />}
-                </Button>
-              )) : (
-                <small className="object-wizard-project-picker-empty">{i18n.t("objectWizard.noProjectMatches")}</small>
-              )}
+          <div className="object-wizard-save-project-picker" onKeyDown={event => {
+            if (event.key === "Escape") { event.preventDefault(); closePicker(); }
+          }}>
+            <InputGroup aria-label={i18n.t("objectWizard.searchProjects")} placeholder={i18n.t("objectWizard.searchProjects")}
+              leftIcon="search" value={query} onChange={event => setQuery(event.currentTarget.value)}
+              onKeyDown={event => {
+                if (event.key === "ArrowDown") {
+                  event.preventDefault(); document.getElementById(pickerId)?.querySelector<HTMLElement>('[role="option"][tabindex="0"]')?.focus();
+                }
+              }} />
+            <strong>{i18n.t("objectWizard.allProjects")}</strong>
+            <div id={pickerId} role="listbox" aria-label={i18n.t("objectWizard.saveProject")}>
+              {visibleProjects.map((project, index) => (
+                <Button key={project.id} fill alignText="left" type="button" role="option" aria-selected={project.id === selectedProjectId}
+                  tabIndex={project.id === selectedProjectId || index === 0 && !visibleProjects.some(item => item.id === selectedProjectId) ? 0 : -1}
+                  onClick={() => { onProjectChange(project.id); closePicker(); }}
+                  onKeyDown={event => {
+                    const options = Array.from(event.currentTarget.parentElement?.querySelectorAll<HTMLElement>('[role="option"]') ?? []);
+                    const current = options.indexOf(event.currentTarget);
+                    const target = event.key === "ArrowDown" ? (current + 1) % options.length
+                      : event.key === "ArrowUp" ? (current + options.length - 1) % options.length
+                      : event.key === "Home" ? 0 : event.key === "End" ? options.length - 1 : -1;
+                    if (target >= 0) { event.preventDefault(); options[target]?.focus(); }
+                    else if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onProjectChange(project.id); closePicker(); }
+                  }}>{project.name}</Button>
+              ))}
+              {!visibleProjects.length ? <p role="status">{i18n.t("objectWizard.noProjectMatches")}</p> : null}
             </div>
           </div>
         ) : null}
+
         {!selectedProject ? (
           <div className="object-wizard-location-empty" role="status">
             <Icon icon="folder-open" />

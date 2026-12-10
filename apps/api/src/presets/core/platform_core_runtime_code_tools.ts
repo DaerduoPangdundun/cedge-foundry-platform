@@ -30,14 +30,12 @@ import {
 } from "./platform_core_runtime_concurrency.js";
 
 function codeProjectContextFromProject(project: PlatformProjectRecord): CodeProjectContext {
-  const portfolio = project.portfolio || "Runtime Workspace";
   const name = project.name || project.projectId;
   return {
     projectId: project.projectId,
     name,
-    portfolio,
-    location: `/${portfolio}/${name}`,
-    pathSegments: [portfolio, name]
+    location: `/${name}`,
+    pathSegments: [name]
   };
 }
 
@@ -45,7 +43,6 @@ function fallbackCodeProjectContext(projectId: string): CodeProjectContext {
   return {
     projectId,
     name: projectId,
-    portfolio: "Runtime Workspace",
     location: `/Runtime Workspace/${projectId}`,
     pathSegments: ["Runtime Workspace", projectId]
   };

@@ -52,7 +52,7 @@ export function ObjectDetailHeader({
   saveDisabledReason?: string;
   validationStatus: ObjectValidationStatus;
   onDelete: () => void;
-  onEditIcon: () => void;
+  onEditIcon?: () => void;
   onOpenObjectExplorer: () => void;
   onReset: () => void;
   onSave: () => void;
@@ -69,10 +69,12 @@ export function ObjectDetailHeader({
         <Button
           aria-label={i18n.t("objectWizard.icon")}
           className="object-detail-title__icon"
+          disabled={!onEditIcon}
           icon={(icon?.trim() || "cube") as never}
           minimal
           onClick={onEditIcon}
           style={iconStyle}
+          title={onEditIcon ? i18n.t("objectWizard.icon") : saveDisabledReason}
         />
         <div>
           <div className="object-detail-title__heading">

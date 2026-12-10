@@ -533,6 +533,29 @@
 
 .dc-home-table table {
   width: 100%;
+  table-layout: fixed;
+}
+
+.dc-home-table th:nth-child(2),
+.dc-home-table th:nth-child(3) {
+  width: 150px;
+}
+
+.dc-home-table th:last-child {
+  width: 170px;
+}
+
+.dc-home-table th,
+.dc-home-table td:last-child {
+  white-space: nowrap;
+}
+
+.dc-home-table td {
+  vertical-align: middle;
+}
+
+.dc-home-file-link > span {
+  min-width: 0;
 }
 
 .dc-home-table th {

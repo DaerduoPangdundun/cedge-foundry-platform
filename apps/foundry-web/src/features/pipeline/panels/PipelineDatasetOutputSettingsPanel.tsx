@@ -94,7 +94,7 @@ export function PipelineDatasetOutputSettingsPanel({
           {KEYED_WRITE_MODES.has(writeMode) ? (
             <div className="pipeline-dataset-output-settings__keys">
               <strong>{i18n.t("pipeline.outputConfig.primaryKeys")}</strong>
-              {columns.map((column) => (
+              {outputColumns.map((column) => (
                 <Checkbox
                   checked={primaryKeyColumnKeys.includes(column.key)}
                   key={column.key}
@@ -133,7 +133,7 @@ export function PipelineDatasetOutputSettingsPanel({
                 })}
                 options={[
                   { value: "", label: i18n.t("pipeline.outputConfig.selectBooleanColumn") },
-                  ...columns
+                  ...outputColumns
                     .filter((column) => ["boolean", "bool"].includes(column.type.toLowerCase()))
                     .map((column) => ({ value: column.key, label: column.label || column.key }))
                 ]}

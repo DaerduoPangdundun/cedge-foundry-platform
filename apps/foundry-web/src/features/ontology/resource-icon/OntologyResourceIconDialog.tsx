@@ -12,7 +12,8 @@ export function OntologyResourceIconDialog({
   iconColor,
   isOpen,
   onClose,
-  onSave
+  onSave,
+  saveText
 }: {
   defaultIcon: string;
   defaultIconColor: string;
@@ -21,6 +22,7 @@ export function OntologyResourceIconDialog({
   isOpen: boolean;
   onClose: () => void;
   onSave: (icon: string, iconColor: string) => Promise<void> | void;
+  saveText?: string;
 }) {
   const i18n = useI18n();
   const [draftIcon, setDraftIcon] = useState(icon?.trim() || defaultIcon);
@@ -119,7 +121,7 @@ export function OntologyResourceIconDialog({
         <div className={Classes.DIALOG_FOOTER_ACTIONS}>
           <Button disabled={saving} onClick={onClose}>{i18n.t("common.cancel")}</Button>
           <Button disabled={saving} intent="primary" loading={saving} onClick={() => void save()}>
-            {i18n.t("common.save")}
+            {saveText ?? i18n.t("common.save")}
           </Button>
         </div>
       </div>

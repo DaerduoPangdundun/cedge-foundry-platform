@@ -1,11 +1,26 @@
+// CEDGE-RL-PROVENANCE: FP-AGENT-2A6E5C90 | Powered by Cedge Research Lab.
 export { loadAgentConfig, type AgentConfig, type ProviderConfig, type ProviderKind } from "./config.js";
 export { loadDotEnv } from "./env.js";
+export {
+  withLlmExecutionBudget,
+  sharedLlmExecutionBudgetSnapshot,
+  estimateLlmExecutionInput,
+  type LlmExecutionBudgetLimits,
+  type LlmExecutionBudgetSnapshot
+} from "./llm_execution_budget.js";
+export {withLlmExecutionAccounting,type LlmExecutionAccounting} from "./llm_execution_accounting.js";
+export {
+  fetchLlmProviderWithEvidence, isLlmProviderAttemptEvidence, withLlmProviderAttemptEvidence,
+  type LlmProviderAttemptEvidence
+} from "./llm_provider_attempt.js";
+export { separateLeadingReasoning, type SeparatedLeadingReasoning } from "./reasoning.js";
 export {
   ensureDirectConnectionForLocalModelEndpoint,
   isLocalModelEndpoint
 } from "./model_endpoint_network.js";
 export {
   OpenAICompatibleChat,
+  completeChatWithExecutionBudget,
   LlmError,
   type ChatCompletionOptions,
   type ChatCompletionResponseFormat,

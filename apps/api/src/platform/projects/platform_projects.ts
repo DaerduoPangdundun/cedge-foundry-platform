@@ -1,11 +1,25 @@
+import {registerProjectReadConnectionService} from "./access/platform_project_read_connection.js";
+import {createProjectCommandPorts} from "./commands/platform_project_command_service.js";
+import {registerProjectAuthorityMetadataService, assertProjectAuthorityMetadataAccess} from "./access/platform_project_authority_metadata_snapshot.js";
+import { assertProjectLifecycleOperation, guardPlatformProjectLifecycle } from "./lifecycle/platform_project_lifecycle.js";
 import { createHash, randomUUID } from "node:crypto";
+import {createPlatformProjectRecord} from './model/platform_project_creation.js';
+import { validateProjectResourceParentFolder } from "./resources/platform_project_resource_hierarchy.js";
+import { projectResourceReadExclusions } from "./resources/platform_project_resource_read_access.js";
+import { withProjectResourceMutationLock } from "./resources/platform_project_resource_mutation_lock.js";
+import { platformGeneratedJoinTableContract } from "../../ontology/maintenance/platform_ontology_generated_join_table_maintenance.js";
+import { readGeneratedJoinEdgeSnapshot } from "../../ontology/storage/platform_ontology_generated_join_edge_snapshot.js";
+import { AGENT_LIFECYCLE_RESOURCE_RENAME } from "./platform_project_contract.js";
+import {
+  createProjectResourceUpdatePreparer,
+  projectResourceUpdateOperations,
+  type PreparedProjectResourceUpdate
+} from "./resources/platform_project_resource_updates.js";
 import {
   CODE_REPOSITORY_RESOURCE_TYPE,
   DATA_PIPELINE_RESOURCE_TYPE,
   MODEL_RESOURCE_TYPE,
   MODEL_TRAINING_JOB_RESOURCE_TYPE,
-  OFFICIAL_DEMO_PROJECT,
-  OFFICIAL_DEMO_PROJECT_ID,
   RUNTIME_NOTEPAD_RESOURCE_TYPE,
   SQL_STUDIO_PROJECT,
   type PlatformProjectDefinition
@@ -13,12 +27,7 @@ import {
 import {
   INTERNAL_PLATFORM_PROJECT_DEFINITION,
   isInternalPlatformProjectId
-} from "./platform_project_infrastructure.js";
-import {
-  officialDemoResourceFileMetadata,
-  officialDemoResourceFileRecordsForResource,
-  readOfficialDemoResourceFileContent
-} from "./platform_project_official_demo.js";
+} from "./lifecycle/platform_project_infrastructure.js";
 import type {
   PlatformProjectCreateRequest,
   PlatformProjectListResponse,
@@ -33,8 +42,6 @@ import type {
   PlatformProjectAccessOptions,
   PlatformProjectRecord,
   PlatformProjectResourceAction,
-  PlatformProjectResourceAtomicUpdate,
-  PlatformProjectResourceAtomicUpdateOptions,
   PlatformProjectResourceCreateRequest,
   PlatformProjectResourceFileCompactionResponse,
   PlatformProjectResourceFileContentResponse,
@@ -68,7 +75,7 @@ import {
   decodeProjectResourceFileTransactionCursor,
   normalizeProjectResourceFileFallbackBranchNames,
   normalizeProjectResourceFileBranchName
-} from "./platform_project_resource_file_persistence.js";
+} from "./files/platform_project_resource_file_persistence.js";
 import {
   decodeProjectCursor,
   encodeProjectCursor,
@@ -80,7 +87,7 @@ import {
   type PlatformProjectOntologyResourceAccessStoredPolicy,
   type PlatformProjectOntologyResourceAccessTarget,
   type PlatformProjectResourceCursor
-} from "./platform_project_resource_persistence.js";
+} from "./resources/platform_project_resource_persistence.js";
 import {
   applyResourceUpdate,
   applyProjectUpdate,
@@ -90,7 +97,6 @@ import {
   assertProjectResourcePermission,
   assertSafeId,
   boundedLimit,
-  buildProjectRecord,
   buildResourceRecord,
   normalizeProjectMembers,
   normalizeProjectOntologyResourceAccess,
@@ -114,14 +120,20 @@ import {
   textValue,
   withoutInlineResourceFiles,
   withoutResourceFileReferences
-} from "./platform_project_model.js";
-import { PlatformProjectError } from "./platform_project_errors.js";
+} from "./model/platform_project_model.js";
+import { PlatformProjectError } from "./model/platform_project_errors.js";
+import { freeApplicationPublicationRequiresManagement } from "./resources/platform_free_application_publication_guard.js";
 import {
   assertProjectAccessElevation,
   projectAccessAuditEvidence,
   projectAccessIsElevated
-} from "./platform_project_access_elevation.js";
-import { createPlatformProjectResourceFileService } from "./platform_project_resource_file_service.js";
+} from "./access/platform_project_access_elevation.js";
+import { createPlatformProjectResourceFileService } from "./files/platform_project_resource_file_service.js";
+import {
+  bindPipelineDatasetManifest,
+  PIPELINE_DATASET_OUTPUT_COMMIT,
+  pipelineDatasetOutputReceiptOperation
+} from "./files/platform_project_pipeline_dataset_output.js";
 import type {
   PlatformPersistenceService,
   PlatformPersistenceWriteOperation
@@ -145,7 +157,7 @@ import {
   rethrowConfiguredPersistenceError
 } from "../../core/persistence/platform_persistence_helpers.js";
 import type { PlatformStorageOptions } from "../../core/persistence/platform_storage.js";
-import type { PlatformSavedObjectSetCursor } from "../objects/platform_object_index_persistence.js";
+import type { PlatformSavedObjectSetCursor } from "../objects/index/platform_object_index_persistence.js";
 import {
   platformTenantScope,
   type PlatformTenantScope
@@ -200,7 +212,7 @@ function projectRecordWithEffectiveAccess(
     .filter((member) => principalIds.has(member.principalId) || principalIds.has(member.principalId.toLowerCase()))
     .map((member) => member.principalId);
   const platformPermission = Boolean(assertProjectAccessElevation(options));
-  const publicRead = BUILT_IN_RESOURCE_PROJECT_IDS.has(project.projectId);
+  const publicRead = isBuiltInResourceProject(project.projectId);
   return {
     ...project,
     effectiveAccess: {
@@ -210,7 +222,7 @@ function projectRecordWithEffectiveAccess(
       canReadResources: platformPermission || Boolean(role) || publicRead,
       canWriteResources: platformPermission || role === "owner" || role === "member",
       canManageProject: platformPermission || role === "owner",
-      canManageMembers: !BUILT_IN_RESOURCE_PROJECT_IDS.has(project.projectId)
+      canManageMembers: !isBuiltInResourceProject(project.projectId)
         && (platformPermission || role === "owner")
     }
   };
@@ -220,7 +232,7 @@ function compareProjectListRecords(left: PlatformProjectRecord, right: PlatformP
   return right.updatedAt.localeCompare(left.updatedAt) || right.projectId.localeCompare(left.projectId);
 }
 
-export { PlatformProjectError } from "./platform_project_errors.js";
+export { PlatformProjectError } from "./model/platform_project_errors.js";
 export type {
   PlatformProjectCreateRequest,
   PlatformProjectListResponse,
@@ -261,7 +273,7 @@ import {
   PROJECTS_AREA,
   assertResourceProjectPermission,
   assertResourceProjectReadPermission,
-  BUILT_IN_RESOURCE_PROJECT_IDS,
+  isBuiltInResourceProject,
   boundedProjectResourceSearchTotalLimit,
   builtInProjectResourceRecords as sharedBuiltInProjectResourceRecords,
   confirmedProjectResourceFileProjectionPublish,
@@ -293,13 +305,14 @@ import {
   writeProjectRecord,
   writeResourceRecord,
   writeResourceRecordWithDatasetKernelProjection
-} from "./platform_projects_helpers.js";
-import { DEFAULT_PROJECT_RESOURCE_TYPES } from "./platform_project_resource_types.js";
-import { assertMarketplaceProjectMutationAllowed } from "./platform_project_marketplace_lock.js";
-export { DEFAULT_PROJECT_RESOURCE_TYPES } from "./platform_project_resource_types.js";
+} from "./model/platform_projects_helpers.js";
+import { DEFAULT_PROJECT_RESOURCE_TYPES } from "./resources/platform_project_resource_types.js";
+import { createProjectMapCopy } from "./resources/platform_project_map_copy.js";
+import { assertMarketplaceProjectMutationAllowed } from "./resources/platform_project_marketplace_lock.js";
+export { DEFAULT_PROJECT_RESOURCE_TYPES } from "./resources/platform_project_resource_types.js";
 export { convergeBuiltInProjectCatalog };
 
-const SQL_STUDIO_PROJECT_LOCATION = `/${SQL_STUDIO_PROJECT.portfolio}/${SQL_STUDIO_PROJECT.projectName}`;
+const SQL_STUDIO_PROJECT_LOCATION = `/${SQL_STUDIO_PROJECT.projectName}`;
 
 function projectResourceVisibleForStatus(
   resource: PlatformProjectResourceRecord,
@@ -343,7 +356,7 @@ function projectResourceVisibleForAccess(
   options: PlatformProjectAccessOptions,
   builtInResourceIds: Set<string> = builtInProjectResourceIdSet(resource.projectId)
 ): boolean {
-  if (!BUILT_IN_RESOURCE_PROJECT_IDS.has(resource.projectId)) return true;
+  if (!isBuiltInResourceProject(resource.projectId)) return true;
   if (builtInResourceIds.has(resource.resourceId)) return true;
   return projectAccessIsElevated(options, "resource.read", {
     projectId: resource.projectId,
@@ -430,7 +443,8 @@ async function convergeProjectResourceReference(
       options.actorGroups,
       storage,
       persistence,
-      options
+      options,
+      sourceResourceId
     );
   }
   const source = await readResourceRecord(
@@ -518,7 +532,7 @@ function builtInProjectResourceRecords(projectId: string): PlatformProjectResour
         resourceId: "j79-b6c2-f852825f41e7",
         name: "analytics_tables",
         createdAt: "2026-04-27T13:04:00.000Z",
-        createdBy: "Taylor Gregoire-Wright",
+        createdBy: "Platform sample data",
         updatedAt: "2026-04-29T13:31:50.000Z",
         updatedBy: "Platform",
         views: 4
@@ -527,9 +541,9 @@ function builtInProjectResourceRecords(projectId: string): PlatformProjectResour
         resourceId: "raw_data",
         name: "raw_data",
         createdAt: "2026-04-27T13:04:00.000Z",
-        createdBy: "Taylor Gregoire-Wright",
+        createdBy: "Platform sample data",
         updatedAt: "2026-04-27T13:04:33.000Z",
-        updatedBy: "Taylor Gregoire-Wright",
+        updatedBy: "Platform sample data",
         views: 4
       }),
       ...[
@@ -547,9 +561,9 @@ function builtInProjectResourceRecords(projectId: string): PlatformProjectResour
         kind: "file",
         parentFolderId: "raw_data",
         createdAt: updatedAt,
-        createdBy: "Taylor Gregoire-Wright",
+        createdBy: "Platform sample data",
         updatedAt,
-        updatedBy: "Taylor Gregoire-Wright"
+        updatedBy: "Platform sample data"
       }))
     ];
   }
@@ -590,62 +604,18 @@ function readResourceRecord(
   );
 }
 
-function resourceParentFolderId(resource: PlatformProjectResourceRecord): string | null {
-  const parentFolderId = resource.metadata?.parentFolderId;
-  if (parentFolderId === undefined || parentFolderId === null) return null;
-  if (typeof parentFolderId !== "string" || !parentFolderId.trim()) {
-    throw new PlatformProjectError("resource parent folder id must be a non-empty string", 400);
-  }
-  return parentFolderId.trim();
-}
-
-async function assertValidResourceParentFolder(
+function assertValidResourceParentFolder(
   appRoot: string,
   resource: PlatformProjectResourceRecord,
   storage: PlatformStorageOptions,
   persistence: PlatformPersistenceService | undefined,
   options: PlatformProjectAccessOptions,
-  plannedResources: ReadonlyMap<string, PlatformProjectResourceRecord> = new Map(),
+  plannedResources?: ReadonlyMap<string, PlatformProjectResourceRecord>
 ): Promise<void> {
-  const parentFolderId = resourceParentFolderId(resource);
-  if (!parentFolderId) return;
-  if (parentFolderId === resource.resourceId) {
-    throw new PlatformProjectError("resource cannot be moved into itself", 400);
-  }
-
-  let parent = plannedResources.get(parentFolderId) ?? await readResourceRecord(
-    appRoot,
-    resource.projectId,
-    parentFolderId,
-    storage,
-    persistence,
-    options
+  return validateProjectResourceParentFolder(resource, async (parentFolderId) =>
+    plannedResources?.get(parentFolderId)
+    ?? readResourceRecord(appRoot, resource.projectId, parentFolderId, storage, persistence, options)
   );
-  if (!parent || parent.status === "archived" || parent.status === "deleted" || parent.kind !== "folder") {
-    throw new PlatformProjectError("resource parent folder not found", 400);
-  }
-  if (resource.kind !== "folder") return;
-
-  const visited = new Set<string>([resource.resourceId]);
-  while (parent) {
-    if (visited.has(parent.resourceId)) {
-      throw new PlatformProjectError("resource folder hierarchy cannot contain a cycle", 400);
-    }
-    visited.add(parent.resourceId);
-    const nextParentFolderId = resourceParentFolderId(parent);
-    if (!nextParentFolderId) return;
-    parent = plannedResources.get(nextParentFolderId) ?? await readResourceRecord(
-      appRoot,
-      resource.projectId,
-      nextParentFolderId,
-      storage,
-      persistence,
-      options
-    );
-    if (!parent || parent.status === "archived" || parent.status === "deleted" || parent.kind !== "folder") {
-      throw new PlatformProjectError("resource parent folder not found", 400);
-    }
-  }
 }
 
 function projectResourceReleaseExecutionStream(projectId: string): string {
@@ -715,12 +685,12 @@ function projectResourceReleaseExecutionValue(
   };
 }
 
-function assertExpectedResourceUpdatedAt(
+function assertProjectResourceRenameAllowed(
   resource: PlatformProjectResourceRecord,
   request: PlatformProjectResourceUpdateRequest
 ): void {
-  if (request.expectedUpdatedAt && request.expectedUpdatedAt !== resource.updatedAt) {
-    throw new PlatformProjectError("project resource changed since it was loaded", 409);
+  if (resource.resourceType === "runtime-agent" && request.name !== undefined && request.name.trim() !== resource.name) {
+    throw new PlatformProjectError("runtime-agent names must be changed through the Agent lifecycle service", 409);
   }
 }
 
@@ -729,6 +699,26 @@ export function createPlatformProjectService(
   storage: PlatformStorageOptions = {},
   persistence?: PlatformPersistenceService
 ): PlatformProjectService {
+  const assertFreeApplicationPublicationAuthority = async (
+    existing: PlatformProjectResourceRecord | null,
+    next: PlatformProjectResourceRecord,
+    request: PlatformProjectAccessOptions
+  ): Promise<void> => {
+    if (!freeApplicationPublicationRequiresManagement(existing, next)) return;
+    await readManageableProjectForUpdate(
+      appRoot, next.projectId, projectActor(request.actor), request.actorGroups,
+      projectAccessIsElevated(request, "project.manage", { projectId: next.projectId }),
+      storage, persistence, request
+    );
+  };
+  const prepareResourceUpdate = createProjectResourceUpdatePreparer({
+    appRoot,
+    storage,
+    persistence,
+    readResource: (projectId, resourceId, options) => readResourceRecord(appRoot, projectId, resourceId, storage, persistence, options),
+    assertRenameAllowed: assertProjectResourceRenameAllowed,
+    assertPublicationAuthority: assertFreeApplicationPublicationAuthority
+  });
   const normalizedOntologyResourceAccess = async (
     projectId: string,
     targets: readonly PlatformProjectOntologyResourceAccessTarget[],
@@ -753,8 +743,9 @@ export function createPlatformProjectService(
       throw error;
     }
   };
-
-  return {
+  const service: PlatformProjectService = {
+    copyMapResource: createProjectMapCopy(appRoot, storage, persistence, () => service),
+    ...createProjectCommandPorts(appRoot,storage,persistence),
     listProjects: async (options = {}) => {
       const limit = boundedLimit(options.limit);
       const status = normalizeStatus(options.status);
@@ -829,7 +820,9 @@ export function createPlatformProjectService(
       });
     },
     getProject: async (projectId, options = {}) => {
+      assertProjectAuthorityMetadataAccess(projectId, options);
       const project = await readProjectRecord(appRoot, projectId, storage, persistence, options);
+      assertProjectAuthorityMetadataAccess(projectId, options);
       return projectResponse(project && (projectAccessIsElevated(options, "project.read", { projectId }) || projectVisibleToActor(project, textValue(options.actor), options.actorGroups))
         ? projectRecordWithEffectiveAccess(project, options)
         : null);
@@ -865,8 +858,10 @@ export function createPlatformProjectService(
       return projectWithNormalizedOntologyResourceAccess(project, normalized ?? []);
     },
     createProject: async (request) => {
-      const project = buildProjectRecord(request);
-      await writeProjectRecord(appRoot, project, "project.created", storage, persistence, request, null);
+      const project = await createPlatformProjectRecord(request, {
+        read: projectId => readProjectRecord(appRoot, projectId, storage, persistence, request),
+        insert: record => writeProjectRecord(appRoot, record, "project.created", storage, persistence, request, null)
+      });
       return projectResponse(projectRecordWithEffectiveAccess(project, request));
     },
     updateProject: async (projectId, request) => {
@@ -1020,8 +1015,10 @@ export function createPlatformProjectService(
     listResourceTypes: async () => resourceTypeListResponse(DEFAULT_PROJECT_RESOURCE_TYPES),
     listResources: async (projectId, options = {}) => {
       assertSafeId(projectId, "invalid project id");
+      const excludedResources: Record<string, string[]> = {};
       if (!projectAccessIsElevated(options, "resource.read", { projectId })) {
-        await assertResourceProjectReadPermission(appRoot, projectId, options.actor, options.actorGroups, storage, persistence, options);
+        const project = await assertResourceProjectReadPermission(appRoot, projectId, options.actor, options.actorGroups, storage, persistence, options);
+        if (project) excludedResources[projectId] = projectResourceReadExclusions(project, options);
       }
       const limit = boundedLimit(options.limit);
       const status = normalizeResourceStatus(options.status) ?? null;
@@ -1055,13 +1052,15 @@ export function createPlatformProjectService(
           options.metadataKeys,
           options.omitPayloadKeys,
           placement,
-          referenceKind
+          referenceKind,
+          excludedResources
         );
         const builtInResources = builtInProjectResourceRecords(projectId);
         const builtInResourceIds = new Set(builtInResources.map((resource) => resource.resourceId));
         const deletedTombstones = await listPersistedBuiltInResourceTombstones(persistenceService, builtInResources, storage, tenant);
         const orderedResources = mergeProjectResources(builtInResources, [...resources, ...deletedTombstones])
           .filter((resource) => resource.projectId === projectId)
+          .filter((resource) => !excludedResources[projectId]?.includes(resource.resourceId))
           .filter((resource) => projectResourceVisibleForStatus(resource, status))
           .filter((resource) => projectResourceVisibleForPlacement(resource, placement, referenceKind))
           .filter((resource) => projectResourceVisibleForAccess(resource, options, builtInResourceIds))
@@ -1079,28 +1078,45 @@ export function createPlatformProjectService(
       }
     },
     getResource: async (projectId, resourceId, options = {}) => {
+      assertProjectAuthorityMetadataAccess(projectId, options, resourceId);
       assertSafeId(projectId, "invalid project id");
       assertSafeId(resourceId, "invalid resource id");
       if (!projectAccessIsElevated(options, "resource.read", { projectId, resourceId })) {
-        await assertResourceProjectReadPermission(appRoot, projectId, options.actor, options.actorGroups, storage, persistence, options);
+        await assertResourceProjectReadPermission(appRoot, projectId, options.actor, options.actorGroups, storage, persistence, options, resourceId);
       }
       const resource = await readResourceRecord(appRoot, projectId, resourceId, storage, persistence, options);
+      assertProjectAuthorityMetadataAccess(projectId, options, resourceId);
       if (!resource || resource.status === "archived" || resource.status === "deleted") throw new PlatformProjectError("resource not found", 404);
       assertProjectResourceVisibleForAccess(resource, options);
       return resourceResponse(resource);
+    },
+    readGeneratedJoinEdgeSnapshot: async (projectId, resourceId, maximumRows, options) => {
+      const { resource } = await service.getResource!(projectId, resourceId, options);
+      if (resource.status !== "active") throw new PlatformProjectError("Generated Join Table is not active", 409);
+      platformGeneratedJoinTableContract(resource);
+      const store = persistence?.ontologyGeneratedJoinEdges;
+      if (!store) throw new PlatformProjectError("Generated Join Table edge storage is unavailable", 503);
+      return readGeneratedJoinEdgeSnapshot(store, {
+        namespace: projectNamespace(storage), projectId, resourceId, ...projectTenant(options)
+      }, maximumRows);
     },
     authorizeResource: async (projectId, resourceId, action, options = {}) => {
       assertSafeId(projectId, "invalid project id");
       assertSafeId(resourceId, "invalid resource id");
       if (action === "read") {
         if (!projectAccessIsElevated(options, "resource.read", { projectId, resourceId })) {
-          await assertResourceProjectReadPermission(appRoot, projectId, options.actor, options.actorGroups, storage, persistence, options);
+          await assertResourceProjectReadPermission(appRoot, projectId, options.actor, options.actorGroups, storage, persistence, options, resourceId);
         }
       } else {
         const actor = projectActor(options.actor);
         if (!projectAccessIsElevated(options, "resource.write", { projectId, resourceId })) {
-          await assertResourceProjectPermission(appRoot, projectId, actor, action, options.actorGroups, storage, persistence, options);
+          await assertResourceProjectPermission(appRoot, projectId, actor, action, options.actorGroups, storage, persistence, options, resourceId);
         }
+      }
+      if (action !== "read" && action !== "delete") {
+        const project = await readProjectRecord(appRoot, projectId, storage, persistence, options);
+        if (!project) throw new PlatformProjectError("project not found", 404);
+        assertProjectLifecycleOperation(project, "write");
       }
       const resource = await readResourceRecord(appRoot, projectId, resourceId, storage, persistence, options);
       if (!resource || resource.status === "archived" || resource.status === "deleted") {
@@ -1143,9 +1159,11 @@ export function createPlatformProjectService(
       const tenant = projectTenant(options);
       const persistenceService = requireProjectPersistence(persistence);
       let projectIdsForSearch = requestedProjectIds;
+      const excludedResources: Record<string, string[]> = {};
       const cursorPageLimit = projectId && requestedLimitPerProject === undefined ? limit + 1 : limit;
       if (projectId && !projectAccessIsElevated(options, "resource.read", { projectId })) {
-        await assertResourceProjectReadPermission(appRoot, projectId, options.actor, options.actorGroups, storage, persistence, options);
+        const project = await assertResourceProjectReadPermission(appRoot, projectId, options.actor, options.actorGroups, storage, persistence, options);
+        if (project) excludedResources[projectId] = projectResourceReadExclusions(project, options);
       } else if (!projectId && !projectAccessIsElevated(options, "resource.read")) {
         try {
           const visibleProjectIds = new Set<string>();
@@ -1158,6 +1176,7 @@ export function createPlatformProjectService(
               projectVisibleToActor(project, textValue(options.actor), options.actorGroups)
             ) {
               visibleProjectIds.add(project.projectId);
+              excludedResources[project.projectId] = projectResourceReadExclusions(project, options);
             }
           }
           projectIdsForSearch = requestedProjectIds.filter((requestedProjectId) => visibleProjectIds.has(requestedProjectId));
@@ -1174,6 +1193,7 @@ export function createPlatformProjectService(
           {
             ...(requestedLimitPerProject ? { limitPerProject: requestedLimitPerProject } : {}),
             ...(projectId ? { projectId } : { projectIds: projectIdsForSearch }),
+            excludedResources,
             query,
             resourceType,
             placement,
@@ -1197,6 +1217,7 @@ export function createPlatformProjectService(
         const searchableProjectIds = new Set(projectIdsForSearch);
         const orderedResources = mergeProjectResources(builtInResources, [...resources, ...deletedTombstones])
           .filter((resource) => searchableProjectIds.has(resource.projectId))
+          .filter((resource) => !excludedResources[resource.projectId]?.includes(resource.resourceId))
           .filter((resource) => projectResourceVisibleForStatus(resource, status))
           .filter((resource) => projectResourceVisibleForPlacement(resource, placement, referenceKind))
           .filter((resource) => projectResourceVisibleForAccess(
@@ -1222,6 +1243,9 @@ export function createPlatformProjectService(
     createResource: async (projectId, request) => {
       const actor = projectActor(request.actor);
       const normalizedRequest = projectResourceReferenceCreateRequest({ ...request, actor });
+      if (normalizedRequest.resourceType === "runtime-agent") {
+        throw new PlatformProjectError("runtime-agent resources must be created through the Agent lifecycle service", 409);
+      }
       const built = buildResourceRecord(projectId, normalizedRequest);
       const resource = await convergeProjectResourceReference(
         appRoot,
@@ -1232,16 +1256,24 @@ export function createPlatformProjectService(
         request
       );
       const uploadedFiles = built.uploadedFiles;
+      await assertFreeApplicationPublicationAuthority(null, resource, request);
       if (!projectAccessIsElevated(request, "resource.write", {
         projectId,
         resourceId: resource.resourceId,
         resourceType: resource.resourceType
       })) {
-        await assertResourceProjectPermission(appRoot, projectId, resource.createdBy, "create", request.actorGroups, storage, persistence, request);
+        await assertResourceProjectPermission(appRoot, projectId, resource.createdBy, "create", request.actorGroups, storage, persistence, request, resource.resourceId);
       }
       await assertValidResourceParentFolder(appRoot, resource, storage, persistence, request);
+      const datasetOutputCommit = request[PIPELINE_DATASET_OUTPUT_COMMIT];
+      const writtenResource = datasetOutputCommit
+        ? bindPipelineDatasetManifest(resource, resource.files ?? [], datasetOutputCommit.transactionId)
+        : resource;
+      const additionalOperations = datasetOutputCommit
+        ? [pipelineDatasetOutputReceiptOperation(storage, request, writtenResource, uploadedFiles, datasetOutputCommit, "SNAPSHOT")]
+        : [];
       const fileTransaction = uploadedFiles.length
-        ? { transactionId: projectResourceFileSnapshotTransactionId(), committedAt: resource.updatedAt }
+        ? { transactionId: datasetOutputCommit?.transactionId ?? projectResourceFileSnapshotTransactionId(), committedAt: resource.updatedAt }
         : undefined;
       const writeProjection = fileTransaction && resource.files?.length
         ? resourceFileReplaceProjectionPlan({
@@ -1262,7 +1294,7 @@ export function createPlatformProjectService(
       }
       const projectionPublish = await writeResourceRecordWithDatasetKernelProjection({
         appRoot,
-        resource,
+        resource: writtenResource,
         eventType: "project.resource.created",
         storage,
         persistence,
@@ -1271,10 +1303,11 @@ export function createPlatformProjectService(
         fileWriteMode: "replace",
         fileTransaction,
         writeProjection,
+        additionalOperations,
         expectedUpdatedAt: null
       });
       const confirmedProjectionPublish = confirmedProjectResourceFileProjectionPublish(projectionPublish, writeProjection);
-      return resourceWriteResponse(resource, {
+      return resourceWriteResponse(writtenResource, {
         writeProjection,
         publishReceipt: confirmedProjectionPublish.publishReceipt,
         activeView: confirmedProjectionPublish.activeView
@@ -1293,6 +1326,7 @@ export function createPlatformProjectService(
         request
       );
       const uploadedFiles = built.uploadedFiles;
+      await assertFreeApplicationPublicationAuthority(null, resource, request);
       if (uploadedFiles.length) {
         throw new PlatformProjectError("atomic project resource creation does not support inline files", 400);
       }
@@ -1301,7 +1335,7 @@ export function createPlatformProjectService(
         resourceId: resource.resourceId,
         resourceType: resource.resourceType
       })) {
-        await assertResourceProjectPermission(appRoot, projectId, resource.createdBy, "create", request.actorGroups, storage, persistence, request);
+        await assertResourceProjectPermission(appRoot, projectId, resource.createdBy, "create", request.actorGroups, storage, persistence, request, resource.resourceId);
       }
       await assertValidResourceParentFolder(appRoot, resource, storage, persistence, request);
       return {
@@ -1354,6 +1388,7 @@ export function createPlatformProjectService(
       }
       const operations: PlatformPersistenceWriteOperation[] = [];
       for (const { request, resource } of prepared) {
+        await assertFreeApplicationPublicationAuthority(null, resource, request);
         if (!projectAccessIsElevated(request, "resource.write", {
           projectId,
           resourceId: resource.resourceId,
@@ -1368,6 +1403,7 @@ export function createPlatformProjectService(
             storage,
             persistence,
             request,
+            resource.resourceId,
           );
         }
         await assertValidResourceParentFolder(
@@ -1393,98 +1429,79 @@ export function createPlatformProjectService(
       return { resources: prepared.map(({ resource }) => resource), operations };
     },
     updateResource: async (projectId, resourceId, request) => {
-      assertSafeId(projectId, "invalid project id");
-      assertSafeId(resourceId, "invalid resource id");
-      const actor = projectActor(request.actor);
-      if (!projectAccessIsElevated(request, "resource.write", { projectId, resourceId })) {
-        await assertResourceProjectPermission(appRoot, projectId, actor, request.status === "archived" ? "archive" : "update", request.actorGroups, storage, persistence, request);
-      }
-      const existing = await readResourceRecord(appRoot, projectId, resourceId, storage, persistence, request);
-      if (!existing) throw new PlatformProjectError("resource not found", 404);
-      assertExpectedResourceUpdatedAt(existing, request);
-      const resource = applyResourceUpdate(existing, request);
-      await assertValidResourceParentFolder(appRoot, resource, storage, persistence, request);
-      await writeResourceRecord(
-        appRoot,
-        resource,
-        resource.status === "archived" ? "project.resource.archived" : "project.resource.updated",
-        storage,
-        persistence,
-        [],
-        false,
-        request,
-        "replace",
-        undefined,
-        existing.updatedAt
-      );
-      return resourceResponse(resource);
-    },
-    getResourceUpdateOperations: async (projectId, resourceId, request) => {
-      assertSafeId(projectId, "invalid project id");
-      assertSafeId(resourceId, "invalid resource id");
-      const actor = projectActor(request.actor);
-      if (!projectAccessIsElevated(request, "resource.write", { projectId, resourceId })) {
-        await assertResourceProjectPermission(appRoot, projectId, actor, request.status === "archived" ? "archive" : "update", request.actorGroups, storage, persistence, request);
-      }
-      const existing = await readResourceRecord(appRoot, projectId, resourceId, storage, persistence, request);
-      if (!existing) throw new PlatformProjectError("resource not found", 404);
-      assertExpectedResourceUpdatedAt(existing, request);
-      const resource = applyResourceUpdate(existing, request);
-      await assertValidResourceParentFolder(appRoot, resource, storage, persistence, request);
-      const operations = resourceWriteOperations(
-        resource,
-        resource.status === "archived" ? "project.resource.archived" : "project.resource.updated",
-        storage,
-        [],
-        false,
-        request,
-        "replace",
-        undefined,
-        existing.updatedAt
-      );
-      return { resource, operations };
-    },
-    updateResourcesAtomically: async (projectId, updates, options: PlatformProjectResourceAtomicUpdateOptions = {}) => {
-      assertSafeId(projectId, "invalid project id");
-      if (!updates.length) throw new PlatformProjectError("atomic resource update requires at least one resource", 400);
-      if (updates.length > 100) throw new PlatformProjectError("atomic resource update supports at most 100 resources", 400);
-      const resourceIds = updates.map((update: PlatformProjectResourceAtomicUpdate) => update.resourceId);
-      if (new Set(resourceIds).size !== resourceIds.length) {
-        throw new PlatformProjectError("atomic resource update contains duplicate resource ids", 400);
-      }
-      const persistenceService = requireProjectPersistence(persistence);
-      const resources: PlatformProjectResourceRecord[] = [];
-      const operations: PlatformPersistenceWriteOperation[] = [];
-      for (const update of updates) {
-        assertSafeId(update.resourceId, "invalid resource id");
-        const request = {
-          ...update.request,
-          ...options,
-          actor: options.actor ?? update.request.actor
-        };
-        const actor = projectActor(request.actor);
-        if (!projectAccessIsElevated(request, "resource.write", { projectId, resourceId: update.resourceId })) {
-          await assertResourceProjectPermission(appRoot, projectId, actor, request.status === "archived" ? "archive" : "update", request.actorGroups, storage, persistence, request);
-        }
-        const existing = await readResourceRecord(appRoot, projectId, update.resourceId, storage, persistence, request);
-        if (!existing) throw new PlatformProjectError("resource not found", 404);
-        assertExpectedResourceUpdatedAt(existing, request);
-        const resource = applyResourceUpdate(existing, request);
+      const prepare = () => prepareResourceUpdate(projectId, resourceId, request);
+      const prepared = await prepare();
+      const write = async ({ existing, resource, eventType }: PreparedProjectResourceUpdate) => {
         await assertValidResourceParentFolder(appRoot, resource, storage, persistence, request);
-        resources.push(resource);
-        operations.push(...resourceWriteOperations(
+        await writeResourceRecord(
+          appRoot,
           resource,
-          resource.status === "archived" ? "project.resource.archived" : "project.resource.updated",
+          eventType,
           storage,
+          persistence,
           [],
           false,
           request,
           "replace",
           undefined,
           existing.updatedAt
-        ));
+        );
+        return resourceResponse(resource);
+      };
+      if (prepared.existing.resourceType !== DATA_PIPELINE_RESOURCE_TYPE && prepared.resource.resourceType !== DATA_PIPELINE_RESOURCE_TYPE) {
+        return write(prepared);
       }
-      const committedAt = nowIso(); let transaction: PlatformProjectResourceReleaseTransactionRecord | undefined;
+      return withProjectResourceMutationLock(persistence, projectNamespace(storage), { ...request, projectId, resourceId },
+        async () => write(await prepare()));
+    },
+    getResourceUpdateOperations: async (projectId, resourceId, request) => {
+      const prepared = await prepareResourceUpdate(projectId, resourceId, request, request[AGENT_LIFECYCLE_RESOURCE_RENAME] === true);
+      await assertValidResourceParentFolder(appRoot, prepared.resource, storage, persistence, request);
+      return { resource: prepared.resource, operations: projectResourceUpdateOperations(prepared, storage, request) };
+    },
+    updateResourcesAtomically: async (projectId, updates, options = {}) => {
+      assertSafeId(projectId, "invalid project id");
+      if (!updates.length) throw new PlatformProjectError("atomic resource update requires at least one resource", 400);
+      if (updates.length > 100) throw new PlatformProjectError("atomic resource update supports at most 100 resources", 400);
+      const resourceIds = updates.map((update) => update.resourceId);
+      if (new Set(resourceIds).size !== resourceIds.length) {
+        throw new PlatformProjectError("atomic resource update contains duplicate resource ids", 400);
+      }
+      const persistenceService = requireProjectPersistence(persistence);
+      const preparedUpdates: Array<{
+        prepared: PreparedProjectResourceUpdate;
+        request: PlatformProjectResourceUpdateRequest & PlatformProjectAccessOptions;
+        plannedResources: Map<string, PlatformProjectResourceRecord>;
+      }> = [];
+      const plannedResourcesByTenant = new Map<string, Map<string, PlatformProjectResourceRecord>>();
+      for (const update of updates) {
+        const request = {
+          ...update.request,
+          ...options,
+          actor: options.actor ?? update.request.actor
+        };
+        const prepared = await prepareResourceUpdate(projectId, update.resourceId, request);
+        const tenantKey = JSON.stringify(projectTenant(request));
+        let plannedResources = plannedResourcesByTenant.get(tenantKey);
+        if (!plannedResources) {
+          plannedResources = new Map();
+          plannedResourcesByTenant.set(tenantKey, plannedResources);
+        }
+        plannedResources.set(prepared.resource.resourceId, prepared.resource);
+        preparedUpdates.push({ prepared, request, plannedResources });
+      }
+      const operations: PlatformPersistenceWriteOperation[] = [];
+      for (const { prepared, request, plannedResources } of preparedUpdates) {
+        const { existing, resource } = prepared;
+        // Archiving in place can retain a parent that this batch also archives.
+        const archiveInPlace = resource.status === "archived"
+          && resource.metadata?.parentFolderId === existing.metadata?.parentFolderId;
+        await assertValidResourceParentFolder(appRoot, resource, storage, persistence, request, archiveInPlace ? undefined : plannedResources);
+        operations.push(...projectResourceUpdateOperations(prepared, storage, request));
+      }
+      const resources = preparedUpdates.map(({ prepared }) => prepared.resource);
+      const committedAt = nowIso();
+      let transaction: PlatformProjectResourceReleaseTransactionRecord | undefined;
       if (options.execution) {
         transaction = {
           transactionId: options.execution.transactionId,
@@ -1594,7 +1611,7 @@ export function createPlatformProjectService(
       assertSafeId(resourceId, "invalid resource id");
       const actor = projectActor(request.actor);
       if (!projectAccessIsElevated(request, "resource.write", { projectId, resourceId })) {
-        await assertResourceProjectPermission(appRoot, projectId, actor, "archive", request.actorGroups, storage, persistence, request);
+        await assertResourceProjectPermission(appRoot, projectId, actor, "archive", request.actorGroups, storage, persistence, request, resourceId);
       }
       const existing = await readResourceRecord(appRoot, projectId, resourceId, storage, persistence, request);
       if (!existing) throw new PlatformProjectError("resource not found", 404);
@@ -1662,7 +1679,7 @@ export function createPlatformProjectService(
       assertSafeId(resourceId, "invalid resource id");
       const actor = projectActor(request.actor);
       if (!projectAccessIsElevated(request, "resource.delete", { projectId, resourceId })) {
-        await assertResourceProjectPermission(appRoot, projectId, actor, "delete", request.actorGroups, storage, persistence, request);
+        await assertResourceProjectPermission(appRoot, projectId, actor, "delete", request.actorGroups, storage, persistence, request, resourceId);
       }
       const persistenceService = requireProjectPersistence(persistence);
       const projectPersistence = requireProjectResourcePersistence(persistenceService);
@@ -1673,6 +1690,9 @@ export function createPlatformProjectService(
         const builtIn = builtInProjectResourceRecords(projectId).find((resource) => resource.resourceId === resourceId) ?? null;
         const existing = persisted ?? builtIn;
         if (!existing || existing.status === "deleted") throw new PlatformProjectError("resource not found", 404);
+        if (existing.resourceType === "runtime-agent") {
+          throw new PlatformProjectError("runtime-agent resources must be permanently deleted through the Agent lifecycle service", 409);
+        }
         const deletedAt = nowIso();
         const deletedResource = deletedProjectResourceRecord(existing, actor, deletedAt);
         const dependentOperations = await dataConnectionSourceDependentArchiveOperations(
@@ -1718,8 +1738,45 @@ export function createPlatformProjectService(
         throw error;
       }
     },
+    getResourceDeleteOperations: async (projectId, resourceId, request = {}) => {
+      assertSafeId(projectId, "invalid project id");
+      assertSafeId(resourceId, "invalid resource id");
+      const actor = projectActor(request.actor);
+      if (!projectAccessIsElevated(request, "resource.delete", { projectId, resourceId })) {
+        await assertResourceProjectPermission(appRoot, projectId, actor, "delete", request.actorGroups, storage, persistence, request, resourceId);
+      }
+      const persistenceService = requireProjectPersistence(persistence);
+      const projectPersistence = requireProjectResourcePersistence(persistenceService);
+      const namespace = projectNamespace(storage);
+      const tenant = projectTenant(request);
+      const persisted = await projectPersistence.getResource(namespace, projectId, resourceId, tenant);
+      const builtIn = builtInProjectResourceRecords(projectId).find((resource) => resource.resourceId === resourceId) ?? null;
+      const existing = persisted ?? builtIn;
+      if (!existing || existing.status === "deleted") throw new PlatformProjectError("resource not found", 404);
+      const deletedAt = nowIso();
+      const dependentOperations = await dataConnectionSourceDependentArchiveOperations(
+        projectId, existing, actor, storage, persistence, request
+      );
+      const savedObjectSetOperations = await projectResourceSavedObjectSetDeleteOperations(
+        projectId, existing, storage, persistenceService, request, deletedAt
+      );
+      return {
+        resource: deletedProjectResourceRecord(existing, actor, deletedAt),
+        operations: [
+          ...dependentOperations,
+          ...savedObjectSetOperations,
+          ...(builtIn
+            ? resourceTombstoneDeleteOperations(existing, actor, storage, request, Boolean(persisted), deletedAt)
+            : resourceDeleteOperations(existing, actor, storage, request, deletedAt))
+        ]
+      };
+    },
     ...createPlatformProjectResourceFileService({ appRoot, storage, persistence })
   };
+  const guarded = guardPlatformProjectLifecycle(service, (projectId, access) => readProjectRecord(appRoot, projectId, storage, persistence, access));
+  registerProjectAuthorityMetadataService(guarded, persistence?.projectResources, projectNamespace(storage));
+  registerProjectReadConnectionService(guarded, persistence?.projectResources);
+  return guarded;
 }
 
 async function projectResourceSavedObjectSetDeleteOperations(

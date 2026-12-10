@@ -1,4 +1,5 @@
 import type { OntologyStorageKernelMetadata } from "#shared/ontology";
+import { ONTOLOGY_PROJECTION_REPLAY_DATASET_ID } from "#shared/platform-dataset-kernel";
 import type { PlatformPersistenceService } from "../../core/persistence/platform_persistence_service.js";
 import {
   executePlatformDatasetKernelReadPlan,
@@ -12,7 +13,7 @@ import {
 } from "./ontology_route_context.js";
 
 export async function ontologyRouteKernelOptions(
-  context: OntologyRouteContext,
+  context: Pick<OntologyRouteContext, "persistence" | "namespace">,
   tenant: ResolvedPlatformTenantScope
 ): Promise<OntologyRouteKernelOptions> {
   const activeView = await ontologyDatasetKernelActiveView(
@@ -29,16 +30,18 @@ async function ontologyDatasetKernelActiveView(
   namespace: string
 ): Promise<OntologyStorageKernelMetadata["activeView"] | undefined> {
   if (!persistence) return undefined;
-  const readPlan = planPlatformDatasetKernelGovernedActiveViewRead(
-    { datasetId: "ontology-projection" },
-    {
-      namespace,
-      ...tenant,
-      limit: 1
-    },
-    { proofMode: "projection_head" }
-  );
-  const readResult = await executePlatformDatasetKernelReadPlan(persistence, readPlan).catch(() => null);
-  if (!readResult) return undefined;
-  return readResult.read.status === "ready" ? readResult.read.activeView : undefined;
+  const read = (datasetId: string) => {
+    const readPlan = planPlatformDatasetKernelGovernedActiveViewRead(
+      { datasetId }, { namespace, ...tenant, limit: 1 }, { proofMode: "projection_head" }
+    );
+    return executePlatformDatasetKernelReadPlan(persistence, readPlan).catch(() => null);
+  };
+  const publication = await read("ontology-projection");
+  if (!publication) return undefined;
+  const view = publication.read.status === "ready" ? publication.read.activeView : undefined;
+  // Older workers wrote their receipts into the publication dataset.
+  if (view && !view.transactionId?.startsWith("foundry-config.ontology-definitions:")) return view;
+  if (!view && publication.read.status !== "missing_active_view") return undefined;
+  const replay = await read(ONTOLOGY_PROJECTION_REPLAY_DATASET_ID);
+  return replay?.read.status === "ready" ? replay.read.activeView : view;
 }

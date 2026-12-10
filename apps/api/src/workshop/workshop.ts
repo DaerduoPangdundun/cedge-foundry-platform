@@ -1,3 +1,5 @@
+import { workshopPublishedStateSha256 } from "../platform/workshop_publication_identity.js";
+import { stripWorkshopPublicationBindings, workshopPublicationSha256, type PreparedWorkshopPublication } from "./workshop_publication_sealing.js";
 import { WORKSHOP_RESOURCE_TYPE, normalizeWorkshopDraftPayload } from "#shared";
 import type {
   WorkshopDraftPayload,
@@ -14,10 +16,7 @@ import type {
   WorkshopSharePolicy,
   WorkshopSharePolicyUpdateRequest
 } from "#shared/workshop";
-import {
-  OFFICIAL_DEMO_HALLOWEEN_RAG_WORKSHOP_DRAFT,
-  OFFICIAL_DEMO_HALLOWEEN_RAG_WORKSHOP_PUBLISHED_APP
-} from "../presets/platform/foundry_platform_demo_workshop.js";
+import { platformBuiltInContent } from "../core/runtime/platform_builtin_content.js";
 import type {
   PlatformPersistenceService,
   PlatformPersistenceWriteOperation
@@ -30,7 +29,7 @@ import {
   projectContextFilters,
   projectContextMatches,
   type PlatformProjectContextFilters
-} from "../platform/projects/project_context_filtering.js";
+} from "../platform/projects/access/project_context_filtering.js";
 import {
   platformTenantScope,
   type PlatformTenantScope
@@ -41,8 +40,8 @@ import type {
   PlatformProjectService
 } from "../platform/projects/platform_project_contract.js";
 import type { PlatformStorageOptions } from "../core/persistence/platform_storage.js";
-import { assertProjectAccessElevation } from "../platform/projects/platform_project_access_elevation.js";
-import type { PlatformProjectServiceElevationCapability } from "../platform/projects/platform_project_service_elevation_registry.js";
+import { assertProjectAccessElevation } from "../platform/projects/access/platform_project_access_elevation.js";
+import type { PlatformProjectServiceElevationCapability } from "../platform/projects/access/platform_project_service_elevation_registry.js";
 
 export type {
   WorkshopDraftPayload,
@@ -93,7 +92,10 @@ function scopedRecordId(
   filters: WorkshopTenantScope = {}
 ): string | null {
   assertDraftId(draftId);
-  const normalized = workshopFilters(filters);
+  // The record identity is project-resource scoped. Draft records intentionally
+  // do not persist tenant fields, so requiring a tenant here makes every real
+  // PostgreSQL save fail even though the route already authenticated the tenant.
+  const normalized = projectContextFilters(filters);
   if (!normalized.projectId || !normalized.resourceId) return null;
   return `${scopeSegment(normalized.projectId)}__${scopeSegment(normalized.resourceId)}__${draftId}`;
 }
@@ -488,12 +490,12 @@ function normalizeDraftRecord(record: WorkshopDraftRecord | null): WorkshopDraft
 
 function builtInWorkshopDrafts(filters: WorkshopTenantScope = {}): WorkshopDraftRecord[] {
   const normalizedFilters = workshopFilters(filters);
-  const draft = normalizeDraftRecord(OFFICIAL_DEMO_HALLOWEEN_RAG_WORKSHOP_DRAFT);
+  const draft = normalizeDraftRecord(platformBuiltInContent().workshop?.draft ?? null);
   return draft && projectContextMatches(draft, normalizedFilters) ? [draft] : [];
 }
 
 function builtInWorkshopDraft(draftId: string, filters: WorkshopTenantScope = {}): WorkshopDraftRecord | null {
-  if (draftId !== OFFICIAL_DEMO_HALLOWEEN_RAG_WORKSHOP_DRAFT.draftId) return null;
+  if (draftId !== platformBuiltInContent().workshop?.draft.draftId) return null;
   return builtInWorkshopDrafts(filters)[0] ?? null;
 }
 
@@ -542,12 +544,12 @@ function normalizePublishedRecord(record: WorkshopPublishedAppRecord | null): Wo
 
 function builtInPublishedWorkshopApps(filters: WorkshopTenantScope = {}): WorkshopPublishedAppRecord[] {
   const normalizedFilters = workshopFilters(filters);
-  const published = normalizePublishedRecord(OFFICIAL_DEMO_HALLOWEEN_RAG_WORKSHOP_PUBLISHED_APP);
+  const published = normalizePublishedRecord(platformBuiltInContent().workshop?.publishedApp ?? null);
   return published && projectContextMatches(published, normalizedFilters) ? [published] : [];
 }
 
 function builtInPublishedWorkshopApp(draftId: string, filters: WorkshopTenantScope = {}): WorkshopPublishedAppRecord | null {
-  if (draftId !== OFFICIAL_DEMO_HALLOWEEN_RAG_WORKSHOP_PUBLISHED_APP.draftId) return null;
+  if (draftId !== platformBuiltInContent().workshop?.publishedApp.draftId) return null;
   return builtInPublishedWorkshopApps(filters)[0] ?? null;
 }
 
@@ -720,6 +722,9 @@ export async function saveWorkshopDraft(
     draftId
   );
   const nextVersion = (existing?.version ?? 0) + 1;
+  const activePublication = effectiveRequestedResourceId ? await getPublishedWorkshopApp(appRoot, draftId, storage, persistence, { projectId, resourceId: effectiveRequestedResourceId, resourceType: WORKSHOP_RESOURCE_TYPE, ...tenant }) : null;
+  const resourceStatus = activePublication ? "active" : "draft";
+
   const resourceResolution = await ensureWorkshopProjectResource(projects, {
     accessOptions: projectAccessOptions,
     projectId,
@@ -728,8 +733,8 @@ export async function saveWorkshopDraft(
     draftId,
     appId,
     actor: savedBy,
-    status: "draft",
-    tags: ["draft", `project:${projectId}`],
+    status: resourceStatus,
+    tags: [resourceStatus, `project:${projectId}`],
     metadata: { version: nextVersion, updatedAt: savedAt }
   });
   const resource = resourceResolution.resource;
@@ -754,12 +759,12 @@ export async function saveWorkshopDraft(
     ? await projects.getResourceUpdateOperations(projectId, resourceId, {
         ...projectAccessOptions,
         name: record.title,
-        status: "draft",
+        status: resourceStatus,
         actor: record.savedBy,
         tags: uniqueStrings([
           "workshop",
           WORKSHOP_RESOURCE_TYPE,
-          "draft",
+          resourceStatus,
           `project:${record.projectId}`,
           `resource:${resourceId}`
         ]),
@@ -864,7 +869,7 @@ export async function publishWorkshopDraft(
   persistence?: PlatformPersistenceService,
   projects?: PlatformProjectService,
   filters: WorkshopTenantScope = {},
-  internal: { additionalOperations?: PlatformPersistenceWriteOperation[] } = {}
+  internal: { additionalOperations?: PlatformPersistenceWriteOperation[]; preparedPublication?: PreparedWorkshopPublication } = {}
 ): Promise<WorkshopPublishedAppRecord> {
   const persistenceService = requireWorkshopPersistence(persistence);
   assertDraftId(draftId);
@@ -874,6 +879,10 @@ export async function publishWorkshopDraft(
   const draft = await getWorkshopDraft(appRoot, draftId, storage, persistence, normalizedFilters);
   if (!draft) {
     throw new WorkshopDraftError("workshop draft not found", 404);
+  }
+  const prepared = internal.preparedPublication;
+  if (prepared && (prepared.draftId !== draftId || prepared.draftVersion !== draft.version || prepared.draftPayloadSha256 !== workshopPublicationSha256(draft.payload))) {
+    throw new WorkshopDraftError("Workshop draft changed after publication validation", 409);
   }
   const publishFilters = {
     projectId: draft.projectId,
@@ -922,7 +931,7 @@ export async function publishWorkshopDraft(
     ...(resourceId ? projectBindingFields(draft.projectId, resourceId) : {}),
     title: draft.title,
     purpose: draft.purpose,
-    payload: draft.payload,
+    payload: prepared ? structuredClone(prepared.payload) : stripWorkshopPublicationBindings(draft.payload),
     publishedAt,
     publishedBy,
     draftVersion: draft.version,
@@ -988,8 +997,11 @@ export async function publishWorkshopDraft(
   await persistenceService.writeBatch([
     {
       kind: "workshop-published-app.upsert",
+      expectedPublishedVersion: existing?.version ?? 0,
+      expectedPublishedStateSha256: existing ? workshopPublishedStateSha256(existing) : null,
       namespace,
       ...tenant,
+      ...(prepared ? { expectedDraft: { version: prepared.draftVersion, payloadSha256: prepared.draftPayloadSha256 } } : {}),
       app: record
     },
     {
@@ -1094,6 +1106,8 @@ export async function updatePublishedWorkshopAppSharePolicy(
   await persistenceService.writeBatch([
     {
       kind: "workshop-published-app.upsert",
+      expectedPublishedVersion: existing?.version ?? 0,
+      expectedPublishedStateSha256: existing ? workshopPublishedStateSha256(existing) : null,
       namespace,
       ...tenant,
       app: record
@@ -1165,7 +1179,7 @@ export async function rollbackPublishedWorkshopApp(
     draftVersion: target.draftVersion,
     version: nextVersion,
     notes: stringValue(request.notes) || `Rolled back to version ${target.version}`,
-    ...(target.validation ? { validation: target.validation } : {}),
+    validation: target.validation,
     auditTrail: [
       ...(existing.auditTrail ?? []),
       auditEvent({
@@ -1221,6 +1235,8 @@ export async function rollbackPublishedWorkshopApp(
   await persistenceService.writeBatch([
     {
       kind: "workshop-published-app.upsert",
+      expectedPublishedVersion: existing?.version ?? 0,
+      expectedPublishedStateSha256: existing ? workshopPublishedStateSha256(existing) : null,
       namespace,
       ...tenant,
       app: record

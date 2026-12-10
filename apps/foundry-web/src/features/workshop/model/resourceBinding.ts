@@ -63,7 +63,7 @@ export function workshopBindingFromRecord(record: WorkshopDraftRecord | null | u
 }
 
 export function projectDisplayPath(project: FileExplorerRecord | null | undefined, fallbackProjectId: string): string {
-  const segments = [project?.portfolio, project?.name]
+  const segments = [project?.name]
     .map((segment) => segment?.trim())
     .filter((segment): segment is string => Boolean(segment));
   return segments.length ? segments.join(" / ") : fallbackProjectId;

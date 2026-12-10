@@ -26,9 +26,9 @@ import {
 import {
   prepareAgentProjectResourceCreate,
   projectBindingFromResource
-} from "../../platform/agents/platform_agent_service_scope.js";
+} from "../../platform/agents/access/platform_agent_service_scope.js";
 import type { PlatformAgentStudioService } from "../../platform/agents/platform_agent_contract.js";
-import { defaultGovernance, defaultPublishSettings } from "../../platform/agents/platform_agent_model.js";
+import { defaultGovernance, defaultPublishSettings, normalizeAgentOutputContract } from "../../platform/agents/models/platform_agent_model.js";
 import {
   marketplaceProductResourceManifest,
   marketplaceResourceKey
@@ -338,6 +338,7 @@ function agentDraftFromDefinition(
     ...(definition.speechModel ? { speechModel: definition.speechModel } : {}),
     temperature: definition.temperature ?? 0,
     instructions: definition.instructions,
+    ...(definition.outputContract ? { outputContract: normalizeAgentOutputContract(definition.outputContract) } : {}),
     variables,
     toolNames: toolBindings.map((binding) => binding.toolName),
     toolBindings,

@@ -58,12 +58,10 @@ type ProjectText = {
   name: string;
   noCollections: string;
   noDocumentation: string;
-  noPortfolio: string;
   noStatus: string;
   noTags: string;
   pinned: string;
   pinnedDescription: string;
-  portfolio: string;
   permanentlyDeleteResource: string;
   preview: string;
   projectOverview: string;
@@ -132,7 +130,6 @@ type ProjectWorkspaceViewProps = {
   onRestoreProjectResource: (file: ProjectWorkspaceFile) => void;
   onToggleNewResourceMenu: (anchor: NewResourceAnchor) => void;
   pipelineCreateDialog: ReactNode;
-  portfolioLabel: (portfolio?: string) => string;
   projectDetailsVisible: boolean;
   projectFileBulkActionDialog: ReactNode;
   projectFileContextMenu: ReactNode;
@@ -224,7 +221,6 @@ export function ProjectWorkspaceView({
   onRestoreProjectResource,
   onToggleNewResourceMenu,
   pipelineCreateDialog,
-  portfolioLabel,
   projectDetailsVisible,
   projectFileBulkActionDialog,
   projectFileContextMenu,
@@ -457,6 +453,8 @@ export function ProjectWorkspaceView({
           />
         ) : (
           <ProjectOverviewDetailsPanel
+            onProjectChanged={onProjectChanged}
+            onProjectContextChange={onProjectContextChange}
             activePlatformProject={activePlatformProject}
             activeProject={activeProject}
             activeProjectDisplayName={activeProjectDisplayName}
@@ -479,7 +477,6 @@ export function ProjectWorkspaceView({
             ontologyResourcePrincipalOptions={memberManagement.projectPrincipalOptions}
             mode={projectDetailsMode}
             newMember={memberManagement.newProjectMember}
-            portfolioLabel={portfolioLabel}
             renderProjectDescription={renderProjectDescription}
             onAddMember={memberManagement.handleAddProjectMember}
             onClose={() => setProjectDetailsOpen(false)}

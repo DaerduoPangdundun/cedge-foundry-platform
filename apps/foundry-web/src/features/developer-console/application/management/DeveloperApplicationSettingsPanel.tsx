@@ -83,7 +83,7 @@ export function DeveloperApplicationSettingsPanel({ application, onApplicationCh
       {error ? <Callout icon="error" intent="danger" title={i18n.t("developerConsole.settings.saveFailed")}>{error}</Callout> : null}
       <Card className="developer-console-settings__card">
         <header>
-          <div><span className="developer-console__eyebrow">APPLICATION CONFIGURATION</span><h2>{i18n.t("developerConsole.settings.general")}</h2><p>{i18n.t("developerConsole.settings.generalDescription")}</p></div>
+          <div><span className="developer-console__eyebrow">{i18n.t("developerConsole.eyebrow.applicationConfiguration")}</span><h2>{i18n.t("developerConsole.settings.general")}</h2><p>{i18n.t("developerConsole.settings.generalDescription")}</p></div>
           <Button disabled={readOnly || !changed || !displayName.trim()} icon="floppy-disk" intent="primary" loading={saving} onClick={() => void saveSettings()} text={i18n.t("developerConsole.settings.save")} />
         </header>
         <div className="developer-console-settings__form">

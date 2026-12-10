@@ -210,12 +210,12 @@ export function ResultPane({
             <span className="sql-studio-result-preview-count">
               <Icon icon="eye-open" />
               {i18n.t("sqlStudio.result.previewRows", {
-                shown: previewRowCount.toLocaleString(),
-                total: result.rowCount.toLocaleString()
+                shown: i18n.number(previewRowCount),
+                total: i18n.number(result.rowCount)
               })}
             </span>
             {execution?.rowLimit ? (
-              <span>{i18n.t("sqlStudio.result.queryLimit", { count: execution.rowLimit.toLocaleString() })}</span>
+              <span>{i18n.t("sqlStudio.result.queryLimit", { count: i18n.number(execution.rowLimit) })}</span>
             ) : null}
             <ResultDownloadButton download={resultDownload} />
           </div>
@@ -334,7 +334,7 @@ export function QueryResultPane({
       <div className="sql-studio-result-query-toolbar">
         <span>
           <Icon icon="code" size={13} />
-          {i18n.t("sqlStudio.result.queryLineCount", { count: lineCount.toLocaleString() })}
+          {i18n.t("sqlStudio.result.queryLineCount", { count: i18n.number(lineCount) })}
         </span>
         <Button icon={copyButtonIcon} minimal small onClick={() => void copySql()}>
           {copyButtonText}
@@ -413,8 +413,8 @@ export function SavedTableResultPane({
         <span className="sql-studio-result-preview-count">
           <Icon icon="eye-open" />
           {i18n.t("sqlStudio.result.previewRows", {
-            shown: table.rows.length.toLocaleString(),
-            total: table.rowCount.toLocaleString()
+            shown: i18n.number(table.rows.length),
+            total: i18n.number(table.rowCount)
           })}
         </span>
         <ResultDownloadButton download={download} />

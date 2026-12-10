@@ -8,6 +8,7 @@ import type { ObjectType } from "../../../../shared/types";
 import type { MapRelatedLink } from "../../../map/model/data/mapData";
 import type { MapFunctionStyleCandidate } from "../../../map/model/functions/mapFunctionStyle";
 import { WorkshopMapLabelConfiguration } from "./WorkshopMapLabelConfiguration";
+import { useI18n } from "../../../../i18n/context";
 
 export function WorkshopMapTooltipConfiguration({
   layer,
@@ -24,29 +25,30 @@ export function WorkshopMapTooltipConfiguration({
   functionCandidates: readonly MapFunctionStyleCandidate[];
   onChange: (updates: Partial<WorkshopMapObjectLayer>) => void;
 }) {
+  const i18n = useI18n();
   const enabled = Boolean(layer.tooltip?.rows?.length || layer.tooltipPropertyIds?.length);
   const tooltip = tooltipStyle(layer);
   return <Card compact>
     <Switch
       checked={enabled}
-      label="Rich hover tooltip"
+      label={i18n.t("workshop.map.tooltip.richHover")}
       onChange={(event) => onChange(event.currentTarget.checked
         ? { tooltip, tooltipPropertyIds: undefined }
         : { tooltip: undefined, tooltipPropertyIds: undefined })}
     />
     {enabled ? <>
-      <FormGroup label="Tooltip style">
+      <FormGroup label={i18n.t("workshop.map.tooltip.style")}>
         <HTMLSelect fill value={tooltip.presentation} onChange={(event) => onChange({
           tooltip: { ...tooltip, presentation: event.currentTarget.value as WorkshopMapPointLabelStyle["presentation"] },
           tooltipPropertyIds: undefined
         })}>
-          <option value="card">Card</option>
-          <option value="minimal">Minimal</option>
+          <option value="card">{i18n.t("workshop.map.labelConfig.card")}</option>
+          <option value="minimal">{i18n.t("workshop.map.labelConfig.minimal")}</option>
         </HTMLSelect>
       </FormGroup>
       <Switch
         checked={tooltip.enableHeader}
-        label="Use first row as header"
+        label={i18n.t("workshop.map.labelConfig.useFirstAsHeader")}
         onChange={(event) => onChange({
           tooltip: { ...tooltip, enableHeader: event.currentTarget.checked },
           tooltipPropertyIds: undefined

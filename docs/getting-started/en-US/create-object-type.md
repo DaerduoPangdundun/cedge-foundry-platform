@@ -19,8 +19,6 @@ An object type describes a business entity such as a vessel, port, work order, o
    - **Use an existing dataset or data source** to infer properties from existing fields.
 4. When continuing without a source, select where the permissions dataset should be created. Otherwise, select the correct existing source and verify its origin.
 
-![Choose an object type data source](../images/create-object-03-source.png)
-
 5. Configure metadata:
    - **Name**: singular display name.
    - **Plural name**: label used in lists and summaries.

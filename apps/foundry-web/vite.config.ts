@@ -1,11 +1,29 @@
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
 import { defineConfig } from "vitest/config";
+import { mergeConfig } from "vite";
+import { brandFaviconHref, brandFaviconType, resolveProductBrand } from "./src/branding/brandConfig";
 import { foundryInitialShellBlueprintIconNames } from "./src/vendor/blueprint-icon-runtime-config";
+import { canonicalLocalAuthDocument, foundryApiProxyOptions } from "./local-auth-origin";
+import { foundryPublicAssets } from "./vite.public-assets";
 
 const appDir = dirname(fileURLToPath(import.meta.url));
 const workspaceRoot = resolve(appDir, "../..");
+const configRequire = createRequire(import.meta.url);
+function publishedModule(id: string): string {
+  const manifest = configRequire.resolve(`${id}/package.json`);
+  const module = configRequire(manifest).module;
+  if (typeof module !== "string") throw new Error(`${id} must publish an ESM module entry for the shared React test graph.`);
+  return resolve(dirname(manifest), module);
+}
 const apiProxyTarget = process.env.FOUNDRY_API_PROXY_TARGET || process.env.PLATFORM_FOUNDRY_API_PROXY_TARGET || "http://127.0.0.1:8790";
+const initialProductBrand = resolveProductBrand(process.env.VITE_FOUNDRY_BRAND ?? process.env.VITE_FOUNDRY_MARKET);
+const initialDocumentMetadata = {
+  faviconHref: brandFaviconHref(initialProductBrand.shellMark),
+  faviconType: brandFaviconType(initialProductBrand.shellMark),
+  title: initialProductBrand.productShortName
+};
 
 function isRemovedWorkspaceBasePath(pathname: string): boolean {
   return pathname.split("/").filter(Boolean)[0] === "speed";
@@ -171,14 +189,14 @@ function blueprintIconPathsChunkFor(normalizedId: string): string | undefined {
 
 function i18nSourceChunk(normalizedId: string): string | undefined {
   const catalogMatch = normalizedId.match(
-    /\/apps\/foundry-web\/src\/i18n\/catalogs\/(en-US|zh-CN|ja-JP|de-DE)\/([^/]+)\.json$/
+    /\/apps\/foundry-web\/src\/i18n\/catalogs\/(en-US|zh-CN|zh-HK|ja-JP|de-DE|fr-FR|es-ES)\/([^/]+)\.json$/
   );
   if (catalogMatch) {
     const [, locale, part] = catalogMatch;
     const group = i18nCatalogChunkGroup(part);
     return `i18n-${locale}-${group}`;
   }
-  const localeMatch = normalizedId.match(/\/apps\/foundry-web\/src\/i18n\/locales\/(en-US|zh-CN|ja-JP|de-DE)(?:\/([^/]+))?/);
+  const localeMatch = normalizedId.match(/\/apps\/foundry-web\/src\/i18n\/locales\/(en-US|zh-CN|zh-HK|ja-JP|de-DE|fr-FR|es-ES)(?:\/([^/]+))?/);
   if (!localeMatch) return undefined;
   const localeChunk = `i18n-${localeMatch[1]}`;
   const localeFeature = localeMatch[2]?.replace(/\.[cm]?[jt]sx?$/, "");
@@ -280,10 +298,34 @@ function sharedSourceChunkFor(normalizedId: string): string | undefined {
   return undefined;
 }
 
-export default defineConfig({
+export const foundryWorkspaceConfig = defineConfig({
   root: ".",
   base: "/",
+  worker: { format: "es" },
+  // Isolate the interactive server from auxiliary Vite/test instances.
+  cacheDir: resolve(appDir, process.env.VITEST ? "node_modules/.vite-foundry-web-test" : "node_modules/.vite-foundry-web"),
+  optimizeDeps: {
+    // Prebundle the renderer and both JSX runtimes together before lazy pages
+    // load, so React is not discovered in separate optimization passes.
+    include: ["react", "react-dom", "react-dom/client", "react/jsx-runtime", "react/jsx-dev-runtime", "@simplewebauthn/browser"]
+  },
   plugins: [
+    {
+      name: "foundry-local-auth-origin",
+      configureServer(server) { server.middlewares.use(canonicalLocalAuthDocument); },
+      configurePreviewServer(server) { server.middlewares.use(canonicalLocalAuthDocument); }
+    },
+    {
+      name: "foundry-initial-brand-metadata",
+      transformIndexHtml(html) {
+        return html
+          .replace(
+            /<link data-foundry-brand-icon rel="icon" type="[^"]+" href="[^"]+" \/>/,
+            `<link data-foundry-brand-icon rel="icon" type="${initialDocumentMetadata.faviconType}" href="${initialDocumentMetadata.faviconHref}" />`
+          )
+          .replace(/<title>[^<]*<\/title>/, `<title>${initialDocumentMetadata.title}</title>`);
+      }
+    },
     {
       name: "foundry-removed-workspace-base-reject",
       configureServer(server) {
@@ -326,6 +368,20 @@ export default defineConfig({
       "yjs"
     ],
     alias: [
+      { find: "#shared/cad-spline", replacement: resolve(workspaceRoot, "packages/shared/src/cad_spline.ts") },
+      { find: "#shared/cad-camera-path", replacement: resolve(workspaceRoot, "packages/shared/src/cad_camera_path.ts") },
+      { find: "#shared/cad-drawing-repair-limits", replacement: resolve(workspaceRoot, "packages/shared/src/cad_drawing_repair_limits.ts") },
+      { find: "#shared/cad-imported-step-frame", replacement: resolve(workspaceRoot, "packages/shared/src/cad_imported_step_frame.ts") },
+      { find: "#shared/cad-model-preview", replacement: resolve(workspaceRoot, "packages/shared/src/cad_model_preview.ts") },
+      { find: "#shared/cad-profile", replacement: resolve(workspaceRoot, "packages/shared/src/cad_profile.ts") },
+      { find: "#shared/cad-region", replacement: resolve(workspaceRoot, "packages/shared/src/cad_region.ts") },
+      { find: "#shared/cad-revolution", replacement: resolve(workspaceRoot, "packages/shared/src/cad_revolution.ts") },
+      { find: "#shared/cad-dxf-affine", replacement: resolve(workspaceRoot, "packages/shared/src/cad_dxf_affine.ts") },
+      { find: "#shared/cad-text-dxf-writer", replacement: resolve(workspaceRoot, "packages/shared/src/cad_text_dxf_writer.ts") },
+      { find: "#shared/cad-text-dxf", replacement: resolve(workspaceRoot, "packages/shared/src/cad_text_dxf.ts") },
+      // Resolve the official source ESM graph so math users do not eagerly pull
+      // WebGLRenderer from the monolithic build entry. Addons use the same classes.
+      { find: /^three$/, replacement: resolve(appDir, "node_modules/three/src/Three.js") },
       {
         find: /^@blueprintjs\/icons\/lib\/scss\/variables$/,
         replacement: resolve(appDir, "src/styles/vendor/blueprint-icon-font-variables.scss")
@@ -359,8 +415,11 @@ export default defineConfig({
       { find: /^react\/jsx-dev-runtime$/, replacement: resolve(workspaceRoot, "node_modules/react/jsx-dev-runtime.js") },
       { find: /^react\/jsx-runtime$/, replacement: resolve(workspaceRoot, "node_modules/react/jsx-runtime.js") },
       { find: "#shared/actions", replacement: resolve(workspaceRoot, "packages/shared/src/actions.ts") },
+      { find: "#shared/http-response", replacement: resolve(workspaceRoot, "packages/shared/src/http_response.ts") },
+      { find: "#shared/textile", replacement: resolve(workspaceRoot, "packages/shared/src/textile.ts") },
       { find: "#shared/action-test-runs", replacement: resolve(workspaceRoot, "packages/shared/src/action_test_runs.ts") },
       { find: "#shared/agents", replacement: resolve(workspaceRoot, "packages/shared/src/agents.ts") },
+      { find: "#shared/price-calculation", replacement: resolve(workspaceRoot, "packages/shared/src/price_calculation.ts") },
       { find: "#shared/ai", replacement: resolve(workspaceRoot, "packages/shared/src/ai.ts") },
       { find: "#shared/aip-control", replacement: resolve(workspaceRoot, "packages/shared/src/aip_control.ts") },
       { find: "#shared/analysis", replacement: resolve(workspaceRoot, "packages/shared/src/analysis.ts") },
@@ -380,6 +439,7 @@ export default defineConfig({
       { find: "#shared/memory", replacement: resolve(workspaceRoot, "packages/shared/src/memory.ts") },
       { find: "#shared/mcp", replacement: resolve(workspaceRoot, "packages/shared/src/mcp.ts") },
       { find: "#shared/mcp-protocol", replacement: resolve(workspaceRoot, "packages/shared/src/mcp_protocol.ts") },
+      { find: "#shared/platform-operations", replacement: resolve(workspaceRoot, "packages/shared/src/platform_operations.ts") },
       { find: "#shared/models", replacement: resolve(workspaceRoot, "packages/shared/src/models.ts") },
       { find: "#shared/model-resources", replacement: resolve(workspaceRoot, "packages/shared/src/model_resources.ts") },
       { find: "#shared/notepad", replacement: resolve(workspaceRoot, "packages/shared/src/notepad.ts") },
@@ -417,6 +477,7 @@ export default defineConfig({
       { find: "#shared/simulation", replacement: resolve(workspaceRoot, "packages/shared/src/simulation.ts") },
       { find: "#shared/sql-studio", replacement: resolve(workspaceRoot, "packages/shared/src/sql_studio.ts") },
       { find: "#shared/vector-store", replacement: resolve(workspaceRoot, "packages/shared/src/vector_store.ts") },
+      { find: "#shared/workflow-orchestration", replacement: resolve(workspaceRoot, "packages/shared/src/workflow_orchestration.ts") },
       { find: "#shared/workflow-lineage", replacement: resolve(workspaceRoot, "packages/shared/src/workflow_lineage.ts") },
       { find: "#shared/machinery", replacement: resolve(workspaceRoot, "packages/shared/src/machinery.ts") },
       { find: "#shared/machinery-maritime", replacement: resolve(workspaceRoot, "packages/shared/src/machinery_maritime.ts") },
@@ -428,6 +489,18 @@ export default defineConfig({
     ]
   },
   test: {
+    css: {
+      // The CAD grid test injects this stylesheet to verify the computed SVG background.
+      include: [/\/cad-platform\/drawing\/CadDrawingSurface\.css\?raw$/]
+    },
+    // Native CommonJS require bypasses React aliases and can load a second
+    // dispatcher from a package-local install. Match the browser's ESM entry.
+    alias: {
+      "@blueprintjs/core": publishedModule("@blueprintjs/core"),
+      "@blueprintjs/icons": publishedModule("@blueprintjs/icons"),
+      "react-dom/server": resolve(workspaceRoot, "node_modules/react-dom/server.node.js"),
+      "react-popper": publishedModule("react-popper")
+    },
     deps: {
       optimizer: {
         web: {
@@ -476,14 +549,24 @@ export default defineConfig({
       ]
     },
     fs: {
-      allow: [appDir, workspaceRoot]
+      allow: [appDir, workspaceRoot],
+      // Keep Vite's sensitive-file defaults when extending the deny list.
+      deny: [".env", ".env.*", "*.{crt,pem}", "**/.git/**", "**/.platform/**"]
     },
     proxy: {
-      "/api": apiProxyTarget,
+      // Keep the browser-facing host: WebAuthn RP ID and expected origin must
+      // describe the frontend, not the internal API listener.
+      "/api": foundryApiProxyOptions(apiProxyTarget),
+      "/.well-known/oauth": foundryApiProxyOptions(apiProxyTarget),
       "/notepad-collaboration": {
         target: apiProxyTarget,
         ws: true
       }
     }
   }
+});
+
+export default mergeConfig(foundryWorkspaceConfig, {
+  publicDir: false,
+  plugins: [foundryPublicAssets(appDir)]
 });

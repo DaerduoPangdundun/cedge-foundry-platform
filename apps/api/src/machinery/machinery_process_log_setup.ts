@@ -19,17 +19,21 @@ import type {
   PlatformProjectAccessOptions,
   PlatformProjectService
 } from "../platform/projects/platform_project_contract.js";
+import { parseOntologyProjectDatasetDataSourceId } from "../ontology/registry/platform_ontology_dataset_sources.js";
+import {
+  validateObjectSourceEvidenceProperties,
+  validateObjectSourceEvidenceReferences
+} from "../ontology/security/ontology_object_source_evidence.js";
 
 /**
- * Object edit history is a valid Machinery source only when the platform can
- * expose it as a durable, indexed datasource. The current runtime exposes
- * retained Object Index snapshots for inspection, but it does not expose the
- * governed edit-event ledger needed to build a complete Process Log. Keep the
- * capability explicit and fail closed until that adapter exists.
+ * The platform Object journal and native Pipeline materializer now expose a
+ * durable, indexed source for governed Process Log setup. The capability is
+ * still checked against the published Object, Log Object and build evidence
+ * below; this flag only describes the platform adapter itself.
  */
 export const MACHINERY_PLATFORM_EDIT_HISTORY_CAPABILITY: MachineryPlatformEditHistoryCapability = {
-  status: "adapter_unavailable",
-  reason: "This platform has no indexed Object edit-history datasource adapter yet. Connect an external changelog dataset to build the governed Process Log."
+  status: "available",
+  reason: "Native Object edit history is available through the governed Object journal, Pipeline materializer, Log Object and Ontology link."
 };
 
 export interface MachineryProcessLogSetupDependencies {
@@ -67,6 +71,9 @@ const FIELD_CONTRACT: Array<{
   { field: "timestamp", kind: "timestamp", required: true, aliases: ["timestamp", "occurredAt", "changedAt", "eventTimestamp", "updatedAt"] },
   { field: "latest", kind: "boolean", required: false, aliases: ["isLatest", "latest"] },
   { field: "durationMillis", kind: "number", required: false, aliases: ["durationMillis", "durationMs", "duration"] },
+  { field: "stateDurationMillis", kind: "number", required: false, aliases: ["stateDurationMillis"] },
+  { field: "historyComplete", kind: "boolean", required: false, aliases: ["historyComplete"] },
+  { field: "historySegmentId", kind: "string", required: false, aliases: ["historySegmentId"] },
   { field: "path", kind: "string", required: false, aliases: ["path", "processPath"] },
   { field: "actionTypeRid", kind: "string", required: false, aliases: ["actionTypeRid", "actionRid"] },
   { field: "owningRid", kind: "string", required: false, aliases: ["owningRid", "ownerRid"] }
@@ -123,16 +130,32 @@ export async function preflightMachineryProcessLogSetup(
   const editHistoryEnabled = Boolean(processObject?.sourceBlueprint?.userEditPolicy?.historyEnabled);
   if (source === "object_edit_history" && !editHistoryEnabled) {
     issues.push(`Object edit history is not enabled for '${processObjectTypeId || "unknown"}'.`);
+  } else if (source === "object_edit_history" && mode !== "managed") {
+    issues.push("Native Object edit history requires managed Process Log setup.");
   } else if (
     source === "object_edit_history"
-    && MACHINERY_PLATFORM_EDIT_HISTORY_CAPABILITY.status !== "available"
+    && processObject
+    && !processObject.sourceBlueprint?.userEditPolicy?.storeAllProperties
   ) {
-    issues.push(MACHINERY_PLATFORM_EDIT_HISTORY_CAPABILITY.reason);
+    issues.push(`Native Object edit history requires full-property history for '${processObject.id}'.`);
+  }
+
+  const nativeSourceDatasetResourceId = source === "object_edit_history" && processObject
+    ? nativeSourceDatasetResourceIdFor(processObject, context.projectId)
+    : undefined;
+  if (source === "object_edit_history" && processObject && !nativeSourceDatasetResourceId) {
+    issues.push(`Native Object edit history requires one native Dataset source in project '${context.projectId}'.`);
   }
 
   const logObjectTypeId = request.logObjectTypeId?.trim();
+  if (source === "object_edit_history" && mode === "managed" && !logObjectTypeId) {
+    issues.push("Native Object edit history requires an existing published Process Log Object type.");
+  }
   const logObject = logObjectTypeId
     ? ontology.objectTypes.find((objectType) => objectType.id === logObjectTypeId)
+    : undefined;
+  const nativeLogDatasetResourceId = source === "object_edit_history" && logObject
+    ? nativeSourceDatasetResourceIdFor(logObject, context.projectId)
     : undefined;
   const mapped = logObject ? logFields(logObject) : undefined;
   if (logObjectTypeId && !logObject) {
@@ -144,6 +167,9 @@ export async function preflightMachineryProcessLogSetup(
 
   const processReady = Boolean(processObject && stateProperty && isStringProperty(stateProperty));
   const logReady = Boolean(logObject && mapped && !mapped.issues.length);
+  if (source === "object_edit_history" && processObject && logObject && logReady) {
+    issues.push(...nativeProcessLogObjectIssues(processObject, statePropertyId, logObject, ontology.objectTypes));
+  }
   if (mode !== "managed" && mode !== "custom") {
     issues.push("Process Log setup mode must be managed or custom.");
   }
@@ -151,7 +177,12 @@ export async function preflightMachineryProcessLogSetup(
     issues.push("Custom Process Log mapping requires a published log Object type.");
   }
   const managedOntologyLink = logReady && processObject
-    ? processLogLinkStatus(ontology, logObject!.id, processObject.id)
+    ? processLogLinkStatus(
+      ontology,
+      logObject!.id,
+      processObject.id,
+      source === "object_edit_history" ? { processPrimaryKey: processObject.primaryKey } : undefined
+    )
     : "missing" as const;
   const managedPipeline = logReady
     ? await processLogPipelineStatus(
@@ -159,11 +190,29 @@ export async function preflightMachineryProcessLogSetup(
       context,
       ontology,
       logObject!.id,
-      request.sourceDatasetResourceId
+      request.sourceDatasetResourceId ?? nativeSourceDatasetResourceId,
+      source === "object_edit_history" && nativeSourceDatasetResourceId
+        ? {
+            processObjectTypeId: processObjectTypeId,
+            statePropertyId,
+            sourceDatasetResourceId: nativeSourceDatasetResourceId,
+            logDatasetResourceId: nativeLogDatasetResourceId,
+            logPropertyIds: logObject!.properties.map((property) => property.id)
+          }
+        : undefined
     )
     : "missing" as const;
   const ontologyLink = mode === "custom" ? "not_required" as const : managedOntologyLink;
   const pipeline = mode === "custom" ? "not_required" as const : managedPipeline;
+  if (
+    source === "object_edit_history"
+    && mode === "managed"
+    && logReady
+    && !issues.length
+    && (ontologyLink !== "ready" || pipeline !== "ready")
+  ) {
+    issues.push("Native Object edit history requires a published Process Log Link and a successful indexed native Pipeline build.");
+  }
   const ready = logReady && (
     mode === "custom"
     || (ontologyLink === "ready" && pipeline === "ready")
@@ -369,12 +418,23 @@ function isStringProperty(property: OntologyPropertyDefinition): boolean {
 function processLogLinkStatus(
   ontology: OntologyRegistryResponse,
   logObjectTypeId: string,
-  processObjectTypeId: string
+  processObjectTypeId: string,
+  nativeContract?: { processPrimaryKey: string }
 ): "ready" | "missing" {
-  return ontology.links.some((link) => link.implemented && (
-    (link.from === logObjectTypeId && link.to === processObjectTypeId)
-    || (link.to === logObjectTypeId && link.from === processObjectTypeId)
-  )) ? "ready" : "missing";
+  return ontology.links.some((link) => {
+    if (!link.implemented) return false;
+    if (!nativeContract) {
+      return (link.from === logObjectTypeId && link.to === processObjectTypeId)
+        || (link.to === logObjectTypeId && link.from === processObjectTypeId);
+    }
+    return link.from === logObjectTypeId
+      && link.to === processObjectTypeId
+      && link.joinMethod === "foreign_key"
+      && link.cardinality === "many_to_one"
+      && link.sourceProperty === "processId"
+      && link.targetProperty === nativeContract.processPrimaryKey
+      && link.unresolvedTargetPolicy === "omit";
+  }) ? "ready" : "missing";
 }
 
 export async function processLogPipelineStatus(
@@ -382,7 +442,14 @@ export async function processLogPipelineStatus(
   context: MachineryProcessLogSetupContext,
   ontology: OntologyRegistryResponse,
   logObjectTypeId: string,
-  sourceDatasetResourceId?: string
+  sourceDatasetResourceId?: string,
+  nativeContract?: {
+    processObjectTypeId: string;
+    statePropertyId: string;
+    sourceDatasetResourceId: string;
+    logDatasetResourceId?: string;
+    logPropertyIds: string[];
+  }
 ): Promise<"ready" | "pending" | "missing"> {
   const response = await projects.listResources(context.projectId, {
     limit: 500,
@@ -398,6 +465,9 @@ export async function processLogPipelineStatus(
 
   const metadata = candidate.metadata ?? {};
   const workspace = recordValue(metadata.pipelineWorkspace);
+  const nativeOutput = nativeContract
+    ? nativeProcessLogPipelineOutput(workspace, logObjectTypeId, nativeContract)
+    : undefined;
   const deployment = recordValue(metadata.pipelineDeployment) ?? recordValue(workspace?.deployment);
   const deployed = deployment?.status === "succeeded"
     && Array.isArray(deployment.artifacts)
@@ -409,6 +479,7 @@ export async function processLogPipelineStatus(
   const scheduled = schedules.some((schedule) => {
     const item = recordValue(schedule);
     if (!item || item.enabled === false || item.targetOutputId === undefined) return false;
+    if (nativeContract && stringValue(item.targetOutputId) !== stringValue(nativeOutput?.id)) return false;
     const trigger = recordValue(item.trigger);
     if (trigger?.kind !== "parent_update") return false;
     const parent = stringValue(trigger.parentResourceId);
@@ -417,7 +488,118 @@ export async function processLogPipelineStatus(
   const logObject = ontology.objectTypes.find((objectType) => objectType.id === logObjectTypeId);
   const indexReady = ontology.objectIndex?.status === "ready"
     && logObject?.objectCountStatus === "ready";
-  return deployed && scheduled && indexReady ? "ready" : "pending";
+  const nativeArtifactReady = nativeContract
+    ? nativeProcessLogPipelineArtifactReady(deployment, nativeOutput?.id, nativeContract)
+    : true;
+  return deployed && scheduled && indexReady
+    && (nativeContract ? Boolean(nativeOutput) : true)
+    && nativeArtifactReady
+    ? "ready"
+    : "pending";
+}
+
+function nativeSourceDatasetResourceIdFor(
+  processObject: OntologyObjectTypeDefinition,
+  projectId: string
+): string | undefined {
+  if (processObject.dataSources.length !== 1) return undefined;
+  const binding = parseOntologyProjectDatasetDataSourceId(processObject.dataSources[0]!);
+  return binding?.projectId === projectId ? binding.resourceId : undefined;
+}
+
+function nativeProcessLogObjectIssues(
+  processObject: OntologyObjectTypeDefinition,
+  statePropertyId: string,
+  logObject: OntologyObjectTypeDefinition,
+  objectTypes: readonly OntologyObjectTypeDefinition[]
+): string[] {
+  const evidence = logObject.security?.sourceEvidence;
+  const issues = evidence ? [
+    ...validateObjectSourceEvidenceProperties(logObject),
+    ...validateObjectSourceEvidenceReferences(logObject, objectTypes)
+  ].map((issue) => issue.replace(/^Object type /, `Native Process Log '${logObject.id}' `)) : [
+    `Process Log '${logObject.id}' is missing the published native Object edit-history source evidence contract.`
+  ];
+  if (!evidence || evidence.kind !== "object_edit_history"
+    || evidence.objectTypeId !== processObject.id
+    || evidence.statePropertyId !== statePropertyId) {
+    issues.push(`Native Process Log '${logObject.id}' source evidence must reference '${processObject.id}'.`);
+  }
+  if (logObject.sourceBlueprint?.manualEditsAllowed !== false
+    || logObject.sourceBlueprint?.writeMode !== "append_only_governed") {
+    issues.push(`Native Process Log '${logObject.id}' must be append-only and immutable.`);
+  }
+  return issues;
+}
+
+function nativeProcessLogPipelineOutput(
+  workspace: Record<string, unknown> | undefined,
+  logObjectTypeId: string,
+  nativeContract: {
+    processObjectTypeId: string;
+    statePropertyId: string;
+    sourceDatasetResourceId: string;
+    logDatasetResourceId?: string;
+    logPropertyIds: string[];
+  }
+): Record<string, unknown> | undefined {
+  const outputs = Array.isArray(workspace?.localOutputs) ? workspace.localOutputs : [];
+  return outputs.map(recordValue).find((output) => {
+    if (!output || stringValue(output.id) === "") return false;
+    const processLogOutput = recordValue(output.processLogOutput);
+    const ontologyOutput = recordValue(output.ontologyOutput);
+    const security = recordValue(ontologyOutput?.security);
+    const evidence = recordValue(security?.sourceEvidence);
+    const outputFields = Array.isArray(ontologyOutput?.fields)
+      ? ontologyOutput.fields.map(recordValue).filter(Boolean)
+      : [];
+    const outputPropertyIds = outputFields.map((field) => stringValue(field?.propertyId));
+    const fieldsMatch = outputPropertyIds.length === nativeContract.logPropertyIds.length
+      && new Set(outputPropertyIds).size === outputPropertyIds.length
+      && nativeContract.logPropertyIds.every((propertyId) => outputPropertyIds.includes(propertyId));
+    return stringValue(ontologyOutput?.objectTypeId) === logObjectTypeId
+      && processLogOutput?.kind === "object_edit_history"
+      && stringValue(processLogOutput.objectTypeId) === nativeContract.processObjectTypeId
+      && stringValue(processLogOutput.statePropertyId) === nativeContract.statePropertyId
+      && ontologyOutput?.manualEditsAllowed === false
+      && ontologyOutput?.writeMode === "append_only_governed"
+      && fieldsMatch
+      && evidence?.kind === "object_edit_history"
+      && stringValue(evidence.objectTypeId) === nativeContract.processObjectTypeId
+      && stringValue(evidence.statePropertyId) === nativeContract.statePropertyId;
+  });
+}
+
+function nativeProcessLogPipelineArtifactReady(
+  deployment: Record<string, unknown> | undefined,
+  outputId: unknown,
+  nativeContract: {
+    processObjectTypeId: string;
+    statePropertyId: string;
+    sourceDatasetResourceId: string;
+    logDatasetResourceId?: string;
+    logPropertyIds: string[];
+  }
+): boolean {
+  if (!deployment || deployment.status !== "succeeded" || !Array.isArray(deployment.artifacts)) return false;
+  const artifact = deployment.artifacts
+    .map(recordValue)
+    .find((item) => item && stringValue(item.targetId) === stringValue(outputId));
+  const coverage = recordValue(artifact?.objectEditHistoryCoverage);
+  const publication = recordValue(artifact?.ontologyPublication);
+  const evidence = recordValue(recordValue(artifact?.ontologyOutput)?.security)
+    ? recordValue(recordValue(recordValue(artifact?.ontologyOutput)?.security)?.sourceEvidence)
+    : undefined;
+  return Boolean(artifact)
+    && publication?.status === "published"
+    && (!nativeContract.logDatasetResourceId || stringValue(artifact?.datasetResourceId) === nativeContract.logDatasetResourceId)
+    && coverage?.source === "governed_object_edits"
+    && stringValue(coverage.objectTypeId) === nativeContract.processObjectTypeId
+    && stringValue(coverage.statePropertyId) === nativeContract.statePropertyId
+    && stringValue(coverage.datasetResourceId) === nativeContract.sourceDatasetResourceId
+    && evidence?.kind === "object_edit_history"
+    && stringValue(evidence.objectTypeId) === nativeContract.processObjectTypeId
+    && stringValue(evidence.statePropertyId) === nativeContract.statePropertyId;
 }
 
 function referencesObjectType(value: unknown, objectTypeId: string): boolean {

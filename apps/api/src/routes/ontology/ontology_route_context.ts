@@ -15,6 +15,7 @@ import type { PlatformProjectService } from "../../platform/projects/platform_pr
 import type { PlatformAuthUser } from "../../platform/identity/platform_auth.js";
 import type { ResolvedPlatformTenantScope } from "../../platform/tenancy/platform_tenant_scope.js";
 import type { PlatformActionBranchService } from "../../actions/branching/action_branch_service.js";
+import type { PlatformObjectSetAccessRequest } from "#shared/objects";
 
 export interface OntologyRouteContext {
   ontology: PlatformOntologyService;
@@ -26,6 +27,8 @@ export interface OntologyRouteContext {
   auth?: PlatformAuthService;
   persistence?: PlatformPersistenceService;
   objects?: PlatformObjectService;
+  /** Set by the route handler after verifying the session and the exact URL scope. */
+  objectReadAccess?: PlatformObjectSetAccessRequest;
   namespace?: string;
 }
 
@@ -55,6 +58,18 @@ export function ontologyControlPlaneNamespace(context: Pick<OntologyRouteContext
   return context.namespace?.trim() || ONTOLOGY_DATASET_KERNEL_NAMESPACE;
 }
 
-export function currentOntologyRegistry(ontologyService: PlatformOntologyService) {
-  return ontologyService.registry();
+export function currentOntologyRegistry(ontologyService: PlatformOntologyService, projectId?: string) {
+  return ontologyService.registry(projectId ? { scope: "project", projectId } : undefined);
+}
+
+export function readOntologyAuthoringRegistry(
+  ontologyService: PlatformOntologyService,
+  tenant: ResolvedPlatformTenantScope,
+  projectId?: string
+) {
+  const scope = { ...tenant, ...(projectId ? { projectId, scope: "project" as const } : {}) };
+  return ontologyService.readRegistryForAuthoring?.(scope)
+    ?? ontologyService.registryForAuthoring?.(scope)
+    ?? ontologyService.readRegistry?.(scope)
+    ?? ontologyService.registry(scope);
 }

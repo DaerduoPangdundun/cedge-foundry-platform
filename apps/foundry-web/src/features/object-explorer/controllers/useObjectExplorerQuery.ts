@@ -1,38 +1,49 @@
 import type {
   PlatformObjectFilterExpression,
   PlatformObjectRecord,
+  PlatformObjectTotalMode,
 } from "#shared/objects";
-import { useEffect, useRef, useState } from "react";
+import type { OntologyResourceBinding } from "#shared/ontology";
+import { useCallback, useEffect, useState } from "react";
 import {
   loadObjectExplorerRecord,
   queryObjectExplorerObjects
 } from "../client/objectExplorerClient";
 
-export type ObjectExplorerQueryState = {
+type ObjectExplorerQueryResult = {
   records: PlatformObjectRecord[];
-  total: number;
+  total: number | null;
+  totalMode?: PlatformObjectTotalMode;
+  queryMode?: "search" | "sql";
+  supportsTextAggregation?: true;
   hasMore: boolean;
-  loading: boolean;
   error: string | null;
 };
 
-const emptyState: ObjectExplorerQueryState = {
+export type ObjectExplorerQueryState = ObjectExplorerQueryResult & {
+  loading: boolean;
+  retry: () => void;
+};
+
+const emptyQueryResult: ObjectExplorerQueryResult = {
   records: [],
-  total: 0,
+  total: null,
   hasMore: false,
-  loading: false,
   error: null
 };
 
-export type ObjectExplorerRecordState = {
+type ObjectExplorerRecordResult = {
   record: PlatformObjectRecord | null;
-  loading: boolean;
   error: string | null;
 };
 
-const emptyRecordState: ObjectExplorerRecordState = {
+export type ObjectExplorerRecordState = ObjectExplorerRecordResult & {
+  loading: boolean;
+  retry: () => void;
+};
+
+const emptyRecordResult: ObjectExplorerRecordResult = {
   record: null,
-  loading: false,
   error: null
 };
 
@@ -43,111 +54,106 @@ export function useObjectExplorerQuery(options: {
   filterExpression?: PlatformObjectFilterExpression;
   limit?: number;
   timeSeriesBuckets?: number;
-}): ObjectExplorerQueryState {
-  const [state, setState] = useState<ObjectExplorerQueryState>(emptyState);
-  const requestIdRef = useRef(0);
-  const filterExpressionKey = JSON.stringify(options.filterExpression);
+} & OntologyResourceBinding): ObjectExplorerQueryState {
+  const { objectTypeId, projectId, resourceId, resourceType, limit = 100, filterExpression, timeSeriesBuckets } = options;
+  const query = options.query.trim();
+  const [attempt, setAttempt] = useState(0);
+  const retry = useCallback(() => setAttempt((current) => current + 1), []);
+  const [response, setResponse] = useState<{ key: string; result: ObjectExplorerQueryResult } | null>(null);
+  const key = JSON.stringify([projectId, resourceId, resourceType, objectTypeId, limit, query, filterExpression, timeSeriesBuckets, attempt]);
 
   useEffect(() => {
-    if (!options.objectTypeId) {
-      setState(emptyState);
-      return;
-    }
-    const requestId = ++requestIdRef.current;
+    setResponse(null);
+    if (!objectTypeId) return;
+    const controller = new AbortController();
     const timeout = window.setTimeout(() => {
-      setState((current) => ({ ...current, loading: true, error: null }));
-      queryObjectExplorerObjects(
+      void queryObjectExplorerObjects(
         {
-          objectTypeId: options.objectTypeId,
-          limit: options.limit ?? 100,
-          ...(options.projectId ? { projectId: options.projectId } : {}),
-          ...(options.timeSeriesBuckets === undefined
-            ? {}
-            : { timeSeriesBuckets: options.timeSeriesBuckets }),
-          ...(options.query.trim() ? { query: options.query.trim() } : {}),
-          ...(options.filterExpression ? { filterExpression: options.filterExpression } : {})
+          objectTypeId,
+          limit,
+          projectId,
+          resourceId,
+          resourceType,
+          ...(timeSeriesBuckets === undefined ? {} : { timeSeriesBuckets }),
+          ...(query ? { query } : {}),
+          ...(filterExpression ? { filterExpression } : {})
         },
-        options.projectId
+        controller.signal
       )
-        .then((response) => {
-          if (requestId !== requestIdRef.current) return;
-          if (
-            options.timeSeriesBuckets !== undefined
-            && response.timeSeriesProjection?.buckets !== options.timeSeriesBuckets
-          ) {
+        .then((data) => {
+          if (controller.signal.aborted) return;
+          if (timeSeriesBuckets !== undefined && data.timeSeriesProjection?.buckets !== timeSeriesBuckets) {
             throw new Error("Object time-series projection contract is unavailable");
           }
-          setState({
-            records: response.items,
-            total: response.total ?? response.items.length,
-            hasMore: response.page.nextCursor !== null,
-            loading: false,
-            error: null
+          const hasMore = Boolean(data.page.nextCursor);
+          setResponse({
+            key,
+            result: {
+              records: data.items,
+              total: data.total ?? data.items.length,
+              totalMode: data.totalMode ?? (hasMore ? "lower_bound" : "exact"),
+              queryMode: data.queryMode,
+              supportsTextAggregation: data.supportsTextAggregation,
+              hasMore,
+              error: null
+            }
           });
         })
         .catch((error: unknown) => {
-          if (requestId !== requestIdRef.current) return;
-          setState({
-            records: [],
-            total: 0,
-            hasMore: false,
-            loading: false,
-            error: error instanceof Error ? error.message : String(error)
+          if (controller.signal.aborted) return;
+          setResponse({
+            key,
+            result: { ...emptyQueryResult, error: error instanceof Error ? error.message : String(error) }
           });
         });
-    }, options.query.trim() ? 180 : 0);
+    }, query ? 180 : 0);
 
     return () => {
       window.clearTimeout(timeout);
-      requestIdRef.current += 1;
+      controller.abort();
     };
-  }, [
-    filterExpressionKey,
-    options.filterExpression,
-    options.objectTypeId,
-    options.limit,
-    options.projectId,
-    options.query,
-    options.timeSeriesBuckets
-  ]);
+  }, [filterExpression, key, limit, objectTypeId, projectId, query, resourceId, resourceType, timeSeriesBuckets]);
 
-  return state;
+  const current = response?.key === key ? response.result : null;
+  return { ...(current ?? emptyQueryResult), loading: Boolean(objectTypeId && !current), retry };
 }
 
 export function useObjectExplorerRecord(options: {
   objectTypeId?: string;
   objectId?: string;
   projectId?: string;
-}): ObjectExplorerRecordState {
-  const [state, setState] = useState<ObjectExplorerRecordState>(emptyRecordState);
+} & OntologyResourceBinding): ObjectExplorerRecordState {
+  const { objectTypeId, objectId, projectId, resourceId, resourceType } = options;
+  const [attempt, setAttempt] = useState(0);
+  const retry = useCallback(() => setAttempt((current) => current + 1), []);
+  const [response, setResponse] = useState<{ key: string; result: ObjectExplorerRecordResult } | null>(null);
+  const key = JSON.stringify([projectId, resourceId, resourceType, objectTypeId, objectId, attempt]);
 
   useEffect(() => {
-    if (!options.objectTypeId || !options.objectId) {
-      setState(emptyRecordState);
-      return;
-    }
+    setResponse(null);
+    if (!objectTypeId || !objectId) return;
     const controller = new AbortController();
-    setState({ record: null, loading: true, error: null });
     void loadObjectExplorerRecord(
-      options.objectTypeId,
-      options.objectId,
-      options.projectId,
-      controller.signal
-    ).then((response) => {
+      objectTypeId,
+      objectId,
+      projectId,
+      controller.signal,
+      { resourceId, resourceType }
+    ).then((data) => {
       if (!controller.signal.aborted) {
-        setState({ record: response.record, loading: false, error: null });
+        setResponse({ key, result: { record: data.record, error: null } });
       }
     }).catch((error: unknown) => {
       if (!controller.signal.aborted) {
-        setState({
-          record: null,
-          loading: false,
-          error: error instanceof Error ? error.message : String(error)
+        setResponse({
+          key,
+          result: { record: null, error: error instanceof Error ? error.message : String(error) }
         });
       }
     });
     return () => controller.abort();
-  }, [options.objectId, options.objectTypeId, options.projectId]);
+  }, [key, objectId, objectTypeId, projectId, resourceId, resourceType]);
 
-  return state;
+  const current = response?.key === key ? response.result : null;
+  return { ...(current ?? emptyRecordResult), loading: Boolean(objectTypeId && objectId && !current), retry };
 }

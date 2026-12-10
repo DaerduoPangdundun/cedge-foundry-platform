@@ -13,7 +13,7 @@ type UseCodeCommitActionsOptions = {
   autoGenerateCommitMessages: boolean;
   changes: FoundryCodeChangeSummary | null;
   commitTargetPaths: string[];
-  defaultPortfolio: string;
+  
   projectContext: FileExplorerRecord | null;
   repoId: string;
   resetCommitSelection: () => void;
@@ -31,7 +31,6 @@ export function useCodeCommitActions({
   autoGenerateCommitMessages,
   changes,
   commitTargetPaths,
-  defaultPortfolio,
   projectContext,
   repoId,
   resetCommitSelection,
@@ -70,11 +69,11 @@ export function useCodeCommitActions({
             ? `Update ${files.length} code files`
             : "Update code repository"
       );
-      const result = await createCodeCommit(repoId, { defaultPortfolio, projectContext }, {
+      const result = await createCodeCommit(repoId, { projectContext }, {
         message,
         files: files.length ? files : undefined
       });
-      const refreshState = await loadCodeCommitRefreshState(repoId, { defaultPortfolio, projectContext });
+      const refreshState = await loadCodeCommitRefreshState(repoId, { projectContext });
       setBranches(refreshState.branches);
       setChanges(result.changes);
       setDiff(refreshState.diff);

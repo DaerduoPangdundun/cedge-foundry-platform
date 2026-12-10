@@ -4,7 +4,7 @@ import type { DeveloperApplicationAuthorizationProfile } from "#shared/developer
 import {
   platformRuntimeSecretPath,
   readPlatformRuntimeSecretFile
-} from "../../core/runtime/platform_runtime_secret_file.js";
+} from "../../core/runtime/security/platform_runtime_secret_file.js";
 import {
   decodeBoundedBase64UrlJson,
   PLATFORM_SIGNED_TOKEN_MAX_ENCODED_CHARS

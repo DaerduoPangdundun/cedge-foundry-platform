@@ -1,6 +1,11 @@
 import type { I18nApi, MessageKey } from "../../../i18n";
 import type { FoundryConfigDraftRecord } from "../../../shared/types";
-import type { OntologyWorkingStateConflict } from "#shared/ontology";
+import type { OntologyWorkingStateConflict, OntologyWorkingStateResourceKind, OntologyWorkingStateResourceRef, OntologyWorkingStateResourceSnapshot } from "#shared/ontology";
+import {
+  isLegacyOntologyConfigurationNotice,
+  legacyValidationMessageMentionsResource,
+  ontologyValidationResourceKey
+} from "../ontology-validation-warnings";
 
 export type ReviewTab = "all" | "warnings" | "errors" | "migrations" | "transitions" | "conflicts";
 
@@ -31,7 +36,8 @@ export function ontologyWorkingStateConflictMessage(
   conflict: OntologyWorkingStateConflict,
   i18n: I18nApi
 ): string {
-  const resource = conflict.resource.label?.trim() || conflict.resource.id;
+  const label = conflict.resource.label?.trim() || conflict.resource.id;
+  const resource = [label, conflict.resource.resourceId].filter(Boolean).join(" · ");
   const message = conflict.code === "base_version_unavailable"
     ? i18n.t("reviewChanges.conflict.baseVersionUnavailable")
     : conflict.code === "base_version_stale"
@@ -48,53 +54,90 @@ export function ontologyWorkingStateConflictMessage(
   })}`;
 }
 
-const ontologyPayloadKeys = [
-  "objectTypes",
-  "links",
-  "dataSources",
-  "queryPatterns",
-  "sharedProperties",
-  "groups",
-  "interfaces",
-  "valueTypes",
-  "ontologyCodeRepositories"
-] as const;
+const ontologyResourceKinds = {
+  objectTypes: "object_type",
+  links: "link_type",
+  dataSources: "data_source",
+  queryPatterns: "query_pattern",
+  sharedProperties: "shared_property",
+  groups: "group",
+  interfaces: "interface",
+  valueTypes: "value_type",
+  ontologyCodeRepositories: "ontology_code_repository",
+  sourceMappings: "source_mapping",
+  actionTypes: "action_type"
+} as const satisfies Record<string, OntologyWorkingStateResourceKind>;
+const ontologyPayloadKeys = Object.keys(ontologyResourceKinds) as Array<keyof typeof ontologyResourceKinds>;
 
 export function reviewValidationWarningProjection(
   drafts: FoundryConfigDraftRecord[],
-  affectedResourceIdsByDraft: ReadonlyMap<string, readonly string[]> = new Map()
+  affectedResourcesByDraft: ReadonlyMap<string, readonly OntologyWorkingStateResourceRef[]> = new Map(),
+  validationDrafts: readonly FoundryConfigDraftRecord[] = drafts
 ): ReviewValidationWarningProjection {
-  const ontologyDrafts = drafts.filter(isOntologyReviewDraft);
-  const latestOntologyValidation = ontologyDrafts
-    .filter((draft) => draft.validation)
-    .sort((left, right) =>
-      (right.validation?.checkedAt ?? right.updatedAt).localeCompare(left.validation?.checkedAt ?? left.updatedAt)
-    )[0]?.validation;
-  const currentOntologyWarnings = uniqueStrings(latestOntologyValidation?.warnings ?? []);
-  const resourceIdsByDraft = new Map(ontologyDrafts.map((draft) => [
-    draft.draftId,
-    uniqueStrings([
-      ...(affectedResourceIdsByDraft.get(draft.draftId) ?? []),
-      ...ontologyDraftResourceIds(draft)
-    ])
-  ]));
   const byDraftId = new Map<string, string[]>();
-  const matchedOntologyWarnings = new Set<string>();
+  const ontologyDraftsByScope = new Map<string, FoundryConfigDraftRecord[]>();
+  const validationByScope = new Map<string, {
+    checkedAt: string;
+    validation: NonNullable<FoundryConfigDraftRecord["validation"]>;
+  }>();
+  for (const draft of validationDrafts) {
+    if (!draft.validation || !isOntologyReviewDraft(draft)) continue;
+    const scope = reviewValidationScope(draft);
+    const checkedAt = draft.validation.checkedAt ?? draft.updatedAt;
+    const latest = validationByScope.get(scope);
+    if (!latest || checkedAt > latest.checkedAt) validationByScope.set(scope, { checkedAt, validation: draft.validation });
+  }
 
   for (const draft of drafts) {
     if (!isOntologyReviewDraft(draft)) {
       byDraftId.set(draft.draftId, uniqueStrings(draft.validation?.warnings ?? []));
       continue;
     }
-    const resourceIds = resourceIdsByDraft.get(draft.draftId) ?? [];
-    const warnings = currentOntologyWarnings.filter((warning) =>
-      resourceIds.some((resourceId) => validationIssueMentionsResource(warning, resourceId))
-    );
-    warnings.forEach((warning) => matchedOntologyWarnings.add(warning));
-    byDraftId.set(draft.draftId, warnings);
+    const scope = reviewValidationScope(draft);
+    const scopeDrafts = ontologyDraftsByScope.get(scope) ?? [];
+    scopeDrafts.push(draft);
+    ontologyDraftsByScope.set(scope, scopeDrafts);
   }
 
-  const globalWarnings = currentOntologyWarnings.filter((warning) => !matchedOntologyWarnings.has(warning));
+  const globalWarnings = uniqueStrings([...ontologyDraftsByScope].flatMap(([scope, scopeDrafts]) => {
+    const latestValidation = validationByScope.get(scope)?.validation;
+    const latestPromotion = latestValidation?.promotion;
+    const scopedWarnings = latestPromotion
+      ? latestPromotion.issues.filter((issue) => issue.severity === "warning")
+      : (latestValidation?.warnings ?? []).map((message) => ({ message, resource: undefined, field: undefined }));
+    const draftResources = scopeDrafts.map((draft) => {
+      const affected = affectedResourcesByDraft.get(draft.draftId);
+      const entries = reviewResourceEntries(draft);
+      const keys = new Set(affected?.map(ontologyValidationResourceKey)
+        ?? entries.map((entry) => reviewResourceIdentity(draft, entry)));
+      const resourceIds = uniqueStrings([
+        ...(affected ?? []).map((resource) => resource.id),
+        ...entries.map((entry) => stringValue(entry.payload.id))
+      ]);
+      const promotion = draft.validation?.promotion;
+      const promotionMessages = promotion && new Set(promotion.issues.map((issue) => issue.message));
+      const draftWarnings = promotionMessages
+        ? (draft.validation?.warnings ?? []).filter((message) =>
+            !promotionMessages.has(message) && !isLegacyOntologyConfigurationNotice(message))
+        : [];
+      const warnings = uniqueStrings(draftWarnings);
+      byDraftId.set(draft.draftId, warnings);
+      return { keys, resourceIds, warnings };
+    });
+
+    const unmatched: string[] = [];
+    for (const { message, resource, field } of scopedWarnings) {
+      if (isLegacyOntologyConfigurationNotice(message)) continue;
+      const key = resource ? ontologyValidationResourceKey(resource) : undefined;
+      const matches = draftResources.filter((draft) => key
+        ? draft.keys.has(key)
+        : field !== "draft" && field !== "governance"
+          && draft.resourceIds.some((id) => legacyValidationMessageMentionsResource(message, id)));
+      const destination = matches.length === 1 ? matches[0]!.warnings : unmatched;
+      if (!destination.includes(message)) destination.push(message);
+    }
+    return unmatched;
+  }));
   const warningCount = globalWarnings.length + [...byDraftId.values()].reduce((sum, warnings) => sum + warnings.length, 0);
   return { byDraftId, globalWarnings, warningCount };
 }
@@ -108,30 +151,8 @@ function isOntologyReviewDraft(draft: FoundryConfigDraftRecord): boolean {
   return draft.kind === "ontology" || draft.kind === "ontology_object_type";
 }
 
-function ontologyDraftResourceIds(draft: FoundryConfigDraftRecord): string[] {
-  const payload = draft.payload ?? {};
-  return uniqueStrings([
-    stringValue(payload.id),
-    ...ontologyPayloadKeys.flatMap((key) => recordArray(payload[key]).map((resource) => stringValue(resource.id))),
-    ...deletedOntologyDefinitionIds(payload)
-  ]);
-}
-
-function validationIssueMentionsResource(issue: string, resourceId: string): boolean {
-  if (!resourceId) return false;
-  let offset = issue.indexOf(resourceId);
-  while (offset >= 0) {
-    const before = offset > 0 ? issue[offset - 1] : "";
-    const afterOffset = offset + resourceId.length;
-    const after = afterOffset < issue.length ? issue[afterOffset] : "";
-    if (!isResourceIdentifierCharacter(before) && !isResourceIdentifierCharacter(after)) return true;
-    offset = issue.indexOf(resourceId, offset + resourceId.length);
-  }
-  return false;
-}
-
-function isResourceIdentifierCharacter(value: string): boolean {
-  return /[A-Za-z0-9_.:-]/.test(value);
+function reviewValidationScope(draft: FoundryConfigDraftRecord): string {
+  return JSON.stringify([draft.projectBinding?.projectId ?? draft.projectId, draft.branchId || "main"]);
 }
 
 function uniqueStrings(values: Array<string | undefined>): string[] {
@@ -142,16 +163,23 @@ export function generalFields(
   draft: FoundryConfigDraftRecord,
   formatBoolean: (value: boolean) => string = (value) => value ? "Yes" : "No",
   deleteOperationLabel = "Delete",
-  basePayload?: Record<string, unknown>
+  basePayload?: Record<string, unknown>,
+  unsetLabel = "Not configured",
+  resource?: ReviewResourceEntry
 ): ReviewField[] {
-  const payload = displayPayload(draft);
+  const { payload, kind } = resource ?? displayResource(draft);
+  const deleted = resource ? isDeletePayload(payload) : isDeleteDraft(draft);
+  if (kind === "object_type" && basePayload && !deleted) {
+    return editedObjectTypeFields(payload, basePayload, unsetLabel, formatBoolean);
+  }
   const fields: ReviewField[] = [];
-  if (isDeleteDraft(draft)) {
+  if (deleted) {
     pushField(fields, "reviewChanges.field.operation", deleteOperationLabel);
   }
-  pushField(fields, "reviewChanges.field.displayName", stringValue(payload.name) ?? stringValue(payload.label) ?? draft.title);
-  pushField(fields, "reviewChanges.field.apiName", stringValue(payload.id), draft.kind === "action_type" ? "new_action" : "NewObjectType");
-  if (draft.kind === "action_type") {
+  pushField(fields, "reviewChanges.field.displayName", stringValue(payload.name) ?? stringValue(payload.label)
+    ?? (resource ? stringValue(basePayload?.label) ?? stringValue(payload.id) : undefined) ?? draft.title);
+  pushField(fields, "reviewChanges.field.apiName", stringValue(payload.id));
+  if (kind === "action_type") {
     pushField(fields, "reviewChanges.field.description", stringValue(payload.description));
     pushField(fields, "reviewChanges.field.actionKind", stringValue(payload.actionKind));
     pushField(fields, "reviewChanges.field.executionMode", stringValue(payload.executionMode));
@@ -163,7 +191,7 @@ export function generalFields(
     pushField(fields, "reviewChanges.field.submissionCriteria", actionTypeSubmissionCriteriaSummary(payload, formatBoolean));
     return fields;
   }
-  if (isLinkTypeDraft(draft)) {
+  if (kind === "link_type" && !deleted) {
     return linkTypeFields(payload, basePayload);
   }
   pushField(fields, "reviewChanges.field.pluralDisplayName", stringValue(payload.pluralName));
@@ -171,11 +199,107 @@ export function generalFields(
   pushField(fields, "reviewChanges.field.titleProperty", stringValue(payload.displayField) ?? stringValue(payload.titleProperty));
   pushField(fields, "reviewChanges.field.backingDatasources", stringArray(payload.dataSources).join(", "));
   pushField(fields, "reviewChanges.field.iconLocator", stringValue(payload.icon));
-  pushField(fields, "reviewChanges.field.editsEnabled", formatBoolean(true), formatBoolean(false));
+  pushField(fields, "objectWizard.iconColor", stringValue(payload.iconColor));
+  if (kind === "object_type") pushField(fields, "reviewChanges.field.editsEnabled", formatBoolean(true), formatBoolean(false));
   pushField(fields, "reviewChanges.field.lifecycleStates", stringArray(payload.lifecycleStates).join(", "));
   pushField(fields, "reviewChanges.field.groups", stringArray(payload.groups).join(", "));
   pushField(fields, "reviewChanges.field.interfaces", stringArray(payload.interfaces).join(", "));
+  if (kind === "object_type" && !deleted) {
+    for (const [labelKey, value] of objectTypeConfigurationValues(payload, formatBoolean)) {
+      pushField(fields, labelKey, value);
+    }
+  }
   return fields;
+}
+
+function objectTypeConfigurationValues(
+  payload: Record<string, unknown>,
+  formatBoolean: (value: boolean) => string
+): Array<[MessageKey, string | undefined]> {
+  const searchAround = isRecord(payload.searchAround) ? payload.searchAround : {};
+  const spatial = isRecord(payload.spatial) ? payload.spatial : {};
+  const deprecation = isRecord(payload.deprecation) ? payload.deprecation : {};
+  const h3Bindings = recordArray(spatial.h3Bindings).flatMap((binding) => {
+    const id = stringValue(binding.bindingId);
+    const property = stringValue(binding.propertyId);
+    return id && property ? [`${id} → ${property}`] : [];
+  });
+  return [
+    ["detail.developmentStatus", stringValue(payload.developmentStatus)],
+    ["detail.visibility", stringValue(payload.displayVisibility)],
+    ["detail.defaultSelectionPanel", stringValue(payload.defaultSelectionPanel)],
+    ["detail.deprecationReason", stringValue(deprecation.reason)],
+    ["detail.deprecationDeadline", stringValue(deprecation.deadline)],
+    ["detail.deprecationReplacement", stringValue(deprecation.replacementObjectTypeId)],
+    ["detail.mappedTools", uniqueStrings([...stringArray(payload.tools), ...stringArray(payload.mappedTools)]).sort().join(", ") || undefined],
+    ["detail.linkMergeAlways", searchAround.linkMergeAlways === true ? formatBoolean(true) : undefined],
+    ["detail.incomingLinksToMerge", stringArray(searchAround.incomingLinkTypeIdsToMerge).sort().join(", ") || undefined],
+    ["detail.outgoingLinksToMerge", stringArray(searchAround.outgoingLinkTypeIdsToMerge).sort().join(", ") || undefined],
+    ["detail.h3Capability", h3Bindings.sort().join(", ") || undefined],
+    ["detail.radiusProperty", stringValue(spatial.radiusPropertyId)]
+  ];
+}
+
+function editableObjectTypeFieldValues(
+  payload: Record<string, unknown>,
+  formatBoolean: (value: boolean) => string
+): Record<string, string | undefined> {
+  return {
+    "reviewChanges.field.displayName": stringValue(payload.label) ?? stringValue(payload.name),
+    "reviewChanges.field.apiName": stringValue(payload.apiName) ?? stringValue(payload.id),
+    "reviewChanges.field.description": stringValue(payload.description),
+    "reviewChanges.field.pluralDisplayName": stringValue(payload.pluralName) ?? stringValue(payload.label),
+    "reviewChanges.field.primaryKey": stringValue(payload.primaryKey) ?? stringArray(payload.keyProperties)[0],
+    "reviewChanges.field.titleProperty": stringValue(payload.displayField) ?? stringValue(payload.titleProperty),
+    "reviewChanges.field.backingDatasources": stringArray(payload.dataSources).sort().join(", "),
+    "reviewChanges.field.iconLocator": stringValue(payload.icon) ?? "cube",
+    "objectWizard.iconColor": stringValue(payload.iconColor)?.toLowerCase() ?? "#2d72d2",
+    "reviewChanges.field.lifecycleStates": stringArray(payload.lifecycleStates).join(", "),
+    "reviewChanges.field.groups": stringArray(payload.groups).sort().join(", "),
+    "reviewChanges.field.interfaces": stringArray(payload.interfaces).sort().join(", "),
+    ...Object.fromEntries(objectTypeConfigurationValues(payload, formatBoolean)),
+    "detail.defaultSelectionPanel": stringValue(payload.defaultSelectionPanel) ?? "properties",
+    "detail.linkMergeAlways": formatBoolean(isRecord(payload.searchAround) && payload.searchAround.linkMergeAlways === true)
+  } satisfies Partial<Record<MessageKey, string | undefined>>;
+}
+
+function editedObjectTypeFields(
+  payload: Record<string, unknown>,
+  basePayload: Record<string, unknown>,
+  unsetLabel: string,
+  formatBoolean: (value: boolean) => string
+): ReviewField[] {
+  const before = editableObjectTypeFieldValues(basePayload, formatBoolean);
+  return Object.entries(editableObjectTypeFieldValues(payload, formatBoolean)).flatMap(([labelKey, value]) => {
+    const previous = before[labelKey];
+    return value === previous ? [] : [{ labelKey: labelKey as MessageKey, value: value || unsetLabel, previous: previous || unsetLabel }];
+  });
+}
+
+export function reviewObjectPropertyChanges(
+  payload: Record<string, unknown>,
+  basePayload?: Record<string, unknown>
+): Array<{ property: Record<string, unknown>; deleted?: true }> {
+  const properties = recordArray(payload.properties);
+  if (!basePayload) return properties.map((property) => ({ property }));
+  const baseline = recordArray(basePayload.properties);
+  const previousById = new Map(baseline.map((property) => [stringValue(property.id), property]));
+  const currentIds = new Set(properties.map((property) => stringValue(property.id)));
+  const edited = properties.filter((property) => {
+    const previous = previousById.get(stringValue(property.id));
+    return JSON.stringify(orderedReviewValue(property)) !== JSON.stringify(orderedReviewValue(previous));
+  });
+  return [
+    ...edited.map((property) => ({ property })),
+    ...baseline.filter((property) => !currentIds.has(stringValue(property.id)))
+      .map((property) => ({ property, deleted: true as const }))
+  ];
+}
+
+function orderedReviewValue(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(orderedReviewValue);
+  if (!isRecord(value)) return value;
+  return Object.fromEntries(Object.keys(value).sort().map((key) => [key, orderedReviewValue(value[key])]));
 }
 
 function linkTypeFields(
@@ -233,10 +357,6 @@ function pushChangedField(
   });
 }
 
-function isLinkTypeDraft(draft: FoundryConfigDraftRecord): boolean {
-  return draft.kind === "ontology" && recordArray(draft.payload?.links).length > 0;
-}
-
 function pushField(fields: ReviewField[], labelKey: MessageKey, value?: string, previous?: string): void {
   if (!value) return;
   fields.push({ labelKey, value, previous });
@@ -283,46 +403,116 @@ export function isDeleteDraft(draft: FoundryConfigDraftRecord): boolean {
   const operation = stringValue(payload.operation) ?? stringValue(payload.action) ?? stringValue(payload.change);
   return operation === "delete"
     || deletedOntologyDefinitionIds(payload).length > 0
-    || ontologyPayloadKeys.some((key) => recordArray(payload[key]).some(isDeletePayload));
+    || ontologyPayloadKeys.some((key) => {
+      const singular = payload[ontologyCollectionSingular(key)];
+      return (isRecord(singular) && isDeletePayload(singular)) || recordArray(payload[key]).some(isDeletePayload);
+    });
 }
 
 export function displayPayload(draft: FoundryConfigDraftRecord): Record<string, unknown> {
-  const payload = draft.payload ?? {};
-  if (draft.kind !== "ontology") return payload;
-  for (const key of ontologyPayloadKeys) {
-    const deletePayload = recordArray(payload[key]).find(isDeletePayload);
-    if (deletePayload) return deletePayload;
-  }
-  for (const key of ontologyPayloadKeys) {
-    const item = recordArray(payload[key])[0];
-    if (item) return item;
-  }
-  const deletedDefinitionId = deletedOntologyDefinitionIds(payload)[0];
-  return deletedDefinitionId ? { id: deletedDefinitionId, operation: "delete" } : payload;
+  return displayResource(draft).payload;
 }
 
-function isDeletePayload(payload: Record<string, unknown>): boolean {
+export type ReviewResourceEntry = {
+  payload: Record<string, unknown>;
+  kind?: OntologyWorkingStateResourceKind;
+};
+
+export function reviewResourceEntries(draft: FoundryConfigDraftRecord): ReviewResourceEntry[] {
+  const payload = draft.payload ?? {};
+  if (draft.kind === "ontology_object_type") return [{ payload, kind: "object_type" }];
+  if (draft.kind === "action_type") return [{ payload, kind: "action_type" }];
+  if (draft.kind !== "ontology") return [{ payload }];
+  const entries = new Map<string, ReviewResourceEntry>();
+  for (const key of ontologyPayloadKeys) {
+    const kind = ontologyResourceKinds[key];
+    const singular = payload[ontologyCollectionSingular(key)];
+    const candidates = [...recordArray(payload[key]), ...(isRecord(singular) ? [singular] : [])];
+    const exactDeletes = new Set(candidates.filter((item) => isExactReviewDeletion(kind, item))
+      .map((item) => stringValue(item.id)));
+    for (const item of candidates) {
+      if (!stringValue(item.id)) continue;
+      const entry = { payload: item, kind };
+      entries.set(reviewResourceIdentity(draft, entry), entry);
+    }
+    for (const id of deletedOntologyDefinitionIdsForKey(payload, key)) {
+      if (exactDeletes.has(id)) continue;
+      const entry = { payload: { id, operation: "delete" }, kind };
+      const identity = reviewResourceIdentity(draft, entry);
+      if (!entries.has(identity)) entries.set(identity, entry);
+    }
+  }
+  if (!entries.size) return [{ payload, kind: "ontology" }];
+  const all = [...entries.values()];
+  return [...all.filter((entry) => isDeletePayload(entry.payload)), ...all.filter((entry) => !isDeletePayload(entry.payload))];
+}
+
+function displayResource(draft: FoundryConfigDraftRecord): ReviewResourceEntry {
+  return reviewResourceEntries(draft)[0]!;
+}
+
+export function reviewBaseSnapshot(
+  draft: FoundryConfigDraftRecord,
+  snapshots: readonly OntologyWorkingStateResourceSnapshot[] | undefined,
+  entry = displayResource(draft)
+): OntologyWorkingStateResourceSnapshot | undefined {
+  if (!snapshots?.length) return undefined;
+  const identity = reviewResourceIdentity(draft, entry);
+  return snapshots.find(({ resource }) => ontologyValidationResourceKey(resource) === identity);
+}
+
+export function reviewResourceIdentity(draft: FoundryConfigDraftRecord, entry: ReviewResourceEntry): string {
+  const { kind, payload } = entry;
+  const id = kind === "ontology" ? "ontology" : stringValue(payload.id);
+  return ontologyValidationResourceKey({ kind, id, ...reviewResourceScope(draft, entry) });
+}
+
+export function reviewResourceScope(draft: FoundryConfigDraftRecord, { payload, kind }: ReviewResourceEntry) {
+  const binding = isRecord(payload.projectBinding) ? payload.projectBinding : {};
+  const fallback = isExactReviewDeletion(kind, payload) ? {} : draft.payload;
+  const fallbackBinding = isRecord(fallback.projectBinding) ? fallback.projectBinding : {};
+  return {
+    projectId: stringValue(payload.projectId) ?? stringValue(binding.projectId)
+      ?? stringValue(fallback.projectId) ?? stringValue(fallbackBinding.projectId),
+    resourceId: stringValue(payload.resourceId) ?? stringValue(binding.resourceId)
+      ?? stringValue(fallback.resourceId) ?? stringValue(fallbackBinding.resourceId),
+    resourceType: stringValue(payload.resourceType) ?? stringValue(binding.resourceType)
+      ?? stringValue(fallback.resourceType) ?? stringValue(fallbackBinding.resourceType)
+  };
+}
+
+function isExactReviewDeletion(kind: ReviewResourceEntry["kind"], payload: Record<string, unknown>): boolean {
+  return (kind === "object_type" || kind === "link_type") && payload.exactScope === true && isDeletePayload(payload);
+}
+
+export function isDeletePayload(payload: Record<string, unknown>): boolean {
   const operation = stringValue(payload.operation) ?? stringValue(payload.action) ?? stringValue(payload.change);
   return payload.deleted === true || payload.delete === true || payload.remove === true || operation === "delete" || operation === "remove" || operation === "deleted";
 }
 
 function deletedOntologyDefinitionIds(payload: Record<string, unknown>): string[] {
+  return [...new Set(ontologyPayloadKeys.flatMap((key) => deletedOntologyDefinitionIdsForKey(payload, key)))];
+}
+
+function ontologyCollectionSingular(key: string): string {
+  return key.endsWith("ies") ? `${key.slice(0, -3)}y` : key.endsWith("s") ? key.slice(0, -1) : key;
+}
+
+function deletedOntologyDefinitionIdsForKey(payload: Record<string, unknown>, key: string): string[] {
   const deletions = isRecord(payload.deletions) ? payload.deletions : {};
-  return Array.from(new Set(ontologyPayloadKeys.flatMap((key) => {
-    const singular = key.endsWith("ies") ? `${key.slice(0, -3)}y` : key.endsWith("s") ? key.slice(0, -1) : key;
-    const idKey = `${singular}Ids`;
-    const deletedCollectionKey = `deleted${upperFirst(key)}`;
-    const deletedIdCollectionKey = `deleted${upperFirst(idKey)}`;
-    const removeCollectionKey = `remove${upperFirst(key)}`;
-    return [
-      ...stringArray(payload[deletedCollectionKey]),
-      ...stringArray(payload[deletedIdCollectionKey]),
-      ...stringArray(payload[removeCollectionKey]),
-      ...stringArray(deletions[key]),
-      ...stringArray(deletions[idKey]),
-      ...recordArray(deletions[key]).map((item) => stringValue(item.id) ?? "")
-    ];
-  }).filter(Boolean)));
+  const singular = ontologyCollectionSingular(key);
+  const idKey = `${singular}Ids`;
+  const deletedCollectionKey = `deleted${upperFirst(key)}`;
+  const deletedIdCollectionKey = `deleted${upperFirst(idKey)}`;
+  const removeCollectionKey = `remove${upperFirst(key)}`;
+  return [
+    ...stringArray(payload[deletedCollectionKey]),
+    ...stringArray(payload[deletedIdCollectionKey]),
+    ...stringArray(payload[removeCollectionKey]),
+    ...stringArray(deletions[key]),
+    ...stringArray(deletions[idKey]),
+    ...[...recordArray(deletions[key]), ...recordArray(deletions[singular])].map((item) => stringValue(item.id) ?? "")
+  ].filter(Boolean);
 }
 
 function upperFirst(value: string): string {

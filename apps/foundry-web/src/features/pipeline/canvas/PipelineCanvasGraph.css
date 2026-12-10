@@ -270,11 +270,8 @@
 
 .pipeline-node:hover,
 .pipeline-node.active {
-  border-color: #1f6fb2;
-  box-shadow: 0 0 0 2px rgb(31 111 178 / 20%);
-}
-
-.pipeline-node.active {
+  border-color: var(--pipeline-selection-color);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--pipeline-selection-color) 20%, transparent);
   z-index: 3;
 }
 

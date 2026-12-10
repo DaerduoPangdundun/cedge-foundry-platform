@@ -198,6 +198,10 @@ export class PostgresDataConnectionStreamPersistence implements DataConnectionSt
       params.push(options.checkpointScope.trim());
       where.push(`checkpoint_scope = $${params.length}`);
     }
+    if (options.sourcePositions) {
+      params.push(options.sourcePositions.kind, options.sourcePositions.checkpoints);
+      where.push(`checkpoint_kind = $${params.length - 1}`, `source_checkpoint = any($${params.length}::text[])`);
+    }
     if (options.storageTier !== undefined) {
       params.push(options.storageTier);
       where.push(`storage_tier = $${params.length}`);

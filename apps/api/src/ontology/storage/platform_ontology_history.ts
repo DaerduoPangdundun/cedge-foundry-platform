@@ -2,24 +2,28 @@ import type {
   OntologyObjectTypeDefinition,
   OntologyRegistryResponse
 } from "#shared/ontology";
-import type {
-  PlatformFoundryConfigService,
-  PlatformOntologyService
-} from "../../core/runtime/platform_runtime_services.js";
-import type { FoundryConfigDraftRecord } from "../../platform/foundry-config/foundry_config_types.js";
+import type { PlatformFoundryConfigService } from "../../core/runtime/platform_runtime_services.js";
+import type { FoundryConfigDraftRecord } from "../../platform/foundry-config/contracts/foundry_config_types.js";
 import {
+  compareFoundryConfigPublishedHistory,
   foundryConfigPublishedAt,
   listFoundryConfigPublishedHistory
-} from "../../platform/foundry-config/foundry_config_published_history.js";
-import { foundryConfigOntologyDefinitionProjectionOperation } from "../../platform/foundry-config/foundry_config_ontology_projection.js";
+} from "../../platform/foundry-config/history/foundry_config_published_history.js";
+import { foundryConfigOntologyDefinitionProjectionOperation } from "../../platform/foundry-config/projection/foundry_config_ontology_projection.js";
+import type { PlatformTenantScope } from "../../platform/tenancy/platform_tenant_scope.js";
+import type { PlatformOntologyPromotionValidationIssue } from "../promotion/platform_ontology_promotion_validation.js";
+import { definitionSpaceId, projectScopeMatches, valueTypeFromPayload } from "../promotion/platform_ontology_promotion_validation_payload.js";
 import { scopeOntologyRegistryForProject } from "../registry/registry_route_model.js";
+import type { PlatformOntologyDefinitionReplaceOperation } from "./platform_ontology_definition_persistence.js";
 import { applyPublishedOntologyOverlays } from "./platform_ontology_overlays.js";
 
-export interface HistoricalOntologyScope {
+export interface HistoricalOntologyScope extends PlatformTenantScope {
   projectId: string;
   resourceId?: string;
   resourceType?: string;
 }
+
+const VALUE_TYPE_HISTORY_PAYLOAD_KEYS = ["valueTypes", "deletedValueTypes", "deletedValueTypeIds", "removeValueTypes", "deletions"];
 
 export interface HistoricalOntologyDefinitionSource {
   definitionType: string;
@@ -42,15 +46,12 @@ export interface HistoricalOntologyRegistryResult {
 }
 
 export async function ontologyRegistryForScopeAt(
-  context: {
-    ontology?: PlatformOntologyService;
-    foundryConfig?: PlatformFoundryConfigService;
-  },
+  foundryConfig: PlatformFoundryConfigService | undefined,
   scope: HistoricalOntologyScope,
   at: string
 ): Promise<HistoricalOntologyRegistryResult> {
   const requestedAt = normalizedAt(at);
-  if (!context.ontology || !context.foundryConfig?.listPublishedDrafts) {
+  if (!foundryConfig?.listPublishedDrafts) {
     return {
       requestedAt,
       coverage: "unavailable",
@@ -59,33 +60,50 @@ export async function ontologyRegistryForScopeAt(
     };
   }
   try {
-    const envelope = context.ontology.registry({ projectId: scope.projectId, scope: "project" });
-    const records = (await Promise.all([
-      listFoundryConfigPublishedHistory(context.foundryConfig, {
+    const tenant = scope.organizationId && scope.spaceId
+      ? { organizationId: scope.organizationId, spaceId: scope.spaceId }
+      : undefined;
+    const replayScope = { ...tenant, projectId: scope.projectId, scope: "project" as const };
+    const [objects, ontology, valueTypes] = await Promise.all([
+      listFoundryConfigPublishedHistory(foundryConfig, {
+        ...tenant,
         kind: "ontology_object_type",
         projectId: scope.projectId,
         publishedAtTo: requestedAt
       }),
-      listFoundryConfigPublishedHistory(context.foundryConfig, {
+      listFoundryConfigPublishedHistory(foundryConfig, {
+        ...tenant,
         kind: "ontology",
         projectId: scope.projectId,
         publishedAtTo: requestedAt
-      })
-    ])).flat().sort(comparePublishedRecords);
+      }),
+      tenant ? listFoundryConfigPublishedHistory(foundryConfig, {
+        ...tenant,
+        kind: "ontology",
+        payloadKeys: VALUE_TYPE_HISTORY_PAYLOAD_KEYS,
+        publishedAtTo: requestedAt
+      }) : []
+    ]);
+    const records = [...objects, ...ontology].sort(compareFoundryConfigPublishedHistory);
+    const spaceReplay = tenant ? replaySpaceValueTypes(valueTypes, tenant.spaceId) : undefined;
+    const spaceErrors = spaceReplay?.issues.filter((issue) => issue.severity === "error").map((issue) => issue.message) ?? [];
     const latest = records.at(-1);
+    const root = `foundry-config://history/${encodeURIComponent(scope.projectId)}/${encodeURIComponent(requestedAt)}`;
     const reconstructed = applyPublishedOntologyOverlays(
-      emptyHistoricalOntologyRegistry(envelope, requestedAt),
+      emptyHistoricalOntologyRegistry(root, requestedAt),
       records,
-      `foundry-config://history/${encodeURIComponent(scope.projectId)}/${encodeURIComponent(requestedAt)}`,
+      root,
       {
-        ok: true,
+        ok: spaceErrors.length === 0,
         generatedAt: requestedAt,
         overlays: records.length,
-        errors: [],
-        warnings: [],
+        errors: spaceErrors,
+        warnings: spaceReplay?.issues.filter((issue) => issue.severity === "warning").map((issue) => issue.message) ?? [],
         ...(latest?.publishedAt ? { latestPublishedAt: latest.publishedAt } : {}),
         ...(latest?.publishedVersion ? { latestPublishedVersion: latest.publishedVersion } : {})
-      }
+      },
+      replayScope,
+      { historicalSpaceValueTypes: spaceReplay?.valueTypes }
     );
     const registry = scopeOntologyRegistryForProject(reconstructed, scope.projectId, scope);
     const diagnostics = registry.configuration.validation.errors.map((message) =>
@@ -106,6 +124,34 @@ export async function ontologyRegistryForScopeAt(
       diagnostics: [`Immutable Foundry Config Ontology publication snapshots failed to load: ${error instanceof Error ? error.message : String(error)}. Current Ontology definitions were not used.`]
     };
   }
+}
+
+function replaySpaceValueTypes(records: readonly FoundryConfigDraftRecord[], spaceId: string) {
+  const active = new Map<string, PlatformOntologyDefinitionReplaceOperation["definitions"][number]>();
+  for (const record of records) {
+    const operation = foundryConfigOntologyDefinitionProjectionOperation(record);
+    if (operation?.kind !== "ontology-definition.projections.replace") continue;
+    for (const definition of operation.definitions) {
+      if (definition.definitionType !== "value_type") continue;
+      if (record.projectId && definition.projectId !== record.projectId) continue;
+      const { definitionId, payload } = definition;
+      if (payload.deleted === true || payload.operation === "delete") {
+        const previous = active.get(definitionId);
+        const deletionSpace = definitionSpaceId(payload) ?? definitionSpaceId(record.payload);
+        if (!previous || previous.projectId !== definition.projectId) continue;
+        if (deletionSpace ? deletionSpace !== spaceId : !projectScopeMatches(previous.payload, definition)) continue;
+        active.delete(definitionId);
+      } else if (definitionSpaceId(payload) === spaceId) {
+        active.set(definitionId, definition);
+      }
+    }
+  }
+  const issues: PlatformOntologyPromotionValidationIssue[] = [];
+  const valueTypes = [...active.values()].flatMap(({ payload }) => {
+    const type = valueTypeFromPayload(payload, issues);
+    return type ? [type] : [];
+  });
+  return { valueTypes, issues };
 }
 
 export function historicalOntologySourceForObjectType(
@@ -179,16 +225,15 @@ function historicalDefinitionSources(records: FoundryConfigDraftRecord[]): Histo
 }
 
 function emptyHistoricalOntologyRegistry(
-  envelope: OntologyRegistryResponse,
+  root: string,
   requestedAt: string
 ): OntologyRegistryResponse {
   return {
-    ...envelope,
     ok: true,
+    kind: "ontology_registry",
     generatedAt: requestedAt,
     version: `foundry-config-history:${requestedAt}`,
     summary: {
-      ...envelope.summary,
       nodeTypes: 0,
       linkTypes: 0,
       dataSources: 0,
@@ -212,11 +257,18 @@ function emptyHistoricalOntologyRegistry(
     valueTypes: [],
     ontologyCodeRepositories: [],
     configuration: {
-      ...envelope.configuration,
       configured: false,
+      root,
+      mode: "configuration_required",
       files: [],
-      validation: { ok: true, errors: [], warnings: [] },
-      review: undefined
+      validation: { ok: true, errors: [], warnings: [] }
+    },
+    governance: {
+      configurable: true,
+      graphDatabase: false,
+      versionedDefinitions: true,
+      approvalRequiredForChanges: true,
+      notes: []
     },
     gaps: [],
     nextActions: []
@@ -227,10 +279,4 @@ function normalizedAt(value: string): string {
   const timestamp = new Date(value);
   if (Number.isNaN(timestamp.getTime())) throw new Error("at must be an ISO-8601 timestamp");
   return timestamp.toISOString();
-}
-
-function comparePublishedRecords(left: FoundryConfigDraftRecord, right: FoundryConfigDraftRecord): number {
-  return foundryConfigPublishedAt(left).localeCompare(foundryConfigPublishedAt(right))
-    || left.draftId.localeCompare(right.draftId)
-    || (left.publishedVersion ?? "").localeCompare(right.publishedVersion ?? "");
 }

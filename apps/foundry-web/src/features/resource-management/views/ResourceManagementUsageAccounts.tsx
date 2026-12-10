@@ -6,7 +6,7 @@ import {
   ResourceMetricGrid,
   ResourcePageHeader,
   ResourcePanel
-} from "../ResourceManagementShared";
+} from "../components/ResourceManagementShared";
 
 export function ResourceManagementUsageAccounts({ summary }: { summary: ResourceManagementSummaryResponse | null }) {
   const i18n = useI18n();

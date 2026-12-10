@@ -13,6 +13,7 @@ import {
   uploadWorkshopActionAttachment,
   uploadWorkshopActionMedia
 } from "../clients/workshopClient";
+import { useI18n } from "../../../i18n/context";
 
 const ACTION_ATTACHMENT_MAX_BYTES = 200 * 1024 * 1024;
 
@@ -39,6 +40,7 @@ export function WorkshopActionParameterControl({
   onChange: (value: string) => void;
   stopPropagation?: boolean;
 }) {
+  const i18n = useI18n();
   const [options, setOptions] = useState<ActionParameterOption[]>([]);
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -113,7 +115,7 @@ export function WorkshopActionParameterControl({
             event.currentTarget.value = "";
             if (!resourceBinding || !files.length) return;
             if (files.some((file) => file.size > ACTION_ATTACHMENT_MAX_BYTES)) {
-              setAttachmentError("Each attachment must be 200 MB or smaller.");
+              setAttachmentError(i18n.t("workshop.actionParameter.attachmentTooLarge"));
               return;
             }
             setAttachmentUploading(true);
@@ -133,7 +135,7 @@ export function WorkshopActionParameterControl({
             }).finally(() => setAttachmentUploading(false));
           }}
         />
-        {attachmentUploading ? <small>Uploading attachment\u2026</small> : null}
+        {attachmentUploading ? <small>{i18n.t("workshop.actionParameter.uploadingAttachment")}</small> : null}
         {attachments.map((attachment) => (
           <span key={attachment.attachmentId}>
             {attachment.fileName} ({formatBytes(attachment.sizeBytes)})
@@ -147,12 +149,12 @@ export function WorkshopActionParameterControl({
                   : "");
               }}
             >
-              Remove
+              {i18n.t("workshop.actionParameter.remove")}
             </button>
           </span>
         ))}
         {attachmentError ? <small role="alert">{attachmentError}</small> : null}
-        {!resourceBinding ? <small>Open this form from a governed Workshop resource to upload.</small> : null}
+        {!resourceBinding ? <small>{i18n.t("workshop.actionParameter.governedUploadOnly")}</small> : null}
       </div>
     );
   }
@@ -171,7 +173,7 @@ export function WorkshopActionParameterControl({
             event.currentTarget.value = "";
             if (!resourceBinding || !file) return;
             if (file.size > ACTION_ATTACHMENT_MAX_BYTES) {
-              setAttachmentError("The media file must be 200 MB or smaller.");
+              setAttachmentError(i18n.t("workshop.actionParameter.mediaTooLarge"));
               return;
             }
             setAttachmentUploading(true);
@@ -188,14 +190,16 @@ export function WorkshopActionParameterControl({
             }).finally(() => setAttachmentUploading(false));
           }}
         />
-        {attachmentUploading ? <small>Staging media\u2026</small> : null}
+        {attachmentUploading ? <small>{i18n.t("workshop.actionParameter.stagingMedia")}</small> : null}
         {media ? (
           <span>
             {media.fileName} ({formatBytes(media.sizeBytes)})
-            <button disabled={disabled} type="button" onClick={() => onChange("")}>Remove</button>
+            <button disabled={disabled} type="button" onClick={() => onChange("")}>{i18n.t("workshop.actionParameter.remove")}</button>
           </span>
         ) : null}
-        <small>The file enters {parameter.mediaSourceRid ?? "the governed Media Set"} only after the Action succeeds.</small>
+        <small>{i18n.t("workshop.actionParameter.mediaCommitHelp", {
+          destination: parameter.mediaSourceRid ?? i18n.t("workshop.actionParameter.governedMediaSet")
+        })}</small>
         {attachmentError ? <small role="alert">{attachmentError}</small> : null}
       </div>
     );
@@ -210,7 +214,9 @@ export function WorkshopActionParameterControl({
         onChange={(event) => onChange(event.currentTarget.value)}
         onClick={stopPropagation ? (event) => event.stopPropagation() : undefined}
       >
-        <option value="">{loading ? "Loading options\u2026" : failed ? "Options unavailable" : ""}</option>
+        <option value="">{loading
+          ? i18n.t("workshop.actionParameter.loadingOptions")
+          : failed ? i18n.t("workshop.actionParameter.optionsUnavailable") : ""}</option>
         {selectOptions.map((option) => (
           <option key={`${option.value}:${option.label}`} value={option.value}>{option.label}</option>
         ))}

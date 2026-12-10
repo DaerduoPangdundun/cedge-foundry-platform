@@ -16,6 +16,7 @@ import {
 } from "../model/resourceBinding";
 import type { AgentRunProgressEvent } from "../model/types";
 import { runAgentDraftStream } from "../services/agentStudioPersistence";
+import {useAgentSupervision} from "./useAgentSupervision";
 
 function officialStringParameterInputs(
   draft: PlatformAgentDraftRecord,
@@ -35,6 +36,8 @@ export function useAgentRunActions({
   activeAgent,
   activeConversationId,
   activeKnowledgeSessionId = null,
+  supervisionEnabled = false,
+  supervisionIdentity = "",
   debugVariables,
   agentName,
   persistedEditorSnapshot,
@@ -61,6 +64,8 @@ export function useAgentRunActions({
   activeAgent: PlatformAgentDraftRecord | null;
   activeConversationId: string;
   activeKnowledgeSessionId?: string | null;
+  supervisionEnabled?: boolean;
+  supervisionIdentity?: string;
   debugVariables?: Record<string, unknown>;
   agentName: string;
   persistedEditorSnapshot: string;
@@ -69,7 +74,7 @@ export function useAgentRunActions({
   projectRequiredMessage: string;
   testFailedMessage: string;
   isAutosaveBaseline: (snapshot: string) => boolean;
-  beginRunTranscript: (input: string, toolNames: string[]) => void;
+  beginRunTranscript: (input: string, toolNames: string[], imageUrls?: string[]) => void;
   clearRunSelection: () => void;
   failRunTranscript: (error: string) => void;
   finishRunTranscript: (run?: PlatformAgentTestRunResponse | PlatformAgentRunResponse) => void;
@@ -85,6 +90,33 @@ export function useAgentRunActions({
   setTestingAgent: (testing: boolean) => void;
 }) {
   const activeRunAbortRef = useRef<AbortController | null>(null);
+  const latestPreviewInput = useRef(previewInput); latestPreviewInput.current = previewInput;
+  const selectedScope = JSON.stringify([supervisionIdentity, activeAgent?.agentId, activeAgent?.projectId, activeAgent?.resourceId, activeConversationId, activeKnowledgeSessionId]);
+  const latestScope = useRef(selectedScope); latestScope.current = selectedScope;
+  const goalPreparation = useRef<symbol | null>(null);
+  const preparationScope = useRef(selectedScope);
+  if (preparationScope.current !== selectedScope) {preparationScope.current = selectedScope; goalPreparation.current = null;}
+  const supervision = useAgentSupervision(activeAgent,activeConversationId,activeKnowledgeSessionId, {enabled: supervisionEnabled, identity: supervisionIdentity, prepareCreate: prepareGoalCreation, onAcceptedInput: text => {if (latestPreviewInput.current === text) setPreviewInput("");}});
+
+  async function prepareGoalCreation(): Promise<boolean> {
+    if (goalPreparation.current) return false;
+    const binding = runtimeAgentBindingFromDraft(activeAgent);
+    if (!binding) {supervision.rejectSubmission("binding"); return false;}
+    if (isAutosaveBaseline(persistedEditorSnapshot)) return true;
+    const preparation = Symbol("goal-save"); goalPreparation.current = preparation;
+    try {
+      const saved = await saveActiveAgent();
+      if (latestScope.current !== selectedScope) return false;
+      if (!saved) {supervision.rejectSubmission("save"); return false;}
+      if (saved.agentId !== activeAgent?.agentId || saved.projectId !== binding.projectId || saved.resourceId !== binding.resourceId) {supervision.rejectSubmission("binding"); return false;}
+      // Saving creates a draft; only the user's explicit publish makes it runnable as a Goal.
+      if (saved.status !== "published") {supervision.rejectSubmission("publication"); return false;}
+      return true;
+    } catch {
+      if (latestScope.current === selectedScope) supervision.rejectSubmission("save");
+      return false;
+    } finally {if (goalPreparation.current === preparation) goalPreparation.current = null;}
+  }
 
   function cancelAgentRun(): void {
     runRequestRef.current += 1;
@@ -100,6 +132,14 @@ export function useAgentRunActions({
     speech?: AipSpeechSynthesisRequest;
     transcriptInput?: string;
   } = {}): Promise<PlatformAgentRunResponse | PlatformAgentTestRunResponse | null> {
+    if (options.interactionMode !== "voice") {
+      const submittedInput = options.input ?? previewInput;
+      const result = await supervision.submit(submittedInput);
+      if (result.handled) {
+        if (result.accepted && latestPreviewInput.current === submittedInput) setPreviewInput("");
+        return null;
+      }
+    }
     cancelAgentRun();
     const requestId = runRequestRef.current;
     const draft = !activeAgent || !isAutosaveBaseline(persistedEditorSnapshot)
@@ -124,7 +164,8 @@ export function useAgentRunActions({
         ? [{ input: turn.run.input, answer: turn.run.answer }]
         : [])
       .slice(-12);
-    beginRunTranscript(transcriptInput, draft.toolNames);
+    const imageUrls = options.contentParts?.flatMap(part => part.type === "image_url" ? [part.image_url.url] : []);
+    beginRunTranscript(transcriptInput, draft.toolNames, imageUrls?.length ? imageUrls : undefined);
     setPreviewInput("");
     setLastTestRun(null);
     clearRunSelection();
@@ -199,6 +240,7 @@ export function useAgentRunActions({
   }
 
   return {
+    supervision,
     cancelAgentRun,
     runAgentTest,
     selectRunHistory

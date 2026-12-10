@@ -8,6 +8,7 @@ import type {
   DataConnectionSource,
   DataConnectionStatus,
   DataConnectionWebhook,
+  DataConnectionWebhookDeliveryOutcome,
   DataConnectionWebhookExecutionPolicy
 } from "#shared/data-connection";
 import {
@@ -17,7 +18,7 @@ import {
 import {
   createPlatformAuthExternalFetch,
   type PlatformAuthExternalAddress
-} from "../../platform/identity/platform_auth_external_http.js";
+} from "../../platform/identity/login/platform_auth_external_http.js";
 import { dataConnectionScopeFromRecord } from "../scope/scope.js";
 import {
   requireDataConnectionTenantScope,
@@ -43,6 +44,7 @@ export interface ConnectorOperationExecutorOptions {
   rateLimits?: PlatformRateLimitService;
   webhookFetch?: typeof fetch;
   webhookResolve?: (hostname: string) => Promise<readonly PlatformAuthExternalAddress[]>;
+  authorizeWebhookDispatch?: () => Promise<void>;
 }
 
 interface ConnectorOperationExecutionContext {
@@ -181,6 +183,7 @@ async function executeGovernedWebhookOperation(
   const dispatchBase = {
     dispatchMode: webhook.execution.dispatchMode,
     dryRun,
+    deliveryOutcome: "not_sent" as const,
     method: webhook.execution.method,
     contentType: "application/json" as const,
     payloadBytes: validation.bytes,
@@ -249,6 +252,7 @@ async function executeGovernedWebhookOperation(
     icon: dispatched.status === "blocked" ? "error" : "exchange",
     webhookDispatch: {
       ...dispatchBase,
+      deliveryOutcome: dispatched.deliveryOutcome,
       statusCode: dispatched.statusCode,
       ...(dispatched.responseBody !== undefined ? { responseBody: dispatched.responseBody } : {})
     }
@@ -619,6 +623,7 @@ async function dispatchLiveWebhook(
   options: ConnectorOperationExecutorOptions
 ): Promise<{
   status: DataConnectionOperationStatus;
+  deliveryOutcome: DataConnectionWebhookDeliveryOutcome;
   statusCode?: number;
   responseBody?: unknown;
   detail: string;
@@ -627,11 +632,21 @@ async function dispatchLiveWebhook(
   const controller = new AbortController();
   const timeoutMs = Math.max(1_000, Math.min(policy.timeoutMs ?? 5_000, 30_000));
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
-  const abort = () => controller.abort();
+  const abort = () => controller.abort(options.signal?.reason);
+  if (options.signal?.aborted) abort();
   options.signal?.addEventListener("abort", abort, { once: true });
+  const fetchImpl = options.webhookFetch ?? globalThis.fetch;
+  let deliveryOutcome: DataConnectionWebhookDeliveryOutcome = "not_sent";
+  let statusCode: number | undefined;
   try {
     const guardedFetch = createPlatformAuthExternalFetch({
-      ...(options.webhookFetch ? { fetch: options.webhookFetch } : {}),
+      fetch: async (input, init) => {
+        controller.signal.throwIfAborted();
+        await options.authorizeWebhookDispatch?.();
+        controller.signal.throwIfAborted();
+        deliveryOutcome = "unknown";
+        return fetchImpl(input, init);
+      },
       ...(options.webhookResolve ? { resolve: options.webhookResolve } : {}),
       allowedHosts: configuredWebhookAllowedHosts()
     });
@@ -644,6 +659,10 @@ async function dispatchLiveWebhook(
       body,
       signal: controller.signal
     });
+    statusCode = response.status;
+    const status = statusCode >= 200 && statusCode < 300 ? "completed" : "blocked";
+    deliveryOutcome = status === "completed" ? "acknowledged"
+      : statusCode >= 400 && statusCode < 500 && statusCode !== 408 ? "rejected" : "unknown";
     const responseText = await readBoundedDataConnectionResponseText(
       response,
       DATA_CONNECTION_CONTROL_RESPONSE_MAX_BYTES,
@@ -657,10 +676,10 @@ async function dispatchLiveWebhook(
         responseBody = responseText;
       }
     }
-    const status = response.status >= 200 && response.status < 300 ? "completed" : "blocked";
     return {
       status,
-      statusCode: response.status,
+      deliveryOutcome,
+      statusCode,
       ...(responseBody !== undefined ? { responseBody } : {}),
       detail: status === "completed"
         ? `Webhook dispatch completed with HTTP ${response.status}.`
@@ -670,6 +689,8 @@ async function dispatchLiveWebhook(
   } catch (error) {
     return {
       status: "blocked",
+      deliveryOutcome,
+      ...(statusCode !== undefined ? { statusCode } : {}),
       detail: error instanceof Error ? `Webhook dispatch failed: ${error.message}` : "Webhook dispatch failed.",
       diagnostics: [error instanceof Error ? error.message : "Unknown webhook dispatch error."]
     };

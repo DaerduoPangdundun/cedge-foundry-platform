@@ -2,7 +2,7 @@ import { Icon } from "@blueprintjs/core";
 import { useMemo } from "react";
 import { useI18n } from "../../../../i18n/context";
 import type { PlatformProjectResourceFileRecord, PlatformProjectResourceRecord } from "../../../../shared/types";
-import { datasetColumnProfiles, type DatasetPreviewTable } from "../../domain/datasetPreviewModel";
+import { datasetColumnProfiles, isDatasetFileBundle, type DatasetPreviewTable } from "../../domain/datasetPreviewModel";
 import { datasetDisplayRid, metadataString } from "../../domain/datasetPreviewMetadata";
 import { DatasetInfoRow, datasetCustomMetadataEntries, datasetMetadataList, formatBytes, formatRelativeTime } from "../../shared/datasetPreviewPresentation";
 export function DatasetAbout({
@@ -38,6 +38,9 @@ export function DatasetAbout({
   const displayRid = datasetDisplayRid(resource);
   const tags = datasetMetadataList(resource.metadata?.tags);
   const customMetadata = datasetCustomMetadataEntries(resource.metadata);
+  const fileBundle = isDatasetFileBundle(resource, files);
+  const pipelineOutput = resource.resourceType === "pipeline-output" || resource.metadata?.source === "pipeline-output"
+    || Boolean(resource.metadata?.pipelineOutput) || resource.tags.includes("pipeline-output");
 
   return (
     <div className="dataset-preview-about">
@@ -45,15 +48,15 @@ export function DatasetAbout({
       <DatasetInfoRow label={i18n.t("datasetPreview.updated")} value={updatedDisplay ?? formatRelativeTime(resource.updatedAt, i18n.locale)} />
       <DatasetInfoRow label={i18n.t("datasetPreview.created")} value={createdDisplay ?? formatRelativeTime(resource.createdAt, i18n.locale)} />
       <DatasetInfoRow copyable label={i18n.t("datasetPreview.location")} value={location || resource.projectId} />
-      <DatasetInfoRow label={i18n.t("datasetPreview.type")} value={typeDisplay ?? i18n.t("datasetPreview.rawDataset")} />
+      <DatasetInfoRow label={i18n.t("datasetPreview.type")} value={fileBundle ? i18n.t("datasetPreview.fileBundle") : pipelineOutput ? i18n.t("datasetPreview.generatedDataset") : typeDisplay ?? i18n.t("datasetPreview.rawDataset")} />
       <DatasetInfoRow copyable label={i18n.t("datasetPreview.rid")} value={displayRid} monospace />
-      <DatasetInfoRow label={i18n.t("datasetPreview.size")} value={sizeDisplay ?? i18n.t("datasetPreview.sizeValue", {
+      <DatasetInfoRow label={i18n.t("datasetPreview.size")} value={fileBundle ? i18n.t("datasetPreview.fileBundleSize", { files: i18n.number(files.length), size: formatBytes(sizeBytes) }) : sizeDisplay ?? i18n.t("datasetPreview.sizeValue", {
         columns: i18n.number(columnCount),
         rows: i18n.number(rowCount),
         files: i18n.number(files.length || resource.fileCount || 0),
         size: formatBytes(sizeBytes || file?.sizeBytes || 0)
       })} />
-      <DatasetInfoRow label={i18n.t("datasetPreview.updatedVia")} value={updatedViaDisplay ?? i18n.t("datasetPreview.fileImports")} />
+      <DatasetInfoRow label={i18n.t("datasetPreview.updatedVia")} value={pipelineOutput ? i18n.t("datasetPreview.pipelineBuild") : updatedViaDisplay ?? i18n.t("datasetPreview.fileImports")} />
       <section>
         <h2>{i18n.t("datasetPreview.tags")}</h2>
         {tags.length ? (

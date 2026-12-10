@@ -1,11 +1,13 @@
-import { Button, Classes, Dialog, FormGroup, HTMLSelect, Icon, Spinner, Tag, TextArea } from "@blueprintjs/core";
-import { useEffect, useMemo, useState, type ReactElement } from "react";
-import { Panel } from "../../../components/common";
+import { AnchorButton, Button, Callout, Classes, Dialog, FormGroup, HTMLSelect, Icon, Spinner, Tag, TextArea } from "@blueprintjs/core";
+import { useEffect, useMemo, useRef, useState, type ReactElement } from "react";
+import { ontologyPropertyTypeAcceptsSourceType, ontologyResourceBinding, ontologySourceMappingMatchesTargetBinding, type OntologySourceFieldMapping } from "#shared/ontology";
+import { EmptyState, Panel } from "../../../components/common";
 import type { MessageKey } from "../../../i18n";
 import { useI18n } from "../../../i18n/context";
-import { apiGet, apiPost, apiPut } from "../../../shared/api";
+import { apiPost } from "../../../shared/api";
 import { localizedText } from "../../../shared/localized-text";
 import type {
+  DataSource,
   ObjectType,
   OntologyCatalogHealthIssue,
   OntologyHealthResponse,
@@ -14,9 +16,10 @@ import type {
 } from "../../../shared/types";
 import { matchesQuery, statusIntent } from "../../../shared/utils";
 import {
-  activeOntologyHealthIssues
+  activeOntologyHealthIssues, healthIssueKey
 } from "../../../shared/ontology-health-model";
-import { orderedOntologySourceMappings, sourceMappingForHealthIssue } from "./OntologyHealthModel";
+import { useOntologyHealthSearch, type OntologyHealthState } from "../../../shared/use-ontology-health";
+import { ontologySourceMappingReviewLink, orderedOntologySourceMappings, sourceMappingForHealthIssue } from "./OntologyHealthModel";
 import "./OntologyCatalogGovernancePanels.css";
 
 const healthIssueLabels: Record<OntologyCatalogHealthIssue["code"], MessageKey> = {
@@ -40,34 +43,64 @@ const healthIssueLabels: Record<OntologyCatalogHealthIssue["code"], MessageKey> 
   unreviewed_protected_change: "catalog.healthIssue.unreviewed_protected_change",
   unsafe_breaking_usage: "catalog.healthIssue.unsafe_breaking_usage",
   indexing_failed: "catalog.healthIssue.indexing_failed",
+  branch_registry_invalid: "catalog.healthIssue.branch_registry_invalid",
   runtime_registry_diverged: "catalog.healthIssue.runtime_registry_diverged"
 };
 
-type MappingSelections = Record<string, { targetObjectTypeId: string; targetPropertyIds: Record<string, string> }>;
+type MappingSelection = {
+  schemaKey: string;
+  targetKey: string;
+  targetPropertyIds: Record<string, string>;
+  replaceDataSourceId?: string;
+};
+
+type SourcePromotionTarget = Pick<ObjectType,
+  "id" | "label" | "resourceId" | "resourceType" | "resourceName" | "projectId" | "projectBinding"
+  | "dataSources" | "primaryKey" | "displayField" | "properties"
+>;
 
 export function OntologySourceMappingsPanel({
+  branchId,
   canEdit = true,
+  dataSources,
   sourceMappings,
+  isSearching,
   focusedMappingId,
   objectTypes,
   projectId,
   headerActions,
+  loading = false,
+  loadError,
+  onRetry,
   onPromotionCreated
 }: {
+  branchId: string;
   canEdit?: boolean;
+  dataSources: DataSource[];
   sourceMappings: OntologySourceMapping[];
+  isSearching: boolean;
   focusedMappingId?: string | null;
-  objectTypes: ObjectType[];
+  objectTypes: SourcePromotionTarget[];
   projectId?: string;
   headerActions?: ReactElement;
-  onPromotionCreated?: () => void;
+  loading?: boolean;
+  loadError?: string;
+  onRetry?: () => void;
+  onPromotionCreated?: (workingStateId: string) => void;
 }) {
   const i18n = useI18n();
-  const [selections, setSelections] = useState<MappingSelections>({});
+  const [selections, setSelections] = useState<Record<string, MappingSelection>>({});
   const [promotingId, setPromotingId] = useState<string | null>(null);
   const [created, setCreated] = useState<{ mappingId: string; workingStateId: string } | null>(null);
   const [error, setError] = useState<{ mappingId: string; message: string } | null>(null);
   const [expandedMappingIds, setExpandedMappingIds] = useState<Set<string>>(() => new Set());
+  const requestInFlight = useRef(false);
+  const mounted = useRef(false);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
 
   useEffect(() => {
     if (!focusedMappingId) return;
@@ -78,6 +111,31 @@ export function OntologySourceMappingsPanel({
     () => orderedOntologySourceMappings(sourceMappings, focusedMappingId),
     [focusedMappingId, sourceMappings]
   );
+  const datasourcesById = useMemo(() => new Map(dataSources.map((source) => [source.id, source])), [dataSources]);
+  const promotionTargets = useMemo(() => {
+    const targets = new Map<string, SourcePromotionTarget>();
+    for (const objectType of objectTypes) {
+      const key = sourcePromotionTargetKey(objectType);
+      const owner = objectType.projectId ?? objectType.projectBinding?.projectId;
+      if (!targets.has(key) || (owner && owner === projectId)) targets.set(key, objectType);
+    }
+    return targets;
+  }, [objectTypes, projectId]);
+  const promotionOptions = useMemo(() => {
+    const counts = new Map<string, number>();
+    const options = [...promotionTargets].map(([key, objectType]) => {
+      const binding = ontologyResourceBinding(objectType);
+      const name = localizedText(objectType.label, i18n.locale) ?? objectType.id;
+      const resource = objectType.resourceName ?? objectType.projectBinding?.resourceName ?? binding.resourceId ?? binding.resourceType;
+      const label = resource ? `${name} · ${resource}` : name;
+      counts.set(label, (counts.get(label) ?? 0) + 1);
+      return { key, label, identity: [objectType.id, binding.resourceId, binding.resourceType].filter(Boolean).join(" / ") };
+    });
+    return options.map(({ key, label, identity }) => ({
+      key,
+      label: counts.get(label) === 1 ? label : `${label} (${identity})`
+    }));
+  }, [i18n.locale, promotionTargets]);
 
   function toggleMapping(mappingId: string) {
     setExpandedMappingIds((current) => {
@@ -89,22 +147,19 @@ export function OntologySourceMappingsPanel({
   }
 
   function selectionFor(mapping: OntologySourceMapping) {
-    return selections[mapping.id] ?? defaultMappingSelection(mapping, objectTypes);
+    const selection = selections[mapping.id];
+    if (selection?.schemaKey === sourceMappingSchemaKey(mapping)) {
+      return selection.targetKey && !promotionTargets.has(selection.targetKey) ? defaultMappingSelection(mapping) : selection;
+    }
+    const matchingTargets = [...promotionTargets.values()].filter((target) => target.id === mapping.targetObjectTypeId
+      && ontologySourceMappingMatchesTargetBinding(mapping, target));
+    return defaultMappingSelection(mapping, matchingTargets.length === 1 ? matchingTargets[0] : undefined);
   }
 
-  function selectTarget(mapping: OntologySourceMapping, targetObjectTypeId: string) {
-    const target = objectTypes.find((candidate) => candidate.id === targetObjectTypeId);
+  function selectTarget(mapping: OntologySourceMapping, targetKey: string) {
     setSelections((current) => ({
       ...current,
-      [mapping.id]: {
-        targetObjectTypeId,
-        targetPropertyIds: Object.fromEntries(mapping.fields.map((field) => [
-          field.sourceField,
-          target?.properties.some((property) => property.id === field.targetPropertyId)
-            ? field.targetPropertyId!
-            : target?.properties.find((property) => property.id === field.sourceField)?.id ?? ""
-        ]))
-      }
+      [mapping.id]: defaultMappingSelection(mapping, promotionTargets.get(targetKey))
     }));
     setCreated(null);
     setError(null);
@@ -123,35 +178,47 @@ export function OntologySourceMappingsPanel({
     setError(null);
   }
 
+  function selectReplacement(mapping: OntologySourceMapping, replaceDataSourceId: string) {
+    setSelections((current) => ({
+      ...current,
+      [mapping.id]: { ...selectionFor(mapping), replaceDataSourceId }
+    }));
+    setCreated(null);
+    setError(null);
+  }
+
   async function promote(mapping: OntologySourceMapping) {
     const selection = selectionFor(mapping);
-    const target = objectTypes.find((candidate) => candidate.id === selection.targetObjectTypeId);
-    if (!canEdit || !projectId || !target) return;
-    const fieldMappings = mapping.fields.flatMap((field) => {
-      const targetPropertyId = selection.targetPropertyIds[field.sourceField];
-      return targetPropertyId ? [{ ...field, targetPropertyId }] : [];
-    });
-    const primaryKeyField = fieldMappings.find((field) => field.targetPropertyId === target.primaryKey)?.sourceField;
-    const displayField = fieldMappings.find((field) => field.targetPropertyId === target.displayField)?.sourceField;
+    const target = promotionTargets.get(selection.targetKey);
+    const plan = target && sourcePromotionPlan(mapping, target, selection, datasourcesById.get(mapping.dataSourceId));
+    if (!canEdit || !projectId || !target || !plan || requestInFlight.current) return;
+    const targetBinding = ontologyResourceBinding(target);
+    requestInFlight.current = true;
     setPromotingId(mapping.id);
     setError(null);
     try {
+      const scope = new URLSearchParams({ projectId, branchId });
       const response = await apiPost<OntologySourcePromotionResponse>(
-        `/api/ontology/source-mappings/${encodeURIComponent(mapping.id)}/promotions?projectId=${encodeURIComponent(projectId)}`,
+        `/api/ontology/source-mappings/${encodeURIComponent(mapping.id)}/promotions?${scope}`,
         {
           targetObjectTypeId: target.id,
+          targetObjectTypeBinding: targetBinding,
           expectedSchemaDigest: mapping.schemaDigest,
-          fieldMappings,
-          primaryKeyField,
-          displayField
+          ...plan,
+          ...(selection.replaceDataSourceId ? { replaceDataSourceId: selection.replaceDataSourceId } : {})
         }
       );
-      setCreated({ mappingId: mapping.id, workingStateId: response.workingState.workingStateId });
-      onPromotionCreated?.();
+      if (mounted.current) {
+        setCreated({ mappingId: mapping.id, workingStateId: response.workingState.workingStateId });
+        onPromotionCreated?.(response.workingState.workingStateId);
+      }
     } catch (promotionError) {
-      setError({ mappingId: mapping.id, message: promotionError instanceof Error ? promotionError.message : String(promotionError) });
+      if (mounted.current) {
+        setError({ mappingId: mapping.id, message: promotionError instanceof Error ? promotionError.message : String(promotionError) });
+      }
     } finally {
-      setPromotingId(null);
+      requestInFlight.current = false;
+      if (mounted.current) setPromotingId(null);
     }
   }
 
@@ -171,20 +238,37 @@ export function OntologySourceMappingsPanel({
       >
         {null}
       </Panel>
+      {loading ? <div role="status" aria-label={i18n.t("status.loading")}><Spinner size={24} /></div> : null}
+      {loadError ? (
+        <Callout role="alert" intent="warning" title={i18n.t("status.error")}>
+          <p>{loadError}</p>
+          {onRetry ? <Button small icon="refresh" text={i18n.t("common.refresh")} onClick={onRetry} /> : null}
+        </Callout>
+      ) : null}
+      {!loading && !loadError && !orderedSourceMappings.length ? (
+        <EmptyState
+          title={i18n.t(isSearching ? "ontology.catalog.noSearchResults" : "catalog.sourceMappings")}
+          description={i18n.t(isSearching ? "ontology.catalog.noSearchResultsDescription" : "ontology.auxEditor.emptyCategory")}
+        />
+      ) : null}
       <div className="ontology-source-mapping-list">
           {orderedSourceMappings.map((mapping) => {
             const governance = mapping.mirrorGovernance;
+            const review = ontologySourceMappingReviewLink(mapping, projectId);
             const selection = selectionFor(mapping);
             const isExpanded = expandedMappingIds.has(mapping.id);
-            const target = objectTypes.find((candidate) => candidate.id === selection.targetObjectTypeId);
-            const selectedTargets = Object.values(selection.targetPropertyIds).filter(Boolean);
-            const hasDuplicateTargets = new Set(selectedTargets).size !== selectedTargets.length;
-            const primaryKeyMapped = Boolean(target && Object.entries(selection.targetPropertyIds).some(([, propertyId]) => propertyId === target.primaryKey));
-            const displayFieldMapped = Boolean(target && Object.entries(selection.targetPropertyIds).some(([, propertyId]) => propertyId === target.displayField));
+            const target = promotionTargets.get(selection.targetKey);
+            const targetDatasources = target?.dataSources ?? [];
+            const canReplace = targetDatasources.length > 0 && !targetDatasources.includes(mapping.dataSourceId);
+            const backingDataSource = datasourcesById.get(mapping.dataSourceId);
             const schemaDrifted = governance?.schemaChange?.status === "changed";
-            const promotableStatus = mapping.status === "ready" || mapping.status === "mapped";
-            const canPromote = Boolean(projectId && target && selectedTargets.length === mapping.fields.length && !hasDuplicateTargets
-              && primaryKeyMapped && displayFieldMapped && promotableStatus && !schemaDrifted);
+            const canPromote = Boolean(projectId && target && sourcePromotionPlan(mapping, target, selection, backingDataSource));
+            const artifacts = [...new Set([...(governance?.artifactIds ?? []), mapping.artifactId].filter(Boolean))];
+            const editDisabled = !canEdit || promotingId !== null;
+            const mappedFieldByProperty = new Map(mapping.fields.map((field) => [
+              selection.targetPropertyIds[field.sourceField], field.sourceField
+            ]));
+            const title = localizedText(mapping.label, i18n.locale) ?? mapping.entityId;
             return (
               <article
                 className={`ontology-source-mapping-row${mapping.id === focusedMappingId ? " ontology-source-mapping-row--focused" : ""}`}
@@ -193,7 +277,7 @@ export function OntologySourceMappingsPanel({
                 <div className="ontology-source-mapping-row__summary">
                   <Icon icon="database" />
                   <span className="ontology-source-mapping-row__identity">
-                    <strong>{localizedText(mapping.label, i18n.locale) ?? mapping.entityId}</strong>
+                    <strong title={title}>{title}</strong>
                     <small>{sourceMappingDescription(mapping, i18n.locale)}</small>
                     <Tag minimal className="ontology-source-mapping-row__source" title={mapping.sourceId}>
                       {i18n.t("catalog.sourceMappingSource", { source: compactSourceId(mapping.sourceId) })}
@@ -201,41 +285,92 @@ export function OntologySourceMappingsPanel({
                   </span>
                   <span className="ontology-source-mapping-row__metadata">
                     <Tag minimal intent={statusIntent(mapping.status)}>{i18n.status(mapping.status)}</Tag>
-                    <small>{i18n.t("catalog.sourceMappingArtifacts", { count: i18n.number(governance?.artifactIds.length ?? 1) })}</small>
-                    <Button
-                      minimal
-                      small
-                      icon={isExpanded ? "chevron-up" : "chevron-down"}
-                      aria-expanded={isExpanded}
-                      aria-label={i18n.t(isExpanded ? "catalog.sourceMappingCollapse" : "catalog.sourceMappingExpand")}
-                      onClick={() => toggleMapping(mapping.id)}
-                    />
+                    <small>{i18n.t("catalog.sourceMappingArtifacts", { count: i18n.number(artifacts.length) })}</small>
                   </span>
+                  <Button
+                    className="ontology-source-mapping-row__toggle"
+                    minimal
+                    small
+                    icon={isExpanded ? "chevron-up" : "chevron-down"}
+                    aria-expanded={isExpanded}
+                    aria-label={i18n.t(isExpanded ? "catalog.sourceMappingCollapse" : "catalog.sourceMappingExpand")}
+                    onClick={() => toggleMapping(mapping.id)}
+                  />
                 </div>
                 {isExpanded ? <div className="ontology-source-mapping-row__governance">
+                  {artifacts.length || review ? (
+                    <div className="ontology-source-mapping-row__evidence">
+                      {artifacts.length ? (
+                        <details>
+                          <summary>{i18n.t("catalog.sourceMappingArtifacts", { count: i18n.number(artifacts.length) })}</summary>
+                          <ul>{artifacts.map((artifactId) => <li key={artifactId}><code>{artifactId}</code></li>)}</ul>
+                        </details>
+                      ) : null}
+                      {review ? (
+                        <AnchorButton small minimal icon="share" role="link" href={review.href}
+                          text={i18n.t(review.section === "dataConnection" ? "catalog.health.openSchemaReview" : "section.datasetPreview.label")} />
+                      ) : null}
+                    </div>
+                  ) : null}
                   <label>
                     <span>{i18n.t("catalog.sourceMappingTarget")}</span>
                     <HTMLSelect
+                      aria-label={i18n.t("catalog.sourceMappingTarget")}
+                      disabled={editDisabled}
                       fill
-                      value={selection.targetObjectTypeId}
+                      value={selection.targetKey}
                       onChange={(event) => selectTarget(mapping, event.currentTarget.value)}
                     >
                       <option value="">{i18n.t("catalog.sourceMappingSelectTarget")}</option>
-                      {objectTypes.map((objectType) => <option key={objectType.id} value={objectType.id}>{localizedText(objectType.label, i18n.locale) ?? objectType.id}</option>)}
+                      {promotionOptions.map(({ key, label }) => <option key={key} value={key}>{label}</option>)}
                     </HTMLSelect>
                   </label>
+                  {canReplace ? (
+                    <label>
+                      <span>{i18n.t("detail.backingDatasource")}</span>
+                      <HTMLSelect
+                        aria-label={i18n.t("detail.backingDatasource")}
+                        disabled={editDisabled}
+                        fill
+                        value={selection.replaceDataSourceId ?? ""}
+                        onChange={(event) => selectReplacement(mapping, event.currentTarget.value)}
+                      >
+                        <option value="">{i18n.t("detail.addBackingDatasource")}</option>
+                        {targetDatasources.map((id) => (
+                          <option key={id} value={id}>
+                            {i18n.t("detail.replaceBackingDatasource")} · {localizedText(datasourcesById.get(id)?.label, i18n.locale) ?? id}
+                          </option>
+                        ))}
+                      </HTMLSelect>
+                    </label>
+                  ) : null}
                   {target ? (
                     <div className="ontology-source-field-mappings">
                       {mapping.fields.map((field) => (
                         <label key={field.sourceField}>
-                          <span>{field.sourceField}</span>
+                          <span>
+                            {field.sourceField}{field.sourceType ? ` · ${field.sourceType}` : ""}
+                          </span>
                           <HTMLSelect
+                            aria-label={field.sourceField}
+                            disabled={editDisabled}
                             fill
                             value={selection.targetPropertyIds[field.sourceField] ?? ""}
                             onChange={(event) => selectProperty(mapping, field.sourceField, event.currentTarget.value)}
                           >
                             <option value="">{i18n.t("catalog.sourceMappingSelectProperty")}</option>
-                            {target.properties.map((property) => <option key={property.id} value={property.id}>{localizedText(property.label, i18n.locale) ?? property.id}</option>)}
+                            {target.properties.map((property) => {
+                              const assignedField = mappedFieldByProperty.get(property.id);
+                              return (
+                                <option
+                                  key={property.id}
+                                  value={property.id}
+                                  disabled={!sourceFieldAcceptsProperty(field, property) || Boolean(assignedField && assignedField !== field.sourceField)}
+                                >
+                                  {localizedText(property.label, i18n.locale) ?? property.id}
+                                </option>
+                              );
+                            })}
                           </HTMLSelect>
                         </label>
                       ))}
@@ -245,6 +380,8 @@ export function OntologySourceMappingsPanel({
                     <span>
                       {mapping.schemaDigest ? <small>{i18n.t("catalog.sourceMappingSchema", { digest: mapping.schemaDigest })}</small> : null}
                       {schemaDrifted ? <small className="ontology-governance-panel__error">{i18n.t("catalog.sourceMappingDriftBlocked")}</small> : null}
+                      {!backingDataSource ? <small>{i18n.t("catalog.healthIssue.source_missing")}</small> : null}
+                      {backingDataSource && backingDataSource.status !== "ready" ? <small>{i18n.t("catalog.healthIssue.source_inaccessible")}</small> : null}
                       {!projectId ? <small>{i18n.t("catalog.sourceMappingProjectRequired")}</small> : null}
                       {created?.mappingId === mapping.id ? <small className="ontology-governance-panel__success">{i18n.t("catalog.sourceMappingPromotionCreated", { id: created.workingStateId })}</small> : null}
                       {error?.mappingId === mapping.id ? <small className="ontology-governance-panel__error">{error.message}</small> : null}
@@ -270,104 +407,58 @@ export function OntologySourceMappingsPanel({
 export function OntologyHealthPanel({
   canEdit = true,
   healthIssues,
+  healthState,
   sourceMappings,
   projectId,
   query = "",
   headerActions,
   onOpenSourceMapping,
-  onOpenDataConnectionSchemaReview,
   canOpenResource,
-  onOpenResource,
-  onHealthChange
+  onOpenResource
 }: {
   canEdit?: boolean;
   healthIssues: OntologyCatalogHealthIssue[];
+  healthState: OntologyHealthState;
   sourceMappings: OntologySourceMapping[];
   projectId?: string;
   query?: string;
   headerActions?: ReactElement;
   onOpenSourceMapping?: (mapping: OntologySourceMapping) => void;
-  onOpenDataConnectionSchemaReview?: (mapping: OntologySourceMapping) => void;
   canOpenResource?: (issue: OntologyCatalogHealthIssue) => boolean;
   onOpenResource?: (issue: OntologyCatalogHealthIssue) => void;
-  onHealthChange?: (health: OntologyHealthResponse) => void;
 }) {
   const i18n = useI18n();
-  const [health, setHealth] = useState<OntologyHealthResponse | null>(null);
-  const [healthLoading, setHealthLoading] = useState(true);
-  const [evaluating, setEvaluating] = useState(false);
-  const [updatingIssueId, setUpdatingIssueId] = useState<string | null>(null);
+  const { report: health, loading: healthLoading, evaluating, updatingIssueId } = healthState;
+  const search = useOntologyHealthSearch(healthState, query);
+  const report = search.enabled ? search.report : health;
+  const loading = healthLoading || search.loading;
+  const paging = search.enabled ? search.loadingMore : healthState.loadingMore;
   const [waiverIssue, setWaiverIssue] = useState<OntologyHealthResponse["observations"][number] | null>(null);
   const [waiverReason, setWaiverReason] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const projectQuery = projectId ? `?projectId=${encodeURIComponent(projectId)}` : "";
-
-  useEffect(() => {
-    const controller = new AbortController();
-    setHealth(null);
-    setHealthLoading(true);
-    setError(null);
-    void apiGet<OntologyHealthResponse>(`/api/ontology/health${projectQuery}`, { signal: controller.signal })
-      .then((nextHealth) => {
-        if (!controller.signal.aborted) setHealth(nextHealth);
-      })
-      .catch((loadError: unknown) => {
-        if (controller.signal.aborted) return;
-        setError(loadError instanceof Error ? loadError.message : String(loadError));
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setHealthLoading(false);
-      });
-    return () => controller.abort();
-  }, [projectQuery]);
-
-  async function evaluate() {
-    if (!canEdit || !projectId) return;
-    setEvaluating(true);
-    setError(null);
-    try {
-      const nextHealth = await apiPost<OntologyHealthResponse>(`/api/ontology/health/evaluate${projectQuery}`);
-      setHealth(nextHealth);
-      onHealthChange?.(nextHealth);
-    } catch (evaluationError) {
-      setError(evaluationError instanceof Error ? evaluationError.message : String(evaluationError));
-    } finally {
-      setEvaluating(false);
-    }
-  }
+  const error = healthState.scopeUnavailable || search.scopeUnavailable
+    ? i18n.t("catalog.health.branchReportUnavailable") : search.error ?? healthState.error;
+  const busy = loading || paging || evaluating || updatingIssueId !== null;
 
   async function updateIssue(
     issue: OntologyHealthResponse["observations"][number],
     status: "open" | "acknowledged" | "waived",
     remediation?: string
   ) {
-    if (!canEdit || !projectId) return;
-    setUpdatingIssueId(issue.issueId);
-    setError(null);
-    try {
-      const nextHealth = await apiPut<OntologyHealthResponse>(
-        `/api/ontology/health/${encodeURIComponent(issue.issueId)}${projectQuery}`,
-        {
-          projectId,
-          status,
-          ...(remediation?.trim() ? { remediation: remediation.trim() } : {})
-        }
-      );
-      setHealth(nextHealth);
-      onHealthChange?.(nextHealth);
+    if (canEdit && await healthState.updateIssue(issue.issueId, status, remediation)) {
       setWaiverIssue(null);
       setWaiverReason("");
-    } catch (updateError) {
-      setError(updateError instanceof Error ? updateError.message : String(updateError));
-    } finally {
-      setUpdatingIssueId(null);
     }
   }
 
   const visibleIssues = useMemo<OntologyCatalogHealthIssue[]>(() => {
-    return activeOntologyHealthIssues(health, healthIssues)
-      .filter((issue) => matchesQuery(query, issue));
-  }, [health, healthIssues, query]);
+    const local = activeOntologyHealthIssues(health, healthIssues).filter(issue => matchesQuery(query, issue));
+    if (!search.enabled) return local;
+    return [...activeOntologyHealthIssues(report), ...local.filter(issue => !isDurableHealthObservation(issue))];
+  }, [health, healthIssues, query, report, search.enabled]);
+  const knownActive = report?.observations.filter(issue => issue.status === "open" || issue.status === "acknowledged").length ?? 0;
+  const remainingCatalogFindings = !search.enabled && health?.scope && health.scope.branchId !== "main" && healthIssues.length > 0;
+  const issueCount = report?.nextCursor ? report.summary.open + report.summary.acknowledged : visibleIssues.length;
+  const canLoadMore = Boolean(report?.nextCursor && (issueCount > knownActive || remainingCatalogFindings));
   const errorCount = visibleIssues.filter((issue) => issue.severity === "error").length;
   return (
     <section className="ontology-governance-panel ontology-governance-panel--health">
@@ -377,8 +468,8 @@ export function OntologyHealthPanel({
         title={(
           <span className="ontology-resource-panel-title">
             {i18n.t("catalog.health")}
-            <Tag intent={errorCount ? "danger" : visibleIssues.length ? "warning" : "success"} minimal>
-              {i18n.number(visibleIssues.length)}
+            <Tag intent={errorCount ? "danger" : issueCount ? "warning" : "success"} minimal>
+              {i18n.number(issueCount)}
             </Tag>
           </span>
         )}
@@ -390,9 +481,9 @@ export function OntologyHealthPanel({
               icon="refresh"
               minimal
               loading={evaluating}
-              disabled={!canEdit || !projectId || evaluating}
+              disabled={!canEdit || !projectId || busy}
               text={i18n.t("common.refresh")}
-              onClick={() => void evaluate()}
+              onClick={healthState.refresh}
             />
           </span>
         )}
@@ -400,17 +491,20 @@ export function OntologyHealthPanel({
         {null}
       </Panel>
       {error && visibleIssues.length ? <small className="ontology-governance-panel__error">{error}</small> : null}
-      {healthLoading ? (
+      {loading ? (
         <div className="ontology-health-empty ontology-health-empty--loading">
           <Spinner size={16} />
           <span>{i18n.t("common.loading")}</span>
         </div>
       ) : visibleIssues.length ? (
         <div className="ontology-health-issue-list">
-          {visibleIssues.map((issue, index) => {
+          {visibleIssues.map((issue) => {
             const sourceMapping = sourceMappingForHealthIssue(issue, sourceMappings);
+            const review = sourceMapping && issue.code === "source_schema_change"
+              ? ontologySourceMappingReviewLink(sourceMapping, projectId) : undefined;
+            const physicalResourceId = issue.resourceScope?.resourceId;
             return (
-            <article className="ontology-health-issue-row" key={`${issue.code}:${issue.resourceId}:${index}`}>
+            <article className="ontology-health-issue-row" key={isDurableHealthObservation(issue) ? issue.issueId : healthIssueKey(issue)}>
               <Icon icon={issue.severity === "error" ? "error" : "warning-sign"} intent={issue.severity === "error" ? "danger" : "warning"} />
               <div className="ontology-health-issue-row__body">
                 <span className="ontology-health-issue-row__identity">
@@ -427,6 +521,7 @@ export function OntologyHealthPanel({
                 <div className="ontology-health-issue-row__metadata">
                   <code title={issue.resourceId}>{compactSourceId(issue.resourceId)}</code>
                   <Tag minimal>{localizedHealthResourceKind(issue.resourceKind, i18n)}</Tag>
+                  {physicalResourceId ? <Tag minimal title={physicalResourceId}>{compactSourceId(physicalResourceId)}</Tag> : null}
                   {sourceMapping?.observedAt ? (
                     <span>{i18n.t("catalog.health.sourceObservedAt", {
                       value: new Intl.DateTimeFormat(i18n.locale, {
@@ -475,13 +570,14 @@ export function OntologyHealthPanel({
                     onClick={() => onOpenSourceMapping(sourceMapping)}
                   />
                 ) : null}
-                {sourceMapping && issue.code === "source_schema_change" && sourceMapping.sourceId.trim() && onOpenDataConnectionSchemaReview ? (
-                  <Button
+                {review ? (
+                  <AnchorButton
                     minimal
                     rightIcon="chevron-right"
+                    role="link"
                     small
-                    text={i18n.t("catalog.health.openSchemaReview")}
-                    onClick={() => onOpenDataConnectionSchemaReview(sourceMapping)}
+                    text={i18n.t(review.section === "dataConnection" ? "catalog.health.openSchemaReview" : "section.datasetPreview.label")}
+                    href={review.href}
                   />
                 ) : null}
                 {!sourceMapping && canOpenResource?.(issue) && onOpenResource ? (
@@ -500,7 +596,7 @@ export function OntologyHealthPanel({
                       small
                       icon={issue.status === "acknowledged" ? "undo" : "endorsed"}
                       loading={updatingIssueId === issue.issueId}
-                      disabled={!projectId || updatingIssueId !== null}
+                      disabled={!projectId || busy}
                       text={i18n.t(issue.status === "acknowledged"
                         ? "catalog.health.reopen"
                         : "catalog.health.acknowledge")}
@@ -513,7 +609,7 @@ export function OntologyHealthPanel({
                       minimal
                       small
                       icon="disable"
-                      disabled={!projectId || updatingIssueId !== null}
+                      disabled={!projectId || busy}
                       text={i18n.t("catalog.health.waive")}
                       onClick={() => {
                         setWaiverIssue(issue);
@@ -527,15 +623,15 @@ export function OntologyHealthPanel({
             );
           })}
         </div>
-      ) : query.trim() ? (
-        <div className="ontology-health-empty">
-          <Icon icon="search" />
-          <span>{i18n.t("ontology.noObjects")}</span>
-        </div>
       ) : error ? (
         <div className="ontology-health-empty ontology-health-empty--error">
           <Icon icon="error" intent="danger" />
           <span>{error}</span>
+        </div>
+      ) : canLoadMore ? null : query.trim() ? (
+        <div className="ontology-health-empty">
+          <Icon icon="search" />
+          <span>{i18n.t("ontology.noObjects")}</span>
         </div>
       ) : (
         <div className="ontology-health-empty">
@@ -543,6 +639,16 @@ export function OntologyHealthPanel({
           <span>{i18n.t("catalog.healthHealthy")}</span>
         </div>
       )}
+      {canLoadMore ? (
+        <div className="ontology-health-pagination">
+          <Button
+            disabled={busy}
+            loading={paging}
+            text={i18n.t("catalog.health.loadMore")}
+            onClick={search.enabled ? search.loadMore : healthState.loadMore}
+          />
+        </div>
+      ) : null}
       <Dialog
         isOpen={canEdit && waiverIssue !== null}
         title={i18n.t("catalog.health.waiveTitle")}
@@ -630,8 +736,10 @@ function localizedHealthResourceKind(
       return i18n.t("managerNav.actionTypes");
     case "function":
       return i18n.t("managerNav.functions");
-    default:
-      return kind;
+    case "working_state":
+      return i18n.t("catalog.health.resourceKind.workingState");
+    case "runtime":
+      return i18n.t("actions.runtimeRegistry");
   }
 }
 
@@ -647,14 +755,70 @@ function sourceMappingDescription(mapping: OntologySourceMapping, locale: string
   return description.replace(/\s+artifact\s+\S+\.?$/i, ".");
 }
 
-function defaultMappingSelection(mapping: OntologySourceMapping, objectTypes: ObjectType[]) {
-  const targetObjectTypeId = mapping.targetObjectTypeId ?? "";
-  const target = objectTypes.find((candidate) => candidate.id === targetObjectTypeId);
+function sourceMappingSchemaKey(mapping: OntologySourceMapping): string {
+  return JSON.stringify([mapping.schemaDigest, mapping.fieldFingerprint]);
+}
+
+function sourcePromotionTargetKey(objectType: SourcePromotionTarget): string {
+  const binding = ontologyResourceBinding(objectType);
+  return JSON.stringify([objectType.id, binding.resourceId, binding.resourceType]);
+}
+
+function sourceFieldAcceptsProperty(
+  field: OntologySourceFieldMapping,
+  property: SourcePromotionTarget["properties"][number]
+): boolean {
+  return !field.sourceType || ontologyPropertyTypeAcceptsSourceType(property.type, field.sourceType);
+}
+
+function defaultMappingSelection(
+  mapping: OntologySourceMapping,
+  target?: SourcePromotionTarget
+): MappingSelection {
+  const counts = new Map<string, number>();
+  const defaults = mapping.fields.map((field) => {
+    const property = (target?.properties.find((item) => item.id === field.targetPropertyId)
+      ?? target?.properties.find((item) => item.id === field.sourceField));
+    if (!property || !sourceFieldAcceptsProperty(field, property)) return [field.sourceField, ""] as const;
+    counts.set(property.id, (counts.get(property.id) ?? 0) + 1);
+    return [field.sourceField, property.id] as const;
+  });
   return {
-    targetObjectTypeId,
-    targetPropertyIds: Object.fromEntries(mapping.fields.map((field) => [
-      field.sourceField,
-      target?.properties.some((property) => property.id === field.targetPropertyId) ? field.targetPropertyId! : ""
+    schemaKey: sourceMappingSchemaKey(mapping),
+    targetKey: target ? sourcePromotionTargetKey(target) : "",
+    targetPropertyIds: Object.fromEntries(defaults.map(([fieldId, propertyId]) => [
+      fieldId, counts.get(propertyId) === 1 ? propertyId : ""
     ]))
   };
+}
+
+function sourcePromotionPlan(
+  mapping: OntologySourceMapping,
+  target: SourcePromotionTarget,
+  selection: MappingSelection,
+  dataSource?: DataSource
+) {
+  if (dataSource?.status !== "ready"
+    || (mapping.status !== "ready" && mapping.status !== "mapped")
+    || mapping.mirrorGovernance?.schemaChange?.status === "changed") return null;
+  const fieldMappings: OntologySourceFieldMapping[] = [];
+  const fieldCounts = new Map<string, number>();
+  for (const { sourceField } of mapping.fields) {
+    const name = sourceField.trim();
+    fieldCounts.set(name, (fieldCounts.get(name) ?? 0) + 1);
+  }
+  const targets = new Set<string>();
+  for (const field of mapping.fields) {
+    const targetPropertyId = selection.targetPropertyIds[field.sourceField];
+    if (!targetPropertyId) continue;
+    const property = target.properties.find((candidate) => candidate.id === targetPropertyId);
+    const sourceField = field.sourceField.trim();
+    if (!sourceField || fieldCounts.get(sourceField) !== 1
+      || !property || targets.has(targetPropertyId) || !sourceFieldAcceptsProperty(field, property)) return null;
+    fieldMappings.push({ sourceField, targetPropertyId });
+    targets.add(targetPropertyId);
+  }
+  const primaryKeyField = fieldMappings.find((field) => field.targetPropertyId === target.primaryKey)?.sourceField;
+  const displayField = fieldMappings.find((field) => field.targetPropertyId === target.displayField)?.sourceField;
+  return primaryKeyField && displayField ? { fieldMappings, primaryKeyField, displayField } : null;
 }

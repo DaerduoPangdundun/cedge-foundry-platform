@@ -60,6 +60,7 @@ export type PipelinePreviewDockModel = {
   location: string;
   previewProfile: PipelinePreviewProfileModel;
   previewProvenance: PipelinePreviewProvenanceSummary | null;
+  previewCanShowTotalCount: boolean;
   previewRowLabel: string;
   previewTotalRowCount: number;
   previewTabs: PipelinePreviewDockTab[];
@@ -189,11 +190,13 @@ export function buildPipelinePreviewDockModel({
   const previewRowCount = activeNode?.kind === "join" && previewTab === "join" && !filters.length
     ? tableRows.length
     : visibleRowCount;
-  const previewRowLabel = calculateRowCount && !filters.length
+  const previewCanShowTotalCount = !activeNode?.localPreviewIsSample
+    || Boolean(preview && preview.provenance.provider !== "registry_projection");
+  const previewRowLabel = calculateRowCount && previewCanShowTotalCount && !filters.length
     ? i18n.t("pipeline.preview.calculatedRowCount", { count: i18n.number(rowCount) })
     : (
     (activeNode?.kind === "join" && previewTab === "join")
-    || activeNode?.kind === "output"
+    || activeNode?.kind === "output" || !previewCanShowTotalCount
   ) && !filters.length
     ? i18n.t("pipeline.preview.previewingRows", { count: i18n.number(previewRowCount) })
     : i18n.t("pipeline.preview.showingRows", { count: i18n.number(visibleRowCount) });
@@ -249,6 +252,7 @@ export function buildPipelinePreviewDockModel({
     location,
     previewProfile,
     previewProvenance,
+    previewCanShowTotalCount,
     previewRowLabel,
     previewTotalRowCount: rowCount,
     previewTabs,

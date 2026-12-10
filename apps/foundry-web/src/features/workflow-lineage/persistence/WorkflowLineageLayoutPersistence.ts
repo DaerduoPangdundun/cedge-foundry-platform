@@ -36,5 +36,6 @@ export function readWorkflowLineageLayout(storageKey = WORKFLOW_LINEAGE_LAYOUT_S
 
 export function writeWorkflowLineageLayout(storage: WorkflowLineageLayoutStorage, storageKey = WORKFLOW_LINEAGE_LAYOUT_STORAGE_KEY) {
   if (typeof window === "undefined") return;
-  writeStorageItem(storageKey, JSON.stringify(storage));
+  const { version, nodePositions, viewport, leftCollapsed, rightCollapsed, previewCollapsed } = storage;
+  writeStorageItem(storageKey, JSON.stringify({ version, nodePositions, viewport, leftCollapsed, rightCollapsed, previewCollapsed }));
 }

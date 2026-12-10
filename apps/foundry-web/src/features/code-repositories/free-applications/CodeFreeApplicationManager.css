@@ -1,0 +1,22 @@
+.code-free-applications { border: 1px solid var(--border-color, #dde3e8); background: var(--panel-bg, #fff); border-radius: 8px; margin: 0 0 28px; padding: 22px; min-width: 0; }
+.code-free-applications__header { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; margin-bottom: 16px; }
+.code-free-applications__header h2 { display: flex; align-items: center; gap: 10px; font-size: 18px; margin: 0 0 8px; }
+.code-free-applications__header p { color: var(--text-muted, #6e7e88); line-height: 1.6; margin: 0; max-width: 760px; font-size: 13px; }
+.code-free-applications__empty { display: flex; align-items: center; gap: 10px; color: var(--text-muted, #6e7e88); background: var(--surface-bg, #f6f8fa); margin: 0; padding: 20px; border-radius: 4px; line-height: 1.6; }
+.code-free-applications__scope { color: var(--text-muted, #6e7e88); font-size: 13px; }
+.code-free-applications__create { display: grid; gap: 14px; border: 1px solid var(--border-color, #dde3e8); padding: 20px; border-radius: 6px; background: var(--surface-bg, #f6f8fa); margin-bottom: 16px; }
+.code-free-applications__create label { display: grid; gap: 6px; font-size: 13px; font-weight: 600; }
+.code-free-applications__create input,
+.code-free-applications__create textarea { font: inherit; padding: 10px; border: 1px solid var(--border-color, #c9d2da); border-radius: 4px; background: var(--panel-bg, #fff); color: inherit; }
+.code-free-applications__create p { color: var(--text-muted, #6e7e88); font-size: 12px; margin: 0; line-height: 1.6; }
+.code-free-applications__create > div { display: flex; gap: 8px; justify-content: flex-end; }
+.code-home-recents > .code-free-application-recent { display: flex; align-items: flex-start; gap: 10px; width: 100%; border-bottom: 1px solid #edf0f2; padding: 14px 0; color: inherit; text-decoration: none; }
+.code-free-application-recent > span:not(.bp6-icon):not(.bp6-tag) { display: grid; flex: 1; gap: 4px; min-width: 0; }
+.code-free-application-recent small { overflow-wrap: anywhere; }
+.code-home-recents > .code-free-application-recent:hover { background: #f5f8fa; }
+.code-free-application-recent > .bp6-icon { color: #687d8a; margin-top: 2px; }
+.code-free-application-recent > .bp6-tag { flex: 0 0 auto; }
+@media(max-width: 650px) {
+ .code-free-applications { padding: 16px; }
+ .code-free-applications__header { flex-direction: column; align-items: stretch; gap: 14px; }
+}

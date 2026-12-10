@@ -1,5 +1,6 @@
 import { Button, Callout, Checkbox, HTMLSelect, Icon, Tag } from "@blueprintjs/core";
 import { useEffect, useMemo, useState } from "react";
+import { ontologyInterfaceContract } from "#shared/ontology";
 import { apiGet } from "../../../shared/api";
 import type { MessageKey } from "../../../i18n";
 import { useI18n } from "../../../i18n/context";
@@ -11,6 +12,7 @@ import type {
   ProjectLogicListResponse
 } from "../../../shared/types";
 import { objectTypeDisplayName, propertyDisplayName } from "../../../shared/foundry-model";
+import { interfaceActionPropertyMetadata } from "../../../shared/ontology-action-type-model";
 import {
   actionTypeDraftPayload,
   actionTypeBatchInput,
@@ -92,8 +94,9 @@ export function CreateActionTypeDialog({
   const selectedObjectType = objectTypes.find((objectType) => objectType.id === selectedObjectTypeId) ?? null;
   const selectedLinkType = links.find((linkType) => linkType.id === selectedLinkTypeId) ?? null;
   const selectedInterface = interfaces.find((ontologyInterface) => ontologyInterface.id === selectedInterfaceId) ?? null;
-  const selectedInterfaceLinkConstraint = selectedInterface?.linkTypeConstraints
-    ?.find((constraint) => constraint.id === selectedInterfaceLinkConstraintId);
+  const interfaceContract = selectedInterface ? ontologyInterfaceContract(selectedInterface, interfaces) : undefined;
+  const selectedInterfaceLinkConstraint = interfaceContract?.linkTypeConstraints
+    .find((constraint) => constraint.id === selectedInterfaceLinkConstraintId);
   const interfaceLinkOperation = interfaceRuleKind === "create_interface_link"
     || interfaceRuleKind === "delete_interface_link";
   const sourceConfigured = activeTab === "object"
@@ -174,10 +177,7 @@ export function CreateActionTypeDialog({
                 kind: interfaceRuleKind,
                 ontologyInterface: selectedInterface,
                 propertyIds: selectedInterfacePropertyIds,
-                propertyTypes: interfacePropertyTypes(selectedInterface, objectTypes),
-                requiredPropertyIds: selectedInterface?.propertyRequirements
-                  ?.filter((property) => property.required)
-                  .map((property) => property.propertyId),
+                ...interfaceActionPropertyMetadata(interfaceContract, interfacePropertyTypes(selectedInterface, objectTypes)),
                 linkConstraintId: selectedInterfaceLinkConstraint?.id,
                 linkTargetKind: selectedInterfaceLinkConstraint?.targetKind,
                 linkTargetId: selectedInterfaceLinkConstraint?.targetId,
@@ -309,7 +309,7 @@ export function CreateActionTypeDialog({
             {activeStep < 2 ? (
               <Button disabled={submitting || (activeStep === 0 && !sourceConfigured)} intent="primary" onClick={() => void next()}>{i18n.t("objectWizard.next")}</Button>
             ) : (
-              <Button disabled={submitting || !actionName.trim()} intent="success" loading={submitting} onClick={() => void next()}>{i18n.t("objectWizard.create")}</Button>
+              <Button disabled={submitting || !actionName.trim()} intent="success" loading={submitting} onClick={() => void next()}>{i18n.t("ontology.auxEditor.createDraft")}</Button>
             )}
           </div>
         </footer>
@@ -488,14 +488,12 @@ function InterfaceActionTypeFields({
 }) {
   const i18n = useI18n();
   const ontologyInterface = interfaces.find((candidate) => candidate.id === selectedInterfaceId);
-  const propertyIds = ontologyInterface?.propertyRequirements?.map((property) => property.propertyId)
-    ?? ontologyInterface?.propertyIds
-    ?? [];
+  const contract = ontologyInterface ? ontologyInterfaceContract(ontologyInterface, interfaces) : undefined;
   return (
     <div className="action-type-wizard-object-fields">
       <label>
         <span>{i18n.t("actionTypeWizard.objectOperation")}</span>
-        <HTMLSelect fill value={kind} onChange={(event) => onKindChange(event.currentTarget.value as InterfaceActionRuleKind)}>
+        <HTMLSelect aria-label={i18n.t("actionTypeWizard.objectOperation")} fill value={kind} onChange={(event) => onKindChange(event.currentTarget.value as InterfaceActionRuleKind)}>
           <option value="create_interface">{i18n.t("actionTypeWizard.interfaceOperationCreate")}</option>
           <option value="update_interface">{i18n.t("actionTypeWizard.interfaceOperationUpdate")}</option>
           <option value="delete_interface">{i18n.t("actionTypeWizard.interfaceOperationDelete")}</option>
@@ -505,7 +503,7 @@ function InterfaceActionTypeFields({
       </label>
       <label>
         <span>{i18n.t("actionTypeWizard.interfaceLabel")}</span>
-        <HTMLSelect fill value={selectedInterfaceId} onChange={(event) => onInterfaceChange(event.currentTarget.value)}>
+        <HTMLSelect aria-label={i18n.t("actionTypeWizard.interfaceLabel")} fill value={selectedInterfaceId} onChange={(event) => onInterfaceChange(event.currentTarget.value)}>
           <option value="">{i18n.t("actionTypeWizard.selectInterface")}</option>
           {interfaces.map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.id}</option>)}
         </HTMLSelect>
@@ -518,9 +516,9 @@ function InterfaceActionTypeFields({
       {ontologyInterface && (kind === "create_interface_link" || kind === "delete_interface_link") ? (
         <label>
           <span>{i18n.t("actionTypeWizard.interfaceLinkConstraint")}</span>
-          <HTMLSelect fill value={selectedLinkConstraintId} onChange={(event) => onLinkConstraintChange(event.currentTarget.value)}>
+          <HTMLSelect aria-label={i18n.t("actionTypeWizard.interfaceLinkConstraint")} fill value={selectedLinkConstraintId} onChange={(event) => onLinkConstraintChange(event.currentTarget.value)}>
             <option value="">{i18n.t("actionTypeWizard.selectInterfaceLinkConstraint")}</option>
-            {(ontologyInterface.linkTypeConstraints ?? []).map((constraint) => (
+            {(contract?.linkTypeConstraints ?? []).map((constraint) => (
               <option key={constraint.id} value={constraint.id}>
                 {constraint.id} → {constraint.targetId}
               </option>
@@ -532,7 +530,7 @@ function InterfaceActionTypeFields({
         <fieldset className="action-type-wizard-object-properties">
           <legend>{i18n.t("actionTypeWizard.objectProperties")}</legend>
           <p>{i18n.t("actionTypeWizard.interfacePropertiesDescription")}</p>
-          {propertyIds.map((propertyId) => (
+          {(contract?.propertyIds ?? []).map((propertyId) => (
             <Checkbox
               checked={selectedPropertyIds.includes(propertyId)}
               key={propertyId}

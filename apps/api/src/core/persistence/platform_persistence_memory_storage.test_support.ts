@@ -1,3 +1,9 @@
+import { ontologyVersionProjectId, ontologyVersionResourceChanges } from "../../ontology/lifecycle/ontology_version_resources.js";
+import type { PlatformOntologyDefinitionPublishedCursor } from "../../ontology/storage/platform_ontology_definition_persistence.js";
+import {
+  compareOntologyHealthBoundaries, ontologyHealthIsActive, ontologyHealthMatchesQuery,
+  ontologyHealthPageBoundary, ontologyHealthReadMatcher, ontologyHealthSummary
+} from "../../ontology/storage/platform_ontology_health_read.js";
 import {
   randomUUID, isDeepStrictEqual,
   summarizeLogicFunctionRuns, PlatformPersistenceEvent,
@@ -84,8 +90,7 @@ import {
   PlatformMemoryLongTurnIngestJobPageOptions, PlatformMemoryLongTurnIngestJobQueuePointerPageOptions,
   PlatformMemorySettingsRecord, PersistedToolResultRecord,
   AiScenarioRunRecord, SqlStudioWorkspaceStateRecord,
-  SqlStudioHistoryItem, PersistedCheckoutIntentRecord,
-  PersistedSubscriptionRecord, PlatformSubscriptionPersistence,
+  SqlStudioHistoryItem,
   PlatformAssetGraphPersistedSnapshot, platformAssetGraphPersistedSnapshot,
   PlatformResourceManagementPersistence, platformAgentJobHasRuntimeContinuationClaimAffinity,
   PlatformAgentProviderUsageState, PlatformAgentRuntimeSessionFileRecord,
@@ -124,7 +129,6 @@ import {
   compareProjectResourceFileMetadata, compareProjectResourceFileCursor,
   compareProjectResourceFileTransaction, compareProjectResourceFileTransactionCursor,
   compareProjectResourceFileBranch, projectResourceFileTransactionViewKey,
-  subscriptionKey, subscriptionCheckoutIntentKey,
   resourceManagementKey, resourceManagementKeyPrefix,
   listMemoryResourceManagementRecords, boundedResourceManagementLimit,
   recordKey, valueKey,
@@ -196,6 +200,7 @@ export function createMemoryStoragePersistence(
   context: MemoryPlatformPersistenceContext,
   service: Partial<PlatformPersistenceService>
 ): Partial<PlatformPersistenceService> {
+  const completingProjectionBatches = new Set<string>();
   const {
     records, values, events, transactions,
     advisoryLockAdmission, advisoryLockMetrics, checkpoints, projectionLeases,
@@ -216,14 +221,14 @@ export function createMemoryStoragePersistence(
     dataConnectionOperations, dataConnectionSourceAccesses, dataConnectionSyncRuns, dataConnectionSyncSnapshots,
     dataConnectionSyncSchedules, dataConnectionSourceMirrors, dataConnectionSourceMirrorRuns, dataConnectionSourceMirrorCheckpoints,
     dataConnectionMirrorSchemaSnapshots, dataConnectionMirrorSchemaReviews, dataConnectionMirroredDatasetRows, dataConnectionMirroredDatasetRowEvents,
-    dataConnectionWriteBackProposals, agentSessions, toolResults, memorySettings,
+    dataConnectionWriteBackProposals, toolResults, memorySettings,
     memoryEntries, memoryProposals, memorySkills, memoryLongTurnIngestJobs,
-    memoryLongTurnIngestJobQueuePointers, scenarioRuns, aipControlSettings, sqlStudioStates,
+    scenarioRuns, aipControlSettings, sqlStudioStates,
     sqlStudioHistory, applicationWorkbenchApps, applicationWorkbenchVersions, modelStudioModels,
     modelStudioTrainingJobs, modelResourceRegistries, platformSecrets, marketplaceInstallations,
     workshopDrafts, workshopPublishedApps, controlPanelApprovals, projectResourceFiles,
     projectResourceFileTransactions, projectResourceFileTransactionViews, projectResourceFileBranches, writeProposals,
-    writeExecutionOutbox, subscriptions, subscriptionCheckoutIntents, resourceManagementAipUsage,
+    writeExecutionOutbox, resourceManagementAipUsage,
     resourceManagementUsage, resourceManagementBudgets, resourceManagementAnomalyDetectors, resourceManagementResourceQueues,
     governedWriteEvents, materializationJobs, pipelineEventReplayGovernanceAlerts, pipelineEventReplayGovernanceRuns,
     status, rememberProjectResourceFileTransaction, appendFoundryConfigTransaction, ontologyDefinitionKey,
@@ -237,15 +242,20 @@ export function createMemoryStoragePersistence(
       listBuilds: async (namespace, limit = 100, filters = {}) => Array.from(codeBuilds.entries())
         .filter(([key, build]) =>
           key.startsWith(codeKeyPrefix({ namespace, ...filters })) &&
-          (!filters.repoId || build.repoId === filters.repoId)
+          (!filters.repoId || build.repoId === filters.repoId) &&
+          (!filters.branch || build.branch === filters.branch)
         )
         .map(([, build]) => build)
         .sort((left, right) => right.requestedAt.localeCompare(left.requestedAt) || right.buildId.localeCompare(left.buildId))
         .slice(0, limit),
       getProposal: async (namespace, proposalId, tenant = {}) =>
         codeProposals.get(codeKey({ namespace, tenant, id: proposalId })) ?? null,
-      listProposals: async (namespace, limit = 100, tenant = {}) => Array.from(codeProposals.entries())
-        .filter(([key]) => key.startsWith(codeKeyPrefix({ namespace, ...tenant })))
+      listProposals: async (namespace, limit = 100, filters = {}) => Array.from(codeProposals.entries())
+        .filter(([key, proposal]) =>
+          key.startsWith(codeKeyPrefix({ namespace, ...filters }))
+          && (!filters.repoIds || filters.repoIds.includes(proposal.repoId))
+          && (!filters.statuses || filters.statuses.includes(proposal.status))
+        )
         .map(([, proposal]) => proposal)
         .sort((left, right) => right.createdAt.localeCompare(left.createdAt) || right.proposalId.localeCompare(left.proposalId))
         .slice(0, limit),
@@ -299,7 +309,12 @@ export function createMemoryStoragePersistence(
         .filter(([key]) => key.startsWith(codeScopedKeyPrefix({ namespace, repoId, ...tenant })))
         .map(([, commit]) => commit)
         .sort((left, right) => right.committedAt.localeCompare(left.committedAt) || right.hash.localeCompare(left.hash))
-        .slice(0, limit)
+        .slice(0, limit),
+      findArchivedCommit: async (namespace, repoId, branchStoragePrefix, commitHash, tenant = {}) => Array.from(codeCommits.entries())
+        .filter(([key, commit]) => key.startsWith(`${codeKeyPrefix({ namespace, ...tenant })}\0`) && commit.hash === commitHash
+          && !!commit.snapshotRepoId && (commit.repoId === repoId || commit.repoId.startsWith(branchStoragePrefix)))
+        .map(([, commit]) => commit)
+        .sort((left, right) => left.repoId.localeCompare(right.repoId))[0] ?? null
     },
     connectorAgents: {
       getConnectorAgent: async (namespace, agentId, tenant = {}) =>
@@ -359,6 +374,16 @@ export function createMemoryStoragePersistence(
         .map(([, draft]) => draft)
         .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt) || right.draftId.localeCompare(left.draftId))
         .slice(0, options.limit ?? 50),
+      hasActiveBranchDrafts: async (namespace, scope) => Array.from(foundryConfigDrafts.entries())
+        .some(([key, draft]) => key.startsWith(foundryConfigKeyPrefix({ namespace, ...scope }))
+          && draft.projectId === scope.projectId && scope.branchIds.includes(draft.branchId ?? "")
+          && draft.status !== "published" && draft.status !== "rejected"),
+      listPendingOntologyDrafts: async (namespace, scope) => Array.from(foundryConfigDrafts.entries())
+        .filter(([key, draft]) => key.startsWith(foundryConfigKeyPrefix({ namespace, ...scope }))
+          && draft.projectId === scope.projectId && (!scope.branchIds || scope.branchIds.includes(draft.branchId || "main"))
+          && (draft.kind === "ontology" || draft.kind === "ontology_object_type")
+          && ["draft", "validated", "in_review"].includes(draft.status))
+        .map(([, draft]) => draft),
       getPublishedDraft: async (namespace, recordId, tenant = {}) =>
         foundryConfigPublishedDrafts.get(foundryConfigKey({ namespace, id: recordId, ...tenant })) ?? null,
       getPublishedDraftsByRecordIds: async (namespace, recordIds, tenant = {}) => {
@@ -431,6 +456,7 @@ export function createMemoryStoragePersistence(
       listOverlayApprovals: async (namespace, options = {}) => Array.from(foundryConfigApprovals.entries())
         .filter(([key]) => key.startsWith(foundryConfigKeyPrefix({ namespace, ...options })))
         .map(([, approval]) => approval)
+        .filter((approval) => !options.artifactDigest || approval.artifact.digest === options.artifactDigest)
         .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt) || right.approvalId.localeCompare(left.approvalId))
         .slice(0, options.limit ?? 20),
       listOverlayApprovalsPage: async (namespace, options = {}) => {
@@ -438,6 +464,7 @@ export function createMemoryStoragePersistence(
         const matches = Array.from(foundryConfigApprovals.entries())
           .filter(([key]) => key.startsWith(foundryConfigKeyPrefix({ namespace, ...options })))
           .map(([, approval]) => approval)
+          .filter((approval) => !options.artifactDigest || approval.artifact.digest === options.artifactDigest)
           .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt) || right.approvalId.localeCompare(left.approvalId))
           .filter((approval) => !options.cursor ||
             approval.updatedAt < options.cursor.updatedAt ||
@@ -454,23 +481,33 @@ export function createMemoryStoragePersistence(
         foundryConfigApprovals.get(foundryConfigKey({ namespace, id: approvalId, ...tenant })) ?? null
     },
     ontologyDefinitions: {
-      listPublished: async (namespace, limit = 2000, tenantScope = {}) => {
+      listPublishedRevision: async (namespace, draftId, publishedVersion, tenantScope = {}) => {
         const tenant = platformTenantScope(tenantScope);
+        return Array.from(ontologyDefinitions.values()).filter(definition => {
+          const definitionTenant = platformTenantScope(definition);
+          return definition.namespace === namespace && definition.status === "published"
+            && definition.draftId === draftId && definition.publishedVersion === publishedVersion
+            && definitionTenant.organizationId === tenant.organizationId && definitionTenant.spaceId === tenant.spaceId;
+        });
+      },
+      listPublished: async (namespace, limit = 2000, tenantScope = {}, after) => {
+        const tenant = platformTenantScope(tenantScope);
+        const compare = (left: PlatformOntologyDefinitionPublishedCursor, right: PlatformOntologyDefinitionPublishedCursor) =>
+          left.publishedAt.localeCompare(right.publishedAt) || left.draftId.localeCompare(right.draftId)
+          || left.publishedVersion.localeCompare(right.publishedVersion) || left.definitionType.localeCompare(right.definitionType)
+          || left.definitionId.localeCompare(right.definitionId) || (left.projectId ?? "").localeCompare(right.projectId ?? "")
+          || (left.resourceId ?? "").localeCompare(right.resourceId ?? "")
+          || (left.resourceType ?? "").localeCompare(right.resourceType ?? "");
         return Array.from(ontologyDefinitions.values())
         .filter((definition) => {
           const definitionTenant = platformTenantScope(definition);
           return definition.namespace === namespace
             && definition.status === "published"
             && definitionTenant.organizationId === tenant.organizationId
-            && definitionTenant.spaceId === tenant.spaceId;
+            && definitionTenant.spaceId === tenant.spaceId
+            && (!after || compare(definition, after) > 0);
         })
-        .sort((left, right) =>
-          left.publishedAt.localeCompare(right.publishedAt) ||
-          left.draftId.localeCompare(right.draftId) ||
-          left.publishedVersion.localeCompare(right.publishedVersion) ||
-          left.definitionType.localeCompare(right.definitionType) ||
-          left.definitionId.localeCompare(right.definitionId)
-        )
+        .sort(compare)
         .slice(0, limit);
       },
       objectSecurityReferenceUsage: async (namespace, request, tenantScope = {}) => {
@@ -501,12 +538,22 @@ export function createMemoryStoragePersistence(
       },
       getActiveVersion: async (namespace, tenant = {}) =>
         ontologyActiveVersions.get(memoryKey({ namespace, ...tenant, id: "active" })) ?? null,
-      listVersions: async (namespace, limit = 100, tenant = {}) => {
+      listVersions: async (namespace, limit = 100, tenant = {}, scope) => {
         const prefix = `${memoryKeyPrefix({ namespace, ...tenant })}\0`;
-        return Array.from(ontologyVersions.entries())
+        const versions = Array.from(ontologyVersions.entries())
           .filter(([key]) => key.startsWith(prefix))
           .map(([, version]) => structuredClone(version))
-          .sort((left, right) => right.publishedAt.localeCompare(left.publishedAt) || right.versionId.localeCompare(left.versionId))
+          .sort((left, right) => right.publishedAt.localeCompare(left.publishedAt) || right.versionId.localeCompare(left.versionId));
+        if (!scope) return versions.slice(0, limit);
+        const projectVersions = versions.filter((version) => ontologyVersionProjectId(version.changeSet) === scope.projectId);
+        const boundary = scope.beforeVersionId ? projectVersions.findIndex((version) => version.versionId === scope.beforeVersionId) : -1;
+        if (scope.beforeVersionId && boundary === -1) return [];
+        const resource = scope.resource;
+        return projectVersions.slice(boundary + 1)
+          .filter((version) => !scope.versionId || version.versionId === scope.versionId)
+          .filter((version) => !resource || ontologyVersionResourceChanges(version).some(({ resource: changed }) =>
+            changed.kind === resource.kind && changed.id === resource.id
+          ))
           .slice(0, limit);
       },
       listHealthObservations: async (namespace, limit = 1000, tenant = {}) => {
@@ -516,6 +563,30 @@ export function createMemoryStoragePersistence(
           .map(([, observation]) => structuredClone(observation))
           .sort((left, right) => right.lastObservedAt.localeCompare(left.lastObservedAt) || left.issueId.localeCompare(right.issueId))
           .slice(0, limit);
+      },
+      pageHealthObservations: async (namespace, options, tenant = {}) => {
+        const prefix = memoryKey({ namespace, ...tenant, id: "" });
+        const visible = options.targets ? ontologyHealthReadMatcher(options.targets) : () => true;
+        const observations = [...ontologyHealthObservations]
+          .filter(([key, observation]) => key.startsWith(prefix) && visible(observation)
+            && (!options.activeOnly || ontologyHealthIsActive(observation))
+            && (!options.codes || options.codes.includes(observation.code))
+            && (!options.query || ontologyHealthMatchesQuery(observation, options.query)))
+          .map(([, observation]) => observation);
+        const limit = Math.max(1, Math.min(10_000, Math.floor(options.limit)));
+        const matches = observations.map(observation => ({ observation, sort: ontologyHealthPageBoundary(observation) }))
+          .filter(({ sort }) => !options.after || compareOntologyHealthBoundaries(sort, options.after) > 0)
+          .sort((left, right) => compareOntologyHealthBoundaries(left.sort, right.sort))
+          .slice(0, limit + 1);
+        return {
+          observations: matches.slice(0, limit).map(({ observation }) => structuredClone(observation)),
+          summary: ontologyHealthSummary(observations),
+          next: matches.length > limit ? matches[limit - 1].sort : null
+        };
+      },
+      getHealthObservation: async (namespace, issueId, tenant = {}) => {
+        const observation = ontologyHealthObservations.get(memoryKey({ namespace, ...tenant, id: issueId }));
+        return observation ? structuredClone(observation) : null;
       },
       updateHealthObservation: async (namespace, issueId, update, tenant = {}) => {
         const key = memoryKey({ namespace, ...tenant, id: issueId });
@@ -581,6 +652,7 @@ export function createMemoryStoragePersistence(
     },
     claimProjectionLease: async (claim: PlatformPersistenceProjectionLeaseClaim) => {
       const key = projectionLeaseKey(claim);
+      if (completingProjectionBatches.has(key)) return null;
       const existing = projectionLeases.get(key);
       if (
         existing &&
@@ -622,13 +694,23 @@ export function createMemoryStoragePersistence(
     completeProjectionBatch: async <TCheckpointState = unknown>(
       completion: PlatformPersistenceProjectionBatchComplete<TCheckpointState>
     ): Promise<boolean> => {
-      const released = await service.releaseProjectionLease?.(completion);
-      if (!released) return false;
-      await service.setProjectionCheckpoint?.(completion.checkpoint);
-      return true;
+      const key = projectionLeaseKey(completion);
+      const lease = projectionLeases.get(key);
+      if (!lease || lease.workerId !== completion.workerId || lease.leaseToken !== completion.leaseToken
+        || completingProjectionBatches.has(key)) return false;
+      completingProjectionBatches.add(key);
+      try {
+        if (completion.operations?.length) await service.writeBatch!(completion.operations);
+        await service.setProjectionCheckpoint?.(completion.checkpoint);
+        projectionLeases.delete(key);
+        return true;
+      } finally {
+        completingProjectionBatches.delete(key);
+      }
     },
     releaseProjectionLease: async (release: PlatformPersistenceProjectionLeaseRelease) => {
       const key = projectionLeaseKey(release);
+      if (completingProjectionBatches.has(key)) return false;
       const existing = projectionLeases.get(key);
       if (!existing || existing.workerId !== release.workerId || existing.leaseToken !== release.leaseToken) return false;
       return projectionLeases.delete(key);
@@ -669,6 +751,7 @@ export function createMemoryStoragePersistence(
         return Array.from(projectResources.entries())
           .filter(([key, resource]) =>
             key.startsWith(projectResourceKeyPrefix({ namespace, projectId, ...tenant })) &&
+            !filters.excludedResources?.[resource.projectId]?.includes(resource.resourceId) &&
             (filters.status ? resource.status === filters.status : resource.status !== "archived" && resource.status !== "deleted") &&
             (!filters.resourceType || resource.resourceType === filters.resourceType) &&
             (!filters.placement || (resource.placement ?? "files") === filters.placement) &&
@@ -684,6 +767,7 @@ export function createMemoryStoragePersistence(
         const rows = Array.from(projectResources.entries())
           .filter(([key, resource]) =>
             key.startsWith(projectResourceNamespaceKeyPrefix({ namespace, ...tenant })) &&
+            !filters.excludedResources?.[resource.projectId]?.includes(resource.resourceId) &&
             (!filters.projectId || resource.projectId === filters.projectId) &&
             (!projectIds || projectIds.has(resource.projectId)) &&
             (filters.status ? resource.status === filters.status : resource.status !== "archived" && resource.status !== "deleted") &&

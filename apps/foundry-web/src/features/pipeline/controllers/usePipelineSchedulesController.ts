@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type {
   PipelineBuildScheduleMutationRequest,
   PipelineBuildScheduleRecord
@@ -9,6 +9,16 @@ import {
   mutatePipelineBuildScheduleState
 } from "../clients/pipelineWorkspaceClient";
 import type { ScopedPipelineUrl } from "../clients/pipelineApiClient";
+
+type ScheduleScope = { url: ScopedPipelineUrl };
+
+interface ScheduleView {
+  schedules: PipelineBuildScheduleRecord[];
+  loading: boolean;
+  mutating: boolean;
+}
+
+const emptyView: ScheduleView = { schedules: [], loading: false, mutating: false };
 
 export function usePipelineSchedulesController({
   activeProjectId,
@@ -23,57 +33,85 @@ export function usePipelineSchedulesController({
   scopedPipelineUrl: ScopedPipelineUrl;
   setNotice: (notice: string | null) => void;
 }) {
-  const [schedules, setSchedules] = useState<PipelineBuildScheduleRecord[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [mutating, setMutating] = useState(false);
+  const scope = useMemo<ScheduleScope | null>(() => activeProjectId && activeResourceId
+    ? { url: scopedPipelineUrl }
+    : null, [activeProjectId, activeResourceId, scopedPipelineUrl]);
+  const [state, setState] = useState<{ scope: ScheduleScope; view: ScheduleView } | null>(null);
+  const activeScope = useRef<ScheduleScope | null>(null);
+  const latestLoad = useRef<symbol | null>(null);
+  const activeMutation = useRef<symbol | null>(null);
+
+  useLayoutEffect(() => {
+    activeScope.current = scope;
+    return () => {
+      activeScope.current = null;
+      latestLoad.current = null;
+      activeMutation.current = null;
+    };
+  }, [scope]);
+
+  const updateView = useCallback((scope: ScheduleScope, change: Partial<ScheduleView>) => {
+    setState((current) => ({
+      scope,
+      view: { ...(current?.scope === scope ? current.view : emptyView), ...change }
+    }));
+  }, []);
 
   const refreshSchedules = useCallback(async () => {
-    if (!activeProjectId || !activeResourceId) {
-      setSchedules([]);
-      return false;
-    }
-    setLoading(true);
+    if (!scope || activeScope.current !== scope) return false;
+    const load = Symbol();
+    latestLoad.current = load;
+    updateView(scope, { loading: true });
     try {
-      const response = await loadPipelineBuildSchedulesState(scopedPipelineUrl);
-      setSchedules(response.schedules);
+      const response = await loadPipelineBuildSchedulesState(scope.url);
+      if (latestLoad.current !== load) return false;
+      updateView(scope, { schedules: response.schedules, loading: false });
       return true;
     } catch (error) {
-      setSchedules([]);
+      if (latestLoad.current !== load) return false;
+      updateView(scope, { schedules: [], loading: false });
       setNotice(error instanceof Error ? error.message : i18n.t("pipeline.schedule.loadFailed"));
       return false;
-    } finally {
-      setLoading(false);
     }
-  }, [activeProjectId, activeResourceId, i18n, scopedPipelineUrl, setNotice]);
+  }, [i18n, scope, setNotice, updateView]);
 
   useEffect(() => {
     void refreshSchedules();
   }, [refreshSchedules]);
 
   const mutateSchedule = useCallback(async (request: PipelineBuildScheduleMutationRequest) => {
-    if (!activeProjectId || !activeResourceId) {
+    if (activeScope.current !== scope || activeMutation.current) return false;
+    if (!scope) {
       setNotice(i18n.t("pipeline.versionControl.workspaceRequired"));
       return false;
     }
-    setMutating(true);
+    const mutation = Symbol();
+    activeMutation.current = mutation;
+    updateView(scope, { mutating: true });
     try {
-      const response = await mutatePipelineBuildScheduleState(scopedPipelineUrl, request);
-      setSchedules(response.schedules);
+      const response = await mutatePipelineBuildScheduleState(scope.url, request);
+      if (activeMutation.current !== mutation) return false;
+      // The saved list supersedes reads that could have observed the previous version.
+      latestLoad.current = null;
+      updateView(scope, { schedules: response.schedules, loading: false });
       setNotice(i18n.t("pipeline.schedule.saved"));
       return true;
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : i18n.t("pipeline.schedule.saveFailed"));
+      if (activeMutation.current === mutation) {
+        setNotice(error instanceof Error ? error.message : i18n.t("pipeline.schedule.saveFailed"));
+      }
       return false;
     } finally {
-      setMutating(false);
+      if (activeMutation.current === mutation) {
+        activeMutation.current = null;
+        updateView(scope, { mutating: false });
+      }
     }
-  }, [activeProjectId, activeResourceId, i18n, scopedPipelineUrl, setNotice]);
+  }, [i18n, scope, setNotice, updateView]);
 
   return {
-    loading,
-    mutating,
+    ...(state?.scope === scope ? state.view : emptyView),
     mutateSchedule,
-    refreshSchedules,
-    schedules
+    refreshSchedules
   };
 }

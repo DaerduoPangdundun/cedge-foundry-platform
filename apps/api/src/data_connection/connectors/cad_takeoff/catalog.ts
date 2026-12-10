@@ -20,7 +20,7 @@ export function cadTakeoffConnectorCatalog(
   const diagnostics = configured
     ? [
         config.dwgreadConfigured
-          ? "CAD connector service is configured for DXF and DWG parsing. Live health still validates the Python and LibreDWG processes."
+          ? "CAD connector service is configured for native DXF and DWG parsing. Live health validates the C++ runtime and LibreDWG process."
           : "CAD connector service is configured. DXF parsing may be ready; DWG remains conditional until GNU LibreDWG dwgread is configured."
       ]
     : ["Start the CAD connector service and set CAD_CONNECTOR_SERVICE_URL."];
@@ -29,13 +29,13 @@ export function cadTakeoffConnectorCatalog(
     id: CAD_TAKEOFF_SOURCE_TYPE_ID,
     name: "Open-source CAD drawings",
     family: "CAD / Engineering Cost",
-    protocol: "Local filesystem + isolated ezdxf/LibreDWG bridge",
+    protocol: "Local filesystem + native C++ runtime + external LibreDWG",
     status: "experimental" as const,
     description: "Read-only extraction of DWG and DXF drawings into governed, versioned CAD tables and reference-backed artifacts.",
     icon: "cube" as const,
-    capabilities: ["DWG/DXF discovery", "Layer/block/entity extraction", "Text and dimension extraction", "Door/window opening schedules", "Spatial evidence association", "C++ DXF v2 header evidence", "C++ modular scale geometry", "Parser-contract-bound cache", "Symbol candidates", "Unit-normalized quantity primitives", "Read-only sync", "Reference-backed JSONL artifacts"],
+    capabilities: ["DWG/DXF discovery", "Layer/block/entity extraction", "Text and dimension extraction", "Door/window opening schedules", "Spatial evidence association", "Native C++ DXF header evidence", "Native C++ geometry and topology", "Parser-contract-bound cache", "Symbol candidates", "Unit-normalized quantity primitives", "Read-only sync", "Reference-backed JSONL artifacts"],
     workerSupport: ["local_runtime" as const],
-    setupRequirements: ["Approved CAD source root", "Python 3.10+ with ezdxf 1.4.4", "GNU LibreDWG dwgread for DWG input", "Writable governed artifact root"]
+    setupRequirements: ["Approved CAD source root", "Foundry native C++ CAD runtime", "GNU LibreDWG dwgread for DWG input", "Writable governed artifact root"]
   };
   return {
     sourceTypes: [{
@@ -102,9 +102,9 @@ export function cadTakeoffConnectorCatalog(
         kind: "dataset",
         displayName: "Normalized CAD tables"
       },
-      description: "Extracts drawing metadata, layers, blocks, entities, texts, dimensions, inserts, XREFs, door/window opening schedules, spatial evidence, symbol candidates, quantity primitives, and summaries into partitioned JSONL artifacts with SHA-256 lineage.",
+      description: "Extracts drawing metadata, layers, blocks, entities, texts, dimensions, geometric tolerance source fields, inserts, XREFs, door/window opening schedules, spatial evidence, symbol candidates, quantity primitives, and summaries into partitioned JSONL artifacts with SHA-256 lineage.",
       schedule: "On demand or project folder cadence",
-      tools: ["cad.ezdxf.parse", "cad.libredwg.convert", "cad.open_source.extract"],
+      tools: ["cad.native_cpp.parse", "cad.libredwg.convert", "cad.native_cpp.extract"],
       blockers: configured ? [] : diagnostics,
       objectRefs: []
     }, {
@@ -121,7 +121,7 @@ export function cadTakeoffConnectorCatalog(
       },
       description: "Publishes bounded, unit-normalized layer/entity quantity summaries with deterministic identities and evidence references for lightweight platform pipelines.",
       schedule: "After drawing extraction",
-      tools: ["cad.ezdxf.parse", "cad.spatial.associate", "cad.quantity.normalize", "cad.takeoff.summarize"],
+      tools: ["cad.native_cpp.parse", "cad.spatial.associate", "cad.quantity.normalize", "cad.takeoff.summarize"],
       blockers: configured ? [] : diagnostics,
       objectRefs: []
     }],
@@ -132,7 +132,7 @@ export function cadTakeoffConnectorCatalog(
       runtime: "planned_external_agent",
       status,
       host: endpoint ?? "not configured",
-      capabilities: ["Read-only filesystem discovery", "Isolated Python bridge", "Optional LibreDWG process", "Modular C++ DXF/topology kernel", "Version-bound parser cache", "Reference-backed extraction", "Spatial evidence and quantity summaries"],
+      capabilities: ["Read-only filesystem discovery", "Native C++ CAD runtime", "Optional external LibreDWG process", "Fail-closed native routing", "Version-bound parser cache", "Reference-backed extraction", "Spatial evidence and quantity summaries"],
       diagnostics
     }],
     webhooks: [],

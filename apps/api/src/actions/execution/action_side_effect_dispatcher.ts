@@ -1,9 +1,12 @@
+import {parseActionReminder, isCanonicalActionTimestamp} from "#shared/actions";
+import type {ActionReminderService} from "../notifications/action_reminder_service.js";
 import type {
   ActionEffectDefinition,
   ActionSideEffectDispatchResult,
   WriteProposalRecord
 } from "#shared/actions";
 import type { DataConnectionOperationRequest } from "#shared/data-connection";
+import { failedDataConnectionWebhookRequiresReview } from "#shared/data-connection";
 import type { DataConnectionService } from "../../data_connection/service_contract.js";
 import type {
   PlatformLogicService,
@@ -162,14 +165,20 @@ export function createDataConnectionActionSideEffectDispatcher(options: {
         spaceId: requiredScope(input.outbox.spaceId, "spaceId"),
         sourceAccessMode: "operate"
       };
-      const response = await options.dataConnection.runOperation(request, executionOptions);
+      const response = await options.dataConnection.runOperation(request, {
+        signal: executionOptions?.signal,
+        authorizeWebhookDispatch: executionOptions?.authorizeMutation
+      });
       const operation = response.operation;
-      const ok = response.ok && operation.status === "completed";
+      const deliveryOutcome = operation.webhookDispatch?.deliveryOutcome;
+      const ok = response.ok && operation.status === "completed" && deliveryOutcome !== "unknown";
+      const externalReviewRequired = !ok && failedDataConnectionWebhookRequiresReview(deliveryOutcome, operation.webhookDispatch?.statusCode);
       return {
         ok,
         completedAt: operation.finishedAt,
         dispatcherName: "data-connection-webhook",
-        retryable: operation.status === "queued",
+        retryable: !externalReviewRequired && operation.status === "queued",
+        ...(externalReviewRequired ? { externalReviewRequired: true as const } : {}),
         blockers: ok ? [] : [operation.detail, ...operation.diagnostics],
         warnings: ok ? operation.diagnostics : [],
         outputPreview: {
@@ -341,6 +350,7 @@ export function createLogicActionSideEffectFunctionResolver(
 }
 
 export function createPlatformInboxActionNotificationSender(options: {
+  reminders?: ActionReminderService;
   functions?: PlatformActionSideEffectFunctionResolver;
   now?: () => string;
 } = {}): PlatformActionNotificationSender {
@@ -376,6 +386,21 @@ export function createPlatformInboxActionNotificationSender(options: {
           ?? renderNotificationTemplate(notification.body ?? "", input.proposal);
         if (!subject.trim() || !body.trim()) {
           return failedDispatch(options.now, "platform-action-inbox", "The Action notification resolved empty content.");
+        }
+        if (notification.reminder) {
+          if (!options.reminders) throw new Error("Durable project reminders are unavailable");
+          const reminder = parseActionReminder(notification.reminder);
+          const dueAt = input.proposal.parameters?.[reminder.atParameterId];
+          const object = input.proposal.parameters?.[reminder.objectParameterId] as Record<string, unknown> | undefined;
+          const {organizationId, spaceId, projectId} = input.outbox;
+          if (!organizationId || !spaceId || !projectId || typeof dueAt !== "string" || !isCanonicalActionTimestamp(dueAt)
+            || !object || typeof object.objectId !== "string" || typeof object.objectTypeId !== "string") throw new Error("Invalid reminder scope, date or object reference");
+          const reminderId = `${input.outbox.outboxId}:${input.effect.id}`;
+          await options.reminders.schedule({organizationId, spaceId, projectId}, {reminderId, projectId, proposalId: input.proposal.proposalId,
+            dueAt, subject, body, recipientUserIds: recipients.userIds, recipientGroupIds: recipients.groupIds,
+            objectId: object.objectId, objectTypeId: object.objectTypeId, currentPropertyId: reminder.currentPropertyId, relatedState: reminder.relatedState});
+          return {ok: true, completedAt: options.now?.() ?? new Date().toISOString(), dispatcherName: "platform-action-reminders", retryable: false,
+            blockers: [], warnings: [], outputPreview: {channel: "platform_reminder", reminderId, scheduledFor: dueAt}};
         }
         const completedAt = options.now?.() ?? new Date().toISOString();
         return {

@@ -1,4 +1,6 @@
+import {runProjectAuthorityMetadata, readProjectAuthorityMetadata, type ProjectAuthorityMetadataPersistenceRequest} from "../../../../platform/projects/access/platform_project_authority_metadata_snapshot.js";
 import pg from "pg";
+import { projectResourceReadAccessSql } from "./platform_project_resource_read_access_sql.js";
 import {
   decodeProjectCursor,
   decodeProjectResourceCursor,
@@ -12,7 +14,7 @@ import {
   type PlatformProjectResourceSearchFilters,
   type PlatformProjectResourceUpsertOperation,
   type PlatformProjectUpsertOperation
-} from "../../../../platform/projects/platform_project_resource_persistence.js";
+} from "../../../../platform/projects/resources/platform_project_resource_persistence.js";
 import type {
   PlatformProjectOntologyResourceAccessPolicy,
   PlatformProjectOntologyResourceCapability,
@@ -21,9 +23,9 @@ import type {
   PlatformProjectStorageRecord,
   PlatformProjectResourceRecord
 } from "../../../../platform/projects/platform_project_contract.js";
-import type { PlatformTenantScope } from "../../../../platform/tenancy/platform_tenant_scope.js";
+import type { PlatformTenantScope, ResolvedPlatformTenantScope } from "../../../../platform/tenancy/platform_tenant_scope.js";
 import { platformTenantScope } from "../../../../platform/tenancy/platform_tenant_scope.js";
-import { projectResourceDirectoryRecord } from "../../../../platform/projects/platform_project_resource_directory.js";
+import { projectResourceDirectoryRecord } from "../../../../platform/projects/resources/platform_project_resource_directory.js";
 import { boundedLimit } from "../platform_persistence_postgres_model.js";
 import {
   mappedPostgresValues,
@@ -33,8 +35,10 @@ import {
 import { PlatformPersistenceConflictError } from "../../platform_persistence_helpers.js";
 import {
   queryPostgresTenant,
+  withPostgresTenantQueryContext,
   setPostgresTenantContext
 } from "../platform_persistence_postgres_tenant.js";
+import { lockPostgresProjectResourceFileScope } from "./platform_persistence_postgres_project_files.js";
 
 const PROJECT_RESOURCE_SEARCH_LIMIT_MAX = 500;
 const PROJECT_RESOURCE_BATCHED_SEARCH_LIMIT_MAX = 50000;
@@ -137,10 +141,23 @@ export async function upsertPostgresProject(
   const project = operation.project;
   const storedProject = projectStorageRecord(project);
   const expectedUpdatedAt = operation.expectedUpdatedAt;
+  if (operation.expectedProject) {
+    if (typeof expectedUpdatedAt !== "string" || operation.expectedProject.projectId !== project.projectId) throw new Error("Invalid exact project head");
+    const result = await client.query(`update platform_projects set name=$5,status=$6,icon=$7,tags=$8::jsonb,members=$9::jsonb,
+      metadata=$10::jsonb,payload=$11::jsonb,created_at=$12::timestamptz,created_by=$13,updated_at=$14::timestamptz,updated_by=$15
+      where organization_id=$1 and space_id=$2 and namespace=$3 and project_id=$4 and updated_at=$16::timestamptz and payload=$17::jsonb returning project_id`,
+      [tenant.organizationId,tenant.spaceId,operation.namespace,project.projectId,project.name,project.status,project.icon,
+        serializedPostgresJsonbValue(project.tags ?? [],{valueLabel:"project tags"}).json,
+        serializedPostgresJsonbValue(project.members ?? [],{valueLabel:"project members"}).json,
+        serializedPostgresJsonbValue(project.metadata ?? {},{valueLabel:"project metadata"}).json,
+        serializedPostgresJsonbValue(storedProject,{valueLabel:"project"}).json,project.createdAt,project.createdBy,project.updatedAt,project.updatedBy,
+        expectedUpdatedAt,serializedPostgresJsonbValue(projectStorageRecord(operation.expectedProject),{valueLabel:"expected project"}).json]);
+    if (result.rowCount !== 1) throw new PlatformPersistenceConflictError(`project ${project.projectId} changed before atomic write`);
+    return;
+  }
   const conflictClause = expectedUpdatedAt === null
     ? "do nothing"
     : `do update set name = excluded.name,
-                   portfolio = excluded.portfolio,
                    status = excluded.status,
                    icon = excluded.icon,
                    tags = excluded.tags,
@@ -152,14 +169,13 @@ export async function upsertPostgresProject(
                    updated_at = excluded.updated_at,
                    updated_by = excluded.updated_by${expectedUpdatedAt === undefined
       ? ""
-      : " where platform_projects.updated_at = $17::timestamptz"}`;
+      : " where platform_projects.updated_at = $16::timestamptz"}`;
   const params = [
     tenant.organizationId,
     tenant.spaceId,
     operation.namespace,
     project.projectId,
     project.name,
-    project.portfolio,
     project.status,
     project.icon,
     serializedPostgresJsonbValue(project.tags ?? [], { valueLabel: "project tags" }).json,
@@ -174,10 +190,10 @@ export async function upsertPostgresProject(
   ];
   const result = await client.query(
     `insert into platform_projects
-      (organization_id, space_id, namespace, project_id, name, portfolio, status, icon,
+      (organization_id, space_id, namespace, project_id, name, status, icon,
        tags, members, metadata, payload, created_at, created_by, updated_at, updated_by)
-     values ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10::jsonb, $11::jsonb, $12::jsonb,
-             $13::timestamptz, $14, $15::timestamptz, $16)
+     values ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9::jsonb, $10::jsonb, $11::jsonb,
+             $12::timestamptz, $13, $14::timestamptz, $15)
      on conflict (organization_id, space_id, namespace, project_id)
      ${conflictClause}
      returning project_id`,
@@ -207,7 +223,6 @@ export async function upsertPostgresProjects(
         namespace: operation.namespace,
         project_id: project.projectId,
         name: project.name,
-        portfolio: project.portfolio,
         status: project.status,
         icon: project.icon,
         tags: project.tags ?? [],
@@ -222,9 +237,9 @@ export async function upsertPostgresProjects(
     }, { rowLabel: (row) => row.project_id })) {
       await client.query(
       `insert into platform_projects
-        (organization_id, space_id, namespace, project_id, name, portfolio, status, icon,
+        (organization_id, space_id, namespace, project_id, name, status, icon,
          tags, members, metadata, payload, created_at, created_by, updated_at, updated_by)
-       select rows.organization_id, rows.space_id, rows.namespace, rows.project_id, rows.name, rows.portfolio,
+       select rows.organization_id, rows.space_id, rows.namespace, rows.project_id, rows.name,
               rows.status, rows.icon, rows.tags, rows.members, rows.metadata, rows.payload,
               rows.created_at::timestamptz, rows.created_by, rows.updated_at::timestamptz, rows.updated_by
        from jsonb_to_recordset($1::jsonb) as rows(
@@ -233,7 +248,6 @@ export async function upsertPostgresProjects(
          namespace text,
          project_id text,
          name text,
-         portfolio text,
          status text,
          icon text,
          tags jsonb,
@@ -247,7 +261,6 @@ export async function upsertPostgresProjects(
        )
        on conflict (organization_id, space_id, namespace, project_id)
        do update set name = excluded.name,
-                     portfolio = excluded.portfolio,
                      status = excluded.status,
                      icon = excluded.icon,
                      tags = excluded.tags,
@@ -291,6 +304,18 @@ export async function deletePostgresProjectResource(
     operation.projectId,
     operation.resourceId
   ];
+  const kernelResourceId = projectResourceKernelId(operation.projectId, operation.resourceId);
+  const kernelParams = [tenant.organizationId, tenant.spaceId, operation.namespace, kernelResourceId, PROJECT_RESOURCE_KERNEL_KIND];
+  // Match the resource-upsert and file-write order used by upload batches.
+  await lockPostgresProjectResourceWrite(client, tenant, operation.namespace, operation.projectId, kernelResourceId);
+  await client.query(
+    `select 1 from platform_resources
+     where organization_id = $1 and space_id = $2 and namespace = $3
+       and resource_id = $4 and kind_id = $5
+     for update`,
+    kernelParams
+  );
+  await lockPostgresProjectResourceFileScope(client, tenant, operation);
   await client.query(
     `delete from platform_project_resource_file_manifests
      where organization_id = $1 and space_id = $2 and namespace = $3 and project_id = $4 and resource_id = $5`,
@@ -317,6 +342,11 @@ export async function deletePostgresProjectResource(
     params
   );
   await client.query(
+    `delete from platform_project_resource_file_contents
+     where organization_id = $1 and space_id = $2 and namespace = $3 and project_id = $4 and resource_id = $5`,
+    params
+  );
+  await client.query(
     `delete from platform_project_resource_file_summary
      where organization_id = $1 and space_id = $2 and namespace = $3 and project_id = $4 and resource_id = $5`,
     params
@@ -325,13 +355,7 @@ export async function deletePostgresProjectResource(
     `delete from platform_resources
      where organization_id = $1 and space_id = $2 and namespace = $3
        and resource_id = $4 and kind_id = $5`,
-    [
-      tenant.organizationId,
-      tenant.spaceId,
-      operation.namespace,
-      projectResourceKernelId(operation.projectId, operation.resourceId),
-      PROJECT_RESOURCE_KERNEL_KIND
-    ]
+    kernelParams
   );
   await refreshPostgresProjectResourceSummaries(client, [{
     organization_id: tenant.organizationId,
@@ -470,6 +494,18 @@ async function savePostgresProjectResources(
   }
 }
 
+async function lockPostgresProjectResourceWrite(
+  client: pg.PoolClient,
+  tenant: ResolvedPlatformTenantScope,
+  namespace: string,
+  projectId: string,
+  kernelResourceId: string
+): Promise<void> {
+  // Use Unit Separator since PostgreSQL text values cannot contain NUL bytes.
+  const key = [tenant.organizationId, tenant.spaceId, namespace, projectId, kernelResourceId].join("\u001f");
+  await client.query("select pg_advisory_xact_lock(hashtextextended($1, 0))", [key]);
+}
+
 async function assertPostgresProjectResourceExpectations(
   client: pg.PoolClient,
   operations: PlatformProjectResourceUpsertOperation[]
@@ -490,18 +526,7 @@ async function assertPostgresProjectResourceExpectations(
   for (const operation of ordered) {
     const tenant = await setPostgresTenantContext(client, operation);
     const kernelResourceId = projectResourceKernelId(operation.resource.projectId, operation.resource.resourceId);
-    await client.query(
-      "select pg_advisory_xact_lock(hashtextextended($1, 0))",
-      [[
-        tenant.organizationId,
-        tenant.spaceId,
-        operation.namespace,
-        operation.resource.projectId,
-        kernelResourceId
-      // PostgreSQL text values cannot contain NUL bytes. Unit Separator keeps the
-      // composite advisory-lock key unambiguous without violating text encoding.
-      ].join("\u001f")]
-    );
+    await lockPostgresProjectResourceWrite(client, tenant, operation.namespace, operation.resource.projectId, kernelResourceId);
     if (operation.expectedUpdatedAt === undefined) continue;
     const result = await client.query(
       `select 1
@@ -713,6 +738,15 @@ export class PostgresPlatformProjectResourcePersistence implements PlatformProje
     private readonly ready: () => Promise<void>
   ) {}
 
+  async withReadConnection<T>(scope: PlatformTenantScope, read: () => Promise<T>): Promise<T> {
+    await this.ready();
+    return withPostgresTenantQueryContext(this.pool, scope, read);
+  }
+
+  withFreshAuthorityMetadata<T>(request: ProjectAuthorityMetadataPersistenceRequest, read: () => Promise<T>): Promise<T> {
+    return runProjectAuthorityMetadata(this, request, read);
+  }
+
   async supportsOntologyResourceAccessPolicies(): Promise<boolean> {
     await this.ready();
     const result = await this.pool.query<{ available: boolean }>(
@@ -816,8 +850,9 @@ export class PostgresPlatformProjectResourcePersistence implements PlatformProje
     projectId: string,
     tenantScope: PlatformTenantScope = {}
   ): Promise<PlatformProjectRecord | null> {
+    return readProjectAuthorityMetadata(this, namespace, projectId, tenantScope, undefined, async capturedTenant => {
     await this.ready();
-    const tenant = platformTenantScope(tenantScope);
+    const tenant = platformTenantScope(capturedTenant ?? tenantScope);
     const result = await queryPostgresTenant(
       this.pool,
       tenant,
@@ -827,6 +862,7 @@ export class PostgresPlatformProjectResourcePersistence implements PlatformProje
       [tenant.organizationId, tenant.spaceId, namespace, projectId]
     );
     return (result.rows[0]?.payload as PlatformProjectRecord | undefined) ?? null;
+    });
   }
 
   async listProjects(
@@ -871,8 +907,9 @@ export class PostgresPlatformProjectResourcePersistence implements PlatformProje
     resourceId: string,
     tenantScope: PlatformTenantScope = {}
   ): Promise<PlatformProjectResourceRecord | null> {
+    return readProjectAuthorityMetadata(this, namespace, projectId, tenantScope, resourceId, async capturedTenant => {
     await this.ready();
-    const tenant = platformTenantScope(tenantScope);
+    const tenant = platformTenantScope(capturedTenant ?? tenantScope);
     const result = await queryPostgresTenant(
       this.pool,
       tenant,
@@ -882,6 +919,7 @@ export class PostgresPlatformProjectResourcePersistence implements PlatformProje
       [tenant.organizationId, tenant.spaceId, namespace, projectId, resourceId]
     );
     return (result.rows[0]?.payload as PlatformProjectResourceRecord | undefined) ?? null;
+    });
   }
 
   async listResources(
@@ -895,6 +933,7 @@ export class PostgresPlatformProjectResourcePersistence implements PlatformProje
     const tenant = platformTenantScope(tenantScope);
     const params: unknown[] = [tenant.organizationId, tenant.spaceId, namespace, projectId];
     const where = ["organization_id = $1", "space_id = $2", "namespace = $3", "project_id = $4"];
+    where.push(...projectResourceReadAccessSql(filters.excludedResources, params));
     if (filters.status) {
       params.push(filters.status);
       where.push(`status = $${params.length}`);
@@ -993,6 +1032,9 @@ export class PostgresPlatformProjectResourcePersistence implements PlatformProje
     const params: unknown[] = [tenant.organizationId, tenant.spaceId, namespace];
     const where = ["organization_id = $1", "space_id = $2", "namespace = $3"];
     const lateralWhere = ["organization_id = $1", "space_id = $2", "namespace = $3", "project_id = requested_project.project_id"];
+    const resourceReadAccessWhere = projectResourceReadAccessSql(filters.excludedResources, params);
+    where.push(...resourceReadAccessWhere);
+    lateralWhere.push(...resourceReadAccessWhere);
     let projectIdsParam = "";
     if (filters.projectId) {
       params.push(filters.projectId);

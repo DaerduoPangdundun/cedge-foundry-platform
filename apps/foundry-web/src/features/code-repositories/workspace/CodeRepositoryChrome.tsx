@@ -36,7 +36,7 @@ type CodeRepositoryChromeProps = {
   onCommitOpen: () => void;
   onDataLineage: () => void;
   onModeChange: (mode: CodeMode) => void;
-  onOpenVSCode: () => void;
+  onDownloadSource: () => void;
   onOpenWorkflowLineage?: () => void;
   onPreview: () => void;
   onProposeChanges: () => void;
@@ -51,7 +51,7 @@ type CodeRepositoryChromeHandlers = Pick<
   | "onCommitOpen"
   | "onDataLineage"
   | "onModeChange"
-  | "onOpenVSCode"
+  | "onDownloadSource"
   | "onOpenWorkflowLineage"
   | "onPreview"
   | "onProposeChanges"
@@ -61,12 +61,10 @@ type CodeRepositoryChromeHandlers = Pick<
 
 export function CodeRepositoryChrome({
   branches,
-  breadcrumbSegments,
   building,
   currentBranch,
   lineage,
   mode,
-  projectContext,
   repo,
   repoId,
   savingOrCommitting,
@@ -77,7 +75,7 @@ export function CodeRepositoryChrome({
   onCommitOpen,
   onDataLineage,
   onModeChange,
-  onOpenVSCode,
+  onDownloadSource,
   onOpenWorkflowLineage,
   onPreview,
   onProposeChanges,
@@ -85,9 +83,7 @@ export function CodeRepositoryChrome({
   onRunChecks
 }: CodeRepositoryChromeProps) {
   const i18n = useI18n();
-  const breadcrumbKey = breadcrumbSegments.join("\u001f");
   const branchesKey = branches.map((branch) => branch.name).join("\u001f");
-  const hasProjectContext = Boolean(projectContext);
   const hasRepo = Boolean(repo);
   useEffect(() => {
     if (!onOpenWorkflowLineage) return undefined;
@@ -105,7 +101,7 @@ export function CodeRepositoryChrome({
     onCommitOpen,
     onDataLineage,
     onModeChange,
-    onOpenVSCode,
+    onDownloadSource,
     onOpenWorkflowLineage,
     onPreview,
     onProposeChanges,
@@ -118,7 +114,7 @@ export function CodeRepositoryChrome({
     onCommitOpen,
     onDataLineage,
     onModeChange,
-    onOpenVSCode,
+    onDownloadSource,
     onOpenWorkflowLineage,
     onPreview,
     onProposeChanges,
@@ -126,24 +122,12 @@ export function CodeRepositoryChrome({
     onRunChecks
   };
 
+  const repositoryName = repo?.name ?? workspace?.defaultRepoId ?? i18n.t("code.repository");
   const crumb = useMemo(() => (
     <div className="code-breadcrumbs code-repository-context-crumb">
-      <Icon icon="folder-close" />
-      {breadcrumbSegments.map((segment, index) => (
-        <span className="code-breadcrumb-segment" key={`${segment}-${index}`}>
-          {index > 0 ? <Icon icon="chevron-right" /> : null}
-          <span>{segment}</span>
-        </span>
-      ))}
-      {hasProjectContext ? <Icon icon="chevron-right" /> : null}
-      {hasProjectContext ? <span>logic</span> : null}
-      <Icon icon="chevron-right" />
-      <span>{i18n.t("section.code.label")}</span>
-      <Icon icon="chevron-right" />
-      <strong>{repo?.name ?? workspace?.defaultRepoId ?? i18n.t("code.repository")}</strong>
-      <Icon icon="star-empty" />
+      <strong title={repositoryName}>{repositoryName}</strong>
     </div>
-  ), [breadcrumbKey, hasProjectContext, i18n, repo?.name, workspace?.defaultRepoId]);
+  ), [repositoryName]);
 
   const menu = useMemo(() => (
     <div className="code-repository-context-menu">
@@ -171,7 +155,7 @@ export function CodeRepositoryChrome({
           {i18n.t("appContext.help")}
         </button>
         <Tag minimal icon="cube">{lineage?.transforms.length ?? 0}</Tag>
-        <Button disabled={!hasRepo} small minimal icon="code" onClick={() => handlersRef.current.onOpenVSCode()}>VS Code</Button>
+        <Button disabled={!hasRepo} small minimal icon="download" onClick={() => handlersRef.current.onDownloadSource()}>{i18n.t("code.downloadSource")}</Button>
         <Button disabled={!repoId} small minimal icon="data-lineage" onClick={() => handlersRef.current.onDataLineage()}>{i18n.t("code.lineage")}</Button>
       </div>
     </div>
@@ -188,7 +172,6 @@ export function CodeRepositoryChrome({
           <Button minimal small icon="git-merge" onClick={() => handlersRef.current.onModeChange("branches")} />
         </div>
         <div className="code-run-actions">
-          <Button disabled minimal small icon="upload">{i18n.t("code.upgrade")}</Button>
           <Button minimal small icon="play" onClick={() => handlersRef.current.onPreview()}>{i18n.t("code.preview")}</Button>
           <Button minimal small icon="tick-circle" loading={building} onClick={() => handlersRef.current.onRunChecks()}>{i18n.t("code.test")}</Button>
           <Button

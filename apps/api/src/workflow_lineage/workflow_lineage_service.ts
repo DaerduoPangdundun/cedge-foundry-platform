@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type {
   WorkflowLineageRelationshipDeleteRequest,
   WorkflowLineageRelationshipHistoryResponse,
@@ -32,15 +33,23 @@ import {
 } from "../core/persistence/platform_dataset_kernel_read_planner.js";
 import type { PlatformPersistenceService } from "../core/persistence/platform_persistence_service.js";
 import type { PlatformRuntime } from "../core/runtime/platform_runtime_core.js";
-import type { PlatformProjectContextFilters } from "../platform/projects/project_context_filtering.js";
+import {
+  PLATFORM_PERMISSION_PLATFORM_ADMIN,
+  PLATFORM_PERMISSION_WORKFLOW_LINEAGE_WRITE
+} from "../platform/identity/model/platform_auth_model.js";
+import type { PlatformProjectContextFilters } from "../platform/projects/access/project_context_filtering.js";
 import type { PlatformTenantScope } from "../platform/tenancy/platform_tenant_scope.js";
 import type {
   PlatformWorkflowLineageMutationContext,
+  PlatformWorkflowLineageProjectionCompactOptions,
+  PlatformWorkflowLineageProjectionRebuildOptions,
+  PlatformWorkflowLineageReadScope,
   PlatformWorkflowLineageService,
   PlatformWorkflowLineageUser
 } from "../core/runtime/platform_runtime_services.js";
 import type { PlatformLogicService } from "../core/runtime/platform_runtime_services.js";
 import { buildWorkflowLineage } from "./builder/workflow_lineage_builder.js";
+import { workflowLineageStorageRuntimeId } from "./persistence/workflow_lineage_scope.js";
 import {
   compactWorkflowLineageRelationshipsProjection,
   deleteWorkflowLineageRelationship,
@@ -83,7 +92,7 @@ export function resolveWorkflowLineageActor(
     throw new WorkflowLineageSettingsError("workflow lineage write requires verified user", 401);
   }
   if (!canWriteWorkflowLineage(user)) {
-    throw new WorkflowLineageSettingsError("workflow lineage write requires workflow-lineage.write permission", 403);
+    throw new WorkflowLineageSettingsError(`workflow lineage write requires ${PLATFORM_PERMISSION_WORKFLOW_LINEAGE_WRITE} permission`, 403);
   }
   return user.displayName || user.username || user.userId;
 }
@@ -94,7 +103,7 @@ class RuntimeWorkflowLineageService implements PlatformWorkflowLineageService {
     private readonly persistence?: PlatformPersistenceService
   ) {}
 
-  async lineage(locale: string, scope: WorkflowLineageRequestScope = {}): Promise<WorkflowLineageResponse> {
+  async lineage(locale: string, scope: PlatformWorkflowLineageReadScope = {}, artifactResourceId?: string): Promise<WorkflowLineageResponse> {
     const runtime = this.runtime();
     const settings = await readWorkflowLineageSettings(
       runtime.id,
@@ -103,7 +112,7 @@ class RuntimeWorkflowLineageService implements PlatformWorkflowLineageService {
       scope
     );
     const relationships = await readWorkflowLineageRelationships(runtime.id, this.persistence, scope);
-    const graph = await buildWorkflowLineage(runtime, locale, { settings, relationships, scope });
+    const graph = await buildWorkflowLineage(runtime, locale, { settings, relationships, scope, artifactResourceId });
     const primitiveRead = await this.workflowLineagePrimitiveRead(runtime.id, scope);
     return platformDatasetKernelWorkflowLineageWithKernelRead(
       platformDatasetKernelWorkflowLineageWithActiveView(graph, primitiveRead.activeView),
@@ -322,33 +331,57 @@ class RuntimeWorkflowLineageService implements PlatformWorkflowLineageService {
   async saveSettings(
     request: WorkflowLineageSettingsSaveRequest,
     user?: PlatformWorkflowLineageUser,
-    scope: WorkflowLineageRequestScope = {}
+    scope: WorkflowLineageRequestScope = {},
+    locale?: string
   ): Promise<WorkflowLineageSettingsResponse> {
     const runtime = this.runtime();
     if (request.workflowName === undefined && request.name === undefined && request.graph === undefined) {
       throw new WorkflowLineageSettingsError("workflowName or graph is required");
     }
-    const existingSettings = await readWorkflowLineageSettings(
-      runtime.id,
-      defaultWorkflowLineageName(),
-      this.persistence,
-      scope
-    );
-    const workflowName = request.workflowName === undefined && request.name === undefined
-      ? existingSettings.workflowName
-      : normalizeWorkflowLineageName(request.workflowName ?? request.name);
-    const graph = request.graph === undefined
-      ? existingSettings.graph
-      : normalizeWorkflowLineageGraphState(request.graph);
     const actor = resolveWorkflowLineageActor(request.actor, user);
-    const settings = await writeWorkflowLineageSettings(
-      runtime.id,
-      workflowName,
-      actor,
-      this.persistence,
-      scope,
-      graph
-    );
+    const name = request.workflowName ?? request.name;
+    const workflowName = name === undefined ? undefined : normalizeWorkflowLineageName(name);
+    const graph = request.graph === undefined ? undefined : normalizeWorkflowLineageGraphState(request.graph);
+    const save = async () => {
+      const existing = await readWorkflowLineageSettings(
+        runtime.id,
+        defaultWorkflowLineageName(locale),
+        this.persistence,
+        scope
+      );
+      if (
+        graph !== undefined &&
+        request.expectedGraphRevision !== undefined &&
+        request.expectedGraphRevision !== existing.graphRevision
+      ) {
+        throw new WorkflowLineageSettingsError("The saved graph changed. Open the latest saved graph before saving again.", 409);
+      }
+      if (
+        workflowName !== undefined &&
+        request.expectedNameRevision !== undefined &&
+        request.expectedNameRevision !== existing.nameRevision
+      ) {
+        throw new WorkflowLineageSettingsError("The workflow name changed. Reload it before renaming.", 409);
+      }
+      const savedGraph = graph ?? existing.graph;
+      return writeWorkflowLineageSettings(
+        runtime.id,
+        {
+          workflowName: workflowName ?? existing.workflowName,
+          ...(savedGraph === undefined ? {} : { graph: savedGraph }),
+          settingsRevision: (existing.settingsRevision ?? 0) + 1,
+          graphRevision: graph === undefined ? existing.graphRevision : randomUUID(),
+          nameRevision: workflowName === undefined ? existing.nameRevision : randomUUID()
+        },
+        actor,
+        this.persistence,
+        scope
+      );
+    };
+    // Partial updates on the same graph must merge with the latest committed settings.
+    const settings = this.persistence?.withAdvisoryLock
+      ? await this.persistence.withAdvisoryLock(`workflow-lineage-settings:${workflowLineageStorageRuntimeId(runtime.id, scope)}`, save)
+      : await save();
     return {
       ok: true,
       generatedAt: new Date().toISOString(),
@@ -422,7 +455,7 @@ class RuntimeWorkflowLineageService implements PlatformWorkflowLineageService {
 
   async rebuildProjection(
     scope: WorkflowLineageRequestScope = {},
-    options: { actor?: string } = {}
+    options: PlatformWorkflowLineageProjectionRebuildOptions = {}
   ) {
     return rebuildWorkflowLineageRelationshipsProjection(
       this.runtime().id,
@@ -434,7 +467,7 @@ class RuntimeWorkflowLineageService implements PlatformWorkflowLineageService {
 
   async compactProjection(
     scope: WorkflowLineageRequestScope = {},
-    options: { actor?: string; limit?: number } = {}
+    options: PlatformWorkflowLineageProjectionCompactOptions = {}
   ) {
     return compactWorkflowLineageRelationshipsProjection(
       this.runtime().id,
@@ -625,10 +658,10 @@ function workflowLineageDatasetKernelReadDiagnostic(
   };
 }
 
-function canWriteWorkflowLineage(user: PlatformWorkflowLineageUser): boolean {
+export function canWriteWorkflowLineage(user: PlatformWorkflowLineageUser): boolean {
   const permissions = new Set(user.permissions.map((permission) => permission.toLowerCase()));
-  return permissions.has("platform.admin")
-    || permissions.has("workflow-lineage.write")
+  return permissions.has(PLATFORM_PERMISSION_PLATFORM_ADMIN)
+    || permissions.has(PLATFORM_PERMISSION_WORKFLOW_LINEAGE_WRITE)
     || permissions.has("workflow-lineage.manage");
 }
 

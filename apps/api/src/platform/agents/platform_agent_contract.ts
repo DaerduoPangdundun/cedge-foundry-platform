@@ -5,6 +5,7 @@ import type {
   PlatformAgentConversationDeleteResponse,
   PlatformAgentDraftRecord,
   PlatformAgentDraftResponse,
+  PlatformAgentDeleteResponse,
   PlatformAgentDraftUpdateRequest,
   PlatformAgentHarnessRunRecord,
   PlatformAgentHarnessRunRequest,
@@ -26,6 +27,7 @@ import type {
   PlatformAgentJobsResponse,
   PlatformAgentListResponse,
   PlatformAgentListCursor,
+  PlatformAgentJobListCursor,
   PlatformAgentProviderUsageSnapshotResponse,
   PlatformAgentProviderUsageAlertRecord,
   PlatformAgentProviderUsageAlertsResponse,
@@ -76,6 +78,26 @@ import type {
 } from "#shared/logic";
 
 export type { PlatformAgentProviderUsageWindowSnapshot } from "#shared/agents";
+export { PlatformAgentError } from "./models/platform_agent_error.js";
+export {
+  agentJobPublishedSnapshot,
+  agentPublicationDigest,
+  agentPublicationPin,
+  assertAgentPublicationPin
+} from "./registry/platform_agent_publication.js";
+
+/** Server-side binary upload input; never serialized into the public JSON contract. */
+export interface PlatformAgentSessionFileBufferUploadInput {
+  fileName: string;
+  mimeType?: string;
+  content: Buffer;
+  metadata?: Record<string, unknown>;
+}
+
+export interface PlatformAgentSessionFileBufferUploadRequest
+  extends Omit<PlatformAgentSessionFileUploadRequest, "files"> {
+  files: PlatformAgentSessionFileBufferUploadInput[];
+}
 
 import type {
   PlatformObjectSetAccessRequest,
@@ -91,41 +113,58 @@ import type { PlatformBlobStore } from "../../core/persistence/platform_blob_sto
 import type {
   PlatformAgentContextCompactionPolicy,
   PlatformAgentContextCompactionStore
-} from "./platform_agent_context_compaction.js";
-import type { PlatformAgentAwarenessProvider } from "./platform_agent_awareness_context.js";
-import type { PlatformAgentRuntimeHooks } from "./platform_agent_runtime_types.js";
+} from "./context/platform_agent_context_compaction.js";
+import type { PlatformAgentAwarenessProvider } from "./awareness/platform_agent_awareness_context.js";
+import type { PlatformAgentRuntimeHooks } from "./runtime/platform_agent_runtime_types.js";
 import type {
   PlatformAgentRuntimeProfileFactory,
   PlatformAgentRuntimeProfileRegistry
-} from "./platform_agent_runtime_profile.js";
+} from "./runtime/platform_agent_runtime_profile.js";
 import type { PlatformTenantScope } from "../tenancy/platform_tenant_scope.js";
 import type { PlatformModelResourceRegistryService } from "../model-resources/platform_model_resource_registry.js";
 import type { PlatformProjectAccessOptions } from "../projects/platform_project_contract.js";
 
 export interface PlatformAgentProjectResourceFilters extends PlatformTenantScope {
+  conversationId?: string;
+  jobStatus?: import("#shared/agents").PlatformAgentJobStatus;
   actor?: string;
   actorGroups?: string[];
   projectId?: string;
   resourceId?: string;
   resourceType?: string;
   cursor?: PlatformAgentListCursor;
+  jobCursor?: PlatformAgentJobListCursor;
   unrestricted?: boolean;
   elevation?: PlatformProjectAccessOptions["elevation"];
 }
 
 export interface PlatformAgentJobClaimFilters extends PlatformAgentProjectResourceFilters {
+  /** Internal exact assignment claim; cannot consume another queued job. */
+  jobId?: string;
   excludeProjectIds?: string[];
   preferRuntimeContinuations?: boolean;
   preferRuntimeDynamicSubplans?: boolean;
 }
 
 export interface PlatformAgentOperationContext {
+  /** Server-owned role of a durable goal assignment; never read from public run JSON. */
+  supervisionRole?: "planner" | "worker" | "reviewer";
+  supervisionOwner?: PlatformAgentJobRecord["supervisionOwner"];
+  /** Internal fixed-version guard; never accepted from a public run body. */
+  expectedPublishedVersion?: number;
+  /** Trusted persisted publication only; never accepted from public run input. */
+  publishedSnapshot?: PlatformAgentDraftRecord;
+  expectedPublishedDigest?: string;
   objects?: PlatformObjectService;
   tools?: PlatformToolService;
   actions?: PlatformActionService;
   logic?: PlatformLogicService;
   /** Complete server-verified run principal; never accepted from Agent input. */
   principal?: PlatformObjectSetPrincipal;
+  /** Native job admission ceiling; null marks a legacy job without trustworthy model admission. */
+  modelPrincipal?: PlatformObjectSetPrincipal | null;
+  /** Live transport credential resolver. Never persisted into a job or accepted as public JSON. */
+  modelAccess?: import("../../aip_control/aip_control.js").AipModelAccessContext;
   /** Tenant/project access produced from the same authenticated session. */
   objectAccess?: PlatformObjectSetAccessRequest;
   /** Project authority produced by a verified route or a registered background boundary. */
@@ -284,7 +323,8 @@ export interface PlatformAgentRuntimeDynamicNodeClaimResponse {
 }
 
 export interface PlatformAgentSessionFileTextExtraction {
-  format: "docx" | "odt" | "pdf" | "pptx" | "rtf" | "xlsx";
+  cadPreview?: Record<string, unknown>;
+  format: "docx" | "odt" | "pdf" | "pptx" | "rtf" | "xlsx" | "dwg" | "dxf";
   textPreview: string;
   previewBytes: number;
   truncated: boolean;
@@ -311,6 +351,7 @@ export type PlatformAgentSessionFileTextExtractor = (
 ) => Promise<PlatformAgentSessionFileTextExtraction | undefined> | PlatformAgentSessionFileTextExtraction | undefined;
 
 export interface PlatformAgentStudioService {
+  supervision?: import("../agent-supervision/platform_agent_supervision.js").AgentSupervisionService;
   /** Attaches the authoritative identity resolver before background workers start. */
   attachObjectSecurityPrincipalResolver?(resolver: PlatformAgentObjectSecurityPrincipalResolver): void;
   list(limit: number, filters?: PlatformAgentProjectResourceFilters): Promise<PlatformAgentListResponse>;
@@ -359,6 +400,11 @@ export interface PlatformAgentStudioService {
     sessionId: string,
     request: PlatformAgentSessionFileUploadRequest
   ): Promise<PlatformAgentSessionFilesResponse>;
+  uploadSessionFilesBinary?(
+    agentId: string,
+    sessionId: string,
+    request: PlatformAgentSessionFileBufferUploadRequest
+  ): Promise<PlatformAgentSessionFilesResponse>;
   importSessionProjectFiles?(
     agentId: string,
     sessionId: string,
@@ -369,6 +415,11 @@ export interface PlatformAgentStudioService {
     sessionId: string,
     request: PlatformAgentSessionFilesListRequest
   ): Promise<PlatformAgentSessionFilesResponse>;
+  previewSessionCad?(
+    agentId: string, sessionId: string, fileId: string,
+    request: PlatformAgentSessionGetRequest,
+    tools?: PlatformToolService, signal?: AbortSignal
+  ): Promise<import("#shared").ToolRunResponse>;
   getSessionIngestJob?(
     agentId: string,
     sessionId: string,
@@ -385,12 +436,20 @@ export interface PlatformAgentStudioService {
   listRuns(
     agentId: string,
     limit: number,
-    filters?: PlatformAgentProjectResourceFilters
+    filters?: PlatformAgentProjectResourceFilters,
+    context?:PlatformAgentOperationContext
   ): Promise<PlatformAgentRunsResponse>;
+  getRun?(
+    agentId: string,
+    runId: string,
+    filters?: PlatformAgentProjectResourceFilters,
+    context?:PlatformAgentOperationContext
+  ): Promise<PlatformAgentRunsResponse["runs"][number] | null>;
   getRuntimeSession?(
     agentId: string,
     runId: string,
-    filters?: PlatformAgentProjectResourceFilters
+    filters?: PlatformAgentProjectResourceFilters,
+    context?:PlatformAgentOperationContext
   ): Promise<PlatformAgentRuntimeSessionResponse>;
   deleteTestRun?(
     agentId: string,
@@ -412,7 +471,8 @@ export interface PlatformAgentStudioService {
     agentId: string,
     limit: number,
     filters?: PlatformAgentProjectResourceFilters,
-    options?: { sessionRid?: string }
+    options?: { sessionRid?: string },
+    context?:PlatformAgentOperationContext
   ): Promise<PlatformAgentSessionLogEvent[]>;
   listHarnessRuns(
     agentId: string,
@@ -449,7 +509,11 @@ export interface PlatformAgentStudioService {
     suiteId: string,
     request: PlatformAgentJobEnqueueRequest
   ): Promise<PlatformAgentJobResponse>;
-  enqueueRunJob(agentId: string, request: PlatformAgentRunJobEnqueueRequest): Promise<PlatformAgentJobResponse>;
+  enqueueRunJob(agentId: string, request: PlatformAgentRunJobEnqueueRequest, context?: PlatformAgentOperationContext): Promise<PlatformAgentJobResponse>;
+  readJobResult?(agentId: string, jobId: string, filters: PlatformAgentProjectResourceFilters, context: PlatformAgentOperationContext): Promise<{runId: string; status: string; answer: string; structuredOutput?: unknown}>;
+  recoverFailedRunJob?(agentId: string, jobId: string, request: PlatformAgentRunJobEnqueueRequest & {
+    expectedUpdatedAt: string; totalAttemptLimit: number;
+  },context?:PlatformAgentOperationContext): Promise<PlatformAgentJobResponse>;
   enqueueDueHarnessSuiteJobs?(
     limit: number,
     now?: string,
@@ -459,16 +523,21 @@ export interface PlatformAgentStudioService {
   listJobs(
     agentId: string,
     limit: number,
-    filters?: PlatformAgentProjectResourceFilters
+    filters?: PlatformAgentProjectResourceFilters,
+    context?:PlatformAgentOperationContext
   ): Promise<PlatformAgentJobsResponse>;
   listRuntimeDynamicNodeQueueItems?(
     limit: number,
     filters?: PlatformAgentProjectResourceFilters
   ): Promise<PlatformAgentRuntimeDynamicNodeQueueResponse>;
+  getJobByEnqueueKey?(
+    agentId: string, key: string, filters?: PlatformAgentProjectResourceFilters, publication?: import("#shared/agents").PlatformAgentPublicationPin,context?:PlatformAgentOperationContext
+  ): Promise<PlatformAgentJobRecord | null>;
   getJob(
     agentId: string,
     jobId: string,
-    filters?: PlatformAgentProjectResourceFilters
+    filters?: PlatformAgentProjectResourceFilters,
+    context?:PlatformAgentOperationContext
   ): Promise<PlatformAgentJobRecord | null>;
   getProviderUsageSnapshot?(
     agentId: string,
@@ -492,19 +561,22 @@ export interface PlatformAgentStudioService {
     agentId: string,
     jobId: string,
     filters: PlatformAgentProjectResourceFilters | undefined,
-    handler: PlatformAgentJobProgressHandler
+    handler: PlatformAgentJobProgressHandler,
+    context?:PlatformAgentOperationContext
   ): Promise<PlatformAgentJobProgressSubscription | null>;
   subscribeJobProgressScope?(
     filters: PlatformAgentJobProgressSubscriptionFilters,
-    handler: PlatformAgentJobProgressHandler
+    handler: PlatformAgentJobProgressHandler,
+    context?:PlatformAgentOperationContext
   ): Promise<PlatformAgentJobProgressSubscription | null>;
   getProgressFanoutMetrics?(): PlatformAgentJobProgressFanoutMetrics;
   recordJobRunnerHandoff?(
     agentId: string,
     jobId: string,
-    request: PlatformAgentRunnerHandoffRecordRequest
+    request: PlatformAgentRunnerHandoffRecordRequest,
+    context?:PlatformAgentOperationContext
   ): Promise<PlatformAgentJobResponse>;
-  cancelJob(agentId: string, jobId: string, request: PlatformAgentJobCancelRequest): Promise<PlatformAgentJobResponse>;
+  cancelJob(agentId: string, jobId: string, request: PlatformAgentJobCancelRequest,context?:PlatformAgentOperationContext): Promise<PlatformAgentJobResponse>;
   executeNextJob(
     workerId: string,
     leaseMs: number,
@@ -523,13 +595,18 @@ export interface PlatformAgentStudioService {
   get(agentId: string, filters?: PlatformAgentProjectResourceFilters): Promise<PlatformAgentDraftRecord | null>;
   getVoiceModeReadiness?(
     agentId: string,
-    request: PlatformAgentVoiceModeReadinessRequest
+    request: PlatformAgentVoiceModeReadinessRequest,
+    context?: PlatformAgentOperationContext
   ): Promise<PlatformAgentVoiceModeReadinessResponse>;
   update(
     agentId: string,
     request: PlatformAgentDraftUpdateRequest,
     context?: PlatformAgentOperationContext
   ): Promise<PlatformAgentDraftResponse>;
+  deleteAgent?(
+    agentId: string,
+    request: PlatformAgentProjectResourceFilters
+  ): Promise<PlatformAgentDeleteResponse>;
   publish(
     agentId: string,
     request: PlatformAgentPublishRequest,
@@ -555,11 +632,21 @@ export interface PlatformAgentStudioService {
   submitRunFeedback(
     agentId: string,
     runId: string,
-    request: PlatformAgentRunFeedbackRequest
+    request: PlatformAgentRunFeedbackRequest,
+    context?: PlatformAgentOperationContext
   ): Promise<PlatformAgentRunFeedbackResponse>;
 }
 
 export interface PlatformAgentStudioServiceOptions {
+  /** Disable explicit Goal supervision without enabling legacy queued-job dispatch. */
+  supervisionEnabled?: boolean;
+  readBusinessSituation?: import("../agent-supervision/platform_agent_supervision.js").AgentBusinessSituationReader;
+  cadSituationSource?: ReturnType<typeof import("../cad/cad_situation_source.js").createCadSituationSource>;
+  situationEvidenceSources?: import("../agent-supervision/platform_agent_supervision.js").SituationEvidenceSources;
+  resolveModelAuthorityCredential?: import("./jobs/platform_agent_job_model_authority.js").AgentModelCredentialResolver;
+  /** Host-only proposal preparation; carries no approval or execution capability. */
+  situationResponsePreparation?: import("../../actions/proposals/action_response_preparation_contract.js").ActionResponsePreparationPort;
+  situationImpactReader?:import("../agent-supervision/platform_agent_supervision.js").SituationImpactReadPort;
   runtimeId: string;
   appRoot?: string;
   chatFactory?: (config: Record<string, unknown> & { temperature?: number }) => {

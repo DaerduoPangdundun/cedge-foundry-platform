@@ -9,8 +9,7 @@ import type {
 import { useI18n } from "../../../i18n/context";
 import type { AipControlSettingsResponse } from "../../../shared/types";
 import {
-  effectivePlatformLlmModelOptions,
-  platformDefaultLlmModel
+  effectivePlatformLlmModelOptions
 } from "../../../shared/aip-model-settings";
 import {
   defaultAgentPublishSettings,
@@ -33,7 +32,7 @@ export function useAgentDraftFields({
   const [temperature, setTemperature] = useState(0);
   const [agentExecutionMode, setAgentExecutionMode] = useState<PlatformAgentExecutionMode>("tool_loop");
   const [agentOutputContract, setAgentOutputContract] = useState<PlatformAgentOutputContract | null>(null);
-  const [agentModel, setAgentModel] = useState(() => platformDefaultLlmModel(aipControl));
+  const [agentModel, setAgentModel] = useState("runtime-default");
   const [agentSpeechModel, setAgentSpeechModel] = useState("");
   const [agentGovernance, setAgentGovernance] = useState<PlatformAgentGovernanceSettings>(() => defaultAgentGovernance());
   const [agentPublishSettings, setAgentPublishSettings] = useState<PlatformAgentPublishSettings>(() =>
@@ -44,14 +43,17 @@ export function useAgentDraftFields({
       i18n.t("agentStudio.defaultAgentDescription")
     )
   );
-  const defaultAgentModel = useMemo(() => platformDefaultLlmModel(aipControl), [aipControl]);
-  const activeAgentModel = agentModel || activeAgent?.model || defaultAgentModel;
+  const defaultAgentModel = "runtime-default";
   const agentModelOptions = useMemo(() => [
     ...new Set([
-      activeAgentModel,
+      "runtime-default",
       ...effectivePlatformLlmModelOptions(aipControl?.effective.chatModelOptions)
     ].filter(Boolean))
-  ], [activeAgentModel, aipControl?.effective.chatModelOptions]);
+  ], [aipControl?.effective.chatModelOptions]);
+  const requestedAgentModel = agentModel || activeAgent?.model || defaultAgentModel;
+  const activeAgentModel = agentModelOptions.includes(requestedAgentModel)
+    ? requestedAgentModel
+    : defaultAgentModel;
   const agentSpeechModelOptions = useMemo(() => [
     ...new Set([
       agentSpeechModel,

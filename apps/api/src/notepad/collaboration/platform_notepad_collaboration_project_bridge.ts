@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import {
   NOTEPAD_COLLABORATION_PROTOCOL_VERSION,
   RUNTIME_NOTEPAD_RESOURCE_TYPE,
@@ -13,8 +15,12 @@ import type {
   PlatformProjectAccessOptions,
   PlatformProjectService
 } from "../../platform/projects/platform_project_contract.js";
-import { projectManageAccessElevation } from "../../platform/projects/platform_project_access_elevation.js";
+import { projectManageAccessElevation } from "../../platform/projects/access/platform_project_access_elevation.js";
+import { PlatformProjectError } from "../../platform/projects/model/platform_project_errors.js";
+import { PlatformPersistenceConflictError } from "../../core/persistence/platform_persistence_helpers.js";
 import type { PlatformNotepadCollaborationContext } from "./platform_notepad_collaboration_server.js";
+
+const MAX_PROJECTION_ATTEMPTS = 4;
 
 export async function initializePlatformNotepadCollaborationDocument(
   projects: PlatformProjectService,
@@ -29,26 +35,46 @@ export async function initializePlatformNotepadCollaborationDocument(
 export async function projectPlatformNotepadCollaborationDocument(
   projects: PlatformProjectService,
   context: PlatformNotepadCollaborationContext,
-  update: Uint8Array
+  loadSnapshot: () => Promise<Uint8Array | null>
 ): Promise<void> {
   if (context.access !== "write") return;
-  const current = await projectNotepadResource(projects, context);
-  const content = requireProjectNotepadContent(current.metadata?.content, context.documentId);
-  const projectedAt = new Date().toISOString();
-  const nextContent = notepadContentFromYjsUpdate(update, content);
-  await projects.updateResource(context.projectId, context.documentId, {
-    ...notepadProjectAccess(context),
-    metadata: {
-      ...plainRecord(current.metadata),
-      content: nextContent,
-      plainText: notepadContentPlainText(nextContent),
-      updatedAt: projectedAt,
-      collaborationProjection: {
-        protocolVersion: NOTEPAD_COLLABORATION_PROTOCOL_VERSION,
-        projectedAt
-      }
+  for (let attempt = 1; attempt <= MAX_PROJECTION_ATTEMPTS; attempt += 1) {
+    const current = await projectNotepadResource(projects, context);
+    // Read the authority after the resource version. Competing projections
+    // must then either publish a newer snapshot or retry the version check.
+    const snapshot = await loadSnapshot();
+    if (!snapshot) return;
+    const content = requireProjectNotepadContent(current.metadata?.content, context.documentId);
+    const nextContent = notepadContentFromYjsUpdate(snapshot, content);
+    const plainText = notepadContentPlainText(nextContent);
+    const snapshotSha256 = createHash("sha256").update(snapshot).digest("hex");
+    const previousProjection = plainRecord(current.metadata?.collaborationProjection);
+    if (previousProjection.snapshotSha256 === snapshotSha256
+      && current.metadata?.plainText === plainText && isDeepStrictEqual(content, nextContent)) return;
+
+    const projectedAt = new Date().toISOString();
+    try {
+      await projects.updateResource(context.projectId, context.documentId, {
+        ...notepadProjectAccess(context),
+        expectedUpdatedAt: current.updatedAt,
+        metadataPatch: {
+          content: nextContent,
+          plainText,
+          updatedAt: projectedAt,
+          collaborationProjection: {
+            protocolVersion: NOTEPAD_COLLABORATION_PROTOCOL_VERSION,
+            projectedAt,
+            snapshotSha256
+          }
+        }
+      });
+      return;
+    } catch (error) {
+      const staleVersion = error instanceof PlatformPersistenceConflictError
+        || (error instanceof PlatformProjectError && error.status === 409);
+      if (!staleVersion || attempt === MAX_PROJECTION_ATTEMPTS) throw error;
     }
-  });
+  }
 }
 
 async function projectNotepadResource(

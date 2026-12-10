@@ -33,14 +33,8 @@ import {
 import { PipelineNode } from "../object-detail/ObjectDetailPrimitives";
 import { ProjectOntologyResourceAccessManager } from "../../files/project/ProjectOntologyResourceAccessManager";
 import { OntologyResourceIconDialog } from "../resource-icon/OntologyResourceIconDialog";
-import {
-  loadActionTypePreflight,
-  type ActionPreflightTarget
-} from "./actionPreflightClient";
-import {
-  ActionTypePreflightCard,
-  type ActionPreflightLoadState
-} from "./ActionTypePreflightCard";
+import type { ActionPreflightTarget } from "./actionPreflightClient";
+import { ActionTypePreflightCard } from "./ActionTypePreflightCard";
 import { ActionTypeFormsTab } from "./ActionTypeFormsTab";
 import { ActionTypeRulesTab } from "./ActionTypeRulesTab";
 import { ActionTypeSubmissionCriteriaEditor } from "./ActionTypeSubmissionCriteriaEditor";
@@ -51,6 +45,7 @@ import { ActionTypeMonitoringPanel } from "./ActionTypeMonitoringPanel";
 import { actionTypeLifecycle, actionTypeReleaseStatus } from "./ActionTypeLifecycleModel";
 import { ActionTypeAuthorizationEditor } from "./ActionTypeAuthorizationEditor";
 import { ActionTypeBranchingEditor } from "./ActionTypeBranchingEditor";
+import {ActionTypeAgentConfigurationEditor} from "./ActionTypeAgentConfigurationEditor";
 import { ActionTypeTestRunDialog } from "./ActionTypeTestRunDialog";
 import { ActionTypeDeleteDialog } from "./ActionTypeDeleteDialog";
 import { actionTypeDetailCapabilities } from "./ActionTypeDetailCapabilities";
@@ -66,6 +61,7 @@ import "./ActionTypeDetail.css";
 export function ActionTypeDetail({
   actionType,
   activeTab,
+  branchId,
   applicationRegistry,
   canEdit = false,
   canManageDefinitionAccess = false,
@@ -85,6 +81,7 @@ export function ActionTypeDetail({
 }: {
   actionType: ActionType;
   activeTab: ActionDetailTab;
+  branchId: string;
   applicationRegistry: PlatformApplicationsResponse | null;
   canEdit?: boolean;
   canManageDefinitionAccess?: boolean;
@@ -131,8 +128,6 @@ export function ActionTypeDetail({
   const [testRunOpen, setTestRunOpen] = useState(false);
   const [actionsMenuOpen, setActionsMenuOpen] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
-  const [preflightRevision, setPreflightRevision] = useState(0);
-  const [preflightState, setPreflightState] = useState<ActionPreflightLoadState>({ status: "idle" });
   const previousActionTypeId = useRef(actionType.id);
 
   function openMetadataEditor() {
@@ -148,34 +143,6 @@ export function ActionTypeDetail({
     onTabChange("overview");
   }, [actionType.id]);
 
-  useEffect(() => {
-    if (!preflightTarget || actionType.ontology.primaryObjectType !== preflightTarget.objectTypeId) {
-      setPreflightState({ status: "idle" });
-      return;
-    }
-    const controller = new AbortController();
-    setPreflightState({ status: "loading" });
-    void loadActionTypePreflight(actionType, preflightTarget, controller.signal)
-      .then((response) => setPreflightState({ status: "ready", response }))
-      .catch((error: unknown) => {
-        if (controller.signal.aborted) return;
-        setPreflightState({
-          status: "error",
-          message: error instanceof Error ? error.message : String(error)
-        });
-      });
-    return () => controller.abort();
-  }, [
-    actionType.id,
-    actionType.version,
-    actionType.projectId,
-    actionType.resourceId,
-    actionType.resourceType,
-    preflightRevision,
-    preflightTarget?.objectId,
-    preflightTarget?.objectTypeId
-  ]);
-
   return (
     <section className="object-detail-main action-type-detail-main">
       <header className="object-detail-main__header">
@@ -183,6 +150,7 @@ export function ActionTypeDetail({
           <Button
             aria-label={i18n.t("objectWizard.icon")}
             className="object-detail-title__icon action-type-detail-title__icon"
+            disabled={!capabilities.canEditDefinition}
             icon={(actionType.icon?.trim() || "flash") as never}
             minimal
             onClick={() => setIconDialogOpen(true)}
@@ -297,13 +265,14 @@ export function ActionTypeDetail({
         <ActionOverviewTab
           actionType={actionType}
           actionDescription={actionDescription}
+          branchId={branchId}
+          canEdit={capabilities.canEditDefinition}
           dependentApplications={dependentApplications}
           displayName={displayName}
           effects={effects}
           i18n={i18n}
           ontologyObjectTypes={ontologyObjectTypes}
           parameters={parameters}
-          preflightState={preflightState}
           preflightTarget={preflightTarget}
           requiredContext={requiredContext}
           sourceHelpKey={source.helpKey}
@@ -314,8 +283,7 @@ export function ActionTypeDetail({
           validationRules={validationRules}
           projectId={projectId}
           onCreateActionTypeDraft={onCreateActionTypeDraft}
-          onEditMetadata={openMetadataEditor}
-          onRefreshPreflight={() => setPreflightRevision((revision) => revision + 1)}
+          onEditMetadata={capabilities.canEditDefinition ? openMetadataEditor : undefined}
           onSelect={onSelect}
         />
       ) : null}
@@ -323,6 +291,7 @@ export function ActionTypeDetail({
       {activeTab === "rules" ? (
         <ActionTypeRulesTab
           actionType={actionType}
+          canEdit={capabilities.canEditDefinition}
           effects={effects}
           functions={functions}
           interfaces={interfaces}
@@ -336,6 +305,7 @@ export function ActionTypeDetail({
       {activeTab === "parameters" || activeTab === "userInterface" ? (
         <ActionTypeFormsTab
           actionType={actionType}
+          canEdit={capabilities.canEditDefinition}
           displayName={displayName}
           interfaces={interfaces}
           objectTypes={objectTypes}
@@ -358,6 +328,7 @@ export function ActionTypeDetail({
       {activeTab === "security" ? (
         <ActionSecurityTab
           actionType={actionType}
+          canEdit={capabilities.canEditDefinition}
           definitionAccess={canManageDefinitionAccess && projectId ? (
             <ProjectOntologyResourceAccessManager
               projectId={projectId}
@@ -372,12 +343,21 @@ export function ActionTypeDetail({
       ) : null}
 
       {activeTab === "automations" ? (
-        <ActionTypeSideEffectsTab
-          actionType={actionType}
-          functions={functions}
-          projectId={projectId}
-          onCreateActionTypeDraft={onCreateActionTypeDraft}
-        />
+        <>
+          <ActionTypeAgentConfigurationEditor
+            actionType={actionType}
+            canEdit={capabilities.canEditDefinition}
+            key={`${projectId}:${actionType.id}:${actionType.version}:${actionType.draftId ?? ""}`}
+            onCreateActionTypeDraft={onCreateActionTypeDraft}
+          />
+          <ActionTypeSideEffectsTab
+            actionType={actionType}
+            canEdit={capabilities.canEditDefinition}
+            functions={functions}
+            projectId={projectId}
+            onCreateActionTypeDraft={onCreateActionTypeDraft}
+          />
+        </>
       ) : null}
 
       {activeTab === "history" ? (
@@ -387,6 +367,7 @@ export function ActionTypeDetail({
       {activeTab === "observability" ? (
         <ActionObservabilityTab
           actionType={actionType}
+          canEdit={capabilities.canEditDefinition}
           effects={effects}
           parameters={parameters}
           toolboxes={toolboxes}
@@ -400,7 +381,7 @@ export function ActionTypeDetail({
         defaultIconColor="#6f5fba"
         icon={actionType.icon}
         iconColor={actionType.iconColor}
-        isOpen={iconDialogOpen}
+        isOpen={capabilities.canEditDefinition && iconDialogOpen}
         onClose={() => setIconDialogOpen(false)}
         onSave={(icon, iconColor) =>
           onCreateActionTypeDraft(actionTypeVisualRevisionPayload(actionType, icon, iconColor))}
@@ -408,6 +389,8 @@ export function ActionTypeDetail({
 
       <ActionTypeTestRunDialog
         actionType={actionType}
+        branchId={branchId}
+        projectId={projectId}
         isOpen={testRunOpen}
         onClose={() => setTestRunOpen(false)}
       />
@@ -415,7 +398,7 @@ export function ActionTypeDetail({
       <ActionTypeDeleteDialog
         actionTypeId={actionType.id}
         displayName={displayName}
-        isOpen={deleteDialogOpen}
+        isOpen={capabilities.canCreateDeleteProposal && deleteDialogOpen}
         projectId={projectId}
         onClose={() => setDeleteDialogOpen(false)}
         onCreated={async (draft) => {
@@ -428,7 +411,7 @@ export function ActionTypeDetail({
 
       <LocalizedDialog
         className="action-type-metadata-dialog"
-        isOpen={metadataDialogOpen}
+        isOpen={capabilities.canEditDefinition && metadataDialogOpen}
         title={i18n.t("actionDetail.metadata.title")}
         onClose={() => !metadataSaving && setMetadataDialogOpen(false)}
       >
@@ -502,7 +485,7 @@ export function ActionTypeDetail({
       </LocalizedDialog>
 
       <LocalizedDialog
-        isOpen={governedTaskDialogOpen}
+        isOpen={capabilities.canEditDefinition && governedTaskDialogOpen}
         title={i18n.t("actionDetail.governedTask.title")}
         onClose={() => !governedTaskSaving && setGovernedTaskDialogOpen(false)}
       >
@@ -554,13 +537,14 @@ export function ActionTypeDetail({
 function ActionOverviewTab({
   actionType,
   actionDescription,
+  branchId,
+  canEdit,
   dependentApplications,
   displayName,
   effects,
   i18n,
   ontologyObjectTypes,
   parameters,
-  preflightState,
   preflightTarget,
   requiredContext,
   sourceHelpKey,
@@ -572,18 +556,18 @@ function ActionOverviewTab({
   projectId,
   onCreateActionTypeDraft,
   onEditMetadata,
-  onRefreshPreflight,
   onSelect
 }: {
   actionType: ActionType;
   actionDescription: string;
+  branchId?: string;
+  canEdit: boolean;
   dependentApplications: PlatformApplicationSummary[];
   displayName: string;
   effects: NonNullable<ActionType["effects"]>;
   i18n: ReturnType<typeof useI18n>;
   ontologyObjectTypes: string[];
   parameters: ActionParameter[];
-  preflightState: ActionPreflightLoadState;
   preflightTarget: ActionPreflightTarget | null;
   requiredContext: string[];
   sourceHelpKey: MessageKey;
@@ -594,8 +578,7 @@ function ActionOverviewTab({
   validationRules: NonNullable<ActionType["validationRules"]>;
   projectId: string | null;
   onCreateActionTypeDraft: (payload: Record<string, unknown>) => Promise<void>;
-  onEditMetadata: () => void;
-  onRefreshPreflight: () => void;
+  onEditMetadata?: () => void;
   onSelect: (selection: Selection) => void;
 }) {
   const inputParameters: ActionParameter[] = parameters.length
@@ -641,13 +624,13 @@ function ActionOverviewTab({
               <Icon icon="pulse" />
               <strong>{i18n.t("table.status")}</strong>
             </span>
-            <Button
+            {onEditMetadata ? <Button
               small
               minimal
               icon="edit"
               aria-label={i18n.t("actionDetail.metadata.edit")}
               onClick={onEditMetadata}
-            />
+            /> : null}
           </header>
           <dl>
             <div>
@@ -752,13 +735,15 @@ function ActionOverviewTab({
       </section>
 
       <ActionTypePreflightCard
-        state={preflightState}
+        actionType={actionType}
+        branchId={branchId}
+        projectId={projectId}
         target={preflightTarget}
-        onRefresh={onRefreshPreflight}
       />
 
       <ActionTypeExecutionBindingCard
         actionType={actionType}
+        canEdit={canEdit}
         projectId={projectId}
         onCreateActionTypeDraft={onCreateActionTypeDraft}
       />
@@ -795,11 +780,13 @@ function ActionOverviewTab({
 
 function ActionSecurityTab({
   actionType,
+  canEdit,
   definitionAccess,
   objectTypes,
   onCreateActionTypeDraft
 }: {
   actionType: ActionType;
+  canEdit: boolean;
   definitionAccess?: ReactNode;
   objectTypes: ObjectType[];
   onCreateActionTypeDraft: (payload: Record<string, unknown>) => Promise<void>;
@@ -828,14 +815,17 @@ function ActionSecurityTab({
         </div>
         <ActionTypeAuthorizationEditor
           actionType={actionType}
+          canEdit={canEdit}
           onCreateActionTypeDraft={onCreateActionTypeDraft}
         />
         <ActionTypeBranchingEditor
           actionType={actionType}
+          canEdit={canEdit}
           onCreateActionTypeDraft={onCreateActionTypeDraft}
         />
         <ActionTypeSubmissionCriteriaEditor
           actionType={actionType}
+          canEdit={canEdit}
           objectTypes={objectTypes}
           onCreateActionTypeDraft={onCreateActionTypeDraft}
         />
@@ -892,6 +882,7 @@ function ActionHistoryTab({ actionType }: { actionType: ActionType }) {
 
 function ActionObservabilityTab({
   actionType,
+  canEdit,
   effects,
   parameters,
   toolboxes,
@@ -899,6 +890,7 @@ function ActionObservabilityTab({
   onCreateActionTypeDraft
 }: {
   actionType: ActionType;
+  canEdit: boolean;
   effects: NonNullable<ActionType["effects"]>;
   parameters: ActionParameter[];
   toolboxes: string[];
@@ -925,6 +917,7 @@ function ActionObservabilityTab({
       <ActionTypeExecutionMetrics actionType={actionType} />
       <ActionTypeMonitoringPanel
         actionType={actionType}
+        canEdit={canEdit}
         onCreateActionTypeDraft={onCreateActionTypeDraft}
       />
       <div className="action-type-execution-flow">

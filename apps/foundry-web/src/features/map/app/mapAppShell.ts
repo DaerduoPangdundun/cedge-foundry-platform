@@ -9,6 +9,7 @@ import type { MapDrawing } from "../model/tools/mapTools";
 import type { MapViewportFollowObject } from "../model/view/mapViewportFollow";
 import type { MapEmbeddedObjectFilter } from "../model/embedded/mapEmbeddedOutputs";
 import type { MapViewportAutoZoomMode } from "../model/view/mapViewportAutoZoom";
+import type {MapPresentationImage} from "../model/embedded/mapPresentationImages";
 
 export type MapAppProps = {
   actionParameterDefaults?: Readonly<Record<string, Readonly<Record<string, string>>>>;
@@ -51,7 +52,11 @@ export type MapAppProps = {
   viewportAutoZoomObjects?: readonly MapViewportFollowObject[];
   viewportAutoZoomOnlyWhenOutside?: boolean;
   drawingShapesInput?: string;
+  /** Temporary host-authorized image sources; never included in saved Map resources. */
+  presentationImages?:readonly MapPresentationImage[];
   selectedDrawingInput?: string;
+  /** Select an exact loaded drawing when multiple records share the same geometry. */
+  selectedDrawingIdInput?: string | null;
   viewportBoundsInput?: MapViewportBounds | null;
   selectedTimeInput?: number | null;
   timeWindowInput?: MapTimeExtent | null;

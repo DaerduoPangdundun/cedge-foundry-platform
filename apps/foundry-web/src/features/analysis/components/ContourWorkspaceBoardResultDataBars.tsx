@@ -246,7 +246,7 @@ export function ContourWorkspaceBoardResultDataBars({
   const convertTypesTableSizeLabel = tableRowsColumnsSizeLabel(i18n, convertTypesDataTable);
   const findReplaceTableSizeLabel = tableRowsColumnsSizeLabel(i18n, findReplaceDataTable);
 
-  if (tableDataOpen && tableDataTarget === "table") {
+  if (tableDataOpen && (tableDataTarget === "table" || tableDataTarget === "source")) {
     return (
       <ContourTableDataDrawer
         loading={tableDataLoading}
@@ -791,7 +791,7 @@ export function ContourWorkspaceBoardResultDataBars({
     );
   }
 
-  if (hasJoinBoard) {
+  if (hasJoinBoard && !filterDataOpen) {
     return (
       <>
         {joinDataOpen ? (

@@ -9,7 +9,7 @@ import {
   ResourcePageHeader,
   ResourcePanel,
   ResourceSignalState
-} from "../ResourceManagementShared";
+} from "../components/ResourceManagementShared";
 
 export function ResourceManagementAnomalies({ summary }: { summary: ResourceManagementSummaryResponse | null }) {
   const i18n = useI18n();

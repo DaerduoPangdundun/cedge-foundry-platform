@@ -19,10 +19,10 @@ import type {
   PlatformLogicDraftPersistence,
   PlatformLogicRunHistorySummary,
   PlatformLogicRunHistorySummaryPending
-} from "../../../../platform/logic/platform_logic_draft_persistence.js";
+} from "../../../../platform/logic/drafts/platform_logic_draft_persistence.js";
 import type { PlatformTenantScope } from "../../../../platform/tenancy/platform_tenant_scope.js";
 import { platformTenantScope } from "../../../../platform/tenancy/platform_tenant_scope.js";
-import { boundedLimit, iso } from "../platform_persistence_postgres_model.js";
+import { boundedLimit, iso, preciseCursorTimestampSql } from "../platform_persistence_postgres_model.js";
 import { queryPostgresTenant } from "../platform_persistence_postgres_tenant.js";
 import { PostgresPlatformExecutionKernelPersistence } from "./platform_persistence_postgres_execution_kernel.js";
 import {
@@ -62,6 +62,15 @@ export class PostgresPlatformLogicDraftPersistence implements PlatformLogicDraft
       version,
       tenantScope
     );
+  }
+
+  async getFunctionVersionByRid(namespace:string,rid:string,version:string,tenantScope:PlatformTenantScope={}):Promise<LogicFunctionVersionRecord|null>{
+    await this.ready();const tenant=platformTenantScope(tenantScope);
+    const result=await queryPostgresTenant(this.pool,tenant,
+      `select payload from platform_logic_function_versions where organization_id=$1 and space_id=$2 and namespace=$3 and version=$4 and payload->'definition'->>'rid'=$5 limit 2`,
+      [tenant.organizationId,tenant.spaceId,namespace,version,rid]);
+    if(result.rows.length>1)throw Object.assign(new Error("Immutable Function RID/version is ambiguous"),{status:409});
+    return result.rows[0]?.payload as LogicFunctionVersionRecord??null;
   }
 
   async getFunctionMonitor(
@@ -276,6 +285,11 @@ export class PostgresPlatformLogicDraftPersistence implements PlatformLogicDraft
       params.push(options.resourceId);
       where.push(`resource_id = $${params.length}`);
     }
+    if (options.functionId) {
+      params.push(options.functionId, options.branchName ?? null);
+      where.push(`published_function_id = $${params.length - 1}`);
+      where.push(`(payload #>> '{branch,branchName}') is not distinct from $${params.length}::text`);
+    }
     if (!options.includeArchived) {
       where.push("archived_at is null");
     }
@@ -292,7 +306,7 @@ export class PostgresPlatformLogicDraftPersistence implements PlatformLogicDraft
     const result = await queryPostgresTenant(
       this.pool,
       tenant,
-      `select payload, updated_at, draft_id
+      `select payload, updated_at, draft_id, ${preciseCursorTimestampSql("updated_at")}
        from platform_logic_drafts
        where ${where.join(" and ")}
        order by updated_at desc, draft_id desc
@@ -303,7 +317,7 @@ export class PostgresPlatformLogicDraftPersistence implements PlatformLogicDraft
     const last = result.rows.length > bounded ? rows.at(-1) : undefined;
     return {
       drafts: rows.map((row) => row.payload as LogicDraftRecord),
-      ...(last ? { nextCursor: { updatedAt: iso(last.updated_at), draftId: String(last.draft_id) } } : {})
+      ...(last ? { nextCursor: { updatedAt: last.cursor_timestamp ?? iso(last.updated_at), draftId: String(last.draft_id) } } : {})
     };
   }
 

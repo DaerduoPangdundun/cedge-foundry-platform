@@ -30,11 +30,13 @@ interface EditableOverride {
 }
 
 export function ActionTypeFormSectionsEditor({
+  canEdit = true,
   parameters,
   sections,
   saving,
   onSave
 }: {
+  canEdit?: boolean;
   parameters: ActionParameter[];
   sections: ActionFormSectionDefinition[];
   saving: boolean;
@@ -167,14 +169,14 @@ export function ActionTypeFormSectionsEditor({
           <strong>{i18n.t("actionDetail.forms.sections.title")}</strong>
           <Tag minimal>{i18n.number(sections.length)}</Tag>
         </span>
-        <Button
+        {canEdit ? <Button
           disabled={saving}
           icon="add"
           minimal
           small
           text={i18n.t("actionDetail.forms.sections.add")}
           onClick={() => openEditor()}
-        />
+        /> : null}
       </header>
       <Callout icon="layout-grid">
         {i18n.t("actionDetail.forms.sections.description")}
@@ -187,7 +189,7 @@ export function ActionTypeFormSectionsEditor({
               className="action-type-form-section-row__edit"
               fill
               minimal
-              disabled={saving}
+              disabled={saving || !canEdit}
               onClick={() => openEditor(section)}
             >
               <strong>{section.title}</strong>
@@ -196,13 +198,13 @@ export function ActionTypeFormSectionsEditor({
                 parameters: i18n.number(section.parameterIds.length)
               })}</small>
             </Button>
-            <Button
+            {canEdit ? <Button
               icon="trash"
               minimal
               small
               disabled={saving}
               onClick={() => void onSave(sections.filter((candidate) => candidate.id !== section.id)).catch(() => undefined)}
-            />
+            /> : null}
           </div>
         ))}
         {!sections.length ? (
@@ -211,7 +213,7 @@ export function ActionTypeFormSectionsEditor({
       </div>
 
       <LocalizedDialog
-        isOpen={dialogOpen}
+        isOpen={canEdit && dialogOpen}
         title={i18n.t(editingId
           ? "actionDetail.forms.sections.edit"
           : "actionDetail.forms.sections.add")}

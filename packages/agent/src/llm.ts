@@ -1,10 +1,20 @@
 import type { ProviderConfig } from "./config.js";
 import { ensureDirectConnectionForLocalModelEndpoint } from "./model_endpoint_network.js";
+import { separateLeadingReasoning } from "./reasoning.js";
+import { googleFunctionJsonSchema } from "./google_json_schema.js";
+import { beforeLlmHttpRequest, recordLlmProviderAttempt, runWithLlmExecutionBudget } from "./llm_execution_budget.js";
+import { fetchLlmProviderWithEvidence } from "./llm_provider_attempt.js";
 
 export class LlmError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "LlmError";
+  }
+}
+
+class LlmHttpResponseError extends LlmError {
+  constructor(readonly status: number, readonly responseFormatUnsupported: boolean) {
+    super(`HTTP ${status}: Model provider request failed`);
   }
 }
 
@@ -49,6 +59,8 @@ export interface ChatMessage {
 }
 
 export interface ChatCompletionOptions {
+  /** Per-request output allowance. May lower, never raise, the configured limit. */
+  maxOutputTokens?: number;
   tools?: LlmToolDefinition[];
   toolChoice?: "auto" | "none";
   parallelToolCalls?: boolean;
@@ -93,14 +105,35 @@ export interface ChatCompletionResult {
   };
 }
 
+/** Opaque host adapters consume one conservative dispatch allowance, plus any
+ * nested SDK requests. Stock SDK clients already meter themselves. */
+export async function completeChatWithExecutionBudget(client:Pick<OpenAICompatibleChat,"completeWithTools">,messages:ChatMessage[],options:ChatCompletionOptions,outputLimit:number):Promise<ChatCompletionResult>{
+  if(client instanceof OpenAICompatibleChat&&client.completeWithTools===OpenAICompatibleChat.prototype.completeWithTools)return client.completeWithTools(messages,options);
+  return runWithLlmExecutionBudget(messages,options,outputLimit,async bounded=>{
+    await beforeLlmHttpRequest(bounded.signal);return client.completeWithTools(messages,bounded);
+  });
+}
+
 export class OpenAICompatibleChat {
   constructor(private config: ProviderConfig) {}
+
+  private outputTokenLimit(options: ChatCompletionOptions): number {
+    if (options.maxOutputTokens === undefined) return this.config.maxTokens;
+    if (!Number.isSafeInteger(options.maxOutputTokens) || options.maxOutputTokens <= 0) {
+      throw new LlmError("maxOutputTokens must be a positive integer");
+    }
+    return Math.min(this.config.maxTokens, options.maxOutputTokens);
+  }
 
   async complete(messages: ChatMessage[], options: ChatCompletionOptions = {}): Promise<string> {
     return (await this.completeWithTools(messages, options)).content;
   }
 
   async completeWithTools(messages: ChatMessage[], options: ChatCompletionOptions = {}): Promise<ChatCompletionResult> {
+    return runWithLlmExecutionBudget(messages, options, this.config.maxTokens, (budgetedOptions) => this.completeProvider(messages, budgetedOptions));
+  }
+
+  private async completeProvider(messages: ChatMessage[], options: ChatCompletionOptions): Promise<ChatCompletionResult> {
     switch (this.config.provider) {
       case "azure_openai":
         return this.completeAzureOpenAI(messages, options);
@@ -133,7 +166,12 @@ export class OpenAICompatibleChat {
     }
 
     const thinkingMode = options.thinkingMode ?? this.config.thinkingMode;
-    const parsed = await this.postJson<OpenAIChatCompletionResponse>(endpoint, headers, {
+    // Radeon Cloud rejects the vendor-specific `thinking` field on its
+    // OpenAI route. Keep this translation scoped to that endpoint.
+    const apiUrl = new URL(this.config.apiBase);
+    const radeonThinking = apiUrl.hostname === "developer.amd.com.cn"
+      && /^\/radeon\/api\/v1(?:\/|$)/u.test(apiUrl.pathname);
+    const parsed = await this.postOpenAIChatJson(endpoint, headers, {
       model: this.config.model,
       messages: normalizeOpenAiMessages(messages),
       ...(options.tools?.length
@@ -144,9 +182,15 @@ export class OpenAICompatibleChat {
           }
         : {}),
       temperature: this.config.temperature,
-      max_tokens: this.config.maxTokens,
-      ...(thinkingMode ? { thinking: { type: thinkingMode } } : {}),
-      ...(this.config.chatTemplateThinkingControl && thinkingMode
+      max_tokens: this.outputTokenLimit(options),
+      ...(thinkingMode
+        ? radeonThinking
+          // Radeon routes expose low/medium/high; `none` is rejected by some
+          // upstream models. Low is the minimum effort, not a no-reasoning guarantee.
+          ? { reasoning_effort: thinkingMode === "enabled" ? "medium" : "low" }
+          : { thinking: { type: thinkingMode } }
+        : {}),
+      ...(!radeonThinking && this.config.chatTemplateThinkingControl && thinkingMode
         ? { chat_template_kwargs: { enable_thinking: thinkingMode === "enabled" } }
         : {}),
       ...(options.responseFormat ? { response_format: options.responseFormat } : {}),
@@ -160,7 +204,7 @@ export class OpenAICompatibleChat {
   private async completeOpenAIMiMo(messages: ChatMessage[], options: ChatCompletionOptions): Promise<ChatCompletionResult> {
     if (!this.config.apiKey) throw new LlmError("Missing API key for openai_mimo");
     const thinkingMode = options.thinkingMode ?? this.config.thinkingMode;
-    const parsed = await this.postJson<OpenAIChatCompletionResponse>(openAICompatibleEndpoint(this.config.apiBase), {
+    const parsed = await this.postOpenAIChatJson(openAICompatibleEndpoint(this.config.apiBase), {
       "api-key": this.config.apiKey,
       "Content-Type": "application/json",
       Accept: "application/json"
@@ -175,7 +219,7 @@ export class OpenAICompatibleChat {
           }
         : {}),
       temperature: this.config.temperature,
-      max_completion_tokens: this.config.maxTokens,
+      max_completion_tokens: this.outputTokenLimit(options),
       ...(thinkingMode ? { thinking: { type: thinkingMode } } : {}),
       ...(options.responseFormat ? { response_format: options.responseFormat } : {}),
       stream: false
@@ -186,7 +230,7 @@ export class OpenAICompatibleChat {
   private async completeAzureOpenAI(messages: ChatMessage[], options: ChatCompletionOptions): Promise<ChatCompletionResult> {
     if (!this.config.apiKey) throw new LlmError("Missing API key for azure_openai");
     const endpoint = azureOpenAIEndpoint(this.config);
-    const parsed = await this.postJson<OpenAIChatCompletionResponse>(endpoint, {
+    const parsed = await this.postOpenAIChatJson(endpoint, {
       "api-key": this.config.apiKey,
       "Content-Type": "application/json",
       Accept: "application/json"
@@ -200,7 +244,7 @@ export class OpenAICompatibleChat {
           }
         : {}),
       temperature: this.config.temperature,
-      max_tokens: this.config.maxTokens,
+      max_tokens: this.outputTokenLimit(options),
       ...(options.responseFormat ? { response_format: options.responseFormat } : {}),
       stream: false
     }, options.signal);
@@ -236,13 +280,14 @@ export class OpenAICompatibleChat {
           }
         : {}),
       temperature: this.config.temperature,
-      max_tokens: this.config.maxTokens
+      max_tokens: this.outputTokenLimit(options)
     }, options.signal);
     return parseAnthropicMessagesResponse(parsed);
   }
 
   private async completeGoogle(messages: ChatMessage[], options: ChatCompletionOptions = {}): Promise<ChatCompletionResult> {
     if (!this.config.apiKey) throw new LlmError("Missing API key for google");
+    messages = googleTextMessages(messages);
     const endpoint = googleGenerateContentEndpoint(this.config);
     const system = messages.filter((message) => message.role === "system").map((message) => message.content).join("\n\n");
     const contents = googleContentsFromChatMessages(messages);
@@ -258,7 +303,7 @@ export class OpenAICompatibleChat {
       systemInstruction: system ? { parts: [{ text: system }] } : undefined,
       generationConfig: {
         temperature: this.config.temperature,
-        maxOutputTokens: this.config.maxTokens
+        maxOutputTokens: this.outputTokenLimit(options)
       },
       ...(options.tools?.length && options.toolChoice !== "none"
         ? {
@@ -266,7 +311,7 @@ export class OpenAICompatibleChat {
               functionDeclarations: options.tools.map((tool) => ({
                 name: tool.function.name,
                 ...(tool.function.description ? { description: tool.function.description } : {}),
-                parameters: tool.function.parameters ?? { type: "object" }
+                parametersJsonSchema: googleFunctionJsonSchema(tool.function.parameters ?? { type: "object" })
               }))
             }],
             toolConfig: { functionCallingConfig: { mode: "AUTO" } }
@@ -309,37 +354,85 @@ export class OpenAICompatibleChat {
     signal?: AbortSignal
   ): Promise<T> {
     ensureDirectConnectionForLocalModelEndpoint(endpoint);
+    const serializedBody = JSON.stringify(body);
     let lastError: unknown;
-    for (let attempt = 1; attempt <= this.config.maxRetries; attempt += 1) {
+    let authorityFailed = false;
+    const authorize = async () => {
+      try { await this.config.authorizeRequest?.(); }
+      catch (error) { authorityFailed = true; throw error; }
+    };
+    const attemptLimit=Math.max(1,this.config.maxRetries);
+    for (let attempt = 1; attempt <= attemptLimit; attempt += 1) {
       const controller = new AbortController();
       const abortFromCaller = () => controller.abort(signal?.reason);
       if (signal?.aborted) controller.abort(signal.reason);
       signal?.addEventListener("abort", abortFromCaller, { once: true });
       const timer = setTimeout(() => controller.abort(), this.config.timeoutMs);
       try {
-        const response = await fetch(endpoint, {
+        await authorize();
+        await beforeLlmHttpRequest(controller.signal);
+        const response = await fetchLlmProviderWithEvidence(this.config, endpoint, {
           method: "POST",
           headers,
-          body: JSON.stringify(body),
+          body: serializedBody,
           signal: controller.signal
-        });
+        }, recordLlmProviderAttempt);
         const text = await response.text();
         if (!response.ok) {
-          throw new Error(`HTTP ${response.status}: ${text.slice(0, 500)}`);
+          throw new LlmHttpResponseError(response.status, responseFormatUnavailable(text.slice(0, 500)));
         }
-        return JSON.parse(text) as T;
+        await authorize();
+        try { return JSON.parse(text) as T; }
+        catch { throw new LlmError("Model provider returned invalid JSON"); }
       } catch (error) {
+        if (authorityFailed) throw error;
+        // Keep the first provider failure visible when a local guard refuses a
+        // retry. Store status only: response bodies can contain sensitive data.
+        if (error instanceof Error && lastError instanceof LlmHttpResponseError
+          && ["AgentRuntimeProviderBudgetExceededError", "AgentRuntimeTokenBudgetExceededError", "AgentRuntimeBudgetExceededError"].includes(error.name)) {
+          const details = (error as { details?: Record<string, unknown> }).details;
+          Object.assign(error, { details: { ...details, previousProviderFailure: {
+            httpStatus: lastError.status, completedHttpAttempts: attempt - 1, retryRequestSent: false
+          } } });
+          // Job errors persist message text; keep the safe upstream cause there too.
+          error.message += ` (previous provider HTTP ${lastError.status}; retry not sent)`;
+        }
         lastError = error;
         if (signal?.aborted) break;
-        if (attempt >= this.config.maxRetries) break;
+        // A timeout/network loss or invalid successful response may already
+        // have consumed inference. Never resend that prompt automatically.
+        if (!(error instanceof LlmHttpResponseError) || ![408,429,500,502,503,504].includes(error.status)) break;
+        if (attempt >= attemptLimit) break;
         await new Promise((resolve) => setTimeout(resolve, Math.min(2000 * attempt, 8000)));
       } finally {
         clearTimeout(timer);
         signal?.removeEventListener("abort", abortFromCaller);
       }
     }
+    if (lastError instanceof LlmError || lastError instanceof Error
+      && ["AgentRuntimeProviderBudgetExceededError", "AgentRuntimeTokenBudgetExceededError", "AgentRuntimeBudgetExceededError"].includes(lastError.name)) throw lastError;
     throw new LlmError(lastError instanceof Error ? lastError.message : String(lastError));
   }
+
+  private async postOpenAIChatJson(
+    endpoint: string,
+    headers: Record<string, string>,
+    body: Record<string, unknown>,
+    signal?: AbortSignal,
+  ): Promise<OpenAIChatCompletionResponse> {
+    try {
+      return await this.postJson<OpenAIChatCompletionResponse>(endpoint, headers, body, signal);
+    } catch (error) {
+      if (!("response_format" in body) || !(error instanceof LlmHttpResponseError && error.responseFormatUnsupported)) throw error;
+      const { response_format: _unsupportedResponseFormat, ...fallbackBody } = body;
+      return this.postJson<OpenAIChatCompletionResponse>(endpoint, headers, fallbackBody, signal);
+    }
+  }
+}
+
+function responseFormatUnavailable(message: string): boolean {
+  return /response[_ ]format/iu.test(message)
+    && /(unavailable|unsupported|not supported|does not support|invalid_request_error)/iu.test(message);
 }
 
 function openAICompatibleEndpoint(apiBase: string): string {
@@ -466,8 +559,10 @@ function parseOpenAIChatCompletion(parsed: OpenAIChatCompletionResponse): ChatCo
       rawArguments
     }];
   });
-  const content = typeof message?.content === "string" ? message.content : "";
-  const reasoningContent = typeof message?.reasoning_content === "string" ? message.reasoning_content : "";
+  const { content, reasoningContent } = separateLeadingReasoning(
+    typeof message?.content === "string" ? message.content : "",
+    typeof message?.reasoning_content === "string" ? message.reasoning_content : undefined
+  );
   const audio = message?.audio && typeof message.audio === "object"
     ? {
         ...(typeof message.audio.id === "string" ? { id: message.audio.id } : {}),
@@ -607,6 +702,22 @@ interface GoogleGenerateContentResponse {
     candidatesTokenCount?: number;
     totalTokenCount?: number;
   };
+}
+
+function googleTextMessages(messages: ChatMessage[]): ChatMessage[] {
+  return messages.map((message) => {
+    if (!message.contentParts?.length) return message;
+    const text: string[] = [];
+    for (const part of message.contentParts) {
+      if (part.type !== "text") {
+        // This adapter currently serializes text and function calls only.
+        // Reject before transport instead of paying for a request with omitted evidence.
+        throw new LlmError(`Google native transport cannot serialize content part ${part.type}; no provider request was sent. Use a media-capable transport.`);
+      }
+      text.push(part.text);
+    }
+    return { ...message, content: text.join("\n") };
+  });
 }
 
 function googleContentsFromChatMessages(messages: ChatMessage[]): Array<{ role: "user" | "model"; parts: GoogleContentPart[] }> {

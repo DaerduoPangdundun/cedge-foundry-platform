@@ -14,6 +14,8 @@ import type { DataConnectionOperationStore } from "../storage/operation_store.js
 import { planDataConnectionOperationForRegistry } from "./operation_planner.js";
 
 export interface DataConnectionOperationExecutionOptions {
+  authorize?: () => Promise<void>;
+  authorizeWebhookDispatch?: () => Promise<void>;
   adapters?: DataConnectionConnectorAdapter[];
   signal?: AbortSignal;
   budget?: DataConnectionConnectorExecutionBudget;
@@ -56,11 +58,17 @@ export async function executeDataConnectionOperationForRegistry(
   request: DataConnectionOperationRequest & DataConnectionOperationListScope,
   options: DataConnectionOperationExecutionOptions = {}
 ): Promise<DataConnectionOperationResponse> {
+  await options.authorize?.();
   const operation = await executeConnectorBackedDataConnectionOperation(registry, options.adapters ?? [], request, {
     signal: options.signal,
     budget: options.budget,
-    rateLimits: options.rateLimits
+    rateLimits: options.rateLimits,
+    authorizeWebhookDispatch: async () => {
+      await options.authorize?.();
+      await options.authorizeWebhookDispatch?.();
+    }
   }) ?? planDataConnectionOperationForRegistry(registry, request);
+  await options.authorize?.();
   await store.write(operation, request);
   return {
     ok: operation.status !== "blocked",

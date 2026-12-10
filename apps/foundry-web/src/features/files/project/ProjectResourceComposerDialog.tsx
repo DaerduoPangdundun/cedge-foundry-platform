@@ -1,4 +1,5 @@
 import { Button, Icon, InputGroup, Spinner } from "@blueprintjs/core";
+import { ProjectFolderIcon } from "./ProjectFolderIcon";
 import type { ChangeEvent, DragEvent, FormEvent, Ref } from "react";
 import { useI18n } from "../../../i18n/context";
 import type { PendingUploadFile } from "../catalog/filesExplorerCatalog";
@@ -132,7 +133,7 @@ export function ProjectResourceComposerDialog({
                     ))}
                   </div>
                   <div className="project-upload-destination">
-                    <Icon icon="folder-open" />
+                    <ProjectFolderIcon open size={16} />
                     <span>{i18n.t("files.newResource.uploadDestination")}</span>
                     <strong>{uploadDestinationLabel}</strong>
                   </div>

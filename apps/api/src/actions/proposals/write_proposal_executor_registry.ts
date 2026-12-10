@@ -1,3 +1,4 @@
+import {runtimeAuthorizedExecutor} from "./write_proposal_runtime_executor.js";
 import { HttpRouteError } from "../../http/route_helpers.js";
 import type {
   PlatformGovernedWriteExecutorBinding,
@@ -26,13 +27,20 @@ export function governedWriteExecutorFor(
       500
     );
   }
-  if (matches[0]) return matches[0];
+  if (matches[0]) {
+    // A plugin's operation alias is not permission to run its executor under a different Action definition.
+    if (matches[0].actionTypeIds.some(id => options.actionRuntimeAuthority?.owns(id))
+      && (!identity.actionTypeId || !matches[0].actionTypeIds.includes(identity.actionTypeId))) {
+      throw new HttpRouteError("Plugin executor requires its actual contributed Action identity", 404);
+    }
+    return runtimeAuthorizedExecutor(matches[0], options);
+  }
   return options.executor
-    ? {
+    ? runtimeAuthorizedExecutor({
         actionTypeIds: [],
         executor: options.executor,
         ...(options.realWriteEnabled ? { realWriteEnabled: options.realWriteEnabled } : {})
-      }
+      }, options)
     : undefined;
 }
 

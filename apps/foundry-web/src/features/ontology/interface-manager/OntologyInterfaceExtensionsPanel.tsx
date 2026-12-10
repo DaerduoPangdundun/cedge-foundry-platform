@@ -20,12 +20,14 @@ import { InterfaceIcon, displayText } from "./OntologyInterfaceUi";
 import type { InterfaceCopy } from "./ontologyInterfaceCopy";
 
 export function InterfaceExtensionsPanel({
+  canEdit,
   copy,
   ontologyInterface,
   registry,
   saving,
   onSave
 }: {
+  canEdit: boolean;
   copy: InterfaceCopy;
   ontologyInterface: OntologyInterface;
   registry: OntologyRegistryResponse;
@@ -110,7 +112,7 @@ export function InterfaceExtensionsPanel({
       <section className="ontology-interface-extensions-panel">
         <header>
           <strong>{copy.extensions} <Tag minimal>{extensions.length}</Tag></strong>
-          <Popover
+          {canEdit ? <Popover
             content={picker}
             isOpen={pickerOpen && !confirming}
             placement="bottom-end"
@@ -124,7 +126,7 @@ export function InterfaceExtensionsPanel({
             }}
           >
             <Button disabled={saving} icon="plus" minimal text={zh ? "添加扩展" : "Add extension"} />
-          </Popover>
+          </Popover> : null}
         </header>
         {saveError ? <Callout intent="danger" icon="error">{saveError}</Callout> : null}
         {extensions.length ? (
@@ -141,13 +143,13 @@ export function InterfaceExtensionsPanel({
                   <Tag minimal>{contract.propertyRequirements.length} {copy.properties}</Tag>
                   <Tag minimal>{contract.linkTypeConstraints.length} {copy.linkTypes}</Tag>
                   <Tag minimal>{contract.actionTypeConstraints.length} {copy.actions}</Tag>
-                  <Button
+                  {canEdit ? <Button
                     aria-label={zh ? "移除扩展" : "Remove extension"}
                     disabled={saving}
                     icon="more"
                     minimal
                     onClick={() => setRemoveId(extension.id)}
-                  />
+                  /> : null}
                 </div>
               );
             })}
@@ -163,7 +165,7 @@ export function InterfaceExtensionsPanel({
 
       <LocalizedDialog
         className="ontology-interface-extension-confirm"
-        isOpen={Boolean(confirming)}
+        isOpen={canEdit && Boolean(confirming)}
         title={zh ? "扩展接口" : "Extend interface"}
         onClose={() => {
           if (!saving) setConfirmId(null);
@@ -227,7 +229,7 @@ export function InterfaceExtensionsPanel({
       </LocalizedDialog>
 
       <LocalizedDialog
-        isOpen={Boolean(removeId)}
+        isOpen={canEdit && Boolean(removeId)}
         title={zh ? "移除接口扩展" : "Remove interface extension"}
         onClose={() => {
           if (!saving) setRemoveId(null);

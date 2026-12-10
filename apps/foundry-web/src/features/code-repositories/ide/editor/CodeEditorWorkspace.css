@@ -353,6 +353,77 @@
   justify-content: center;
 }
 
+.code-task-runner-page {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 18px;
+  border: 1px solid #d8dde3;
+  border-radius: 3px;
+  background: #ffffff;
+  padding: 14px;
+}
+
+.code-task-runner-page-heading,
+.code-task-runner-page-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.code-task-runner-page-heading h3,
+.code-task-runner-page-heading p {
+  margin: 0;
+}
+
+.code-task-runner-page-heading p {
+  margin-top: 3px;
+  color: #5f6d7a;
+}
+
+.code-task-runner-history {
+  display: grid;
+  overflow: hidden;
+  border: 1px solid #d8dde3;
+  border-radius: 3px;
+}
+
+.code-task-runner-history > [role="row"] {
+  display: grid;
+  grid-template-columns: minmax(120px, 0.8fr) minmax(150px, 1fr) 110px minmax(170px, 1fr);
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  border: 0;
+  border-bottom: 1px solid #e5e9ed;
+  background: #ffffff;
+  color: #202b33;
+  padding: 7px 10px;
+  text-align: left;
+}
+
+.code-task-runner-history-row > .bp6-button-text {
+  display: contents;
+}
+
+.code-task-runner-history > button[role="row"] {
+  cursor: pointer;
+}
+
+.code-task-runner-history > button[role="row"]:hover {
+  background: #f3f7fb;
+}
+
+.code-task-runner-history > [role="row"]:last-of-type {
+  border-bottom: 0;
+}
+
+.code-task-runner-history > p {
+  margin: 0;
+  padding: 14px;
+  color: #5f6d7a;
+}
+
 .code-test-play-glyph::before {
   width: 0;
   height: 0;

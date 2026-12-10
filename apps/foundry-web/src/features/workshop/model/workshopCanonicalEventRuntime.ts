@@ -33,8 +33,10 @@ export function executeWorkshopCanonicalEvent({
 }): WorkshopCanonicalEventExecution {
   const eventIds = workshopEventIdsForTrigger(compiled.module, trigger);
   if (!eventIds.length) {
+    const state = cloneRuntimeState(initialState);
+    state.activePageId = currentPageId;
     return {
-      state: initialState,
+      state,
       touchedVariableIds: [],
       refreshRequested: false,
       unsupportedCommands: []

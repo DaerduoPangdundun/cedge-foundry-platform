@@ -23,7 +23,7 @@ import type {
   PlatformDataConnectionService,
   PlatformModelStudioService
 } from "../../core/runtime/platform_runtime_services.js";
-import type { PlatformProjectContextFilters } from "../../platform/projects/project_context_filtering.js";
+import type { PlatformProjectContextFilters } from "../../platform/projects/access/project_context_filtering.js";
 import type { DataConnectionProjectScope } from "../../data_connection/scope/project_scope.js";
 import type { DataConnectionMirrorDatasetPersistence } from "../../data_connection/storage/data_connection_mirror_dataset_persistence.js";
 import { dataConnectionScopeDiagnostics } from "../../data_connection/scope/scope.js";
@@ -797,7 +797,7 @@ async function trainedModelNodesAndEdges(
   return { nodes: trainedModelNodes, edges: trainedModelEdges, diagnostics };
 }
 
-async function graphFromRegistry(
+export async function graphFromRegistry(
   registry: DataConnectionRegistryResponse,
   request: PipelineGraphRequest,
   scope: PipelineGraphScope = {},

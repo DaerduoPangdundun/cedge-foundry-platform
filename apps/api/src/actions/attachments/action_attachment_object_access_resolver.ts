@@ -4,7 +4,7 @@ import {
   PLATFORM_PERMISSION_PROJECT_MANAGE
 } from "../../platform/identity/platform_auth.js";
 import type { PlatformProjectService } from "../../platform/projects/platform_project_contract.js";
-import { projectPermissionAccessElevation } from "../../platform/projects/platform_project_access_elevation.js";
+import { projectPermissionAccessElevation } from "../../platform/projects/access/platform_project_access_elevation.js";
 import type { ActionAttachmentObjectAccessResolver } from "./action_attachment_service.js";
 
 export function createActionAttachmentObjectAccessResolver(options: {

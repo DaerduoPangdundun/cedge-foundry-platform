@@ -1,7 +1,9 @@
 import type { MarketplaceInstallation } from "./marketplace.js";
+export type {MachineryObjectEditHistoryRequest, MachineryObjectEditHistoryResponse, MachineryObjectEditHistoryRow} from "./domains/machinery/machinery_object_edit_history.js";
+export type {MachineryObjectStateInterval, MachineryObjectStateProjection} from "./domains/machinery/machinery_object_state_projection.js";
 
-export { MACHINERY_RESOURCE_TYPE } from "./machinery_resource.js";
-export type { MachineryResourceType } from "./machinery_resource.js";
+export { MACHINERY_RESOURCE_TYPE } from "./domains/machinery/machinery_resource.js";
+export type { MachineryResourceType } from "./domains/machinery/machinery_resource.js";
 import type { PageEnvelope } from "./pagination.js";
 export const MACHINERY_DEFINITION_FILE_NAME =
   "machinery-definition.json" as const;
@@ -189,12 +191,21 @@ export type MachineryProcessLogBinding = {
     newState: string;
     timestamp: string;
     latest?: string;
+    /** Duration leading into this row's state transition (associated with oldState). */
     durationMillis?: string;
+    /** Duration of the new-state interval; distinct from the incoming transition duration above. */
+    stateDurationMillis?: string;
+    /** When mapped, only true admits a process to whole-lifetime metrics and paths. */
+    historyComplete?: string;
+    /** Separates observed segments so absent history never becomes an inferred transition duration. */
+    historySegmentId?: string;
     path?: string;
     actionTypeRid?: string;
     owningRid?: string;
   };
 };
+
+export * from "./domains/machinery/machinery_retained_history.js";
 
 export type MachineryProcessLogSource = "external_changelog" | "object_edit_history";
 export type MachineryProcessLogSetupMode = "managed" | "custom";
@@ -230,10 +241,10 @@ export type MachineryChangelogDatasetSource = {
 /**
  * Availability of the platform-managed Object edit-history source.
  *
- * The Ontology Object edit-history flag is an Object capability, but it is
- * not itself a Process Log datasource. Machinery must expose the separate
- * adapter capability so the setup UI never advertises an install path that
- * cannot produce an auditable log dataset.
+ * The Ontology Object edit-history flag is an Object capability. The platform
+ * adapter exposes that journal through a governed native Pipeline and indexed
+ * Process Log Object, so setup still verifies the published artifacts before
+ * connecting the source.
  */
 export type MachineryPlatformEditHistoryCapability = {
   status: "available" | "adapter_unavailable";
@@ -467,6 +478,9 @@ export type MachineryChangelogEvent = {
   isDeleted?: boolean;
   latest?: boolean;
   transitionDurationMillis?: number;
+  stateDurationMillis?: number;
+  historyComplete?: boolean;
+  historySegmentId?: string;
   path?: string[];
   actionTypeRid?: string;
   owningRid?: string;
@@ -486,6 +500,8 @@ export type MachineryProcessLogEvent = {
   stateDurationMillis?: number;
   /** Time spent moving from oldState into newState. */
   transitionDurationMillis?: number;
+  historyComplete?: boolean;
+  historySegmentId?: string;
   path: string[];
   actionTypeRid?: string;
   owningRid?: string;
@@ -676,6 +692,7 @@ export type MachineryRuntimeExploreResponse = {
   graphSelectionCount?: number;
   conformingCount?: number;
   deviatingCount?: number;
+  unknownCount?: number;
   paths: MachineryRuntimePathBucket[];
   duration: MachineryRuntimeDurationBucket[];
 };
@@ -852,7 +869,7 @@ function isMachineryProcessLogBinding(value: unknown): value is MachineryProcess
   if (!isRecord(value) || !isRecord(value.fields)) return false;
   const fields = value.fields;
   const requiredFields = ["logId", "processId", "oldState", "newState", "timestamp"] as const;
-  const optionalFields = ["latest", "durationMillis", "path", "actionTypeRid", "owningRid"] as const;
+  const optionalFields = ["latest", "durationMillis", "stateDurationMillis", "historyComplete", "historySegmentId", "path", "actionTypeRid", "owningRid"] as const;
   return isNonEmptyString(value.id)
     && isNonEmptyString(value.processObjectId)
     && isNonEmptyString(value.logObjectTypeId)

@@ -38,6 +38,7 @@ import type {
 } from "#shared/pipeline";
 
 export type PipelineBuilderRuntimeViewModelArgs = {
+  acknowledgeResourceMetadataUpdate: PipelineBuilderAppViewProps["projectBarProps"]["onResourceMetadataSaved"];
   activeProjectId: string;
   activeResourceId: string;
   actionMenuOpen: PipelineBuilderAppViewProps["graphContentProps"]["canvasProps"]["actionMenuOpen"];
@@ -92,7 +93,7 @@ export type PipelineBuilderRuntimeViewModelArgs = {
   datasetOutputSettings?: Record<string, PipelineDatasetOutputSettings>;
   dataPickerOpen: boolean;
   deployPanelLoading: PipelineBuilderAppViewProps["outputsPanelProps"]["deployLoading"];
-  deployPanelSessionKey: PipelineBuilderAppViewProps["outputsPanelProps"]["deployPanelSessionKey"];
+  deployPanelSession: PipelineBuilderAppViewProps["outputsPanelProps"]["deployPanelSession"];
   deployPipeline: PipelineBuilderAppViewProps["outputsPanelProps"]["onDeploy"];
   deployStarting: PipelineBuilderAppViewProps["projectBarProps"]["deployStarting"];
   exportPipeline: PipelineBuilderAppViewProps["projectBarProps"]["onExportPipeline"];

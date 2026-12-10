@@ -19,6 +19,7 @@ import {
   platformDatasetKernelReadModelFromDataConnectionMirrorGovernance
 } from "#shared/platform-dataset-kernel";
 import type { PlatformPersistenceService } from "../../core/persistence/platform_persistence_service.js";
+import { PlatformPersistenceConflictError } from "../../core/persistence/platform_persistence_helpers.js";
 import type { PlatformStorageOptions } from "../../core/persistence/platform_storage.js";
 import type {
   DataConnectionMirrorSchemaSnapshotFilters,
@@ -51,6 +52,7 @@ import { dataConnectionMirrorSchemaReviewFromRun } from "./mirror_schema_review_
 
 const DATA_CONNECTION_SOURCE_MIRROR_RECORD_TYPE = "source-mirror";
 const DATA_CONNECTION_MIRROR_SCHEMA_SNAPSHOT_RECORD_TYPE = "mirror-schema-snapshot";
+const MAX_CHECKPOINT_TRANSITION_ATTEMPTS = 8;
 
 export interface DataConnectionSourceMirrorStore {
   writeRun(
@@ -61,6 +63,11 @@ export interface DataConnectionSourceMirrorStore {
     checkpoint: DataConnectionSourceMirrorCheckpointRecord,
     scope?: DataConnectionProjectScope
   ): Promise<DataConnectionSourceMirrorCheckpointRecord>;
+  transitionCheckpoint(
+    checkpointId: string,
+    scope: DataConnectionProjectScope,
+    transition: (current: DataConnectionSourceMirrorCheckpointRecord) => DataConnectionSourceMirrorCheckpointRecord | undefined
+  ): Promise<DataConnectionSourceMirrorCheckpointRecord | undefined>;
   listMirrors(limit?: number, filters?: DataConnectionSourceMirrorFilters): Promise<DataConnectionSourceMirrorRecord[]>;
   listMirrorsPage(options?: DataConnectionSourceMirrorPageOptions): Promise<DataConnectionSourceMirrorPage>;
   health(filters?: DataConnectionSourceMirrorHealthFilters): Promise<DataConnectionSourceMirrorHealthResponse>;
@@ -99,6 +106,19 @@ export function createDataConnectionSourceMirrorStore(
     writeRun: (run, scope = {}) => writeDataConnectionSourceMirrorRun(run, scope, storage, options.persistence),
     writeCheckpoint: (checkpoint, scope = {}) =>
       writeDataConnectionSourceMirrorCheckpoint(checkpoint, scope, storage, options.persistence),
+    async transitionCheckpoint(checkpointId, scope, transition) {
+      for (let attempt = 1; ; attempt += 1) {
+        const current = await getStoredDataConnectionSourceMirrorCheckpoint(storage, options.persistence, checkpointId, scope);
+        if (!current) return undefined;
+        const next = transition(current);
+        if (!next) return undefined;
+        try {
+          return await writeDataConnectionSourceMirrorCheckpoint(next, scope, storage, options.persistence, current);
+        } catch (error) {
+          if (!(error instanceof PlatformPersistenceConflictError) || attempt >= MAX_CHECKPOINT_TRANSITION_ATTEMPTS) throw error;
+        }
+      }
+    },
     listMirrors: (limit = 30, filters = {}) =>
       listStoredDataConnectionSourceMirrors(storage, options.persistence, limit, filters),
     listMirrorsPage: (pageOptions = {}) =>
@@ -170,7 +190,8 @@ export async function writeDataConnectionSourceMirrorRun(
         kind: "data-connection.source-mirror-checkpoint.upsert",
         namespace,
         ...tenant,
-        checkpoint
+        checkpoint,
+        fromRun: true
       },
       ...(schemaSnapshot ? [{
         kind: "data-connection.mirror-schema-snapshot.upsert" as const,
@@ -411,7 +432,8 @@ export async function writeDataConnectionSourceMirrorCheckpoint(
   checkpoint: DataConnectionSourceMirrorCheckpointRecord,
   scope: DataConnectionProjectScope,
   storage: PlatformStorageOptions,
-  persistence?: PlatformPersistenceService
+  persistence?: PlatformPersistenceService,
+  expectedCheckpoint?: DataConnectionSourceMirrorCheckpointRecord
 ): Promise<DataConnectionSourceMirrorCheckpointRecord> {
   const namespace = storage.namespace?.trim() || "default";
   const tenant = {
@@ -426,7 +448,8 @@ export async function writeDataConnectionSourceMirrorCheckpoint(
       kind: "data-connection.source-mirror-checkpoint.upsert",
       namespace,
       ...tenant,
-      checkpoint
+      checkpoint,
+      ...(expectedCheckpoint ? { expectedCheckpoint } : {})
     }]
   });
   return checkpoint;

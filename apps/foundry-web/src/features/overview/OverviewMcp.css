@@ -1,0 +1,6 @@
+.overview-mcp-dialog { width: min(900px, calc(100vw - 32px)); }
+.overview-mcp-dialog .bp6-dialog-body { overflow-wrap: anywhere; }
+.overview-mcp-endpoint { display: block; margin: 12px 0; padding: 12px; background: #f4f4f4; overflow-wrap: anywhere; }
+.overview-mcp-dialog .developer-console-mcp__tools { margin-top: 16px; }
+.overview-mcp-dialog .developer-console-mcp__tools header { display: flex; align-items: center; gap: 12px; }
+.overview-mcp-dialog .developer-console-mcp__tools h2 { flex: 1; font-size: 18px; }

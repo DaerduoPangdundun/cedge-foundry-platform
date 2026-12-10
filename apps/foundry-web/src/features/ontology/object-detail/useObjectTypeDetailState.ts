@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { OntologyPropertyDefinition } from "#shared/ontology";
 import { useI18n } from "../../../i18n/context";
-import { isRelatedLink, objectRecordCount, objectRecordCountStatus } from "../../../shared/ontology-relations";
-import type { ActionType, CreateObjectTypeProperty, DataSource, LinkType, ObjectDetailTab, ObjectType, ObjectTypeConfigForm, OntologySourceMapping, QueryPattern } from "../../../shared/types";
+import { objectRecordCount, objectRecordCountStatus, relatedOntologyLinks } from "../../../shared/ontology-relations";
+import type { ActionType, CreateObjectTypeProperty, DataSource, LinkType, ObjectDetailTab, ObjectType, ObjectTypeConfigForm, OntologySourceMapping, QueryPattern, SaveObjectTypeConfig } from "../../../shared/types";
 import { applyObjectTypeConfigForm, isRelatedAction, isRelatedPattern, isRelatedSource, objectTypeConfigChanged, objectTypeConfigForm, objectTypeDisplayName, objectTypeProperties } from "../../../shared/foundry-model";
 import {
   actionSummaryCounts,
@@ -12,9 +12,9 @@ import {
   buildObjectProperties,
   buildObjectSourceColumns,
   mappedColumnCount as getMappedColumnCount,
-  ontologyPropertyTypeAcceptsSourceType,
   objectConfigReferenceValidation,
   objectPropertyDraftValidation,
+  objectSourceColumnAvailable,
   objectValidationState,
   requiredPropertyCount as getRequiredPropertyCount
 } from "./ObjectTypeDetailModel";
@@ -22,6 +22,9 @@ import type { ObjectRegistryValidation } from "./ObjectTypeDetailModel";
 
 type UseObjectTypeDetailStateArgs = {
   objectType: ObjectType;
+  objectScopeKey: string;
+  projectId?: string | null;
+  objectTypes: ObjectType[];
   links: LinkType[];
   actionTypes: ActionType[];
   dataSources: DataSource[];
@@ -31,11 +34,14 @@ type UseObjectTypeDetailStateArgs = {
   activeTab: ObjectDetailTab;
   configurationLocked?: boolean;
   onTabChange: (tab: ObjectDetailTab) => void;
-  onSaveConfig: (objectType: ObjectType) => Promise<void>;
+  onSaveConfig: SaveObjectTypeConfig;
 };
 
 export function useObjectTypeDetailState({
   objectType,
+  objectScopeKey,
+  projectId,
+  objectTypes,
   links,
   actionTypes,
   dataSources,
@@ -49,6 +55,7 @@ export function useObjectTypeDetailState({
   const i18n = useI18n();
   const [configForm, setConfigForm] = useState<ObjectTypeConfigForm>(() => objectTypeConfigForm(objectType));
   const [draftProperties, setDraftProperties] = useState(() => editablePropertiesForObjectType(objectType));
+  const [appearanceDraft, setAppearanceDraft] = useState<Pick<ObjectType, "icon" | "iconColor">>();
   const [propertyEditorOpen, setPropertyEditorOpen] = useState(false);
   const [selectedPropertyId, setSelectedPropertyId] = useState<string | null>(null);
   const previousObjectTypeId = useRef(objectType.id);
@@ -57,11 +64,15 @@ export function useObjectTypeDetailState({
 
   useEffect(() => {
     setConfigForm(objectTypeConfigForm(objectType));
-  }, [objectType.id, objectType.draftId, objectConfigResetKey]);
+  }, [objectScopeKey, objectType.draftId, objectConfigResetKey]);
 
   useEffect(() => {
     setDraftProperties(editablePropertiesForObjectType(objectType));
-  }, [objectType.id, objectType.draftId, objectPropertiesResetKey]);
+  }, [objectScopeKey, objectType.draftId, objectPropertiesResetKey]);
+
+  useEffect(() => {
+    setAppearanceDraft(undefined);
+  }, [objectScopeKey, objectType.draftId, objectType.icon, objectType.iconColor]);
 
   useEffect(() => {
     if (previousObjectTypeId.current !== objectType.id) {
@@ -70,15 +81,17 @@ export function useObjectTypeDetailState({
     }
     setPropertyEditorOpen(false);
     setSelectedPropertyId(null);
-  }, [objectType.id]);
+  }, [objectScopeKey, objectType.id]);
 
   const editableObjectType = {
     ...applyObjectTypeConfigForm(objectType, configForm),
+    ...appearanceDraft,
     properties: draftProperties
   };
   const configChanged = objectTypeConfigChanged(objectType, configForm)
-    || objectTypePropertiesChanged(objectType, draftProperties);
-  const relatedLinks = links.filter((link) => isRelatedLink(editableObjectType, link));
+    || objectTypePropertiesChanged(objectType, draftProperties)
+    || Boolean(appearanceDraft);
+  const relatedLinks = relatedOntologyLinks(editableObjectType, objectTypes, links, projectId);
   const relatedActions = actionTypes.filter((action) => isRelatedAction(editableObjectType, action));
   const relatedSources = dataSources.filter((source) => isRelatedSource(editableObjectType, source));
   const relatedPatterns = queryPatterns.filter((pattern) => isRelatedPattern(editableObjectType, pattern));
@@ -87,7 +100,8 @@ export function useObjectTypeDetailState({
   const sourceColumns = buildObjectSourceColumns(
     editableObjectType.id,
     sourceMappings,
-    editableObjectType.dataSources ?? []
+    editableObjectType.dataSources ?? [],
+    editableObjectType
   );
   const selectedProperty = properties.find((property) => property.id === selectedPropertyId) ?? properties[0] ?? null;
   const mappedColumnCount = getMappedColumnCount(configuredProperties);
@@ -116,6 +130,7 @@ export function useObjectTypeDetailState({
   const { generatedActionCount, approvalActionCount } = actionSummaryCounts(actionRows);
 
   function updateConfigForm(patch: Partial<ObjectTypeConfigForm>) {
+    if (configurationLocked) return;
     setConfigForm((current) => {
       const next = { ...current, ...patch };
       if (patch.name !== undefined && current.label.trim() === current.name.trim()) {
@@ -128,14 +143,19 @@ export function useObjectTypeDetailState({
   function resetConfigForm() {
     setConfigForm(objectTypeConfigForm(objectType));
     setDraftProperties(editablePropertiesForObjectType(objectType));
+    setAppearanceDraft(undefined);
   }
 
   function createProperty(property: CreateObjectTypeProperty) {
+    if (configurationLocked) return;
     const normalizedId = property.id.trim();
     if (
       !normalizedId
       || draftProperties.some((item) => item.id.trim() === normalizedId || (item.apiName ?? item.id).trim() === normalizedId)
     ) return;
+    const sourceField = property.sourceField?.trim();
+    if (sourceField && !sourceColumns.some((column) => column.sourceField === sourceField
+      && objectSourceColumnAvailable(column, { id: normalizedId, type: property.type }, properties))) return;
     setDraftProperties((current) => [
       ...current,
       {
@@ -153,7 +173,7 @@ export function useObjectTypeDetailState({
               : [{ id: "field_1", apiName: "field_1", label: "Field 1", type: "string" as const }] }
           : {}),
         ...(property.mediaSourceRid?.trim() ? { mediaSourceRid: property.mediaSourceRid.trim() } : {}),
-        ...(property.sourceField?.trim() ? { sourceField: property.sourceField.trim() } : {})
+        ...(sourceField ? { sourceField } : {})
       }
     ]);
     setSelectedPropertyId(normalizedId);
@@ -161,11 +181,12 @@ export function useObjectTypeDetailState({
   }
 
   function updateProperty(propertyId: string, patch: Partial<OntologyPropertyDefinition>) {
+    if (configurationLocked) return;
     setDraftProperties((current) => updateEditableProperty(current, propertyId, patch));
   }
 
   function copyConditionalFormatting(sourcePropertyId: string, targetPropertyId: string): boolean {
-    if (!targetPropertyId || sourcePropertyId === targetPropertyId) return false;
+    if (configurationLocked || !targetPropertyId || sourcePropertyId === targetPropertyId) return false;
     const source = draftProperties.find((property) => property.id === sourcePropertyId);
     if (!source?.conditionalFormatting?.length) return false;
     const copiedRules = source.conditionalFormatting.map((rule) => ({
@@ -178,6 +199,7 @@ export function useObjectTypeDetailState({
   }
 
   function deleteProperty(propertyId: string) {
+    if (configurationLocked) return;
     if (!canDeleteEditableProperty(draftProperties, propertyId, configForm)) return;
     setDraftProperties((current) => current.filter((candidate) => candidate.id !== propertyId));
     setSelectedPropertyId((current) => current === propertyId ? null : current);
@@ -185,33 +207,34 @@ export function useObjectTypeDetailState({
   }
 
   function mapPropertyToSourceField(propertyId: string, sourceField?: string) {
+    if (configurationLocked) return false;
+    const property = properties.find((candidate) => candidate.id === propertyId);
+    if (!property || property.derived) return false;
     if (!sourceField) {
       updateProperty(propertyId, { sourceField: undefined });
       return true;
     }
-    const property = properties.find((candidate) => candidate.id === propertyId);
     const column = sourceColumns.find((candidate) => candidate.sourceField === sourceField);
-    if (!property || !column || column.ambiguous) return false;
-    if (column.mappedPropertyId && column.mappedPropertyId !== propertyId) return false;
-    if (column.sourceType && !ontologyPropertyTypeAcceptsSourceType(property.type, column.sourceType)) return false;
-    if (properties.some((candidate) => candidate.id !== propertyId && candidate.isMapped && candidate.source === sourceField)) return false;
+    if (!column || !objectSourceColumnAvailable(column, property, properties)) return false;
     updateProperty(propertyId, { sourceField });
     return true;
   }
 
   function automapProperties() {
+    if (configurationLocked) return { assignments: {}, mappedCount: 0, skippedCount: 0 };
     const result = automapObjectProperties(properties, sourceColumns);
     if (!result.mappedCount) return result;
     setDraftProperties((current) => current.map((property) => {
-      const sourceField = result.assignments[property.id];
-      return sourceField ? { ...property, sourceField } : property;
+      return Object.hasOwn(result.assignments, property.id)
+        ? { ...property, sourceField: result.assignments[property.id] }
+        : property;
     }));
     return result;
   }
 
   function saveConfigDraft() {
     if (configHasValidationErrors || configurationLocked) return;
-    onSaveConfig(editableObjectType);
+    void onSaveConfig(editableObjectType, { retainLocalOnFailure: false });
   }
 
   return {
@@ -246,6 +269,7 @@ export function useObjectTypeDetailState({
     openPropertyEditor: () => setPropertyEditorOpen(true),
     resetConfigForm,
     saveConfigDraft,
+    setAppearanceDraft,
     selectProperty: setSelectedPropertyId,
     updateProperty,
     updateConfigForm

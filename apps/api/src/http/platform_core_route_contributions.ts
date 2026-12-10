@@ -1,3 +1,4 @@
+import {handleCadResultDownload} from "../routes/mcp/cad_result_download.js";
 import { runtimeCapabilityService } from "../core/runtime/runtime_capabilities.js";
 import {
   platformOperationalApplicationRefreshConfig,
@@ -15,6 +16,11 @@ import { handleAgentRoutes } from "../routes/agents.js";
 import { handleAssetGraphRoutes } from "../routes/asset_graph.js";
 import { handleAnalysisRoutes } from "../routes/analysis.js";
 import { handleApplicationRoutes } from "../routes/applications.js";
+import { startFreeApplicationTaskWorker, getFreeApplicationTaskService } from "../platform/applications/tasks/free_application_task_service.js";
+import { platformCoreApplicationContext } from "../presets/core/platform_core_runtime_applications.js";
+import {handleApplicationResultShareRoutes} from "../routes/application_result_shares.js";
+import {createFreeApplicationSharingHandler} from "../routes/free_application_shares.js";
+import {createDrawingReviewShareCapability} from "../platform/applications/capabilities/drawing_review_share.js";
 import { handleDeveloperApplicationRoutes } from "../routes/developer_applications.js";
 import { handleOsdkRegistryRoutes } from "../routes/osdk_registry.js";
 import { handleAssistantRoutes } from "../routes/assistant.js";
@@ -23,7 +29,6 @@ import { handleCodeRoutes } from "../routes/code.js";
 import { handleControlPanelRoutes } from "../routes/control_panel.js";
 import { handleDataConnectionRoutes } from "../routes/data_connection.js";
 import { handleDocumentContentRoutes } from "../routes/document_content.js";
-import { handleFoundryCodeRoutes } from "../routes/foundry_code.js";
 import { handleFoundryConfigRoutes } from "../routes/foundry_config.js";
 import { handleGovernedWriteRoutes } from "../routes/governed_write.js";
 import { handleGovernedTaskRoutes } from "../routes/governed_tasks.js";
@@ -33,6 +38,8 @@ import { handleMarketplaceRoutes } from "../routes/marketplace.js";
 import { handleMachineryRoutes } from "../routes/machinery.js";
 import { handleMapTileRoutes } from "../routes/map_tiles.js";
 import { handleMcpRoutes } from "../routes/mcp.js";
+import { createFileUploadStore } from "../platform/projects/file-operations/file_upload_store.js";
+import {handleMcpOutboundRoutes} from "../routes/mcp_outbound.js";
 import { handleMemoryRoutes } from "../routes/memory.js";
 import { handleModelResourceRoutes } from "../routes/model_resources.js";
 import { handleModelStudioRoutes } from "../routes/model_studio.js";
@@ -41,6 +48,8 @@ import { handleOntologyRoutes } from "../routes/ontology.js";
 import { handlePersistenceRoutes } from "../routes/persistence.js";
 import { handlePipelineRoutes } from "../routes/pipeline.js";
 import { handleProjectRoutes } from "../routes/projects.js";
+import { handleCadModelingRoutes } from "../routes/cad_modeling.js";
+import { handleTextileRoutes } from "../routes/textile.js";
 import { handleProjectionRoutes } from "../routes/projections.js";
 import { handleResourceManagementRoutes } from "../routes/resource_management.js";
 import { handleRuntimeRoutes } from "../routes/runtime.js";
@@ -50,8 +59,12 @@ import {
 import { handleSqlStudioRoutes } from "../routes/sql_studio.js";
 import { handleSystemRoutes } from "../routes/system.js";
 import { handleToolRoutes } from "../routes/tools.js";
+import { authorizeFreeApplicationBoundToolResult } from "../routes/free_application_results.js";
 import { handleVectorStoreRoutes } from "../routes/vector_store.js";
 import { handleWorkflowLineageRoutes } from "../routes/workflow_lineage.js";
+import { handleWorkflowCatalogRoutes } from "../routes/workflow_catalog.js";
+import { handleWorkflowExecutionRoutes } from "../routes/workflow_execution.js";
+import { handleWorkflowNativeOperationRoutes } from "../routes/workflow_native_operations.js";
 import { handleWorkshopRoutes } from "../routes/workshop.js";
 import { noopRouteHandler, route, serviceRoute, type PlatformRouteContribution } from "./platform_route_types.js";
 import { createPlatformCoreMaterializationWorkerService } from "../presets/core/platform_core_runtime_materialization.js";
@@ -62,10 +75,10 @@ import { handlePlatformNotepadAiAuditRoutes } from "../notepad_ai/audit/platform
 import { handlePlatformNotepadAiJobRoutes } from "../notepad_ai/jobs/platform_notepad_ai_job_routes.js";
 import { handlePlatformNotepadAiSessionRoutes } from "../notepad_ai/sessions/platform_notepad_ai_session_routes.js";
 import { createPlatformBlobStore } from "../core/persistence/platform_blob_store.js";
-import { readActiveOntologyObjectIndex } from "../platform/objects/platform_object_index_lifecycle.js";
+import { readActiveOntologyObjectIndex } from "../platform/objects/index/platform_object_index_lifecycle.js";
 import { ActionAttachmentService } from "../actions/attachments/action_attachment_service.js";
 import { ActionMediaService } from "../actions/attachments/action_media_service.js";
-import { createSimulationWorkerFleetCapacityHandoffService } from "../platform/simulation/simulation_worker_fleet_capacity_handoff_service.js";
+import { createSimulationWorkerFleetCapacityHandoffService } from "../platform/simulation/workers/fleet/simulation_worker_fleet_capacity_handoff_service.js";
 
 function createActionBlobStore(appRoot: string, namespace: string) {
   const blobBackend = platformBlobBackendConfig();
@@ -123,6 +136,7 @@ export const PLATFORM_SERVICE_ROUTES_BEFORE_PLUGINS: PlatformRouteContribution[]
     return (request, response, url) => handlePersistenceRoutes(request, response, url, {
       persistence,
       materializationWorker,
+      materializationNamespace: runtime.id,
       auth
     });
   }, ["/api/runtime/persistence"]),
@@ -147,28 +161,58 @@ export const PLATFORM_SERVICE_ROUTES_BEFORE_PLUGINS: PlatformRouteContribution[]
       scheduler,
       auth
     }), ["/api/runtime/agents/sessions/cleanup-scheduler"]),
-  serviceRoute("core.tools", "tools", (tools, { runtime, auth }) => {
+  serviceRoute("core.tools", "tools", (tools, { appRoot, runtime, auth }) => {
     const projects = runtimeCapabilityService(runtime, "core.projects", "projects");
+    const memory = runtimeCapabilityService(runtime, "core.memory", "memory");
+    const agents = runtimeCapabilityService(runtime,"core.agents","agents");
+    const persistence = runtimeCapabilityService(runtime,"core.persistence","persistence");
+    const developerApplications = runtimeCapabilityService(runtime, "core.developer-applications", "developerApplications");
+    const applicationTasks = projects && agents && auth?.resolveObjectSecurityPrincipal && persistence?.freeApplicationAnalysis && persistence.withAdvisoryLock
+      ? getFreeApplicationTaskService(platformCoreApplicationContext({projects, agents, tools, persistence}, {auth, appRoot, persistenceNamespace: runtime.id})) : undefined;
     return (request, response, url) => handleToolRoutes(request, response, url, {
       tools,
       projects,
-      auth
+      memory,
+      agents,
+      auth,
+      developerApplications,
+      applicationTasks,
+      applicationResults: projects && agents && auth?.resolveObjectSecurityPrincipal
+        ? (request, record) => authorizeFreeApplicationBoundToolResult(request, { projects, agents, auth, tools }, record) : undefined
     });
   }, ["/api/tools", "/api/toolboxes", "/api/tool-results"]),
+  {id:"core.cad-result-download",requiredCapabilityIds:["core.cad","core.tools","core.projects"],buildRouteEntry:({runtime,auth})=>{
+    const cad=runtimeCapabilityService(runtime,"core.cad","cad"),tools=runtimeCapabilityService(runtime,"core.tools","tools"),projects=runtimeCapabilityService(runtime,"core.projects","projects");
+    return route("core.cad-result-download",(request,response,url)=>handleCadResultDownload(request,response,url,{cad,tools,projects,auth}),["/api/mcp/cad/result"]);
+  }},
   serviceRoute("core.mcp", "mcp", (mcp, { runtime, auth }) => {
+    const tools = runtimeCapabilityService(runtime, "core.tools", "tools");
+    const mcpTasks = runtimeCapabilityService(runtime, "core.mcp-tasks", "mcpTasks");
+    const persistence = runtimeCapabilityService(runtime, "core.persistence", "persistence");
+    const savedCadUploads = persistence ? createFileUploadStore(persistence, runtime.id) : undefined;
     const projects = runtimeCapabilityService(runtime, "core.projects", "projects");
     const logic = runtimeCapabilityService(runtime, "core.logic", "logic");
     const objects = runtimeCapabilityService(runtime, "core.objects", "objects");
     const identity = runtimeCapabilityService(runtime, "core.identity", "identity");
+    const developerApplications = runtimeCapabilityService(runtime, "core.developer-applications", "developerApplications");
     return (request, response, url) => handleMcpRoutes(request, response, url, {
+      oauth: runtimeCapabilityService(runtime, "core.mcp-oauth", "mcpOAuth"),
+      savedCadUploads,
       mcp,
+      mcpTasks,
+      tools,
       logic,
       objects,
       identity,
       projects,
-      auth
+      auth,
+      developerApplications
     });
   }, ["/api/mcp"]),
+  serviceRoute("core.mcp-outbound", "mcpOutbound", (mcpOutbound, {runtime, auth}) => {
+    const projects = runtimeCapabilityService(runtime, "core.projects", "projects");
+    return (request, response, url) => handleMcpOutboundRoutes(request, response, url, {mcpOutbound, auth, projects});
+  }, ["/api/mcp-outbound/connection"]),
   controlPanelRoute(),
   foundryConfigRoute(),
   serviceRoute("core.marketplace", "marketplace", (marketplace, { runtime, auth }) => {
@@ -183,6 +227,7 @@ export const PLATFORM_SERVICE_ROUTES_BEFORE_PLUGINS: PlatformRouteContribution[]
   notepadDocxRoute(),
   notepadCollaborationRoute(),
   projectRoute(),
+  cadModelingRoute(),
   resourceManagementRoute(),
   serviceRoute("core.code", "code", (code, { runtime, auth }) => {
     const projects = runtimeCapabilityService(runtime, "core.projects", "projects");
@@ -192,14 +237,6 @@ export const PLATFORM_SERVICE_ROUTES_BEFORE_PLUGINS: PlatformRouteContribution[]
       auth
     });
   }, ["/api/code"]),
-  serviceRoute("core.code", "code", (code, { runtime, auth }) => {
-    const projects = runtimeCapabilityService(runtime, "core.projects", "projects");
-    return (request, response, url) => handleFoundryCodeRoutes(request, response, url, {
-      code,
-      projects,
-      auth
-    });
-  }, ["/api/foundry-code"]),
   serviceRoute("core.data-connections", "dataConnection", (dataConnection, { runtime, auth }) => {
     const projects = runtimeCapabilityService(runtime, "core.projects", "projects");
     const streamKernel = runtimeCapabilityService(
@@ -226,6 +263,22 @@ export const PLATFORM_SERVICE_ROUTES_BEFORE_PLUGINS: PlatformRouteContribution[]
   pipelineRoute(),
   sqlStudioRoute(),
   workflowLineageRoute(),
+  serviceRoute("core.workflow-native", "workflowNativeOperations", (nativeOperations, { runtime, auth }) => {
+    const projects = runtimeCapabilityService(runtime, "core.projects", "projects");
+    const workflow = runtimeCapabilityService(runtime, "core.workflow-execution", "workflowExecution");
+    return (request, response, url) => handleWorkflowNativeOperationRoutes(request, response, url, { nativeOperations, execution: workflow?.service(), projects, auth });
+  }, ["/api/workflows/native-operations", "/api/workflow-runs"]),
+  serviceRoute("core.workflow-execution", "workflowExecution", (workflow, { runtime, auth }) => {
+    const projects = runtimeCapabilityService(runtime, "core.projects", "projects");
+    return (request, response, url) => handleWorkflowExecutionRoutes(request, response, url, { execution: workflow.service(), executionEnabled: scope => workflow.supports(scope), projects, auth });
+  }, ["/api/workflow-runs"]),
+  serviceRoute("core.workflow-catalog", "workflowCatalog", (catalog, { runtime, auth }) => {
+    const projects = runtimeCapabilityService(runtime, "core.projects", "projects");
+    const logic = runtimeCapabilityService(runtime, "core.logic", "logic");
+    const agents = runtimeCapabilityService(runtime, "core.agents", "agents");
+    const nativeOperations = runtimeCapabilityService(runtime, "core.workflow-native", "workflowNativeOperations");
+    return (request, response, url) => handleWorkflowCatalogRoutes(request, response, url, { catalog, projects, logic, agents, auth, nativeOperations });
+  }, ["/api/workflows"]),
   aipControlRoute(),
   aiRoute(),
   actionRoute(),
@@ -234,8 +287,10 @@ export const PLATFORM_SERVICE_ROUTES_BEFORE_PLUGINS: PlatformRouteContribution[]
     const developerApplications = runtimeCapabilityService(runtime, "core.developer-applications", "developerApplications");
     const code = runtimeCapabilityService(runtime, "core.code", "code");
     const objects = runtimeCapabilityService(runtime, "core.objects", "objects");
+    const functionModelAuthority = runtimeCapabilityService(runtime, "core.function-model-authority", "functionModelAuthority");
     return (request, response, url) => handleLogicRoutes(request, response, url, {
       logic,
+      functionModelAuthority,
       code,
       objects,
       projects,
@@ -343,7 +398,8 @@ export const PLATFORM_SERVICE_ROUTES_BEFORE_PLUGINS: PlatformRouteContribution[]
   publicAgentLiteRoute(),
   agentRoute(),
   workshopRoute(),
-  serviceRoute("core.applications", "applications", (applications, { runtime, auth }) => {
+  applicationResultShareRoute(),
+  serviceRoute("core.applications", "applications", (applications, { appRoot, runtime, auth }) => {
     const projects = runtimeCapabilityService(runtime, "core.projects", "projects");
     const ontology = runtimeCapabilityService(runtime, "core.ontology", "ontology");
     const objects = runtimeCapabilityService(runtime, "core.objects", "objects");
@@ -354,7 +410,14 @@ export const PLATFORM_SERVICE_ROUTES_BEFORE_PLUGINS: PlatformRouteContribution[]
     const logic = runtimeCapabilityService(runtime, "core.logic", "logic");
     const proposals = runtimeCapabilityService(runtime, "write.proposals", "writeProposals");
     const persistence = runtimeCapabilityService(runtime, "core.persistence", "persistence");
+    const freeApplicationNative = runtimeCapabilityService(runtime,"core.applications.native","freeApplicationNative");
+    const freeApplicationRead=runtimeCapabilityService(runtime,"core.applications.read","freeApplicationRead");
+    const freeApplicationConnectorRead=runtimeCapabilityService(runtime,"core.applications.connector-read","freeApplicationConnectorRead");
+    const freeApplicationLogic=runtimeCapabilityService(runtime,"core.applications.logic","freeApplicationLogic");
+    const applicationContext = platformCoreApplicationContext({projects,agents,tools,persistence,freeApplicationNative,freeApplicationRead,freeApplicationConnectorRead,freeApplicationLogic}, {auth,appRoot,persistenceNamespace:runtime.id});
+    startFreeApplicationTaskWorker(applicationContext);
     return (request, response, url) => handleApplicationRoutes(request, response, url, {
+      ...applicationContext,
       applications,
       agents,
       projects,
@@ -372,7 +435,7 @@ export const PLATFORM_SERVICE_ROUTES_BEFORE_PLUGINS: PlatformRouteContribution[]
       operationalSceneReadPolicy: platformOperationalApplicationSceneReadConfig(),
       capabilityAvailable: (capabilityId) => runtime.capabilities.has(capabilityId)
     });
-  }, ["/api/apps", "/api/operational-apps"]),
+  }, ["/api/apps", "/api/operational-apps", "/api/free-apps"]),
   serviceRoute("core.developer-applications", "developerApplications", (developerApplications, { runtime, auth }) => {
     const projects = runtimeCapabilityService(runtime, "core.projects", "projects");
     return async (request, response, url) => {
@@ -471,6 +534,8 @@ function governedWriteRoute(): PlatformRouteContribution {
         : undefined;
       return route("governed-write", proposals && dryRuns && executions
         ? (request, response, url) => handleGovernedWriteRoutes(request, response, url, {
+            actionReminders: runtimeCapabilityService(runtime, "core.actions.reminders", "actionReminders"),
+            actionPrincipals: runtimeCapabilityService(runtime, "core.actions.principals", "actionPrincipals"),
             proposals,
             persistence,
             attachments,
@@ -714,7 +779,9 @@ function actionRoute(): PlatformRouteContribution {
       const developerApplications = runtimeCapabilityService(runtime, "core.developer-applications", "developerApplications");
       return route("core.actions", actions
         ? (request, response, url) => handleActionRoutes(request, response, url, {
+            actionPrincipals: runtimeCapabilityService(runtime, "core.actions.principals", "actionPrincipals"),
             actions,
+            logic: runtimeCapabilityService(runtime, "core.logic", "logic"),
             foundryConfig,
             objects,
             identity,
@@ -726,6 +793,7 @@ function actionRoute(): PlatformRouteContribution {
             schedules,
             ontology,
             actionTestRuns,
+            namespace: runtime.id,
             controlPanel,
             developerApplications,
             auth
@@ -813,6 +881,7 @@ function agentRoute(): PlatformRouteContribution {
       const voiceMediaStore = createPlatformBlobStore(appRoot, { namespace: runtime.id });
       return route("core.agents", agents
         ? (request, response, url) => handleAgentRoutes(request, response, url, {
+            agentJobReviews: runtimeCapabilityService(runtime, "core.agents.job-reviews", "agentJobReviews"),
             agents,
             objects,
             tools,
@@ -847,6 +916,18 @@ function publicAgentLiteRoute(): PlatformRouteContribution {
         : noopRouteHandler, ["/api/public/agent-lite"]);
     }
   };
+}
+
+function applicationResultShareRoute():PlatformRouteContribution {
+  return {id:"core.applications.result-shares",buildRouteEntry:({appRoot,runtime,auth})=>{
+    const projects=runtimeCapabilityService(runtime,"core.projects","projects"),agents=runtimeCapabilityService(runtime,"core.agents","agents"),
+      tools=runtimeCapabilityService(runtime,"core.tools","tools"),persistence=runtimeCapabilityService(runtime,"core.persistence","persistence"),rateLimits=runtimeCapabilityService(runtime,"core.rate-limits","rateLimits");
+    const context=platformCoreApplicationContext({projects,agents,tools,persistence},{auth,appRoot,persistenceNamespace:runtime.id});
+    const capabilities=projects&&agents&&tools?[createDrawingReviewShareCapability(context)]:[];
+    const sharing=createFreeApplicationSharingHandler({...context,rateLimits});
+    return route("core.applications.result-shares",async(request,response,url)=>await sharing(request,response,url)
+      ||await handleApplicationResultShareRoutes(request,response,url,{...context,rateLimits,capabilities}),["/api/free-apps","/api/public/result-shares","/api/public/application-shares"]);
+  }};
 }
 
 function workshopRoute(): PlatformRouteContribution {
@@ -903,6 +984,14 @@ function workshopRoute(): PlatformRouteContribution {
   };
 }
 
+function cadModelingRoute(): PlatformRouteContribution {
+  return {id:"core.cad-modeling",requiredCapabilityIds:["core.projects"],buildRouteEntry:({runtime,auth})=>{
+    const projects=runtimeCapabilityService(runtime,"core.projects","projects");
+    const liveOwner=runtimeCapabilityService(runtime,"core.cad","cad");
+    return route("core.cad-modeling",(request,response,url)=>handleCadModelingRoutes(request,response,url,{projects,auth,liveOwner}),["/api/cad"]);
+  }};
+}
+
 function projectRoute(): PlatformRouteContribution {
   return {
     id: "core.projects",
@@ -916,7 +1005,7 @@ function projectRoute(): PlatformRouteContribution {
       const persistence = runtimeCapabilityService(runtime, "core.persistence", "persistence");
       const foundryConfig = runtimeCapabilityService(runtime, "core.foundry-config", "foundryConfig");
       return route("core.projects", projects
-          ? (request, response, url) => handleProjectRoutes(request, response, url, {
+          ? async (request, response, url) => await handleTextileRoutes(request, response, url, { projects, auth }) || handleProjectRoutes(request, response, url, {
             projects,
             actions,
             logic,
@@ -928,7 +1017,7 @@ function projectRoute(): PlatformRouteContribution {
             objectIndexNamespace: runtime.id,
             auth
           })
-        : noopRouteHandler, ["/api/projects"]);
+        : noopRouteHandler, ["/api/projects", "/api/textile"]);
     }
   };
 }
@@ -976,9 +1065,11 @@ function notepadAiRoute(): PlatformRouteContribution {
       return route("core.notepad-ai", projects
         ? async (request, response, url) => {
             const common = {
+              appRoot,
               projects,
               persistence,
               storage: { namespace: runtime.id },
+              operations: () => runtimeCapabilityService(runtime, "core.tools", "tools")?.operations,
               auth
             };
             if (await handlePlatformNotepadAiSessionRoutes(request, response, url, common)) return true;

@@ -351,23 +351,6 @@
   border-top-color: var(--line-soft);
 }
 
-.nav-item--nested {
-  margin-left: 26px;
-  width: calc(100% - 26px);
-  position: relative;
-}
-
-.nav-item--nested::before {
-  border-bottom: 1px solid var(--border);
-  border-left: 1px solid var(--border);
-  content: "";
-  height: 18px;
-  left: -14px;
-  position: absolute;
-  top: -6px;
-  width: 10px;
-}
-
 .nav-item.active {
   box-shadow: inset 3px 0 0 var(--teal);
 }

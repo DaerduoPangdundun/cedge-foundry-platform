@@ -7,6 +7,8 @@ import type {
   DatasetPreviewColumnType,
   DatasetPreviewTable
 } from "../dataset-preview/domain/datasetPreviewModel";
+import type { I18nApi } from "../../i18n/core";
+import { readContourChartConfig } from "./models/ContourChartConfigModel";
 
 export type ContourAnalysisRequest = {
   resource: PlatformProjectResourceRecord;
@@ -56,6 +58,7 @@ export type ContourCalculationResult = {
 };
 
 export type ContourAnalysisBoardState = {
+  chartConfig?: import("./models/ContourChartConfigModel").ContourChartConfig;
   activeBoardInstance: ContourSuggestedBoardId | null;
   calculationBoardOpen: boolean;
   filterBoardOpen?: boolean;
@@ -1044,6 +1047,7 @@ export function contourBoardStateFromMetadata(
   return {
     activeBoardInstance,
     calculationBoardOpen: calculationCandidate,
+    ...(readContourChartConfig(boardState?.chartConfig) ? { chartConfig: readContourChartConfig(boardState?.chartConfig) } : {}),
     filterBoardOpen: filterCandidate,
     findReplaceBoardOpen: findReplaceCandidate,
     convertTypesBoardOpen: convertTypesCandidate,
@@ -1082,11 +1086,28 @@ export function contourBoardStateFromMetadata(
 export function contourTableSizeLabel(
   resource: PlatformProjectResourceRecord,
   files: readonly PlatformProjectResourceFileRecord[],
-  table: DatasetPreviewTable
+  table: DatasetPreviewTable,
+  i18n: I18nApi
 ): string {
   const rowCount = table.totalRows || table.rows.length;
   const fileCount = files.length || resource.fileCount || 1;
-  return `${rowCount.toLocaleString()} rows, ${table.columns.length.toLocaleString()} columns, ${fileCount.toLocaleString()} file${fileCount === 1 ? "" : "s"}`;
+  return contourTableSizeCountsLabel(rowCount, table.columns.length, fileCount, i18n);
+}
+
+export function contourTableSizeCountsLabel(
+  rowCount: number,
+  columnCount: number,
+  fileCount: number,
+  i18n: I18nApi
+): string {
+  const labels = [
+    i18n.t(rowCount === 1 ? "contourAnalysis.tableSizeRow" : "contourAnalysis.tableSizeRows", { count: i18n.number(rowCount) }),
+    i18n.t(columnCount === 1 ? "contourAnalysis.tableSizeColumn" : "contourAnalysis.tableSizeColumns", { count: i18n.number(columnCount) })
+  ];
+  if (fileCount > 0) {
+    labels.push(i18n.t(fileCount === 1 ? "contourAnalysis.tableSizeFile" : "contourAnalysis.tableSizeFiles", { count: i18n.number(fileCount) }));
+  }
+  return labels.join(" · ");
 }
 
 function isUploadResource(value: unknown): value is PlatformProjectResourceRecord {
@@ -1094,7 +1115,8 @@ function isUploadResource(value: unknown): value is PlatformProjectResourceRecor
   const record = value as Partial<PlatformProjectResourceRecord>;
   return typeof record.resourceId === "string"
     && typeof record.projectId === "string"
-    && (record.resourceType === "upload-files" || (record.resourceType === "dataset" && record.metadata?.source === "sql-studio"));
+    && (record.resourceType === "upload-files" || (record.resourceType === "dataset"
+      && (record.metadata?.source === "sql-studio" || record.metadata?.source === "pipeline-output")));
 }
 
 function isAnalysisResource(value: unknown): value is PlatformProjectResourceRecord {

@@ -6,7 +6,7 @@ import {
   TOWN_RESOURCE_NETWORK_RULE_PACK_ID,
   TOWN_RESOURCE_NETWORK_RULE_PACK_VERSION
 } from "../../rule-runners/town_resource_network_tick_runner.js";
-import { TOWN_SIMULATION_ALLOWED_ACTION_TYPE_IDS } from "../../town_simulation_bootstrap.js";
+import { TOWN_SIMULATION_ALLOWED_ACTION_TYPE_IDS } from "../../runtime/town_simulation_bootstrap.js";
 import type { SimulationProfileCapability } from "../../profile-registry/simulation_profile.js";
 
 export const TOWN_RESOURCE_NETWORK_PROFILE_ID = "town.resource_network/v1";

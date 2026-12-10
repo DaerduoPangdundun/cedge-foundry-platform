@@ -14,7 +14,7 @@ import {
   ANONYMOUS_PLATFORM_PRINCIPAL,
   normalizePlatformPrincipal,
   type PlatformActorLike
-} from "./platform_principal.js";
+} from "./access/platform_principal.js";
 import type { PlatformIdentityService } from "../../core/runtime/platform_runtime_services.js";
 import {
   envValue,

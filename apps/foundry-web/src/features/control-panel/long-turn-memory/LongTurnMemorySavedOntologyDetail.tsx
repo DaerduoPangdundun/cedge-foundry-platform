@@ -80,7 +80,7 @@ export function LongTurnMemorySavedOntologyDetail({
             </div>
             <div>
               <dt>{i18n.t("aipControl.longTurnMemory.ontology")}</dt>
-              <dd>Ontologize Public Ontology</dd>
+              <dd>{i18n.t("aipControl.longTurnMemory.ontologizePublicOntology")}</dd>
             </div>
             <div>
               <dt>{i18n.t("aipControl.longTurnMemory.apiName")}</dt>

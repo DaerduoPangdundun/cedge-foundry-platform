@@ -13,7 +13,6 @@ import governanceMessages from "../catalogs/zh-CN/governance.json";
 import logicMessages from "../catalogs/zh-CN/logic.json";
 import machineryMessages from "../catalogs/zh-CN/machinery.json";
 import mapMessages from "../catalogs/zh-CN/map.json";
-import marketingMessages from "../catalogs/zh-CN/marketing.json";
 import marketplaceMessages from "../catalogs/zh-CN/marketplace.json";
 import modelStudioMessages from "../catalogs/zh-CN/model-studio.json";
 import notepadMessages from "../catalogs/zh-CN/notepad.json";
@@ -29,7 +28,7 @@ import workflowLineageMessages from "../catalogs/zh-CN/workflow-lineage.json";
 import workshopMessages from "../catalogs/zh-CN/workshop.json";
 
 export const zhCN = {
-  ...shellMessages, ...authMessages, ...marketingMessages, ...controlPanelMessages,
+  ...shellMessages, ...authMessages, ...controlPanelMessages,
   ...aipControlMessages, ...governanceMessages, ...resourceManagementMessages,
   ...dataConnectionMessages, ...datasetPreviewMessages, ...pipelineMessages,
   ...analysisMessages, ...logicMessages, ...agentStudioMessages, ...filesMessages,

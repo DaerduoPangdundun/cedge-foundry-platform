@@ -199,8 +199,19 @@ export const sectionDefs: SectionDefinition[] = [
     icon: "layout",
     category: "applications",
     layout: "platform",
-    capabilities: ["core.ontology", "core.objects", "core.actions", "core.tools", "core.workshop"],
+    capabilities: ["core.workshop", "core.projects", "core.tools"],
     aliases: ["workshop-builder", "workshopbuilder"],
+    collapseProductRail: true
+  },
+  {
+    id: "cad",
+    labelKey: "section.cad.label",
+    descriptionKey: "section.cad.description",
+    icon: "cube",
+    category: "applications",
+    layout: "platform",
+    capabilities: ["core.projects", "core.tools"],
+    aliases: ["cad-workspace", "cad-cost"],
     collapseProductRail: true
   },
   {
@@ -275,6 +286,16 @@ export const sectionDefs: SectionDefinition[] = [
 
 export const allSectionIds: SectionId[] = sectionDefs.map((section) => section.id);
 
+const projectRequiredSections = new Set<SectionId>([
+  "ontology", "aipLogic", "agentStudio", "notepad", "dataConnection", "pipeline",
+  "modelStudio", "sqlStudio", "workflowLineage", "vertex", "machinery", "analysis",
+  "workshop", "cad", "objectExplorer", "code"
+]);
+
+export function sectionRequiresProject(section: SectionId): boolean {
+  return projectRequiredSections.has(section);
+}
+
 export const productRailSectionIds: SectionId[] = [
   "ontology",
   "aipLogic",
@@ -290,6 +311,7 @@ export const productRailSectionIds: SectionId[] = [
   "machinery",
   "analysis",
   "workshop",
+  "cad",
   "map",
   "resourceManagement",
   "objectExplorer",
@@ -308,6 +330,7 @@ export const localRuntimeSectionFallbackIds: SectionId[] = [
   "agentStudio",
   "notepad",
   "developerConsole",
+  "cad",
   "map",
   "objectExplorer",
   "modelStudio",

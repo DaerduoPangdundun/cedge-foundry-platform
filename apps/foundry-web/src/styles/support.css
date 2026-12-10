@@ -8,17 +8,44 @@
   padding: 24px;
 }
 
-.admin-contact-dialog {
+.admin-contact-dialog,
+.admin-contact-panel {
   display: grid;
   gap: 16px;
-  width: min(560px, calc(100vw - 32px));
-  max-height: calc(100vh - 48px);
-  overflow: auto;
   border: 1px solid #cfd6df;
   background: #ffffff;
   color: #1f2937;
-  box-shadow: 0 24px 70px rgba(12, 18, 30, 0.32);
   padding: 20px;
+}
+
+.admin-contact-dialog {
+  width: min(560px, calc(100vw - 32px));
+  max-height: calc(100vh - 48px);
+  overflow: auto;
+  box-shadow: 0 24px 70px rgba(12, 18, 30, 0.32);
+}
+
+.marketing-support-page {
+  width: min(720px, calc(100% - 32px));
+  margin-inline: auto;
+  padding-block: clamp(32px, 6vw, 80px);
+  display: grid;
+  gap: 24px;
+}
+
+.marketing-support-page h1 {
+  margin: 0 0 8px;
+  font-size: clamp(32px, 5vw, 48px);
+}
+
+.marketing-support-page h2 {
+  margin: 0;
+  font-size: 20px;
+}
+
+.marketing-support-page a {
+  justify-self: start;
+  color: #0f62fe;
 }
 
 .admin-contact-dialog__header {

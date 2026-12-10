@@ -24,7 +24,7 @@ type FilesExplorerOverlaysOptions = {
   onOpenProjectFile: (file: ProjectWorkspaceFile) => void;
   projectFilesForAction: (file: ProjectWorkspaceFile) => ProjectWorkspaceFile[];
   projectLifecycle: ReturnType<typeof useProjectLifecycleController>;
-  projectLocationLabel: (projectName: string, portfolio?: string, projectId?: string) => string;
+  projectLocationLabel: (projectName: string, projectId?: string) => string;
   rename: ReturnType<typeof useProjectRenameController>;
   resourceComposer: ReturnType<typeof useProjectResourceComposer>;
 };
@@ -112,7 +112,7 @@ export function buildFilesExplorerOverlays({
   const pipelineCreateDialog = resourceComposer.pendingPipelineItem && activeProject ? (
     <ProjectPipelineCreateDialog
       busy={resourceComposer.creatingPipeline}
-      locationLabel={projectLocationLabel(activeProjectDisplayName, activeProject.portfolio, activeProject.id)}
+      locationLabel={projectLocationLabel(activeProjectDisplayName, activeProject.id)}
       name={resourceComposer.pipelineCreateName}
       type={resourceComposer.pipelineCreateType}
       onClose={resourceComposer.closePipelineCreateDialog}

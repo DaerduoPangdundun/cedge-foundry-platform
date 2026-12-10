@@ -45,9 +45,53 @@
 
 .workflow-lineage-run-history-filters .bp5-input-group,
 .workflow-lineage-run-history-filters .bp5-select,
+.workflow-lineage-run-history-filters .bp6-input-group,
+.workflow-lineage-run-history-filters .bp6-html-select,
 .workflow-lineage-run-history-filters label {
   min-width: 130px;
   flex: 1 1 130px;
+}
+
+.workflow-lineage-run-history-filters[hidden] { display: none; }
+.workflow-lineage-run-history-filters > .bp6-html-select { max-width: 260px; min-width: 0; }
+.workflow-lineage-run-history-filters select { max-width: 100%; }
+.workflow-lineage-run-history-filters > .bp6-input-group { min-width: min(230px, 100%); }
+.workflow-lineage-run-history-panel { min-width: 0; }
+.workflow-lineage-run-browser { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 16px; }
+.workflow-lineage-run-browser.has-detail { grid-template-columns: minmax(0, 1.15fr) minmax(320px, .85fr); }
+.workflow-lineage-run-browser > * { min-width: 0; }
+.workflow-lineage-run-browser .workflow-lineage-run-history-table-wrap { max-height: calc(100vh - 290px); }
+.workflow-lineage-run-browser.has-detail .workflow-lineage-run-detail { margin-top: 0; max-height: calc(100vh - 290px); overflow: auto; }
+.workflow-lineage-run-history-table th { position: sticky; top: 0; background: #f7f9fc; z-index: 1; }
+.workflow-lineage-run-history-table .workflow-lineage-run-function { min-width: 180px; max-width: 280px; white-space: normal; }
+.workflow-lineage-run-function strong { display: block; font-weight: 600; overflow-wrap: anywhere; }
+.workflow-lineage-run-function small { display: block; margin-top: 5px; max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #647589; }
+.workflow-lineage-run-browser.has-detail .workflow-lineage-run-history-table th,
+.workflow-lineage-run-browser.has-detail .workflow-lineage-run-history-table td { padding-left: 8px; padding-right: 8px; }
+.workflow-lineage-run-browser.has-detail .workflow-lineage-run-function { min-width: 160px; }
+.workflow-lineage-run-browser.has-detail .workflow-lineage-run-function small { max-width: 160px; }
+.workflow-lineage-run-history-filters label > span { white-space: nowrap; flex: 0 0 auto; }
+@media (min-width: 1101px) {
+  .workflow-lineage-run-history-panel { display: flex; flex-direction: column; overflow: hidden; }
+  .workflow-lineage-run-history-panel > * { flex-shrink: 0; }
+  .workflow-lineage-run-history-panel > .workflow-lineage-run-browser { flex: 1 1 0; min-height: 0; grid-template-rows: minmax(0, 1fr); align-items: stretch; }
+  .workflow-lineage-run-history-panel .workflow-lineage-run-browser .workflow-lineage-run-history-table-wrap,
+  .workflow-lineage-run-history-panel .workflow-lineage-run-browser.has-detail .workflow-lineage-run-detail { min-height: 0; max-height: none; }
+}
+.workflow-lineage-run-detail-summary dd, .workflow-lineage-run-detail-problems li { overflow-wrap: anywhere; min-width: 0; }
+.workflow-lineage-run-detail-problems li { flex-wrap: wrap; }
+.workflow-lineage-run-detail-function { margin: 6px 0 0; color: #647589; font-size: 12px; overflow-wrap: anywhere; }
+.workflow-lineage-run-detail-trace li { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 1100px) {
+  .workflow-lineage-run-browser.has-detail { grid-template-columns: minmax(0, 1fr); }
+  .workflow-lineage-run-browser.has-detail .workflow-lineage-run-detail { grid-row: 1; max-height: 55vh; }
+}
+@media (max-width: 600px) {
+  .workflow-lineage-run-history-panel { padding: 16px 12px 24px; }
+  .workflow-lineage-run-history-header { flex-wrap: wrap; }
+  .workflow-lineage-run-history-filters > .bp6-html-select { max-width: none; }
+  .workflow-lineage-run-history-filters > .bp6-input-group { flex-basis: 100%; }
+  .workflow-lineage-run-detail-summary { grid-template-columns: minmax(0, 1fr); }
 }
 
 .workflow-lineage-run-history-filters label {
@@ -177,6 +221,29 @@
   font-size: 13px;
 }
 
+.workflow-lineage-run-payload {
+  min-width: 0;
+  margin-top: 10px;
+  border: 1px solid #d8e1eb;
+  border-radius: 3px;
+}
+
+.workflow-lineage-run-payload summary {
+  padding: 10px;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.workflow-lineage-run-payload pre {
+  max-height: 300px;
+  margin: 0;
+  padding: 10px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+
 .workflow-lineage-run-detail-trace {
   display: grid;
   gap: 8px;
@@ -231,39 +298,4 @@
 .workflow-lineage-history .workflow-lineage-run-history-panel {
   flex: 1 1 auto;
   min-height: 0;
-}
-
-.workflow-lineage-graph-history {
-  flex: 0 0 auto;
-  display: grid;
-  gap: 10px;
-  padding: 16px;
-  border-top: 1px solid #d9e2eb;
-}
-
-.workflow-lineage-graph-history header {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.workflow-lineage-graph-history header small {
-  color: #647589;
-  font-size: 12px;
-}
-
-.workflow-lineage-graph-history article {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 5px 10px;
-  border: 1px solid #d9e2eb;
-  border-radius: 4px;
-  background: #fff;
-  padding: 12px;
-}
-
-.workflow-lineage-graph-history article span {
-  grid-column: 1 / -1;
-  color: #647589;
-  font-size: 12px;
 }

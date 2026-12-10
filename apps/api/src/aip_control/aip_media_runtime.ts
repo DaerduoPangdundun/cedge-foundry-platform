@@ -13,12 +13,14 @@ import type { PlatformTenantScope } from "../platform/tenancy/platform_tenant_sc
 import {
   createAipSpeechProviderConfig,
   requestAipSpeech,
-  type AipCredentialActor
+  type AipCredentialActor,
+  type AipModelAccessContext
 } from "./aip_control.js";
 
 const MAX_CONTENT_PARTS = 32;
 const MAX_TEXT_LENGTH = 200_000;
 const MAX_URL_LENGTH = 16_384;
+const MAX_IMAGE_DATA_URL_LENGTH = 6 * 1024 * 1024;
 const MAX_AUDIO_BASE64_LENGTH = 28_000_000;
 const MAX_VIDEO_DATA_URL_LENGTH = 28_000_032;
 
@@ -45,7 +47,7 @@ export function validatedAipChatContentParts(
       case "image_url":
         requireCapability(capabilities, "vision", index);
         if (!part.image_url || typeof part.image_url.url !== "string") throw new AipMediaRuntimeError(`contentParts[${index}].image_url.url is required`);
-        validateUrl(part.image_url.url, index);
+        validateUrl(part.image_url.url, index, /^data:image\//i.test(part.image_url.url) ? MAX_IMAGE_DATA_URL_LENGTH : MAX_URL_LENGTH);
         return part;
       case "input_audio":
         requireCapability(capabilities, "audio_input", index);
@@ -73,12 +75,17 @@ export interface AipSpeechRuntimeOptions {
   appRoot: string;
   storage?: PlatformStorageOptions;
   persistence?: PlatformPersistenceService;
-  modelResources?: PlatformModelResourceRegistryService;
+  modelResources?: Pick<PlatformModelResourceRegistryService,"registry">;
   actor?: AipCredentialActor;
+  modelAccess?: AipModelAccessContext;
   tenant: PlatformTenantScope;
   blobStore?: PlatformBlobStore;
   signal?: AbortSignal;
   metadata?: Record<string, unknown>;
+  /** Native owner adds current source/lease policy; never supplied by request JSON. */
+  authorizeArtifact?: () => Promise<void>;
+  /** Called only after the provider returned a verified complete audio response, before storage. */
+  onProviderSettled?: () => Promise<void>;
 }
 
 export async function synthesizeAipSpeechArtifact(
@@ -93,18 +100,31 @@ export async function synthesizeAipSpeechArtifact(
     modelResources: options.modelResources,
     modelId: request.modelId,
     actor: options.actor,
+    modelAccess: options.modelAccess,
     tenant: options.tenant,
     enforceAccess: true
   });
+  const blobStore = options.blobStore ?? createPlatformBlobStore(options.appRoot,options.storage);
+  if (!blobStore.writeStream) throw new AipMediaRuntimeError("Speech requires atomic streamed artifact publication.",501);
+  const authorize = async () => {
+    options.signal?.throwIfAborted();
+    await resolution.config.authorizeRequest?.();
+    await options.authorizeArtifact?.();
+    options.signal?.throwIfAborted();
+  };
+  await authorize();
   const result = await requestAipSpeech(resolution.config, input, {
     voice: request.voice,
     responseFormat: request.responseFormat,
     speed: request.speed,
     signal: options.signal
   });
-  const stored = await (options.blobStore ?? createPlatformBlobStore(options.appRoot, options.storage)).write({
+  await options.onProviderSettled?.();
+  await authorize();
+  const stored = await blobStore.writeStream({
     collection: "aip-media",
-    content: Buffer.from(result.audio),
+    content: (async function* () {yield Buffer.from(result.audio);})(),
+    validateBeforePublish: authorize,
     fileName: `speech.${result.responseFormat}`,
     mediaType: result.contentType,
     metadata: {
@@ -115,6 +135,7 @@ export async function synthesizeAipSpeechArtifact(
       ...(options.metadata ?? {})
     }
   });
+  await authorize();
   return {
     kind: "audio",
     blobRef: stored.blobRef,
@@ -132,9 +153,9 @@ function requireCapability(capabilities: readonly AipModelCapability[], capabili
   throw new AipMediaRuntimeError(`contentParts[${index}] requires the selected LLM capability: ${capability}`, 409);
 }
 
-function validateUrl(value: string, index: number): void {
+function validateUrl(value: string, index: number, maxLength = MAX_URL_LENGTH): void {
   if (!value.trim()) throw new AipMediaRuntimeError(`contentParts[${index}] URL is required`);
-  if (value.length > MAX_URL_LENGTH) throw new AipMediaRuntimeError(`contentParts[${index}] URL is too large`, 413);
+  if (value.length > maxLength) throw new AipMediaRuntimeError(`contentParts[${index}] URL is too large`, 413);
   if (!/^(https?:|data:)/i.test(value)) throw new AipMediaRuntimeError(`contentParts[${index}] URL must use http, https, or data`);
 }
 

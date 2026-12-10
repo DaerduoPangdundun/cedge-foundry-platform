@@ -1,4 +1,5 @@
 import type { PlatformTenantScope } from "../../platform/tenancy/platform_tenant_scope.js";
+import type { PlatformPersistenceWriteOperation } from "../../core/persistence/platform_persistence_service.js";
 
 export interface PlatformGeneratedJoinEdgeScope extends PlatformTenantScope {
   namespace: string;
@@ -24,6 +25,8 @@ export interface PlatformGeneratedJoinEdgePage {
   nextCursor?: { fromValue: string; toValue: string };
 }
 
+export type PlatformGeneratedJoinEdgeSnapshot = Pick<PlatformGeneratedJoinEdgePage, "edges" | "head">;
+
 export interface PlatformGeneratedJoinEdgeCandidate {
   candidateId: string;
   baseRevision: number;
@@ -43,6 +46,16 @@ export interface PlatformGeneratedJoinEdgeActivation {
   head: PlatformGeneratedJoinEdgeHead;
   inserted: number;
   deleted: number;
+}
+
+export type PlatformGeneratedJoinEdgeActivationOperation = Extract<PlatformPersistenceWriteOperation, {
+  kind: "control-panel-approval.upsert" | "event.append" | "materialization-job.upsert";
+}>;
+
+export interface PlatformGeneratedJoinEdgeActivationInput {
+  activatedAt: string;
+  activatedBy: string;
+  commitOperations?: (activation: PlatformGeneratedJoinEdgeActivation) => PlatformGeneratedJoinEdgeActivationOperation[];
 }
 
 export interface PlatformGeneratedJoinEdgePersistence {
@@ -74,7 +87,7 @@ export interface PlatformGeneratedJoinEdgePersistence {
   activateCandidate(
     scope: PlatformGeneratedJoinEdgeScope,
     candidateId: string,
-    input: { activatedAt: string; activatedBy: string }
+    input: PlatformGeneratedJoinEdgeActivationInput
   ): Promise<PlatformGeneratedJoinEdgeActivation>;
   discardCandidate(
     scope: PlatformGeneratedJoinEdgeScope,

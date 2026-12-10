@@ -7,6 +7,7 @@ export interface TopNavQuicksearchCommand {
 export const workflowLineageQuicksearchKeywords = [
   "workflow lineage",
   "lineage",
+  "工作流程",
   "工作流血缘",
   "血缘"
 ] as const;

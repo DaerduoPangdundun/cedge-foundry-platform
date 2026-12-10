@@ -12,7 +12,7 @@ import {
   calculationTimestampFromTemporal,
   differenceCalculationTemporal,
   normalizeCalculationTemporal
-} from "./calculation_temporal.js";
+} from "./domains/calculation/calculation_temporal.js";
 import {
   spatialGreatCircleDistanceMeters,
   spatialPosition

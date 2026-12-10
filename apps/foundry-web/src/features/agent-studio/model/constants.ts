@@ -33,16 +33,25 @@ export const referenceExamples: ReferenceExample[] = [
   {
     id: "transcribed-video",
     titleKey: "agentStudio.example.transcribedVideo.title",
-    descriptionKey: "agentStudio.example.transcribedVideo.description"
+    descriptionKey: "agentStudio.example.transcribedVideo.description",
+    marketplaceProductId: "reference-qwen-multimodal-video",
+    icon: "video",
+    tone: "blue"
   },
   {
     id: "workshop-copilot",
     titleKey: "agentStudio.example.workshopCopilot.title",
-    descriptionKey: "agentStudio.example.workshopCopilot.description"
+    descriptionKey: "agentStudio.example.workshopCopilot.description",
+    marketplaceProductId: "reference-workshop-copilot",
+    icon: "application",
+    tone: "teal"
   },
   {
     id: "function-rag",
     titleKey: "agentStudio.example.functionRag.title",
-    descriptionKey: "agentStudio.example.functionRag.description"
+    descriptionKey: "agentStudio.example.functionRag.description",
+    marketplaceProductId: "reference-function-rag",
+    icon: "function",
+    tone: "violet"
   }
 ];

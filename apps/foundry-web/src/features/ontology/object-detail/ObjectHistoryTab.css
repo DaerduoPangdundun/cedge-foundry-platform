@@ -26,6 +26,10 @@
   padding: 4px 2px 14px;
 }
 
+.object-history-tab__load-more {
+  justify-self: center;
+}
+
 .object-history-tab__header h3,
 .object-history-tab__header p {
   margin: 0;

@@ -19,7 +19,7 @@ type UseCodeBranchActionsOptions = {
   branchCompareBase: string;
   branchCompareHead: string;
   branchComparison: FoundryCodeBranchComparison | null;
-  defaultPortfolio: string;
+  
   loadRepo: (repoId: string) => Promise<boolean>;
   mergeMessage: string;
   newBranchName: string;
@@ -41,7 +41,6 @@ export function useCodeBranchActions({
   branchCompareBase,
   branchCompareHead,
   branchComparison,
-  defaultPortfolio,
   loadRepo,
   mergeMessage,
   newBranchName,
@@ -67,7 +66,7 @@ export function useCodeBranchActions({
     if (!repoId) return false;
     setNotice(null);
     try {
-      const result = await checkoutCodeBranch(repoId, { defaultPortfolio, projectContext }, branchName);
+      const result = await checkoutCodeBranch(repoId, { projectContext }, branchName);
       setBranches(result.branches);
       resetOpenFiles();
       await loadRepo(repoId);
@@ -86,7 +85,7 @@ export function useCodeBranchActions({
     setCreatingBranch(true);
     setNotice(null);
     try {
-      const result = await createCodeBranch(repoId, { defaultPortfolio, projectContext }, name, checkout);
+      const result = await createCodeBranch(repoId, { projectContext }, name, checkout);
       setBranches(result.branches);
       setNewBranchName("");
       if (checkout) {
@@ -108,7 +107,7 @@ export function useCodeBranchActions({
     setDeletingBranch(branchName);
     setNotice(null);
     try {
-      const result = await deleteCodeBranch(repoId, { defaultPortfolio, projectContext }, branchName);
+      const result = await deleteCodeBranch(repoId, { projectContext }, branchName);
       setBranches(result.branches);
       setNotice(`Deleted branch ${result.branch}.`);
       return true;
@@ -129,7 +128,7 @@ export function useCodeBranchActions({
     setComparingBranch(true);
     setNotice(null);
     try {
-      const result = await compareCodeBranches(repoId, { defaultPortfolio, projectContext }, base, head);
+      const result = await compareCodeBranches(repoId, { projectContext }, base, head);
       setBranchComparison(result.comparison);
       setDiff({
         repoId: result.comparison.repoId,
@@ -158,7 +157,7 @@ export function useCodeBranchActions({
     setMergingBranch(true);
     setNotice(null);
     try {
-      const result = await mergeCodeBranch(repoId, { defaultPortfolio, projectContext }, {
+      const result = await mergeCodeBranch(repoId, { projectContext }, {
         source,
         target,
         dryRun,

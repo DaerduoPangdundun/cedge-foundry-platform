@@ -5,6 +5,8 @@ import type {
   WriteProposalRequest
 } from "#shared/actions";
 import {
+  actionParameterIsTimestamp,
+  isCanonicalActionTimestamp,
   actionParameterOverrideConditions,
   actionSubmissionCriteriaConditions
 } from "#shared/actions";
@@ -35,7 +37,7 @@ import {
 } from "../execution/action_security_authorization.js";
 
 export type GovernedWriteProposalPreparationContext = {
-  actions?: PlatformActionService;
+  actions?: Pick<PlatformActionService, "get">;
   objects?: PlatformObjectService;
   access?: PlatformObjectSetAccessRequest;
   principal?: PlatformObjectSetPrincipal;
@@ -142,12 +144,13 @@ export async function prepareGovernedWriteProposalRequest(
   request: WriteProposalRequest,
   context: GovernedWriteProposalPreparationContext
 ): Promise<GovernedWriteProposalPreparationResult> {
-  const targetPolicy = context.targetPolicy ?? savedObjectSetTargetPolicy();
-  const simulationEvidenceValidation = await validateSimulationEvidence(request, context, targetPolicy);
-  if (simulationEvidenceValidation) return simulationEvidenceValidation;
+  const configuredTargetPolicy = context.targetPolicy ?? savedObjectSetTargetPolicy();
   const actionTypeId = request.actionTypeId ?? request.operation;
   const actionType = context.actionType
     ?? (context.actions && isActionTypeId(actionTypeId) ? context.actions.get(actionTypeId) : undefined);
+  const targetPolicy = proposalOnlyTargetPolicy(actionType, configuredTargetPolicy);
+  const simulationEvidenceValidation = await validateSimulationEvidence(request, context, targetPolicy);
+  if (simulationEvidenceValidation) return simulationEvidenceValidation;
   const normalized = await governedActionRequestWithDefaults(request, actionType, context);
   if (!normalized.ok) {
     return {
@@ -394,6 +397,22 @@ export async function prepareGovernedWriteProposalRequest(
   };
 }
 
+function proposalOnlyTargetPolicy(
+  actionType: ActionTypeDefinition | undefined,
+  configured: SavedObjectSetTargetPolicy
+): SavedObjectSetTargetPolicy {
+  if (actionType?.executionMode !== "proposal_only"
+    || actionType.executor?.supported !== false
+    || actionType.effects.length > 0) {
+    return configured;
+  }
+  return {
+    ...configured,
+    requireSavedObjectSet: false,
+    source: "proposal_only"
+  };
+}
+
 async function authorizeActionObjectAndPropertyWrites(
   actionType: ActionTypeDefinition | undefined,
   request: WriteProposalRequest,
@@ -473,18 +492,23 @@ async function authorizeActionObjectAndPropertyWrites(
   }
 
   for (const effect of actionType.effects) {
-    if (effect.kind !== "update" && effect.kind !== "delete") continue;
-    const parameterId = effect.objectParameterId?.trim();
+    const interfaceUpdate = effect.interface?.operation === "update";
+    if (!interfaceUpdate && effect.kind !== "update" && effect.kind !== "delete") continue;
+    const parameterId = (interfaceUpdate ? effect.interface?.interfaceReferenceParameterId : effect.objectParameterId)?.trim();
     if (!parameterId) continue;
     const record = recordsByParameter.get(parameterId);
     if (!record) continue;
     const redacted = new Set(record.security?.redactedPropertyIds ?? []);
-    const deniedProperty = (effect.propertyMappings ?? []).find((mapping) => redacted.has(mapping.propertyId));
+    const propertyIds = interfaceUpdate
+      ? request.interfaceResolutions?.find((resolution) => resolution.effectId === effect.id)?.propertyMappings
+        .map((mapping) => mapping.objectPropertyId) ?? []
+      : (effect.propertyMappings ?? []).map((mapping) => mapping.propertyId);
+    const deniedProperty = propertyIds.find((propertyId) => redacted.has(propertyId));
     if (deniedProperty) {
       return {
         ok: false,
         status: 422,
-        error: `Action effect '${effect.id}' cannot write protected property '${deniedProperty.propertyId}'`
+        error: `Action effect '${effect.id}' cannot write protected property '${deniedProperty}'`
       };
     }
   }
@@ -606,6 +630,9 @@ function actionParameterValidationError(
       return `Action parameter '${parameter.id}' must be a boolean.`;
     }
     for (const constrainedValue of constrainedValues) {
+      if (actionParameterIsTimestamp(parameter) && !isCanonicalActionTimestamp(constrainedValue)) {
+        return `Action parameter '${parameter.id}' must be a valid canonical UTC timestamp (YYYY-MM-DDTHH:mm:ss.sssZ).`;
+      }
       if (typeof constrainedValue === "number") {
         if (parameter.constraints?.min !== undefined && constrainedValue < parameter.constraints.min) {
           return `Action parameter '${parameter.id}' must be at least ${parameter.constraints.min}.`;

@@ -57,6 +57,7 @@ export function localTransformNodesFromRecords(records: PipelineLocalTransformRe
       syncId: record.id,
       payload: sync,
       localPreview: record.preview,
+      localPreviewIsSample: true,
       localResourceId: sourceNode.localResourceId,
       localResourceName: sourceNode.localResourceName,
       localUploadedAt: record.createdAt,

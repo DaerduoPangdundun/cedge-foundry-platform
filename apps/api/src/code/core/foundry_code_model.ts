@@ -151,31 +151,3 @@ export function checkStatus(diagnostics: FoundryCodeDiagnostic[]): FoundryCodeCh
   if (diagnostics.some((diagnostic) => diagnostic.severity === "warning")) return "warning";
   return "passing";
 }
-
-export function previewRowsForDataset(dataset: string): Array<Record<string, unknown>> {
-  if (/plant|postgresql|secretplants/i.test(dataset)) {
-    return [
-      { plant_id: "PLANT-001", name: "Riverton Assembly", region: "North America", status: "Operational", operator_count: 84 },
-      { plant_id: "PLANT-002", name: "Kobe Components", region: "APAC", status: "Operational", operator_count: 57 },
-      { plant_id: "PLANT-003", name: "Hamburg Finishing", region: "EMEA", status: "Maintenance", operator_count: 42 },
-      { plant_id: "PLANT-004", name: "Monterrey Packaging", region: "Latin America", status: "Operational", operator_count: 63 }
-    ];
-  }
-  if (dataset.toLowerCase().includes("record") || dataset.toLowerCase().includes("source")) {
-    return [
-      { record_id: "SRC-10001", name: "Source record 1", status: "active", related_records: 4 },
-      { record_id: "SRC-10002", name: "Source record 2", status: "active", related_records: 2 },
-      { record_id: "SRC-10003", name: "Source record 3", status: "draft", related_records: 3 }
-    ];
-  }
-  if (dataset.toLowerCase().includes("customer")) {
-    return [
-      { customer_id: "C-10001", segment: "gold", status: "active", risk_score: 12 },
-      { customer_id: "C-10002", segment: "standard", status: "active", risk_score: 27 }
-    ];
-  }
-  return [
-    { id: "row-1", dataset, status: "sample", source: "foundry-code-preview" },
-    { id: "row-2", dataset, status: "sample", source: "foundry-code-preview" }
-  ];
-}

@@ -1,21 +1,31 @@
 import type {
-  DataConnectionSyncScheduleDrainResponse
+  DataConnectionSyncScheduleDrainResponse,
+  DataConnectionSyncScheduleRecord
 } from "#shared/data-connection";
 import type {
   DataConnectionProjectScope,
+  DataConnectionSyncScheduleListScope,
   DataConnectionTenantScope
 } from "../scope/project_scope.js";
 import type {
   DataConnectionService
 } from "../service_contract.js";
+import { settleMapWithConcurrency } from "../../core/limits/platform_concurrency.js";
+import type { DataConnectionBackgroundScopeReader } from "../storage/data_connection_audit_persistence.js";
+import { createDataConnectionBackgroundScopeBatch, DATA_CONNECTION_BACKGROUND_SCOPE_CONCURRENCY } from "./background_scope_batches.js";
 
 export interface DataConnectionSyncScheduleSchedulerTimer {
   unref?: () => void;
 }
 
 export interface DataConnectionSyncScheduleSchedulerOptions {
-  dataConnection: Pick<DataConnectionService, "drainSyncSchedules">;
+  dataConnection: {
+    drainSyncSchedules: NonNullable<DataConnectionService["drainSyncSchedules"]>;
+    listSyncSchedules: NonNullable<DataConnectionService["listSyncSchedules"]>;
+    reconcileSyncScheduleHealth: NonNullable<DataConnectionService["reconcileSyncScheduleHealth"]>;
+  };
   scope: DataConnectionProjectScope & DataConnectionTenantScope;
+  listBackgroundScopes?: DataConnectionBackgroundScopeReader;
   intervalMs?: number;
   limit?: number;
   requestedBy?: string;
@@ -82,8 +92,12 @@ export function createDataConnectionSyncScheduleScheduler(
   if (!options.dataConnection.drainSyncSchedules) {
     throw new Error("Data Connection sync schedule drain service is required by the scheduler.");
   }
+  if (!options.dataConnection.listSyncSchedules || !options.dataConnection.reconcileSyncScheduleHealth) {
+    throw new Error("Data Connection sync schedule listing and health reconciliation are required by the scheduler.");
+  }
   const intervalMs = boundedIntervalMs(options.intervalMs);
   const limit = boundedLimit(options.limit);
+  const readScopeBatch = createDataConnectionBackgroundScopeBatch(options.scope, options.listBackgroundScopes);
   const logger = options.logger ?? console;
   const setTimer = options.setTimer ?? ((callback, ms) => setTimeout(callback, ms));
   const clearTimer = options.clearTimer ?? ((timer) => clearTimeout(timer as ReturnType<typeof setTimeout>));
@@ -113,16 +127,33 @@ export function createDataConnectionSyncScheduleScheduler(
     ticks += 1;
     lastStartedAt = startedAt;
     try {
-      const drain = await options.dataConnection.drainSyncSchedules!({
-        limit,
-        dryRun: false,
-        requestedBy: options.requestedBy?.trim() || DEFAULT_REQUESTED_BY
-      }, options.scope);
+      const now = new Date().toISOString();
+      const scopes = await readScopeBatch(limit);
+      const outcomes = await settleMapWithConcurrency(
+        scopes, DATA_CONNECTION_BACKGROUND_SCOPE_CONCURRENCY, async (entry) => {
+          await options.dataConnection.reconcileSyncScheduleHealth(entry.scope);
+          const schedules = await listAllSchedules(entry.scope);
+          const due = schedules.filter((schedule) => scheduleDue(schedule, now)).sort(compareSchedules).slice(0, entry.limit);
+          return drainProjectScopedSchedules(
+            entry.scope, due, now, earliestNextRunAt(schedules.filter((schedule) => schedule.status === "active"))
+          );
+        }
+      );
+      const drains = outcomes.flatMap((outcome) => outcome.status === "fulfilled" ? [outcome.value] : []);
+      const scopeFailure = outcomes.find((outcome) => outcome.status === "rejected");
+      if (scopeFailure && !drains.length) throw scopeFailure.reason;
+      const drain = mergeDrainResponses(drains, now);
       const finishedAt = new Date().toISOString();
       lastFinishedAt = finishedAt;
       drainedSchedules += drain.summary.drained;
       completedSchedules += drain.summary.completed;
       blockedSchedules += drain.summary.blocked;
+      if (scopeFailure) {
+        failedTicks += 1;
+        lastError = scopeFailure.reason instanceof Error ? scopeFailure.reason.message : String(scopeFailure.reason);
+        logger.warn(`[data-connection-sync-scheduler] scope drain failed: ${lastError}`);
+        return { ok: false, status: "failed", startedAt, finishedAt, drain: { ...drain, ok: false } };
+      }
       if (drain.summary.due === 0) {
         emptyTicks += 1;
         lastError = undefined;
@@ -146,6 +177,72 @@ export function createDataConnectionSyncScheduleScheduler(
     } finally {
       running = false;
     }
+  }
+
+  async function listAllSchedules(scope: DataConnectionProjectScope & DataConnectionTenantScope): Promise<DataConnectionSyncScheduleRecord[]> {
+    const schedules: DataConnectionSyncScheduleRecord[] = [];
+    const seenCursors = new Set<string>();
+    let cursor: DataConnectionSyncScheduleListScope["cursor"];
+    do {
+      const page = await options.dataConnection.listSyncSchedules(200, {
+        ...scope,
+        ...(cursor ? { cursor } : {})
+      });
+      schedules.push(...page.items);
+      const nextCursor = page.page.nextCursor ?? undefined;
+      if (!nextCursor) {
+        cursor = undefined;
+        continue;
+      }
+      const cursorKey = `${nextCursor.nextRunAt}\u0000${nextCursor.scheduleId}`;
+      if (seenCursors.has(cursorKey)) {
+        throw new Error("Data Connection sync schedule scheduler pagination cursor did not advance");
+      }
+      seenCursors.add(cursorKey);
+      cursor = nextCursor;
+    } while (cursor);
+    return schedules;
+  }
+
+  async function drainProjectScopedSchedules(
+    scope: DataConnectionProjectScope & DataConnectionTenantScope,
+    due: DataConnectionSyncScheduleRecord[],
+    now: string,
+    nextRunAt: string | undefined
+  ): Promise<DataConnectionSyncScheduleDrainResponse> {
+    if (!due.length) {
+      return emptyDrainResponse(now, nextRunAt);
+    }
+    const groups = new Map<string, {
+      scope: DataConnectionProjectScope & DataConnectionTenantScope;
+      scheduleIds: string[];
+    }>();
+    for (const schedule of due) {
+      const projectId = schedule.projectId?.trim();
+      const key = projectId ?? "__global__";
+      const existing = groups.get(key);
+      if (existing) {
+        existing.scheduleIds.push(schedule.scheduleId);
+        continue;
+      }
+      groups.set(key, {
+        scope: {
+          ...scope,
+          ...(projectId ? { projectId } : {})
+        },
+        scheduleIds: [schedule.scheduleId]
+      });
+    }
+    const drains = await Promise.all(Array.from(groups.values()).map((group) =>
+      options.dataConnection.drainSyncSchedules({
+        limit: group.scheduleIds.length,
+        now,
+        dryRun: false,
+        requestedBy: options.requestedBy?.trim() || DEFAULT_REQUESTED_BY,
+        scheduleIds: group.scheduleIds
+      }, group.scope)
+    ));
+    return mergeDrainResponses(drains, now);
   }
 
   function scheduleNext(): void {
@@ -192,6 +289,76 @@ export function createDataConnectionSyncScheduleScheduler(
       ...(lastFinishedAt ? { lastFinishedAt } : {}),
       ...(lastError ? { lastError } : {})
     })
+  };
+}
+
+function scheduleDue(schedule: DataConnectionSyncScheduleRecord, now: string): boolean {
+  return schedule.status === "active"
+    && Number.isFinite(Date.parse(schedule.nextRunAt))
+    && Date.parse(schedule.nextRunAt) <= Date.parse(now);
+}
+
+function compareSchedules(left: DataConnectionSyncScheduleRecord, right: DataConnectionSyncScheduleRecord): number {
+  return left.nextRunAt.localeCompare(right.nextRunAt) || left.scheduleId.localeCompare(right.scheduleId);
+}
+
+function earliestNextRunAt(schedules: DataConnectionSyncScheduleRecord[]): string | undefined {
+  return schedules
+    .map((schedule) => schedule.nextRunAt)
+    .filter((value) => Number.isFinite(Date.parse(value)))
+    .sort((left, right) => Date.parse(left) - Date.parse(right))[0];
+}
+
+function emptyDrainResponse(
+  generatedAt: string,
+  nextRunAt: string | undefined
+): DataConnectionSyncScheduleDrainResponse {
+  return {
+    ok: true,
+    kind: "data_connection_sync_schedule_drain",
+    generatedAt,
+    schedules: [],
+    runs: [],
+    results: [],
+    summary: {
+      due: 0,
+      drained: 0,
+      completed: 0,
+      blocked: 0,
+      skipped: 0,
+      rows: 0,
+      ...(nextRunAt ? { nextRunAt } : {})
+    }
+  };
+}
+
+function mergeDrainResponses(
+  drains: DataConnectionSyncScheduleDrainResponse[],
+  generatedAt: string
+): DataConnectionSyncScheduleDrainResponse {
+  const summary = drains.reduce((total, drain) => ({
+    due: total.due + drain.summary.due,
+    drained: total.drained + drain.summary.drained,
+    completed: total.completed + drain.summary.completed,
+    blocked: total.blocked + drain.summary.blocked,
+    skipped: total.skipped + drain.summary.skipped,
+    rows: total.rows + drain.summary.rows
+  }), { due: 0, drained: 0, completed: 0, blocked: 0, skipped: 0, rows: 0 });
+  const nextRunAt = drains
+    .map((drain) => drain.summary.nextRunAt)
+    .filter((value): value is string => Boolean(value))
+    .sort((left, right) => Date.parse(left) - Date.parse(right))[0];
+  return {
+    ok: drains.every((drain) => drain.ok),
+    kind: "data_connection_sync_schedule_drain",
+    generatedAt,
+    schedules: drains.flatMap((drain) => drain.schedules),
+    runs: drains.flatMap((drain) => drain.runs),
+    results: drains.flatMap((drain) => drain.results),
+    summary: {
+      ...summary,
+      ...(nextRunAt ? { nextRunAt } : {})
+    }
   };
 }
 

@@ -17,6 +17,8 @@ export type CodeMonacoSurfaceProps = {
   i18n: I18nApi;
   repoId: string;
   theme: ThemeMode;
+  readOnly?: boolean;
+  modelRoot?: string;
   onEditorChange: (value: string) => void;
   onMount: OnMount;
 };
@@ -27,6 +29,8 @@ export function CodeMonacoSurface({
   i18n,
   repoId,
   theme,
+  readOnly = false,
+  modelRoot,
   onEditorChange,
   onMount
 }: CodeMonacoSurfaceProps) {
@@ -53,16 +57,25 @@ export function CodeMonacoSurface({
           height="100%"
           language={monacoLanguage(activeFile)}
           loading={<div className="loading-state"><Spinner size={20} /></div>}
-          path={`${repoId}/${activeFile.path}`}
+          path={`${modelRoot ?? repoId}/${activeFile.path}`}
           theme={theme === "dark" ? "vs-dark" : "vs"}
           value={editorContent}
-          onChange={(value) => onEditorChange(value ?? "")}
+          onChange={(value) => {
+            const content = value ?? "";
+            if (modelRoot && content.replace(/\r\n?/g, "\n") === editorContent.replace(/\r\n?/g, "\n")) return;
+            onEditorChange(content);
+          }}
           onMount={(editor, monaco) => {
             onMount(editor, monaco);
           }}
           options={{
+            readOnly,
             automaticLayout: true,
             cursorBlinking: "smooth",
+            // Monaco enables Chromium's experimental EditContext by default. Keep the
+            // textarea input path so keyboard, IME, accessibility, and browser-driven
+            // editing share one stable interaction contract across supported browsers.
+            editContext: false,
             fontFamily: "\"IBM Plex Mono\", Consolas, \"Courier New\", monospace",
             fontSize: preferences.fontSize,
             glyphMargin: true,

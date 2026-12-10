@@ -2,7 +2,10 @@ import type { ActionTestRunEvidenceRecord } from "#shared/action-test-runs";
 import { persistenceNamespace } from "../../core/persistence/platform_persistence_helpers.js";
 import type { PlatformPersistenceService } from "../../core/persistence/platform_persistence_service.js";
 
-const AREA = "action-test-runs";
+const MAIN_AREA = "action-test-runs";
+// Branch evidence uses a separate area so records written before branch scoping
+// remain queryable on Main without scanning or mixing them with branch evidence.
+const BRANCH_AREA = "action-test-run-branches";
 const EVENT_TYPE = "action.test_run.completed";
 
 export interface ActionTestRunEvidenceQuery {
@@ -10,6 +13,7 @@ export interface ActionTestRunEvidenceQuery {
   organizationId: string;
   spaceId: string;
   projectId?: string;
+  branchId?: string;
   limit?: number;
 }
 
@@ -27,7 +31,7 @@ export function createPersistenceActionTestRunEvidenceRepository(
     async append(record) {
       await persistence.appendEvent({
         namespace: resolvedNamespace,
-        area: AREA,
+        area: evidenceArea(record.branchId),
         organizationId: record.organizationId,
         spaceId: record.spaceId,
         eventType: EVENT_TYPE,
@@ -39,19 +43,25 @@ export function createPersistenceActionTestRunEvidenceRepository(
       if (!persistence.listEvents) {
         throw new Error("Action Test Run evidence queries are unavailable for the configured persistence provider.");
       }
+      const branchId = testRunEvidenceBranch(query.branchId);
       const events = await persistence.listEvents({
         namespace: resolvedNamespace,
-        area: AREA,
+        area: evidenceArea(branchId),
         organizationId: requiredText(query.organizationId, "organizationId"),
         spaceId: requiredText(query.spaceId, "spaceId"),
         eventTypes: [EVENT_TYPE],
-        payloadTextFilters: [{ path: ["actionTypeId"], equals: requiredText(query.actionTypeId, "actionTypeId") }],
+        payloadTextFilters: [
+          { path: ["actionTypeId"], equals: requiredText(query.actionTypeId, "actionTypeId") },
+          ...(query.projectId ? [{ path: ["projectId"], equals: query.projectId }] : []),
+          ...(branchId ? [{ path: ["branchId"], equals: branchId }] : [])
+        ],
         limit: boundedLimit(query.limit)
       });
       return events
         .map((event) => evidenceRecord(event.payload))
         .filter((record): record is ActionTestRunEvidenceRecord => Boolean(record))
         .filter((record) => !query.projectId || record.projectId === query.projectId)
+        .filter((record) => testRunEvidenceBranch(record.branchId) === branchId)
         .sort((left, right) => right.completedAt.localeCompare(left.completedAt));
     }
   };
@@ -68,11 +78,20 @@ export function createMemoryActionTestRunEvidenceRepository(): PlatformActionTes
         .filter((record) => record.organizationId === query.organizationId && record.spaceId === query.spaceId)
         .filter((record) => record.actionTypeId === query.actionTypeId)
         .filter((record) => !query.projectId || record.projectId === query.projectId)
+        .filter((record) => testRunEvidenceBranch(record.branchId) === testRunEvidenceBranch(query.branchId))
         .sort((left, right) => right.completedAt.localeCompare(left.completedAt))
         .slice(0, boundedLimit(query.limit))
         .map((record) => structuredClone(record));
     }
   };
+}
+
+function testRunEvidenceBranch(branchId: string | undefined): string | undefined {
+  return branchId && branchId !== "main" ? branchId : undefined;
+}
+
+function evidenceArea(branchId: string | undefined): string {
+  return testRunEvidenceBranch(branchId) ? BRANCH_AREA : MAIN_AREA;
 }
 
 function evidenceRecord(value: unknown): ActionTestRunEvidenceRecord | null {
@@ -84,6 +103,7 @@ function evidenceRecord(value: unknown): ActionTestRunEvidenceRecord | null {
     || !text(value.externalCallDigest)
     || !text(value.currentPrincipalId)
     || !text(value.projectId)
+    || (value.branchId !== undefined && !text(value.branchId))
     || !text(value.organizationId)
     || !text(value.spaceId)
     || !text(value.startedAt)

@@ -113,7 +113,7 @@ function planLinkMetadataBackfill(
   };
   const changedFields: string[] = [];
   const issues: PlatformOntologyLinkMetadataBackfillIssue[] = [];
-  const fromSide = link.fromSide ?? sideFromObjectType({
+  const fromSide = backfillLinkSide({
     cardinality: link.cardinality,
     field: "fromSide",
     link,
@@ -122,7 +122,7 @@ function planLinkMetadataBackfill(
     changedFields,
     issues
   });
-  const toSide = link.toSide ?? sideFromObjectType({
+  const toSide = backfillLinkSide({
     cardinality: link.cardinality,
     field: "toSide",
     link,
@@ -149,7 +149,7 @@ function planLinkMetadataBackfill(
   };
 }
 
-function sideFromObjectType(input: {
+function backfillLinkSide(input: {
   cardinality: OntologyLinkDefinition["cardinality"];
   field: "fromSide" | "toSide";
   link: OntologyLinkDefinition;
@@ -158,6 +158,11 @@ function sideFromObjectType(input: {
   changedFields: string[];
   issues: PlatformOntologyLinkMetadataBackfillIssue[];
 }): OntologyLinkSideDefinition | undefined {
+  const existing = input.link[input.field];
+  const many = input.field === "fromSide"
+    ? input.cardinality === "many_to_one" || input.cardinality === "many_to_many"
+    : input.cardinality === "one_to_many" || input.cardinality === "many_to_many";
+  if (existing && (!many || existing.pluralDisplayName)) return existing;
   if (!input.objectType) {
     input.issues.push({
       code: "missing_object_type",
@@ -165,11 +170,8 @@ function sideFromObjectType(input: {
       field: input.field,
       detail: `Object type ${JSON.stringify(input.objectTypeId)} is unavailable; side metadata cannot be derived.`
     });
-    return undefined;
+    return existing;
   }
-  const many = input.field === "fromSide"
-    ? input.cardinality === "many_to_one" || input.cardinality === "many_to_many"
-    : input.cardinality === "one_to_many" || input.cardinality === "many_to_many";
   if (many && !input.objectType.pluralName) {
     input.issues.push({
       code: "missing_plural_display_name",
@@ -177,6 +179,11 @@ function sideFromObjectType(input: {
       field: input.field,
       detail: `A many-side plural display name must be configured for object type ${JSON.stringify(input.objectTypeId)}.`
     });
+  }
+  if (existing) {
+    if (!input.objectType.pluralName) return existing;
+    input.changedFields.push(`${input.field}.pluralDisplayName`);
+    return { ...existing, pluralDisplayName: input.objectType.pluralName };
   }
   input.changedFields.push(input.field);
   return {

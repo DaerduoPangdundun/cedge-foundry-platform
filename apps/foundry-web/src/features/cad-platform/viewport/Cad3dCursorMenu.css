@@ -1,0 +1,6 @@
+.cad-3d-cursor-menu { min-width:260px; max-width:min(340px,calc(100vw - 24px)); }
+.cad-3d-cursor-menu fieldset { display:flex; gap:6px; padding:8px 10px 4px; margin:0; border:0; }
+.cad-3d-cursor-menu legend { padding:8px 0 0; font-size:12px; }
+.cad-3d-cursor-menu .bp6-form-group { flex:1; min-width:0; margin:0; }
+.cad-3d-cursor-menu .bp6-input { width:100%; }
+.cad-3d-cursor-menu .bp6-label { font-size:11px; }

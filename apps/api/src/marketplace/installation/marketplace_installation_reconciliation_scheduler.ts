@@ -9,9 +9,9 @@ import type {
 import type { MarketplaceAutoUpgradeRunResult } from "../products/marketplace_auto_upgrade_policy.js";
 import type {
   PlatformProjectContextFilters
-} from "../../platform/projects/project_context_filtering.js";
+} from "../../platform/projects/access/project_context_filtering.js";
 import type { PlatformProjectAccessOptions } from "../../platform/projects/platform_project_contract.js";
-import { projectServiceAccessElevation } from "../../platform/projects/platform_project_access_elevation.js";
+import { projectServiceAccessElevation } from "../../platform/projects/access/platform_project_access_elevation.js";
 import type {
   PlatformTenantScope
 } from "../../platform/tenancy/platform_tenant_scope.js";

@@ -3,6 +3,8 @@ import type { CSSProperties } from "react";
 import { useEffect, useState } from "react";
 import type { I18nApi } from "../../../i18n";
 import { useI18n } from "../../../i18n/context";
+import { contourSegmentedChartRows, type ContourChartConfig } from "../models/ContourChartConfigModel";
+import { contourExportCsv } from "../models/ContourExportModel";
 import type { DatasetPreviewTable } from "../../dataset-preview/domain/datasetPreviewModel";
 import {
   contourChartColumnOptions,
@@ -14,7 +16,6 @@ import {
   contourDashboardTileDetails,
   contourDashboardWorkshopHandoff,
   contourChartRows,
-  contourChartSeriesRows,
   contourDefaultChartXAxisColumnId,
   contourDefaultChartYColumnId,
   contourHistogramRows,
@@ -30,31 +31,35 @@ export function ContourChartBoard({
   addToDashboardLabel,
   boardMenuLabel,
   computeLabel,
+  initialConfig,
+  onSaveConfig,
   table
 }: {
   addToDashboardLabel: string;
   boardMenuLabel: string;
   computeLabel: string;
+  initialConfig?: ContourChartConfig;
+  onSaveConfig?: (config: ContourChartConfig) => void;
   table: DatasetPreviewTable;
 }) {
   const i18n = useI18n();
   const options = contourChartColumnOptions(table);
   const defaultXAxis = contourDefaultChartXAxisColumnId(table);
   const [activeTab, setActiveTab] = useState<"data" | "format">("data");
-  const [chartType, setChartType] = useState<"bar" | "line" | "scatter">("scatter");
-  const [xColumnId, setXColumnId] = useState(defaultXAxis);
-  const [yColumnId, setYColumnId] = useState<"row-count" | string>(contourDefaultChartYColumnId(table));
+  const [chartType, setChartType] = useState<"bar" | "line" | "scatter">(initialConfig?.chartType ?? "scatter");
+  const [xColumnId, setXColumnId] = useState(initialConfig?.xColumnId ?? defaultXAxis);
+  const [yColumnId, setYColumnId] = useState<"row-count" | string>(initialConfig?.yColumnId ?? contourDefaultChartYColumnId(table));
   const defaultOverlayYColumnId = options.find((option) => option.id !== yColumnId && option.role === "measure")?.id
     ?? options.find((option) => option.id !== yColumnId)?.id
     ?? "row-count";
-  const [overlayOpen, setOverlayOpen] = useState(false);
-  const [overlayYColumnId, setOverlayYColumnId] = useState<"row-count" | string>(defaultOverlayYColumnId);
-  const [segmentColumnId, setSegmentColumnId] = useState<string | null>(null);
+  const [overlayOpen, setOverlayOpen] = useState(initialConfig?.overlayOpen ?? false);
+  const [overlayYColumnId, setOverlayYColumnId] = useState<"row-count" | string>(initialConfig?.overlayYColumnId ?? defaultOverlayYColumnId);
+  const [segmentColumnId, setSegmentColumnId] = useState<string | null>(initialConfig?.segmentColumnId ?? null);
   const [menuOpen, setMenuOpen] = useState<"x" | "y" | "overlayY" | "segment" | null>(null);
-  const [sortOrder, setSortOrder] = useState<"x-ascending" | "x-descending" | "count-ascending" | "count-descending" | "custom">("x-ascending");
-  const [computed, setComputed] = useState(false);
+  const [sortOrder, setSortOrder] = useState<ContourChartConfig["sortOrder"]>(initialConfig?.sortOrder ?? "x-ascending");
+  const [computed, setComputed] = useState(Boolean(initialConfig));
   const [dashboardAdded, setDashboardAdded] = useState(false);
-  const chartRows = contourChartSeriesRows(table, xColumnId, yColumnId).slice(0, 8);
+  const chartRows = contourSegmentedChartRows(table, xColumnId, yColumnId, segmentColumnId);
   const selectedXAxis = options.find((option) => option.id === xColumnId);
   const rowCountLabel = i18n.t("contourAnalysis.rowCount");
   const selectedYAxis = yColumnId === "row-count"
@@ -69,7 +74,7 @@ export function ContourChartBoard({
     : i18n.t("contourAnalysis.uniqueCountOf", { column: selectedOverlayYAxis });
   const displayedRows = sortChartRows(chartRows, sortOrder);
   const overlayRows = overlayOpen
-    ? sortChartRows(contourChartSeriesRows(table, xColumnId, overlayYColumnId).slice(0, 8), sortOrder)
+    ? sortChartRows(contourSegmentedChartRows(table, xColumnId, overlayYColumnId, segmentColumnId), sortOrder)
     : [];
   const chartSeries = [
     { id: "main", label: yAxisLabel, rows: displayedRows },
@@ -82,6 +87,24 @@ export function ContourChartBoard({
     yAxisLabel
   });
   const chartTitle = i18n.t("contourAnalysis.untitledChartBoard");
+  const segmentLabel = options.find(option => option.id === segmentColumnId)?.label ?? segmentColumnId;
+  const summaryTable: DatasetPreviewTable = {
+    columns: [
+      { id: "x", label: selectedXAxis?.label ?? "x", type: "string" },
+      ...(segmentColumnId ? [{ id: "segment", label: segmentLabel ?? "segment", type: "string" as const }] : []),
+      { id: "count", label: yAxisLabel, type: "integer" }
+    ],
+    rows: chartRows.map(row => ({ x: row.xValue, segment: row.segmentValue ?? "", count: String(row.count) })),
+    totalRows: chartRows.length
+  };
+  function downloadSummary() {
+    const url = URL.createObjectURL(new Blob(["\uFEFF", contourExportCsv(summaryTable, true)], { type: "text/csv;charset=utf-8" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "chart-summary.csv";
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 0);
+  }
 
   return (
     <section className="contour-chart-board" aria-label={chartTitle}>
@@ -277,10 +300,22 @@ export function ContourChartBoard({
           <Button className="contour-chart-compute" intent="primary" onClick={() => setComputed(true)}>
             {i18n.t("common.done")}
           </Button>
-          <Button className="contour-chart-compute" minimal onClick={() => setComputed(true)}>
+          <Button className="contour-chart-compute" minimal disabled={!onSaveConfig} onClick={() => {
+            onSaveConfig?.({ xColumnId, yColumnId, segmentColumnId, chartType, sortOrder, overlayOpen, overlayYColumnId });
+            setComputed(true);
+          }}>
             {i18n.t("contourAnalysis.computeAndSave", { action: computeLabel })}
           </Button>
         </aside>
+      </div>
+      <div className="contour-chart-group-results">
+        <Button icon="download" onClick={downloadSummary} small>{i18n.t("contourAnalysis.export")}</Button>
+        <table className="bp6-html-table bp6-html-table-condensed bp6-html-table-striped">
+          <thead><tr>{summaryTable.columns.map(column => <th key={column.id}>{column.label}</th>)}</tr></thead>
+          <tbody>{summaryTable.rows.map((row, index) => <tr key={index}>
+            {summaryTable.columns.map(column => <td key={column.id}>{String(row[column.id] ?? "") || "(blank)"}</td>)}
+          </tr>)}</tbody>
+        </table>
       </div>
       <ContourChartAnalysisSummary
         dashboardAdded={dashboardAdded}
@@ -1014,7 +1049,7 @@ function ContourChartSelect({
               {i18n.t("contourAnalysis.rowCount")}
             </button>
           ) : null}
-          {options.slice(0, 8).map((option) => (
+          {options.map((option) => (
             <button
               aria-selected={selectedId === option.id}
               className={selectedId === option.id ? "active" : ""}

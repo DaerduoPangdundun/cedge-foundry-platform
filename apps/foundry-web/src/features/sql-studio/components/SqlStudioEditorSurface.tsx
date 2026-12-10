@@ -144,11 +144,11 @@ export function SqlStudioEditorSurface(props: SqlStudioEditorSurfaceProps) {
           <div
             className="sql-studio-selection-assist"
             role="toolbar"
-            aria-label={i18n.t("sqlStudio.selectionAssist.label", { count: selectedSqlLineCount.toLocaleString() })}
+            aria-label={i18n.t("sqlStudio.selectionAssist.label", { count: i18n.number(selectedSqlLineCount) })}
           >
             <span>
               <Icon icon="selection" size={13} />
-              {i18n.t("sqlStudio.selectionAssist.label", { count: selectedSqlLineCount.toLocaleString() })}
+              {i18n.t("sqlStudio.selectionAssist.label", { count: i18n.number(selectedSqlLineCount) })}
             </span>
             <Button icon="help" minimal small onClick={onOpenSqlAi}>
               {i18n.t("sqlStudio.selectionAssist.ask")}

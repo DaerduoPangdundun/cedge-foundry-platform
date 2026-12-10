@@ -1094,7 +1094,7 @@ export function ControlPanel({
           ) : controlView === "actionRegistry" ? (
             <ControlPanelActionRegistry authSession={authSession} projectId={projectId} onNavigate={onNavigate} />
           ) : controlView === "approvals" ? (
-            <ControlPanelApprovals authSession={authSession} />
+            <ControlPanelApprovals key={projectId ?? "global"} authSession={authSession} projectId={projectId} />
           ) : controlView === "auditLog" ? (
             <ControlPanelAuditLog authSession={authSession} />
           ) : controlView === "codeWorkbook" ? (

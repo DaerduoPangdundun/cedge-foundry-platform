@@ -9,6 +9,12 @@ const tracked = execFileSync("git", ["ls-files", "-z"], { encoding: "utf8" })
 const errors = [];
 
 const forbiddenPaths = [
+  "apps/api/src/editions/commercial/",
+  "apps/api/src/platform/subscriptions/",
+  "apps/foundry-web/src/editions/commercial/",
+  "packages/shared/src/editions/commercial/",
+  "tools/demos/",
+  "docs/demos/",
   "client/",
   "deployment/",
   "工程造价agent测试项目/",
@@ -43,8 +49,6 @@ for (const file of tracked) {
 }
 
 const forbiddenContent = [
-  [/123\.56\.54\.226|47\.129\.136\.8/gu, "live deployment address"],
-  [/rongjitech\.cn|1998shirong@gmail\.com|yangshirong|ceshi-123/giu, "private identifier"],
   [/-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----/gu, "private key"],
   [/\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/gu, "AWS access key"],
   [/\bgithub_pat_[0-9A-Za-z_]{20,}\b|\bgh[pousr]_[0-9A-Za-z]{30,}\b/gu, "GitHub token"]

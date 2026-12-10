@@ -3,6 +3,7 @@ import type {
   OntologyCleanupAction,
   OntologyCleanupCandidate,
   OntologyCleanupFlagId,
+  OntologyCleanupObjectTypes,
   OntologyCleanupPriority,
   OntologyCleanupResponse,
   OntologyCleanupSettings,
@@ -10,16 +11,22 @@ import type {
   OntologyDiscoverPreferences,
   OntologyDiscoverSectionId,
   OntologyObjectUsageResponse,
+  OntologyObjectTypeReference,
+  OntologyObjectTypeDefinition,
   OntologyRegistryResponse,
+  OntologyResourceBinding,
   OntologyUsageOperation
 } from "#shared/ontology";
+import { ontologyObjectTypeReference, ontologyResourceBinding, ontologyScopedResourceKey } from "#shared/ontology";
+import type { PlatformObjectQueryScope } from "#shared/objects";
 import { encodePersistenceEventCursor } from "../../core/persistence/platform_persistence_helpers.js";
 import type { PlatformPersistenceStoredEvent } from "../../core/persistence/platform_persistence_primitives.js";
 import type {
   PlatformPersistenceService,
   PlatformPersistenceWriteOperation
 } from "../../core/persistence/platform_persistence_service.js";
-import type { PlatformTenantScope } from "../../platform/tenancy/platform_tenant_scope.js";
+import { platformTenantScope, type PlatformTenantScope } from "../../platform/tenancy/platform_tenant_scope.js";
+import { cleanupMappingTarget, cleanupObjectTypeIndex, cleanupUsageTargets, type CleanupObjectTypeIndex } from "./ontology_cleanup_identity.js";
 
 const AREA = "ontology-manager";
 const CLEANUP_PREFERENCES = "cleanup-preferences";
@@ -27,7 +34,19 @@ const DISCOVER_PREFERENCES = "discover-preferences";
 const USAGE_EVENT = "ontology.object.used";
 const CLEANUP_ACTION_EVENT = "ontology.cleanup.action";
 const DAY_MS = 86_400_000;
+const USAGE_DISPLAY_DAYS = 30;
 const USAGE_EVENT_PAGE_SIZE = 500;
+const QUERY_USAGE_WINDOW_MS = 30_000;
+const QUERY_USAGE_MAX_KEYS = 4_096;
+const queryUsageWindows = new WeakMap<PlatformPersistenceService, { window: number; keys: Set<string> }>();
+
+type ManagerPreferencesScope = {
+  persistence: PlatformPersistenceService;
+  namespace: string;
+  tenant: PlatformTenantScope;
+  projectId: string;
+  userId: string;
+};
 const MAX_USAGE_EVENTS = 10_000;
 export const ONTOLOGY_CLEANUP_ACTION_MAX_OBJECT_TYPES = 100;
 
@@ -64,6 +83,8 @@ const DEFAULT_DISCOVER_SECTIONS: OntologyDiscoverSectionId[] = [
 interface UsageEventPayload {
   projectId: string;
   objectTypeId: string;
+  objectType?: OntologyObjectTypeReference;
+  resourceBinding?: OntologyResourceBinding;
   operation: OntologyUsageOperation;
   userId: string;
   applicationId?: string;
@@ -71,7 +92,9 @@ interface UsageEventPayload {
 
 interface CleanupActionEventPayload {
   projectId: string;
+  branchId?: string;
   objectTypeId: string;
+  objectType?: OntologyObjectTypeReference;
   action: OntologyCleanupAction;
   userId: string;
   until?: string;
@@ -82,46 +105,55 @@ export async function ontologyCleanupResponse(input: {
   namespace: string;
   tenant: PlatformTenantScope;
   projectId: string;
+  branchId?: string;
+  branchReference?: string;
   userId: string;
   registry: OntologyRegistryResponse;
+  projectObjectTypes?: readonly OntologyObjectTypeDefinition[];
   healthIssues: OntologyCatalogHealthIssue[];
   now?: Date;
 }): Promise<OntologyCleanupResponse> {
   const now = input.now ?? new Date();
   const preferences = await readCleanupPreferences(input);
-  const usageSnapshot = await ontologyUsageByObjectType({
-    ...input,
-    windowDays: 30,
-    now
-  });
-  const lastActions = await readCleanupActions(input);
+  const definitions = cleanupObjectTypeIndex(input.projectObjectTypes ?? input.registry.objectTypes);
+  const queueScope = cleanupQueueScope(input);
+  const unused = preferences.settings.flags.find((flag) => flag.id === "unused" && flag.enabled);
+  const [usageSnapshot, history, branchPreferences] = await Promise.all([
+    ontologyUsageByObjectType({
+      ...input,
+      definitions,
+      windowDays: Math.max(USAGE_DISPLAY_DAYS, unused?.days ?? USAGE_DISPLAY_DAYS),
+      evaluationWindowOnly: true,
+      now
+    }),
+    readCleanupHistory(queueScope, definitions),
+    queueScope === input ? preferences : readCleanupPreferences(queueScope)
+  ]);
   return {
     ok: true,
     kind: "ontology_cleanup",
     generatedAt: now.toISOString(),
     projectId: input.projectId,
+    supportsScopedObjectTypes: true,
+    ...(input.branchId ? { branchId: input.branchId } : {}),
+    ...(input.branchReference ? { branchReference: input.branchReference } : {}),
     settings: preferences.settings,
     usageCoverage: usageSnapshot.coverage,
+    objectTypes: input.registry.objectTypes,
     candidates: evaluateCleanupCandidates({
       registry: input.registry,
+      definitions,
       healthIssues: input.healthIssues,
       settings: preferences.settings,
-      snoozes: preferences.snoozes,
-      usage: usageSnapshot.usage,
-      usageCoverage: usageSnapshot.coverage,
-      lastActions,
+      legacySnoozes: branchPreferences.snoozes,
+      history,
+      usageSnapshot,
       now
     })
   };
 }
 
-export async function readOntologyDiscoverPreferences(input: {
-  persistence: PlatformPersistenceService;
-  namespace: string;
-  tenant: PlatformTenantScope;
-  projectId: string;
-  userId: string;
-}): Promise<OntologyDiscoverPreferences> {
+export async function readOntologyDiscoverPreferences(input: ManagerPreferencesScope): Promise<OntologyDiscoverPreferences> {
   const payload = await readManagerState<OntologyDiscoverPreferences>(
     input,
     DISCOVER_PREFERENCES
@@ -129,141 +161,186 @@ export async function readOntologyDiscoverPreferences(input: {
   return normalizeDiscoverPreferences(payload ?? undefined, input.projectId);
 }
 
-export async function saveOntologyDiscoverPreferences(input: {
-  persistence: PlatformPersistenceService;
-  namespace: string;
-  tenant: PlatformTenantScope;
-  projectId: string;
-  userId: string;
+export async function saveOntologyDiscoverPreferences(input: ManagerPreferencesScope & {
   favoriteObjectTypeIds: string[];
+  favoriteObjectTypes?: OntologyObjectTypeReference[];
+  visibleObjectTypes?: readonly OntologyObjectTypeReference[];
   favoriteGroupIds: string[];
   sections: OntologyDiscoverSectionId[];
   recentObjectTypeIds?: string[];
   now?: Date;
 }): Promise<OntologyDiscoverPreferences> {
-  const existing = await readOntologyDiscoverPreferences(input);
-  const updatedAt = (input.now ?? new Date()).toISOString();
-  const payload = normalizeDiscoverPreferences({
-    ...existing,
-    favoriteObjectTypeIds: input.favoriteObjectTypeIds,
+  const visibleKeys = input.visibleObjectTypes && new Set(input.visibleObjectTypes.map(ontologyScopedResourceKey));
+  const visibleIds = input.visibleObjectTypes && new Set(input.visibleObjectTypes.map(objectType => objectType.id));
+  return updateDiscoverPreferences(input, (existing) => ({
+    favoriteObjectTypeIds: [
+      ...input.favoriteObjectTypeIds,
+      ...existing.favoriteObjectTypeIds.filter(id => visibleIds && !visibleIds.has(id))
+    ],
+    favoriteObjectTypes: input.favoriteObjectTypes ? [
+      ...input.favoriteObjectTypes,
+      ...(existing.favoriteObjectTypes ?? []).filter(ref => visibleKeys && !visibleKeys.has(ontologyScopedResourceKey(ref)))
+    ] : existing.favoriteObjectTypes?.filter(ref => input.favoriteObjectTypeIds.includes(ref.id)
+      || (visibleKeys !== undefined && !visibleKeys.has(ontologyScopedResourceKey(ref)))),
     favoriteGroupIds: input.favoriteGroupIds,
     recentObjectTypeIds: input.recentObjectTypeIds ?? existing.recentObjectTypeIds,
-    sections: input.sections,
-    updatedAt
-  }, input.projectId);
-  await writeManagerState(input, DISCOVER_PREFERENCES, payload, updatedAt);
-  return payload;
+    sections: input.sections
+  }));
 }
 
-export async function rememberOntologyDiscoverObject(input: {
-  persistence: PlatformPersistenceService;
-  namespace: string;
-  tenant: PlatformTenantScope;
-  projectId: string;
-  userId: string;
-  objectTypeId: string;
-  now?: Date;
+export async function setOntologyDiscoverFavorite(input: ManagerPreferencesScope & {
+  objectType: OntologyObjectTypeReference;
+  favorite: boolean;
 }): Promise<OntologyDiscoverPreferences> {
-  const existing = await readOntologyDiscoverPreferences(input);
-  return saveOntologyDiscoverPreferences({
-    ...input,
-    favoriteObjectTypeIds: existing.favoriteObjectTypeIds,
-    favoriteGroupIds: existing.favoriteGroupIds,
-    sections: existing.sections,
-    recentObjectTypeIds: [input.objectTypeId, ...existing.recentObjectTypeIds],
-    now: input.now,
+  const selectedKey = ontologyScopedResourceKey(input.objectType);
+  return updateDiscoverPreferences(input, (existing) => {
+    const current = existing.favoriteObjectTypes ?? [];
+    const alreadyFavorite = current.some(ref => ontologyScopedResourceKey(ref) === selectedKey);
+    const favoriteObjectTypes = alreadyFavorite === input.favorite ? current : input.favorite
+      ? [...current, input.objectType]
+      : current.filter(ref => ontologyScopedResourceKey(ref) !== selectedKey);
+    const favoriteObjectTypeIds = favoriteObjectTypes.some(ref => ref.id === input.objectType.id)
+      ? uniqueIds([...existing.favoriteObjectTypeIds, input.objectType.id])
+      : existing.favoriteObjectTypeIds.filter(id => id !== input.objectType.id);
+    return { favoriteObjectTypes, favoriteObjectTypeIds };
   });
 }
 
-export async function saveOntologyCleanupSettings(input: {
-  persistence: PlatformPersistenceService;
-  namespace: string;
-  tenant: PlatformTenantScope;
-  projectId: string;
-  userId: string;
+export async function rememberOntologyDiscoverObject(input: ManagerPreferencesScope & {
+  objectTypeId: string;
+  objectType?: OntologyObjectTypeReference;
+  now?: Date;
+}): Promise<OntologyDiscoverPreferences> {
+  return updateDiscoverPreferences(input, (existing) => {
+    const firstReference = existing.recentObjectTypes?.[0];
+    if (existing.recentObjectTypeIds[0] === input.objectTypeId.trim()
+      && (!input.objectType || (firstReference && ontologyScopedResourceKey(firstReference) === ontologyScopedResourceKey(input.objectType)))) {
+      return null;
+    }
+    return {
+      recentObjectTypeIds: [input.objectTypeId, ...existing.recentObjectTypeIds],
+      recentObjectTypes: input.objectType ? [input.objectType, ...(existing.recentObjectTypes ?? [])] : existing.recentObjectTypes
+    };
+  });
+}
+
+function updateDiscoverPreferences(
+  input: ManagerPreferencesScope & { now?: Date },
+  update: (existing: OntologyDiscoverPreferences) => Partial<OntologyDiscoverPreferences> | null
+): Promise<OntologyDiscoverPreferences> {
+  return withManagerPreferencesLock(input, DISCOVER_PREFERENCES, async () => {
+    const existing = await readOntologyDiscoverPreferences(input);
+    const changes = update(existing);
+    if (!changes) return existing;
+    const updatedAt = (input.now ?? new Date()).toISOString();
+    const payload = normalizeDiscoverPreferences({ ...existing, ...changes, updatedAt }, input.projectId);
+    await writeManagerState(input, DISCOVER_PREFERENCES, payload, updatedAt);
+    return payload;
+  });
+}
+
+export async function saveOntologyCleanupSettings(input: ManagerPreferencesScope & {
   settings: OntologyCleanupSettings;
   now?: Date;
 }): Promise<CleanupPreferencesRecord> {
-  const existing = await readCleanupPreferences(input);
-  const now = (input.now ?? new Date()).toISOString();
-  const payload: CleanupPreferencesRecord = {
-    ...existing,
-    settings: normalizeCleanupSettings(input.settings),
-    updatedAt: now
-  };
-  await writeManagerState(input, CLEANUP_PREFERENCES, payload, now);
-  return payload;
+  return withManagerPreferencesLock(input, CLEANUP_PREFERENCES, async () => {
+    const existing = await readCleanupPreferences(input);
+    const updatedAt = (input.now ?? new Date()).toISOString();
+    const payload: CleanupPreferencesRecord = {
+      ...existing,
+      settings: normalizeCleanupSettings(input.settings),
+      updatedAt
+    };
+    await writeManagerState(input, CLEANUP_PREFERENCES, payload, updatedAt);
+    return payload;
+  });
 }
 
-export async function snoozeOntologyCleanupCandidates(input: {
-  persistence: PlatformPersistenceService;
-  namespace: string;
-  tenant: PlatformTenantScope;
-  projectId: string;
-  userId: string;
-  objectTypeIds: string[];
+export async function snoozeOntologyCleanupCandidates(input: ManagerPreferencesScope & OntologyCleanupObjectTypes & {
+  branchId?: string;
   until: string;
   now?: Date;
-}): Promise<CleanupPreferencesRecord> {
+}): Promise<{ snoozes: Record<string, string>; updatedAt: string }> {
   const until = new Date(input.until);
   const nowDate = input.now ?? new Date();
   if (!Number.isFinite(until.getTime()) || until.getTime() <= nowDate.getTime()) {
     throw new Error("cleanup snooze must end in the future");
   }
-  const objectTypeIds = cleanupObjectTypeIds(input.objectTypeIds);
-  const existing = await readCleanupPreferences(input);
+  const targets = cleanupActionTargets(input);
+  const scope = cleanupQueueScope(input);
   const updatedAt = nowDate.toISOString();
-  const payload: CleanupPreferencesRecord = {
-    ...existing,
-    snoozes: {
-      ...existing.snoozes,
-      ...Object.fromEntries(objectTypeIds.map((objectTypeId) => [objectTypeId, until.toISOString()]))
-    },
-    updatedAt
-  };
-  await writeManagerState(input, CLEANUP_PREFERENCES, payload, updatedAt);
-  await input.persistence.writeBatch(objectTypeIds.map((objectTypeId) => cleanupActionOperation({
-    ...input,
-    objectTypeId,
-    action: "snoozed",
-    until: until.toISOString(),
-    at: updatedAt
+  const snoozedUntil = until.toISOString();
+  await scope.persistence.writeBatch(targets.map(target => cleanupActionOperation({
+    ...scope, ...target, action: "snoozed", until: snoozedUntil
   })));
-  return payload;
+  return { snoozes: Object.fromEntries(targets.map(target => [target.objectTypeId, snoozedUntil])), updatedAt };
 }
 
-export async function appendOntologyCleanupAction(input: {
+export async function appendOntologyCleanupAction(input: OntologyCleanupObjectTypes & {
   persistence: PlatformPersistenceService;
   namespace: string;
   tenant: PlatformTenantScope;
   projectId: string;
+  branchId?: string;
   userId: string;
-  objectTypeIds: string[];
   action: Exclude<OntologyCleanupAction, "snoozed">;
   now?: Date;
 }): Promise<void> {
-  const at = (input.now ?? new Date()).toISOString();
-  const objectTypeIds = cleanupObjectTypeIds(input.objectTypeIds);
-  await input.persistence.writeBatch(objectTypeIds.map((objectTypeId) => cleanupActionOperation({
-    ...input,
-    objectTypeId,
-    at
+  const targets = cleanupActionTargets(input);
+  const scope = cleanupQueueScope(input);
+  await scope.persistence.writeBatch(targets.map(target => cleanupActionOperation({
+    ...scope, ...target
   })));
 }
 
-export async function recordOntologyUsage(input: {
+type OntologyUsageInput = {
   persistence: PlatformPersistenceService;
   namespace: string;
   tenant: PlatformTenantScope;
   projectId: string;
   objectTypeId: string;
+  objectType?: OntologyObjectTypeReference;
+  resourceBinding?: OntologyResourceBinding;
   operation: OntologyUsageOperation;
   userId: string;
   applicationId?: string;
+};
+
+export async function recordOntologyQueryUsage(input: Omit<OntologyUsageInput, "operation" | "applicationId" | "objectType"> & {
+  branchId?: string;
+  queryScope?: PlatformObjectQueryScope;
 }): Promise<void> {
+  const { organizationId, spaceId } = platformTenantScope(input.tenant);
+  const binding = ontologyResourceBinding(input.resourceBinding ?? {});
+  const key = JSON.stringify([
+    organizationId, spaceId, input.namespace, input.projectId.trim(), input.userId.trim(),
+    input.queryScope ?? "project", input.branchId ?? "main", input.objectTypeId.trim(), binding.resourceId, binding.resourceType
+  ]);
+  const window = Math.floor(Date.now() / QUERY_USAGE_WINDOW_MS);
+  let current = queryUsageWindows.get(input.persistence);
+  if (current?.window !== window) {
+    current = { window, keys: new Set() };
+    queryUsageWindows.set(input.persistence, current);
+  }
+  const { keys } = current;
+  if (keys.has(key)) return;
+  // Collection queries can be repeated by pagination, refreshes and facets. Keep one usage observation per scope in each window.
+  // If this process sees more scopes than fit in the window, preserve observations for the additional scopes.
+  if (keys.size < QUERY_USAGE_MAX_KEYS) keys.add(key);
+  try {
+    await recordOntologyUsage({ ...input, operation: "read" });
+  } catch (error) {
+    keys.delete(key);
+    throw error;
+  }
+}
+
+export async function recordOntologyUsage(input: OntologyUsageInput): Promise<void> {
   const payload: UsageEventPayload = {
     projectId: requiredId(input.projectId, "projectId"),
     objectTypeId: requiredId(input.objectTypeId, "objectTypeId"),
+    ...(input.objectType ? { objectType: ontologyObjectTypeReference(input.objectType) } : {}),
+    ...(input.resourceBinding ? { resourceBinding: ontologyResourceBinding(input.resourceBinding) } : {}),
     operation: input.operation,
     userId: requiredId(input.userId, "userId"),
     ...(input.applicationId?.trim() ? { applicationId: input.applicationId.trim() } : {})
@@ -282,25 +359,32 @@ export async function ontologyObjectUsage(input: {
   tenant: PlatformTenantScope;
   projectId: string;
   objectTypeId: string;
+  objectType?: OntologyObjectTypeReference;
+  projectObjectTypes?: readonly OntologyObjectTypeDefinition[];
   now?: Date;
 }): Promise<OntologyObjectUsageResponse> {
   const now = input.now ?? new Date();
-  const usageSnapshot = await ontologyUsageByObjectType({ ...input, windowDays: 30, now });
-  const aggregate = usageSnapshot.usage.get(input.objectTypeId) ?? emptyUsageAggregate();
+  const definitions = input.projectObjectTypes ? cleanupObjectTypeIndex(input.projectObjectTypes) : undefined;
+  const usageSnapshot = await ontologyUsageByObjectType({ ...input, definitions, windowDays: USAGE_DISPLAY_DAYS, now });
+  const key = input.objectType ? ontologyScopedResourceKey(input.objectType) : input.objectTypeId;
+  const aggregate = usageSnapshot.usage.get(key) ?? emptyUsageAggregate();
+  const attributionComplete = !hasUnattributedUsage(usageSnapshot, key, now.getTime() - USAGE_DISPLAY_DAYS * DAY_MS);
   return {
     ok: true,
     kind: "ontology_object_usage",
     projectId: input.projectId,
     objectTypeId: input.objectTypeId,
-    windowDays: 30,
-    windowStart: new Date(now.getTime() - 30 * DAY_MS).toISOString(),
+    ...(input.objectType ? { objectTypeReference: input.objectType } : {}),
+    windowDays: USAGE_DISPLAY_DAYS,
+    windowStart: new Date(now.getTime() - USAGE_DISPLAY_DAYS * DAY_MS).toISOString(),
     windowEnd: now.toISOString(),
     reads: aggregate.reads,
     writes: aggregate.writes,
     interactions: aggregate.interactions,
     activeUsers: aggregate.users.size,
     ...(aggregate.lastUsedAt ? { lastUsedAt: aggregate.lastUsedAt } : {}),
-    coverage: usageSnapshot.coverage,
+    ...(!attributionComplete ? { attributionComplete: false } : {}),
+    coverage: { ...usageSnapshot.coverage, eventCount: aggregate.interactions },
     daily: dailyBreakdown(aggregate.byDay),
     users: breakdown(aggregate.byUser),
     applications: breakdown(aggregate.byApplication)
@@ -322,6 +406,7 @@ type UsageAggregate = UsageCounter & {
 type UsageDailyCounter = UsageCounter & { users: Set<string> };
 type OntologyUsageSnapshot = {
   usage: Map<string, UsageAggregate>;
+  unattributed: Map<string, string>;
   coverage: OntologyCleanupUsageCoverage;
 };
 
@@ -330,58 +415,78 @@ async function ontologyUsageByObjectType(input: {
   namespace: string;
   tenant: PlatformTenantScope;
   projectId: string;
+  objectTypeId?: string;
+  definitions?: CleanupObjectTypeIndex;
   windowDays: number;
+  evaluationWindowOnly?: boolean;
   now: Date;
 }): Promise<OntologyUsageSnapshot> {
   const windowStart = new Date(input.now.getTime() - input.windowDays * DAY_MS).toISOString();
   const windowEnd = input.now.toISOString();
+  const displayStart = new Date(input.now.getTime() - USAGE_DISPLAY_DAYS * DAY_MS).toISOString();
+  const window = { windowDays: input.windowDays, windowStart, windowEnd };
   if (!input.persistence.listEvents) {
     return {
       usage: new Map(),
+      unattributed: new Map(),
       coverage: {
-        windowDays: 30,
-        windowStart,
-        windowEnd,
+        ...window,
         complete: false,
         truncated: false,
-        eventCount: 0
+        eventCount: 0,
+        reason: "read_unavailable"
       }
     };
   }
+  const projectQuery = {
+    ...persistenceScope(input),
+    eventTypes: [USAGE_EVENT],
+    payloadTextFilters: [{ path: ["projectId"], equals: input.projectId }]
+  };
+  const query = { ...projectQuery, recordId: input.objectTypeId };
   const events: PlatformPersistenceStoredEvent[] = [];
   let cursor: string | undefined;
-  let truncated = false;
-  while (events.length < MAX_USAGE_EVENTS) {
-    const limit = Math.min(USAGE_EVENT_PAGE_SIZE, MAX_USAGE_EVENTS - events.length);
+  let reason: OntologyCleanupUsageCoverage["reason"];
+  for (;;) {
+    const remaining = MAX_USAGE_EVENTS - events.length;
+    const limit = Math.min(USAGE_EVENT_PAGE_SIZE, remaining || 1);
     const page = await input.persistence.listEvents({
-      ...persistenceScope(input),
-      eventTypes: [USAGE_EVENT],
+      ...query,
+      ...(input.evaluationWindowOnly ? { createdAtFrom: windowStart } : {}),
       createdAtTo: windowEnd,
-      payloadTextFilters: [{ path: ["projectId"], equals: input.projectId }],
       cursor,
       limit
     });
+    if (remaining === 0) {
+      if (page.length > 0) reason = "query_limit";
+      break;
+    }
     events.push(...page);
     if (page.length < limit) break;
     const nextCursor = encodePersistenceEventCursor(page[page.length - 1]!);
     if (nextCursor === cursor) {
-      truncated = true;
+      reason = "read_incomplete";
       break;
     }
     cursor = nextCursor;
-    if (events.length >= MAX_USAGE_EVENTS) truncated = true;
   }
   const result = new Map<string, UsageAggregate>();
+  const unattributed = new Map<string, string>();
   let startedAt: string | undefined;
   let eventCount = 0;
   for (const event of events) {
-    const payload = event.payload as unknown as UsageEventPayload;
-    if (payload.projectId !== input.projectId || !isUsageOperation(payload.operation) || !payload.objectTypeId) continue;
+    const payload = usagePayload(event, input.projectId);
+    if (!payload) {
+      reason ??= "read_incomplete";
+      continue;
+    }
     eventCount += 1;
     if (!startedAt || event.createdAt < startedAt) startedAt = event.createdAt;
-    const aggregate = result.get(payload.objectTypeId) ?? emptyUsageAggregate();
+    const key = usageEventKey(payload, event.createdAt);
+    if (!key) continue;
+    const aggregate = result.get(key) ?? emptyUsageAggregate();
     observeLastUsed(aggregate, event.createdAt);
-    if (event.createdAt >= windowStart) {
+    if (event.createdAt >= displayStart) {
       increment(aggregate, payload.operation, event.createdAt);
       incrementDaily(aggregate.byDay, payload.operation, event.createdAt, payload.userId);
       if (payload.userId) {
@@ -392,20 +497,65 @@ async function ontologyUsageByObjectType(input: {
         incrementMap(aggregate.byApplication, payload.applicationId, payload.operation, event.createdAt);
       }
     }
-    result.set(payload.objectTypeId, aggregate);
+    result.set(key, aggregate);
   }
+  if (!reason && (!startedAt || startedAt > windowStart)) {
+    // A separate boundary lookup lets old history support the evaluation without consuming its row budget.
+    const [boundary] = await input.persistence.listEvents({ ...projectQuery, createdAtTo: windowStart, limit: 1 });
+    const payload = boundary && usagePayload(boundary, input.projectId);
+    if (boundary && payload) {
+      startedAt = boundary.createdAt;
+      const key = usageEventKey(payload, boundary.createdAt);
+      if (key && (!input.objectTypeId || input.objectTypeId === payload.objectTypeId)) {
+        const aggregate = result.get(key) ?? emptyUsageAggregate();
+        observeLastUsed(aggregate, boundary.createdAt);
+        result.set(key, aggregate);
+      }
+    } else if (boundary) {
+      reason = "read_incomplete";
+    }
+  }
+  if (!reason && (!startedAt || startedAt > windowStart)) reason = "history_pending";
   return {
     usage: result,
+    unattributed,
     coverage: {
-      windowDays: 30,
-      windowStart,
-      windowEnd,
+      ...window,
       ...(startedAt ? { startedAt } : {}),
-      complete: !truncated && Boolean(startedAt && startedAt <= windowStart),
-      truncated,
-      eventCount
+      complete: reason === undefined,
+      truncated: reason === "query_limit" || reason === "read_incomplete",
+      eventCount,
+      ...(reason ? { reason } : {})
     }
   };
+
+  function usageEventKey(payload: UsageEventPayload, eventTime: string): string | undefined {
+    if (payload.objectType) return ontologyScopedResourceKey(payload.objectType);
+    if (!input.definitions) return payload.objectTypeId;
+    const plausible = cleanupUsageTargets(input.definitions, input.projectId, payload.objectTypeId, payload.resourceBinding);
+    if (plausible.length === 1) return ontologyScopedResourceKey(plausible[0]!);
+    if (plausible.length > 1) {
+      for (const candidate of plausible) {
+        const key = ontologyScopedResourceKey(candidate);
+        const previous = unattributed.get(key);
+        if (!previous || eventTime > previous) unattributed.set(key, eventTime);
+      }
+    }
+    return undefined;
+  }
+}
+
+function hasUnattributedUsage(snapshot: OntologyUsageSnapshot, key: string, cutoff: number): boolean {
+  return Date.parse(snapshot.unattributed.get(key) ?? "") >= cutoff;
+}
+
+function usagePayload(event: PlatformPersistenceStoredEvent, projectId: string): UsageEventPayload | undefined {
+  const payload = event.payload as unknown as UsageEventPayload;
+  if (payload?.projectId !== projectId || !isUsageOperation(payload.operation) || !payload.objectTypeId
+    || !Number.isFinite(Date.parse(event.createdAt))) return undefined;
+  if (payload.objectType && (payload.objectType.id !== payload.objectTypeId
+    || (payload.objectType.projectId && payload.objectType.projectId !== projectId))) return undefined;
+  return payload;
 }
 
 async function readCleanupPreferences(input: {
@@ -426,85 +576,111 @@ async function readCleanupPreferences(input: {
   };
 }
 
-async function readCleanupActions(input: {
-  persistence: PlatformPersistenceService;
-  namespace: string;
-  tenant: PlatformTenantScope;
-  projectId: string;
-}): Promise<Map<string, OntologyCleanupAction>> {
-  if (!input.persistence.listEvents) return new Map();
-  const events = await input.persistence.listEvents({
-    ...persistenceScope(input),
-    eventTypes: [CLEANUP_ACTION_EVENT],
-    payloadTextFilters: [{ path: ["projectId"], equals: input.projectId }],
-    limit: 10_000
-  });
-  const actions = new Map<string, { action: OntologyCleanupAction; at: string }>();
-  for (const event of events) {
-    const payload = event.payload as unknown as CleanupActionEventPayload;
-    if (payload.projectId !== input.projectId || !payload.objectTypeId || !isCleanupAction(payload.action)) continue;
-    const existing = actions.get(payload.objectTypeId);
-    if (!existing || existing.at < event.createdAt) actions.set(payload.objectTypeId, { action: payload.action, at: event.createdAt });
+type CleanupHistory = { actions: Map<string, OntologyCleanupAction>; snoozes: Map<string, string> };
+
+async function readCleanupHistory(input: ManagerPreferencesScope, definitions: CleanupObjectTypeIndex): Promise<CleanupHistory> {
+  const actions = new Map<string, OntologyCleanupAction>();
+  const snoozes = new Map<string, string>();
+  if (!input.persistence.listEvents) return { actions, snoozes };
+  let cursor: string | undefined;
+  for (;;) {
+    const events = await input.persistence.listEvents({
+      ...persistenceScope(input), eventTypes: [CLEANUP_ACTION_EVENT],
+      payloadTextFilters: [{ path: ["projectId"], equals: input.projectId }],
+      cursor, limit: USAGE_EVENT_PAGE_SIZE
+    });
+    for (const event of events) {
+      const payload = event.payload as unknown as CleanupActionEventPayload;
+      if (payload.projectId !== input.projectId || !payload.objectTypeId || !isCleanupAction(payload.action)) continue;
+      if (payload.action === "snoozed" && payload.userId !== input.userId) continue;
+      const matches = definitions.byId.get(payload.objectTypeId);
+      const target = payload.objectType ?? (matches?.length === 1 ? matches[0] : undefined);
+      if (!target) continue;
+      const key = ontologyScopedResourceKey(target);
+      if (!actions.has(key)) actions.set(key, payload.action);
+      if (payload.action === "snoozed" && !snoozes.has(key)
+        && payload.until && Number.isFinite(Date.parse(payload.until))) snoozes.set(key, payload.until);
+    }
+    if (events.length < USAGE_EVENT_PAGE_SIZE) break;
+    const nextCursor = encodePersistenceEventCursor(events[events.length - 1]!);
+    if (nextCursor === cursor) throw new Error("Ontology cleanup action history could not be read completely");
+    cursor = nextCursor;
   }
-  return new Map(Array.from(actions, ([id, value]) => [id, value.action]));
+  return { actions, snoozes };
 }
 
 function evaluateCleanupCandidates(input: {
   registry: OntologyRegistryResponse;
+  definitions: CleanupObjectTypeIndex;
   healthIssues: OntologyCatalogHealthIssue[];
   settings: OntologyCleanupSettings;
-  snoozes: Record<string, string>;
-  usage: Map<string, UsageAggregate>;
-  usageCoverage: OntologyCleanupUsageCoverage;
-  lastActions: Map<string, OntologyCleanupAction>;
+  legacySnoozes: Record<string, string>;
+  history: CleanupHistory;
+  usageSnapshot: OntologyUsageSnapshot;
   now: Date;
 }): OntologyCleanupCandidate[] {
   const sourceById = new Map(input.registry.dataSources.map((source) => [source.id, source]));
-  const issuesByResource = new Map<string, OntologyCatalogHealthIssue[]>();
-  for (const issue of input.healthIssues) {
-    const list = issuesByResource.get(issue.resourceId) ?? [];
-    list.push(issue);
-    issuesByResource.set(issue.resourceId, list);
-  }
-  const sourceMappingIssuesByObjectType = new Map<string, OntologyCatalogHealthIssue[]>();
-  for (const mapping of input.registry.sourceMappings) {
-    const mappingIssues = issuesByResource.get(mapping.id) ?? [];
-    if (!mappingIssues.length) continue;
-    const affectedObjectTypeIds = new Set([
-      ...(mapping.targetObjectTypeId ? [mapping.targetObjectTypeId] : []),
-      ...input.registry.objectTypes
-        .filter((objectType) => objectType.dataSources.includes(mapping.dataSourceId))
-        .map((objectType) => objectType.id)
-    ]);
-    for (const objectTypeId of affectedObjectTypeIds) {
-      sourceMappingIssuesByObjectType.set(objectTypeId, [
-        ...(sourceMappingIssuesByObjectType.get(objectTypeId) ?? []),
-        ...mappingIssues
-      ]);
+  const indexingFindings = input.healthIssues.filter(issue => issue.resourceKind === "object_type" && issue.code === "indexing_failed");
+  const deindexedObjectTypes = new Set(indexingFindings.flatMap(issue => issue.resourceScope
+    ? [ontologyScopedResourceKey({ id: issue.resourceId, ...issue.resourceScope })] : []));
+  const legacyDeindexedIds = new Set(indexingFindings.filter(issue => !issue.resourceScope).map(issue => issue.resourceId));
+  const latestObservationBySource = new Map<string, number>();
+  const observe = (sourceId: string, timestamp: string | undefined) => {
+    const observedAt = Date.parse(timestamp ?? "");
+    if (Number.isFinite(observedAt) && observedAt <= input.now.getTime()
+      && observedAt > (latestObservationBySource.get(sourceId) ?? -Infinity)) {
+      latestObservationBySource.set(sourceId, observedAt);
     }
+  };
+  for (const source of input.registry.dataSources) {
+    const view = source.kernel?.activeView;
+    observe(source.id, view?.transactionCommittedAt ?? view?.generatedAt);
+  }
+  const activeMappings = new Map(input.registry.sourceMappings
+    .filter(mapping => mapping.targetObjectTypeId && mapping.promotion?.state !== "superseded" && mapping.status !== "rejected")
+    .map(mapping => [mapping.id, mapping]));
+  for (const finding of input.healthIssues) {
+    if (finding.code !== "source_stale" || finding.resourceKind !== "source_mapping") continue;
+    const mapping = activeMappings.get(finding.resourceId);
+    if (!mapping) continue;
+    for (const evidence of finding.evidence) {
+      if (/^\d{4}-\d{2}-\d{2}T/u.test(evidence)) observe(mapping.dataSourceId, evidence);
+    }
+  }
+  const mappedSourcesByObjectType = new Map<string, Set<string>>();
+  for (const mapping of activeMappings.values()) {
+    const target = cleanupMappingTarget(input.definitions, mapping);
+    if (!target) continue;
+    observe(mapping.dataSourceId, mapping.observedAt);
+    const key = ontologyScopedResourceKey(target);
+    const sources = mappedSourcesByObjectType.get(key) ?? new Set<string>();
+    sources.add(mapping.dataSourceId);
+    mappedSourcesByObjectType.set(key, sources);
   }
   const enabled = new Map(input.settings.flags.filter((flag) => flag.enabled).map((flag) => [flag.id, flag]));
   const rank: Record<OntologyCleanupPriority, number> = { high: 3, medium: 2, low: 1 };
   return input.registry.objectTypes.flatMap((objectType) => {
-    const snoozedUntil = input.snoozes[objectType.id];
+    const key = ontologyScopedResourceKey(objectType);
+    const onlyDefinition = input.definitions.byId.get(objectType.id)?.length === 1;
+    const snoozedUntil = input.history.snoozes.get(key) ?? (onlyDefinition ? input.legacySnoozes[objectType.id] : undefined);
     if (snoozedUntil && new Date(snoozedUntil).getTime() > input.now.getTime()) return [];
-    const usage = input.usage.get(objectType.id) ?? emptyUsageAggregate();
+    const usage = input.usageSnapshot.usage.get(key) ?? emptyUsageAggregate();
     const flags: OntologyCleanupCandidate["flags"] = [];
     const add = (id: OntologyCleanupFlagId, matches: boolean) => {
       const setting = enabled.get(id);
       if (setting && matches) flags.push({ id, priority: setting.priority });
     };
     const sources = objectType.dataSources.map((id) => sourceById.get(id)).filter(Boolean);
-    const objectIssues = issuesByResource.get(objectType.id) ?? [];
-    const sourceIssues = [
-      ...objectType.dataSources.flatMap((id) => issuesByResource.get(id) ?? []),
-      ...(sourceMappingIssuesByObjectType.get(objectType.id) ?? [])
+    const observedSourceIds = [
+      ...objectType.dataSources,
+      ...(mappedSourcesByObjectType.get(key) ?? [])
     ];
     const unusedDays = enabled.get("unused")?.days ?? 30;
     const unusedCutoff = input.now.getTime() - unusedDays * DAY_MS;
     add(
       "unused",
-      input.usageCoverage.complete
+      input.usageSnapshot.coverage.complete
+        && !hasUnattributedUsage(input.usageSnapshot, key, unusedCutoff)
         && (!usage.lastUsedAt || new Date(usage.lastUsedAt).getTime() < unusedCutoff)
     );
     const deprecationDeadline = objectType.deprecation?.deadline;
@@ -521,21 +697,17 @@ function evaluateCleanupCandidates(input: {
     ));
     const staleDays = enabled.get("stale_datasource")?.days ?? 90;
     const staleCutoff = input.now.getTime() - staleDays * DAY_MS;
-    add("stale_datasource",
-      [...objectIssues, ...sourceIssues].some((issue) => issue.code === "source_stale")
-      || sources.some((source) => {
-        const observedAt = source?.kernel?.activeView?.generatedAt ?? source?.kernel?.activeView?.transactionCommittedAt;
-        return Boolean(observedAt) && new Date(observedAt ?? "").getTime() < staleCutoff;
-      })
-    );
+    add("stale_datasource", observedSourceIds.some(id => (latestObservationBySource.get(id) ?? Infinity) < staleCutoff));
     add("missing_description", localized(objectType.description).length === 0);
     const pattern = enabled.get("name_regex")?.pattern;
     add("name_regex", Boolean(pattern) && safeRegex(pattern ?? "", localized(objectType.label) || objectType.id));
-    add("deindexed", objectIssues.some((issue) => issue.code === "indexing_failed"));
+    add("deindexed", deindexedObjectTypes.has(key) || Boolean(onlyDefinition && legacyDeindexedIds.has(objectType.id)));
     if (!flags.length) return [];
     flags.sort((left, right) => rank[right.priority] - rank[left.priority]);
     return [{
       objectTypeId: objectType.id,
+      objectTypeBinding: ontologyResourceBinding(objectType),
+      objectTypeReference: ontologyObjectTypeReference(objectType),
       flags,
       priority: flags[0]?.priority ?? "low",
       usage: {
@@ -544,10 +716,12 @@ function evaluateCleanupCandidates(input: {
         writes: usage.writes,
         interactions: usage.interactions,
         activeUsers: usage.users.size,
-        ...(usage.lastUsedAt ? { lastUsedAt: usage.lastUsedAt } : {})
+        ...(usage.lastUsedAt ? { lastUsedAt: usage.lastUsedAt } : {}),
+        ...(hasUnattributedUsage(input.usageSnapshot, key, input.now.getTime() - USAGE_DISPLAY_DAYS * DAY_MS)
+          ? { attributionComplete: false as const } : {})
       },
       ...(snoozedUntil ? { snoozedUntil } : {}),
-      ...(input.lastActions.get(objectType.id) ? { lastAction: input.lastActions.get(objectType.id) } : {})
+      ...(input.history.actions.get(key) ? { lastAction: input.history.actions.get(key) } : {})
     }];
   }).sort((left, right) => rank[right.priority] - rank[left.priority] || left.objectTypeId.localeCompare(right.objectTypeId));
 }
@@ -586,19 +760,36 @@ function normalizeDiscoverPreferences(
   projectId: string
 ): OntologyDiscoverPreferences {
   const allowed = new Set<OntologyDiscoverSectionId>(DEFAULT_DISCOVER_SECTIONS);
-  const sections = Array.isArray(value?.sections)
-    ? value.sections.filter((section): section is OntologyDiscoverSectionId => allowed.has(section))
-    : DEFAULT_DISCOVER_SECTIONS;
+  const storedSections = Array.isArray(value?.sections) ? value.sections : DEFAULT_DISCOVER_SECTIONS;
+  const validSections = storedSections.filter((section) => allowed.has(section));
+  const sections = storedSections.length > 0 && validSections.length === 0 ? DEFAULT_DISCOVER_SECTIONS : validSections;
+  const favoriteObjectTypes = normalizeDiscoverObjectTypes(value?.favoriteObjectTypes, 200);
+  const recentObjectTypes = normalizeDiscoverObjectTypes(value?.recentObjectTypes, 20);
   return {
     projectId,
     favoriteObjectTypeIds: uniqueIds(value?.favoriteObjectTypeIds ?? []).slice(0, 200),
+    ...(favoriteObjectTypes ? { favoriteObjectTypes } : {}),
     favoriteGroupIds: uniqueIds(value?.favoriteGroupIds ?? []).slice(0, 100),
     recentObjectTypeIds: uniqueIds(value?.recentObjectTypeIds ?? []).slice(0, 20),
-    sections: sections.length ? Array.from(new Set(sections)) : DEFAULT_DISCOVER_SECTIONS,
+    ...(recentObjectTypes ? { recentObjectTypes } : {}),
+    sections: Array.from(new Set(sections)),
     updatedAt: value?.updatedAt && Number.isFinite(new Date(value.updatedAt).getTime())
       ? value.updatedAt
       : new Date().toISOString()
   };
+}
+
+function normalizeDiscoverObjectTypes(values: OntologyObjectTypeReference[] | undefined, limit: number): OntologyObjectTypeReference[] | undefined {
+  if (!Array.isArray(values)) return undefined;
+  const refs = new Map<string, OntologyObjectTypeReference>();
+  for (const value of values) {
+    if (!value || typeof value.id !== "string" || !value.id.trim()) continue;
+    const ref = ontologyObjectTypeReference(value);
+    const key = ontologyScopedResourceKey(ref);
+    if (!refs.has(key)) refs.set(key, ref);
+    if (refs.size === limit) break;
+  }
+  return [...refs.values()];
 }
 
 function cleanupActionOperation(input: {
@@ -606,15 +797,18 @@ function cleanupActionOperation(input: {
   namespace: string;
   tenant: PlatformTenantScope;
   projectId: string;
+  branchId?: string;
   userId: string;
   objectTypeId: string;
+  objectType?: OntologyObjectTypeReference;
   action: OntologyCleanupAction;
   until?: string;
-  at: string;
 }): PlatformPersistenceWriteOperation {
   const payload: CleanupActionEventPayload = {
     projectId: input.projectId,
+    ...(input.branchId && input.branchId !== "main" ? { branchId: input.branchId } : {}),
     objectTypeId: input.objectTypeId,
+    ...(input.objectType ? { objectType: input.objectType } : {}),
     action: input.action,
     userId: input.userId,
     ...(input.until ? { until: input.until } : {})
@@ -630,17 +824,25 @@ function cleanupActionOperation(input: {
   };
 }
 
+function cleanupQueueScope<T extends { namespace: string; projectId: string; branchId?: string }>(input: T): T {
+  if (!input.branchId || input.branchId === "main") return input;
+  return {
+    ...input,
+    namespace: `${input.namespace}::cleanup::${encodeURIComponent(input.projectId)}::branch::${encodeURIComponent(input.branchId)}`
+  };
+}
+
 function persistenceScope(input: { namespace: string; tenant: PlatformTenantScope }) {
   return { namespace: input.namespace, area: AREA, ...input.tenant };
 }
 
-async function readManagerState<T>(input: {
-  persistence: PlatformPersistenceService;
-  namespace: string;
-  tenant: PlatformTenantScope;
-  projectId: string;
-  userId: string;
-}, recordType: string): Promise<T | null> {
+function withManagerPreferencesLock<T>(input: ManagerPreferencesScope, recordType: string, task: () => Promise<T>): Promise<T> {
+  const { organizationId, spaceId } = platformTenantScope(input.tenant);
+  const key = JSON.stringify([AREA, input.namespace, organizationId, spaceId, recordType, preferencesId(input.projectId, input.userId)]);
+  return input.persistence.withAdvisoryLock?.(key, task) ?? task();
+}
+
+async function readManagerState<T>(input: ManagerPreferencesScope, recordType: string): Promise<T | null> {
   const recordId = preferencesId(input.projectId, input.userId);
   if (!input.persistence.ontologyManager) {
     throw new Error("Ontology Manager persistence is required");
@@ -653,13 +855,7 @@ async function readManagerState<T>(input: {
   });
 }
 
-async function writeManagerState<T>(input: {
-  persistence: PlatformPersistenceService;
-  namespace: string;
-  tenant: PlatformTenantScope;
-  projectId: string;
-  userId: string;
-}, recordType: string, payload: T, updatedAt: string): Promise<void> {
+async function writeManagerState<T>(input: ManagerPreferencesScope, recordType: string, payload: T, updatedAt: string): Promise<void> {
   const recordId = preferencesId(input.projectId, input.userId);
   if (!input.persistence.ontologyManager) {
     throw new Error("Ontology Manager persistence is required");
@@ -702,6 +898,16 @@ function cleanupObjectTypeIds(values: unknown): string[] {
   const objectTypeIds = uniqueIds(values);
   if (!objectTypeIds.length) throw new Error("at least one objectTypeId is required");
   return objectTypeIds;
+}
+
+function cleanupActionTargets(selection: OntologyCleanupObjectTypes): Array<Pick<CleanupActionEventPayload, "objectTypeId" | "objectType">> {
+  if (!selection.objectTypes) return cleanupObjectTypeIds(selection.objectTypeIds).map(objectTypeId => ({ objectTypeId }));
+  if (!selection.objectTypes.length || selection.objectTypes.length > ONTOLOGY_CLEANUP_ACTION_MAX_OBJECT_TYPES) {
+    throw new Error(`ontology cleanup supports 1 to ${ONTOLOGY_CLEANUP_ACTION_MAX_OBJECT_TYPES} object types per request`);
+  }
+  const refs = selection.objectTypes.map(ontologyObjectTypeReference);
+  return [...new Map(refs.map(objectType => [ontologyScopedResourceKey(objectType), objectType])).values()]
+    .map(objectType => ({ objectTypeId: objectType.id, objectType }));
 }
 
 function validSnoozes(value: Record<string, string> | undefined) {

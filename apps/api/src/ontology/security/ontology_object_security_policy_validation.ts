@@ -4,6 +4,7 @@ import type {
   OntologySecurityConditionExpression,
   OntologySecurityValueSource
 } from "#shared/ontology";
+import { validateObjectSourceEvidenceProperties, validateObjectSourceEvidenceReferences } from "./ontology_object_source_evidence.js";
 
 const MAX_OBJECT_POLICIES = 20;
 const MAX_PROPERTY_POLICIES = 100;
@@ -13,7 +14,8 @@ const MAX_CONDITION_DEPTH = 8;
 const MAX_CONDITION_NODES = 200;
 
 export function validateOntologyObjectSecurityPolicyConfiguration(
-  objectType: OntologyObjectTypeDefinition
+  objectType: OntologyObjectTypeDefinition,
+  sourceObjectTypes?: readonly OntologyObjectTypeDefinition[]
 ): string[] {
   const security = objectType.security;
   if (!security) return [];
@@ -22,7 +24,8 @@ export function validateOntologyObjectSecurityPolicyConfiguration(
   }
   const objectPolicies = security.objectPolicies ?? [];
   const propertyPolicies = security.propertyPolicies ?? [];
-  const issues: string[] = [];
+  const issues: string[] = [...validateObjectSourceEvidenceProperties(objectType),
+    ...(sourceObjectTypes ? validateObjectSourceEvidenceReferences(objectType, sourceObjectTypes) : [])];
   if (objectPolicies.length > MAX_OBJECT_POLICIES) {
     issues.push(`Object type ${objectType.id} supports at most ${MAX_OBJECT_POLICIES} object security policies.`);
   }

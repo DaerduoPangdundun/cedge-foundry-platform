@@ -1,4 +1,6 @@
 import pg from "pg";
+import {compareAndSetPostgresPlatformExecution} from "./domains/platform_persistence_postgres_execution_kernel.js";
+import {PlatformPersistenceConflictError} from "../platform_persistence_helpers.js";
 import { upsertPostgresAipControlSettings } from "./domains/platform_persistence_postgres_aip_control.js";
 import { upsertPostgresMapControlSettings } from "./domains/platform_persistence_postgres_map_control.js";
 import {
@@ -30,10 +32,7 @@ import {
   upsertPostgresCodeRepository
 } from "./domains/platform_persistence_postgres_code.js";
 import { upsertPostgresDataConnectionConnectorAgent } from "./domains/platform_persistence_postgres_connector_agents.js";
-import {
-  upsertPostgresAgentSession,
-  upsertPostgresToolResult
-} from "./domains/platform_persistence_postgres_core_audit.js";
+import { upsertPostgresToolResult } from "./domains/platform_persistence_postgres_core_audit.js";
 import {
   setPostgresValue,
   upsertPostgresRecord
@@ -164,11 +163,18 @@ import {
   upsertPostgresWorkflowLineageSnapshot
 } from "./domains/platform_persistence_postgres_workflow_lineage.js";
 import type { PlatformPersistenceWriteOperation } from "../platform_persistence_service.js";
+import type { PostgresProjectFileQuotaPolicy } from "./platform_persistence_postgres_project_file_quota_policy.js";
 
 export async function applyPostgresWriteOperation(
   client: pg.PoolClient,
-  operation: PlatformPersistenceWriteOperation
+  operation: PlatformPersistenceWriteOperation,
+  projectFileQuotaPolicy?: PostgresProjectFileQuotaPolicy
 ): Promise<void> {
+  if (operation.kind === "execution.compare-and-set") {
+    const saved = await compareAndSetPostgresPlatformExecution(client, operation.execution, operation.expectedRevision);
+    if (!saved) throw new PlatformPersistenceConflictError("Execution changed before atomic write");
+    return;
+  }
   if (operation.kind === "record.upsert") {
     await upsertPostgresRecord(client, operation.record, operation.expected);
     return;
@@ -501,10 +507,6 @@ export async function applyPostgresWriteOperation(
     await upsertPostgresGovernedWriteExecutionOutbox(client, operation);
     return;
   }
-  if (operation.kind === "agent-session.upsert") {
-    await upsertPostgresAgentSession(client, operation);
-    return;
-  }
   if (operation.kind === "tool-result.upsert") {
     await upsertPostgresToolResult(client, operation);
     return;
@@ -590,7 +592,7 @@ export async function applyPostgresWriteOperation(
     return;
   }
   if (operation.kind === "project-resource-files.replace") {
-    await replacePostgresProjectResourceFiles(client, operation);
+    await replacePostgresProjectResourceFiles(client, operation, projectFileQuotaPolicy);
     return;
   }
   if (operation.kind === "project-resource-files.stage") {
@@ -598,7 +600,7 @@ export async function applyPostgresWriteOperation(
     return;
   }
   if (operation.kind === "project-resource-files.append") {
-    await appendPostgresProjectResourceFiles(client, operation);
+    await appendPostgresProjectResourceFiles(client, operation, projectFileQuotaPolicy);
     return;
   }
   if (operation.kind === "project-resource-files.compact") {

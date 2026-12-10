@@ -1,3 +1,4 @@
+import type { PlatformObjectFilterExpression } from "#shared/objects";
 import {
   WORKSHOP_RESOURCE_TYPE,
   normalizeWorkshopDraftPayload
@@ -397,6 +398,15 @@ export function loadWorkshopValidatedDraftObjectType({
     withProjectIdQuery("/api/objects/query-page?includeDrafts=true", projectId),
     { projectId, objectTypeId, limit: 2_000 },
     { signal }
+  );
+}
+
+export function loadWorkshopLiveObjectType({ objectTypeId, projectId, cursor, filterExpression, signal }: {
+  objectTypeId: string; projectId: string; cursor?: string; filterExpression?: PlatformObjectFilterExpression; signal?: AbortSignal;
+}): Promise<PlatformObjectQueryResponse> {
+  return apiPost<PlatformObjectQueryResponse>(
+    withProjectIdQuery("/api/objects/query-page", projectId),
+    { projectId, objectTypeId, limit: 200, ...(cursor ? { cursor } : {}), ...(filterExpression ? { filterExpression } : {}) }, { signal },
   );
 }
 

@@ -278,7 +278,7 @@ export function ControlPanelOrganizationPermissions({ authSession }: { authSessi
       classificationIds: joinListInput(selectedUser.classificationIds ?? []),
       attributes: principalAttributesText(selectedUser.attributes)
     });
-  }, [selectedUser?.userId]);
+  }, [selectedUser?.userId, selectedUser?.updatedAt]);
 
   useEffect(() => {
     if (!selectedGroup) {
@@ -296,7 +296,7 @@ export function ControlPanelOrganizationPermissions({ authSession }: { authSessi
       classificationIds: joinListInput(selectedGroup.classificationIds ?? []),
       attributes: principalAttributesText(selectedGroup.attributes)
     });
-  }, [selectedGroup?.groupId]);
+  }, [selectedGroup?.groupId, selectedGroup?.updatedAt]);
 
   async function createUser() {
     const username = newUser.username.trim();

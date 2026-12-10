@@ -1,6 +1,7 @@
+import brandingConfig from "../../../../config/branding.json";
 import type { Locale } from "../i18n/core";
 
-export type BrandId = "mainland" | "cedge";
+export type BrandId = keyof typeof brandingConfig.brands;
 
 export type ProductBrandMark =
   | {
@@ -30,60 +31,44 @@ export type ProductBrand = {
   showMarketingProductShortName?: boolean;
 };
 
-export const productBrands: Record<BrandId, ProductBrand> = {
-  mainland: {
-    defaultLocale: "zh-CN",
-    homepageHref: "/",
-    id: "mainland",
-    market: "mainland",
-    productName: "RJ Foundry Platform",
-    productShortName: "Foundry Platform",
-    shellMark: {
-      kind: "text",
-      text: "RJ"
+// Keep editable data in config/branding.json; fail early on manual editing errors.
+function validateBrandingConfig() {
+  const fail = (field: string): never => { throw new Error(`Invalid config/branding.json: ${field}`); };
+  const brands = brandingConfig.brands;
+  if (!Object.hasOwn(brands, brandingConfig.defaultBrandId)) fail("defaultBrandId");
+  for (const [id, value] of Object.entries(brands)) {
+    const brand = value as ProductBrand;
+    if (brand.id !== id) fail(`${id}.id`);
+    for (const field of ["productName", "productShortName", "homepageHref"] as const) {
+      if (typeof brand[field] !== "string" || !brand[field].trim()) fail(`${id}.${field}`);
     }
-  },
-  cedge: {
-    defaultLocale: "en-US",
-    homepageHref: "/",
-    id: "cedge",
-    market: "overseas",
-    marketingMark: {
-      alt: "CedgeCo. Foundry",
-      kind: "image",
-      src: "/assets/branding/cedge/wordmark.svg"
-    },
-    productName: "CedgeCo. Foundry",
-    productFamilyName: "Foundry",
-    productShortName: "CedgeCo. Foundry",
-    shellMark: {
-      alt: "Cedge",
-      kind: "image",
-      src: "/assets/branding/cedge/mark.svg"
-    },
-    shellWordmark: {
-      accent: "Foundry",
-      primary: "CedgeCo."
-    },
-    showMarketingProductShortName: false
+    if (!["zh-CN", "zh-HK", "en-US", "ja-JP", "de-DE", "fr-FR", "es-ES"].includes(brand.defaultLocale)) fail(`${id}.defaultLocale`);
+    if (!["mainland", "overseas"].includes(brand.market)) fail(`${id}.market`);
+    for (const mark of [brand.shellMark, ...(brand.marketingMark ? [brand.marketingMark] : [])]) {
+      if (!mark) fail(`${id}.shellMark`);
+      if (mark.kind === "text") {
+        if (typeof mark.text !== "string" || !mark.text.trim()) fail(`${id}.mark.text`);
+      } else if (mark.kind === "image") {
+        if (typeof mark.src !== "string" || !/^\/assets\/branding\/.+\.(png|svg|ico)$/i.test(mark.src)) fail(`${id}.mark.src`);
+        if (typeof mark.alt !== "string" || !mark.alt.trim()) fail(`${id}.mark.alt`);
+      } else fail(`${id}.mark.kind`);
+    }
   }
-};
+  for (const [alias, id] of Object.entries(brandingConfig.aliases)) {
+    if (alias !== alias.trim().toLowerCase() || !Object.hasOwn(brands, id)) fail(`aliases.${alias}`);
+  }
+}
+validateBrandingConfig();
+export const productBrands = brandingConfig.brands as Record<BrandId, ProductBrand>;
 
-const defaultBrandId: BrandId = "cedge";
-const brandAliases: Record<string, BrandId> = {
-  cedge: "cedge",
-  cn: "mainland",
-  global: "cedge",
-  international: "cedge",
-  intl: "cedge",
-  mainland: "mainland",
-  overseas: "cedge"
-};
+const defaultBrandId = brandingConfig.defaultBrandId as BrandId;
+const brandAliases = brandingConfig.aliases as Record<string, BrandId>;
 
 function normalizeBrandId(value: string | null | undefined): BrandId | null {
   if (!value) return null;
   const normalized = value.trim().toLowerCase();
-  return brandAliases[normalized] ?? null;
+  if (Object.hasOwn(productBrands, normalized)) return normalized as BrandId;
+  return Object.hasOwn(brandAliases, normalized) ? brandAliases[normalized] : null;
 }
 
 function configuredBrandId(): BrandId | null {
@@ -93,6 +78,7 @@ function configuredBrandId(): BrandId | null {
   const envBrand = normalizeBrandId(env?.VITE_FOUNDRY_BRAND ?? env?.VITE_FOUNDRY_MARKET);
   if (envBrand) return envBrand;
 
+  if (import.meta.env?.PROD) return defaultBrandId;
   if (typeof window === "undefined") return null;
   const url = new URL(window.location.href);
   return normalizeBrandId(url.searchParams.get("brand") ?? url.searchParams.get("market"));
@@ -102,4 +88,27 @@ export function resolveProductBrand(brandId: string | null | undefined = configu
   return productBrands[normalizeBrandId(brandId) ?? defaultBrandId];
 }
 
+export function brandFaviconHref(mark: ProductBrandMark): string {
+  if (mark.kind === "image") return mark.src;
+  const text = escapeSvgText(mark.text.trim().slice(0, 3));
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#111827"/><text x="32" y="33" fill="#fff" font-family="Arial,sans-serif" font-size="26" font-weight="700" text-anchor="middle" dominant-baseline="middle">${text}</text></svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+}
+
+export function brandFaviconType(mark: ProductBrandMark): string {
+  if (mark.kind === "text") return "image/svg+xml";
+  if (mark.src.toLowerCase().endsWith(".png")) return "image/png";
+  if (mark.src.toLowerCase().endsWith(".ico")) return "image/x-icon";
+  return "image/svg+xml";
+}
+
 export const productBrand = resolveProductBrand();
+
+function escapeSvgText(value: string): string {
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&apos;");
+}

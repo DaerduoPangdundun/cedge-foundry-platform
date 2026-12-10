@@ -1,3 +1,5 @@
+import {bodylessMutationRequestSchema} from "../http/bodyless_mutation_request_schema.js";
+import {readJsonBodyWithLimitAndSchema} from "../http/route_helpers.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type {
   PlatformAuthExternalLoginCallbackRequest,
@@ -5,6 +7,7 @@ import type {
   PlatformAuthExternalLoginStartResponse,
   PlatformAuthLoginOptionsResponse,
   PlatformAuthLoginResponse,
+  PlatformAuthRegistrationResponse,
   PlatformAuthLogoutResponse,
   PlatformAuthNativeTokenResponse,
   PlatformAuthPasswordChangeResponse,
@@ -15,13 +18,6 @@ import type {
   PlatformAuthStatusResponse,
   PlatformAuthWebAuthnAuthenticationOptionsResponse
 } from "#shared/identity";
-import type {
-  PlatformCurrentSubscriptionResponse,
-  PlatformSubscriptionCheckoutIntentResponse,
-  PlatformSubscriptionManualActivationResponse,
-  PlatformSubscriptionPlanListResponse,
-  PlatformSubscriptionWebhookResponse
-} from "#shared";
 import type { PlatformPersistenceService } from "../core/persistence/platform_persistence_service.js";
 import { readBody, sendJson } from "../http/http.js";
 import {
@@ -32,9 +28,9 @@ import {
   platformAuthCookie,
   platformAuthRequestContext,
   PlatformAuthError,
-  PLATFORM_PERMISSION_BILLING_MANAGE,
   type PlatformAuthService
 } from "../platform/identity/platform_auth.js";
+import { cookieValue, PLATFORM_AUTH_CSRF_COOKIE } from "../platform/identity/sessions/platform_auth_session_model.js";
 import {
   HttpRouteError,
   matchRoutePath,
@@ -54,24 +50,22 @@ import {
   platformAuthPasswordRecoveryQuestionRequestSchema,
   platformAuthPasswordRecoveryResetRequestSchema,
   platformAuthRegisterRequestSchema,
-  platformSubscriptionCheckoutRequestSchema,
-  platformSubscriptionManualActivationRequestSchema,
   platformAuthWebAuthnCompleteAuthenticationRequestSchema,
   platformAuthWebAuthnStartAuthenticationRequestSchema
-} from "./auth_request_schemas.js";
-import { readRouteSession, requireRoutePermission, routeSessionHasVerifiedIdentity } from "./route_auth.js";
-import { handleAuthAdministrationRoutes } from "./auth_administration.js";
-import { handleAuthAccountSecurityRoutes } from "./auth_account_security_routes.js";
+} from "./auth/auth_request_schemas.js";
 import {
-  createPlatformSubscriptionService,
-  type PlatformSubscriptionService
-} from "../platform/subscriptions/platform_subscription_service.js";
+  readRouteSessionResponse,
+  routeSessionHasVerifiedIdentity
+} from "./route_auth.js";
+import { handleAuthAdministrationRoutes } from "./auth/auth_administration.js";
+import { handleAuthAccountSecurityRoutes } from "./auth/auth_account_security_routes.js";
+import { handleAuthAccountUsageRoutes } from "./auth/auth_account_usage_routes.js";
 import { envValue, PLATFORM_PUBLIC_ORIGIN_ENV_FLAG } from "../core/runtime/runtime_env.js";
 
 interface AuthRouteContext {
   auth: PlatformAuthService;
   persistence?: PlatformPersistenceService;
-  subscriptions?: PlatformSubscriptionService;
+  accountUsageReadPermissions?: readonly string[];
 }
 
 function setSessionCookie(response: ServerResponse, token: string): void {
@@ -88,7 +82,14 @@ function clearSessionCookie(response: ServerResponse): void {
   ]);
 }
 
-function refreshCsrfCookie(response: ServerResponse): void {
+function ensureCsrfCookie(request: IncomingMessage, response: ServerResponse): void {
+  let current: string | undefined;
+  try {
+    current = cookieValue(request, PLATFORM_AUTH_CSRF_COOKIE);
+  } catch {
+    // Replace an unreadable CSRF cookie for this verified session.
+  }
+  if (/^[A-Za-z0-9_-]{43}$/u.test(current ?? "")) return;
   setAuthCookies(response, [platformAuthCsrfCookie(createPlatformAuthCsrfToken())]);
 }
 
@@ -206,9 +207,6 @@ export async function handleAuthRoutes(
   context: AuthRouteContext
 ): Promise<boolean> {
   const { auth } = context;
-  const subscriptions = context.subscriptions ?? createPlatformSubscriptionService({
-    persistence: context.persistence
-  });
 
   if (request.method === "GET" && url.pathname === "/api/auth/status") {
     const body: PlatformAuthStatusResponse = await auth.status();
@@ -217,9 +215,10 @@ export async function handleAuthRoutes(
   }
 
   if (request.method === "GET" && url.pathname === "/api/auth/session") {
-    const body: PlatformAuthSessionResponse = await readRouteSession(request, auth);
+    response.setHeader("Cache-Control", "private, no-store");
+    const body: PlatformAuthSessionResponse = await readRouteSessionResponse(request, auth);
     if (routeSessionHasVerifiedIdentity(body) && body.session?.credentialSource === "cookie") {
-      refreshCsrfCookie(response);
+      ensureCsrfCookie(request, response);
     }
     sendJson(response, body);
     return true;
@@ -229,90 +228,15 @@ export async function handleAuthRoutes(
     return true;
   }
 
+  if (await handleAuthAccountUsageRoutes(request, response, url, auth,
+    context.persistence?.accountUsage, context.accountUsageReadPermissions)) {
+    return true;
+  }
+
   if (await handleAuthAccountSecurityRoutes(request, response, url, auth, {
     requestOrigin: platformAuthRequestOrigin,
     clearSessionCookie
   })) {
-    return true;
-  }
-
-  if (request.method === "GET" && url.pathname === "/api/auth/subscription-plans") {
-    const body: PlatformSubscriptionPlanListResponse = subscriptions.plans();
-    sendJson(response, body);
-    return true;
-  }
-
-  if (request.method === "GET" && url.pathname === "/api/auth/subscription") {
-    try {
-      const session = await readRouteSession(request, auth);
-      if (!routeSessionHasVerifiedIdentity(session)) {
-        sendJson(response, { error: "authentication required" }, 401);
-        return true;
-      }
-      const body: PlatformCurrentSubscriptionResponse = {
-        ok: true,
-        kind: "platform_current_subscription",
-        generatedAt: new Date().toISOString(),
-        subscription: await subscriptions.current(session.user),
-        billing: subscriptions.plans().billing
-      };
-      sendJson(response, body);
-    } catch (error) {
-      sendRouteError(response, error);
-    }
-    return true;
-  }
-
-  if (request.method === "POST" && url.pathname === "/api/auth/subscription/checkout") {
-    try {
-      const session = await readRouteSession(request, auth);
-      if (!routeSessionHasVerifiedIdentity(session)) {
-        sendJson(response, { error: "authentication required" }, 401);
-        return true;
-      }
-      const body = await readJsonBodyWithSchema(request, platformSubscriptionCheckoutRequestSchema);
-      const responseBody: PlatformSubscriptionCheckoutIntentResponse = await subscriptions.createCheckoutIntent(
-        session.user,
-        body
-      );
-      sendJson(response, responseBody);
-    } catch (error) {
-      sendRouteError(response, error);
-    }
-    return true;
-  }
-
-  if (request.method === "POST" && url.pathname === "/api/auth/subscription/manual-activation") {
-    try {
-      const actor = await requireRoutePermission(
-        request,
-        auth,
-        PLATFORM_PERMISSION_BILLING_MANAGE,
-        "billing.manage permission is required"
-      );
-      const body = await readJsonBodyWithSchema(request, platformSubscriptionManualActivationRequestSchema);
-      const responseBody: PlatformSubscriptionManualActivationResponse = await subscriptions.activateManualSubscription(
-        actor,
-        body
-      );
-      sendJson(response, responseBody);
-    } catch (error) {
-      sendRouteError(response, error);
-    }
-    return true;
-  }
-
-  if (request.method === "POST" && url.pathname === "/api/auth/subscription/stripe-webhook") {
-    try {
-      const rawBody = await readBody(request);
-      const responseBody: PlatformSubscriptionWebhookResponse = await subscriptions.handleStripeWebhook(
-        rawBody,
-        headerValue(request, "stripe-signature")
-      );
-      sendJson(response, responseBody);
-    } catch (error) {
-      sendRouteError(response, error);
-    }
     return true;
   }
 
@@ -330,11 +254,15 @@ export async function handleAuthRoutes(
   }
 
   if (request.method === "POST" && url.pathname === "/api/auth/register") {
+    preventAuthResponseCaching(response);
     try {
       const body = await readJsonBodyWithSchema(request, platformAuthRegisterRequestSchema);
       const result = await auth.register(body, platformAuthRequestContext(request));
       setSessionCookie(response, result.token);
-      const responseBody: PlatformAuthSessionStartResponse = authSessionStartResponse(result);
+      const responseBody: PlatformAuthRegistrationResponse = {
+        ...authSessionStartResponse(result),
+        recoveryCode: result.recoveryCode
+      };
       sendJson(response, responseBody, 201);
     } catch (error) {
       clearSessionCookie(response);
@@ -449,6 +377,7 @@ export async function handleAuthRoutes(
   }
 
   if (request.method === "POST" && url.pathname === "/api/auth/password-recovery/reset") {
+    preventAuthResponseCaching(response);
     try {
       const body = await readJsonBodyWithSchema(request, platformAuthPasswordRecoveryResetRequestSchema);
       const responseBody: PlatformAuthPasswordRecoveryResetResponse = await auth.resetPasswordWithRecovery(
@@ -458,7 +387,6 @@ export async function handleAuthRoutes(
       clearSessionCookie(response);
       sendJson(response, responseBody);
     } catch (error) {
-      clearSessionCookie(response);
       sendRouteError(response, error);
     }
     return true;
@@ -588,6 +516,7 @@ export async function handleAuthRoutes(
   }
 
   if (request.method === "POST" && url.pathname === "/api/auth/logout") {
+    await readJsonBodyWithLimitAndSchema(request, 1024, bodylessMutationRequestSchema);
     const body: PlatformAuthLogoutResponse = await auth.logout(request);
     clearSessionCookie(response);
     sendJson(response, body);

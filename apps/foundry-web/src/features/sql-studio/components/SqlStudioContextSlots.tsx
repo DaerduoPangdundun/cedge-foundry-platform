@@ -343,7 +343,7 @@ export function SqlStudioContextSlots({
                           disabled={option > 1000 && !canQueryExtended}
                           icon={runRowLimit === option ? "tick" : undefined}
                           key={option}
-                          text={i18n.t("sqlStudio.runRowLimitOption", { count: option.toLocaleString() })}
+                          text={i18n.t("sqlStudio.runRowLimitOption", { count: i18n.number(option) })}
                           onClick={() => onRunRowLimitChange(option)}
                         />
                       ))}

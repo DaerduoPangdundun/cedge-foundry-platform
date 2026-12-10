@@ -16,6 +16,12 @@
   left: var(--workspace-rail-width);
 }
 
+@media (max-width: 980px) {
+  .main-grid.workspace-app-grid .object-preview-dock {
+    left: 0;
+  }
+}
+
 .content-pane.has-object-preview-dock {
   padding-bottom: 58px;
 }
@@ -70,6 +76,14 @@
   gap: 8px;
 }
 
+.preview-title {
+  min-width: 0;
+}
+
+.preview-actions {
+  flex-shrink: 0;
+}
+
 .preview-title strong {
   max-width: 280px;
   overflow: hidden;
@@ -103,20 +117,6 @@
 
 .preview-actions .bp6-input-group {
   width: min(340px, 32vw);
-}
-
-.preview-mode-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  min-height: 24px;
-  border: 1px solid var(--line);
-  border-radius: 3px;
-  background: var(--surface-muted);
-  color: var(--muted);
-  padding: 2px 8px;
-  font-size: 12px;
-  white-space: nowrap;
 }
 
 .preview-empty {

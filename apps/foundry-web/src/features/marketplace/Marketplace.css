@@ -4,9 +4,10 @@
 @import "./catalog/MarketplaceCatalogLayout.css";
 @import "./catalog/MarketplaceProductList.css";
 @import "./catalog/MarketplaceDiscovery.css";
+@import "./catalog/MarketplaceStoreStudio.css";
 @import "./detail/MarketplaceProductDetail.css";
 @import "./installations/MarketplaceInstallations.css";
 @import "./installations/MarketplaceInstallGuide.css";
 @import "./dialogs/MarketplaceInstallDialog.css";
 @import "./product-builder/MarketplaceProductBuilder.css";
-@import "./MarketplaceResponsive.css";
+@import "./shell/MarketplaceResponsive.css";

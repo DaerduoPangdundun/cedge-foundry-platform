@@ -5,10 +5,19 @@ import type {
 } from "../storage/platform_ontology_overlays.js";
 
 import type { PlatformObjectProviderRegistryScope } from "../../core/runtime/platform_runtime_services.js";
+import type { PlatformTenantScope } from "../../platform/tenancy/platform_tenant_scope.js";
+import {markOntologyAuthoringRegistry} from "./ontology_authoring_registry.js";
+import {applyPublishedOntologyOverlays} from "../storage/platform_ontology_overlays.js";
+import type {OntologyCodeDependencySelection} from "./ontology_code_dependencies.js";
 
 export interface PlatformOntologyRegistryProvider {
   registry(scope?: PlatformObjectProviderRegistryScope): OntologyRegistryResponse;
-  refresh?(): Promise<PlatformOntologyOverlayRefreshResult>;
+  registryForAuthoring?(scope?: PlatformObjectProviderRegistryScope): OntologyRegistryResponse;
+  readRegistryForAuthoring?(scope?: PlatformObjectProviderRegistryScope): Promise<OntologyRegistryResponse>;
+  readRegistry?(scope?: PlatformObjectProviderRegistryScope, options?: { fresh?: boolean }): Promise<OntologyRegistryResponse>;
+  registryForCodeDependencies?(selection:OntologyCodeDependencySelection,scope?:PlatformObjectProviderRegistryScope):Promise<OntologyRegistryResponse>;
+  withRegistry?<T>(scope: PlatformObjectProviderRegistryScope | undefined, operation: () => Promise<T>): Promise<T>;
+  refresh?(tenant?: PlatformTenantScope): Promise<PlatformOntologyOverlayRefreshResult>;
   overlayStatus?(): PlatformOntologyOverlayRefreshResult | undefined;
 }
 
@@ -29,7 +38,7 @@ export function createRuntimeOntologyRegistryProvider(
       registryCache.set(cacheKey, cached);
       return cached;
     }
-    const next = overlays ? overlays.apply(buildRegistry(scope)) : buildRegistry(scope);
+    const next = overlays ? overlays.apply(buildRegistry(scope), scope) : buildRegistry(scope);
     while (registryCache.size >= maxCacheEntries) {
       const oldestKey = registryCache.keys().next().value as string | undefined;
       if (!oldestKey) break;
@@ -41,6 +50,20 @@ export function createRuntimeOntologyRegistryProvider(
 
   return {
     registry,
+    async registryForCodeDependencies(selection,scope){
+      if(overlays){const refreshed=await overlays.refresh();if(!refreshed.ok||!overlays.applyForCodeDependencies)throw Object.assign(new Error("Native Code dependency overlays are unavailable."),{status:503});}
+      const base=buildRegistry(scope);
+      const result=overlays?overlays.applyForCodeDependencies!(base,selection,scope):applyPublishedOntologyOverlays(base,[],"native-code-dependencies",{ok:true,generatedAt:new Date().toISOString(),overlays:0,errors:[],warnings:[]},scope,{codeSelection:selection});
+      if(!result.ok||!result.configuration.validation.ok)throw Object.assign(new Error("Native Code dependency closure is invalid."),{status:503});return result;
+    },
+    registryForAuthoring: (scope) => {
+      const base = buildRegistry(scope);
+      if (!base.ok || !base.configuration.validation.ok) throw Object.assign(new Error("Ontology authoring base registry is unavailable."), {status: 503});
+      if (overlays?.applyForAuthoring) return markOntologyAuthoringRegistry(overlays.applyForAuthoring(base, scope));
+      const result = overlays ? overlays.apply(base, scope) : base;
+      if (!result.ok) throw Object.assign(new Error("Ontology authoring registry is unavailable."), {status: 503});
+      return markOntologyAuthoringRegistry(result);
+    },
     ...(overlays
       ? {
           refresh: () => {

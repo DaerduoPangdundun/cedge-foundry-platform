@@ -2,6 +2,7 @@ import type { FoundryConfigDraftRecord } from "#shared/foundry-config";
 import type { OntologyRegistryResponse } from "#shared/ontology";
 import { sendJson } from "../../http/http.js";
 import { HttpRouteError, sendRouteError } from "../../http/route_helpers.js";
+import { applyOntologyDraftOverlays } from "../../ontology/storage/platform_ontology_overlays.js";
 import {
   discoverOntologyRelationshipCandidates,
   relationshipEndpointPair,
@@ -9,7 +10,8 @@ import {
   type OntologyRelationshipCandidateObjectTypeDeclaration
 } from "../../ontology/relationships/ontology_relationship_candidate_discovery.js";
 import type { OntologyRouteRequestContext } from "./ontology_route_context.js";
-import { currentOntologyRegistry } from "./ontology_route_context.js";
+import { resolveOntologyDraftBranchId } from "./ontology_branch_registry.js";
+import { ontologyRegistryWithProjectAccess } from "./ontology_registry_read_model.js";
 import { ontologyScopeFromUrl } from "./ontology_route_scope.js";
 
 const ACTIVE_DRAFT_STATUSES = new Set(["draft", "validated", "in_review"]);
@@ -20,6 +22,7 @@ export async function handleOntologyRelationshipCandidateRoutes({
   response,
   url,
   context,
+  user,
   tenant,
   foundryConfig,
   namespace
@@ -31,17 +34,28 @@ export async function handleOntologyRelationshipCandidateRoutes({
     const persistence = context.persistence?.dataConnectionMirrorDataset;
     if (!persistence) throw new HttpRouteError("mirrored dataset persistence is unavailable", 503);
     if (!foundryConfig) throw new HttpRouteError("Foundry Config draft service is unavailable", 503);
-    const drafts = await foundryConfig.listDrafts({ limit: 500, projectId: scope.projectId, ...tenant });
-    const registry = currentOntologyRegistry(context.ontology);
-    const declarations = ontologyRelationshipCandidateObjectTypes(registry, drafts, scope.projectId);
+    const registryScope = { ...tenant, projectId: scope.projectId, scope: "project" as const };
+    const published = await (context.ontology.readRegistry?.(registryScope) ?? context.ontology.registry(registryScope));
+    const branchId = await resolveOntologyDraftBranchId(context, { ...scope, projectId: scope.projectId }, tenant, published.version);
+    const drafts = (await foundryConfig.listPendingOntologyDrafts({ ...tenant, projectId: scope.projectId, branchId: branchId ?? "main" }))
+      .filter(draft => draft.validation?.ok)
+      .sort((left, right) => left.updatedAt.localeCompare(right.updatedAt) || left.draftId.localeCompare(right.draftId));
+    const candidate = applyOntologyDraftOverlays(published, drafts, "ontology-relationship-drafts", {
+      ok: true, generatedAt: new Date().toISOString(), overlays: drafts.length, errors: [], warnings: []
+    }, registryScope);
+    const visible = await ontologyRegistryWithProjectAccess(candidate, url, user, context.persistence, tenant, context.projects);
+    const declarations = ontologyRelationshipCandidateObjectTypes(visible, [], scope.projectId);
     const minimumIntersectingValues = optionalBoundedInteger(url.searchParams.get("minimumIntersectingValues"), 1, 1_000);
     const maxDistinctValuesPerProperty = optionalBoundedInteger(url.searchParams.get("maxDistinctValuesPerProperty"), 100, 100_000);
     const pageLimit = optionalBoundedInteger(url.searchParams.get("pageLimit"), 1, 5_000);
     const discovered = await discoverOntologyRelationshipCandidates(persistence, namespace, {
+      ...tenant,
       projectId: scope.projectId,
+      actor: user.userId,
+      actorGroups: user.groups,
       objectTypes: declarations,
-      existingLinkEndpointPairs: ontologyRelationshipExistingEndpointPairs(registry, drafts, scope.projectId),
-      existingLinkObjectTypePairs: ontologyRelationshipExistingObjectTypePairs(registry, drafts, scope.projectId),
+      existingLinkEndpointPairs: ontologyRelationshipExistingEndpointPairs(visible, [], scope.projectId),
+      existingLinkObjectTypePairs: ontologyRelationshipExistingObjectTypePairs(visible, [], scope.projectId),
       ...(minimumIntersectingValues !== undefined ? { minimumIntersectingValues } : {}),
       ...(maxDistinctValuesPerProperty !== undefined ? { maxDistinctValuesPerProperty } : {}),
       ...(pageLimit !== undefined ? { pageLimit } : {})

@@ -1,3 +1,5 @@
+import type { PlatformPersistenceWriteOperation } from "./platform_persistence_service.js";
+
 export type PlatformPersistenceBackend = "postgres" | "memory";
 export type PlatformPersistenceState = "initializing" | "ready" | "error";
 export type PlatformPersistenceTransactionType = "SNAPSHOT" | "APPEND" | "UPDATE" | "DELETE";
@@ -175,6 +177,7 @@ export interface PlatformPersistenceProjectionBatch<T = unknown, TCheckpointStat
 
 export interface PlatformPersistenceProjectionBatchComplete<TCheckpointState = unknown> extends PlatformPersistenceProjectionLeaseRelease {
   checkpoint: PlatformPersistenceProjectionCheckpoint<TCheckpointState>;
+  operations?: PlatformPersistenceWriteOperation[];
 }
 
 export interface PlatformPersistenceUpsertRecordOperation<T = unknown> {

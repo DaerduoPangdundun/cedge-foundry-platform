@@ -1,12 +1,8 @@
 services:
   postgres:
-    build:
-      context: .
-      dockerfile: tools/database/postgres-pgbackrest/Dockerfile
-      args:
-        POSTGRES_BASE_IMAGE: postgis/postgis:18-3.6-alpine@sha256:4f8df0958dd321f520f917be5d0b338802928e4e1ebc4720f774168f4bbc2836
-        PGBACKREST_PACKAGE_VERSION: 2.58.0-r0
+    # Build with node tools/database/build_foundry_platform_postgres_pitr_image.mjs.
     image: foundry-platform-postgres-pgbackrest:18.4-2.58.0
+    pull_policy: never
     command:
       - postgres
       - -c
@@ -55,6 +51,9 @@ services:
       - platform_pgbackrest_cipher_pass
     volumes:
       - foundry_platform_pgbackrest_spool:/var/spool/pgbackrest
+    networks:
+      - platform-data
+      - platform-edge
 
 volumes:
   foundry_platform_pgbackrest_spool:

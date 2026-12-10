@@ -126,7 +126,7 @@ export function notepadDocumentFromResource(
     projectId: resource.projectId,
     projectName: textValue(metadata.projectName) ?? project.name,
     owner: textValue(metadata.owner) ?? resource.updatedBy ?? resource.createdBy,
-    updatedAt: textValue(metadata.updatedAt) ?? formatUpdatedAt(resource.updatedAt),
+    updatedAt: textValue(metadata.updatedAt) ?? resource.updatedAt,
     status: notepadStatusValue(metadata.notepadStatus) ?? (resource.status === "active" || aipAssist ? "published" : "draft"),
     aipAssist,
     ...(textValue(metadata.documentationTitle) ? { documentationTitle: textValue(metadata.documentationTitle) } : {}),
@@ -164,9 +164,4 @@ function booleanValue(value: unknown): boolean | undefined {
 
 function notepadStatusValue(value: unknown): NotepadDocumentStatus | undefined {
   return value === "draft" || value === "published" ? value : undefined;
-}
-
-function formatUpdatedAt(value: string): string {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
 }

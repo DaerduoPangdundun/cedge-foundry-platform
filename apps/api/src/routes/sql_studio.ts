@@ -1,3 +1,4 @@
+import {createRouteAipModelAccess} from "../http/route_aip_model_access.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { z } from "zod";
 import type {
@@ -21,13 +22,13 @@ import {
   PLATFORM_PERMISSION_SQL_WORKSHEET_READ,
   PLATFORM_PERMISSION_SQL_WORKSHEET_WRITE
 } from "../platform/identity/platform_auth.js";
-import { projectContextFiltersFromUrl } from "../platform/projects/project_context_filtering.js";
+import { projectContextFiltersFromUrl } from "../platform/projects/access/project_context_filtering.js";
 import type { PlatformProjectService } from "../platform/projects/platform_project_contract.js";
 import {
   requireRouteProjectAccess,
   type RouteProjectAccessMode,
   type RouteProjectAccessResult
-} from "./route_project_access.js";
+} from "./access/route_project_access.js";
 import {
   requireRouteSessionUser,
   sessionHasPlatformPermission
@@ -62,6 +63,7 @@ const sqlStudioWorksheetDraftStageRequestSchema = requestStrictObject({
 }) satisfies z.ZodType<SqlStudioWorksheetDraftStageRequest>;
 const sqlStudioOntologyFunctionPublishRequestSchema = requestStrictObject({
   worksheetId: requestIdSchema.optional(),
+  worksheetVersion: requestPositiveIntegerSchema.optional(),
   name: requestRequiredTextSchema.max(512).optional(),
   apiName: z.string().trim().regex(/^[a-z][A-Za-z0-9]{0,98}$/u).optional()
 }) satisfies z.ZodType<SqlStudioOntologyFunctionPublishRequest>;
@@ -212,7 +214,8 @@ export async function handleSqlStudioRoutes(
       requireSqlAiCapability(body, capabilities);
       sendJson(response, await context.sqlStudio.aiSuggestion(body, {
         ...filters,
-        ...sqlStudioAccessFilters(access)
+        ...sqlStudioAccessFilters(access),
+        modelAccess:createRouteAipModelAccess(request,context.auth!,await requireRouteSessionUser(request,context.auth))
       }));
       return true;
     }

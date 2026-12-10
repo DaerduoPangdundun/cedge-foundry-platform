@@ -16,6 +16,7 @@ import type { PlatformPersistenceService } from "../../core/persistence/platform
 import type { PlatformSecretStore } from "../../platform/secrets/platform_secret_store.js";
 import { withCompensatedPlatformSecretPut } from "../../platform/secrets/platform_secret_store.js";
 import type { PlatformTenantScope } from "../../platform/tenancy/platform_tenant_scope.js";
+import { requireMarketplaceConnectedHubTenant } from "./marketplace_connected_hub_tenant.js";
 import { MarketplaceError } from "../core/marketplace_error.js";
 import type {
   MarketplaceConnectedHubStoredRecord,
@@ -59,11 +60,12 @@ export interface MarketplaceConnectedHubDependencies {
 export async function listMarketplaceConnectedHubs(
   dependencies: MarketplaceConnectedHubDependencies,
 ): Promise<MarketplaceConnectedHubsResponse> {
+  const tenant = enrollmentTenant(dependencies);
   const hubPersistence = dependencies.persistence?.marketplaceConnectedHubs;
   const hubs = hubPersistence
     ? (await hubPersistence.listHubs(
         dependencies.namespace,
-        enrollmentTenant(dependencies),
+        tenant,
         HUB_SCAN_LIMIT,
       )).map((record) => record.payload)
     : [];
@@ -573,6 +575,7 @@ function normalizeInstallationPolicy(
 }
 
 function requirePersistence(dependencies: MarketplaceConnectedHubDependencies): PlatformPersistenceService {
+  enrollmentTenant(dependencies);
   if (!dependencies.persistence?.status().enabled || !dependencies.persistence.marketplaceConnectedHubs) {
     throw new MarketplaceError("Connected hubs require durable platform persistence.", 503);
   }
@@ -588,14 +591,12 @@ function recordScope(dependencies: MarketplaceConnectedHubDependencies) {
   return {
     namespace: dependencies.namespace,
     area: CONNECTED_HUB_AREA,
-    ...(dependencies.tenant.organizationId ? { organizationId: dependencies.tenant.organizationId } : {}),
+    ...enrollmentTenant(dependencies),
   };
 }
 
 function enrollmentTenant(dependencies: MarketplaceConnectedHubDependencies): PlatformTenantScope {
-  return dependencies.tenant.organizationId
-    ? { organizationId: dependencies.tenant.organizationId }
-    : {};
+  return requireMarketplaceConnectedHubTenant(dependencies.tenant);
 }
 
 async function audit(

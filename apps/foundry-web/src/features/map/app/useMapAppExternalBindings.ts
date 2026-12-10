@@ -23,6 +23,7 @@ export function useMapAppExternalBindings({
   playbackStateInput,
   resourceLoading,
   selectedDrawingInput,
+  selectedDrawingIdInput,
   selectedTime,
   selectedTimeInput,
   setLatestTime,
@@ -46,6 +47,7 @@ export function useMapAppExternalBindings({
   playbackStateInput?: boolean;
   resourceLoading: boolean;
   selectedDrawingInput?: string;
+  selectedDrawingIdInput?: string | null;
   selectedTime: number | null;
   selectedTimeInput?: number | null;
   setLatestTime: Dispatch<SetStateAction<boolean>>;
@@ -102,21 +104,12 @@ export function useMapAppExternalBindings({
   }, [drawingShapesInput, mapTools.replaceDrawings]);
 
   useEffect(() => {
-    if (selectedDrawingInput === undefined) return;
-    const selectionKey = `${selectedDrawingInput}\u0000${JSON.stringify(mapTools.drawings)}`;
+    if (selectedDrawingInput === undefined && selectedDrawingIdInput === undefined) return;
+    const selectionKey = `${JSON.stringify([selectedDrawingInput,selectedDrawingIdInput])}\u0000${JSON.stringify(mapTools.drawings)}`;
     if (selectionKey === selectedDrawingInputKeyRef.current) return;
     selectedDrawingInputKeyRef.current = selectionKey;
-    if (!selectedDrawingInput.trim()) {
-      mapTools.selectDrawing(null);
-      return;
-    }
-    const parsed = parseMapGeoJson(selectedDrawingInput, "workshop-selected-input");
-    const selected = parsed.ok ? parsed.drawings[0] : undefined;
-    const match = selected
-      ? mapTools.drawings.find((drawing) => sameMapDrawingGeometry(drawing, selected))
-      : undefined;
-    mapTools.selectDrawing(match?.id ?? null);
-  }, [mapTools.drawings, mapTools.selectDrawing, selectedDrawingInput]);
+    mapTools.selectDrawing(resolveExternalMapDrawingSelection(mapTools.drawings,selectedDrawingInput,selectedDrawingIdInput));
+  }, [mapTools.drawings, mapTools.selectDrawing, selectedDrawingInput,selectedDrawingIdInput]);
 
   useEffect(() => {
     if (selectedTimeInput === undefined || !timeExtent) return;
@@ -169,6 +162,12 @@ export function useMapAppExternalBindings({
   };
 }
 
+export function resolveExternalMapDrawingSelection(drawings:MapDrawing[],geometryInput?:string,idInput?:string|null):string|null{
+  if(idInput!==undefined)return drawings.find(drawing=>drawing.id===idInput)?.id??null;
+  if(!geometryInput?.trim())return null;
+  const parsed=parseMapGeoJson(geometryInput,'workshop-selected-input'),selected=parsed.ok?parsed.drawings[0]:undefined;
+  return selected?drawings.find(drawing=>sameMapDrawingGeometry(drawing,selected))?.id??null:null;
+}
 function sameMapDrawingGeometry(left: MapDrawing, right: MapDrawing): boolean {
   return JSON.stringify(mapDrawingGeometry(left)) === JSON.stringify(mapDrawingGeometry(right));
 }

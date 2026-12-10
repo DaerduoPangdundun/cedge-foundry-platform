@@ -1,3 +1,4 @@
+import { ACCOUNT_PROJECT_FILE_QUOTA_BYTES, PROJECT_FILE_STORAGE_QUOTA_EXCEEDED } from "#shared/projects";
 import type {
   PlatformPersistenceEventCursor,
   PlatformPersistenceRecord,
@@ -11,12 +12,24 @@ import type { PlatformPersistenceService } from "./platform_persistence_service.
 
 const CURSOR_RE = /^[A-Za-z0-9_-]{1,2048}$/;
 export const PLATFORM_PERSISTENCE_LIST_ALL_MAX_RECORDS = 10_000;
+export const persistenceRecordCursorTimestamp = Symbol("persistenceRecordCursorTimestamp");
 
 export class PlatformPersistenceConflictError extends Error {
   readonly status = 409;
 
   constructor(message = "persistence record changed before write") {
     super(message);
+  }
+}
+
+export class PlatformProjectFileQuotaError extends Error {
+  readonly status = 413;
+  readonly code = PROJECT_FILE_STORAGE_QUOTA_EXCEEDED;
+  readonly details: { code: string; limitBytes: number };
+
+  constructor(limitBytes = ACCOUNT_PROJECT_FILE_QUOTA_BYTES) {
+    super(`Project file storage limit (${limitBytes / 1_000_000} MB) exceeded. Remove project files you uploaded before adding more.`);
+    this.details = { code: this.code, limitBytes };
   }
 }
 
@@ -79,8 +92,11 @@ export async function listAllPersistenceRecords<T>(
   return records;
 }
 
-export function encodePersistenceRecordCursor(record: Pick<PlatformPersistenceRecord, "updatedAt" | "recordId">): string {
-  return Buffer.from(JSON.stringify({ updatedAt: record.updatedAt, recordId: record.recordId }), "utf8").toString("base64url");
+export function encodePersistenceRecordCursor(
+  record: Pick<PlatformPersistenceRecord, "updatedAt" | "recordId"> & { [persistenceRecordCursorTimestamp]?: string }
+): string {
+  const updatedAt = record[persistenceRecordCursorTimestamp] ?? record.updatedAt;
+  return Buffer.from(JSON.stringify({ updatedAt, recordId: record.recordId }), "utf8").toString("base64url");
 }
 
 export function decodePersistenceRecordCursor(cursor: string | undefined): PlatformPersistenceRecordCursor | null {
@@ -145,9 +161,10 @@ export function persistenceValueAfterCursor(
 }
 
 export function encodePersistenceEventCursor(
-  event: Pick<PlatformPersistenceStoredEvent, "createdAt" | "eventId">
+  event: Pick<PlatformPersistenceStoredEvent, "createdAt" | "eventId"> & { [persistenceRecordCursorTimestamp]?: string }
 ): string {
-  return Buffer.from(JSON.stringify({ createdAt: event.createdAt, eventId: event.eventId }), "utf8").toString("base64url");
+  const createdAt = event[persistenceRecordCursorTimestamp] ?? event.createdAt;
+  return Buffer.from(JSON.stringify({ createdAt, eventId: event.eventId }), "utf8").toString("base64url");
 }
 
 export function decodePersistenceEventCursor(cursor: string | undefined): PlatformPersistenceEventCursor | null {
@@ -164,7 +181,10 @@ export function decodePersistenceEventCursor(cursor: string | undefined): Platfo
     ) {
       throw new Error("invalid cursor payload");
     }
-    return { createdAt: new Date(parsed.createdAt).toISOString(), eventId: parsed.eventId };
+    const iso = new Date(parsed.createdAt).toISOString();
+    const precise = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/.test(parsed.createdAt)
+      && parsed.createdAt.slice(0, 23) === iso.slice(0, 23);
+    return { createdAt: precise ? parsed.createdAt : iso, eventId: parsed.eventId };
   } catch {
     throw new Error("invalid persistence event cursor");
   }
@@ -187,7 +207,7 @@ export function rethrowConfiguredPersistenceError(
   operation: string
 ): void {
   if (!persistence) return;
-  if (error instanceof PlatformPersistenceConflictError) throw error;
+  if (error instanceof PlatformPersistenceConflictError || error instanceof PlatformProjectFileQuotaError) throw error;
   const status = persistence.status();
   const detail = error instanceof Error ? error.message : String(error);
   const safeDetail = redactPersistenceErrorDetail(detail);

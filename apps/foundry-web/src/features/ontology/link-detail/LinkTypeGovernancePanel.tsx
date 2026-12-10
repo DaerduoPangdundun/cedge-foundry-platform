@@ -3,56 +3,63 @@ import { useEffect, useState } from "react";
 import { useI18n } from "../../../i18n/context";
 import { apiGet } from "../../../shared/api";
 import type {
-  OntologyVersionsResponse,
+  OntologyWorkingState,
+  OntologyWorkingStateHistoryEvent,
   OntologyWorkingStateHistoryResponse,
   OntologyWorkingStatesResponse
 } from "#shared/ontology";
+import { useOntologyVersionHistory } from "../history/useOntologyVersionHistory";
+import { formatHistoryTimestamp } from "../overview/OntologyOverviewModel";
 import {
   buildLinkTypeGovernanceModel,
   type LinkTypeGovernanceModel
 } from "./LinkTypeGovernanceModel";
 
+type WorkingStateLoad = {
+  key: string;
+  data?: { publishedStates: OntologyWorkingState[]; publishedHistory?: OntologyWorkingStateHistoryEvent[] };
+  error?: string;
+};
+
 export function LinkTypeGovernancePanel({
   linkTypeId,
   projectId,
   refreshKey,
+  workingStates,
   onOpenReviewDraft
 }: {
   linkTypeId: string;
   projectId: string | null;
   refreshKey?: string;
+  workingStates: OntologyWorkingState[];
   onOpenReviewDraft?: (draftId: string) => void;
 }) {
   const i18n = useI18n();
-  const [model, setModel] = useState<LinkTypeGovernanceModel | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(Boolean(projectId));
+  const history = useOntologyVersionHistory({ projectId, kind: "link_type", resourceId: linkTypeId, refreshKey });
+  const [workingStateLoad, setWorkingStateLoad] = useState<WorkingStateLoad>();
+  const [attempt, setAttempt] = useState(0);
+  const workingStateKey = JSON.stringify([projectId, linkTypeId, refreshKey, attempt]);
+  const workingState = workingStateLoad?.key === workingStateKey ? workingStateLoad : undefined;
+  const model = workingState?.data
+    ? buildLinkTypeGovernanceModel({
+        linkTypeId,
+        workingStates: [...workingStates.filter(state => state.phase !== "published"), ...workingState.data.publishedStates],
+        publishedHistory: workingState.data.publishedHistory,
+        versions: history.response
+      })
+    : undefined;
 
   useEffect(() => {
-    if (!projectId) {
-      setModel(null);
-      setError(null);
-      setLoading(false);
-      return;
-    }
+    if (!projectId) return;
     const controller = new AbortController();
     const projectQuery = `projectId=${encodeURIComponent(projectId)}`;
-    setLoading(true);
-    setError(null);
-    void Promise.all([
-      apiGet<OntologyWorkingStatesResponse>(
-        `/api/ontology/working-states?${projectQuery}&limit=500`,
-        { signal: controller.signal }
-      ),
-      apiGet<OntologyVersionsResponse>(
-        `/api/ontology/versions?${projectQuery}&limit=100`,
-        { signal: controller.signal }
-      )
-    ]).then(async ([states, versions]) => {
+    void apiGet<OntologyWorkingStatesResponse>(
+      `/api/ontology/working-states?${projectQuery}&limit=500`, { signal: controller.signal }
+    ).then(async (states) => {
+      const publishedStates = states.workingStates.filter(state => state.phase === "published");
       const initial = buildLinkTypeGovernanceModel({
         linkTypeId,
-        workingStates: states.workingStates,
-        versions
+        workingStates: publishedStates
       });
       const publishedHistory = initial.published
         ? await apiGet<OntologyWorkingStateHistoryResponse>(
@@ -61,21 +68,16 @@ export function LinkTypeGovernancePanel({
           )
         : null;
       if (controller.signal.aborted) return;
-      setModel(buildLinkTypeGovernanceModel({
-        linkTypeId,
-        workingStates: states.workingStates,
-        versions,
-        ...(publishedHistory ? { publishedHistory: publishedHistory.events } : {})
-      }));
+      setWorkingStateLoad({ key: workingStateKey, data: {
+        publishedStates,
+        publishedHistory: publishedHistory?.events
+      } });
     }).catch((reason: unknown) => {
       if (controller.signal.aborted) return;
-      setModel(null);
-      setError(reason instanceof Error ? reason.message : String(reason));
-    }).finally(() => {
-      if (!controller.signal.aborted) setLoading(false);
+      setWorkingStateLoad({ key: workingStateKey, error: reason instanceof Error ? reason.message : String(reason) });
     });
     return () => controller.abort();
-  }, [linkTypeId, projectId, refreshKey]);
+  }, [linkTypeId, projectId, workingStateKey]);
 
   return (
     <section className="link-governance-card">
@@ -85,19 +87,62 @@ export function LinkTypeGovernancePanel({
       </header>
       {!projectId ? (
         <Callout intent="warning">{i18n.t("ontology.linkGovernance.projectRequired")}</Callout>
-      ) : loading ? (
-        <div className="link-governance-loading"><Spinner size={18} />{i18n.t("ontology.linkGovernance.loading")}</div>
-      ) : error ? (
-        <Callout intent="danger" title={i18n.t("ontology.linkGovernance.unavailable")}>{error}</Callout>
-      ) : model ? (
-        <div className="link-governance-sections">
-          <GovernanceWorkingState
-            model={model}
-            onOpenReviewDraft={onOpenReviewDraft}
-          />
-          <PublicationEvidence model={model} />
-        </div>
-      ) : null}
+      ) : (
+        <>
+          {!workingState ? <div className="link-governance-loading"><Spinner size={18} />{i18n.t("ontology.linkGovernance.loading")}</div> : null}
+          {workingState?.error ? (
+            <Callout intent="danger" title={i18n.t("ontology.linkGovernance.unavailable")}>
+              <p>{workingState.error}</p>
+              <Button small onClick={() => setAttempt((previous) => previous + 1)} text={i18n.t("app.errorBoundary.tryAgain")} />
+            </Callout>
+          ) : null}
+          {model ? (
+            <div className="link-governance-sections">
+              <GovernanceWorkingState model={model} onOpenReviewDraft={onOpenReviewDraft} />
+              {history.response ? <PublicationEvidence model={model} /> : null}
+            </div>
+          ) : null}
+          <section className="link-governance-section" aria-label={i18n.t("ontology.history.publishedVersions")}>
+            <strong>{i18n.t("ontology.history.publishedVersions")}</strong>
+            {history.error ? (
+              <Callout intent="warning">
+                <p>{history.error instanceof Error ? history.error.message : i18n.t("ontology.history.unavailable")}</p>
+                {!history.response ? <Button small onClick={history.retry} text={i18n.t("app.errorBoundary.tryAgain")} /> : null}
+              </Callout>
+            ) : null}
+            {history.loading ? <Spinner size={18} aria-label={i18n.t("common.loading")} /> : null}
+            {history.response?.versions.length ? (
+              <ul className="link-governance-versions">
+                {history.response.versions.map((version) => {
+                  const change = version.affectedResources.find(({ kind, id }) => kind === "link_type" && id === linkTypeId);
+                  return (
+                    <li key={version.versionId}>
+                      <span>
+                        <code>{version.versionId}</code>
+                        <small>{formatHistoryTimestamp(version.publishedAt, i18n)} · {version.publishedBy}</small>
+                      </span>
+                      {change?.deleted ? <Tag minimal icon="trash">{i18n.t("reviewChanges.deleted")}</Tag> : null}
+                      <Tag minimal intent={version.state === "active" ? "success" : "none"}>
+                        {i18n.t(`ontology.history.state.${version.state}`)}
+                      </Tag>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : null}
+            {history.response && !history.response.versions.length ? <p>{i18n.t("ontology.history.emptyDescription")}</p> : null}
+            {history.response?.nextCursor ? (
+              <Button
+                className="link-governance-load-more"
+                icon="more"
+                loading={history.loadingMore}
+                onClick={() => void history.loadMore()}
+                text={i18n.t("ontology.history.loadMore")}
+              />
+            ) : null}
+          </section>
+        </>
+      )}
     </section>
   );
 }

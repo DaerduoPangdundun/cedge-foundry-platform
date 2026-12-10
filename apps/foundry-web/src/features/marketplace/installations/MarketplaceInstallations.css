@@ -256,7 +256,7 @@
   display: grid;
   gap: 14px;
   border: 1px solid #cbd9e6;
-  border-radius: 8px;
+  border-radius: 3px;
   background: linear-gradient(180deg, #f7fbff 0, #fff 132px);
   padding: 16px;
 }
@@ -293,7 +293,7 @@
   height: 32px;
   flex: 0 0 auto;
   place-items: center;
-  border-radius: 7px;
+  border-radius: 3px;
   background: #dcecff;
   color: #155a93;
 }
@@ -311,7 +311,7 @@
   gap: 4px !important;
   min-width: 0;
   border: 1px solid #dde7f0;
-  border-radius: 6px;
+  border-radius: 3px;
   background: #fff;
   padding: 10px;
 }
@@ -429,7 +429,7 @@
   align-items: center;
   gap: 9px;
   border: 1px solid #e1e7ed;
-  border-radius: 5px;
+  border-radius: 3px;
   background: #fff;
   padding: 8px 10px;
 }

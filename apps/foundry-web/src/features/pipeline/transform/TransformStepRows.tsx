@@ -28,7 +28,7 @@ export function TransformStepRows({
             <strong>{i18n.t("pipeline.transform.function.extractJsonRows").toUpperCase()}</strong>
           </header>
           <div className="pipeline-transform-json-file-step-summary">
-            <span>Schema: {transformSchemaSummary(step)}</span>
+            <span>{i18n.t("pipeline.transform.schema")}: {transformSchemaSummary(step)}</span>
             <span>{i18n.t("pipeline.transform.allowJsonMultiline")}: {String(step.allowJsonMultiline ?? true)}</span>
           </div>
         </div>

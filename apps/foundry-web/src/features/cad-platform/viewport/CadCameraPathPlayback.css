@@ -1,0 +1,8 @@
+.cad-scene-preview { flex-direction:column; justify-content:space-between; }
+.cad-camera-path-transport {
+  display:flex; gap:12px; align-items:center; align-self:center; padding:6px 9px;
+  width:min(550px,100%); border:1px solid var(--cad-border); border-radius:4px;
+  background:var(--cad-panel,#fff); color:inherit;
+}
+.cad-camera-path-slider { flex:1; min-width:0; }
+.cad-camera-path-transport output { flex:none; font-size:12px; font-variant-numeric:tabular-nums; }

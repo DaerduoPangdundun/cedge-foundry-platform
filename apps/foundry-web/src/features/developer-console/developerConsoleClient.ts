@@ -33,8 +33,9 @@ import type { ActionTypeRegistryResponse } from "#shared/actions";
 import type { LogicRegistryResponse } from "#shared/logic";
 import type { McpToolSurfaceResponse } from "#shared/mcp";
 import type { OntologyRegistryResponse } from "#shared/ontology";
-import type { PlatformProjectListResponse, PlatformProjectRecord } from "#shared/projects";
+import type { PlatformProjectListResponse, PlatformProjectRecord, PlatformProjectResponse } from "#shared/projects";
 import { ApiError, apiDelete, apiFetch, apiGet, apiPatch, apiPost, apiPut } from "../../shared/api";
+import { loadPlatformMcpTools } from "../../shared/platform-mcp";
 import { collectCursorPages } from "../../shared/cursorPagination";
 import { mapWithConcurrency } from "../../shared/mapWithConcurrency";
 
@@ -64,27 +65,36 @@ export type DeveloperApplicationResourceCatalog = {
   ontology: OntologyRegistryResponse;
 };
 
-export async function loadDeveloperConsoleCatalog(signal?: AbortSignal): Promise<DeveloperConsoleCatalog> {
-  const projectDirectory = await collectCursorPages<PlatformProjectListResponse, string, PlatformProjectRecord>({
-    context: "Developer Console project directory",
-    cursorKey: (cursor) => cursor,
-    itemKey: (project) => project.projectId,
-    items: (page) => page.items,
-    loadPage: (cursor, requestSignal) => {
-      const query = new URLSearchParams({
-        limit: String(DEVELOPER_CONSOLE_PROJECT_PAGE_LIMIT),
-        status: "active"
-      });
-      if (cursor) query.set("cursor", cursor);
-      return apiGet<PlatformProjectListResponse>(`/api/projects?${query.toString()}`, {
-        signal: requestSignal
-      });
-    },
-    maxItems: DEVELOPER_CONSOLE_PROJECT_MAX_ITEMS,
-    nextCursor: (page) => page.page.nextCursor,
-    signal
-  });
-  const projects = projectDirectory.items;
+export async function loadDeveloperConsoleCatalog(signal?: AbortSignal, projectId?: string): Promise<DeveloperConsoleCatalog> {
+  let projects: PlatformProjectRecord[];
+  if (projectId) {
+    const response = await apiGet<PlatformProjectResponse>(`/api/projects/${encodeURIComponent(projectId)}`, { signal });
+    if (!response.project || response.project.projectId !== projectId) {
+      throw new Error(`Project ${projectId} was not found`);
+    }
+    projects = [response.project];
+  } else {
+    const projectDirectory = await collectCursorPages<PlatformProjectListResponse, string, PlatformProjectRecord>({
+      context: "Developer Console project directory",
+      cursorKey: (cursor) => cursor,
+      itemKey: (project) => project.projectId,
+      items: (page) => page.items,
+      loadPage: (cursor, requestSignal) => {
+        const query = new URLSearchParams({
+          limit: String(DEVELOPER_CONSOLE_PROJECT_PAGE_LIMIT),
+          status: "active"
+        });
+        if (cursor) query.set("cursor", cursor);
+        return apiGet<PlatformProjectListResponse>(`/api/projects?${query.toString()}`, {
+          signal: requestSignal
+        });
+      },
+      maxItems: DEVELOPER_CONSOLE_PROJECT_MAX_ITEMS,
+      nextCursor: (page) => page.page.nextCursor,
+      signal
+    });
+    projects = projectDirectory.items;
+  }
   const results = await mapWithConcurrency(
     projects,
     DEVELOPER_CONSOLE_PROJECT_CONCURRENCY,
@@ -111,7 +121,7 @@ export async function loadDeveloperConsoleCatalog(signal?: AbortSignal): Promise
       return [];
     }
     if (result.incomplete) unavailableProjectIds.push(projects[index]?.projectId ?? "unknown");
-    return response.applications;
+    return response.applications.filter((application) => application.projectId === projects[index]?.projectId);
   });
   applications.sort((left, right) => right.updatedAt.localeCompare(left.updatedAt));
   return { applications, projects, unavailableProjectIds };
@@ -171,10 +181,7 @@ export function loadDeveloperApplicationMcpTools(
   application: DeveloperApplicationRecord,
   signal?: AbortSignal
 ): Promise<McpToolSurfaceResponse> {
-  return apiGet<McpToolSurfaceResponse>(
-    `/api/mcp/tool-surface?projectId=${encodeURIComponent(application.projectId)}`,
-    { signal }
-  );
+  return loadPlatformMcpTools(application.projectId, signal);
 }
 
 export async function replaceDeveloperApplicationResources(

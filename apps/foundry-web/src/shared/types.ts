@@ -422,6 +422,8 @@ export type {
   PlatformAuthPasskeySummary,
   PlatformAuthPasswordRecoveryQuestionId,
   PlatformAuthPasswordRecoveryQuestionResponse,
+  PlatformAuthPasswordRecoveryCodeResponse,
+  PlatformAuthRegistrationResponse,
   PlatformAuthPasswordRisk,
   PlatformAuthPasswordRiskReason,
   PlatformAuthPasswordChangeResponse,
@@ -772,6 +774,11 @@ export type {
   CodeFileResponse,
   CodeFileSaveResult,
   CodeMergeMode,
+  CodeNpmDependenciesResponse,
+  CodeNpmDependency,
+  CodeNpmDependencyInstallRequest,
+  CodeNpmDependencyInstallResponse,
+  CodePreviewRequest,
   CodeRequiredReviewer,
   CodeProposalMergeResponse,
   CodeProposalResponse,
@@ -874,7 +881,7 @@ export type FoundryData = {
 };
 
 export type ConfigStatus = "ready" | "partial" | "blocked" | "loading";
-export type SectionId = "overview" | "files" | "datasetPreview" | "resourceManagement" | "controlPanel" | "aipLogic" | "agentStudio" | "notepad" | "marketplace" | "dataConnection" | "pipeline" | "modelStudio" | "sqlStudio" | "workflowLineage" | "machinery" | "vertex" | "analysis" | "workshop" | "map" | "objectExplorer" | "ontology" | "code" | "developerConsole" | "sources" | "governance";
+export type SectionId = "overview" | "files" | "datasetPreview" | "resourceManagement" | "controlPanel" | "aipLogic" | "agentStudio" | "notepad" | "marketplace" | "dataConnection" | "pipeline" | "modelStudio" | "sqlStudio" | "workflowLineage" | "machinery" | "vertex" | "analysis" | "workshop" | "cad" | "map" | "objectExplorer" | "ontology" | "code" | "developerConsole" | "sources" | "governance";
 export type OntologyManagerView =
   | "discover"
   | "history"
@@ -932,7 +939,16 @@ export type ObjectType = RegistryObjectType & {
   validation?: FoundryConfigValidation;
 };
 export type LocalObjectType = ObjectType;
+export type ObjectTypeConfigSaveResult =
+  | { status: "saved"; objectType: LocalObjectType }
+  | { status: "failed"; message: string }
+  | { status: "scopeChanged" };
+export type SaveObjectTypeConfig = (
+  objectType: ObjectType,
+  options?: { retainLocalOnFailure?: boolean }
+) => Promise<ObjectTypeConfigSaveResult>;
 export type ObjectDetailTab = "config" | "overview" | "properties" | "objectViews" | "actions" | "links" | "interfaces" | "data" | "usage" | "security" | "history";
+export type LinkDetailTab = "overview" | "security" | "datasources" | "governance" | "usage";
 export type ObjectDetailNavStats = {
   properties: number;
   links: number;
@@ -1100,13 +1116,12 @@ export type CreateObjectTypeWizardValue = {
   incomplete?: boolean;
 };
 
-export type FilesTab = "projects" | "portfolios" | "files" | "shared" | "trash";
+export type FilesTab = "projects" | "files" | "shared" | "trash";
 export type FileExplorerRecord = {
   id: string;
-  kind: "project" | "portfolio" | "repository" | "workspace" | "file" | "shared";
+  kind: "project" | "repository" | "workspace" | "file" | "shared";
   name: string;
   description?: string;
-  portfolio: string;
   role: "owner" | "member" | "viewer";
   lastViewed?: string;
   icon: string;

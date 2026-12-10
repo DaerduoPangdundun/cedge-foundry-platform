@@ -1,0 +1,132 @@
+/* Electrical source-list drafts: keep evidence behind a disclosure. */
+.cad-native-workflow .cad-electrical-results table{min-width:720px}
+.cad-native-workflow .cad-electrical-results th.cad-electrical-quantity-heading,.cad-native-workflow .cad-electrical-count{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.cad-native-workflow .cad-electrical-results td{vertical-align:top}
+.cad-native-workflow .cad-electrical-results td.cad-electrical-description{min-width:220px;max-width:480px;overflow-wrap:anywhere}
+.cad-native-workflow .cad-electrical-pending{display:inline-block;padding:3px 8px;border-radius:5px;background:#fff7e6;color:#8a5a0a;font-size:12px;white-space:nowrap}
+.cad-native-workflow .cad-electrical-evidence{margin-top:10px;font-size:12px;color:#526174}
+.cad-native-workflow .cad-electrical-evidence summary{cursor:pointer;color:var(--purple,#4c00bd);font-weight:500}
+.cad-native-workflow .cad-electrical-evidence .cad-detail-list{margin:12px 0 8px}
+.cad-native-workflow .cad-electrical-evidence dd{overflow-wrap:anywhere;white-space:normal;font-size:12px}
+.cad-native-workflow .cad-electrical-evidence p{font-size:12px;line-height:1.5;margin:8px 0;color:#667085}
+.cad-native-workflow .cad-electrical-empty{max-width:680px;padding:24px;border:1px solid #e5e7eb;background:#f8fafc;border-radius:8px;line-height:1.65}
+.cad-native-workflow .cad-electrical-sidebar-hint{padding:8px 16px;margin:0;line-height:1.5}
+.cad-native-workflow .cad-electrical-detail>p{line-height:1.6;overflow-wrap:anywhere}
+.cad-native-workflow .cad-electrical-detail>.cad-field{margin-top:22px}
+@media(max-width:600px){.cad-native-workflow .cad-electrical-results .cad-drawer-intro{align-items:flex-start}.cad-native-workflow .cad-electrical-empty{padding:16px}}
+
+@media(min-width:1550px){.cad-native-workflow .cad-review-grid{grid-template-columns:300px minmax(320px,1fr) 225px}.cad-native-workflow .cad-results-sidebar,.cad-native-workflow .cad-drawings-sidebar{min-height:0}.cad-native-workflow .cad-viewer-slot{min-height:0}}
+@media(max-width:1050px){.cad-native-workflow .cad-review-grid{grid-template-columns:240px minmax(320px,1fr) 165px}.cad-native-workflow .cad-source-file-list{padding:10px 8px}.cad-native-workflow .cad-price-drawer{gap:20px}.cad-native-workflow .cad-price-total{grid-column:1/-1;flex-direction:row;align-items:center;justify-content:space-between;padding:14px 20px}.cad-native-workflow .cad-price-total>.cad-button{margin-top:0}.cad-native-workflow .cad-drawer-tabs{gap:3px}.cad-native-workflow .cad-drawer-tabs>button{padding-left:6px;padding-right:6px;line-height:1.5;padding:14px 9px 12px}}
+@media(max-width:800px){.cad-native-workflow .cad-topbar{padding:0 18px;gap:14px}.cad-native-workflow .cad-result-workspace{padding:0 9px 12px}.cad-native-workflow .cad-result-heading{gap:8px}.cad-native-workflow .cad-review-grid{grid-template-columns:220px minmax(320px,1fr)}.cad-native-workflow .cad-drawings-sidebar{grid-column:1/-1;max-height:none;min-height:0;border-left:0;border-top:1px solid var(--line);display:grid;grid-template-columns:120px 1fr 200px}.cad-native-workflow .cad-drawings-sidebar .cad-sidebar-heading{border:0;align-self:start;padding:15px;height:auto}.cad-native-workflow .cad-source-file-list{flex-direction:row;padding:10px;gap:8px}.cad-native-workflow .cad-source-file{width:130px;min-width:130px;padding:8px;gap:5px}.cad-native-workflow .cad-source-file-glyph{height:44px;width:38px}.cad-native-workflow .cad-source-file-glyph svg{height:20px}.cad-native-workflow .cad-source-file>small{display:none}.cad-native-workflow .cad-overview{border-top:0;border-left:1px solid var(--line);padding:12px}.cad-native-workflow .cad-overview dl{gap:5px}.cad-native-workflow .cad-overview p{margin-top:8px}.cad-native-workflow .cad-drawer-tabs{overflow-x:auto}.cad-native-workflow .cad-drawer-tabs>button{padding:14px 9px 12px;line-height:1.5}.cad-native-workflow .cad-drawer-actions{position:sticky;right:0;background:#fff}.cad-native-workflow .cad-source-detail{gap:20px}}
+@media(max-width:600px){.cad-native-workflow .cad-topbar{height:58px;padding:0 14px;gap:10px}.cad-native-workflow .cad-brand{font-size:20px}.cad-native-workflow .cad-topbar-divider{display:none}.cad-native-workflow .cad-app-name{max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cad-native-workflow .cad-trial{padding:3px 5px}.cad-native-workflow.is-workspace .cad-topbar{padding:0 12px;gap:9px}.cad-native-workflow.is-workspace .cad-app-name{max-width:150px}.cad-native-workflow.is-workspace .cad-topbar>.cad-button{font-size:14px;padding:7px;font-weight:600}.cad-native-workflow.is-workspace .cad-trial{display:none}.cad-native-workflow .cad-result-heading{flex-wrap:wrap;padding:10px 0;gap:7px;min-height:75px}.cad-native-workflow .cad-result-heading>div{order:3;flex-basis:100%;padding-left:7px}.cad-native-workflow .cad-result-heading>.cad-review-badge{margin-left:auto}.cad-native-workflow .cad-review-grid{display:flex;flex-direction:column}.cad-native-workflow .cad-drawing-workspace{order:0;width:100%;min-width:0}.cad-native-workflow .cad-viewer-slot{min-width:0;min-height:520px}.cad-native-workflow .cad-results-sidebar{order:1;max-height:460px;min-height:0;border-right:0;border-top:1px solid var(--line)}.cad-native-workflow .cad-sidebar-heading{height:52px}.cad-native-workflow .cad-candidate-list{max-height:280px}.cad-native-workflow .cad-candidate{padding:12px 15px}.cad-native-workflow .cad-candidate strong{line-height:1.5}.cad-native-workflow .cad-candidate b{max-width:110px}.cad-native-workflow .cad-drawings-sidebar{order:2;display:flex;min-height:0}.cad-native-workflow .cad-drawings-sidebar .cad-sidebar-heading{padding:12px 15px}.cad-native-workflow .cad-source-file-list{max-height:220px}.cad-native-workflow .cad-overview{display:none}.cad-native-workflow .cad-drawer-tabs>button{padding:10px 8px;line-height:1.5}.cad-native-workflow .cad-drawer-actions .cad-button{font-size:14px;padding:7px;font-weight:600}.cad-native-workflow .cad-drawer-body{max-height:440px;padding:13px}.cad-native-workflow .cad-drawer-intro{align-items:flex-start;gap:10px}.cad-native-workflow .cad-drawer-intro .cad-button{font-size:14px;padding:8px;font-weight:600}.cad-native-workflow .cad-source-detail{grid-template-columns:1fr}.cad-native-workflow .cad-price-drawer{grid-template-columns:1fr;gap:22px;padding:18px}.cad-native-workflow .cad-price-fields{max-width:none}.cad-native-workflow .cad-price-total{grid-column:auto;flex-wrap:wrap}.cad-native-workflow .cad-task-dialog{width:calc(100vw - 22px);max-height:calc(100vh - 22px)}.cad-native-workflow .cad-dialog-body{max-height:calc(100vh - 22px)}.cad-native-workflow .cad-dialog-heading{padding:20px}.cad-native-workflow .cad-dialog-heading h2{font-size:20px}.cad-native-workflow .cad-dialog-content{padding:0 20px 20px}.cad-native-workflow .cad-dialog-footer{padding:15px 20px}.cad-native-workflow .cad-task-choices{grid-template-columns:1fr}.cad-native-workflow .cad-task-choices label{padding:10px}.cad-native-workflow .cad-dialog-drop{flex-wrap:wrap;padding:13px}.cad-native-workflow .cad-dialog-drop>.cad-button{margin-left:33px}.cad-native-workflow .cad-working{max-width:calc(100vw - 25px);padding:10px 12px}.cad-native-workflow .cad-drawer-actions{position:static;flex-basis:100%;margin-left:0;justify-content:flex-end;flex-wrap:wrap;gap:8px}}
+.cad-native-workflow.preview-expanded .cad-review-grid{grid-template-columns:minmax(320px,1fr)}
+.cad-native-workflow.preview-expanded .cad-results-sidebar,.cad-native-workflow.preview-expanded .cad-drawings-sidebar{display:none}
+.cad-native-workflow.preview-expanded .cad-viewer-slot{min-height:0}
+.cad-native-workflow.preview-expanded .cad-drawing-workspace{width:100%}
+@media(prefers-reduced-motion:reduce){.cad-native-workflow .cad-spinner{animation:none}.cad-native-workflow button{transition:none}}
+.cad-native-workflow .cad-project-home{display:grid;grid-template-columns:58px minmax(0,1fr);min-height:calc(100dvh - 68px);position:relative;background:#fff}
+.cad-native-workflow .cad-file-rail{background:#faf9fc;border-right:1px solid var(--line);display:flex;flex-direction:column;align-items:stretch}
+.cad-native-workflow .cad-file-rail>button{height:61px;border:0;border-bottom:1px solid var(--line);background:none;color:#111827;display:flex;align-items:center;justify-content:center;position:relative}
+.cad-native-workflow .cad-file-rail>button:hover:not(:disabled),.cad-native-workflow .cad-file-rail>button.active{background:#f0e8fc;color:var(--purple)}
+.cad-native-workflow .cad-file-rail>button>span{font-size:12px;position:absolute;right:6px;top:8px;padding:2px 4px;background:#eae3f4;color:#111827;border-radius:3px;font-weight:600}
+.cad-native-workflow .cad-project-content{min-width:0;padding:30px 35px 50px}
+.cad-native-workflow .cad-project-heading{display:flex;align-items:center;justify-content:space-between;gap:20px;margin-bottom:21px}
+.cad-native-workflow .cad-project-heading h1{font-size:24px;font-weight:700;line-height:1.4;letter-spacing:-.35px}
+.cad-native-workflow .cad-project-search{display:flex;align-items:stretch;width:100%;height:47px;border:1px solid #9670df;border-radius:5px;overflow:hidden;position:relative}
+.cad-native-workflow .cad-project-search:focus-within{outline:2px solid #d9c8f5;outline-offset:1px}
+.cad-native-workflow .cad-project-search>input{min-width:0;width:100%;flex:1;border:0;background:#fff;padding:0 16px;font-size:14px;color:#111827;outline:none;font-weight:500}
+.cad-native-workflow .cad-project-search>input::placeholder{color:#111827}
+.cad-native-workflow .cad-project-search>input::-webkit-search-cancel-button{display:none}
+.cad-native-workflow .cad-search-icon{width:47px;display:grid;place-items:center;background:#8960ce;color:#fff;flex-shrink:0}
+.cad-native-workflow .cad-search-clear{border:0;background:#fff;display:grid;place-items:center;padding:0 12px;color:var(--purple)}
+.cad-native-workflow .cad-project-context{display:flex;align-items:center;gap:12px;min-height:34px;font-size:12px;color:#111827;font-weight:500}
+.cad-native-workflow .cad-project-context>.cad-link{font-size:14px;white-space:nowrap;margin-left:auto;font-weight:600}
+.cad-native-workflow .cad-selected-file{display:flex;align-items:center;gap:5px;max-width:310px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:#111827;font-size:12px;font-weight:500}
+.cad-native-workflow .cad-project-file-panel{position:absolute;left:58px;top:0;bottom:0;width:260px;max-width:calc(100vw - 58px);z-index:5;border-right:1px solid #ded2ed;background:#fff;box-shadow:7px 0 16px #3020470a;display:flex;flex-direction:column;align-items:stretch;padding:14px 15px;gap:14px;overflow:auto}
+.cad-native-workflow .cad-project-file-heading{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.cad-native-workflow .cad-project-file-heading h2{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600}
+.cad-native-workflow .cad-project-file-items{flex:1;display:flex;flex-direction:column;align-items:stretch;gap:6px}
+.cad-native-workflow .cad-project-file-items>button{display:flex;align-items:center;gap:9px;padding:11px 10px;background:#fff;border:1px solid #efebf4;border-radius:4px;color:#111827;text-align:left}
+.cad-native-workflow .cad-project-file-items>button.selected{border-color:#b090df;background:#f8f4ff;color:var(--purple)}
+.cad-native-workflow .cad-project-file-items>button>span{min-width:0;flex:1}
+.cad-native-workflow .cad-project-file-items svg{flex-shrink:0}
+.cad-native-workflow .cad-project-file-items strong{display:block;font-size:14px;font-weight:600;line-height:1.6;overflow-wrap:anywhere}
+.cad-native-workflow .cad-project-file-items small{display:block;font-size:12px;margin-top:5px;color:#111827;font-weight:500}
+.cad-native-workflow .cad-project-file-items>p{font-size:14px;color:#111827;line-height:1.6;padding:12px 2px;font-weight:500}
+.cad-native-workflow .cad-project-file-matches{display:flex;flex-wrap:wrap;gap:8px;padding:6px 0 13px}
+.cad-native-workflow .cad-project-file-matches button{display:flex;align-items:center;gap:7px;max-width:100%;border:1px solid #e6def0;background:#fff;padding:7px 10px;border-radius:4px;font-size:14px;color:#111827;overflow-wrap:anywhere;text-align:left;font-weight:500}
+.cad-native-workflow .cad-project-file-matches button.selected{border-color:#b490e2;background:#faf7ff;color:var(--purple)}
+.cad-native-workflow .cad-project-file-matches>span{font-size:14px;color:#111827;padding:6px 0;font-weight:500}
+.cad-native-workflow .cad-project-tools{padding:23px 0 28px}
+.cad-native-workflow .cad-project-tools h2,.cad-native-workflow .cad-project-results h2{font-size:20px;font-weight:700;line-height:1.5}
+
+.cad-native-workflow .cad-project-tool-row{display:flex;align-items:stretch;gap:14px;flex-wrap:wrap;margin-top:15px}
+.cad-native-workflow .cad-project-tool{display:flex;align-items:center;gap:16px;min-height:108px;width:275px;max-width:100%;border:1px solid #a888df;border-radius:5px;background:#fff;padding:17px 18px;text-align:left;color:#111827}
+.cad-native-workflow .cad-project-tool:hover:not(:disabled){background:#faf7ff;border-color:var(--purple)}
+.cad-native-workflow .cad-project-tool>svg:first-child{color:var(--purple);flex-shrink:0}
+.cad-native-workflow .cad-project-tool>span{flex:1;min-width:0}
+.cad-native-workflow .cad-project-tool strong{display:block;font-size:18px;font-weight:700;color:#111827;line-height:1.5}
+.cad-native-workflow .cad-project-tool small{display:block;font-size:14px;color:#111827;margin-top:5px;font-weight:500;line-height:1.6}
+.cad-native-workflow .cad-project-tool>svg:last-child{color:var(--purple);flex-shrink:0}
+.cad-native-workflow .cad-project-results-heading{display:flex;align-items:baseline;justify-content:space-between;gap:15px;margin:7px 0 21px}
+.cad-native-workflow .cad-project-results-heading>span{font-size:12px;color:#111827;font-weight:500}
+.cad-native-workflow .cad-project-results table{min-width:630px}
+.cad-native-workflow .cad-project-results th{font-size:14px;padding:14px 16px;font-weight:600;background:#fff;border-bottom:1px solid #e3dfe9;color:#111827}
+.cad-native-workflow .cad-project-results td{font-size:14px;padding:15px 16px;border-bottom:1px solid #eae6ef;color:#111827;font-weight:500}
+.cad-native-workflow .cad-project-results td:first-child{width:21%;white-space:nowrap}
+.cad-native-workflow .cad-project-results td:nth-child(2){width:23%}
+.cad-native-workflow .cad-project-results td:nth-child(3){width:30%}
+.cad-native-workflow .cad-project-results td strong{font-size:14px;font-weight:600}
+.cad-native-workflow .cad-project-results td small{display:block;font-size:12px;color:#111827;margin-top:6px;overflow-wrap:anywhere;font-weight:500}
+.cad-native-workflow .cad-project-results-empty td{padding:25px 16px;text-align:center;font-size:14px;color:#111827;border-bottom:1px solid #efebf4;font-weight:500}
+@media(min-width:601px){
+  .cad-native-workflow.is-workspace{height:100dvh;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+  .cad-native-workflow.is-workspace .cad-topbar{flex:0 0 57px}
+  .cad-native-workflow.is-workspace .cad-result-workspace{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+  .cad-native-workflow.is-workspace .cad-result-heading{flex:0 0 76px;min-height:0}
+  .cad-native-workflow.is-workspace .workspace-error{flex-shrink:0;margin-bottom:8px;padding:8px 12px}
+  .cad-native-workflow.is-workspace .cad-review-grid{flex:1 1 0;min-height:0;grid-template-rows:minmax(0,1fr);overflow:hidden}
+  .cad-native-workflow.is-workspace .cad-results-sidebar,.cad-native-workflow.is-workspace .cad-drawings-sidebar{min-height:0;max-height:none;overflow:hidden}
+  .cad-native-workflow.is-workspace .cad-results-sidebar>.cad-sidebar-heading,.cad-native-workflow.is-workspace .cad-sidebar-tabs,.cad-native-workflow.is-workspace .cad-loaded,.cad-native-workflow.is-workspace .cad-sidebar-footer{flex-shrink:0}
+  .cad-native-workflow.is-workspace .cad-candidate-list{min-height:0;overflow:auto}
+  .cad-native-workflow.is-workspace .cad-drawing-workspace{min-height:0;overflow:hidden}
+  .cad-native-workflow.is-workspace .cad-viewer-toolbar{flex:0 0 56px}
+  .cad-native-workflow.is-workspace .cad-viewer-slot,.cad-native-workflow.is-workspace.preview-expanded .cad-viewer-slot{min-height:0;flex:1 1 0}
+  .cad-native-workflow.is-workspace .cad-viewer-status{flex:0 0 auto;min-height:38px}
+  .cad-native-workflow.is-workspace .cad-source-file-list{min-height:0;overflow:auto}
+  .cad-native-workflow.is-workspace .cad-overview{flex-shrink:0}
+  .cad-native-workflow.is-workspace .cad-results-drawer{flex:0 0 auto;display:flex;flex-direction:column;max-height:42vh}
+  .cad-native-workflow.is-workspace .cad-drawer-tabs{flex:0 0 58px;min-height:0}
+  .cad-native-workflow.is-workspace .cad-drawer-body{max-height:none;min-height:0;overflow:auto}
+}
+@media(min-width:601px) and (max-width:800px){.cad-native-workflow.is-workspace .cad-review-grid{grid-template-rows:minmax(0,1fr) 138px}.cad-native-workflow.is-workspace .cad-drawings-sidebar{overflow:hidden}.cad-native-workflow.is-workspace .cad-overview{padding:10px}.cad-native-workflow.is-workspace .cad-overview h3{margin-bottom:7px}.cad-native-workflow.is-workspace .cad-overview p{margin-top:7px}}
+@media(max-width:950px){.cad-native-workflow .cad-project-content{padding:25px 23px 45px}.cad-native-workflow .cad-project-heading h1{font-size:22px}.cad-native-workflow .cad-project-context{flex-wrap:wrap;gap:8px;padding:9px 0}.cad-native-workflow .cad-selected-file{max-width:230px}.cad-native-workflow .cad-project-tool{width:260px;min-height:108px}}
+@media(max-width:600px){
+  .cad-native-workflow .cad-project-home{grid-template-columns:45px minmax(0,1fr);min-height:calc(100dvh - 58px)}
+  .cad-native-workflow .cad-file-rail>button{height:53px}.cad-native-workflow .cad-file-rail>button>span{right:3px;top:6px}
+  .cad-native-workflow .cad-project-content{padding:20px 15px 35px}.cad-native-workflow .cad-project-heading{align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:17px}
+  .cad-native-workflow .cad-project-heading h1{font-size:20px}.cad-native-workflow .cad-project-heading .cad-actions{margin-left:auto}.cad-native-workflow .cad-project-heading .cad-button{font-size:14px;padding:7px 8px;font-weight:600}
+  .cad-native-workflow .cad-project-search{height:43px}.cad-native-workflow .cad-project-search>input{padding:0 10px}.cad-native-workflow .cad-search-icon{width:39px}.cad-native-workflow .cad-search-clear{padding:0 7px}
+  .cad-native-workflow .cad-project-context{line-height:1.6;gap:8px;align-items:flex-start}.cad-native-workflow .cad-project-context>span:first-child{flex-basis:100%}
+  .cad-native-workflow .cad-project-context>.cad-link{margin-left:0}.cad-native-workflow .cad-selected-file{max-width:190px}
+  .cad-native-workflow .cad-project-file-panel{left:45px;width:260px;max-width:calc(100vw - 45px)}
+  .cad-native-workflow .cad-project-tools{padding:18px 0 21px}
+  .cad-native-workflow .cad-project-tool-row{flex-direction:column;gap:10px;margin-top:12px}.cad-native-workflow .cad-project-tool{width:100%;min-height:108px;padding:12px 14px;gap:12px}
+  .cad-native-workflow .cad-project-tool strong{color:#111827;line-height:1.5}.cad-native-workflow .cad-project-tool small{margin-top:3px;color:#111827;line-height:1.6}
+  .cad-native-workflow .cad-project-results-heading{margin:5px 0 12px;flex-wrap:wrap;gap:4px}
+  .cad-native-workflow .cad-project-results table{min-width:560px}.cad-native-workflow .cad-project-results th,.cad-native-workflow .cad-project-results td{padding:12px 10px;font-weight:600}.cad-native-workflow .cad-project-results-empty td{padding:20px 10px;text-align:left}
+  .cad-native-workflow .cad-project-file-matches{gap:6px}.cad-native-workflow .cad-project-file-matches button{padding:6px 8px}
+  .cad-native-workflow .cad-result-workspace{min-width:0}.cad-native-workflow .cad-drawer-tabs{max-width:100%;flex-wrap:wrap;gap:4px 8px;padding:8px 10px;overflow:visible}.cad-native-workflow .cad-review-grid,.cad-native-workflow .cad-drawing-workspace,.cad-native-workflow .cad-viewer-slot{min-width:0}
+}
+.cad-native-workflow .cad-project-tool-row{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
+.cad-native-workflow .cad-project-tool-row>.cad-project-tool{width:auto;min-width:0;padding:15px 13px;gap:11px;min-height:108px}
+.cad-native-workflow .cad-project-tool-row>.cad-project-tool strong{font-size:18px;overflow-wrap:anywhere;font-weight:700;color:#111827;line-height:1.5}
+.cad-native-workflow .cad-project-tool-row>.cad-project-tool small{font-size:14px;font-weight:500;color:#111827;line-height:1.6}
+.cad-native-workflow .cad-tool-catalog{padding:8px 25px 20px;overflow:auto}
+.cad-native-workflow .cad-tool-catalog>article{display:flex;align-items:center;gap:16px;padding:19px 0;border-bottom:1px solid var(--line)}
+.cad-native-workflow .cad-tool-catalog>article:last-child{border-bottom:0}
+.cad-native-workflow .cad-catalog-icon{display:grid;place-items:center;background:#f6f1fd;border-radius:7px;min-width:43px;height:43px;color:var(--purple)}
+.cad-native-workflow .cad-tool-catalog>article>div{flex:1;min-width:0}
+.cad-native-workflow .cad-tool-catalog h3{font-size:18px;font-weight:700;color:#111827;margin-bottom:7px}
+.cad-native-workflow .cad-tool-catalog p{font-size:14px;color:#111827;line-height:1.7;font-weight:500}
+.cad-native-workflow .cad-tool-catalog small{display:block;font-size:12px;color:#111827;line-height:1.6;margin-top:6px;font-weight:500}

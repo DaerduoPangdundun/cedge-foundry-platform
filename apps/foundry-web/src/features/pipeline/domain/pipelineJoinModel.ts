@@ -1,4 +1,4 @@
-import type { PipelinePreviewColumn } from "#shared/pipeline";
+import { pipelineDefaultRightJoinColumnKeys as defaultRightSelectedColumnKeys, type PipelinePreviewColumn } from "#shared/pipeline";
 import type { JoinConfig, JoinTransform } from "../core/pipelineTypes";
 
 function isEmbeddingColumn(column: PipelinePreviewColumn): boolean {
@@ -37,18 +37,7 @@ export function suggestedEmbeddingJoinKeys(
   };
 }
 
-export function defaultRightSelectedColumnKeys(
-  leftColumns: PipelinePreviewColumn[],
-  rightColumns: PipelinePreviewColumn[],
-  config: Pick<JoinConfig, "rightKey" | "rightPrefix">
-): string[] {
-  const leftKeys = new Set(leftColumns.map((column) => column.key));
-  return rightColumns.flatMap((column) => {
-    if (config.rightKey !== "auto" && column.key === config.rightKey) return [];
-    if (!config.rightPrefix && config.rightKey === "auto" && leftKeys.has(column.key)) return [];
-    return [column.key];
-  });
-}
+export { defaultRightSelectedColumnKeys };
 
 export function selectedRightColumnKeys(
   leftColumns: PipelinePreviewColumn[],

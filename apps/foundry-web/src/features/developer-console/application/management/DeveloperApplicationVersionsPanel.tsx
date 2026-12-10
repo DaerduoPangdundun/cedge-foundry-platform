@@ -94,7 +94,7 @@ export function DeveloperApplicationVersionsPanel({ application, operations, onR
 
       <Card className="developer-console-sdk-manager__generator">
         <div>
-          <span className="developer-console__eyebrow">IMMUTABLE OSDK RELEASE</span>
+          <span className="developer-console__eyebrow">{i18n.t("developerConsole.eyebrow.immutableOsdkRelease")}</span>
           <h2>{i18n.t("developerConsole.sdk.generate")}</h2>
           <p>{i18n.t("developerConsole.sdk.generateDescription")}</p>
         </div>

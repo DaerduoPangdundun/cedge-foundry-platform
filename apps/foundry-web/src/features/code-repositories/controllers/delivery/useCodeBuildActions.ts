@@ -16,7 +16,6 @@ export function useCodeBuildActions(options: UseCodeBuildActionsOptions) {
     handleBuild: delivery.handleBuild,
     handleDataLineage: delivery.handleDataLineage,
     handleOpenProposal: delivery.handleOpenProposal,
-    handleOpenChecksRunnerDatasetPreview: checks.handleOpenChecksRunnerDatasetPreview,
     handlePreview: delivery.handlePreview,
     handleProposalComment: delivery.handleProposalComment,
     handleProposalMerge: delivery.handleProposalMerge,

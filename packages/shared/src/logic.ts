@@ -3,26 +3,26 @@ import type { PlatformProjectResourceRecord } from "./projects.js";
 import type { PlatformSecretActor } from "./secrets.js";
 import type { PlatformObjectFilterExpression } from "./objects.js";
 import type { CalculationExpression } from "./calculation.js";
-import type { CalculationCollectionDefinition } from "./calculation_collection.js";
-import type { CalculationJoinDefinition } from "./calculation_join.js";
+import type { CalculationCollectionDefinition } from "./domains/calculation/calculation_collection.js";
+import type { CalculationJoinDefinition } from "./domains/calculation/calculation_join.js";
 import type { CalculationAggregationDefinition } from "./calculation_aggregation.js";
 import type { CalculationTableDefinition } from "./calculation_table.js";
 import type { CalculationTextProjectionDefinition } from "./calculation_text_projection.js";
-import type { ObjectSetOperationDefinition } from "./object_set_operations.js";
-import type { LogicObjectQueryConfiguration } from "./logic_object_query.js";
-import type { LogicParameterDefinition, LogicValueType } from "./logic_value_types.js";
-import type { LogicFunctionTelemetry } from "./logic_monitoring.js";
+import type { ObjectSetOperationDefinition } from "./domains/objects/object_set_operations.js";
+import type { LogicObjectQueryConfiguration } from "./domains/logic/logic_object_query.js";
+import type { LogicParameterDefinition, LogicValueType } from "./domains/logic/logic_value_types.js";
+import type { LogicFunctionTelemetry } from "./domains/logic/logic_monitoring.js";
 
 export type {
   LogicObjectQueryConfiguration,
   LogicObjectSearchAroundConfiguration
-} from "./logic_object_query.js";
+} from "./domains/logic/logic_object_query.js";
 export type {
   LogicParameterDefinition,
   LogicStructFieldDefinition,
   LogicValueType
-} from "./logic_value_types.js";
-export * from "./logic_monitoring.js";
+} from "./domains/logic/logic_value_types.js";
+export * from "./domains/logic/logic_monitoring.js";
 
 import type {
   PlatformDatasetKernelReadModel,
@@ -394,6 +394,8 @@ export interface LogicFunctionSourceReference {
   className?: string;
   language?: "typescript" | "python" | "aip_logic" | "ontology_sql";
   code?: string;
+  /** Saved project worksheet revision used for a SQL Studio publication. */
+  worksheetVersion?: number;
   /** Ontology spaces imported by this Code Repository for generated OSDK/query bindings. */
   ontologyImports?: string[];
   /**
@@ -566,9 +568,9 @@ export interface LogicEvalSuiteDefinition {
   status: "planned" | "active" | "passing" | "failing";
   cases: number;
   metrics: string[];
-  evaluatorObjectives?: Record<string, import("./logic_eval_suites.js").LogicEvalEvaluatorObjective>;
-  builtInEvaluators?: import("./logic_eval_suites.js").LogicEvalBuiltInEvaluatorBinding[];
-  customEvaluators?: import("./logic_eval_suites.js").LogicEvalCustomEvaluatorBinding[];
+  evaluatorObjectives?: Record<string, import("./domains/logic/logic_eval_suites.js").LogicEvalEvaluatorObjective>;
+  builtInEvaluators?: import("./domains/logic/logic_eval_suites.js").LogicEvalBuiltInEvaluatorBinding[];
+  customEvaluators?: import("./domains/logic/logic_eval_suites.js").LogicEvalCustomEvaluatorBinding[];
   caseDefinitions?: LogicEvalCaseDefinition[];
   /** Governed case sources resolved against current authorization at run time. */
   objectSetCaseSources?: LogicEvalObjectSetCaseSource[];
@@ -673,11 +675,11 @@ export type {
   LogicEvalSuiteCreateRequest,
   LogicEvalSuiteResponse,
   LogicEvalSuiteUpdateRequest
-} from "./logic_eval_suites.js";
+} from "./domains/logic/logic_eval_suites.js";
 export {
   logicEvalBuiltInMetricIdForOutput,
   logicEvalBuiltInMetricIds
-} from "./logic_eval_suites.js";
+} from "./domains/logic/logic_eval_suites.js";
 
 export interface LogicEvalSuiteRunRequest {
   suiteId: LogicEvalSuiteId;
@@ -1034,6 +1036,14 @@ export interface LogicBlockRunRecord {
   outputPreview?: unknown;
   tokenUsage?: LogicTokenUsage;
   diagnostics?: LogicRunProblem[];
+  /** Server-owned reference to a nested isolated Function invocation. */
+  nestedFunctionRun?: {
+    runId: LogicRunId;
+    functionId: LogicFunctionId;
+    functionVersion?: string;
+    status: LogicRunStatus;
+    persisted: boolean;
+  };
 }
 
 export interface LogicTraceEvent {
@@ -1204,6 +1214,12 @@ export interface LogicDraftRecord {
 }
 
 export interface LogicDraftUpsertRequest {
+  /** Optional authoring CAS. These never grant execution or publication authority. */
+  expectedAbsent?: boolean;
+  expectedUpdatedAt?: string;
+  expectedDraftSha256?: string;
+  /** Allocate the next immutable main AIP Logic version on publication. */
+  advanceAipLogicVersion?: boolean;
   draftId?: string;
   projectId?: string;
   resourceId?: string;

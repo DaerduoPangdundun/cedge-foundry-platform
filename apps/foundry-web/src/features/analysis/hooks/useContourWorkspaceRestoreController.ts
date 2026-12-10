@@ -168,6 +168,7 @@ export function useContourWorkspaceRestoreController({
   setJoinBoardOpen,
   setJoinMode,
   setJoinSelectedDatasetName,
+  setJoinSelectedSource,
   setUnionBoardOpen,
   setUnionState,
   setTextBoardOpen,
@@ -258,6 +259,7 @@ export function useContourWorkspaceRestoreController({
   setJoinBoardOpen: Dispatch<SetStateAction<boolean>>;
   setJoinMode: Dispatch<SetStateAction<ContourJoinMode>>;
   setJoinSelectedDatasetName: Dispatch<SetStateAction<string | null>>;
+  setJoinSelectedSource: Dispatch<SetStateAction<import("../services/contourDatasetSource").ContourDatasetSource | null>>;
   setUnionBoardOpen: Dispatch<SetStateAction<boolean>>;
   setUnionState: Dispatch<SetStateAction<ContourUnionRowsState>>;
   setTextBoardOpen: Dispatch<SetStateAction<boolean>>;
@@ -443,6 +445,7 @@ export function useContourWorkspaceRestoreController({
     resetJoinState();
     setJoinBoardOpen(Boolean(nextBoardState.joinBoardOpen));
     setJoinSelectedDatasetName(nextJoinState?.selectedDatasetName ?? null);
+    setJoinSelectedSource(nextJoinState?.source ?? null);
     setJoinMode(nextJoinState?.mode ?? "addColumns");
     setJoinAppliedDatasetName(nextJoinState?.selectedDatasetName ?? null);
     setJoinAppliedIncomingColumns(nextJoinState?.incomingColumns ?? []);
@@ -463,9 +466,13 @@ export function useContourWorkspaceRestoreController({
     resetCalculationState(nextBoardState);
     resetHistogramBoardForState(nextBoardState, basePreviewTable);
     const shouldRestoreJoinData = Boolean(nextBoardState.joinBoardOpen && nextJoinState);
-    resetTableData(shouldRestoreJoinData ? "join" : "table");
+    const shouldRestorePostJoinFilter = Boolean(
+      shouldRestoreJoinData && nextBoardState.filterBoardOpen && nextFilterSaved && nextFilterConfig.inputStage === "join"
+    );
+    const restoredDataTarget = shouldRestorePostJoinFilter ? "filter" : shouldRestoreJoinData ? "join" : "table";
+    resetTableData(restoredDataTarget);
     if (shouldRestoreJoinData) {
-      showTableData("join", 160);
+      showTableData(restoredDataTarget, 160);
     }
     cancelPendingSaveDialogRequests();
     clearTableBoardPhaseTimers();
@@ -485,6 +492,7 @@ export function useContourWorkspaceRestoreController({
 
 function joinConfigFromState(state: ContourJoinState): ContourJoinSaveConfig {
   return {
+    source: state.source,
     incomingColumns: state.incomingColumns,
     matchMode: state.matchMode,
     matchConditions: state.matchConditions,

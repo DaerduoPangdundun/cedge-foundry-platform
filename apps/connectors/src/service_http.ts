@@ -1,5 +1,4 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { once } from "node:events";
 import {
   DATA_CONNECTION_CONNECTOR_SYNC_STREAM_MEDIA_TYPE,
   DATA_CONNECTION_CONNECTOR_SYNC_STREAM_VERSION,
@@ -10,10 +9,10 @@ import type { DataConnectionConnectorRequest } from "./connector_runtime.js";
 import type { ConnectorServiceRuntime } from "./service_dispatch.js";
 
 const MAX_CONNECTOR_REQUEST_BYTES = 1024 * 1024;
-const MAX_CONNECTOR_SYNC_STREAM_LINE_BYTES = 8 * 1024 * 1024;
+const MAX_CONNECTOR_SYNC_STREAM_LINE_BYTES = 12 * 1024 * 1024;
 
 export interface ConnectorServiceHttpRequestOptions {
-  /** Optional deep health probe (python/dwgread/artifact-root readiness). */
+  /** Optional deep health probe (native runtime/DWG converter/artifact-root readiness). */
   healthProbe?: () => Promise<ConnectorServiceHealthProbeResult>;
 }
 
@@ -112,38 +111,39 @@ async function sendRunSyncStream(
   assertSyncStreamResult(result.response, result.artifacts);
   response.statusCode = 200;
   response.setHeader("content-type", `${DATA_CONNECTION_CONNECTOR_SYNC_STREAM_MEDIA_TYPE}; charset=utf-8`);
+  const streamWriter = createConnectorSyncStreamWriter(response);
   try {
-    await writeSyncStreamLine(response, {
+    await streamWriter.write({
       kind: "data_connection_connector_sync_stream_header",
       version: DATA_CONNECTION_CONNECTOR_SYNC_STREAM_VERSION,
       response: result.response
     });
     for (const artifact of result.artifacts) {
-      await writeSyncStreamLine(response, {
+      await streamWriter.write({
         kind: "data_connection_connector_sync_stream_artifact_start",
         runId: artifact.runId,
         artifactId: artifact.artifactId
       });
       for await (const row of artifact.rows) {
-        await writeSyncStreamLine(response, {
+        await streamWriter.write({
           kind: "data_connection_connector_sync_stream_row",
           value: row
         });
       }
       const metadata = artifact.completionMetadata?.();
       assertCompletionMetadata(metadata, artifact.artifactId);
-      await writeSyncStreamLine(response, {
+      await streamWriter.write({
         kind: "data_connection_connector_sync_stream_artifact_end",
         runId: artifact.runId,
         artifactId: artifact.artifactId,
         ...(metadata && Object.keys(metadata).length ? { metadata } : {})
       });
     }
-    await writeSyncStreamLine(response, { kind: "data_connection_connector_sync_stream_complete" });
+    await streamWriter.write({ kind: "data_connection_connector_sync_stream_complete" });
     response.end();
   } catch (error) {
     if (!response.writableEnded && !response.destroyed) {
-      await writeSyncStreamLine(response, {
+      await streamWriter.write({
         kind: "data_connection_connector_sync_stream_error",
         message: error instanceof Error ? error.message : "Connector sync stream failed."
       }).catch(() => undefined);
@@ -151,6 +151,8 @@ async function sendRunSyncStream(
     } else {
       response.destroy(error instanceof Error ? error : undefined);
     }
+  } finally {
+    streamWriter.dispose();
   }
 }
 
@@ -207,18 +209,68 @@ function isRowBearingArtifact(artifact: DataConnectionSyncArtifact): boolean {
   return artifact.kind === "sample_table" || artifact.kind === "snapshot_table" || artifact.kind === "change_events";
 }
 
-async function writeSyncStreamLine(response: ServerResponse, value: unknown): Promise<void> {
-  const line = `${JSON.stringify(value)}\n`;
-  if (Buffer.byteLength(line, "utf8") > MAX_CONNECTOR_SYNC_STREAM_LINE_BYTES) {
-    throw new Error(`Connector sync stream line exceeded ${MAX_CONNECTOR_SYNC_STREAM_LINE_BYTES} bytes.`);
-  }
-  if (response.destroyed || response.writableEnded) throw new Error("Connector sync stream client disconnected.");
-  if (!response.write(line, "utf8")) {
-    await Promise.race([
-      once(response, "drain"),
-      once(response, "close").then(() => { throw new Error("Connector sync stream client disconnected."); })
-    ]);
-  }
+export interface ConnectorSyncStreamWriter {
+  write(value: unknown): Promise<void>;
+  dispose(): void;
+}
+
+export function createConnectorSyncStreamWriter(
+  response: ServerResponse
+): ConnectorSyncStreamWriter {
+  let disconnected: Error | undefined;
+  let pendingDrainListener: (() => void) | undefined;
+  let pendingReject: ((error: Error) => void) | undefined;
+
+  const clearPendingDrain = (): void => {
+    if (pendingDrainListener) response.off("drain", pendingDrainListener);
+    pendingDrainListener = undefined;
+    pendingReject = undefined;
+  };
+  const markDisconnected = (error: Error): void => {
+    disconnected ??= error;
+    const reject = pendingReject;
+    clearPendingDrain();
+    reject?.(disconnected);
+  };
+  const onClose = (): void => {
+    markDisconnected(new Error("Connector sync stream client disconnected."));
+  };
+  const onError = (error: Error): void => {
+    markDisconnected(error);
+  };
+  response.on("close", onClose);
+  response.on("error", onError);
+
+  return {
+    async write(value: unknown): Promise<void> {
+      const line = `${JSON.stringify(value)}\n`;
+      if (Buffer.byteLength(line, "utf8") > MAX_CONNECTOR_SYNC_STREAM_LINE_BYTES) {
+        throw new Error(`Connector sync stream line exceeded ${MAX_CONNECTOR_SYNC_STREAM_LINE_BYTES} bytes.`);
+      }
+      if (disconnected || response.destroyed || response.writableEnded) {
+        throw disconnected ?? new Error("Connector sync stream client disconnected.");
+      }
+      if (response.write(line, "utf8")) return;
+      if (pendingDrainListener) {
+        throw new Error("Connector sync stream writes must remain sequential.");
+      }
+      await new Promise<void>((resolve, reject) => {
+        const onDrain = (): void => {
+          clearPendingDrain();
+          resolve();
+        };
+        pendingDrainListener = onDrain;
+        pendingReject = reject;
+        response.once("drain", onDrain);
+        if (disconnected) markDisconnected(disconnected);
+      });
+    },
+    dispose(): void {
+      clearPendingDrain();
+      response.off("close", onClose);
+      response.off("error", onError);
+    }
+  };
 }
 
 function readRequestBody(request: IncomingMessage): Promise<string> {

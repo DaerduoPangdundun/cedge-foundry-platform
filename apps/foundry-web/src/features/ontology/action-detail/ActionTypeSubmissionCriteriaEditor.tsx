@@ -57,10 +57,12 @@ interface ConditionDraft {
 
 export function ActionTypeSubmissionCriteriaEditor({
   actionType,
+  canEdit = true,
   objectTypes,
   onCreateActionTypeDraft
 }: {
   actionType: ActionType;
+  canEdit?: boolean;
   objectTypes: ObjectType[];
   onCreateActionTypeDraft: (payload: Record<string, unknown>) => Promise<void>;
 }) {
@@ -165,7 +167,7 @@ export function ActionTypeSubmissionCriteriaEditor({
         <p className="action-submission-tree__help">{i18n.t("actionDetail.submission.expressionHelp")}</p>
         <div className="action-type-builder-inspector__body action-submission-tree">
           <GroupEditor
-            disabled={saving}
+            disabled={saving || !canEdit}
             group={root}
             isRoot
             onAddCondition={openNewCondition}
@@ -177,7 +179,7 @@ export function ActionTypeSubmissionCriteriaEditor({
           {issues.map((issue) => <Callout icon="warning-sign" intent="warning" key={issue}>{issue}</Callout>)}
           {error ? <Callout intent="danger">{error}</Callout> : null}
           <Button
-            disabled={saving || issues.length > 0}
+            disabled={saving || !canEdit || issues.length > 0}
             intent="primary"
             loading={saving}
             text={i18n.t("actionDetail.metadata.createDraft")}
@@ -187,7 +189,7 @@ export function ActionTypeSubmissionCriteriaEditor({
       </section>
 
       <LocalizedDialog
-        isOpen={dialogOpen}
+        isOpen={canEdit && dialogOpen}
         title={editingConditionId
           ? i18n.t("actionDetail.submission.editCondition")
           : i18n.t("actionDetail.submission.addCondition")}
@@ -354,9 +356,9 @@ function GroupEditor({
               operator: event.currentTarget.value as ActionSubmissionGroupDefinition["operator"]
             })}
           >
-            <option value="all">ALL</option>
-            <option value="any">ANY</option>
-            <option value="none">NONE</option>
+            <option value="all">{i18n.t("actionDetail.submission.operator.all")}</option>
+            <option value="any">{i18n.t("actionDetail.submission.operator.any")}</option>
+            <option value="none">{i18n.t("actionDetail.submission.operator.none")}</option>
           </HTMLSelect>
           <ButtonGroup minimal>
             <Button disabled={disabled} icon="add" small text={i18n.t("actionDetail.submission.addCondition")} onClick={() => onAddCondition(group.id)} />

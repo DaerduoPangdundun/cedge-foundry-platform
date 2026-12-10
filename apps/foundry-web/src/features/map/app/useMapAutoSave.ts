@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateA
 
 type MapAutoSaveOptions = {
   enabled: boolean;
+  suspended?: boolean;
   mapTitle: string;
   resourceId?: string;
   resourceLoading: boolean;
@@ -13,6 +14,7 @@ type MapAutoSaveOptions = {
 
 export function useMapAutoSave({
   enabled,
+  suspended,
   mapTitle,
   resourceId,
   resourceLoading,
@@ -22,45 +24,55 @@ export function useMapAutoSave({
   onAutoSave
 }: MapAutoSaveOptions): {
   dirty: boolean;
+  readChanges: () => { dirty: boolean; revision: number };
   setDirty: Dispatch<SetStateAction<boolean>>;
   captureRevision: () => number;
   completeRevision: (revision: number) => void;
   blockRevision: (revision: number) => void;
 } {
-  const revisionRef = useRef(0);
-  const blockedRevisionRef = useRef<number | null>(null);
   const onAutoSaveRef = useRef(onAutoSave);
   onAutoSaveRef.current = onAutoSave;
-  const [dirty, setDirtyState] = useState(false);
+  const changesRef = useRef({ dirty: false, revision: 0 });
+  const [{ dirty, revision }, setChanges] = useState(changesRef.current);
+  const [blockedRevision, setBlockedRevision] = useState<number | null>(null);
   const setDirty = useCallback<Dispatch<SetStateAction<boolean>>>((next) => {
-    setDirtyState((current) => {
-      const value = typeof next === "function" ? next(current) : next;
-      if (value) revisionRef.current += 1;
-      return value;
-    });
+    const current = changesRef.current;
+    const value = typeof next === "function" ? next(current.dirty) : next;
+    if (!value && !current.dirty) return;
+    changesRef.current = { dirty: value, revision: current.revision + Number(value) };
+    setChanges(changesRef.current);
   }, []);
-  const captureRevision = useCallback(() => revisionRef.current, []);
-  const completeRevision = useCallback((revision: number) => {
-    blockedRevisionRef.current = null;
-    if (revisionRef.current === revision) setDirtyState(false);
-  }, []);
-  const blockRevision = useCallback((revision: number) => {
-    blockedRevisionRef.current = revision;
-  }, []);
+  const readChanges = useCallback(() => changesRef.current, []);
+  const captureRevision = useCallback(() => changesRef.current.revision, []);
+  const completeRevision = useCallback((savedRevision: number) => {
+    setBlockedRevision(null);
+    if (changesRef.current.revision === savedRevision) setDirty(false);
+  }, [setDirty]);
+
+  const readyToSave = dirty && blockedRevision !== revision;
+  useEffect(() => {
+    if (!enabled || (!dirty && !saving)) return undefined;
+    const preventLeavingWithUnsavedChanges = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener("beforeunload", preventLeavingWithUnsavedChanges);
+    return () => window.removeEventListener("beforeunload", preventLeavingWithUnsavedChanges);
+  }, [dirty, enabled, saving]);
 
   useEffect(() => {
     if (
       !enabled
+      || suspended
       || resourceLoading
       || saving
-      || !dirty
+      || !readyToSave
       || !resourceId
       || resourceType !== supportedResourceType
-      || blockedRevisionRef.current === revisionRef.current
     ) return undefined;
     const timer = window.setTimeout(() => onAutoSaveRef.current(), 1_500);
     return () => window.clearTimeout(timer);
-  }, [dirty, enabled, mapTitle, resourceId, resourceLoading, resourceType, saving, supportedResourceType]);
+  }, [enabled, mapTitle, readyToSave, resourceId, resourceLoading, resourceType, saving, supportedResourceType, suspended]);
 
-  return { dirty, setDirty, captureRevision, completeRevision, blockRevision };
+  return { dirty, readChanges, setDirty, captureRevision, completeRevision, blockRevision: setBlockedRevision };
 }

@@ -1,0 +1,19 @@
+.function-map-preview{display:flex;flex-direction:column;min-width:0;height:100%;gap:12px;color:var(--text-primary,#172b3c)}
+.function-map-preview__summary{padding:12px 16px;background:var(--surface-secondary,#eef4f8);font-size:12px;line-height:1.5}
+.function-map-preview__summary p{margin:5px 0;color:var(--text-secondary,#5c6d7b)}
+.function-map-preview__summary>div{display:flex;flex-wrap:wrap;gap:6px 24px}
+.function-map-preview__grid{display:grid;grid-template-columns:minmax(0,1fr) 290px;min-height:360px;flex:1;gap:12px;overflow:hidden}
+.function-map-preview__map{min-width:0;min-height:360px;position:relative}
+.function-map-preview__map>.map-application{height:100%;min-height:360px}
+.function-map-preview__list{display:flex;flex-direction:column;overflow:hidden;min-width:0;min-height:0;padding-right:10px;font-size:12px}
+.function-map-preview__list h3{font-size:13px;margin:5px 0 12px}
+.function-map-preview__features{display:grid;gap:4px;margin-bottom:12px;max-height:42%;overflow:auto;flex-shrink:0}
+.function-map-preview__list>section{flex:1;min-height:0;overflow:auto}
+.function-map-preview__features button{text-align:left;background:transparent;border:1px solid #d8e1e9;padding:9px 10px;color:inherit;cursor:pointer;overflow-wrap:anywhere}
+.function-map-preview__features button[aria-pressed=true]{border-color:#2463c6;background:#eaf2ff;color:#174b95}
+.function-map-preview__list dl{margin:0}.function-map-preview__list dl>div{padding:7px 0;border-bottom:1px solid #e2e8ef}
+.function-map-preview__list dt{color:var(--text-secondary,#5c6d7b)}.function-map-preview__list dd{margin:3px 0 0;overflow-wrap:anywhere}
+.function-map-preview footer{display:flex;flex-wrap:wrap;gap:5px 20px;font-size:10px;color:var(--text-secondary,#5c6d7b);overflow-wrap:anywhere}
+.function-map-expired{padding:20px}
+.free-cad-dialog>.function-map-preview{height:calc(100% - 63px);min-height:480px}
+@media(max-width:700px){.function-map-preview__grid{grid-template-columns:minmax(0,1fr);grid-template-rows:360px minmax(180px,1fr);overflow:auto}.function-map-preview__list{max-height:300px;padding:10px}.function-map-preview__summary{padding:10px}.function-map-preview footer{padding:8px}}

@@ -1,6 +1,9 @@
-﻿import type { AgentEvidencePackage, SearchResult, SearchResultKind } from "./evidence.js";
+import type {PermissionLevel, ToolCallRecord, ToolboxSelectionRecord} from "./tools.js";
+export type * from "./tools.js";
+export type { ContextSummary } from './context_summary.js';
+import type { AgentEvidencePackage, SearchResult, SearchResultKind } from "./evidence.js";
 
-export { pageEnvelope, type PageEnvelope, type PageInfo } from "./pagination.js";
+export { pageEnvelope, type PageEnvelope, type PageInfo } from "./pagination.js"; // CEDGE-RL-PROVENANCE: FP-SHARED-C8F26A14 | Powered by Cedge Research Lab.
 export type * from "./action_test_runs.js";
 
 export type {
@@ -24,8 +27,8 @@ export type {
   CalculationCollectionOperation,
   CalculationCollectionOptions,
   CalculationCollectionResult
-} from "./calculation_collection.js";
-export { evaluateCalculationCollection, validateCalculationCollectionDefinition } from "./calculation_collection.js";
+} from "./domains/calculation/calculation_collection.js";
+export { evaluateCalculationCollection, validateCalculationCollectionDefinition } from "./domains/calculation/calculation_collection.js";
 export type {
   CalculationJoinCardinality,
   CalculationJoinDefinition,
@@ -33,8 +36,8 @@ export type {
   CalculationJoinOptions,
   CalculationJoinResult,
   CalculationJoinType
-} from "./calculation_join.js";
-export { evaluateCalculationJoin, validateCalculationJoinDefinition } from "./calculation_join.js";
+} from "./domains/calculation/calculation_join.js";
+export { evaluateCalculationJoin, validateCalculationJoinDefinition } from "./domains/calculation/calculation_join.js";
 export type {
   PlatformCollectionValueResult,
   PlatformCollectionValueSchema,
@@ -57,9 +60,9 @@ export type {
   ObjectSetOperationDefinition,
   ObjectSetOperationOptions,
   ObjectSetOperationResult
-} from "./object_set_operations.js";
-export { evaluateObjectSetOperation, validateObjectSetOperationDefinition } from "./object_set_operations.js";
-export type { CalculationTemporalKind, CalculationTemporalResult } from "./calculation_temporal.js";
+} from "./domains/objects/object_set_operations.js";
+export { evaluateObjectSetOperation, validateObjectSetOperationDefinition } from "./domains/objects/object_set_operations.js";
+export type { CalculationTemporalKind, CalculationTemporalResult } from "./domains/calculation/calculation_temporal.js";
 export {
   addCalculationDateDays,
   addCalculationTimestampMilliseconds,
@@ -71,7 +74,7 @@ export {
   normalizeCalculationTemporal,
   parseCalculationDate,
   parseCalculationTimestamp
-} from "./calculation_temporal.js";
+} from "./domains/calculation/calculation_temporal.js";
 export type { CalculationParseResult } from "./calculation_parser.js";
 export {
   CalculationParseError,
@@ -84,14 +87,14 @@ export type {
   OntologySqlFunctionParameter,
   OntologySqlFunctionSource,
   OntologySqlParameterType
-} from "./ontology_sql_function.js";
+} from "./domains/ontology/ontology_sql_function.js";
 export {
   bindOntologySqlFunctionQuery,
   ONTOLOGY_SQL_PARAMETER_TYPES,
   ontologySqlLogicValueType,
   OntologySqlFunctionSyntaxError,
   parseOntologySqlFunctionSource
-} from "./ontology_sql_function.js";
+} from "./domains/ontology/ontology_sql_function.js";
 export type {
   CalculationAggregationBucketDefinition,
   CalculationAggregationDefinition,
@@ -141,12 +144,9 @@ export {
 export type { CalculationExpressionAnalysis, CalculationInferredType } from "./calculation_analysis.js";
 export { analyzeCalculationExpression } from "./calculation_analysis.js";
 
-export type PermissionLevel = "read" | "write";
 export type AgentMode = "read_only" | "write_proposed" | "write_approved";
 export type AgentStepStatus = "pending" | "running" | "completed" | "blocked";
 export type AgentRiskLevel = "low" | "medium" | "high";
-export type ToolCategory = string;
-export type ToolboxId = string;
 export type {
   BusinessCapability,
   BusinessCapabilityDemoFit,
@@ -164,7 +164,6 @@ export {
   OFFICIAL_DEMO_PROJECT,
   OFFICIAL_DEMO_PROJECT_ID,
   OFFICIAL_DEMO_PROJECT_NAME,
-  OFFICIAL_DEMO_PROJECT_PORTFOLIO,
   OFFICIAL_DEMO_HAUNTOLOGY_HOUSES_FILE,
   OFFICIAL_DEMO_HAUNTOLOGY_HOUSES_RESOURCE_ID,
   OFFICIAL_DEMO_HAUNTOLOGY_HOUSES_RESOURCE_NAME,
@@ -232,26 +231,6 @@ export type {
   VertexGraphState,
   VertexGraphTimeSelection
 } from "./vertex.js";
-export type {
-  PlatformCurrentSubscription,
-  PlatformCurrentSubscriptionResponse,
-  PlatformSubscriptionActivationStatus,
-  PlatformSubscriptionBillingProviderReadiness,
-  PlatformSubscriptionCheckoutIntentResponse,
-  PlatformSubscriptionCheckoutRequest,
-  PlatformSubscriptionCheckoutStatus,
-  PlatformSubscriptionEntitlements,
-  PlatformSubscriptionInterval,
-  PlatformSubscriptionManualActivationRequest,
-  PlatformSubscriptionManualActivationResponse,
-  PlatformSubscriptionPlan,
-  PlatformSubscriptionPlanId,
-  PlatformSubscriptionPlanListResponse,
-  PlatformSubscriptionPrice,
-  PlatformSubscriptionProvider,
-  PlatformSubscriptionStatus,
-  PlatformSubscriptionWebhookResponse
-} from "./subscriptions.js";
 export type {
   PlatformAdminContactReason,
   PlatformAdminContactRequest,
@@ -425,6 +404,7 @@ export type {
   PlatformProjectResourceFileCompactionRequest,
   PlatformProjectResourceFileCompactionResponse,
   PlatformProjectResourceFileListResponse,
+  PlatformProjectResourceFileLookupResponse,
   PlatformProjectResourceFileMetadata,
   PlatformProjectResourceFileRecord,
   PlatformProjectResourceFileBranchCreateRequest,
@@ -598,6 +578,7 @@ export type {
   PlatformAgentCreateRequest,
   PlatformAgentDraftRecord,
   PlatformAgentDraftResponse,
+  PlatformAgentDeleteResponse,
   PlatformAgentDraftUpdateRequest,
   PlatformAgentVoiceModeReadinessCheck,
   PlatformAgentVoiceModeReadinessRequest,
@@ -623,6 +604,7 @@ export type {
   PlatformAgentJobProgressStage,
   PlatformAgentJobProgressStep,
   PlatformAgentJobProgressStepStatus,
+  PlatformAgentJobListCursor,
   PlatformAgentJobRecord,
   PlatformAgentJobResponse,
   PlatformAgentJobsDiagnostics,
@@ -1300,6 +1282,8 @@ export type {
   DataConnectionWriteBackProposalDrainResponse,
   DataConnectionWriteBackProposalExecutionRequest,
   DataConnectionWriteBackProposalExecutionResponse,
+  DataConnectionWriteBackProposalDispatchReason,
+  DataConnectionWriteBackProposalExecutionDispatch,
   DataConnectionWriteBackProposalActivityBucket,
   DataConnectionWriteBackProposalAuditEntry,
   DataConnectionWriteBackProposalFieldReconciliation,
@@ -2160,10 +2144,10 @@ export {
   normalizeWorkshopDraftPayload
 } from "./workshop.js";
 export { WORKSHOP_RESOURCE_TYPE, type WorkshopResourceType } from "./workshop_resource.js";
-export * from "./workshop_compiler.js";
-export * from "./workshop_module.js";
-export * from "./workshop_runtime.js";
-export { WORKSHOP_WIDGET_MANIFESTS, workshopWidgetManifest } from "./workshop_widget_manifests.js";
+export * from "./domains/workshop/workshop_compiler.js";
+export * from "./domains/workshop/workshop_module.js";
+export * from "./domains/workshop/workshop_runtime.js";
+export { WORKSHOP_WIDGET_MANIFESTS, workshopWidgetManifest } from "./domains/workshop/workshop_widget_manifests.js";
 export type {
   AgentEvidenceAffectedObject,
   AgentEvidenceAffectedObjectKind,
@@ -2211,49 +2195,6 @@ export interface AskResponse {
   plan: AgentPlanStep[];
   nextActions: string[];
   audit?: AgentAuditResult;
-}
-
-export interface ToolCallRecord {
-  name: string;
-  permission: PermissionLevel;
-  input: unknown;
-  resultSummary: string;
-}
-
-export interface RegisteredToolDescriptor {
-  name: string;
-  description: string;
-  permission: PermissionLevel;
-  category: ToolCategory;
-  toolboxId: ToolboxId;
-  inputSchema?: Record<string, unknown>;
-  outputHint?: string;
-}
-
-export interface ToolboxDescriptor {
-  id: ToolboxId;
-  title: string;
-  summary: string;
-  permission: PermissionLevel;
-  categories: ToolCategory[];
-  toolCount: number;
-  toolNames: string[];
-  keywords: string[];
-}
-
-export interface ToolboxListResponse {
-  toolboxes: ToolboxDescriptor[];
-}
-
-export type ToolboxResponse = ToolboxListResponse;
-
-export interface ToolboxToolsResponse {
-  toolbox?: ToolboxDescriptor;
-  tools: RegisteredToolDescriptor[];
-}
-
-export interface ToolDescriptorResponse {
-  tool: RegisteredToolDescriptor;
 }
 
 export type {
@@ -2311,58 +2252,6 @@ export type {
   QmsSimulationTransitionAction,
   QmsSimulationTransitionRequest
 } from "./quality.js";
-
-export interface ToolboxSelectionRecord {
-  id: ToolboxId;
-  reason: string;
-}
-
-export interface ToolRunRequest {
-  name: string;
-  input?: unknown;
-}
-
-export interface ToolResultRef {
-  resultId: string;
-  path: string;
-  bytes: number;
-  sha256: string;
-}
-
-export interface ToolResultProjectBinding {
-  projectId: string;
-  resourceId: string;
-  resourceType: string;
-}
-
-export interface ToolResultRecord {
-  resultId: string;
-  createdAt: string;
-  projectId?: string;
-  resourceId?: string;
-  resourceType?: string;
-  projectBinding?: ToolResultProjectBinding;
-  tool: RegisteredToolDescriptor;
-  toolCall: ToolCallRecord;
-  input: unknown;
-  result: unknown;
-  bytes: number;
-  sha256: string;
-}
-
-export interface ToolResultResponse {
-  record: ToolResultRecord;
-}
-
-export interface ToolRunResponse {
-  ok: boolean;
-  tool?: RegisteredToolDescriptor;
-  toolCall?: ToolCallRecord;
-  resultRef?: ToolResultRef;
-  resultPreview?: unknown;
-  compact: true;
-  error?: string;
-}
 
 export interface AgentPlanStep {
   id: string;
@@ -2586,15 +2475,15 @@ export type {
   PlatformSdkOperationId
 } from "./developer_applications.js";
 
-export interface ContextSummary {
-  documents: number;
-  mb: number;
-}
-
-export * from "./pipeline_virtual_table.js";
+export * from "./domains/pipeline/pipeline_virtual_table.js";
 export * from "./mobile.js";
-export { ontologyGeoPointText, parseOntologyGeoPoint } from "./pipeline_ontology_geopoint.js";
-export type { OntologyGeoPoint } from "./pipeline_ontology_geopoint.js";
+export { ontologyGeoPointText, parseOntologyGeoPoint } from "./domains/pipeline/pipeline_ontology_geopoint.js";
+export type { OntologyGeoPoint } from "./domains/pipeline/pipeline_ontology_geopoint.js";
 export type { PlatformMapBasemapCatalogResponse, PlatformMapBasemapDefinition } from "./map_basemaps.js";
 export * from "./machinery.js";
 export * from "./machinery_maritime.js";
+
+export type * from "./domains/drawing/drawing_document_text_matches.js";
+export type * from "./workflow_orchestration.js";
+
+export { validateWorkflowDefinition } from "./workflow_definition_validation.js";

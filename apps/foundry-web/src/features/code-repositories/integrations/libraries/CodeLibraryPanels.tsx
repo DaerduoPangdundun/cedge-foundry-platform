@@ -56,7 +56,9 @@ export function CodeLibrariesPanel({
                 <small>{i18n.t(library.descriptionKey)}</small>
               </span>
             </span>
-            {library.installed ? <Tag minimal intent="success">{i18n.t("code.libraries.installedStatus")}</Tag> : <Button minimal small>{i18n.t("code.libraries.add")}</Button>}
+            {library.installed
+              ? <Tag minimal intent="success">{i18n.t("code.libraries.installedStatus")}</Tag>
+              : <span className="code-library-row__action">{i18n.t("code.libraries.add")}</span>}
           </button>
         ))}
         {!visiblePackages.length ? <small>{i18n.t("code.libraries.noResults")}</small> : null}
@@ -78,7 +80,7 @@ export function CodeLibrariesPanel({
                   <small>{i18n.t(library.descriptionKey)}</small>
                 </span>
               </span>
-              <Button minimal small>{i18n.t("code.libraries.add")}</Button>
+              <span className="code-library-row__action">{i18n.t("code.libraries.add")}</span>
             </button>
           ))}
         </section>
@@ -91,13 +93,15 @@ export function CodeLibraryDetail({
   i18n,
   installing,
   library,
+  taskLogs,
   taskStatus,
   onInstall
 }: {
   i18n: I18nApi;
   installing: boolean;
   library: CodeLibraryPackage;
-  taskStatus: "installing" | "complete" | null;
+  taskLogs: string[];
+  taskStatus: "installing" | "complete" | "failed" | null;
   onInstall: () => void;
 }) {
   return (
@@ -120,14 +124,14 @@ export function CodeLibraryDetail({
           <p>{i18n.t(library.descriptionKey)}</p>
         </section>
         <section>
-          <h3>{i18n.t("code.libraries.pythonInformation")}</h3>
+          <h3>{i18n.t("code.libraries.packageInformation")}</h3>
           <dl>
             <dt>{i18n.t("code.libraries.libraryName")}</dt>
             <dd>{library.name}</dd>
-            <dt>{i18n.t("code.libraries.latestVersion")}</dt>
-            <dd>0.8.24</dd>
-            <dt>{i18n.t("code.libraries.license")}</dt>
-            <dd>OSS</dd>
+            <dt>{i18n.t("code.libraries.versionSpec")}</dt>
+            <dd>{library.spec}</dd>
+            <dt>{i18n.t("code.libraries.resolvedVersion")}</dt>
+            <dd>{library.resolvedVersion ?? i18n.t(library.installed && !library.locked ? "code.libraries.lockMissing" : "code.libraries.notInstalled")}</dd>
           </dl>
         </section>
       </div>
@@ -135,9 +139,9 @@ export function CodeLibraryDetail({
         <footer className="code-task-runner-dock">
           <strong>{i18n.t("code.libraries.taskRunner")}</strong>
           <div>
-            <span>{i18n.t("code.libraries.installingPackage", { name: library.name })}</span>
-            <span>{`pip install ${library.name}`}</span>
-            <span>{i18n.t("code.libraries.resolvingDependencies")}</span>
+            <span>{i18n.t("code.libraries.installingPackage", { name: `${library.name}@${library.spec}` })}</span>
+            {taskStatus === "installing" ? <span>{i18n.t("code.libraries.resolvingDependencies")}</span> : null}
+            {taskLogs.map((line, index) => <span key={`${index}-${line}`}>{line}</span>)}
             {taskStatus === "complete" ? <span>{i18n.t("code.libraries.installComplete", { name: library.name })}</span> : null}
           </div>
         </footer>

@@ -10,7 +10,8 @@ import type { AccountAdministrationTarget, AccountSettingsView } from "./account
 export const ACCOUNT_SETTINGS_VIEW_ICONS: Record<AccountSettingsView, IconName> = {
   profile: "person",
   security: "shield",
-  sessions: "desktop"
+  sessions: "desktop",
+  usage: "time"
 };
 
 export function isAuthManager(session: PlatformAuthSessionResponse | null): boolean {

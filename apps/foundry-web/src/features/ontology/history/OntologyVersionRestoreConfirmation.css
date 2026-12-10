@@ -1,0 +1,9 @@
+.ontology-version-restore-confirmation.bp6-dialog {
+  max-width: min(440px, calc(100vw - 24px));
+  background: var(--surface);
+  color: var(--text);
+}
+
+.ontology-version-restore-confirmation code {
+  overflow-wrap: anywhere;
+}

@@ -5,14 +5,13 @@ import { loadCodeDataConnectionRegistry } from "../../clients/integrations/codeD
 
 type UseCodeDataConnectionRegistryOptions = {
   codeActivityView: CodeActivityView;
-  defaultPortfolio: string;
+  
   projectContext: FileExplorerRecord | null;
   onNotice: (message: string) => void;
 };
 
 export function useCodeDataConnectionRegistry({
   codeActivityView,
-  defaultPortfolio,
   projectContext,
   onNotice
 }: UseCodeDataConnectionRegistryOptions) {
@@ -24,7 +23,7 @@ export function useCodeDataConnectionRegistry({
     if (codeActivityView !== "externalSystems") return;
     let cancelled = false;
     setDataConnectionLoading(true);
-    loadCodeDataConnectionRegistry({ defaultPortfolio, projectContext })
+    loadCodeDataConnectionRegistry({ projectContext })
       .then((response) => {
         if (!cancelled) setDataConnectionRegistry(response);
       })
@@ -40,7 +39,7 @@ export function useCodeDataConnectionRegistry({
     return () => {
       cancelled = true;
     };
-  }, [codeActivityView, defaultPortfolio, onNotice, projectContext]);
+  }, [codeActivityView, onNotice, projectContext]);
 
   return {
     dataConnectionLoading,

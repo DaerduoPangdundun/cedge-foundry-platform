@@ -20,6 +20,7 @@ import type {
   PlatformGovernedWriteExecutorReadiness
 } from "../proposals/write_proposal_service.js";
 import { ACTION_FUNCTION_BATCH_CALL_MAX } from "./action_function_batch_service.js";
+import { assertActionDefinitionPin } from "../registry/action_definition_pin.js";
 
 export const LOGIC_FUNCTION_ACTION_EXECUTOR_NAME = "logic_function";
 export const LOGIC_FUNCTION_ONTOLOGY_EDIT_MAX = ACTION_FUNCTION_BATCH_CALL_MAX;
@@ -78,12 +79,12 @@ export interface LogicFunctionOntologyEditPlanApplier {
 
 export function createLogicFunctionActionExecutor(options: {
   logic: Pick<PlatformLogicService, "runFunction">;
-  actionTypes: () => ActionTypeDefinition[];
+  actionTypes: (proposal: WriteProposalRecord) => ActionTypeDefinition[] | Promise<ActionTypeDefinition[]>;
   applier?: LogicFunctionOntologyEditPlanApplier;
 }): PlatformGovernedWriteExecutor {
   return {
     name: LOGIC_FUNCTION_ACTION_EXECUTOR_NAME,
-    readiness: (proposal) => proposalReadiness(proposal, options.actionTypes(), options.applier),
+    readiness: async (proposal) => proposalReadiness(proposal, await options.actionTypes(proposal), options.applier),
     dryRun: (proposal, executionOptions) => buildDryRun(proposal, options, executionOptions),
     execute: (outbox, executionOptions) => executePlan(outbox, options.applier, executionOptions)
   };
@@ -116,19 +117,16 @@ function proposalReadiness(
 
 async function buildDryRun(
   proposal: WriteProposalRecord,
-  options: {
-    logic: Pick<PlatformLogicService, "runFunction">;
-    actionTypes: () => ActionTypeDefinition[];
-    applier?: LogicFunctionOntologyEditPlanApplier;
-  },
+  options: Parameters<typeof createLogicFunctionActionExecutor>[0],
   executionOptions?: PlatformWriteExecutionOptions
 ): Promise<WriteExecutorDryRunResult> {
   const checkedAt = new Date().toISOString();
   const actionTypes = executionOptions?.actionTypeOverride
     ? [executionOptions.actionTypeOverride]
-    : options.actionTypes();
+    : await options.actionTypes(proposal);
   const readiness = proposalReadiness(proposal, actionTypes, options.applier);
   const resolved = resolveFunctionAction(proposal, actionTypes);
+  assertActionDefinitionPin(proposal, resolved.actionType);
   if (readiness.blockers?.length || !resolved.actionType || !resolved.effect?.function || !options.applier) {
     return blockedDryRun(proposal, checkedAt, readiness.blockers ?? []);
   }

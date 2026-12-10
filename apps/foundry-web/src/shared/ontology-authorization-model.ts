@@ -17,6 +17,10 @@ export interface OntologyProjectCapabilities {
   manageObjectSecurity: boolean;
 }
 
+export function sessionHasPlatformAdminAuthority(session: PlatformAuthSessionResponse | null): boolean {
+  return sessionPermissions(session).has("platform.admin");
+}
+
 export function ontologyProjectCapabilities(
   session: PlatformAuthSessionResponse | null,
   project: FileExplorerRecord | null

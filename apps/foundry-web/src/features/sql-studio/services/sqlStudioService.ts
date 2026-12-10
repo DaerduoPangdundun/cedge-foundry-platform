@@ -82,6 +82,7 @@ export function publishSqlStudioOntologyFunction(
   path: string,
   request: {
     worksheetId: string;
+    worksheetVersion: number;
     name: string;
     apiName: string;
   }

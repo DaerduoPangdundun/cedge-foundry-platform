@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type {
   DataConnectionRegistryResponse,
   DataConnectionSchemaField,
@@ -47,11 +48,14 @@ function validField(field: DataConnectionSchemaField): boolean {
   return Boolean(field.name?.trim()) && Boolean(field.type?.trim()) && Boolean(field.origin?.trim());
 }
 
-function validTabularArtifact(artifact: DataConnectionSyncArtifact | undefined): artifact is DataConnectionSyncArtifact {
-  return (artifact?.kind === "sample_table" || artifact?.kind === "snapshot_table" || artifact?.kind === "profile_summary")
+function pagedPreview(request: DataConnectionSourcePreviewRequest): boolean {
+  return request.offset !== undefined || request.expectedSnapshotId !== undefined;
+}
+
+function tabularArtifact(artifact: DataConnectionSyncArtifact, paged: boolean): boolean {
+  return (artifact.kind === "sample_table" || artifact.kind === "snapshot_table" || artifact.kind === "profile_summary")
     && Boolean(artifact.artifactId)
-    && Boolean(artifact.fields?.some(validField))
-    && Boolean(artifact.rows?.length);
+    && (paged || (Boolean(artifact.fields?.some(validField)) && Boolean(artifact.rows?.length)));
 }
 
 function boundedLimit(value: unknown, fallback = DATA_CONNECTION_SOURCE_PREVIEW_DEFAULT_LIMIT): number {
@@ -65,8 +69,7 @@ function requestedFieldIndexes(
   const requested = new Set((request.fieldNames ?? []).map((field) => field.trim()).filter(Boolean));
   return fields
     .map((field, index) => ({ field, index }))
-    .filter(({ field }) => !requested.size || requested.has(field.name))
-    .slice(0, 25);
+    .filter(({ field }) => validField(field) && (!requested.size || requested.has(field.name)));
 }
 
 function rowCell(value: unknown): string {
@@ -79,21 +82,23 @@ function rowCell(value: unknown): string {
 function candidateArtifacts(
   registry: DataConnectionRegistryResponse,
   sourceId: string,
-  snapshots: DataConnectionSyncSnapshot[]
+  snapshots: DataConnectionSyncSnapshot[],
+  paged = false
 ): Array<{ snapshot: DataConnectionSyncSnapshot; artifact: DataConnectionSyncArtifact }> {
   const syncIds = new Set(sourceSyncIds(registry, sourceId));
   return [...snapshots]
     .filter((snapshot) => snapshot.sourceId === sourceId || syncIds.has(snapshot.syncId))
     .sort((left, right) => right.finishedAt.localeCompare(left.finishedAt))
     .flatMap((snapshot) => (snapshot.artifacts ?? [])
-      .filter(validTabularArtifact)
+      .filter((artifact) => tabularArtifact(artifact, paged))
       .map((artifact) => ({ snapshot, artifact })));
 }
 
 function syncCandidateArtifacts(
   registry: DataConnectionRegistryResponse,
   syncId: string,
-  snapshots: DataConnectionSyncSnapshot[]
+  snapshots: DataConnectionSyncSnapshot[],
+  paged = false
 ): Array<{ snapshot: DataConnectionSyncSnapshot; artifact: DataConnectionSyncArtifact }> {
   const syncAliases = syncAliasIds(syncId);
   const scoped = [...snapshots]
@@ -101,7 +106,7 @@ function syncCandidateArtifacts(
     .sort((left, right) => right.finishedAt.localeCompare(left.finishedAt))
     .flatMap((snapshot) => {
       return (snapshot.artifacts ?? [])
-        .filter(validTabularArtifact)
+        .filter((artifact) => tabularArtifact(artifact, paged))
         .filter((artifact) => artifactBelongsToSync(registry, syncId, artifact))
         .map((artifact) => ({ snapshot, artifact }));
     });
@@ -136,26 +141,75 @@ function snapshotMatchesRequest(snapshot: DataConnectionSyncSnapshot, request: D
   return !request.transactionType || snapshot.transactionType === request.transactionType;
 }
 
+function artifactPageId(snapshot: DataConnectionSyncSnapshot, artifact: DataConnectionSyncArtifact, view: string): string {
+  return `sync-artifact:${createHash("sha256").update(JSON.stringify([
+    snapshot.snapshotId, snapshot.contentDigest, artifact.artifactId, view
+  ])).digest("hex")}`;
+}
+
+function selectRequestedArtifact(
+  candidates: Array<{ snapshot: DataConnectionSyncSnapshot; artifact: DataConnectionSyncArtifact }>,
+  request: DataConnectionSourcePreviewRequest,
+  view = ""
+): { snapshot: DataConnectionSyncSnapshot; artifact: DataConnectionSyncArtifact } | null {
+  const matching = candidates.filter(({ snapshot }) => snapshotMatchesRequest(snapshot, request));
+  if (request.expectedSnapshotId !== undefined) {
+    return matching.find(({ snapshot, artifact }) => artifactPageId(snapshot, artifact, view) === request.expectedSnapshotId) ?? null;
+  }
+  const latest = matching[0];
+  const selectable = pagedPreview(request) ? matching.filter(({ snapshot }) => snapshot === latest?.snapshot) : matching;
+  return selectable.find(({ artifact }) => artifactMatchesRequest(artifact, request)) ?? latest ?? null;
+}
+
 function selectArtifact(
   registry: DataConnectionRegistryResponse,
   sourceId: string,
   snapshots: DataConnectionSyncSnapshot[],
   request: DataConnectionSourcePreviewRequest = {}
 ): { snapshot: DataConnectionSyncSnapshot; artifact: DataConnectionSyncArtifact } | null {
-  const candidates = candidateArtifacts(registry, sourceId, snapshots)
-    .filter(({ snapshot }) => snapshotMatchesRequest(snapshot, request));
-  return candidates.find(({ artifact }) => artifactMatchesRequest(artifact, request)) ?? candidates[0] ?? null;
+  return selectRequestedArtifact(candidateArtifacts(registry, sourceId, snapshots, pagedPreview(request)), request);
 }
 
-function selectSyncArtifact(
-  registry: DataConnectionRegistryResponse,
-  syncId: string,
-  snapshots: DataConnectionSyncSnapshot[],
-  request: DataConnectionSourcePreviewRequest = {}
-): { snapshot: DataConnectionSyncSnapshot; artifact: DataConnectionSyncArtifact } | null {
-  const candidates = syncCandidateArtifacts(registry, syncId, snapshots)
-    .filter(({ snapshot }) => snapshotMatchesRequest(snapshot, request));
-  return candidates.find(({ artifact }) => artifactMatchesRequest(artifact, request)) ?? candidates[0] ?? null;
+function artifactPreviewData(
+  snapshot: DataConnectionSyncSnapshot,
+  artifact: DataConnectionSyncArtifact,
+  request: DataConnectionSourcePreviewRequest,
+  view = ""
+): (Pick<DataConnectionSourcePreviewResponse, "fields" | "rows" | "rowCount" | "page"> & { incomplete?: string }) | null {
+  const paged = pagedPreview(request);
+  const artifactFields = artifact.fields ?? [];
+  const selected = requestedFieldIndexes(artifactFields, request);
+  const selectedFields = paged ? selected : selected.slice(0, 25);
+  const fields = selectedFields.map(({ field }) => field);
+  const artifactRows = artifact.rows ?? [];
+  const offset = request.offset ?? 0;
+  if (paged && (snapshot.status !== "completed" || artifact.kind !== "snapshot_table"
+    || !artifact.rows || artifact.rowDataReference || artifact.truncated === true || artifact.rowCount !== artifactRows.length
+    || !selected.length || artifactFields.some((field) => !validField(field))
+    || !artifactMatchesRequest(artifact, request)
+    || !Number.isSafeInteger(offset) || offset < 0 || offset > artifactRows.length
+    || (offset > 0 && !request.expectedSnapshotId))) {
+    return { fields, rows: [], rowCount: artifact.rowCount ?? artifactRows.length,
+      incomplete: `Sync artifact ${artifact.artifactId} cannot prove a complete inline snapshot for this page.` };
+  }
+  const pageRows = artifactRows.slice(offset, offset + boundedLimit(request.limit));
+  if (paged && pageRows.some((row) => row.length !== artifactFields.length)) {
+    return { fields, rows: [], rowCount: artifactRows.length,
+      incomplete: `Sync artifact ${artifact.artifactId} contains rows that do not match its schema.` };
+  }
+  const rows = pageRows.map((row) => selectedFields.map(({ index }) => rowCell(row[index])));
+  if (!paged) return fields.length && rows.length ? { fields, rows, rowCount: artifact.rowCount ?? rows.length } : null;
+  const end = offset + rows.length;
+  return {
+    fields, rows, rowCount: artifactRows.length,
+    page: {
+      offset,
+      returnedRows: rows.length,
+      totalRows: artifactRows.length,
+      nextOffset: end < artifactRows.length ? end : null,
+      snapshotId: artifactPageId(snapshot, artifact, view)
+    }
+  };
 }
 
 export function sourceSchemaFromSyncArtifacts(
@@ -199,39 +253,33 @@ export function syncPreviewFromSyncArtifacts(
   snapshots: DataConnectionSyncSnapshot[],
   request: DataConnectionSourcePreviewRequest = {}
 ): DataConnectionSourcePreviewResponse | null {
-  const selected = selectSyncArtifact(registry, syncId, snapshots, request);
+  const configuredSync = registry.syncs.find((sync) => sync.id === syncId || sync.connectorSyncId === syncId);
+  const timestampPolicy = configuredSync?.configuration?.timestampWithoutTimezone;
+  const view = JSON.stringify([syncId, timestampPolicy?.mode, timestampPolicy?.timezone]);
+  const candidates = syncCandidateArtifacts(registry, syncId, snapshots, pagedPreview(request));
+  const selected = selectRequestedArtifact(candidates, request, view);
   if (!selected) return null;
   const { snapshot } = selected;
-  const configuredSync = registry.syncs.find((sync) => sync.id === syncId || sync.connectorSyncId === syncId);
-  const artifact = applyDataConnectionTimestampWithoutTimezone(
-    selected.artifact,
-    configuredSync?.configuration?.timestampWithoutTimezone
-  );
+  const artifact = applyDataConnectionTimestampWithoutTimezone(selected.artifact, timestampPolicy);
   const sourceId = snapshot.sourceId || syncSourceId(registry, syncId);
   if (!sourceId) return null;
-  const fields = (artifact.fields ?? []).filter(validField);
-  const selectedFields = requestedFieldIndexes(fields, request);
-  if (!selectedFields.length) return null;
-  const rows = (artifact.rows ?? [])
-    .slice(0, boundedLimit(request.limit))
-    .map((row) => selectedFields.map(({ index }) => rowCell(row[index])));
-  if (!rows.length) return null;
-  const candidateCount = syncCandidateArtifacts(registry, syncId, snapshots).length;
+  const data = artifactPreviewData(snapshot, artifact, request, view);
+  if (!data) return null;
+  const { incomplete, ...table } = data;
+  const candidateCount = candidates.length;
   return {
-    ok: true,
+    ok: !incomplete,
     kind: "data_connection_source_preview",
     generatedAt: new Date().toISOString(),
     sourceId,
     sourceName: syncName(registry, syncId),
     sampledAt: artifact.generatedAt || snapshot.finishedAt,
-    fields: selectedFields.map(({ field }) => field),
-    rows,
-    rowCount: artifact.rowCount ?? rows.length,
+    ...table,
     masked: true,
     provenance: {
       provider: "connector_snapshot",
-      actionable: true,
-      actionability: "actionable_snapshot",
+      actionable: !incomplete,
+      actionability: incomplete ? "non_actionable_registry_projection" : "actionable_snapshot",
       snapshotId: snapshot.snapshotId,
       syncIds: [snapshot.syncId],
       ontologyDataSources: ontologyDataSources(registry, sourceId),
@@ -241,7 +289,7 @@ export function syncPreviewFromSyncArtifacts(
         sourceId
       ),
       diagnostics: [
-        `Loaded preview rows from sync artifact ${artifact.artifactId}.`,
+        incomplete ?? `Loaded preview rows from sync artifact ${artifact.artifactId}.`,
         ...(candidateCount > 1 ? [`Sync ${syncId} has ${candidateCount} tabular artifact(s); selected ${artifact.entityRef ?? artifact.artifactId}.`] : [])
       ]
     }
@@ -257,28 +305,22 @@ export function sourcePreviewFromSyncArtifacts(
   const selected = selectArtifact(registry, sourceId, snapshots, request);
   if (!selected) return null;
   const { snapshot, artifact } = selected;
-  const fields = (artifact.fields ?? []).filter(validField);
-  const selectedFields = requestedFieldIndexes(fields, request);
-  if (!selectedFields.length) return null;
-  const rows = (artifact.rows ?? [])
-    .slice(0, boundedLimit(request.limit))
-    .map((row) => selectedFields.map(({ index }) => rowCell(row[index])));
-  if (!rows.length) return null;
+  const data = artifactPreviewData(snapshot, artifact, request);
+  if (!data) return null;
+  const { incomplete, ...table } = data;
   return {
-    ok: true,
+    ok: !incomplete,
     kind: "data_connection_source_preview",
     generatedAt: new Date().toISOString(),
     sourceId,
     sourceName: sourceName(registry, sourceId),
     sampledAt: artifact.generatedAt || snapshot.finishedAt,
-    fields: selectedFields.map(({ field }) => field),
-    rows,
-    rowCount: artifact.rowCount ?? rows.length,
+    ...table,
     masked: true,
     provenance: {
       provider: "connector_snapshot",
-      actionable: true,
-      actionability: "actionable_snapshot",
+      actionable: !incomplete,
+      actionability: incomplete ? "non_actionable_registry_projection" : "actionable_snapshot",
       snapshotId: snapshot.snapshotId,
       syncIds: [snapshot.syncId],
       ontologyDataSources: ontologyDataSources(registry, sourceId),
@@ -287,7 +329,7 @@ export function sourcePreviewFromSyncArtifacts(
         registry.sources.find((source) => source.id === sourceId)?.security,
         sourceId
       ),
-      diagnostics: [`Loaded preview rows from sync artifact ${artifact.artifactId}.`]
+      diagnostics: [incomplete ?? `Loaded preview rows from sync artifact ${artifact.artifactId}.`]
     }
   };
 }

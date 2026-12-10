@@ -1,17 +1,10 @@
-import {
-  PLATFORM_AUTH_PASSWORD_MIN_LENGTH,
-  PLATFORM_AUTH_PASSWORD_RECOVERY_QUESTION_IDS,
-  type PlatformAuthPasswordRecoveryQuestionId
-} from "#shared/identity";
-import type { I18nApi, MessageKey } from "../../../i18n/core";
+import { PLATFORM_AUTH_PASSWORD_MIN_LENGTH } from "#shared/identity";
+import type { I18nApi } from "../../../i18n/core";
 
 export { PLATFORM_AUTH_PASSWORD_MIN_LENGTH };
 
 export type AuthStep = "identifier" | "credentials" | "external";
 export type AuthMode = "signIn" | "register" | "recover";
-export type PasswordRecoveryStep = "identifier" | "answer";
-
-export { PLATFORM_AUTH_PASSWORD_RECOVERY_QUESTION_IDS };
 
 export type FoundryAuthCopy = {
   heroTitle: string;
@@ -26,7 +19,6 @@ export function foundryAuthCopy(
   bootstrap: boolean,
   mode: AuthMode,
   loginStep: AuthStep,
-  recoveryStep: PasswordRecoveryStep,
   i18n: I18nApi
 ): FoundryAuthCopy {
   if (bootstrap) {
@@ -55,12 +47,8 @@ export function foundryAuthCopy(
       heroBody: i18n.t("foundryAuth.passwordRecovery.heroBody"),
       panelKicker: i18n.t("foundryAuth.passwordRecovery.panelKicker"),
       panelTitle: i18n.t("foundryAuth.passwordRecovery.panelTitle"),
-      panelBody: recoveryStep === "identifier"
-        ? i18n.t("foundryAuth.passwordRecovery.panelBody.identifier")
-        : i18n.t("foundryAuth.passwordRecovery.panelBody.answer"),
-      submitLabel: recoveryStep === "identifier"
-        ? i18n.t("foundryAuth.passwordRecovery.submit.identifier")
-        : i18n.t("foundryAuth.passwordRecovery.submit.reset")
+      panelBody: i18n.t("foundryAuth.passwordRecovery.panelBody.code"),
+      submitLabel: i18n.t("foundryAuth.passwordRecovery.submit.reset")
     };
   }
   return {
@@ -83,13 +71,6 @@ export function foundryAuthCopy(
         ? i18n.t("foundryAuth.signIn.submit.external")
         : i18n.t("foundryAuth.signIn.submit.credentials")
   };
-}
-
-export function passwordRecoveryQuestionLabel(
-  i18n: I18nApi,
-  question: PlatformAuthPasswordRecoveryQuestionId
-): string {
-  return i18n.t(`foundryAuth.passwordRecovery.question.${question}` as MessageKey);
 }
 
 export function passwordMeetsFrontendPolicy(password: string): boolean {

@@ -1,4 +1,5 @@
 import type { I18nApi } from "../../../i18n";
+import { ontologyObjectTypeReference, ontologyScopedResourceKey, type OntologyObjectTypeReference } from "#shared/ontology";
 import { isRelatedLink, objectRecordCount, objectRecordCountStatus } from "../../../shared/ontology-relations";
 import { localizedText } from "../../../shared/localized-text";
 import type {
@@ -19,6 +20,7 @@ export type OntologyDiscoverGroups = {
   sortedObjectTypes: ObjectType[];
   pendingDraftObjectTypes: ObjectType[];
   recentRuntimeObjectTypes: ObjectType[];
+  recentlyViewedObjectTypes: ObjectType[];
 };
 
 export type OntologyDiscoverAuxiliaryGroups = {
@@ -61,16 +63,39 @@ export type OntologyHistoryRow = {
 
 export function buildOntologyDiscoverGroups(
   objectTypes: ObjectType[],
-  foundryConfig: FoundryConfigWorkspaceResponse | null
+  foundryConfig: FoundryConfigWorkspaceResponse | null,
+  recentObjectTypeIds: string[] = [],
+  recentObjectTypes?: OntologyObjectTypeReference[],
+  registryObjectTypes?: ObjectType[]
 ): OntologyDiscoverGroups {
   const sortedObjectTypes = sortObjectTypesForDiscover(objectTypes, foundryConfig);
   const runtimeObjectTypes = sortedObjectTypes.filter((objectType) => !objectType.localDraft);
-  const recentRuntimeObjectTypes = runtimeObjectTypes.slice(0, ONTOLOGY_DISCOVER_PREVIEW_LIMIT);
+  const recentCandidates = registryObjectTypes?.filter(objectType => !objectType.localDraft) ?? runtimeObjectTypes;
   return {
     sortedObjectTypes,
     pendingDraftObjectTypes: sortedObjectTypes.filter((objectType) => objectType.localDraft),
-    recentRuntimeObjectTypes
+    recentRuntimeObjectTypes: runtimeObjectTypes.slice(0, ONTOLOGY_DISCOVER_PREVIEW_LIMIT),
+    recentlyViewedObjectTypes: ontologyDiscoverObjectTypes(recentCandidates, recentObjectTypes, recentObjectTypeIds)
+      .slice(0, ONTOLOGY_DISCOVER_PREVIEW_LIMIT)
   };
+}
+
+export function ontologyDiscoverObjectTypes(
+  objectTypes: ObjectType[],
+  references: OntologyObjectTypeReference[] | undefined,
+  legacyIds: string[] = []
+): ObjectType[] {
+  const byKey = new Map(objectTypes.map(objectType => [ontologyScopedResourceKey(ontologyObjectTypeReference(objectType)), objectType]));
+  if (references) return references.flatMap(ref => {
+    const objectType = byKey.get(ontologyScopedResourceKey(ref));
+    return objectType ? [objectType] : [];
+  });
+  const byId = new Map<string, ObjectType | null>();
+  for (const objectType of byKey.values()) byId.set(objectType.id, byId.has(objectType.id) ? null : objectType);
+  return legacyIds.flatMap(id => {
+    const objectType = byId.get(id);
+    return objectType ? [objectType] : [];
+  });
 }
 
 export function buildOntologyDiscoverAuxiliaryGroups(
@@ -194,21 +219,7 @@ export function restorableObjectTypeResources(
   version: OntologyVersionsResponse["versions"][number]
 ): OntologyVersionsResponse["versions"][number]["affectedResources"] {
   if (version.state === "active") return [];
-  return version.affectedResources.filter((resource) => resource.kind === "object_type");
-}
-
-export function filterOntologyHistoryVersions(
-  versions: OntologyVersionsResponse["versions"],
-  query: string
-): OntologyVersionsResponse["versions"] {
-  const normalized = query.trim().toLocaleLowerCase();
-  if (!normalized) return versions;
-  return versions.filter((version) => [
-    version.versionId,
-    version.publishedBy,
-    version.state,
-    ...version.affectedResources.flatMap((resource) => [resource.id, resource.label, resource.kind])
-  ].some((value) => value?.toLocaleLowerCase().includes(normalized)));
+  return version.affectedResources.filter((resource) => resource.kind === "object_type" && !resource.deleted);
 }
 
 export function formatOntologySyncTimestamp(value: string | undefined, i18n: Pick<I18nApi, "locale">): string | null {

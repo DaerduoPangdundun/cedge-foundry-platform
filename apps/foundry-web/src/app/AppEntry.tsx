@@ -1,20 +1,26 @@
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useEffect } from "react";
+import { WorkflowLineageLoading } from "../features/workflow-lineage/loading/WorkflowLineageLoading";
 import { isAgentLiteRoute } from "../features/agent-lite/agentLiteRoute";
-import { isMarketingHomeRoute, marketingPublicPage } from "./PublicMarketingRoutes";
+import { isPublicResultShareRoute } from "../features/result-sharing/publicResultShareModel";
+import { legacyCadWorkspaceRedirectPath } from "../shared/cad-workspace-route";
 
 const FoundryWorkspaceApp = lazy(() =>
   import("./App").then((module) => ({ default: module.FoundryWorkspaceApp }))
 );
-
-const PublicMarketingApp = lazy(() =>
-  import("./PublicMarketingApp").then((module) => ({ default: module.PublicMarketingApp }))
-);
-
 const AgentLiteSessionPage = lazy(() =>
   import("../features/agent-lite/AgentLiteSessionPage").then((module) => ({ default: module.AgentLiteSessionPage }))
 );
+const FreeApplicationApp = lazy(() =>
+  import("../features/free-application/FreeApplicationApp").then((module) => ({ default: module.FreeApplicationApp }))
+);
+const PublicResultSharePage = lazy(() =>
+  import("../features/result-sharing/PublicResultSharePage").then((module) => ({ default: module.PublicResultSharePage }))
+);
 
-function RouteLoadingFallback() {
+export function RouteLoadingFallback() {
+  if (typeof window !== "undefined" && new URL(window.location.href).searchParams.get("section") === "workflowLineage") {
+    return <WorkflowLineageLoading label="Loading application" />;
+  }
   return (
     <main aria-busy="true" aria-label="Loading application" className="workspace-section-loading" role="status">
       <div className="workspace-section-loading__content">
@@ -24,42 +30,38 @@ function RouteLoadingFallback() {
   );
 }
 
-/**
- * Keep the public and lightweight routes independent from the authenticated
- * workspace graph. Importing App.tsx at bootstrap made every visitor parse the
- * full workspace controller before React could choose the actual route.
- */
-export function AppEntry() {
-  const href = typeof window === "undefined" ? "http://localhost/foundry/" : window.location.href;
-  const route = appEntryRoute(href);
-
-  if (route === "marketing") {
-    return (
-      <Suspense fallback={<RouteLoadingFallback />}>
-        <PublicMarketingApp page={marketingPublicPage(href)} />
-      </Suspense>
-    );
-  }
-
-  if (route === "agentLite") {
-    return (
-      <Suspense fallback={<RouteLoadingFallback />}>
-        <AgentLiteSessionPage />
-      </Suspense>
-    );
-  }
-
-  return (
-    <Suspense fallback={<RouteLoadingFallback />}>
-      <FoundryWorkspaceApp />
-    </Suspense>
-  );
+export function currentAppHref(): string {
+  return typeof window === "undefined" ? "http://localhost/foundry/" : window.location.href;
 }
 
-export type AppEntryRoute = "marketing" | "agentLite" | "workspace";
+/** The workspace entry also serves application and result-share links. */
+export function AppEntry() {
+  const href = currentAppHref();
+  const cadRedirect = legacyCadWorkspaceRedirectPath(href);
+  if (cadRedirect && !isPublicResultShareRoute(href)) return <LegacyCadWorkspaceRedirect path={cadRedirect} />;
 
-export function appEntryRoute(href: string): AppEntryRoute {
-  if (isMarketingHomeRoute(href)) return "marketing";
+  const route = workspaceAppEntryRoute(href);
+  const Page = {
+    resultShare: PublicResultSharePage,
+    freeApplication: FreeApplicationApp,
+    agentLite: AgentLiteSessionPage,
+    workspace: FoundryWorkspaceApp
+  }[route];
+  return <Suspense fallback={<RouteLoadingFallback />}><Page /></Suspense>;
+}
+
+function LegacyCadWorkspaceRedirect({ path }: { path: string }) {
+  useEffect(() => { window.location.replace(path); }, [path]);
+  return <RouteLoadingFallback />;
+}
+
+export type WorkspaceAppEntryRoute = "agentLite" | "freeApplication" | "resultShare" | "workspace";
+
+export function workspaceAppEntryRoute(href: string): WorkspaceAppEntryRoute {
+  if (isPublicResultShareRoute(href)) return "resultShare";
+  if (legacyCadWorkspaceRedirectPath(href)) return "workspace";
   const url = new URL(href, "http://localhost");
+  const path = url.pathname.replace(/\/+$/u, "");
+  if (path === "/free-apps/editor" || path === "/apps" || path.startsWith("/apps/")) return "freeApplication";
   return isAgentLiteRoute(url.search) ? "agentLite" : "workspace";
 }

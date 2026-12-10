@@ -10,26 +10,32 @@ export class ApiError extends Error {
 }
 
 export const API_AUTH_REQUIRED_EVENT = "platform-api-auth-required";
-export const PLATFORM_API_EXTERNAL_PREFIX = "/api/v1";
-
 export function platformApiPath(path: string): string {
-  if (path === "/api/health" || path === "/api/ready") return path;
-  if (path === PLATFORM_API_EXTERNAL_PREFIX || path.startsWith(`${PLATFORM_API_EXTERNAL_PREFIX}/`)) return path;
-  if (path === "/api" || path.startsWith("/api/")) {
-    return `${PLATFORM_API_EXTERNAL_PREFIX}${path.slice(4)}`;
+  if (path !== "/api" && !path.startsWith("/api/")) {
+    throw new Error("Platform API paths must start with /api/");
   }
   return path;
 }
 
-export async function loadStaticJsonAsset<T>(url: URL | string): Promise<T> {
+async function fetchStaticAsset(url: URL | string, accept: string): Promise<Response> {
   const response = await fetch(url, {
     credentials: "same-origin",
-    headers: { Accept: "application/json" }
+    headers: { Accept: accept }
   });
   if (!response.ok) {
     throw new ApiError(`Static asset ${String(url)} returned ${response.status}`, response.status, undefined);
   }
+  return response;
+}
+
+export async function loadStaticJsonAsset<T>(url: URL | string): Promise<T> {
+  const response = await fetchStaticAsset(url, "application/json");
   return await response.json() as T;
+}
+
+export async function loadStaticBinaryAsset(url: URL | string, accept = "application/octet-stream"): Promise<ArrayBuffer> {
+  const response = await fetchStaticAsset(url, accept);
+  return response.arrayBuffer();
 }
 
 async function parseErrorBody(response: Response): Promise<unknown> {

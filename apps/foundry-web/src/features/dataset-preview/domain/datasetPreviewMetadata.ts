@@ -1,5 +1,6 @@
 import type { PlatformProjectResourceRecord } from "../../../shared/types";
 import type { useI18n } from "../../../i18n/context";
+import type { PipelineDatasetOutputContractEvidence } from "#shared/pipeline";
 
 export type DatasetPreviewDetail = {
   copyable?: boolean;
@@ -59,4 +60,58 @@ export function datasetDisplayRid(
   resource: Pick<PlatformProjectResourceRecord, "metadata" | "resourceId">
 ): string {
   return metadataString(resource.metadata, "datasetRid") ?? resource.resourceId;
+}
+
+type PublishedDatasetCheck = Pick<PipelineDatasetOutputContractEvidence["expectations"][number],
+  "id" | "kind" | "checkedRowCount"> & { columnLabels: string[]; threshold?: number };
+
+function objectRecord(input: unknown): Record<string, unknown> | undefined {
+  return input !== null && typeof input === "object" && !Array.isArray(input)
+    ? input as Record<string, unknown>
+    : undefined;
+}
+
+export function publishedDatasetPipelineChecks(resource: PlatformProjectResourceRecord) {
+  if (resource.metadata?.source !== "pipeline-output") return null;
+  const build = objectRecord(resource.metadata.pipelineOutput);
+  const executionId = metadataString(build, "executionId");
+  const pipelineResourceId = metadataString(build, "pipelineResourceId");
+  const materializedAt = metadataString(build, "materializedAt");
+  const contract = objectRecord(build?.outputContract);
+  if (!executionId || !pipelineResourceId || !materializedAt || !Number.isFinite(Date.parse(materializedAt))
+    || !Array.isArray(contract?.expectations)) return null;
+
+  const columns = Array.isArray(build?.columns) ? build.columns : [];
+  const labels = new Map(columns.flatMap((column) => {
+    const entry = objectRecord(column);
+    const key = metadataString(entry, "key");
+    return key ? [[key, metadataString(entry, "label") ?? key] as const] : [];
+  }));
+  const definitions = Array.isArray(contract.expectationDefinitions) ? contract.expectationDefinitions : [];
+  const thresholds = new Map(definitions.flatMap((definition) => {
+    const entry = objectRecord(definition);
+    const id = metadataString(entry, "id");
+    const threshold = metadataNumber(entry, "threshold");
+    return id && threshold !== null ? [[id, threshold] as const] : [];
+  }));
+  const checks = contract.expectations.flatMap((expectation): PublishedDatasetCheck[] => {
+    const entry = objectRecord(expectation);
+    const id = metadataString(entry, "id");
+    const kind = entry?.kind;
+    if (!id || entry?.status !== "passed" || (
+      kind !== "rowCountMinimum" && kind !== "rowCountMaximum" && kind !== "primaryKey"
+      && kind !== "columnNonNull" && kind !== "columnUnique"
+    )) return [];
+    const checkedRowCount = metadataNumber(entry, "checkedRowCount");
+    const keys = Array.isArray(entry.columnKeys) ? entry.columnKeys : [];
+    return [{
+      id,
+      kind,
+      checkedRowCount: checkedRowCount !== null && Number.isSafeInteger(checkedRowCount) && checkedRowCount >= 0
+        ? checkedRowCount : undefined,
+      columnLabels: keys.flatMap((key) => typeof key === "string" ? [labels.get(key) ?? key] : []),
+      threshold: thresholds.get(id)
+    }];
+  });
+  return { executionId, pipelineResourceId, materializedAt, checks };
 }

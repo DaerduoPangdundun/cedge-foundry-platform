@@ -47,6 +47,8 @@ export interface PlatformProjectionSchedulerStatus {
 export interface PlatformProjectionScheduler {
   start(): void;
   stop(): void;
+  /** Stops admission and waits for the active run. The runtime supplies the shutdown deadline. */
+  close?(): Promise<void>;
   runOnce(): Promise<PlatformProjectionSchedulerRunResult>;
   status(): PlatformProjectionSchedulerStatus;
 }
@@ -56,14 +58,15 @@ const DEFAULT_PROJECTION_SCHEDULER_MAX_BATCHES_PER_WORKER = 10;
 
 export function createPlatformProjectionScheduler(
   options: PlatformProjectionSchedulerOptions
-): PlatformProjectionScheduler {
+): PlatformProjectionScheduler & { close(): Promise<void> } {
   const intervalMs = boundedIntervalMs(options.intervalMs);
   const maxBatchesPerWorker = boundedMaxBatches(options.maxBatchesPerWorker);
   const setTimer = options.setTimer ?? ((callback, ms) => setTimeout(callback, ms));
   const clearTimer = options.clearTimer ?? ((timer) => clearTimeout(timer as ReturnType<typeof setTimeout>));
   const logger = options.logger ?? console;
   let started = false;
-  let running = false;
+  let inFlight: Promise<PlatformProjectionSchedulerRunResult> | undefined;
+  let closing: Promise<void> | undefined;
   let timer: PlatformProjectionSchedulerTimer | undefined;
   let ticks = 0;
   let skippedTicks = 0;
@@ -73,14 +76,23 @@ export function createPlatformProjectionScheduler(
   let lastError: string | undefined;
 
   async function runOnce(): Promise<PlatformProjectionSchedulerRunResult> {
+    if (closing) throw new Error("The projection scheduler has been closed");
     const startedAt = new Date().toISOString();
-    if (running) {
+    if (inFlight) {
       skippedTicks += 1;
       return { ok: true, status: "skipped", reason: "already_running", startedAt };
     }
-    running = true;
     ticks += 1;
     lastStartedAt = startedAt;
+    inFlight = Promise.resolve().then(() => drainWorkers(startedAt));
+    try {
+      return await inFlight;
+    } finally {
+      inFlight = undefined;
+    }
+  }
+
+  async function drainWorkers(startedAt: string): Promise<PlatformProjectionSchedulerRunResult> {
     try {
       const drain = await options.workers.drain({ maxBatchesPerWorker });
       const finishedAt = new Date().toISOString();
@@ -92,38 +104,46 @@ export function createPlatformProjectionScheduler(
       lastError = error instanceof Error ? error.message : String(error);
       logger.warn(`[projection-scheduler] drain failed: ${lastError}`);
       throw error;
-    } finally {
-      running = false;
     }
   }
 
   function scheduleNext(): void {
     if (!started || timer) return;
-    timer = setTimer(() => {
+    const scheduledTimer = setTimer(() => {
+      if (timer !== scheduledTimer) return;
       timer = undefined;
       void runOnce()
         .catch(() => undefined)
         .finally(scheduleNext);
     }, intervalMs);
+    timer = scheduledTimer;
     timer.unref?.();
+  }
+
+  function stop(): void {
+    started = false;
+    const scheduledTimer = timer;
+    timer = undefined;
+    if (scheduledTimer) clearTimer(scheduledTimer);
   }
 
   return {
     start: () => {
+      if (closing) throw new Error("The projection scheduler has been closed");
       if (started) return;
       started = true;
       scheduleNext();
     },
-    stop: () => {
-      started = false;
-      if (timer) {
-        clearTimer(timer);
-        timer = undefined;
-      }
+    stop,
+    close: () => {
+      if (closing) return closing;
+      closing = inFlight?.then(() => undefined) ?? Promise.resolve();
+      stop();
+      return closing;
     },
     runOnce,
     status: () => ({
-      running,
+      running: inFlight !== undefined,
       started,
       intervalMs,
       maxBatchesPerWorker,

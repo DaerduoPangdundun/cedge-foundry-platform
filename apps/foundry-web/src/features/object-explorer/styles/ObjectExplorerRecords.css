@@ -207,11 +207,28 @@
   }
 
   .object-explorer-results-layout {
+    align-content: start;
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .object-explorer-record-panel {
+  .object-explorer-table-scroll {
+    border-right: 0;
+    max-block-size: min(60vh, 560px);
+  }
+
+  .object-explorer-record-panel.empty {
     display: none;
+  }
+
+  .object-explorer-record-panel:not(.empty) {
+    border-bottom: 1px solid var(--line);
+    grid-row: 1;
+  }
+
+  .object-explorer-record-panel > header strong,
+  .object-explorer-record-panel > header small {
+    overflow-wrap: anywhere;
+    white-space: normal;
   }
 }
 

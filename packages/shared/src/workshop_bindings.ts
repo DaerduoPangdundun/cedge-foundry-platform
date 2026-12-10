@@ -45,7 +45,7 @@ export {
   isWorkshopWidgetKind,
   normalizeWorkshopDraftPayload
 } from "./workshop.js";
-export * from "./workshop_compiler.js";
-export * from "./workshop_module.js";
-export * from "./workshop_runtime.js";
-export * from "./workshop_widget_manifests.js";
+export * from "./domains/workshop/workshop_compiler.js";
+export * from "./domains/workshop/workshop_module.js";
+export * from "./domains/workshop/workshop_runtime.js";
+export * from "./domains/workshop/workshop_widget_manifests.js";

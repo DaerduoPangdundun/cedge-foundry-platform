@@ -21,6 +21,7 @@ import { modelStudioVersionContractDigest } from "../../platform/models/platform
 
 export interface BuildActionTypePreflightInput {
   actionType: ActionTypeDefinition;
+  draftId?: string;
   target: PlatformObjectRecord;
   principal: PlatformObjectSetPrincipal;
   modelRegistryAvailable?: boolean;
@@ -94,7 +95,7 @@ export function buildActionTypePreflight(input: BuildActionTypePreflightInput): 
     readyGate(
       `${policy.id}.definition`,
       "definition",
-      `Published ActionType ${input.actionType.id}@${input.actionType.version} is bound to preflight policy ${policy.id}@${policy.version}.`,
+      `${input.draftId ? "Saved draft" : "Published ActionType"} ${input.actionType.id}@${input.actionType.version} is bound to preflight policy ${policy.id}@${policy.version}.`,
       [`action-type:${input.actionType.id}@${input.actionType.version}`, `preflight-policy:${policy.id}@${policy.version}`]
     ),
     readyGate(
@@ -194,6 +195,7 @@ export function buildActionTypePreflight(input: BuildActionTypePreflightInput): 
   const basis = {
     policy: `${policy.id}@${policy.version}`,
     actionType: `${input.actionType.id}@${input.actionType.version}`,
+    ...(input.draftId ? { draftId: input.draftId } : {}),
     projectId: input.actionType.projectId ?? input.actionType.projectBinding?.projectId ?? null,
     targetSnapshotDigest: snapshotDigest,
     model,
@@ -210,7 +212,7 @@ export function buildActionTypePreflight(input: BuildActionTypePreflightInput): 
     kind: "action_type_preflight",
     generatedAt,
     status,
-    policy: { id: policy.id, version: policy.version, registered: true },
+    policy: { id: policy.id, version: policy.version, registered: !input.draftId },
     actionType: {
       id: input.actionType.id,
       version: input.actionType.version,

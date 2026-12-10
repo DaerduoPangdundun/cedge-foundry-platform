@@ -72,14 +72,14 @@ export function WorkshopMachineryWidgetSetup({
           setError(
             reason instanceof Error
               ? reason.message
-              : "Unable to load Machinery resources.",
+              : i18n.t("workshop.machinerySetup.loadFailed"),
           );
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [projectId, selectedWidget.machineryResourceId]);
+  }, [i18n, projectId, selectedWidget.machineryResourceId]);
   const inputVariables = objectVariables.filter(
     isWorkshopSavedObjectSetVariable,
   );
@@ -91,9 +91,9 @@ export function WorkshopMachineryWidgetSetup({
   );
   return (
     <section className="workshop-config-section">
-      <h3>Machinery Overview setup</h3>
+      <h3>{i18n.t("workshop.machinerySetup.title")}</h3>
       <label>
-        <span>Machinery resource</span>
+        <span>{i18n.t("workshop.machinerySetup.resource")}</span>
         {loading ? (
           <Spinner size={18} />
         ) : (
@@ -106,7 +106,7 @@ export function WorkshopMachineryWidgetSetup({
               })
             }
           >
-            <option value="">Select a Machinery process</option>
+            <option value="">{i18n.t("workshop.machinerySetup.selectProcess")}</option>
             {resources.map((resource) => (
               <option key={resource.resourceId} value={resource.resourceId}>
                 {resource.name}
@@ -118,11 +118,11 @@ export function WorkshopMachineryWidgetSetup({
       {error ? <Callout intent="danger">{error}</Callout> : null}
       {!loading && !error && !resources.length ? (
         <Callout icon="info-sign">
-          No Machinery resource is published in this project.
+          {i18n.t("workshop.machinerySetup.noPublishedResource")}
         </Callout>
       ) : null}
       <label>
-        <span>Root-process ObjectSet input</span>
+        <span>{i18n.t("workshop.machinerySetup.rootProcessInput")}</span>
         <ObjectSetVariableSelect
           objectTypes={objectTypes}
           objectVariables={inputVariables}
@@ -131,7 +131,7 @@ export function WorkshopMachineryWidgetSetup({
         />
       </label>
       <label>
-        <span>Dynamic ObjectSet output</span>
+        <span>{i18n.t("workshop.machinerySetup.dynamicOutput")}</span>
         <div className="workshop-config-muted">
           {outputVariable
             ? objectSetVariableDisplayName(
@@ -139,11 +139,11 @@ export function WorkshopMachineryWidgetSetup({
                 objectVariables,
                 i18n,
               )
-            : "No output"}
+            : i18n.t("workshop.machinerySetup.noOutput")}
         </div>
       </label>
       <label>
-        <span>Default metric view</span>
+        <span>{i18n.t("workshop.machinerySetup.defaultMetricView")}</span>
         <HTMLSelect
           fill
           value={machinerySettings.activeMetricViewId}
@@ -165,7 +165,7 @@ export function WorkshopMachineryWidgetSetup({
       </label>
       <Switch
         checked={machinerySettings.analysisPanel !== "hidden"}
-        label="Show path explorer and duration distribution"
+        label={i18n.t("workshop.machinerySetup.showAnalysis")}
         onChange={(event) =>
           onChange({
             machinerySettings: patchMachineryWidgetSettings(

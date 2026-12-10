@@ -9,11 +9,13 @@ import {
   buildMapTemplateState
 } from "../model/templates/mapTemplate";
 import {
+  copyMapResource,
   createMapResource,
   updateMapResource
 } from "../runtime/services/mapResourceService";
 
 export function persistMapResource({
+  copyFromResourceId,
   currentResource,
   defaultFolderId,
   name,
@@ -21,6 +23,7 @@ export function persistMapResource({
   state,
   templateConfiguration
 }: {
+  copyFromResourceId?: string;
   currentResource: PlatformProjectResourceRecord | null;
   defaultFolderId?: string;
   name: string;
@@ -28,6 +31,7 @@ export function persistMapResource({
   state: SavedMapState;
   templateConfiguration?: MapTemplateSaveConfiguration;
 }) {
+  if (copyFromResourceId) return copyMapResource(projectId, copyFromResourceId, { name, mapState: state });
   const parentFolderId = defaultFolderId?.trim();
   const metadata = templateConfiguration ? {
     source: "map-template",
@@ -40,20 +44,18 @@ export function persistMapResource({
     ),
     ...(parentFolderId ? { parentFolderId } : {})
   } : {
-    ...(currentResource?.metadata ?? {}),
     source: "map",
     mapState: state,
     ...(!currentResource && parentFolderId ? { parentFolderId } : {})
   };
   if (!templateConfiguration && currentResource) {
+    if (currentResource.projectId !== projectId || currentResource.resourceType !== MAP_RESOURCE_TYPE || !currentResource.updatedAt) {
+      throw new Error("Map resource changed. Reopen the map before saving.");
+    }
     return updateMapResource(projectId, currentResource.resourceId, {
+      expectedUpdatedAt: currentResource.updatedAt,
       name,
-      kind: "workspace",
-      resourceType: MAP_RESOURCE_TYPE,
-      status: "active",
-      icon: "map",
-      section: "map",
-      metadata
+      metadataPatch: metadata
     });
   }
   return createMapResource(projectId, {

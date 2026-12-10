@@ -34,8 +34,8 @@ import {
 import { dataConnectionSourceInstanceId } from "../data_connection/sync/lineage.js";
 import { persistenceNamespace } from "../core/persistence/platform_persistence_helpers.js";
 import type { PlatformRuntime } from "../core/runtime/platform_runtime_core.js";
-import type { PlatformProjectContextFilters } from "../platform/projects/project_context_filtering.js";
-import { DEFAULT_PROJECT_RESOURCE_TYPES } from "../platform/projects/platform_project_resource_types.js";
+import type { PlatformProjectContextFilters } from "../platform/projects/access/project_context_filtering.js";
+import { DEFAULT_PROJECT_RESOURCE_TYPES } from "../platform/projects/resources/platform_project_resource_types.js";
 import { platformTenantScope, type PlatformTenantScope } from "../platform/tenancy/platform_tenant_scope.js";
 import { resolveOntologyObjectTypeEndpointId } from "../ontology/registry/platform_ontology_endpoints.js";
 import { parseOntologyProjectDatasetDataSourceId } from "../ontology/registry/platform_ontology_dataset_sources.js";

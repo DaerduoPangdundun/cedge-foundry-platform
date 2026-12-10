@@ -15,6 +15,25 @@
   gap: 14px;
 }
 
+.ontology-configuration-transfer {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ontology-configuration-transfer h3,
+.ontology-configuration-transfer p,
+.ontology-configuration-transfer ul {
+  margin: 0;
+}
+
+.ontology-transfer-approval-fields {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
+}
+
 .ontology-configuration-metadata-backfill__summary {
   align-items: center;
   display: flex;

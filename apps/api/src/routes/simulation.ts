@@ -1,10 +1,11 @@
+import {handleSimulationReadProjection} from "./capabilities/simulation_read_projection.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { z } from "zod";
 import type {
   SimulationExchangeJobRequest,
   SimulationPreviewExchangeRequest
 } from "#shared/simulation";
-import { sendJson } from "../http/http.js";
+import {sendSimulationJson as sendJson} from "./capabilities/simulation_public_response.js";
 import {
   HttpRouteError,
   readJsonBodyWithSchema,
@@ -16,13 +17,13 @@ import type {
   PlatformObjectService,
   PlatformSimulationService
 } from "../core/runtime/platform_runtime_services.js";
-import { projectContextFiltersFromUrl } from "../platform/projects/project_context_filtering.js";
+import { projectContextFiltersFromUrl } from "../platform/projects/access/project_context_filtering.js";
 import type { PlatformProjectService } from "../platform/projects/platform_project_contract.js";
 import {
   requireRouteProjectAccess,
   type RouteProjectAccessMode
-} from "./route_project_access.js";
-import { routeObjectSetAccessRequest } from "./route_object_set_principal.js";
+} from "./access/route_project_access.js";
+import { simulationRouteObjectSetAccessRequest as routeObjectSetAccessRequest } from "./capabilities/simulation_source_access.js";
 import {
   bootstrapMaritimePortCallSimulationRun,
   previewMaritimePortCallSimulationRun
@@ -30,17 +31,17 @@ import {
 import type { MaritimePortCallScenarioPerturbations } from "../platform/simulation/capabilities/maritime-port-call/maritime_port_call_ontology_materializer.js";
 import {
   SimulationPreviewExchangeDispatcher
-} from "../platform/simulation/simulation_preview_exchange_dispatcher.js";
+} from "../platform/simulation/services/simulation_preview_exchange_dispatcher.js";
 import {
   createMaritimePortCallPreviewExchangeAdapter
 } from "../platform/simulation/capabilities/maritime-port-call/maritime_port_call_exchange_adapter.js";
 import {
   createOrRestoreSimulationExchangeJob,
   createOrRestoreSimulationExchangeRun
-} from "../platform/simulation/simulation_exchange_run_service.js";
-import type { SimulationWorkerOperationsService } from "../platform/simulation/simulation_worker_operations_service.js";
-import type { SimulationWorkerMetricsService } from "../platform/simulation/simulation_worker_metrics_service.js";
-import type { SimulationWorkerTelemetryService } from "../platform/simulation/simulation_worker_telemetry_service.js";
+} from "../platform/simulation/services/simulation_exchange_run_service.js";
+import type { SimulationWorkerOperationsService } from "../platform/simulation/workers/services/simulation_worker_operations_service.js";
+import type { SimulationWorkerMetricsService } from "../platform/simulation/workers/services/simulation_worker_metrics_service.js";
+import type { SimulationWorkerTelemetryService } from "../platform/simulation/workers/services/simulation_worker_telemetry_service.js";
 
 const simulationExchangeBindingSchema = requestStrictObject({
   schemaVersion: z.literal("platform.simulation-profile-binding/v1"),
@@ -107,19 +108,19 @@ const maritimeSimulationBootstrapRequestSchema = requestStrictObject({
   runId: requestIdSchema.optional(),
   snapshotId: requestIdSchema.optional()
 });
-import type { SimulationWorkerFleetSamplerCoordinationService } from "../platform/simulation/simulation_worker_fleet_sampler_coordination_service.js";
-import type { SimulationWorkerFleetScalingService } from "../platform/simulation/simulation_worker_fleet_scaling_service.js";
-import type { SimulationWorkerFleetCapacityHandoffService } from "../platform/simulation/simulation_worker_fleet_capacity_handoff_service.js";
-import { matchSimulationProposalEvidenceRoute } from "./simulation_proposal_evidence_route_contract.js";
-import { matchSimulationSpatialRegionMembershipRoute } from "./simulation_spatial_region_membership_route_contract.js";
-import { matchSimulationSpatialRegionsQueryRoute } from "./simulation_spatial_regions_query_route_contract.js";
-import { handleSimulationRunRoutes } from "./simulation_run_routes.js";
-import { handleSimulationWorkerObservabilityRoutes } from "./simulation_worker_observability_routes.js";
+import type { SimulationWorkerFleetSamplerCoordinationService } from "../platform/simulation/workers/fleet/simulation_worker_fleet_sampler_coordination_service.js";
+import type { SimulationWorkerFleetScalingService } from "../platform/simulation/workers/fleet/simulation_worker_fleet_scaling_service.js";
+import type { SimulationWorkerFleetCapacityHandoffService } from "../platform/simulation/workers/fleet/simulation_worker_fleet_capacity_handoff_service.js";
+import { matchSimulationProposalEvidenceRoute } from "./simulation/simulation_proposal_evidence_route_contract.js";
+import { matchSimulationSpatialRegionMembershipRoute } from "./simulation/simulation_spatial_region_membership_route_contract.js";
+import { matchSimulationSpatialRegionsQueryRoute } from "./simulation/simulation_spatial_regions_query_route_contract.js";
+import { handleSimulationRunRoutes } from "./simulation/simulation_run_routes.js";
+import { handleSimulationWorkerObservabilityRoutes } from "./simulation/simulation_worker_observability_routes.js";
 import {
   handleSimulationWorkerLifecycleRoutes,
   type SimulationWorkerLifecycleRouteContext
-} from "./simulation_worker_lifecycle_routes.js";
-import { handleSimulationTownRoutes } from "./simulation_town_routes.js";
+} from "./simulation/simulation_worker_lifecycle_routes.js";
+import { handleSimulationTownRoutes } from "./simulation/simulation_town_routes.js";
 
 export type {
   SimulationWorkerCallbackRouteService,
@@ -128,7 +129,7 @@ export type {
   SimulationWorkerJobQueryRouteService,
   SimulationWorkerOutputReplayQueryRouteService,
   SimulationWorkerResultQueryRouteService
-} from "./simulation_worker_lifecycle_routes.js";
+} from "./simulation/simulation_worker_lifecycle_routes.js";
 
 interface SimulationRouteContext extends SimulationWorkerLifecycleRouteContext {
   simulation: PlatformSimulationService;
@@ -161,6 +162,8 @@ export async function handleSimulationRoutes(
   ) {
     return false;
   }
+
+  if (await handleSimulationReadProjection(request, response, url, context)) return true;
 
   if (request.method === "GET" && url.pathname === "/api/simulations/capabilities") {
     sendJson(response, context.simulation.capabilities());

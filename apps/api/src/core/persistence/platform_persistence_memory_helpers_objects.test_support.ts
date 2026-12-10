@@ -84,8 +84,7 @@ import {
   PlatformMemoryLongTurnIngestJobPageOptions, PlatformMemoryLongTurnIngestJobQueuePointerPageOptions,
   PlatformMemorySettingsRecord, PersistedToolResultRecord,
   AiScenarioRunRecord, SqlStudioWorkspaceStateRecord,
-  SqlStudioHistoryItem, PersistedCheckoutIntentRecord,
-  PersistedSubscriptionRecord, PlatformSubscriptionPersistence,
+  SqlStudioHistoryItem,
   PlatformAssetGraphPersistedSnapshot, platformAssetGraphPersistedSnapshot,
   PlatformResourceManagementPersistence, platformAgentJobHasRuntimeContinuationClaimAffinity,
   PlatformAgentProviderUsageState, PlatformAgentRuntimeSessionFileRecord,
@@ -122,7 +121,6 @@ import {
   compareProjectResourceFileMetadata, compareProjectResourceFileCursor,
   compareProjectResourceFileTransaction, compareProjectResourceFileTransactionCursor,
   compareProjectResourceFileBranch, projectResourceFileTransactionViewKey,
-  subscriptionKey, subscriptionCheckoutIntentKey,
   resourceManagementKey, resourceManagementKeyPrefix,
   listMemoryResourceManagementRecords, boundedResourceManagementLimit,
   recordKey, valueKey,
@@ -195,7 +193,7 @@ export function memoryProjectObjectIndexReplacement(
   }
   const latestSnapshotId = latest?.snapshotId ?? null;
   if (latestSnapshotId !== operation.expectedLatestSnapshotId) {
-    throw new Error(`object index project replacement base changed: expected ${operation.expectedLatestSnapshotId ?? "none"}, got ${latestSnapshotId ?? "none"}`);
+    throw new PlatformPersistenceConflictError(`object index project replacement base changed: expected ${operation.expectedLatestSnapshotId ?? "none"}, got ${latestSnapshotId ?? "none"}`);
   }
   const encodedProjectPrefix = `dataset:${encodeURIComponent(operation.projectId)}:`;
   const belongsToProject = (dataSourceId: string | undefined) => dataSourceId?.startsWith(encodedProjectPrefix) ?? false;
@@ -502,17 +500,21 @@ export function replaceMemoryObjectSetMembers(
     objectSetId: string;
     objectTypeId?: string;
     objectIds: string[];
+    /** Native query materialization preserves each row's actual type. */
+    objectTypeIds?: string[];
   }
 ): void {
+  if(input.objectTypeIds&&input.objectTypeIds.length!==input.objectIds.length)throw new Error("Native ObjectSet member identities are incomplete");
   const prefix = objectSetMemberKeyPrefix(input);
   for (const key of [...members.keys()]) {
     if (key.startsWith(prefix)) members.delete(key);
   }
   input.objectIds.forEach((objectId, ordinal) => {
+    const objectTypeId=input.objectTypeIds?.[ordinal]??input.objectTypeId;
     members.set(`${prefix}${ordinal}`, {
       collectionKind: input.collectionKind,
       objectSetId: input.objectSetId,
-      ...(input.objectTypeId ? { objectTypeId: input.objectTypeId } : {}),
+      ...(objectTypeId ? { objectTypeId } : {}),
       objectId,
       ordinal
     });
@@ -621,15 +623,17 @@ export function compareIndexedObjectRecords(
   right: { payload: PlatformObjectRecord; updatedAt: string }
 ): number {
   return right.updatedAt.localeCompare(left.updatedAt) ||
-    (right.payload as PlatformObjectRecord).objectId.localeCompare((left.payload as PlatformObjectRecord).objectId);
+    right.payload.objectId.localeCompare(left.payload.objectId) ||
+    right.payload.objectTypeId.localeCompare(left.payload.objectTypeId);
 }
 
 export function compareIndexedObjectRecordToCursor(
   record: { payload: PlatformObjectRecord; updatedAt: string },
-  cursor: { updatedAt: string; objectId: string }
+  cursor: { updatedAt: string; objectId: string; objectTypeId?: string }
 ): number {
   return cursor.updatedAt.localeCompare(record.updatedAt) ||
-    cursor.objectId.localeCompare((record.payload as PlatformObjectRecord).objectId);
+    cursor.objectId.localeCompare(record.payload.objectId) ||
+    (cursor.objectTypeId?.localeCompare(record.payload.objectTypeId) ?? 0);
 }
 
 export function normalizedExcludeProjectIds(values: string[] | undefined): string[] {

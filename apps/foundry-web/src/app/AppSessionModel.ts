@@ -1,5 +1,6 @@
 import type { PlatformAuthSessionResponse } from "../shared/types";
 import type { I18nApi } from "../i18n";
+export { sessionHasPlatformAdminAuthority } from "../shared/ontology-authorization-model";
 
 export function localizedAccountDisplayName(
   authSession: PlatformAuthSessionResponse | null,
@@ -27,16 +28,6 @@ export function localizedAccountDisplayName(
   return looksLikeSeededPlatformAdmin && hasPlatformAdminAuthority
     ? i18n.t("account.platformAdmin")
     : displayName;
-}
-
-export function sessionHasPlatformAdminAuthority(
-  authSession: PlatformAuthSessionResponse | null,
-): boolean {
-  const permissions = new Set(
-    [...(authSession?.user?.permissions ?? []), ...(authSession?.principal?.permissions ?? [])]
-      .map((permission) => permission.toLowerCase()),
-  );
-  return permissions.has("platform.admin");
 }
 
 export function defaultLogicFileName(now = new Date()): string {

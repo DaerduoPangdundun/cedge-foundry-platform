@@ -7,11 +7,11 @@ import type { PlatformObjectSetAccessRequest } from "#shared/objects";
 import type {
   PlatformSimulationService,
   SimulationProjectContext
-} from "../../../../core/runtime/platform_runtime_object_services.js";
+} from "../../../../core/runtime/services/platform_runtime_object_services.js";
 import {
   normalizeSimulationCapabilityProfile
 } from "../../profile-registry/simulation_profile_contract.js";
-import { SimulationServiceError } from "../../simulation_errors.js";
+import { SimulationServiceError } from "../../contracts/simulation_errors.js";
 import { MARITIME_PORT_CALL_SCENARIO_PARAMETER } from "./maritime_port_call_input.js";
 import {
   materializeMaritimePortCallScenario,

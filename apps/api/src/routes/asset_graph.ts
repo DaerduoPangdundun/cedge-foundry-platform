@@ -1,3 +1,6 @@
+import {bindAssetGraphReadConsumer} from "../asset_graph/platform_asset_graph_legacy_projection.js";
+import {requireRouteSessionUser} from "../http/route_session_auth.js";
+import {createRouteAipModelAccess} from "../http/route_aip_model_access.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { PlatformAssetGraphVisibilityRequest } from "#shared/asset-graph";
 import {
@@ -14,11 +17,10 @@ import {
 import type { AssetGraphParameterValidation } from "../asset_graph/route_model.js";
 import { sendJson } from "../http/http.js";
 import type { PlatformAssetGraphService } from "../core/runtime/platform_runtime_services.js";
-import type { PlatformAuthService, PlatformAuthUser } from "../platform/identity/platform_auth.js";
+import type { PlatformAuthService } from "../platform/identity/platform_auth.js";
 import type { PlatformProjectService } from "../platform/projects/platform_project_contract.js";
-import { projectContextFiltersFromUrl } from "../platform/projects/project_context_filtering.js";
-import { requireRouteUser } from "./route_auth.js";
-import { requireRouteProjectAccess, type RouteProjectAccessMode } from "./route_project_access.js";
+import { projectContextFiltersFromUrl } from "../platform/projects/access/project_context_filtering.js";
+import { requireRouteProjectAccess, type RouteProjectAccessMode } from "./access/route_project_access.js";
 
 interface AssetGraphRouteContext {
   assetGraph: PlatformAssetGraphService;
@@ -26,18 +28,7 @@ interface AssetGraphRouteContext {
   projects?: PlatformProjectService;
 }
 
-function routeVisibilityRequest(
-  url: URL,
-  user: PlatformAuthUser
-): PlatformAssetGraphVisibilityRequest | undefined {
-  const principal: PlatformAssetGraphVisibilityRequest["principal"] = {
-    id: user.userId,
-    displayName: user.displayName,
-    roles: user.roles,
-    groups: user.groups,
-    permissions: user.permissions,
-    source: "verified_session"
-  };
+function routeVisibilityRequest(url: URL, principal: PlatformAssetGraphVisibilityRequest["principal"]): PlatformAssetGraphVisibilityRequest | undefined {
   return assetGraphVisibilityRequest(url, principal);
 }
 
@@ -71,8 +62,10 @@ export async function handleAssetGraphRoutes(
     return false;
   }
   const { assetGraph } = context;
-  const user = await requireRouteUser(request, context.auth);
-  const visibility = routeVisibilityRequest(url, user);
+  const session = await requireRouteSessionUser(request, context.auth);
+  const visibility = routeVisibilityRequest(url, session.principal);
+  const modelConsumer = context.auth ? createRouteAipModelAccess(request, context.auth, session) : undefined;
+  const bind = <T extends object>(value: T): T => modelConsumer ? bindAssetGraphReadConsumer(value, modelConsumer) : value;
   const fallbackScope = defaultAssetGraphQueryScope(assetGraph.hasPersistedAssetGraph());
 
   if (request.method === "GET" && url.pathname === "/api/assets/schema") {
@@ -88,13 +81,13 @@ export async function handleAssetGraphRoutes(
     }
     const buildRequest = assetGraphBuildRouteRequest(url, visibility);
     const access = await requireAssetGraphProjectAccess(request, url, context, buildRequest.persist ? "write" : "read");
-    sendJson(response, await assetGraph.materialize({
+    sendJson(response, await assetGraph.materialize(bind({
       ...buildRequest,
       projectScope: {
         ...projectContextFiltersFromUrl(url),
         ...access.accessOptions
       }
-    }));
+    })));
     return true;
   }
 
@@ -123,13 +116,13 @@ export async function handleAssetGraphRoutes(
       return true;
     }
     const access = await requireAssetGraphProjectAccess(request, url, context, "read");
-    const result = await assetGraph.validate({
+    const result = await assetGraph.validate(bind({
       ...assetGraphValidationRouteRequest(url, visibility),
       projectScope: {
         ...projectContextFiltersFromUrl(url),
         ...access.accessOptions
       }
-    });
+    }));
     sendJson(response, result, result.ok ? 200 : 422);
     return true;
   }
@@ -141,14 +134,14 @@ export async function handleAssetGraphRoutes(
       return true;
     }
     const access = await requireAssetGraphProjectAccess(request, url, context, "read");
-    const query = assetGraphQueryRouteRequest(url, fallbackScope, visibility);
-    sendJson(response, await assetGraph.query({
+    const query = assetGraphQueryRouteRequest(url, url.searchParams.has("projectId") ? "live" : fallbackScope, visibility);
+    sendJson(response, await assetGraph.query(bind({
       ...query,
       projectScope: {
         ...projectContextFiltersFromUrl(url),
         ...access.accessOptions
       }
-    }, url.searchParams.get("locale") ?? undefined));
+    }), url.searchParams.get("locale") ?? undefined));
     return true;
   }
 
@@ -158,19 +151,19 @@ export async function handleAssetGraphRoutes(
       sendAssetGraphParameterError(response, validation);
       return true;
     }
-    const lineageRequest = assetGraphLineageRouteRequest(url, fallbackScope, visibility);
+    const lineageRequest = assetGraphLineageRouteRequest(url, url.searchParams.has("projectId") ? "live" : fallbackScope, visibility);
     if (!lineageRequest) {
       sendJson(response, { error: "nodeId query parameter is required" }, 400);
       return true;
     }
     const access = await requireAssetGraphProjectAccess(request, url, context, "read");
-    const result = await assetGraph.lineage({
+    const result = await assetGraph.lineage(bind({
       ...lineageRequest,
       projectScope: {
         ...projectContextFiltersFromUrl(url),
         ...access.accessOptions
       }
-    }, url.searchParams.get("locale") ?? undefined);
+    }), url.searchParams.get("locale") ?? undefined);
     sendJson(response, result, result.root ? 200 : 404);
     return true;
   }
@@ -181,19 +174,19 @@ export async function handleAssetGraphRoutes(
       sendAssetGraphParameterError(response, validation);
       return true;
     }
-    const impactRequest = assetImpactRouteRequest(url, fallbackScope, visibility);
+    const impactRequest = assetImpactRouteRequest(url, url.searchParams.has("projectId") ? "live" : fallbackScope, visibility);
     if (!impactRequest) {
       sendJson(response, { error: "nodeId query parameter is required" }, 400);
       return true;
     }
     const access = await requireAssetGraphProjectAccess(request, url, context, "read");
-    const result = await assetGraph.impact({
+    const result = await assetGraph.impact(bind({
       ...impactRequest,
       projectScope: {
         ...projectContextFiltersFromUrl(url),
         ...access.accessOptions
       }
-    }, url.searchParams.get("locale") ?? undefined);
+    }), url.searchParams.get("locale") ?? undefined);
     sendJson(response, result, result.root ? 200 : 404);
     return true;
   }

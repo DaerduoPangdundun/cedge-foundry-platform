@@ -1,3 +1,14 @@
+import type { AgentSupervisionScheduler } from "../../platform/agent-supervision/platform_agent_supervision.js";
+import type { PlatformMaterializationJobCompleteOperation } from "../persistence/platform_materialization_persistence.js";
+import type {LogicDraftResourcePreparation} from "../../platform/logic/drafts/platform_logic_draft_resource_preparation.js";
+import type {LogicDraftWriteConditions} from "../../platform/logic/drafts/platform_logic_draft_cas.js";
+import type { LogicDraftListFilters } from "../../platform/logic/drafts/platform_logic_drafts.js";
+import type {PlatformSimulationService} from "../../platform/simulation/simulation_service_contract.js";
+export type {PlatformSimulationService, SimulationProjectContext} from "../../platform/simulation/simulation_service_contract.js";
+import type {PlatformDocumentContentService} from "../../platform/document-content/document_content_contract.js";
+export type {PlatformDocumentContentService} from "../../platform/document-content/document_content_contract.js";
+import type {PlatformAnalysisService} from "../../platform/analysis/analysis_read_contract.js";
+export type {PlatformAnalysisService, PlatformAnalysisWorkspaceOptions} from "../../platform/analysis/analysis_read_contract.js";
 ﻿import type { IncomingMessage } from "node:http";
 import type {
   HealthResponse,
@@ -33,36 +44,11 @@ import type { AnalysisWorkspaceResponse } from "#shared/analysis";
 import type { PipelineEventReplayGovernanceScheduler } from "../../pipeline/scheduling/event_replay_governance_scheduler.js";
 import type { PipelineBuildScheduleScheduler } from "../../pipeline/scheduling/build_schedule_scheduler.js";
 import type { DataConnectionSyncScheduleScheduler } from "../../data_connection/sync/sync_schedule_scheduler.js";
-import type {
-  PlatformMemoryApprovalRequest,
-  PlatformLongTurnMemoryAccessScope,
-  PlatformLongTurnMemoryDeleteResponse,
-  PlatformLongTurnMemoryDatasetResponse,
-  PlatformMemoryProposalApprovalResponse,
-  PlatformMemoryProposalCreateResponse,
-  PlatformMemoryProposalCursor,
-  PlatformMemoryProposalRecord,
-  PlatformMemoryProposalRequest,
-  PlatformMemoryProposalRejectResponse,
-  PlatformMemoryProposalsResponse,
-  PlatformLongTurnMemoryIndexResponse,
-  PlatformLongTurnMemoryIngestJobDrainResponse,
-  PlatformLongTurnMemoryIngestJobMetricsResponse,
-  PlatformLongTurnMemoryIngestJobReplayRequest,
-  PlatformLongTurnMemoryIngestJobResponse,
-  PlatformLongTurnMemoryIngestJobsResponse,
-  PlatformLongTurnMemoryIngestRequest,
-  PlatformLongTurnMemoryIngestResponse,
-  PlatformLongTurnMemorySearchResponse,
-  PlatformMemoryRejectRequest,
-  PlatformMemorySearchResponse,
-  PlatformMemorySkillCursor,
-  PlatformMemorySkillDescriptor,
-  PlatformMemorySkillRecord,
-  PlatformMemorySkillsResponse,
-  PlatformMemorySnapshot
-} from "#shared/memory";
+import type { PlatformMemoryService } from "../../memory/platform_memory_service_contract.js";
+export type { PlatformMemoryService, PlatformLongTurnSourceMediaResponse } from "../../memory/platform_memory_service_contract.js";
+export type {AssetGraphProjectionRequest, AssetGraphProjectProjection} from "../../asset_graph/platform_asset_graph_read_contract.js";
 import type { McpToolSurfaceResponse } from "#shared/mcp";
+import type { PlatformOperationInvocation, PlatformOperationRegistry } from "../../platform/operations/platform_operation_registry.js";
 import type {
   ActionTypeDefinition,
   ActionTypeId,
@@ -70,6 +56,7 @@ import type {
   ActionTypeValidationAuditRecord,
   ActionTypeValidationRequest,
   ActionTypeValidationResponse,
+  ActionNotificationInboxResponse,
   WriteDryRunResponse,
   WriteExecutionOutboxDrainRequest,
   WriteExecutionOutboxDrainResponse,
@@ -95,16 +82,6 @@ import type {
   WriteShadowExecutionRequest,
   WriteShadowExecutionResponse
 } from "#shared/actions";
-import type {
-  DocumentContentBatchJobRecord,
-  DocumentContentBatchJobsResponse,
-  DocumentContentBatchRequest,
-  DocumentContentBatchResponse,
-  DocumentContentExtractRequest,
-  DocumentContentExtractResponse,
-  DocumentContentIndexResponse,
-  DocumentContentSearchResponse
-} from "#shared/content";
 import type { DataConnectionService } from "../../data_connection/service_contract.js";
 import type { DeveloperApplicationService } from "../../platform/developer-applications/developer_application_service.js";
 import type {
@@ -130,21 +107,19 @@ import type {
   PlatformDatasetKernelProjectionPublishReceipt,
   PlatformDatasetKernelTransactionProjectionReadModel
 } from "#shared/platform-dataset-kernel";
-import type {
-  ControlPanelApprovalCreateRequest,
-  ControlPanelApprovalConsumeRequest,
-  ControlPanelApprovalDecisionRequest,
-  ControlPanelApprovalListQuery,
-  ControlPanelApprovalRecord,
-  ControlPanelApprovalResponse,
-  ControlPanelApprovalsResponse,
-  ControlPanelDataConnectionRetentionRequestsResponse,
-  ControlPanelModulesResponse,
-  ControlPanelSettingsResponse,
-  ControlPanelSettingsUpdateRequest
-} from "#shared/control-panel";
-import type { DataConnectionRetentionRequestProvider } from "../../control_panel/data_connection_retention_requests.js";
+import type { PlatformControlPanelService } from "../../control_panel/platform_control_panel_contract.js";
+export type {
+  PlatformControlPanelApprovalConsumptionPlan,
+  PlatformControlPanelIdentityAccessProvider,
+  PlatformControlPanelReadContext,
+  PlatformControlPanelRetentionApprovalRequest,
+  PlatformControlPanelService
+} from "../../control_panel/platform_control_panel_contract.js";
 import type { PlatformPersistenceWriteOperation } from "../persistence/platform_persistence_service.js";
+import type {
+  FoundryConfigActionPublicationLookup,
+  FoundryConfigOverlayApprovalListOptions
+} from "../../platform/foundry-config/persistence/foundry_config_persistence.js";
 import type {
   LogicDraftRecord,
   LogicDraftDeleteResponse,
@@ -295,7 +270,11 @@ import type {
   CodeFileSaveRequest,
   CodeFileSaveResult,
   CodeLineage,
+  CodeNpmDependenciesResponse,
+  CodeNpmDependencyInstallRequest,
+  CodeNpmDependencyInstallResponse,
   CodePreview,
+  CodePreviewRequest,
   CodeProjectContext,
   CodeProposalCreateRequest,
   CodeProposalCommentRequest,
@@ -314,16 +293,7 @@ import type {
   FoundryCodeWorkspaceResponse
 } from "#shared/code";
 import type {
-  PlatformAuthAuditEventsResponse,
   PlatformIdentityStatusResponse,
-  PlatformAuthAuthorizationModelResponse,
-  PlatformAuthGroupsResponse,
-  PlatformAuthIdentitySourcesResponse,
-  PlatformAuthServiceAccountsResponse,
-  PlatformAuthAdminSessionsResponse,
-  PlatformAuthStatusResponse,
-  PlatformAuthUser,
-  PlatformAuthUsersResponse,
   PlatformPrincipal,
   PlatformPrincipalResolutionInput,
   PlatformPrincipalResponse,
@@ -414,7 +384,7 @@ import type {
   WorkflowLineageSettingsResponse,
   WorkflowLineageSettingsSaveRequest
 } from "#shared/workflow-lineage";
-import type { PlatformActorLike } from "../../platform/identity/platform_principal.js";
+import type { PlatformActorLike } from "../../platform/identity/access/platform_principal.js";
 import type { PlatformTenantScope } from "../../platform/tenancy/platform_tenant_scope.js";
 import type {
   PlatformObjectLinkTraversalRequest,
@@ -451,6 +421,7 @@ import type {
   OntologyWorkingStateHistoryResponse,
   OntologyWorkingStateConflictResolutionRequest,
   OntologySchemaMigrationPlanRequest,
+  OntologyWorkingStateResourceReviewBatchRequest,
   OntologyWorkingStateResourceReviewRequest,
   OntologyWorkingStateResponse,
   OntologyWorkingStatesResponse
@@ -465,12 +436,12 @@ import type { PlatformMaterializationWorkerScheduler } from "../persistence/plat
 import type { PlatformNotepadAiJobScheduler } from "../../notepad_ai/jobs/platform_notepad_ai_job_scheduler.js";
 import type { PlatformProjectionScheduler } from "../persistence/platform_projection_scheduler.js";
 import type { PlatformProjectionWorkerService } from "../persistence/platform_projection_workers.js";
-import type { PlatformAgentJobScheduler } from "../../platform/agents/platform_agent_job_scheduler.js";
-import type { PlatformAgentSessionCleanupScheduler } from "../../platform/agents/platform_agent_session_cleanup_scheduler.js";
-import type { PlatformLogicMonitorScheduler } from "../../platform/logic/platform_logic_monitor_scheduler.js";
-import type { SimulationWorkerPendingRecoverySchedulerRuntimeService } from "../../platform/simulation/simulation_worker_pending_commit_recovery_scheduler_runtime_service.js";
+import type { PlatformAgentJobScheduler } from "../../platform/agents/jobs/platform_agent_job_scheduler.js";
+import type { PlatformAgentSessionCleanupScheduler } from "../../platform/agents/sessions/platform_agent_session_cleanup_scheduler.js";
+import type { PlatformLogicMonitorScheduler } from "../../platform/logic/monitoring/platform_logic_monitor_scheduler.js";
+import type { SimulationWorkerPendingRecoverySchedulerRuntimeService } from "../../platform/simulation/workers/recovery/simulation_worker_pending_commit_recovery_scheduler_runtime_service.js";
 import type { PlatformRedisService } from "../redis/platform_redis.js";
-import type { PlatformProjectContextFilters } from "../../platform/projects/project_context_filtering.js";
+import type { PlatformProjectContextFilters } from "../../platform/projects/access/project_context_filtering.js";
 import type {
   PlatformProjectAccessOptions,
   PlatformProjectService
@@ -487,7 +458,7 @@ import type {
   PlatformLogicOntologyExecutionOptions,
   PlatformLogicPreviewExecutionOptions,
   PlatformLogicRunHistoryFilters
-} from "./platform_runtime_logic_service_options.js";
+} from "./services/platform_runtime_logic_service_options.js";
 import type {
   WorkshopDocumentSearchRequest,
   WorkshopDocumentSearchResponse
@@ -501,10 +472,9 @@ import type {
   WorkshopSharePolicyUpdateRequest
 } from "../../workshop/workshop.js";
 import type {
-  PlatformAnalysisService,
-  PlatformAnalysisWorkspaceOptions,
   PlatformDataConnectionObjectRecordExtension,
   PlatformDataConnectionObjectRecordExtensionContext,
+  PlatformObjectIndexCompactionOptions,
   PlatformObjectIndexCompactionResult,
   PlatformObjectIndexProjectRebuildOptions,
   PlatformObjectIndexRebuildOptions,
@@ -522,17 +492,16 @@ import type {
   PlatformObjectSavedSetMembershipTraversal,
   PlatformObjectService,
   PlatformSavedObjectSetReadOptions,
-  PlatformSimulationService
-} from "./platform_runtime_object_services.js";
-import type { SimulationWorkerCallbackRuntimeHandler } from "../../platform/simulation/simulation_worker_callback_runtime_handler.js";
-import type { SimulationWorkerClaimRuntimeHandler } from "../../platform/simulation/simulation_worker_claim_runtime_handler.js";
-import type { SimulationWorkerTelemetryService } from "../../platform/simulation/simulation_worker_telemetry_service.js";
-import type { SimulationWorkerFleetSamplerCoordinationService } from "../../platform/simulation/simulation_worker_fleet_sampler_coordination_service.js";
-import type { SimulationWorkerFleetScalingService } from "../../platform/simulation/simulation_worker_fleet_scaling_service.js";
-import type { SimulationWorkerJobEnqueueRuntimeHandler } from "../../platform/simulation/simulation_worker_job_enqueue_runtime_handler.js";
-import type { SimulationWorkerJobQueryRuntimeHandler } from "../../platform/simulation/simulation_worker_job_query_runtime_handler.js";
-import type { SimulationWorkerOutputReplayQueryRuntimeHandler } from "../../platform/simulation/simulation_worker_output_replay_query_runtime_handler.js";
-import type { SimulationWorkerResultQueryRuntimeHandler } from "../../platform/simulation/simulation_worker_result_query_runtime_handler.js";
+} from "./services/platform_runtime_object_services.js";
+import type { SimulationWorkerCallbackRuntimeHandler } from "../../platform/simulation/workers/process/simulation_worker_callback_runtime_handler.js";
+import type { SimulationWorkerClaimRuntimeHandler } from "../../platform/simulation/workers/process/simulation_worker_claim_runtime_handler.js";
+import type { SimulationWorkerTelemetryService } from "../../platform/simulation/workers/services/simulation_worker_telemetry_service.js";
+import type { SimulationWorkerFleetSamplerCoordinationService } from "../../platform/simulation/workers/fleet/simulation_worker_fleet_sampler_coordination_service.js";
+import type { SimulationWorkerFleetScalingService } from "../../platform/simulation/workers/fleet/simulation_worker_fleet_scaling_service.js";
+import type { SimulationWorkerJobEnqueueRuntimeHandler } from "../../platform/simulation/workers/services/simulation_worker_job_enqueue_runtime_handler.js";
+import type { SimulationWorkerJobQueryRuntimeHandler } from "../../platform/simulation/workers/services/simulation_worker_job_query_runtime_handler.js";
+import type { SimulationWorkerOutputReplayQueryRuntimeHandler } from "../../platform/simulation/workers/services/simulation_worker_output_replay_query_runtime_handler.js";
+import type { SimulationWorkerResultQueryRuntimeHandler } from "../../platform/simulation/workers/services/simulation_worker_result_query_runtime_handler.js";
 export interface PlatformAipControlService {
   readSettings(tenant: PlatformTenantScope): Promise<AipControlSettings>;
   writeSettings(request: AipControlSettingsUpdateRequest, tenant: PlatformTenantScope): Promise<AipControlSettings>;
@@ -558,48 +527,10 @@ export interface PlatformAipControlService {
   effectiveSettings(settings: AipControlSettings): AipControlEffectiveSettings;
   testLlmConnection(
     request: AipLlmConnectionTestRequest,
-    actor?: { userId?: string; username?: string; displayName?: string } & PlatformTenantScope
+    actor?: { userId?: string; username?: string; displayName?: string } & PlatformTenantScope,
+    modelAccess?: import("../../aip_control/aip_model_access.js").AipModelAccessContext
   ): Promise<AipLlmConnectionTestResponse>;
 }
-export interface PlatformControlPanelService {
-  forTenant(tenant: PlatformTenantScope): PlatformControlPanelService;
-  modules(): Promise<ControlPanelModulesResponse>;
-  readSettings(moduleId: string, context?: PlatformControlPanelReadContext): Promise<ControlPanelSettingsResponse>;
-  writeSettings(moduleId: string, request: ControlPanelSettingsUpdateRequest): Promise<ControlPanelSettingsResponse>;
-  approvals(query?: ControlPanelApprovalListQuery): Promise<ControlPanelApprovalsResponse>;
-  retentionRequests?(options?: { projectId?: string; limit?: number }): Promise<ControlPanelDataConnectionRetentionRequestsResponse>;
-  createRetentionApproval?(request: PlatformControlPanelRetentionApprovalRequest): Promise<ControlPanelApprovalResponse>;
-  getApproval?(approvalId: string): Promise<ControlPanelApprovalRecord>;
-  createApproval(request: ControlPanelApprovalCreateRequest): Promise<ControlPanelApprovalResponse>;
-  consumeApproval?(approvalId: string, request: ControlPanelApprovalConsumeRequest): Promise<ControlPanelApprovalResponse>;
-  planApprovalConsumption?(approvalId: string, request: ControlPanelApprovalConsumeRequest): Promise<PlatformControlPanelApprovalConsumptionPlan>;
-  decideApproval(approvalId: string, decision: "approved" | "rejected",
-    request: ControlPanelApprovalDecisionRequest): Promise<ControlPanelApprovalResponse>;
-}
-export interface PlatformControlPanelApprovalConsumptionPlan { approval: ControlPanelApprovalRecord; operations: PlatformPersistenceWriteOperation[]; }
-
-export interface PlatformControlPanelRetentionApprovalRequest {
-  requestId: string;
-  expectedPolicyDigest: string;
-  requestedBy?: string;
-  requestedByPrincipalId?: string;
-}
-export interface PlatformControlPanelReadContext {
-  actor?: PlatformAuthUser;
-  identityAccess?: PlatformControlPanelIdentityAccessProvider;
-}
-
-export interface PlatformControlPanelIdentityAccessProvider {
-  auditEvents(actor: PlatformAuthUser, limit?: number): Promise<PlatformAuthAuditEventsResponse>;
-  authorizationModel(actor: PlatformAuthUser): Promise<PlatformAuthAuthorizationModelResponse>;
-  groups(actor: PlatformAuthUser): Promise<PlatformAuthGroupsResponse>;
-  identitySources(actor: PlatformAuthUser): Promise<PlatformAuthIdentitySourcesResponse>;
-  serviceAccounts(actor: PlatformAuthUser): Promise<PlatformAuthServiceAccountsResponse>;
-  sessions(actor: PlatformAuthUser): Promise<PlatformAuthAdminSessionsResponse>;
-  status(): Promise<PlatformAuthStatusResponse>;
-  users(actor: PlatformAuthUser): Promise<PlatformAuthUsersResponse>;
-}
-
 export interface PlatformSystemService {
   health(): HealthResponse | Promise<HealthResponse>;
   runtimeLifecycleEvents?(limit: number): Promise<PlatformRuntimeLifecycleEventsResponse>;
@@ -625,7 +556,13 @@ export interface PlatformSystemService {
 }
 
 export interface PlatformOntologyService {
+  registryForCodeDependencies?(selection:import("../../ontology/registry/ontology_code_dependencies.js").OntologyCodeDependencySelection,access:PlatformObjectSetAccessRequest):Promise<OntologyRegistryResponse>;
+  /** Server-only authoring snapshot; semantic errors retained for candidate repair. */
+  registryForAuthoring?(scope?: PlatformObjectProviderRegistryScope): OntologyRegistryResponse;
+  readRegistryForAuthoring?(scope?: PlatformObjectProviderRegistryScope): Promise<OntologyRegistryResponse>;
   registry(scope?: PlatformObjectProviderRegistryScope): OntologyRegistryResponse;
+  readRegistry?(scope?: PlatformObjectProviderRegistryScope, options?: { fresh?: boolean }): Promise<OntologyRegistryResponse>;
+  withRegistry?<T>(scope: PlatformObjectProviderRegistryScope | undefined, operation: () => Promise<T>): Promise<T>;
   refresh?(): Promise<OntologyOverlayRefreshResult>;
 }
 
@@ -689,10 +626,9 @@ export type {
 } from "#shared/objects";
 export type PlatformDataConnectionService = DataConnectionService;
 export type {
-  PlatformAnalysisService,
-  PlatformAnalysisWorkspaceOptions,
   PlatformDataConnectionObjectRecordExtension,
   PlatformDataConnectionObjectRecordExtensionContext,
+  PlatformObjectIndexCompactionOptions,
   PlatformObjectIndexCompactionResult,
   PlatformObjectIndexProjectRebuildOptions,
   PlatformObjectIndexRebuildOptions,
@@ -710,12 +646,12 @@ export type {
   PlatformObjectSavedSetMembershipTraversal,
   PlatformObjectService,
   PlatformSavedObjectSetReadOptions,
-  PlatformSimulationService,
-  SimulationProjectContext
-} from "./platform_runtime_object_services.js";
+} from "./services/platform_runtime_object_services.js";
 
 export interface PlatformModelStudioService {
   workspace(filters?: PlatformProjectContextFilters & PlatformProjectAccessOptions & PlatformTenantScope): Promise<ModelStudioWorkspaceResponse>;
+  /** Stored records only: does not poll a worker, publish outputs or write resources. */
+  snapshot?(filters?: PlatformProjectContextFilters & PlatformProjectAccessOptions & PlatformTenantScope): Promise<Pick<ModelStudioWorkspaceResponse, "models" | "trainingJobs">>;
   runtime(): Promise<ModelStudioRuntimeDescriptor>;
   createTrainingJob(
     request: ModelStudioTrainingJobCreateRequest,
@@ -765,9 +701,11 @@ export type PlatformSqlStudioAccessOptions =
   PlatformProjectContextFilters
   & PlatformProjectAccessOptions
   & PlatformTenantScope
-  & { principal?: import("#shared/objects").PlatformObjectSetPrincipal };
+  & { principal?: import("#shared/objects").PlatformObjectSetPrincipal; modelAccess?: import("../../aip_control/aip_model_access.js").AipModelAccessContext };
 
 export interface PlatformSqlStudioService {
+  readSnapshot?(filters?: PlatformSqlStudioAccessOptions, request?: import("../../platform/sql-studio/read/platform_sql_studio_read_contract.js").SqlStudioReadRequest): Promise<import("../../platform/sql-studio/read/platform_sql_studio_read_contract.js").SqlStudioReadSnapshot>;
+  queryReadOnly?(request: import("../../platform/sql-studio/read/platform_sql_studio_read_contract.js").SqlStudioReadQueryRequest, filters?: PlatformSqlStudioAccessOptions): Promise<import("../../platform/sql-studio/read/platform_sql_studio_read_contract.js").SqlStudioReadQueryResponse>;
   workspace(filters?: PlatformSqlStudioAccessOptions): Promise<SqlStudioWorkspaceResponse>;
   execute(request: SqlStudioExecuteRequest, filters?: PlatformSqlStudioAccessOptions): Promise<SqlStudioExecuteResponse>;
   saveWorksheet(request: SqlStudioWorksheetSaveRequest, filters?: PlatformSqlStudioAccessOptions): Promise<SqlStudioWorksheetSaveResponse>;
@@ -821,7 +759,14 @@ export interface PlatformPipelineService {
     internalExecution?: PlatformPipelineInternalExecution): Promise<PipelineWorkspaceDeployResponse>;
 }
 /** Trusted server-side identity; deliberately absent from the HTTP contract. */
-export interface PlatformPipelineInternalExecution { executionId: string; }
+export interface PlatformPipelineInternalExecution {
+  executionId: string;
+  /** Trusted domain snapshot fence, absent from public request JSON. */
+  expectedWorkspaceSha256?: string;
+  beforeMaterialize?: () => Promise<void>;
+  /** The native worker polls frequently enough to maintain a waiting reservation. */
+  waitInResourceQueue?: boolean;
+}
 export interface PlatformOntologyAuthorization {
   principalId: string;
   source: "verified_session" | "api_key";
@@ -866,6 +811,7 @@ export type PlatformAssetGraphSnapshotResult =
   | { ok: false; status: 404; body: { error: string } };
 
 export interface PlatformAssetGraphService {
+  readProjection?(request: import("../../asset_graph/platform_asset_graph_read_contract.js").AssetGraphProjectionRequest): Promise<import("../../asset_graph/platform_asset_graph_read_contract.js").AssetGraphProjectProjection>;
   hasPersistedAssetGraph(): boolean;
   schema(): PlatformAssetGraphSchemaResponse;
   materialize(request: PlatformAssetGraphServiceRequest): Promise<PlatformAssetGraphResponse>;
@@ -880,7 +826,7 @@ export interface PlatformWorkflowLineageUser {
   userId: string;
   username: string;
   displayName?: string;
-  roles: string[];
+  roles?: string[];
   permissions: string[];
 }
 
@@ -919,8 +865,25 @@ export interface PlatformWorkflowLineageProjectionCompactResult {
   updatedAtThrough: string;
 }
 
+export interface PlatformWorkflowLineageProjectionRebuildOptions {
+  actor?: string;
+  prepareCompletion?: (result: Omit<PlatformWorkflowLineageProjectionRebuildResult, "publishReceipt" | "activeView">) =>
+    PlatformMaterializationJobCompleteOperation;
+}
+
+export interface PlatformWorkflowLineageProjectionCompactOptions {
+  actor?: string;
+  limit?: number;
+  prepareCompletion?: (result: PlatformWorkflowLineageProjectionCompactResult) => PlatformMaterializationJobCompleteOperation;
+}
+
+export type PlatformWorkflowLineageReadScope = PlatformProjectContextFilters & PlatformTenantScope & {
+  actor?: string;
+  canViewActionType?: (actionTypeId: string) => boolean;
+};
+
 export interface PlatformWorkflowLineageService {
-  lineage(locale: string, scope?: PlatformProjectContextFilters & PlatformTenantScope): Promise<WorkflowLineageResponse>;
+  lineage(locale: string, scope?: PlatformWorkflowLineageReadScope, artifactResourceId?: string): Promise<WorkflowLineageResponse>;
   runHistory?(
     query?: WorkflowLineageRunHistoryQuery,
     scope?: PlatformProjectContextFilters & PlatformTenantScope
@@ -946,7 +909,8 @@ export interface PlatformWorkflowLineageService {
   saveSettings(
     request: WorkflowLineageSettingsSaveRequest,
     user?: PlatformWorkflowLineageUser,
-    scope?: PlatformProjectContextFilters & PlatformTenantScope
+    scope?: PlatformProjectContextFilters & PlatformTenantScope,
+    locale?: string
   ): Promise<WorkflowLineageSettingsResponse>;
   upsertRelationship(
     request: WorkflowLineageRelationshipMutation,
@@ -959,11 +923,11 @@ export interface PlatformWorkflowLineageService {
   ): Promise<WorkflowLineageRelationshipsResponse>;
   rebuildProjection?(
     scope?: PlatformProjectContextFilters & PlatformTenantScope,
-    options?: { actor?: string }
+    options?: PlatformWorkflowLineageProjectionRebuildOptions
   ): Promise<PlatformWorkflowLineageProjectionRebuildResult>;
   compactProjection?(
     scope?: PlatformProjectContextFilters & PlatformTenantScope,
-    options?: { actor?: string; limit?: number }
+    options?: PlatformWorkflowLineageProjectionCompactOptions
   ): Promise<PlatformWorkflowLineageProjectionCompactResult>;
 }
 
@@ -984,34 +948,6 @@ export interface PlatformAiService {
   runScenario(
     request: AiScenarioRunRequest & PlatformProjectContextFilters & PlatformTenantScope & { requestedBy?: string }
   ): Promise<AiScenarioRunResponse>;
-}
-
-export interface PlatformDocumentContentService {
-  index(
-    options: { candidateLimit: number; includeIndexedCandidates: boolean },
-    filters?: PlatformProjectContextFilters & PlatformProjectAccessOptions & PlatformTenantScope
-  ): Promise<DocumentContentIndexResponse>;
-  search(
-    query: string,
-    limit: number,
-    filters?: PlatformProjectContextFilters & PlatformProjectAccessOptions & PlatformTenantScope
-  ): Promise<DocumentContentSearchResponse>;
-  extract(
-    request: DocumentContentExtractRequest,
-    filters?: PlatformProjectContextFilters & PlatformProjectAccessOptions & PlatformTenantScope
-  ): Promise<DocumentContentExtractResponse>;
-  batch(
-    request: DocumentContentBatchRequest,
-    filters?: PlatformProjectContextFilters & PlatformProjectAccessOptions & PlatformTenantScope
-  ): Promise<DocumentContentBatchResponse>;
-  listJobs(
-    limit: number,
-    filters?: PlatformProjectContextFilters & PlatformProjectAccessOptions & PlatformTenantScope
-  ): Promise<DocumentContentBatchJobsResponse>;
-  getJob(
-    jobId: string,
-    filters?: PlatformProjectContextFilters & PlatformProjectAccessOptions & PlatformTenantScope
-  ): Promise<DocumentContentBatchJobRecord | null>;
 }
 
 export interface PlatformAssistantService {
@@ -1037,24 +973,43 @@ export interface PlatformToolboxTools {
 }
 
 export interface PlatformToolService {
+  /** Server-owned registration and lifecycle; never accepted from a transport payload. */
+  operations?: PlatformOperationRegistry;
+  /** Server initialization attaches the existing identity service after it is ready. Never exposed through the tool/iframe API. */
+  attachIdentityResolver?(resolver:()=>Pick<import("../../platform/identity/platform_auth.js").PlatformAuthService,"resolveObjectSecurityPrincipal">|undefined):void;
   listToolboxes(): ToolboxDescriptor[];
   listByToolbox(toolboxId: ToolboxId): PlatformToolboxTools | null;
   describe(toolName: string): RegisteredToolDescriptor | null;
+  resultSourceAuthority?(toolName: string): import("./platform_runtime_tool_provider.js").PlatformToolSourceAuthority | undefined;
   getResult(resultId: string, filters?: PlatformProjectContextFilters & PlatformTenantScope): Promise<ToolResultRecord | null>;
+  getResultArtifact?(resultId: string, artifactIndex: number, filters?: PlatformProjectContextFilters & PlatformTenantScope): Promise<{
+    content: Buffer;
+    mediaType: string;
+    sha256: string;
+    sizeBytes: number;
+  } | null>;
   run(toolName: string, input: unknown): Promise<PlatformToolRun | null>;
   runAndStore(toolName: string, input: unknown, options?: {
     scope?: PlatformProjectContextFilters & PlatformTenantScope;
     signal?: AbortSignal;
+    operation?: Omit<PlatformOperationInvocation, "signal">;
+    /** Verified SDK calls may reopen their result using the result reference. */
+    preserveResultReference?: boolean;
   }): Promise<ToolRunResponse>;
 }
 
 export interface PlatformMcpSurfaceOptions extends PlatformProjectContextFilters, PlatformTenantScope {
   scope?: "all" | "global" | "project";
   includeRuntimeTools?: boolean;
+  /** Trusted default-list projection. On-demand discovery and calls use current full authority. */
+  coreToolsOnly?: true;
+  objectAccess?: PlatformObjectSetAccessRequest;
 }
 
 export interface PlatformMcpService {
   toolSurface(options?: PlatformMcpSurfaceOptions): Promise<McpToolSurfaceResponse>;
+  /** Trusted call-time projection; transports still apply current per-tool and final delivery authorization. */
+  toolSurfaceForCall?(name: string, options?: PlatformMcpSurfaceOptions): Promise<McpToolSurfaceResponse>;
 }
 
 export interface PlatformActionService {
@@ -1097,7 +1052,13 @@ export interface PlatformActionValidationContext {
 }
 
 export interface PlatformLogicService {
-  registry(filters?: PlatformProjectContextFilters & PlatformTenantScope): Promise<LogicRegistryResponse>;
+  prepareNativePurePublication?(definition:LogicFunctionDefinition,access:PlatformObjectSetAccessRequest,expected?:import("../../platform/logic/access/platform_logic_native_pure_authority.js").NativeLogicPurePlan,purpose?:"compute"|"read"):Promise<import("../../platform/logic/access/platform_logic_native_pure_authority.js").NativeLogicPurePlan>;
+  computeNativePureFunction?(plan:import("../../platform/logic/access/platform_logic_native_pure_authority.js").NativeLogicPurePlan,input:Record<string,unknown>,access:PlatformObjectSetAccessRequest,signal?:AbortSignal):Promise<{ok:true;run:LogicFunctionRunRecord;expiresAt?:string}>;
+  authorizeNativePureRunOutput?(runId:string,plan:import("../../platform/logic/access/platform_logic_native_pure_authority.js").NativeLogicPurePlan,access:PlatformObjectSetAccessRequest,signal?:AbortSignal):Promise<LogicFunctionRunRecord>;
+  authorizeFunctionSource?(definition:LogicFunctionDefinition,access:PlatformObjectSetAccessRequest):Promise<void>;
+  /** Native current-source authorization; caller must supply the original private access capability. */
+  authorizeRunOutput?(runId:string,definition:LogicFunctionDefinition,access:PlatformObjectSetAccessRequest):Promise<LogicFunctionRunRecord>;
+  registry(filters?: PlatformProjectContextFilters & PlatformTenantScope & PlatformProjectAccessOptions): Promise<LogicRegistryResponse>;
   listFunctions?(
     filters?: PlatformProjectContextFilters & PlatformTenantScope
   ): Promise<LogicFunctionDefinition[]>;
@@ -1107,8 +1068,9 @@ export interface PlatformLogicService {
   ): Promise<LogicFunctionDefinition | null>;
   listFunctionVersions?(
     functionId: LogicFunctionId,
-    filters?: PlatformProjectContextFilters & PlatformTenantScope
+    filters?: PlatformProjectContextFilters & PlatformTenantScope & { version?: string }
   ): Promise<LogicFunctionVersionRecord[]>;
+  resolveCodeDependencyFunctionVersion?(reference:{rid:string;version:string},access:PlatformObjectSetAccessRequest):Promise<LogicFunctionVersionRecord>;
   functionMonitoring?(
     functionId: LogicFunctionId,
     from: string,
@@ -1179,9 +1141,10 @@ export interface PlatformLogicService {
     actor: string,
     filters?: PlatformProjectContextFilters & PlatformTenantScope
   ): Promise<LogicFunctionDeploymentRecord>;
-  listDrafts(limit: number, filters?: { projectId?: string; resourceId?: string } & PlatformTenantScope): Promise<LogicDraftRecord[]>;
+  listDrafts(limit: number, filters?: LogicDraftListFilters): Promise<LogicDraftRecord[]>;
   getDraft(draftId: string, filters?: PlatformProjectContextFilters & PlatformTenantScope): Promise<LogicDraftRecord | null>;
-  upsertDraft(request: LogicDraftUpsertRequest & PlatformProjectAccessOptions & PlatformTenantScope): Promise<LogicDraftResponse>;
+  upsertDraft(request: LogicDraftUpsertRequest & LogicDraftWriteConditions & PlatformProjectAccessOptions & PlatformTenantScope): Promise<LogicDraftResponse>;
+  upsertPreparedProjectDraft?(request: LogicDraftUpsertRequest & LogicDraftWriteConditions & PlatformProjectAccessOptions & PlatformTenantScope, preparation: LogicDraftResourcePreparation): Promise<LogicDraftResponse>;
   deleteDraft(draftId: string, actor?: string, filters?: PlatformProjectContextFilters & PlatformTenantScope): Promise<LogicDraftDeleteResponse>;
   listRuns(limit: number, filters?: PlatformLogicRunHistoryFilters): Promise<LogicFunctionRunRecord[]>;
   runHistoryActiveView?(filters?: PlatformLogicRunHistoryFilters): Promise<PlatformDatasetKernelActiveView | undefined>;
@@ -1222,6 +1185,8 @@ export interface PlatformFoundryConfigService {
   workspace(options?: FoundryConfigWorkspaceOptions & PlatformTenantScope): Promise<FoundryConfigWorkspaceResponse>;
   listDrafts(options: { limit: number; cursor?: string; status?: FoundryConfigDraftStatus; kind?: FoundryConfigDraftKind; projectId?: string; branchId?: string; resourceId?: string; resourceType?: string } & PlatformTenantScope): Promise<FoundryConfigDraftRecord[]>;
   listPublishedDrafts?(options: { limit: number; cursor?: string; publishedAtTo?: string; kind?: FoundryConfigDraftKind; payloadKeys?: string[]; projectId?: string; branchId?: string; resourceId?: string; resourceType?: string } & PlatformTenantScope): Promise<FoundryConfigDraftRecord[]>;
+  listActionTypePublications?(lookup: FoundryConfigActionPublicationLookup): Promise<FoundryConfigDraftRecord[]>;
+  listPendingOntologyDrafts(scope: { projectId: string; branchId?: string } & PlatformTenantScope): Promise<FoundryConfigDraftRecord[]>;
   createDraft(
     body: FoundryConfigDraftCreateRequest,
     options?: { deterministicDraftId?: string }
@@ -1251,7 +1216,7 @@ export interface PlatformFoundryConfigService {
   rebaseOntologyWorkingState(workingStateId: string, body: FoundryConfigTransitionRequest, filters?: PlatformProjectContextFilters & PlatformProjectAccessOptions & PlatformTenantScope): Promise<OntologyWorkingStateResponse>;
   resolveOntologyWorkingStateConflicts(workingStateId: string, body: OntologyWorkingStateConflictResolutionRequest, filters?: PlatformProjectContextFilters & PlatformProjectAccessOptions & PlatformTenantScope): Promise<OntologyWorkingStateResponse>;
   saveOntologySchemaMigrationPlan(workingStateId: string, body: OntologySchemaMigrationPlanRequest, filters?: PlatformProjectContextFilters & PlatformProjectAccessOptions & PlatformTenantScope): Promise<OntologyWorkingStateResponse>;
-  reviewOntologyWorkingStateResource(workingStateId: string, body: OntologyWorkingStateResourceReviewRequest, filters?: PlatformProjectContextFilters & PlatformProjectAccessOptions & PlatformTenantScope): Promise<OntologyWorkingStateResponse>;
+  reviewOntologyWorkingStateResource(workingStateId: string, body: OntologyWorkingStateResourceReviewRequest | OntologyWorkingStateResourceReviewBatchRequest, filters?: PlatformProjectContextFilters & PlatformProjectAccessOptions & PlatformTenantScope): Promise<OntologyWorkingStateResponse>;
   validateDraft(draftId: string, filters?: PlatformProjectContextFilters & PlatformTenantScope): Promise<FoundryConfigDraftValidationResponse>;
   requestReview(draftId: string, body: FoundryConfigTransitionRequest, filters?: PlatformProjectContextFilters & PlatformProjectAccessOptions & PlatformTenantScope): Promise<FoundryConfigDraftResponse>;
   publishDraft(draftId: string, body: FoundryConfigTransitionRequest, filters?: PlatformProjectContextFilters & PlatformProjectAccessOptions & PlatformTenantScope): Promise<FoundryConfigDraftResponse>;
@@ -1260,7 +1225,7 @@ export interface PlatformFoundryConfigService {
   rebuildOntologyProjections(): Promise<FoundryConfigOntologyProjectionRebuildResult>;
   previewOntologyOverlayImport(body: FoundryConfigOntologyOverlayImportRequest): Promise<FoundryConfigOntologyOverlayImportPreview>;
   approveOntologyOverlayImport(body: FoundryConfigOntologyOverlayImportRequest): Promise<FoundryConfigOntologyOverlayApprovalResponse>;
-  listOntologyOverlayApprovals(options: { limit?: number } & PlatformTenantScope): Promise<FoundryConfigOntologyOverlayApprovalRecord[]>;
+  listOntologyOverlayApprovals(options: FoundryConfigOverlayApprovalListOptions): Promise<FoundryConfigOntologyOverlayApprovalRecord[]>;
   importOntologyOverlays(body: FoundryConfigOntologyOverlayImportRequest): Promise<FoundryConfigOntologyOverlayImportResult>;
 }
 
@@ -1568,22 +1533,43 @@ export interface PlatformApplicationRegistryService {
 }
 
 export interface PlatformCodeBuildService {
+  readProposal?(repoId:string,proposalId:string,authority?:import("../../code/build/code_build_dependency_contract.js").CodeBuildAuthorityOptions):Promise<CodeProposalRecord>;
+  readProposals?(repoId:string,limit?:number,authority?:import("../../code/build/code_build_dependency_contract.js").CodeBuildAuthorityOptions):Promise<CodeProposalRecord[]>;
+  readProposalsForRepositories?(repoIds:readonly string[],limit?:number,authority?:import("../../code/build/code_build_dependency_contract.js").CodeBuildAuthorityOptions):Promise<CodeProposalRecord[]>;
+  readChecks?(repoId:string,authority?:import("../../code/build/code_build_dependency_contract.js").CodeBuildAuthorityOptions):Promise<CodeCheck[]>;
+  readBuild?(buildId:string,authority?:import("../../code/build/code_build_dependency_contract.js").CodeBuildAuthorityOptions):Promise<CodeBuildRecord>;
+  readBuilds?(repoId:string|undefined,limit:number,authority?:import("../../code/build/code_build_dependency_contract.js").CodeBuildAuthorityOptions):Promise<CodeBuildRecord[]>;
+  authorizeBuildSourceSelection?(repoId: string, actor: string, snapshot: import("../../code/core/foundry_code.js").CodeBuildSourceSnapshot,
+    authority: import("../../code/build/code_build_dependency_contract.js").CodeBuildAuthorityOptions): Promise<void>;
   listBuilds(repoId?: string, limit?: number): Promise<CodeBuildRecord[]>;
   getBuild(buildId: string): Promise<CodeBuildRecord>;
-  createBuild(repoId: string, actor?: string): Promise<CodeBuildResponse>;
+  createBuild(repoId: string, actor?: string, authority?: import("../../code/build/code_build_dependency_contract.js").CodeBuildAuthorityOptions): Promise<CodeBuildResponse>;
+  createValidationBuild(
+    repoId: string,
+    actor: string,
+    sourceSnapshot: import("../../code/core/foundry_code.js").CodeBuildSourceSnapshot,
+    authority?: import("../../code/build/code_build_dependency_contract.js").CodeBuildAuthorityOptions
+  ): Promise<CodeBuildResponse>;
   resourceImports(repoId: string): Promise<CodeResourceImportsResponse>;
   updateResourceImports(
     repoId: string,
     request: CodeResourceImportsUpdateRequest,
     actor: string
   ): Promise<CodeResourceImportsResponse>;
+  npmDependencies(repoId: string): Promise<CodeNpmDependenciesResponse>;
+  installNpmDependency(
+    repoId: string,
+    request: CodeNpmDependencyInstallRequest,
+    actor: string
+  ): Promise<CodeNpmDependencyInstallResponse>;
   listChecks(repoId: string): Promise<CodeCheck[]>;
   runChecks(
     repoId: string,
     actor?: string,
-    selection?: Partial<Pick<CodeChecksRunRequest, "testPath" | "testName">>
+    selection?: Partial<Pick<CodeChecksRunRequest, "testPath" | "testName">>,
+    authority?: import("../../code/build/code_build_dependency_contract.js").CodeBuildAuthorityOptions
   ): Promise<CodeRunChecksResponse>;
-  startDebugSession(repoId: string, actor: string, request: CodeDebugStartRequest): Promise<CodeDebugSession>;
+  startDebugSession(repoId: string, actor: string, request: CodeDebugStartRequest, authority?: import("../../code/build/code_build_dependency_contract.js").CodeBuildAuthorityOptions): Promise<CodeDebugSession>;
   getDebugSession(sessionId: string, actor: string): CodeDebugSession;
   commandDebugSession(sessionId: string, actor: string, command: CodeDebugCommand): Promise<CodeDebugSession>;
   evaluateDebugSession(
@@ -1594,13 +1580,16 @@ export interface PlatformCodeBuildService {
   ): Promise<CodeDebugEvaluateResponse>;
   previewTypescriptV2Migration(repoId: string): Promise<CodeTypescriptV2MigrationPreview>;
   getLineage(repoId: string): Promise<CodeLineage>;
-  preview(repoId: string, dataset?: string): Promise<CodePreview>;
+  preview(repoId: string, actor: string, request?: CodePreviewRequest, authority?: import("../../code/build/code_build_dependency_contract.js").CodeBuildAuthorityOptions): Promise<CodePreview>;
   createProposal(
     repoId: string,
     request: CodeProposalCreateRequest,
-    branchComparison?: CodeBranchComparison
+    branchComparison?: CodeBranchComparison,
+    validationBuild?: CodeBuildRecord,
+    authority?: import("../../code/build/code_build_dependency_contract.js").CodeBuildAuthorityOptions
   ): Promise<CodeProposalResponse>;
   listProposals(repoId: string, limit?: number): Promise<CodeProposalRecord[]>;
+  listProposalsForRepositories(repoIds: readonly string[], limit?: number): Promise<CodeProposalRecord[]>;
   getProposal(repoId: string, proposalId: string): Promise<CodeProposalRecord>;
   commentOnProposal(repoId: string, proposalId: string, request: CodeProposalCommentRequest): Promise<CodeProposalResponse>;
   reviewProposal(repoId: string, proposalId: string, request: CodeProposalReviewRequest): Promise<CodeProposalResponse>;
@@ -1616,6 +1605,7 @@ export interface PlatformCodeBuildService {
     request: CodeBuildExecuteRequest,
     actor?: string,
     options?: {
+      modelAccess?: import("../../aip_control/aip_control.js").AipModelAccessContext;
       expectedArtifactSha256?: string;
       functionRuntime?: CodeBuildFunctionRuntimeOptions;
       signal?: AbortSignal;
@@ -1643,7 +1633,13 @@ export interface PlatformCodeBuildService {
           request: Record<string, unknown>;
         },
     actor?: string,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    modelAccess?: import("../../aip_control/aip_control.js").AipModelAccessContext,
+    executionBudgetIdentity?: import("../../platform/model-resources/platform_model_execution_budget.js").ModelExecutionIdentity,
+    modelSource?: {
+      publication: import("../../platform/identity/credentials/platform_function_runtime_token.js").PlatformFunctionRuntimeModelPublication;
+      authorize(): Promise<void>;
+    }
   ): Promise<unknown>;
 }
 
@@ -1653,16 +1649,17 @@ export interface PlatformFoundryCodeService {
   getRepository(repoId: string, projectContext?: CodeProjectContext): Promise<CodeRepository>;
   listBranches(repoId: string, projectContext?: CodeProjectContext): Promise<CodeBranch[]>;
   listChecks(repoId: string): Promise<CodeCheck[]>;
-  runChecks(repoId: string, request: CodeChecksRunRequest): Promise<CodeRunChecksResponse>;
+  runChecks(repoId: string, request: CodeChecksRunRequest, authority?: import("../../code/build/code_build_dependency_contract.js").CodeBuildAuthorityOptions): Promise<CodeRunChecksResponse>;
   getChanges(repoId: string, projectContext?: CodeProjectContext): Promise<CodeChangeSummary>;
   getTree(repoId: string, path?: string, recursive?: boolean): Promise<CodeTreeResponse>;
   readFile(repoId: string, path: string): Promise<CodeFile>;
+  listFiles(repoId: string): Promise<CodeFile[]>;
   saveFile(repoId: string, request: CodeFileSaveRequest): Promise<CodeFileSaveResult>;
   listBuilds(options: { repoId?: string; limit: number }): Promise<CodeBuildRecord[]>;
-  createBuild(repoId: string, request: CodeBuildCreateRequest): Promise<CodeBuildResponse>;
+  createBuild(repoId: string, request: CodeBuildCreateRequest, authority?: import("../../code/build/code_build_dependency_contract.js").CodeBuildAuthorityOptions): Promise<CodeBuildResponse>;
   getBuild(buildId: string): Promise<CodeBuildRecord>;
   getLineage(repoId: string): Promise<CodeLineage>;
-  preview(repoId: string, dataset?: string): Promise<CodePreview>;
+  preview(repoId: string, actor: string, request?: CodePreviewRequest): Promise<CodePreview>;
   createProposal(repoId: string, request: CodeProposalCreateRequest): Promise<CodeProposalResponse>;
 }
 
@@ -1672,57 +1669,6 @@ export interface PlatformCodeService {
   builds: PlatformCodeBuildService;
   foundry: PlatformFoundryCodeService;
 }
-
-export interface PlatformMemoryService {
-  snapshot(tenant?: PlatformTenantScope): Promise<PlatformMemorySnapshot>;
-  search(query: string, tenant?: PlatformTenantScope): Promise<PlatformMemorySearchResponse>;
-  ingestLongTurn(request: PlatformLongTurnMemoryIngestRequest): Promise<PlatformLongTurnMemoryIngestResponse>;
-  startLongTurnIngestJob(request: PlatformLongTurnMemoryIngestRequest): Promise<PlatformLongTurnMemoryIngestJobResponse>;
-  listLongTurnIngestJobs(scope: PlatformLongTurnMemoryAccessScope, limit?: number): Promise<PlatformLongTurnMemoryIngestJobsResponse>;
-  getLongTurnIngestJobMetrics(scope: PlatformLongTurnMemoryAccessScope): Promise<PlatformLongTurnMemoryIngestJobMetricsResponse>;
-  getLongTurnIngestJob(jobId: string, scope: PlatformLongTurnMemoryAccessScope): Promise<PlatformLongTurnMemoryIngestJobResponse>;
-  replayLongTurnIngestJob(jobId: string, request: PlatformLongTurnMemoryIngestJobReplayRequest, scope: PlatformLongTurnMemoryAccessScope): Promise<PlatformLongTurnMemoryIngestJobResponse>;
-  runLongTurnIngestJobs(scope: PlatformLongTurnMemoryAccessScope, limit?: number): Promise<PlatformLongTurnMemoryIngestJobDrainResponse>;
-  listLongTurn(scope: PlatformLongTurnMemoryAccessScope): Promise<PlatformLongTurnMemoryIndexResponse>;
-  readLongTurnDataset(
-    datasetId: string,
-    scope: PlatformLongTurnMemoryAccessScope,
-    options?: { signal?: AbortSignal; maxChunks?: number }
-  ): Promise<PlatformLongTurnMemoryDatasetResponse>;
-  deleteLongTurnDataset(
-    datasetId: string,
-    scope: PlatformLongTurnMemoryAccessScope,
-    options?: { collectionName?: string; vectorNamespace?: string }
-  ): Promise<PlatformLongTurnMemoryDeleteResponse>;
-  searchLongTurn(
-    query: string,
-    datasetId: string | undefined,
-    limit: number | undefined,
-    scope: PlatformLongTurnMemoryAccessScope,
-    options?: { signal?: AbortSignal; collectionName?: string; vectorNamespace?: string }
-  ): Promise<PlatformLongTurnMemorySearchResponse>;
-  readLongTurnSourceMedia?(sourceUri: string, scope: PlatformLongTurnMemoryAccessScope): Promise<PlatformLongTurnSourceMediaResponse>;
-  listSkills(tenant?: PlatformTenantScope): Promise<PlatformMemorySkillDescriptor[]>;
-  listSkillsPage(options: { limit: number; cursor?: PlatformMemorySkillCursor } & PlatformTenantScope): Promise<PlatformMemorySkillsResponse>;
-  getSkill(name: string, tenant?: PlatformTenantScope): Promise<PlatformMemorySkillRecord>;
-  listProposals(limit: number, tenant?: PlatformTenantScope): Promise<PlatformMemoryProposalRecord[]>;
-  listProposalsPage(options: { limit: number; cursor?: PlatformMemoryProposalCursor } & PlatformTenantScope): Promise<PlatformMemoryProposalsResponse>;
-  createProposal(request: PlatformMemoryProposalRequest, tenant?: PlatformTenantScope): Promise<PlatformMemoryProposalCreateResponse>;
-  getProposal(proposalId: string, tenant?: PlatformTenantScope): Promise<PlatformMemoryProposalRecord>;
-  approveProposal(proposalId: string, request: PlatformMemoryApprovalRequest, tenant?: PlatformTenantScope): Promise<PlatformMemoryProposalApprovalResponse>;
-  rejectProposal(proposalId: string, request: PlatformMemoryRejectRequest, tenant?: PlatformTenantScope): Promise<PlatformMemoryProposalRejectResponse>;
-}
-
-export type PlatformLongTurnSourceMediaResponse =
-  | {
-      ok: true;
-      contentType: string;
-      body: Uint8Array;
-    }
-  | {
-      ok: false;
-      status: 403 | 404;
-    };
 
 export interface PlatformWorkshopService {
   listDrafts(filters?: PlatformProjectContextFilters & PlatformProjectAccessOptions & PlatformTenantScope): Promise<WorkshopDraftRecord[]>;
@@ -1738,7 +1684,7 @@ export interface PlatformWorkshopService {
     draftId: string,
     request: WorkshopDraftPublishRequest,
     filters?: PlatformProjectContextFilters & PlatformProjectAccessOptions & PlatformTenantScope,
-    internal?: { additionalOperations?: PlatformPersistenceWriteOperation[] }
+    internal?: { additionalOperations?: PlatformPersistenceWriteOperation[]; preparedPublication?: import("../../workshop/workshop_publication_sealing.js").PreparedWorkshopPublication }
   ): Promise<WorkshopPublishedAppRecord>;
   updateSharePolicy?(
     draftId: string,
@@ -1752,11 +1698,38 @@ export interface PlatformWorkshopService {
   ): Promise<WorkshopPublishedAppRecord>;
   searchDocuments?(
     request: WorkshopDocumentSearchRequest,
-    filters?: PlatformProjectContextFilters & PlatformProjectAccessOptions & PlatformTenantScope
+    filters?: PlatformProjectContextFilters & PlatformProjectAccessOptions & PlatformTenantScope & {objectAccess?: PlatformObjectSetAccessRequest; modelAccess?: import("../../aip_control/aip_model_access.js").AipModelAccessContext}
   ): Promise<WorkshopDocumentSearchResponse>;
 }
 
+export interface PlatformWriteProposalCursor {
+  createdAt: string;
+  proposalId: string;
+}
+
+export interface PlatformIntakePageFilters {
+  organizationId: string;
+  spaceId: string;
+  projectId: string;
+  actionTypeIds: string[];
+  stage: "pending" | "completed";
+  before?: PlatformWriteProposalCursor;
+}
+
 export interface PlatformWriteProposalService {
+  /** Internal scheduler-only empty-queue hint; never an execution grant. */
+  hasPendingIntakeCandidates?(scope: { organizationId: string; spaceId: string; projectId: string }): Promise<boolean>;
+  /** The cursor counts storage rows, including rows suppressed by the runtime authority. */
+  listIntakePage?(limit: number, filters: PlatformIntakePageFilters): Promise<{
+    records: WriteProposalRecord[];
+    nextBefore?: PlatformWriteProposalCursor;
+  }>;
+  /** Internal only: resolve an enabled policy from the server-owned policy store. */
+  approveByPolicy?(
+    proposalId: string,
+    policyId: string,
+    filters: PlatformProjectContextFilters & PlatformProjectAccessOptions & PlatformTenantScope
+  ): Promise<WriteProposalResponse>;
   list(
     limit: number,
     filters?: PlatformProjectContextFilters
@@ -1765,11 +1738,15 @@ export interface PlatformWriteProposalService {
       & {
         actionTypeIds?: string[];
         objectFocus?: WriteProposalObjectFocus;
+        parameterEquals?: Record<string, string>;
+        before?: PlatformWriteProposalCursor;
       }
   ): Promise<WriteProposalRecord[]>;
   create(
     request: WriteProposalRequest & PlatformProjectContextFilters & PlatformProjectAccessOptions & PlatformTenantScope,
-    actionType?: ActionTypeDefinition
+    actionType?: ActionTypeDefinition,
+    nativeAccess?: PlatformObjectSetAccessRequest,
+    evidenceOrigin?: import("../../actions/authority/action_evidence_origin.js").ActionEvidenceOriginReference
   ): Promise<WriteProposalResponse>;
   get(proposalId: string, filters?: PlatformProjectContextFilters & PlatformProjectAccessOptions & PlatformTenantScope): Promise<WriteProposalRecord>;
   approve(
@@ -1819,6 +1796,12 @@ export interface PlatformWriteExecutionService {
     limit: number,
     filters?: PlatformProjectContextFilters & PlatformProjectAccessOptions & PlatformTenantScope
   ): Promise<WriteExecutionOutboxRecord[]>;
+  listNotifications?(
+    limit: number,
+    principal: PlatformObjectSetPrincipal,
+    cursor?: string,
+    filters?: PlatformProjectContextFilters & PlatformProjectAccessOptions & PlatformTenantScope
+  ): Promise<ActionNotificationInboxResponse>;
   listOutboxAlerts?(limit: number, filters?: PlatformProjectContextFilters & PlatformProjectAccessOptions & PlatformTenantScope): Promise<WriteExecutionOutboxAlertRecord[]>;
   getOutbox?(
     outboxId: string,
@@ -1843,6 +1826,8 @@ export interface PlatformWriteExecutionService {
 }
 
 export interface PlatformWriteExecutionOptions {
+  /** Server-only dispatch fence; never supplied through business JSON. */
+  authorizeMutation?: () => Promise<void>;
   signal?: AbortSignal;
   /** Exact server-loaded saved Action definition used only for governed Test Run. */
   actionTypeOverride?: ActionTypeDefinition;
@@ -1871,6 +1856,11 @@ export interface PlatformRuntimeServices {
   actionAttachmentCleanupScheduler?: import("../../actions/attachments/action_attachment_cleanup_scheduler.js").ActionAttachmentCleanupScheduler;
   marketplaceInstallationReconciliationScheduler?: import("../../marketplace/installation/marketplace_installation_reconciliation_scheduler.js").MarketplaceInstallationReconciliationScheduler;
   notepadAiJobScheduler?: PlatformNotepadAiJobScheduler;
+  nativeApplicationJobScheduler?: import("./lifecycle/native_application_job_scheduler.js").NativeApplicationJobScheduler;
+  freeApplicationRead?:import("../../platform/applications/read-consumer/free_application_read_consumer.js").PlatformFreeApplicationReadConsumer;
+  freeApplicationLogic?:import("../../platform/applications/logic-consumer/free_application_logic_consumer.js").PlatformFreeApplicationLogicConsumer;
+  freeApplicationConnectorRead?:import("../../platform/applications/connector-read-consumer/free_application_connector_read_consumer.js").PlatformFreeApplicationConnectorReadConsumer;
+  agentSupervisionScheduler?: AgentSupervisionScheduler;
   agentJobScheduler?: PlatformAgentJobScheduler;
   agentSessionCleanupScheduler?: PlatformAgentSessionCleanupScheduler;
   simulationPendingRecoveryScheduler?: SimulationWorkerPendingRecoverySchedulerRuntimeService;
@@ -1892,19 +1882,30 @@ export interface PlatformRuntimeServices {
   simulationWorkerResultQueries?: SimulationWorkerResultQueryRuntimeHandler;
   modelStudio?: PlatformModelStudioService;
   modelResources?: PlatformModelResourceRegistryService;
+  functionModelAuthority?: import("../../platform/model-resources/platform_function_model_authority.js").FunctionModelAuthorityService;
   vectorStore?: PlatformVectorStoreService;
   sqlStudio?: PlatformSqlStudioService;
   pipeline?: PlatformPipelineService;
+  mcpOAuth?: import("../../platform/mcp/oauth/platform_mcp_oauth_contract.js").McpOAuthService;
+  mcpTasks?: import("../../platform/mcp/tasks/platform_mcp_tasks_service.js").PlatformMcpTasksService;
+  mcpOutbound?: import("../../platform/mcp/outbound/mcp_outbound_broker.js").McpOutboundBroker;
+  pipelineBuilds?: import("../../pipeline/builds/pipeline_build_service.js").PipelineBuildService;
+  pipelineBuildWorkerScheduler?: import("../../pipeline/builds/pipeline_build_worker_scheduler.js").PipelineBuildWorkerScheduler;
   pipelineBuildScheduleScheduler?: PipelineBuildScheduleScheduler;
   pipelineEventReplayGovernanceScheduler?: PipelineEventReplayGovernanceScheduler;
   assetGraph?: PlatformAssetGraphService;
   workflowLineage?: PlatformWorkflowLineageService;
+  workflowCatalog?: import("../../workflow_orchestration/workflow_catalog_service.js").WorkflowCatalogService;
+  workflowExecution?: import("../../workflow_orchestration/workflow_execution_runtime.js").WorkflowExecutionRuntime;
   dataConnection?: PlatformDataConnectionService;
   ai?: PlatformAiService;
   tools?: PlatformToolService;
   mcp?: PlatformMcpService;
   actions?: PlatformActionService;
   actionTestRuns?: PlatformActionTestRunService;
+  actionReminders?: import("../../actions/notifications/action_reminder_service.js").ActionReminderService;
+  agentJobReviews?: import("../../platform/agents/jobs/platform_agent_job_review.js").PlatformAgentJobReviewService;
+  actionPrincipals?: import("../../actions/validation/action_principal_assignment_service.js").ActionPrincipalAssignmentService;
   actionSchedules?: import("../../actions/execution/action_side_effect_dispatcher.js").PlatformActionScheduleService;
   actionBranches?: import("../../actions/branching/action_branch_service.js").PlatformActionBranchService;
   foundryConfig?: PlatformFoundryConfigService;
@@ -1920,6 +1921,12 @@ export interface PlatformRuntimeServices {
   agents?: PlatformAgentStudioService;
   logic?: PlatformLogicService;
   documentContent?: PlatformDocumentContentService;
+  cad?: import("../../platform/cad/cad_contract.js").PlatformCadService;
+  media?: import("../../platform/media/platform_media_contract.js").PlatformMediaService;
+  drawingDocuments?: import("../../platform/drawing-documents/drawing_document_contract.js").PlatformDrawingDocumentService;
+  freeApplicationNative?: import("../../platform/applications/native-consumer/free_application_native_consumer.js").PlatformFreeApplicationNativeConsumer;
+  workflowNativeOperations?: import("../../platform/operations/platform_operation_native_workflow_provider.js").NativeWorkflowOperationProvider;
+  maps?: import("../../platform/maps/map_read_contract.js").PlatformMapService;
   writeProposals?: PlatformWriteProposalService;
   writeDryRuns?: PlatformWriteDryRunService;
   writeExecutions?: PlatformWriteExecutionService;

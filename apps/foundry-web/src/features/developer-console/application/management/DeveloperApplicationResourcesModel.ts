@@ -121,7 +121,7 @@ export function cloneSelection(selection: DeveloperApplicationResourceSelection)
 }
 
 export function resourceSelectionsEqual(left: DeveloperApplicationResourceSelection, right: DeveloperApplicationResourceSelection): boolean {
-  const keys: Array<Exclude<keyof DeveloperApplicationResourceSelection, "scope">> = ["objectTypeIds", "interfaceTypeIds", "linkTypeIds", "actionTypeIds", "logicFunctionIds", "platformOperations"];
+  const keys = ["objectTypeIds", "interfaceTypeIds", "linkTypeIds", "actionTypeIds", "logicFunctionIds", "platformOperations"] as const;
   return keys.every((key) => left[key].length === right[key].length && [...left[key]].sort().every((value, index) => value === [...right[key]].sort()[index]));
 }
 

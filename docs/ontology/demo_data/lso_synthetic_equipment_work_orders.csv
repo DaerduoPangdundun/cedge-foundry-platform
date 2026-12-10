@@ -1,2 +1,0 @@
-workOrderId,unitId,sensorId,title,workType,priority,status,assignedTo,createdAt,completedAt
-DEMO-WO-20260720-01,DEMO-RAS-GROW-01,DEMO-SENSOR-DO-01,Verify DO sensor and aeration response,demo_inspection,medium,demo_open,demo-role:shift-supervisor,2026-07-20T15:10:00+08:00,

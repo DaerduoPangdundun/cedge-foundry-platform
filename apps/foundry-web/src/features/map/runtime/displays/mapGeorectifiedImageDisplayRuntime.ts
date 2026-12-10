@@ -5,6 +5,7 @@ import {
 } from "../../model/data/mapGeorectifiedImages";
 import type { MapResolvedGeorectifiedImageDisplay } from "../../model/displays/mapDisplays";
 import type { MapLayerState } from "../../model/shared/mapTypes";
+import {reconcileMapImageSource} from "./mapImageSourceRuntime";
 
 export type MapGeorectifiedImageRuntime = {
   expectedIds: Set<string>;
@@ -38,39 +39,10 @@ export function reconcileMapGeorectifiedImageDisplay(
     const ids = imageRuntimeIds(prefix, image);
     expectedIds.add(ids.source);
     expectedIds.add(ids.raster);
-    const source = map.getSource(ids.source) as maplibregl.ImageSource | undefined;
     const coordinates = mapLibreImageCoordinates(image);
-    if (source) source.updateImage({ url: image.imageUrl, coordinates });
-    else {
-      map.addSource(ids.source, {
-        type: "image",
-        url: image.imageUrl,
-        coordinates
-      });
-    }
-    if (!map.getLayer(ids.raster)) {
-      map.addLayer({
-        id: ids.raster,
-        type: "raster",
-        source: ids.source,
-        metadata: {
-          platformMapLayerId: layer.id,
-          platformObjectImage: true
-        },
-        paint: { "raster-opacity": imageOpacity(image, opacity, filteredObjectKeys, objectOpacityById) }
-      });
-    }
-    map.setPaintProperty(
-      ids.raster,
-      "raster-opacity",
-      imageOpacity(image, opacity, filteredObjectKeys, objectOpacityById)
-    );
-    map.setLayerZoomRange(ids.raster, display.zoom.min, display.zoom.max);
-    map.setLayoutProperty(
-      ids.raster,
-      "visibility",
-      layer.visible && display.visible ? "visible" : "none"
-    );
+    reconcileMapImageSource(map,{sourceId:ids.source,layerId:ids.raster,url:image.imageUrl,coordinates,
+      metadata:{platformMapLayerId:layer.id,platformObjectImage:true},
+      opacity:imageOpacity(image,opacity,filteredObjectKeys,objectOpacityById),zoom:display.zoom,visible:layer.visible&&display.visible});
   }
 
   const hitSourceId = `${prefix}hit-source`;

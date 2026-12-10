@@ -148,7 +148,7 @@ export function MachineryRootInputDrawer({
                     <option value="">{i18n.t("machinery.rootInputs.selectObjectSet")}</option>
                     {candidates.map((objectSet) => (
                       <option key={objectSet.objectSetId} value={objectSet.objectSetId}>
-                        {objectSet.name} ({objectSet.total.toLocaleString()})
+                        {objectSet.name} ({i18n.number(objectSet.total)})
                         {(candidateNameCounts.get(objectSet.name) ?? 0) > 1
                           ? ` · ${compactObjectSetId(objectSet.objectSetId)}`
                           : ""}

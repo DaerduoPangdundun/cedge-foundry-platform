@@ -2,16 +2,38 @@ import type { WorkflowLineageGraphState } from "#shared/workflow-lineage";
 
 export type WorkflowLineageRouteView = "home" | "graph" | "history";
 export type WorkflowLineageGraphEntryMode = "blank" | "saved" | "draft";
-export type WorkflowLineageEntrySource = "aipLogic" | "ontologyManager" | "pipelineBuilder" | "workshop" | "codeRepository";
+export type WorkflowLineageEntrySource = "aipLogic" | "ontologyManager" | "pipelineBuilder" | "workshop" | "codeRepository" | "workflowLineage";
 
 const viewParam = "workflowLineageView";
 const workshopLandingParam = "workflowLineageWorkshopDraftId";
+const artifactParam = "workflowLineageArtifactId";
 const draftSessionPrefix = "foundry.workflow-lineage.draft.v1";
 
 export type WorkflowLineageDraftSession = {
   graph: WorkflowLineageGraphState;
+  graphRevision?: string;
   updatedAt: string;
 };
+
+export function workflowLineageArtifactIdFromHref(href: string, base = "http://localhost"): string {
+  return new URL(href, base).searchParams.get(artifactParam)?.trim() ?? "";
+}
+
+export function workflowLineageArtifactHref(
+  projectId: string,
+  datasetResourceId: string,
+  entrySource: "datasetPreview" | "workflowLineage" = "datasetPreview"
+): string {
+  const params = new URLSearchParams({
+    section: "workflowLineage",
+    projectId,
+    [viewParam]: "graph",
+    [artifactParam]: datasetResourceId,
+    workflowLineageFocusResourceId: datasetResourceId,
+    workflowLineageEntrySource: entrySource
+  });
+  return `/foundry/?${params}`;
+}
 
 export function workflowLineageRouteViewFromHref(
   href: string,
@@ -40,6 +62,9 @@ export function replaceWorkflowLineageRouteView(
   if (typeof window === "undefined") return;
   const url = new URL(window.location.href);
   url.searchParams.delete(workshopLandingParam);
+  url.searchParams.delete(artifactParam);
+  url.searchParams.delete("workflowLineageFocusResourceId");
+  url.searchParams.delete("workflowLineageEntrySource");
   if (view === "home") {
     url.searchParams.delete(viewParam);
     url.searchParams.delete("openSavedGraph");
@@ -76,6 +101,9 @@ export function replaceWorkflowLineageWorkshopLandingRoute(draftId: string): voi
   const url = new URL(window.location.href);
   url.searchParams.set(viewParam, "graph");
   url.searchParams.set(workshopLandingParam, draftId.trim());
+  url.searchParams.delete(artifactParam);
+  url.searchParams.delete("workflowLineageFocusResourceId");
+  url.searchParams.delete("workflowLineageEntrySource");
   url.searchParams.delete("openSavedGraph");
   url.searchParams.delete("resumeDraft");
   window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
@@ -88,6 +116,7 @@ export function replaceWorkflowLineageResourceEntryRoute(
   if (typeof window === "undefined") return;
   const normalizedResourceId = resourceId.trim();
   const url = new URL(window.location.href);
+  url.searchParams.delete(artifactParam);
   url.searchParams.set(viewParam, "graph");
   if (normalizedResourceId) url.searchParams.set("workflowLineageFocusResourceId", normalizedResourceId);
   else url.searchParams.delete("workflowLineageFocusResourceId");
@@ -121,12 +150,14 @@ export function readWorkflowLineageDraftSession(
 
 export function writeWorkflowLineageDraftSession(
   projectId: string | null,
-  graph: WorkflowLineageGraphState
+  graph: WorkflowLineageGraphState,
+  graphRevision?: string
 ): void {
   if (typeof window === "undefined") return;
   try {
     window.sessionStorage.setItem(workflowLineageDraftSessionKey(projectId), JSON.stringify({
       graph,
+      graphRevision,
       updatedAt: new Date().toISOString()
     } satisfies WorkflowLineageDraftSession));
   } catch {

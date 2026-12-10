@@ -1,0 +1,39 @@
+/* Verified publication source: components/PdfOperatorSheetReview.css */
+.cad-native-workflow .cad-operator-sheet-review{border:1px solid #d8e0ec;border-radius:6px;padding:12px;background:#fbfcff;min-width:0}
+.cad-native-workflow .cad-operator-sheet-review>summary{font-weight:600;cursor:pointer;padding:6px 0;overflow-wrap:anywhere}
+.cad-native-workflow .cad-operator-sheet-review>summary>span{display:inline-block;margin-left:12px;font-weight:400;font-size:12px;color:#525f73}
+.cad-native-workflow .cad-operator-sheet-review p{font-size:13px;line-height:1.7;overflow-wrap:anywhere}
+.cad-native-workflow .cad-operator-sheet-review>.cad-operator-exact{margin:8px 0;color:#4c3c18}
+.cad-native-workflow .cad-operator-sheet-review>.cad-operator-provenance{padding:10px 12px;background:#eef3fa;border-left:3px solid #6b86ac;margin:14px 0 0;font-size:12px}
+.cad-native-workflow .cad-operator-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
+.cad-native-workflow .cad-operator-actions button{font-size:12px;padding:7px 10px}
+.cad-native-workflow .cad-operator-actions button[aria-pressed=true]{border-color:#0f62fe;background:#edf4ff}
+.cad-native-workflow .cad-operator-actions small{min-width:0;overflow-wrap:anywhere}
+.cad-native-workflow .cad-operator-pages{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:14px;min-width:0}
+.cad-native-workflow .cad-operator-side{display:grid;align-content:start;gap:10px;min-width:0;border:1px solid #d8e0ec;border-radius:6px;padding:12px;background:white}
+.cad-native-workflow .cad-operator-side>h4{margin:0;font-size:13px;line-height:1.6;overflow-wrap:anywhere}
+.cad-native-workflow .cad-operator-side>.cad-operator-hint{margin:0;min-height:3.4em;font-size:12px}
+.cad-native-workflow .cad-operator-page{display:block;width:100%;height:auto;max-height:440px;background:#fff;border:1px solid #d8e0ec;box-sizing:border-box;cursor:crosshair}
+.cad-native-workflow .cad-operator-page.corners{touch-action:pan-y}
+.cad-native-workflow .cad-operator-page.drag{touch-action:none;user-select:none}
+.cad-native-workflow .cad-operator-sheet-review .cad-operator-coordinates{display:grid;gap:8px;padding:10px;min-width:0}
+.cad-native-workflow .cad-operator-coordinates>legend{font-size:12px;line-height:1.6;max-width:100%;overflow-wrap:anywhere}
+.cad-native-workflow .cad-operator-coordinates>div{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;min-width:0}
+.cad-native-workflow .cad-operator-sheet-review .cad-operator-coordinates label{display:grid;gap:4px;font-size:12px;min-width:0}
+.cad-native-workflow .cad-operator-sheet-review .cad-operator-coordinates input[type=number]{width:100%;max-width:100%;box-sizing:border-box}
+.cad-native-workflow .cad-operator-coordinates>button{justify-self:start;font-size:12px}
+.cad-native-workflow .cad-operator-coordinates>p{margin:0;font-size:12px}
+.cad-native-workflow .cad-operator-sheet-review .cad-operator-text{display:grid;gap:10px;min-width:0}
+.cad-native-workflow .cad-operator-sheet-review .cad-operator-text>label{display:grid;gap:5px;min-width:0;font-size:12px}
+.cad-native-workflow .cad-operator-text input[type=text],.cad-native-workflow .cad-operator-text textarea{width:100%;min-width:0;box-sizing:border-box;border:1px solid #bdcadc;border-radius:4px;padding:8px;background:#fff;color:#172335;font:inherit;resize:vertical}
+.cad-native-workflow .cad-operator-side>.cad-operator-read-region{justify-self:start;max-width:100%;white-space:normal;font-size:12px}
+.cad-native-workflow .cad-operator-sheet-review .cad-operator-error{margin:0;padding:10px;background:#fff1f1;border-left:3px solid #b81932;font-size:12px;color:#8a1024}
+.cad-native-workflow .cad-operator-region{min-width:0}
+.cad-native-workflow .cad-operator-region>.cad-operator-actions{padding:0 10px 10px}
+.cad-native-workflow .cad-operator-region-scroll{width:100%;max-height:420px;overflow:auto;overscroll-behavior:contain;background:#fff;min-width:0}
+.cad-native-workflow .cad-operator-sheet-review .cad-operator-region-scroll>img{display:block;max-width:none;max-height:none;height:auto;object-fit:fill}
+.cad-native-workflow .cad-operator-sheet-review button:focus-visible,.cad-native-workflow .cad-operator-sheet-review input:focus-visible,.cad-native-workflow .cad-operator-sheet-review textarea:focus-visible,.cad-native-workflow .cad-operator-sheet-review summary:focus-visible{outline:2px solid #0f62fe;outline-offset:2px}
+@media(max-width:800px){.cad-native-workflow .cad-operator-pages{grid-template-columns:minmax(0,1fr)}.cad-native-workflow .cad-operator-side{padding:10px}.cad-native-workflow .cad-operator-page{max-height:420px}}
+@media(max-width:520px){.cad-native-workflow .cad-operator-sheet-review{padding:10px}.cad-native-workflow .cad-operator-sheet-review>summary>span{display:block;margin:5px 0 0}.cad-native-workflow .cad-operator-coordinates>div{grid-template-columns:repeat(2,minmax(0,1fr))}.cad-native-workflow .cad-operator-actions{gap:6px}.cad-native-workflow .cad-operator-actions button{padding:7px 9px}.cad-native-workflow .cad-operator-region-scroll{max-height:340px}}
+
+

@@ -1,3 +1,6 @@
+import {createRouteAipModelAccess} from "../http/route_aip_model_access.js";
+import {resourceManagementProjectionDigest} from "../platform/resource-management/resource_management_project_projection.js";
+import {resourceManagementLegacyProjectResponse} from "../platform/resource-management/resource_management_legacy_projection.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { z } from "zod";
 import type {
@@ -13,17 +16,21 @@ import { HttpRouteError, matchRoutePath, readJsonBodyWithSchema, readPositiveInt
 import { requestFiniteNumberSchema, requestIdSchema, requestIsoTimestampSchema, requestNonNegativeIntegerSchema, requestRequiredTextSchema, requestStrictObject } from "../http/request_schema.js";
 import type { PlatformAipControlService } from "../core/runtime/platform_runtime_services.js";
 import {
+  PLATFORM_PERMISSION_PLATFORM_ADMIN,
   PLATFORM_PERMISSION_PROJECT_MANAGE,
-  type PlatformAuthService
+  type PlatformAuthRouteSession,
+  type PlatformAuthService,
+  type PlatformAuthUser
 } from "../platform/identity/platform_auth.js";
 import type { ResolvedPlatformTenantScope } from "../platform/tenancy/platform_tenant_scope.js";
 import type { PlatformProjectAccessOptions, PlatformProjectService } from "../platform/projects/platform_project_contract.js";
-import { projectManageAccessElevation } from "../platform/projects/platform_project_access_elevation.js";
+import { projectManageAccessElevation } from "../platform/projects/access/platform_project_access_elevation.js";
 import {
   buildResourceManagementSummary,
   resourceManagementSummaryForAccess
 } from "../platform/resource-management/resource_management_summary.js";
 import type { PlatformResourceManagementService } from "../platform/resource-management/platform_resource_management.js";
+import { resourceQueuePriorityBranchesSchema } from "../platform/resource-management/resource_management_queue_bindings.js";
 import {
   requireRouteSessionUser,
   routeSessionTenantScope,
@@ -119,6 +126,7 @@ const resourceManagementResourceQueueUpsertRequestSchema = requestStrictObject({
   used: requestNonNegativeIntegerSchema.optional(),
   queued: requestNonNegativeIntegerSchema.optional(),
   projectIds: z.array(requestIdSchema).max(10_000).optional(),
+  priorityBranches: resourceQueuePriorityBranchesSchema,
   defaultQueue: z.boolean().optional()
 }) satisfies z.ZodType<ResourceManagementResourceQueueUpsertRequest>;
 
@@ -130,17 +138,38 @@ export async function handleResourceManagementRoutes(
 ): Promise<boolean> {
   if (!url.pathname.startsWith("/api/resource-management")) return false;
 
+  let readConsumer: ReturnType<typeof createRouteAipModelAccess> | undefined;
   try {
+    if (request.method === "GET") {
+      const session = await requireResourceManagementSession(request, context.auth);
+      readConsumer = createRouteAipModelAccess(request, context.auth!, session);
+      const projectId = queryText(url, "projectId");
+      if (projectId) {
+        const native = requireResourceManagementService(context.resourceManagement);
+        const input = {...resourceManagementTenant(session), projectId, consumer: readConsumer};
+        if (url.pathname === "/api/resource-management/resource-queues" && native.readProjectQueueProjection) {
+          await sendResourceManagementJson(request, response, context, readConsumer, await native.readProjectQueueProjection(input));
+          return true;
+        }
+        if (!native.readProjectProjection) throw new HttpRouteError("project resource management projection is unavailable", 503);
+        const projection = await native.readProjectProjection(input);
+        const body = resourceManagementLegacyProjectResponse(projection, url);
+        const fresh = await native.readProjectProjection(input);
+        if (resourceManagementProjectionDigest(projection) !== resourceManagementProjectionDigest(fresh)) throw new HttpRouteError("project resource management changed during read", 409);
+        await sendResourceManagementJson(request, response, context, readConsumer, body); return true;
+      }
+      if (!sessionHasPlatformPermission(session, PLATFORM_PERMISSION_PLATFORM_ADMIN)) throw new HttpRouteError("platform.admin is required for tenant resource-management reads", 403);
+    }
     if (url.pathname === "/api/resource-management/summary" && request.method === "GET") {
       const projectAccess = await resourceManagementProjectAccess(request, context.auth);
       if (context.resourceManagement?.latestSummarySnapshot) {
         const snapshot = await context.resourceManagement.latestSummarySnapshot(projectAccess);
         if (snapshot) {
-          sendJson(response, resourceManagementSummaryForAccess(snapshot.summary, projectAccess));
+          await sendResourceManagementJson(request, response, context, readConsumer, resourceManagementSummaryForAccess(snapshot.summary, projectAccess));
           return true;
         }
       }
-      sendJson(response, await buildResourceManagementSummary({
+      await sendResourceManagementJson(request, response, context, readConsumer, await buildResourceManagementSummary({
         projects: context.projects,
         aipControl: context.aipControl,
         projectAccess,
@@ -152,7 +181,7 @@ export async function handleResourceManagementRoutes(
       const session = await requireResourceManagementSession(request, context.auth);
       const tenant = resourceManagementTenant(session);
       const service = requireResourceManagementService(context.resourceManagement);
-      sendJson(response, await service.listAipUsage({
+      await sendResourceManagementJson(request, response, context, readConsumer, await service.listAipUsage({
         ...tenant,
         limit: readPositiveIntegerQueryParam(url, "limit", 200),
         ...(queryText(url, "projectId") ? { projectId: queryText(url, "projectId") } : {}),
@@ -165,14 +194,14 @@ export async function handleResourceManagementRoutes(
     if (url.pathname === "/api/resource-management/aip-usage" && request.method === "POST") {
       const session = await requireResourceManagementAdminSession(request, context.auth);
       const body = await readJsonBodyWithSchema(request, resourceManagementAipUsageRecordRequestSchema);
-      sendJson(response, await requireResourceManagementService(context.resourceManagement)
+      await sendResourceManagementJson(request, response, context, readConsumer, await requireResourceManagementService(context.resourceManagement)
         .recordAipUsage(body, session.user.userId, resourceManagementTenant(session)), 201);
       return true;
     }
     if (url.pathname === "/api/resource-management/usage" && request.method === "GET") {
       const session = await requireResourceManagementSession(request, context.auth);
       const tenant = resourceManagementTenant(session);
-      sendJson(response, await requireResourceManagementService(context.resourceManagement).listUsageCost({
+      await sendResourceManagementJson(request, response, context, readConsumer, await requireResourceManagementService(context.resourceManagement).listUsageCost({
         ...tenant,
         limit: readPositiveIntegerQueryParam(url, "limit", 200),
         ...(usageMetricQuery(url) ? { metric: usageMetricQuery(url) } : {}),
@@ -185,13 +214,13 @@ export async function handleResourceManagementRoutes(
     if (url.pathname === "/api/resource-management/usage" && request.method === "POST") {
       const session = await requireResourceManagementAdminSession(request, context.auth);
       const body = await readJsonBodyWithSchema(request, resourceManagementUsageRecordRequestSchema);
-      sendJson(response, await requireResourceManagementService(context.resourceManagement)
+      await sendResourceManagementJson(request, response, context, readConsumer, await requireResourceManagementService(context.resourceManagement)
         .recordUsage(body, session.user.userId, resourceManagementTenant(session)), 201);
       return true;
     }
     if (url.pathname === "/api/resource-management/budgets" && request.method === "GET") {
       const session = await requireResourceManagementSession(request, context.auth);
-      sendJson(response, await requireResourceManagementService(context.resourceManagement)
+      await sendResourceManagementJson(request, response, context, readConsumer, await requireResourceManagementService(context.resourceManagement)
         .listBudgets(resourceManagementTenant(session)));
       return true;
     }
@@ -199,7 +228,7 @@ export async function handleResourceManagementRoutes(
     if (budgetRoute && request.method === "PUT") {
       const session = await requireResourceManagementAdminSession(request, context.auth);
       const body = await readJsonBodyWithSchema(request, resourceManagementBudgetUpsertRequestSchema);
-      sendJson(response, await requireResourceManagementService(context.resourceManagement)
+      await sendResourceManagementJson(request, response, context, readConsumer, await requireResourceManagementService(context.resourceManagement)
         .upsertBudget({
           ...body,
           budgetId: budgetRoute.budgetId
@@ -208,7 +237,7 @@ export async function handleResourceManagementRoutes(
     }
     if (url.pathname === "/api/resource-management/anomaly-detectors" && request.method === "GET") {
       const session = await requireResourceManagementSession(request, context.auth);
-      sendJson(response, await requireResourceManagementService(context.resourceManagement)
+      await sendResourceManagementJson(request, response, context, readConsumer, await requireResourceManagementService(context.resourceManagement)
         .listAnomalyDetectors(resourceManagementTenant(session)));
       return true;
     }
@@ -216,7 +245,7 @@ export async function handleResourceManagementRoutes(
     if (anomalyDetectorRoute && request.method === "PUT") {
       const session = await requireResourceManagementAdminSession(request, context.auth);
       const body = await readJsonBodyWithSchema(request, resourceManagementAnomalyDetectorUpsertRequestSchema);
-      sendJson(response, await requireResourceManagementService(context.resourceManagement)
+      await sendResourceManagementJson(request, response, context, readConsumer, await requireResourceManagementService(context.resourceManagement)
         .upsertAnomalyDetector({
           ...body,
           detectorId: anomalyDetectorRoute.detectorId
@@ -225,19 +254,25 @@ export async function handleResourceManagementRoutes(
     }
     if (url.pathname === "/api/resource-management/resource-queues" && request.method === "GET") {
       const session = await requireResourceManagementSession(request, context.auth);
-      sendJson(response, await requireResourceManagementService(context.resourceManagement)
+      await sendResourceManagementJson(request, response, context, readConsumer, await requireResourceManagementService(context.resourceManagement)
         .listResourceQueues(resourceManagementTenant(session)));
       return true;
     }
     const resourceQueueRoute = matchRoutePath(url, "/api/resource-management/resource-queues/:queueId");
     if (resourceQueueRoute && request.method === "PUT") {
-      const session = await requireResourceManagementAdminSession(request, context.auth);
+      const session = await requireResourceManagementSession(request, context.auth);
+      const permissionError = "platform.admin is required for resource queue writes";
+      if (!sessionHasPlatformPermission(session, PLATFORM_PERMISSION_PLATFORM_ADMIN)) throw new HttpRouteError(permissionError, 403);
       const body = await readJsonBodyWithSchema(request, resourceManagementResourceQueueUpsertRequestSchema);
-      sendJson(response, await requireResourceManagementService(context.resourceManagement)
+      const tenant = resourceManagementTenant(session);
+      const consumer = createRouteAipModelAccess(request, context.auth!, session);
+      const principal = await consumer.resolvePrincipal(session.user.userId, tenant);
+      if (!principal?.permissions?.includes(PLATFORM_PERMISSION_PLATFORM_ADMIN)) throw new HttpRouteError(permissionError, 403);
+      await sendResourceManagementJson(request, response, context, readConsumer, await requireResourceManagementService(context.resourceManagement)
         .upsertResourceQueue({
           ...body,
           queueId: resourceQueueRoute.queueId
-        }, session.user.userId, resourceManagementTenant(session)));
+        }, session.user.userId, tenant));
       return true;
     }
     throw new HttpRouteError("resource management route not found", 404);
@@ -247,9 +282,7 @@ export async function handleResourceManagementRoutes(
   }
 }
 
-type VerifiedResourceManagementSession = Awaited<ReturnType<NonNullable<PlatformAuthService["currentSession"]>>> & {
-  user: NonNullable<Awaited<ReturnType<NonNullable<PlatformAuthService["currentSession"]>>>["user"]>;
-};
+type VerifiedResourceManagementSession = PlatformAuthRouteSession & { user: PlatformAuthUser };
 
 async function requireResourceManagementSession(
   request: IncomingMessage,
@@ -278,7 +311,9 @@ async function resourceManagementProjectAccess(
   return {
     ...tenant,
     actor: session.user.userId,
-    actorGroups: Array.from(new Set([...(session.principal?.groups ?? []), ...(session.user.groups ?? [])])),
+    actorGroups: session.principal?.groups ?? [],
+    actorPermissions: session.principal?.permissions ?? [],
+    actorMarkingIds: session.principal?.markingIds ?? [],
     ...(sessionHasPlatformPermission(session, PLATFORM_PERMISSION_PROJECT_MANAGE)
       ? projectManageAccessElevation(session.user.userId)
       : {})
@@ -312,4 +347,13 @@ function usageMetricQuery(url: URL): ResourceManagementUsageMetricKind | undefin
     return value;
   }
   return undefined;
+}
+
+async function sendResourceManagementJson(request: IncomingMessage, response: ServerResponse, context: ResourceManagementRouteContext, consumer: ReturnType<typeof createRouteAipModelAccess> | undefined, body: unknown, status?: number): Promise<void> {
+  if (request.method === "GET" && !new URL(request.url ?? "/", "http://localhost").searchParams.get("projectId")) {
+    if (!consumer) throw new HttpRouteError("authentication required", 401);
+    const principal = await consumer.resolvePrincipal(consumer.actorId, {organizationId: consumer.organizationId, spaceId: consumer.spaceId});
+    if (!principal?.permissions?.includes(PLATFORM_PERMISSION_PLATFORM_ADMIN)) throw new HttpRouteError("platform.admin is required for tenant resource-management reads", 403);
+  }
+  sendJson(response, body, status);
 }

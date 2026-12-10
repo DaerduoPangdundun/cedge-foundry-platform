@@ -104,8 +104,9 @@ export function DeveloperApplicationTable({
 }
 
 function ApplicationTableSkeleton() {
+  const i18n = useI18n();
   return (
-    <div className="developer-console__table-skeleton" aria-label="Loading applications" role="status">
+    <div className="developer-console__table-skeleton" aria-label={i18n.t("developerConsole.loadingApplications")} role="status">
       {Array.from({ length: 5 }, (_, index) => <span key={index}><i /><i /><i /><i /></span>)}
     </div>
   );

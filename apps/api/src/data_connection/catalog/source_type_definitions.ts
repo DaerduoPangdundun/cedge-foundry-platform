@@ -353,6 +353,21 @@ export const PLATFORM_DATA_CONNECTION_SOURCE_TYPE_DEFINITIONS: DataConnectionSou
     recommended: true
   },
   {
+    id: "public-web-knowledge",
+    name: "Public web knowledge",
+    vendor: "Foundry Platform",
+    family: "Web knowledge",
+    protocol: "HTTPS",
+    status: "beta",
+    description: "Collect approved public websites into citation chunks with source URLs, timestamps and content checksums.",
+    icon: "globe",
+    capabilities: ["Connection test", "HTML and text extraction", "Link discovery", "Robots rules", "Citation snapshots"],
+    workerSupport: ["foundry_worker"],
+    egressSupport: ["direct_egress"],
+    setupRequirements: ["Independent connector service", "Approved HTTPS origins and seeds", "Crawl budgets"],
+    recommended: false
+  },
+  {
     id: "school-knowledge-documents",
     name: "School governed knowledge documents",
     vendor: "Source neutral",

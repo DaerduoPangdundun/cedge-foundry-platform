@@ -30,13 +30,11 @@ export function useFilesExplorerPresentation(i18n: I18nApi) {
     name: i18n.t("files.itemName"),
     noCollections: i18n.t("files.noCollections"),
     noDocumentation: i18n.t("files.noDocumentation"),
-    noPortfolio: i18n.t("files.noPortfolio"),
     noStatus: i18n.t("files.noStatus"),
     noTags: i18n.t("files.noTags"),
     pinned: i18n.t("files.pinned"),
     pinnedDescription: i18n.t("files.pinnedDescription"),
     permanentlyDeleteResource: i18n.t("files.permanentlyDeleteResource"),
-    portfolio: i18n.t("files.portfolio"),
     preview: i18n.t("files.preview"),
     projectOverview: i18n.t("files.projectOverview"),
     projectPointOfContact: i18n.t("files.projectPointOfContact"),
@@ -64,20 +62,11 @@ export function useFilesExplorerPresentation(i18n: I18nApi) {
     return formatLastViewed(record.lastViewed);
   }
 
-  function projectPortfolioLabel(portfolio?: string): string {
-    return portfolio?.trim() || projectText.noPortfolio;
-  }
-
-  function projectLocationLabel(projectName: string, portfolio?: string, projectId = ""): string {
+  function projectLocationLabel(projectName: string, projectId = ""): string {
     return projectLocationLabelFromRecord({
       id: projectId,
-      name: projectName,
-      portfolio: portfolio ?? ""
+      name: projectName
     });
-  }
-
-  function browsePortfolioLabel(record: FileExplorerRecord): string {
-    return projectPortfolioLabel(record.portfolio);
   }
 
   function formatFileSize(value: number): string {
@@ -100,12 +89,10 @@ export function useFilesExplorerPresentation(i18n: I18nApi) {
   }
 
   return {
-    browsePortfolioLabel,
     formatBrowseLastModified,
     formatFileSize,
     formatLastViewed,
     projectLocationLabel,
-    projectPortfolioLabel,
     projectText,
     resourceFileDownloadUrl,
     safeExternalResourceUrl

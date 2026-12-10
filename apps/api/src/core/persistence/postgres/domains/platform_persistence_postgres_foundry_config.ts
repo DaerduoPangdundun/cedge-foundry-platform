@@ -1,28 +1,32 @@
 import { createHash } from "node:crypto";
 import pg from "pg";
 import type {
+  FoundryConfigActionPublicationLookup,
   FoundryConfigAuditAppendOperation,
   FoundryConfigAuditEventListOptions,
   FoundryConfigAuditEventRecord,
+  FoundryConfigBranchDraftScope,
   FoundryConfigDraftListOptions,
   FoundryConfigDraftUpsertOperation,
+  FoundryConfigOverlayApprovalListOptions,
   FoundryConfigOverlayApprovalPage,
   FoundryConfigOverlayApprovalPageOptions,
   FoundryConfigOverlayApprovalUpsertOperation,
+  FoundryConfigPendingOntologyDraftScope,
   FoundryConfigPersistence,
   FoundryConfigPublishedDraftRecord,
   FoundryConfigPublishedDraftListOptions,
   FoundryConfigPublishedDraftUpsertOperation,
   FoundryConfigWorkspaceSetOperation
-} from "../../../../platform/foundry-config/foundry_config_persistence.js";
+} from "../../../../platform/foundry-config/persistence/foundry_config_persistence.js";
 import {
   decodeFoundryConfigDraftCursor,
   decodeFoundryConfigPublishedDraftCursor
-} from "../../../../platform/foundry-config/foundry_config_persistence.js";
+} from "../../../../platform/foundry-config/persistence/foundry_config_persistence.js";
 import type {
   FoundryConfigDraftRecord,
   FoundryConfigOntologyOverlayApprovalRecord
-} from "../../../../platform/foundry-config/foundry_config_types.js";
+} from "../../../../platform/foundry-config/contracts/foundry_config_types.js";
 import type { PlatformTenantScope } from "../../../../platform/tenancy/platform_tenant_scope.js";
 import { platformTenantScope } from "../../../../platform/tenancy/platform_tenant_scope.js";
 import type {
@@ -31,11 +35,12 @@ import type {
 } from "../../platform_persistence_primitives.js";
 import { PlatformPersistenceConflictError } from "../../platform_persistence_helpers.js";
 import { appendPostgresTransaction } from "../platform_persistence_postgres_append.js";
-import { boundedLimit, iso } from "../platform_persistence_postgres_model.js";
+import { boundedLimit, iso, preciseCursorTimestampSql } from "../platform_persistence_postgres_model.js";
 import { serializedPostgresJsonbValue } from "../platform_persistence_postgres_jsonb_batches.js";
 import {
   queryPostgresTenant,
-  setPostgresTenantContext
+  setPostgresTenantContext,
+  withPostgresTenantClient
 } from "../platform_persistence_postgres_tenant.js";
 import type { PlatformResourceStatus, PlatformResourceUpsert } from "../../../../platform/resources/platform_resource_kernel.js";
 import {
@@ -83,8 +88,7 @@ export async function upsertPostgresFoundryConfigDraft(
     await assertFoundryConfigDraftExpectation(client, operation);
   }
   await registerFoundryConfigResourceKind(client, operation, FOUNDRY_CONFIG_DRAFT_RESOURCE_KIND, draft.updatedAt);
-  await upsertPostgresPlatformResource(client, foundryConfigDraftResourceInput(operation));
-  await appendPostgresFoundryConfigTransaction(client, appendTransaction, operation, {
+  const transactionId = await appendPostgresFoundryConfigTransaction(client, appendTransaction, operation, {
     transactionType: operation.expected ? "UPDATE" : "APPEND",
     subjectId: draft.draftId,
     payload: {
@@ -93,6 +97,10 @@ export async function upsertPostgresFoundryConfigDraft(
     },
     createdAt: draft.updatedAt,
     createdBy: draft.publishedBy ?? draft.createdBy
+  });
+  await upsertPostgresPlatformResource(client, {
+    ...foundryConfigDraftResourceInput(operation),
+    foundryConfigDraftTransactionId: transactionId
   });
 }
 
@@ -112,7 +120,8 @@ export async function upsertPostgresFoundryConfigPublishedDraft(
     payload: {
       operationKind: operation.kind,
       recordId: operation.recordId,
-      draft
+      draft,
+      ...(operation.ontologyProjectionWritten ? { ontologyProjectionWritten: true } : {})
     },
     createdAt: draft.publishedAt ?? operation.updatedAt,
     createdBy: draft.publishedBy ?? draft.createdBy
@@ -409,6 +418,17 @@ export async function upsertPostgresFoundryConfigOverlayApproval(
 ): Promise<void> {
   const tenant = await setPostgresTenantContext(client, operation);
   const approval = operation.approval;
+  if (operation.expectedStatus) {
+    const { rows } = await client.query<{ status: string }>(
+      `select status from platform_foundry_config_overlay_approvals
+       where organization_id = $1 and space_id = $2 and namespace = $3 and approval_id = $4
+       for update`,
+      [tenant.organizationId, tenant.spaceId, operation.namespace, approval.approvalId]
+    );
+    if (rows[0]?.status !== operation.expectedStatus) {
+      throw new PlatformPersistenceConflictError("Ontology overlay approval was already consumed or is no longer available");
+    }
+  }
   await client.query(
     `insert into platform_foundry_config_overlay_approvals
       (organization_id, space_id, namespace, approval_id, status, approved_at,
@@ -457,7 +477,7 @@ async function appendPostgresFoundryConfigTransaction(
     createdAt: string;
     createdBy?: string;
   }
-): Promise<void> {
+): Promise<string> {
   const transaction: PlatformPersistenceTransaction<Record<string, unknown>> = {
     namespace: scope.namespace,
     area: "foundry-config",
@@ -472,6 +492,7 @@ async function appendPostgresFoundryConfigTransaction(
     ...(scope.spaceId ? { spaceId: scope.spaceId } : {})
   };
   await appendTransaction(client, transaction);
+  return transaction.transactionId;
 }
 
 function foundryConfigTransactionId(
@@ -523,13 +544,9 @@ function addFoundryConfigBodyFilters(
   if (options.payloadKeys?.length) {
     const payloadKeys = [...new Set(options.payloadKeys.map((key) => key.trim()).filter(Boolean))];
     if (payloadKeys.length) {
-      where.push(`(${payloadKeys.map((key) => {
-        params.push(serializedPostgresJsonbValue(
-          { payload: { [key]: {} } },
-          { valueLabel: "Foundry Config payload filter" }
-        ).json);
-        return `body @> $${params.length}::jsonb`;
-      }).join(" or ")})`);
+      params.push(payloadKeys);
+      where.push("jsonb_typeof(body -> 'payload') = 'object'");
+      where.push(`(body -> 'payload') ?| $${params.length}::text[]`);
     }
   }
 }
@@ -584,6 +601,63 @@ export class PostgresFoundryConfigPersistence implements FoundryConfigPersistenc
       params
     );
     return result.rows.map((row) => row.body as FoundryConfigDraftRecord);
+  }
+
+  async hasActiveBranchDrafts(namespace: string, scope: FoundryConfigBranchDraftScope): Promise<boolean> {
+    await this.ready();
+    const tenant = platformTenantScope(scope);
+    const owners = scope.branchIds.map(branchId => serializedPostgresJsonbValue(
+      { projectId: scope.projectId, branchId }, { valueLabel: "Foundry Config branch owner" }
+    ).json);
+    const result = await queryPostgresTenant<{ active: boolean }>(this.pool, tenant,
+      `select exists (
+         select 1 from platform_resources
+         where organization_id = $1 and space_id = $2 and namespace = $3 and kind_id = $4
+           and body @> any($5::jsonb[])
+           and coalesce(body ->> 'status', '') not in ('published', 'rejected')
+       ) as active`,
+      [tenant.organizationId, tenant.spaceId, namespace, FOUNDRY_CONFIG_DRAFT_RESOURCE_KIND, owners]
+    );
+    return result.rows[0]!.active;
+  }
+
+  async listPendingOntologyDrafts(namespace: string, scope: FoundryConfigPendingOntologyDraftScope): Promise<FoundryConfigDraftRecord[]> {
+    if (scope.branchIds?.length === 0) return [];
+    await this.ready();
+    const owners = ["ontology", "ontology_object_type"].map(kind => serializedPostgresJsonbValue(
+      { projectId: scope.projectId, kind }, { valueLabel: "Pending Ontology draft owner" }
+    ).json);
+    return withPostgresTenantClient(this.pool, scope, async (client, tenant) => {
+      await client.query("begin transaction isolation level repeatable read read only");
+      try {
+        const prefix: unknown[] = [tenant.organizationId, tenant.spaceId, namespace, FOUNDRY_CONFIG_DRAFT_RESOURCE_KIND, owners];
+        const branchFilter = scope.branchIds
+          ? ` and coalesce(nullif(body ->> 'branchId', ''), 'main') = any($${prefix.push(scope.branchIds)}::text[])`
+          : "";
+        const pageSize = 100;
+        const drafts: FoundryConfigDraftRecord[] = [];
+        let after = "";
+        while (true) {
+          const page = await client.query<{ resource_id: string; body: FoundryConfigDraftRecord }>(
+            `select resource_id, body from platform_resources
+             where organization_id = $1 and space_id = $2 and namespace = $3 and kind_id = $4
+               and body @> any($5::jsonb[]) and body ->> 'status' in ('draft', 'validated', 'in_review')${branchFilter}
+               and resource_id > $${prefix.length + 1}
+             order by resource_id
+             limit $${prefix.length + 2}`,
+            [...prefix, after, pageSize]
+          );
+          drafts.push(...page.rows.map(row => row.body));
+          if (page.rows.length < pageSize) break;
+          after = page.rows.at(-1)!.resource_id;
+        }
+        await client.query("commit");
+        return drafts;
+      } catch (error) {
+        await client.query("rollback").catch(() => undefined);
+        throw error;
+      }
+    });
   }
 
   async getPublishedDraft(
@@ -688,6 +762,35 @@ export class PostgresFoundryConfigPersistence implements FoundryConfigPersistenc
     }));
   }
 
+  async listActionTypePublications(
+    namespace: string,
+    lookup: FoundryConfigActionPublicationLookup
+  ): Promise<FoundryConfigDraftRecord[]> {
+    await this.ready();
+    const tenant = platformTenantScope(lookup);
+    const projectId = lookup.projectId || undefined;
+    const params = [tenant.organizationId, tenant.spaceId, namespace, createHash("sha256").update(lookup.actionTypeId).digest()];
+    if (projectId) params.push(createHash("sha256").update(projectId).digest());
+    const result = await queryPostgresTenant<{ body: FoundryConfigDraftRecord; record_id: string }>(
+      this.pool,
+      tenant,
+      `select resource.metadata ->> 'recordId' as record_id, resource.body
+       from platform_foundry_config_action_publications publication
+       join platform_resources resource
+         on resource.organization_id = publication.organization_id and resource.space_id = publication.space_id
+          and resource.namespace = publication.namespace and resource.resource_id = publication.publication_resource_id
+       where publication.organization_id = $1 and publication.space_id = $2 and publication.namespace = $3
+         and publication.action_type_key = $4${projectId ? " and publication.draft_project_key = $5" : ""}
+         and resource.kind_id = 'platform.foundry-config.published-draft'
+       order by (resource.metadata ->> 'publishedAt')::timestamptz,
+                resource.metadata ->> 'draftId', resource.metadata ->> 'publishedVersion', resource.metadata ->> 'recordId'`,
+      params
+    );
+    return result.rows
+      .filter(({ body }) => !projectId || body.projectId === projectId)
+      .map(({ body, record_id }) => ({ ...body, recordId: record_id }));
+  }
+
   async listPublishedOntologyDrafts(
     namespace: string,
     tenantScope: PlatformTenantScope = {}
@@ -763,22 +866,10 @@ export class PostgresFoundryConfigPersistence implements FoundryConfigPersistenc
 
   async listOverlayApprovals(
     namespace: string,
-    options: { limit?: number } & PlatformTenantScope = {}
+    options: FoundryConfigOverlayApprovalListOptions = {}
   ): Promise<FoundryConfigOntologyOverlayApprovalRecord[]> {
-    await this.ready();
-    const tenant = platformTenantScope(options);
-    const limit = boundedLimit(options.limit ?? 20, 20, 500);
-    const result = await queryPostgresTenant(
-      this.pool,
-      tenant,
-      `select payload
-       from platform_foundry_config_overlay_approvals
-       where organization_id = $1 and space_id = $2 and namespace = $3
-       order by updated_at desc, approval_id desc
-       limit $4`,
-      [tenant.organizationId, tenant.spaceId, namespace, limit]
-    );
-    return result.rows.map((row) => row.payload as FoundryConfigOntologyOverlayApprovalRecord);
+    const { approvals } = await this.listOverlayApprovalsPage(namespace, options);
+    return approvals;
   }
 
   async listOverlayApprovalsPage(
@@ -800,15 +891,21 @@ export class PostgresFoundryConfigPersistence implements FoundryConfigPersistenc
     if (cursor) {
       values.push(cursor.updatedAt, cursor.approvalId);
     }
+    let digestWhere = "";
+    if (options.artifactDigest) {
+      values.push(options.artifactDigest);
+      digestWhere = `and artifact_digest = $${values.length}`;
+    }
     values.push(limit + 1);
     const limitParam = values.length;
     const result = await queryPostgresTenant(
       this.pool,
       tenant,
-      `select approval_id, updated_at, payload
+      `select approval_id, updated_at, payload, ${preciseCursorTimestampSql("updated_at")}
        from platform_foundry_config_overlay_approvals
        where organization_id = $1 and space_id = $2 and namespace = $3
        ${cursorWhere}
+       ${digestWhere}
        order by updated_at desc, approval_id desc
        limit $${limitParam}`,
       values
@@ -818,7 +915,7 @@ export class PostgresFoundryConfigPersistence implements FoundryConfigPersistenc
     const last = result.rows.length > limit ? rows.at(-1) : undefined;
     return {
       approvals,
-      ...(last ? { nextCursor: { updatedAt: iso(last.updated_at), approvalId: last.approval_id as string } } : {})
+      ...(last ? { nextCursor: { updatedAt: last.cursor_timestamp ?? iso(last.updated_at), approvalId: last.approval_id as string } } : {})
     };
   }
 

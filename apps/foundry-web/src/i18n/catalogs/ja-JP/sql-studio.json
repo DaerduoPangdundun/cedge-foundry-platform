@@ -1,4 +1,10 @@
 {
+  "sqlStudio.publishedSource.changedBeforePublish": "ワークシートが変更されました。公開する前に再読み込みし、保存済みの SQL を確認してください。",
+  "sqlStudio.publishedSource.detailDescription": "SQL Studio で選択した公開バージョンのソースを開きます。",
+  "sqlStudio.publishedSource.openWorksheet": "ワークシートを開く",
+  "sqlStudio.publishedSource.title": "公開済み SQL ソース",
+  "sqlStudio.publishedSource.unavailable": "このバージョンの公開済み SQL ソースは利用できません。",
+  "sqlStudio.publishedSource.worksheetVersion": "ワークシート v{version}",
   "sqlStudio.actions": "操作",
   "sqlStudio.ai.append": "追加",
   "sqlStudio.ai.apply": "反映",
@@ -523,6 +529,7 @@
   "sqlStudio.result.visibleRowsSelectedForCopy": "表示中の行を選択しました",
   "sqlStudio.result.visibleRowsSelectionLabel": "表示中の結果行 CSV",
   "sqlStudio.routeTableUnavailable": "SQL テーブル {table} はこの案件では利用できません。",
+  "sqlStudio.routeWorksheetUnavailable": "SQL ワークシート {worksheet} はこの案件では利用できません。",
   "sqlStudio.rowNumber": "行番号",
   "sqlStudio.run": "実行",
   "sqlStudio.runMenu": "実行操作",

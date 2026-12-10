@@ -5,7 +5,7 @@ import type {
   PlatformApplicationWorkbenchListOptions,
   PlatformApplicationWorkbenchPersistence,
   PlatformApplicationWorkbenchUpsertOperation
-} from "../../../../platform/applications/platform_application_workbench_persistence.js";
+} from "../../../../platform/applications/workbench/platform_application_workbench_persistence.js";
 import type { PlatformApplicationWorkbenchRecord } from "#shared/applications";
 import { platformTenantScope } from "../../../../platform/tenancy/platform_tenant_scope.js";
 import { mappedPostgresValues } from "../platform_persistence_postgres_jsonb_batches.js";

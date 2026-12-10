@@ -223,7 +223,10 @@ async function reconcileLockedInstallation(input: {
     && installation.job?.phase === "awaiting_review";
   const awaitingBuild = installation.status === "installing"
     && installation.job?.phase === "building_outputs";
-  if (!awaitingReview && !awaitingBuild) {
+  const runtimePlugin = installation.activation?.runtime.plugin ?? installation.productSnapshot?.runtimePlugin;
+  const legacyRuntimeActivation = installation.status === "installed" && runtimePlugin !== undefined
+    && (!installation.activation?.runtime.activationId || !runtimePlugin.moduleSha256 || !runtimePlugin.descriptorVersion);
+  if (!awaitingReview && !awaitingBuild && !legacyRuntimeActivation) {
     if (skipUnchanged) return undefined;
     return marketplaceInstallationResponseFromWrite(
       installation,
@@ -379,13 +382,13 @@ async function reconcileLockedInstallation(input: {
     activationStatus = "failed";
     failureReason = `Marketplace installation draft review was rejected: ${rejectedDraftIds.join(", ")}`;
   } else if (!pendingDraftIds.length) {
-    runtime = await marketplaceRuntimeActivation(appRoot, product);
+    runtime = await marketplaceRuntimeActivation(appRoot, product, {persistence, runtimePluginOperations: runtimeContext.runtimePluginOperations});
     if (runtime.status === "failed_registry_activation") {
       status = "failed";
       phase = "failed";
       activationStatus = "failed";
       failureReason = runtime.reason;
-    } else {
+    } else if (runtime.status === "active" || runtime.status === "not_required") {
       status = "installed";
       phase = "completed";
       activationStatus = "active";

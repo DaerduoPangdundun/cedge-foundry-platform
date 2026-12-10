@@ -7,7 +7,7 @@ import {
   InputGroup,
   TextArea
 } from "@blueprintjs/core";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import type { I18nApi } from "../../../i18n";
 
 export function PipelineCreateBranchDialog({
@@ -25,6 +25,7 @@ export function PipelineCreateBranchDialog({
   const [globalBranchName, setGlobalBranchName] = useState("");
   const [globalBranchNameCustomized, setGlobalBranchNameCustomized] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const formId = useId();
 
   useEffect(() => {
     if (!isOpen) return;
@@ -34,7 +35,7 @@ export function PipelineCreateBranchDialog({
   }, [isOpen]);
 
   const submit = async () => {
-    if (!name.trim()) return;
+    if (submitting || !name.trim()) return;
     setSubmitting(true);
     const created = await onCreate(name.trim(), globalBranchName.trim() || name.trim());
     setSubmitting(false);
@@ -45,10 +46,11 @@ export function PipelineCreateBranchDialog({
     <Dialog isOpen={isOpen} onClose={onClose} title={i18n.t("pipeline.branch.createTitle")}>
       <DialogBody>
         <p>{i18n.t("pipeline.branch.createDescription")}</p>
-        <FormGroup label={i18n.t("pipeline.branch.name")}>
+        <FormGroup label={i18n.t("pipeline.branch.name")} labelFor={`${formId}-branch`}>
           <InputGroup
             autoFocus
             disabled={submitting}
+            id={`${formId}-branch`}
             leftIcon="git-branch"
             onChange={(event) => {
               const nextName = event.currentTarget.value;
@@ -65,9 +67,11 @@ export function PipelineCreateBranchDialog({
         <FormGroup
           helperText={i18n.t("pipeline.branch.globalBranchDescription")}
           label={i18n.t("pipeline.branch.globalBranchName")}
+          labelFor={`${formId}-global-branch`}
         >
           <InputGroup
             disabled={submitting}
+            id={`${formId}-global-branch`}
             leftIcon="globe-network"
             onChange={(event) => {
               setGlobalBranchName(event.currentTarget.value);
@@ -115,6 +119,7 @@ export function PipelineCreateProposalDialog({
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const formId = useId();
 
   useEffect(() => {
     if (!isOpen) return;
@@ -123,7 +128,7 @@ export function PipelineCreateProposalDialog({
   }, [initialDescription, isOpen]);
 
   const submit = async () => {
-    if (!title.trim()) return;
+    if (submitting || !title.trim()) return;
     setSubmitting(true);
     const created = await onCreate(title.trim(), description.trim());
     setSubmitting(false);
@@ -134,18 +139,20 @@ export function PipelineCreateProposalDialog({
     <Dialog isOpen={isOpen} onClose={onClose} title={i18n.t("pipeline.proposal.createTitle")}>
       <DialogBody>
         <p>{i18n.t("pipeline.proposal.createDescription", { branch: branchName })}</p>
-        <FormGroup label={i18n.t("pipeline.proposal.title")}>
+        <FormGroup label={i18n.t("pipeline.proposal.title")} labelFor={`${formId}-title`}>
           <InputGroup
             autoFocus
             disabled={submitting}
+            id={`${formId}-title`}
             onChange={(event) => setTitle(event.currentTarget.value)}
             value={title}
           />
         </FormGroup>
-        <FormGroup label={i18n.t("pipeline.proposal.description")}>
+        <FormGroup label={i18n.t("pipeline.proposal.description")} labelFor={`${formId}-description`}>
           <TextArea
             disabled={submitting}
             fill
+            id={`${formId}-description`}
             onChange={(event) => setDescription(event.currentTarget.value)}
             rows={5}
             value={description}

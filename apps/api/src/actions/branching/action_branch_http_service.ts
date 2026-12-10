@@ -2,6 +2,7 @@ import type {
   PlatformActionBranchCatalogRecord,
   PlatformActionBranchService
 } from "./action_branch_service.js";
+import { ontologyScopedResourceKey, type OntologyBranchObjectIndexEntry } from "#shared/ontology";
 import {
   boundedPlatformAuthoritativeTimeout as boundedTimeout,
   createPlatformAuthoritativeHttpClient,
@@ -19,28 +20,6 @@ export interface PlatformGlobalBranchingHttpServiceConfig {
   endpoint: string;
   bearerTokenFile: string;
   timeoutMs?: number;
-}
-
-interface PlatformGlobalBranchingResolveResponse {
-  ok: true;
-  kind: "global_branching_action_branch";
-  branch: {
-    source: "global_branching";
-    branchName: string;
-    projectId: string;
-    organizationId: string;
-    spaceId: string;
-    branchOwnerId: string;
-    status: "active" | "closed";
-    catalogRevision: string;
-  };
-  authorization: {
-    actorId: string;
-    allowed: true;
-  };
-  ontologyIndex: {
-    objectTypeIds: string[];
-  };
 }
 
 export function configuredPlatformActionBranchService(
@@ -120,6 +99,9 @@ function validatedRecord(
     ontologyIndex.objectTypeIds,
     "ontologyIndex.objectTypeIds"
   );
+  const objectTypeIndexStates = ontologyIndex.objectTypes === undefined
+    ? undefined
+    : readObjectTypeIndexStates(ontologyIndex.objectTypes);
   const record: PlatformActionBranchCatalogRecord = {
     source: exactText(branch.source, "global_branching", "branch.source"),
     branchName: exactText(branch.branchName, expected.branchName, "branch.branchName"),
@@ -132,12 +114,39 @@ function validatedRecord(
       ? branch.status
       : invalid("branch.status"),
     indexedObjectTypeIds,
+    ...(objectTypeIndexStates ? { objectTypeIndexStates } : {}),
     catalogRevision: requiredText(branch.catalogRevision, "branch.catalogRevision")
   };
   if (authorization.allowed !== true) {
     throw new Error("Global Branching resolve did not authorize the requesting actor");
   }
   return record;
+}
+
+function readObjectTypeIndexStates(value: unknown): OntologyBranchObjectIndexEntry[] {
+  if (!Array.isArray(value)) return invalid("ontologyIndex.objectTypes");
+  const seen = new Set<string>();
+  return value.map((entry): OntologyBranchObjectIndexEntry => {
+    if (!isRecord(entry)) return invalid("ontologyIndex.objectTypes[]");
+    const objectTypeId = requiredText(entry.objectTypeId, "ontologyIndex.objectTypes[].objectTypeId");
+    const resourceId = entry.resourceId === undefined
+      ? undefined : requiredText(entry.resourceId, "ontologyIndex.objectTypes[].resourceId");
+    const resourceType = entry.resourceType === undefined
+      ? undefined : requiredText(entry.resourceType, "ontologyIndex.objectTypes[].resourceType");
+    const { status } = entry;
+    if (status !== "ready" && status !== "indexing" && status !== "not_indexed" && status !== "failed") {
+      return invalid("ontologyIndex.objectTypes[].status");
+    }
+    const key = ontologyScopedResourceKey({ id: objectTypeId, resourceId, resourceType });
+    if (seen.has(key)) return invalid("ontologyIndex.objectTypes duplicate identity");
+    seen.add(key);
+    return {
+      objectTypeId,
+      ...(resourceId ? { resourceId } : {}),
+      ...(resourceType ? { resourceType } : {}),
+      status
+    };
+  });
 }
 
 function invalid(field: string): never {

@@ -6,7 +6,9 @@ import {
   contourSuggestedPreviewColumns
 } from "../AnalysisViewModel";
 import type { ContourJoinMode } from "../ContourAnalysisCatalogModel";
-import { buildContourJoinedTable } from "../ContourJoinTableModel";
+import { contourDatasetJoin } from "../services/contourDatasetJoin";
+import { useContourDatasetSource } from "./useContourDatasetSource";
+import { useContourFilterRuntime } from "./useContourFilterRuntime";
 import {
   contourConvertTypesTable,
   contourFilterTable,
@@ -220,18 +222,37 @@ export function useContourWorkspaceDerivedTables({
     () => contourConvertTypesTable(findReplaceDataTable, convertTypesSavedConfig ?? convertTypesConfig),
     [convertTypesConfig, convertTypesSavedConfig, findReplaceDataTable]
   );
-  const filterDataTable = useMemo(
-    () => contourFilterTable(convertTypesDataTable, filterConfig, parameters),
-    [convertTypesDataTable, filterConfig, parameters]
+  const filterRuntime = useContourFilterRuntime(filterConfig.rules.some(rule=>Boolean(rule.valueSource)),table);
+  const sourceFilterDataTable = useMemo(
+    () => filterConfig.inputStage === "join" ? convertTypesDataTable : contourFilterTable(convertTypesDataTable, filterConfig, parameters,filterRuntime.values),
+    [convertTypesDataTable, filterConfig, parameters,filterRuntime.values.currentUser,filterRuntime.values.now,filterRuntime.values.dayStart,filterRuntime.values.nextDayStart]
   );
 
   const activePathName = isResultingSetPath ? resultingSetPathName : datasetName;
-  const activePathTable = isResultingSetPath ? filterDataTable : table;
-  const joinDataTable = useMemo(
-    () => buildContourJoinedTable(activePathTable, joinAppliedDatasetName, joinAppliedIncomingColumns, joinAppliedConfig, joinMode),
-    [activePathTable, joinAppliedConfig, joinAppliedDatasetName, joinAppliedIncomingColumns, joinMode]
-  );
-  const unionInputTable = hasJoinBoard ? joinDataTable : activePathTable;
+  const activePathTable = filterConfig.inputStage === "join" ? convertTypesDataTable : isResultingSetPath ? sourceFilterDataTable : table;
+  const incomingSource = useContourDatasetSource(joinAppliedConfig?.source ?? null);
+  const joined = useMemo(() => {
+    if (!joinAppliedDatasetName) return {table:activePathTable,error:null};
+    const empty = {...activePathTable,rows:[],totalRows:0};
+    if (!incomingSource.data) return {table:empty,error:incomingSource.error};
+    if (!joinAppliedConfig) return {table:empty,error:null};
+    try {
+      return {table:contourDatasetJoin(activePathTable,incomingSource.data.table,{
+        keys:joinAppliedConfig.matchConditions.map(k=>({left:k.currentColumn,right:k.incomingColumn})),
+        columns:joinAppliedIncomingColumns.map(source=>({source,output:joinAppliedConfig.incomingPrefixEnabled ? joinAppliedConfig.incomingPrefix+source : source})),
+        mode:joinMode==='intersection'?'inner':joinMode==='switchToDataset'?'right':joinMode==='fullJoin'?'full':'left',
+        match:joinAppliedConfig.matchMode,deduplicateRight:joinAppliedConfig.removeDuplicateIncomingRows
+      }),error:null};
+    } catch(error) {return {table:empty,error:error instanceof Error?error.message:String(error)};}
+  },[activePathTable,joinAppliedConfig,joinAppliedDatasetName,joinAppliedIncomingColumns,joinMode,incomingSource.data,incomingSource.error]);
+  const joinDataTable = joined.table;
+  const filterInputTable = filterConfig.inputStage === "join"
+    ? hasJoinBoard ? joinDataTable : {...table,columns:[],rows:[],totalRows:0}
+    : convertTypesDataTable;
+  const filterDataTable = useMemo(()=>filterConfig.inputStage === "join"
+    ? contourFilterTable(filterInputTable,filterConfig,parameters,filterRuntime.values) : sourceFilterDataTable,
+    [filterInputTable,filterConfig,parameters,sourceFilterDataTable,filterRuntime.values.currentUser,filterRuntime.values.now,filterRuntime.values.dayStart,filterRuntime.values.nextDayStart]);
+  const unionInputTable = hasFilterBoard && filterConfig.inputStage === "join" ? filterDataTable : hasJoinBoard ? joinDataTable : activePathTable;
   const unionDataTable = useMemo(
     () => contourUnionRowsTable(unionInputTable, unionState),
     [unionInputTable, unionState]
@@ -364,6 +385,7 @@ export function useContourWorkspaceDerivedTables({
       : i18n.t("contourAnalysis.untitledJoinBoard"));
   const joinState: ContourJoinState | null = joinAppliedDatasetName && joinAppliedConfig
     ? {
+      source: joinAppliedConfig.source,
       selectedDatasetName: joinAppliedDatasetName,
       mode: joinMode,
       incomingColumns: joinAppliedIncomingColumns,
@@ -511,12 +533,17 @@ export function useContourWorkspaceDerivedTables({
     expressionDataTitle,
     expressionInputTable,
     filterDataTable,
+    filterInputTable,
     filterDataTitle,
     finalExpressionDataTable,
     findReplaceDataTable,
     findReplaceDataTitle,
     histogramHandoffTable,
     joinDataTable,
+    joinSourceError: joined.error,
+    joinSourceLoading: incomingSource.loading,
+    filterRuntimeError: filterRuntime.error,
+    refreshJoinSource: incomingSource.refresh,
     joinDataTableSizeLabel,
     joinDataTitle,
     joinState,

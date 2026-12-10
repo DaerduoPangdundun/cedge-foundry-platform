@@ -1,3 +1,4 @@
+import { isCompactProjectFileRowEvent } from "./platform_dataset_kernel_project_file_row_event_storage.js";
 import {
   randomUUID, isDeepStrictEqual,
   summarizeLogicFunctionRuns, PlatformPersistenceEvent,
@@ -84,8 +85,7 @@ import {
   PlatformMemoryLongTurnIngestJobPageOptions, PlatformMemoryLongTurnIngestJobQueuePointerPageOptions,
   PlatformMemorySettingsRecord, PersistedToolResultRecord,
   AiScenarioRunRecord, SqlStudioWorkspaceStateRecord,
-  SqlStudioHistoryItem, PersistedCheckoutIntentRecord,
-  PersistedSubscriptionRecord, PlatformSubscriptionPersistence,
+  SqlStudioHistoryItem,
   PlatformAssetGraphPersistedSnapshot, platformAssetGraphPersistedSnapshot,
   PlatformResourceManagementPersistence, platformAgentJobHasRuntimeContinuationClaimAffinity,
   PlatformAgentProviderUsageState, PlatformAgentRuntimeSessionFileRecord,
@@ -123,7 +123,6 @@ import {
   compareProjectResourceFileMetadata, compareProjectResourceFileCursor,
   compareProjectResourceFileTransaction, compareProjectResourceFileTransactionCursor,
   compareProjectResourceFileBranch, projectResourceFileTransactionViewKey,
-  subscriptionKey, subscriptionCheckoutIntentKey,
   resourceManagementKey, resourceManagementKeyPrefix,
   listMemoryResourceManagementRecords, boundedResourceManagementLimit,
   recordKey, valueKey,
@@ -212,14 +211,14 @@ export function createMemoryCorePersistence(context: MemoryPlatformPersistenceCo
     dataConnectionOperations, dataConnectionSourceAccesses, dataConnectionSyncRuns, dataConnectionSyncSnapshots,
     dataConnectionSyncSchedules, dataConnectionSourceMirrors, dataConnectionSourceMirrorRuns, dataConnectionSourceMirrorCheckpoints,
     dataConnectionMirrorSchemaSnapshots, dataConnectionMirrorSchemaReviews, dataConnectionMirroredDatasetRows, dataConnectionMirroredDatasetRowEvents,
-    dataConnectionWriteBackProposals, agentSessions, toolResults, memorySettings,
+    dataConnectionWriteBackProposals, toolResults, memorySettings,
     memoryEntries, memoryProposals, memorySkills, memoryLongTurnIngestJobs,
-    memoryLongTurnIngestJobQueuePointers, scenarioRuns, aipControlSettings, sqlStudioStates,
+    scenarioRuns, aipControlSettings, sqlStudioStates,
     sqlStudioHistory, applicationWorkbenchApps, applicationWorkbenchVersions, modelStudioModels,
     modelStudioTrainingJobs, modelResourceRegistries, platformSecrets, marketplaceInstallations,
     workshopDrafts, workshopPublishedApps, controlPanelApprovals, projectResourceFiles,
     projectResourceFileTransactions, projectResourceFileTransactionViews, projectResourceFileBranches, writeProposals,
-    writeExecutionOutbox, subscriptions, subscriptionCheckoutIntents, resourceManagementAipUsage,
+    writeExecutionOutbox, resourceManagementAipUsage,
     resourceManagementUsage, resourceManagementBudgets, resourceManagementAnomalyDetectors, resourceManagementResourceQueues,
     governedWriteEvents, materializationJobs, pipelineEventReplayGovernanceAlerts, pipelineEventReplayGovernanceRuns,
     status, rememberProjectResourceFileTransaction, appendFoundryConfigTransaction, ontologyDefinitionKey,
@@ -436,6 +435,16 @@ export function createMemoryCorePersistence(context: MemoryPlatformPersistenceCo
       upsertMaterializationJob: async (namespace, job, tenant = {}) => {
         materializationJobs.set(materializationJobKey({ namespace, jobId: job.jobId, ...tenant }), job);
       },
+      enqueueMaintenanceJob: async (namespace, job, tenant = {}) => {
+        if (job.status !== "queued") throw new Error("Maintenance admission requires a queued job");
+        const prefix = materializationJobKeyPrefix({ namespace, ...tenant });
+        for (const [key, existing] of materializationJobs) {
+          if (key.startsWith(prefix) && existing.kind === job.kind && existing.materializationId === job.materializationId
+            && (existing.status === "queued" || existing.status === "running")) return existing;
+        }
+        materializationJobs.set(materializationJobKey({ namespace, jobId: job.jobId, ...tenant }), job);
+        return job;
+      },
       completeMaterializationJob: async (namespace, job, tenant = {}) => {
         return completeMemoryMaterializationJob(namespace, job, tenant);
       },
@@ -567,6 +576,11 @@ export function createMemoryCorePersistence(context: MemoryPlatformPersistenceCo
         const key = { ...scope, area: NOTEPAD_AI_JOB_AREA, recordType: NOTEPAD_AI_JOB_RECORD_TYPE, recordId: jobId };
         return (records.get(recordKey(key))?.payload as NotepadAiJobRecord | undefined) ?? null;
       },
+      getDocumentJobByProposalId: async (scope, projectId, documentId, proposalId) => {
+        const jobs = Array.from(records.values()).filter(record => record.namespace === scope.namespace && record.area === NOTEPAD_AI_JOB_AREA && record.recordType === NOTEPAD_AI_JOB_RECORD_TYPE && sameTenant(record, scope))
+          .map(record => record.payload as NotepadAiJobRecord).filter(job => job.projectId === projectId && job.documentId === documentId && job.proposalId === proposalId);
+        if (jobs.length > 1) throw new Error("Notepad AI proposal has conflicting job ownership"); return jobs[0] ?? null;
+      },
       listDocumentJobs: async (scope, projectId, documentId, limit) => Array.from(records.values())
         .filter((record) => record.area === NOTEPAD_AI_JOB_AREA
           && record.recordType === NOTEPAD_AI_JOB_RECORD_TYPE
@@ -611,6 +625,16 @@ export function createMemoryCorePersistence(context: MemoryPlatformPersistenceCo
         records.set(recordKey(key), { ...current, payload: renewed });
         return renewed;
       },
+      interruptExpiredJob: async (scope, job, expected) => {
+        assertNotepadAiExpiredInterruption(job, expected);
+        const tenant = platformTenantScope(scope);
+        const key = {...scope, ...tenant, area: NOTEPAD_AI_JOB_AREA, recordType: NOTEPAD_AI_JOB_RECORD_TYPE, recordId: job.jobId};
+        const current = records.get(recordKey(key)) as PlatformPersistenceRecord<NotepadAiJobRecord> | undefined;
+        if (!current || current.payload.status !== "running" || current.payload.updatedAt !== expected.updatedAt || current.payload.leaseToken !== expected.leaseToken
+          || !current.payload.leaseUntil || current.payload.leaseUntil > expected.expiredAt || current.payload.projectId !== job.projectId || current.payload.documentId !== job.documentId
+          || current.payload.requestedBy !== job.requestedBy || JSON.stringify(current.payload.request) !== JSON.stringify(job.request)) return false;
+        records.set(recordKey(key), {...key, payload: job, createdAt: current.createdAt, updatedAt: job.updatedAt}); return true;
+      },
       updateJob: async (scope, job, expected) => {
         const tenant = platformTenantScope(scope);
         const key = { ...scope, ...tenant, area: NOTEPAD_AI_JOB_AREA, recordType: NOTEPAD_AI_JOB_RECORD_TYPE, recordId: job.jobId };
@@ -621,7 +645,8 @@ export function createMemoryCorePersistence(context: MemoryPlatformPersistenceCo
         records.set(recordKey(key), { ...key, payload: job, createdAt: current.createdAt, updatedAt: job.updatedAt });
         return true;
       },
-      completeJobWithProposal: async (scope, job, expected, proposal) => {
+      completeJobWithProposal: async (scope, job, expected, proposal, beforeCommit) => {
+        await beforeCommit?.();
         const tenant = platformTenantScope(scope);
         const jobKey = {
           ...scope,
@@ -633,6 +658,7 @@ export function createMemoryCorePersistence(context: MemoryPlatformPersistenceCo
         const current = records.get(recordKey(jobKey)) as PlatformPersistenceRecord<NotepadAiJobRecord> | undefined;
         if (!current || current.payload.updatedAt !== expected.updatedAt
           || current.payload.leaseToken !== expected.leaseToken
+          || current.payload.status !== "running" || current.payload.cancellationRequestedAt
           || !current.payload.leaseUntil || current.payload.leaseUntil <= job.updatedAt) return false;
         const proposalKey = {
           ...scope,
@@ -767,7 +793,12 @@ export function createMemoryCorePersistence(context: MemoryPlatformPersistenceCo
           record.area === query.area &&
           record.recordType === query.recordType &&
           sameTenant(record, query) &&
-          recordMatchesPayloadTextFilters(record.payload, query.payloadTextFilters) &&
+          recordMatchesPayloadTextFilters(
+            query.payloadTextFilters?.length && isCompactProjectFileRowEvent(record.payload)
+              ? { ...record.payload, recordId: record.recordId }
+              : record.payload,
+            query.payloadTextFilters
+          ) &&
           (!cursor || persistenceRecordAfterCursor(record, cursor))
         )
         .sort((left, right) =>
@@ -854,3 +885,4 @@ export function createMemoryCorePersistence(context: MemoryPlatformPersistenceCo
     },
   };
 }
+import {assertNotepadAiExpiredInterruption} from "../../notepad_ai/jobs/platform_notepad_ai_job_model.js";

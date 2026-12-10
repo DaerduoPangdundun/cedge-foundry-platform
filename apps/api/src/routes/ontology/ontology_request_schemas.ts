@@ -31,14 +31,25 @@ export const ontologyWorkingStateRebaseRequestBodySchema = requestStrictObject({
   expectedRevision: requestNonNegativeIntegerSchema.optional()
 });
 
-export const ontologyWorkingStateResourceReviewRequestBodySchema = requestStrictObject({
+const ontologyWorkingStateResourceReviewFields = {
   actor: requestIdSchema.optional(),
-  resource: ontologyWorkingStateResourceSchema,
   decision: z.enum(["approved", "rejected"]),
   comment: requestLongTextSchema.optional(),
-  administrativeOverrideReason: requestLongTextSchema.optional(),
-  expectedRevision: requestNonNegativeIntegerSchema.optional()
-});
+  administrativeOverrideReason: requestLongTextSchema.optional()
+};
+
+export const ontologyWorkingStateResourceReviewRequestBodySchema = z.union([
+  requestStrictObject({
+    ...ontologyWorkingStateResourceReviewFields,
+    resource: ontologyWorkingStateResourceSchema,
+    expectedRevision: requestNonNegativeIntegerSchema.optional()
+  }),
+  requestStrictObject({
+    ...ontologyWorkingStateResourceReviewFields,
+    resources: z.array(ontologyWorkingStateResourceSchema).min(1).max(10_000),
+    expectedRevision: requestNonNegativeIntegerSchema
+  })
+]);
 
 export const ontologySchemaMigrationPlanRequestBodySchema = requestStrictObject({
   actor: requestIdSchema.optional(),
@@ -46,6 +57,7 @@ export const ontologySchemaMigrationPlanRequestBodySchema = requestStrictObject(
     changeId: requestIdSchema,
     strategy: z.enum([
       "drop_all_edits", "move_all_edits", "drop_property_edits", "move_property_edits",
+      "retain_all_edits", "retain_property_edits",
       "cast_property_edits", "drop_struct_field_edits", "move_struct_field_edits", "cast_struct_field_edits"
     ]),
     targetPropertyId: requestIdSchema.optional(),
@@ -85,29 +97,56 @@ export const ontologyCleanupSettingsUpdateRequestBodySchema = requestStrictObjec
   })
 });
 
-export const ontologyDiscoverPreferencesUpdateRequestBodySchema = requestStrictObject({
-  projectId: requestIdSchema,
-  favoriteObjectTypeIds: requestStringListSchema,
-  favoriteGroupIds: requestStringListSchema,
-  sections: z.array(z.enum(["favorites", "recent", "groups", "actions", "functions", "links"])).max(6)
+const discoverObjectTypeSchema = requestStrictObject({
+  id: requestIdSchema,
+  projectId: requestIdSchema.optional(),
+  resourceId: requestIdSchema.optional(),
+  resourceType: requestIdSchema.optional()
 });
 
-export const ontologyDiscoverRecentRequestBodySchema = requestStrictObject({
+export const ontologyDiscoverPreferencesUpdateRequestBodySchema = z.union([
+  requestStrictObject({
+    projectId: requestIdSchema,
+    favoriteObjectTypeIds: requestStringListSchema,
+    favoriteObjectTypes: z.array(discoverObjectTypeSchema).max(200).optional(),
+    favoriteGroupIds: requestStringListSchema,
+    sections: z.array(z.enum(["favorites", "recent", "groups", "actions", "functions", "links"])).max(6)
+  }),
+  requestStrictObject({
+    projectId: requestIdSchema,
+    objectType: discoverObjectTypeSchema,
+    favorite: z.boolean()
+  })
+]);
+
+export const ontologyDiscoverRecentRequestBodySchema = z.union([
+  requestStrictObject({ projectId: requestIdSchema, objectTypeId: requestIdSchema }),
+  requestStrictObject({ projectId: requestIdSchema, objectType: discoverObjectTypeSchema })
+]);
+
+const cleanupObjectTypesSchema = z.array(discoverObjectTypeSchema).min(1).max(100);
+
+export const ontologyCleanupSnoozeRequestBodySchema = z.union([
+  requestStrictObject({ projectId: requestIdSchema, objectTypeIds: requestStringListSchema.min(1), until: requestIsoTimestampSchema }),
+  requestStrictObject({ projectId: requestIdSchema, objectTypes: cleanupObjectTypesSchema, until: requestIsoTimestampSchema })
+]);
+
+const ontologyHistoryRestoreObjectTypeScope = {
   projectId: requestIdSchema,
   objectTypeId: requestIdSchema
-});
+};
 
-export const ontologyCleanupSnoozeRequestBodySchema = requestStrictObject({
-  projectId: requestIdSchema,
-  objectTypeIds: requestStringListSchema.min(1),
-  until: requestIsoTimestampSchema
-});
-
-export const ontologyHistoryRestoreObjectTypeRequestBodySchema = requestStrictObject({
-  projectId: requestIdSchema,
-  objectTypeId: requestIdSchema,
-  at: requestIsoTimestampSchema
-});
+export const ontologyHistoryRestoreObjectTypeRequestBodySchema = z.union([
+  requestStrictObject({
+    ...ontologyHistoryRestoreObjectTypeScope,
+    versionId: requestIdSchema,
+    resourceBinding: requestStrictObject({
+      resourceId: requestIdSchema.optional(),
+      resourceType: requestIdSchema.optional()
+    }).optional()
+  }),
+  requestStrictObject({ ...ontologyHistoryRestoreObjectTypeScope, at: requestIsoTimestampSchema })
+]);
 
 export const ontologyObjectTypeCreationPreviewRequestBodySchema = requestStrictObject({
   backingMode: z.enum(["generated", "existing"]).optional(),
@@ -139,6 +178,10 @@ export const ontologyLinkChangeCandidateRequestBodySchema = requestJsonObjectSch
 
 export const ontologySourcePromotionRequestBodySchema = requestStrictObject({
   targetObjectTypeId: requestIdSchema,
+  targetObjectTypeBinding: requestStrictObject({
+    resourceId: requestIdSchema.optional(),
+    resourceType: requestIdSchema.optional()
+  }).optional(),
   targetObjectType: requestJsonObjectSchema.optional(),
   title: requestTextSchema.optional(),
   notes: z.array(requestLongTextSchema).max(10_000).optional(),
@@ -151,7 +194,8 @@ export const ontologySourcePromotionRequestBodySchema = requestStrictObject({
     nullable: z.boolean().optional(),
     description: z.union([requestTextSchema, requestJsonObjectSchema]).optional()
   })).max(10_000).optional(),
-  expectedSchemaDigest: requestIdSchema.optional()
+  expectedSchemaDigest: requestIdSchema.optional(),
+  replaceDataSourceId: requestIdSchema.optional()
 });
 
 export const ontologyMetadataBackfillSelectionRequestBodySchema = requestStrictObject({
@@ -166,11 +210,15 @@ export const ontologyHealthTriageRequestBodySchema = requestStrictObject({
   remediation: requestLongTextSchema.optional()
 });
 
-export const ontologyCleanupActionRequestBodySchema = requestStrictObject({
+const cleanupActionRequest = {
   projectId: requestIdSchema,
-  objectTypeIds: requestStringListSchema.min(1),
   action: z.enum(["deprecated", "deleted"])
-});
+};
+
+export const ontologyCleanupActionRequestBodySchema = z.union([
+  requestStrictObject({ ...cleanupActionRequest, objectTypeIds: requestStringListSchema.min(1) }),
+  requestStrictObject({ ...cleanupActionRequest, objectTypes: cleanupObjectTypesSchema })
+]);
 
 export const ontologyUsageRecordRequestBodySchema = requestStrictObject({
   projectId: requestIdSchema,

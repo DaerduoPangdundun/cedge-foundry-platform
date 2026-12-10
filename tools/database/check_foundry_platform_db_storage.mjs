@@ -80,7 +80,8 @@ export const storageWatchTables = [
   {
     table: "platform_tool_results",
     area: "core-audit",
-    purpose: "retention-governed full raw tool execution audit results"
+    purpose: "retention-governed tool receipts and execution evidence",
+    warnTotalBytes: 1024 * 1024 * 1024
   },
   {
     table: "platform_projection_checkpoints",
@@ -151,6 +152,11 @@ export const storageWatchTables = [
     table: "platform_project_resource_file_manifests",
     area: "project-files",
     purpose: "project resource file transaction manifests"
+  },
+  {
+    table: "platform_project_resource_file_contents",
+    area: "project-files",
+    purpose: "shared sealed bytes for current and historical project files"
   },
   {
     table: "platform_marketplace_catalog_projection",
@@ -329,21 +335,6 @@ export const storageWatchTables = [
     purpose: "shared partitioned execution attempt history"
   },
   {
-    table: "platform_execution_leases",
-    area: "execution-kernel",
-    purpose: "execution worker leases and fencing"
-  },
-  {
-    table: "platform_execution_idempotency",
-    area: "execution-kernel",
-    purpose: "execution request idempotency"
-  },
-  {
-    table: "platform_execution_outbox",
-    area: "execution-kernel",
-    purpose: "execution delivery outbox"
-  },
-  {
     table: "platform_memory_entries",
     area: "memory",
     purpose: "long-term memory entries"
@@ -406,12 +397,7 @@ export const storageWatchTables = [
   {
     table: "platform_memory_ingest_jobs",
     area: "memory",
-    purpose: "long-turn memory ingest job state"
-  },
-  {
-    table: "platform_memory_ingest_job_queue",
-    area: "memory",
-    purpose: "long-turn memory ingest queue pointers"
+    purpose: "long-turn memory ingest job state and completion receipts"
   },
   {
     table: "platform_governed_write_proposals",
@@ -490,7 +476,7 @@ export function normalizeStorageTableRow(row, definition, thresholds = defaultSt
     reasons.push("missing_table");
   } else {
     if (totalBytes >= thresholds.criticalTotalBytes) reasons.push("critical_total_bytes");
-    else if (totalBytes >= thresholds.warnTotalBytes) reasons.push("large_total_bytes");
+    else if (totalBytes >= Math.min(thresholds.warnTotalBytes, definition.warnTotalBytes ?? Infinity)) reasons.push("large_total_bytes");
 
     if (deadTuples >= thresholds.minDeadTuplesForRatio && deadTupleRatio >= thresholds.criticalDeadTupleRatio) {
       reasons.push("critical_dead_tuple_ratio");

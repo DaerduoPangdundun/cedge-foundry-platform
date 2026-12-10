@@ -1,14 +1,15 @@
-import { Button, FormGroup, HTMLSelect, Icon, InputGroup, Tag, TextArea } from "@blueprintjs/core";
-import { useState } from "react";
+import { Button, Checkbox, FormGroup, HTMLSelect, Icon, InputGroup, Tag, TextArea } from "@blueprintjs/core";
+import { useEffect, useState } from "react";
 import type { MessageKey } from "../../../i18n";
 import { useI18n } from "../../../i18n/context";
 import { pluralizeObjectName } from "../../../shared/ontology-model";
-import type { FileExplorerRecord, OntologyRegistryResponse, ProjectResourceBinding } from "../../../shared/types";
+import type { FileExplorerRecord, ObjectType, OntologyRegistryResponse, ProjectResourceBinding } from "../../../shared/types";
 import {
   ontologyLinkBackingPropertyOptions,
   ontologyLinkCreationStepCanContinue,
   ontologyLinkForeignKeyPropertyOptions,
   ontologyLinkGeneratedJoinColumn,
+  ontologyLinkJoinMethodPatch,
   ontologyLinkObjectTypeOptions,
   ontologyLinkPropertyOptions,
   ontologyApiNameFromLabel,
@@ -17,7 +18,14 @@ import {
   type OntologyLinkCreationStep
 } from "./OntologyAuxiliaryResourceModel";
 import { LinkTypeChangeImpactPanel } from "./LinkTypeChangeImpactPanel";
-import type { OntologyAuxiliaryResourceDraft } from "../../../shared/ontology-auxiliary-resource-model";
+import {
+  loadOntologyLinkProjectDatasources,
+  ontologyLinkEditorObjectType,
+  ontologyLinkResourceScopeOptions,
+  type OntologyLinkEditorOption,
+  type OntologyLinkResourceScope
+} from "./OntologyLinkEditorModel";
+import type { OntologyAuxiliaryResourceDraft, OntologyLinkEditorJoinMethod } from "../../../shared/ontology-auxiliary-resource-model";
 import {
   auxiliaryPayloadPath,
   LinkSideNameFields,
@@ -32,7 +40,15 @@ const linkCreationSteps: Array<{ id: OntologyLinkCreationStep; labelKey: Message
   { id: "save", labelKey: "ontology.linkWizard.saveLocation" }
 ];
 
+const joinMethods = [
+  { id: "registry_native", icon: "data-lineage", label: "ontology.linkWizard.registryNative", description: "ontology.linkWizard.registryNativeDescription" },
+  { id: "foreign_key", icon: "key", label: "detail.foreignKey", description: "ontology.linkWizard.foreignKeyDescription" },
+  { id: "dataset", icon: "th", label: "detail.datasetJoin", description: "ontology.linkWizard.datasetDescription" },
+  { id: "object_type", icon: "cube", label: "detail.objectTypeJoin", description: "ontology.linkWizard.objectTypeDescription" }
+] as const;
+
 export function LinkTypeEditorWizard({
+  branchId,
   draftPreview,
   editing,
   form,
@@ -44,8 +60,10 @@ export function LinkTypeEditorWizard({
   onClose,
   onPatch,
   onProjectChange,
+  onResourceScopeChange,
   onSubmit
 }: {
+  branchId?: string;
   draftPreview: OntologyAuxiliaryResourceDraft;
   editing: boolean;
   form: OntologyAuxiliaryResourceForm;
@@ -57,30 +75,57 @@ export function LinkTypeEditorWizard({
   onClose: () => void;
   onPatch: (values: Partial<OntologyAuxiliaryResourceForm>) => void;
   onProjectChange: (projectId: string) => void;
+  onResourceScopeChange: (scope: OntologyLinkResourceScope) => void;
   onSubmit: () => void;
 }) {
   const i18n = useI18n();
   const dialogTitle = i18n.t(editing ? "ontology.linkWizard.editTitle" : "ontology.linkWizard.title");
   const [step, setStep] = useState<OntologyLinkCreationStep>("relationship");
   const [impactPublishable, setImpactPublishable] = useState(!editing);
+  const [projectSources, setProjectSources] = useState<{ projectId: string; options: OntologyLinkEditorOption[]; error?: string } | null>(null);
+  const projectId = projectBinding?.projectId;
+  const needsProjectSources = step === "resources" && form.joinMethod === "dataset" && form.datasetJoinMode === "existing";
+
+  useEffect(() => {
+    if (!projectId || !needsProjectSources) return;
+    const controller = new AbortController();
+    setProjectSources(null);
+    void loadOntologyLinkProjectDatasources(projectId, controller.signal).then((options) => {
+      if (!controller.signal.aborted) setProjectSources({ projectId, options });
+    }).catch((error: unknown) => {
+      if (!controller.signal.aborted) setProjectSources({ projectId, options: [], error: String(error) });
+    });
+    return () => controller.abort();
+  }, [needsProjectSources, projectId]);
+
   const activeApiNamesLocked = editing && form.preservedLink?.developmentStatus === "active";
   const stepIndex = linkCreationSteps.findIndex((candidate) => candidate.id === step);
   const canContinue = ontologyLinkCreationStepCanContinue(form, step, registry, projectBinding);
   const canSubmit = ontologyAuxiliaryResourceFormCanSubmit(form, registry, projectBinding)
     && Boolean(projectBinding?.projectId)
     && (!editing || impactPublishable);
+  const scopedObjectTypes = ontologyLinkObjectTypeOptions(registry, projectBinding);
   const objectTypeOptions = [
     { label: i18n.t("ontology.linkWizard.selectObjectType"), value: "" },
-    ...ontologyLinkObjectTypeOptions(registry, projectBinding)
+    ...scopedObjectTypes
   ];
   const backingObjectTypeOptions = [
     { label: "-", value: "" },
-    ...objectTypeOptions.filter((option) =>
+    ...scopedObjectTypes.filter((option) =>
       option.value !== form.fromObjectTypeId && option.value !== form.toObjectTypeId
     )
   ];
-  const targetObject = registry.objectTypes.find((candidate) => candidate.id === form.toObjectTypeId);
-  const sourceObject = registry.objectTypes.find((candidate) => candidate.id === form.fromObjectTypeId);
+  const resourceScopes = projectBinding ? ontologyLinkResourceScopeOptions(registry, projectBinding) : [];
+  const currentResourceId = projectBinding?.resourceId ?? "";
+  const resourceScopeOptions = [
+    { label: i18n.t("ontology.linkWizard.projectWideScope"), value: "" },
+    ...resourceScopes.map(({ label, value }) => ({ label, value }))
+  ];
+  if (currentResourceId && !resourceScopes.some(({ value }) => value === currentResourceId)) {
+    resourceScopeOptions.push({ label: projectBinding?.resourceName ?? currentResourceId, value: currentResourceId });
+  }
+  const targetObject = ontologyLinkEditorObjectType(registry, form.toObjectTypeId, projectBinding);
+  const sourceObject = ontologyLinkEditorObjectType(registry, form.fromObjectTypeId, projectBinding);
   const sourcePropertyOptions = ontologyLinkForeignKeyPropertyOptions(
     registry,
     form.fromObjectTypeId,
@@ -100,87 +145,87 @@ export function LinkTypeEditorWizard({
     form.toObjectTypeId,
     projectBinding
   );
+  const currentProjectSources = projectSources?.projectId === projectId ? projectSources : null;
+  const loadingDatasources = Boolean(projectId && needsProjectSources && !currentProjectSources);
+  const sourcesById = new Map(registry.dataSources.map((source) => [source.id, {
+    label: localizedResourceName(source.label, source.name, source.id), value: source.id
+  }]));
+  for (const source of currentProjectSources?.options ?? []) sourcesById.set(source.value, source);
   const datasourceOptions = [
-    { label: "-", value: "" },
-    ...registry.dataSources.map((source) => ({
-      label: localizedResourceName(source.label, source.name, source.id),
-      value: source.id
-    }))
+    { label: loadingDatasources ? i18n.t("common.loading") : "—", value: "" },
+    ...Array.from(sourcesById.values()).sort((left, right) => left.label.localeCompare(right.label, i18n.locale))
   ];
 
   const projectOptionsForSelect = [
     { label: i18n.t("ontology.linkGovernance.projectRequired"), value: "" },
     ...projectOptions.map((project) => ({
-      label: project.portfolio ? `${project.portfolio} / ${project.name}` : project.name,
+      label: project.name,
       value: project.id
     }))
   ];
   const selectedProject = projectOptions.find((project) => project.id === projectBinding?.projectId);
 
-  function selectJoinMethod(joinMethod: OntologyAuxiliaryResourceForm["joinMethod"]) {
-    if (joinMethod === "registry_native" && form.preservedLink) {
-      onPatch({
-        joinMethod,
-        cardinality: form.preservedLink.cardinality,
-        fromObjectTypeId: form.preservedLink.from,
-        toObjectTypeId: form.preservedLink.to,
-        sourceProperty: form.preservedLink.sourceProperty ?? "",
-        targetProperty: form.preservedLink.targetProperty ?? "",
-        datasetJoinFromColumn: form.preservedLink.datasetJoin?.fromColumn ?? "",
-        datasetJoinToColumn: form.preservedLink.datasetJoin?.toColumn ?? "",
-        datasetJoinFromProperty: form.preservedLink.datasetJoin?.fromProperty ?? "",
-        datasetJoinToProperty: form.preservedLink.datasetJoin?.toProperty ?? "",
-        dataSourceIds: form.preservedLink.dataSources.join(", "),
-        backingObjectTypeId: form.preservedLink.backingObject?.objectTypeId ?? "",
-        backingObjectFromProperty: form.preservedLink.backingObject?.fromProperty ?? "",
-        backingObjectToProperty: form.preservedLink.backingObject?.toProperty ?? ""
-      });
-      return;
-    }
-    onPatch({
-      joinMethod,
-      cardinality: joinMethod === "foreign_key" ? "many_to_one" : "many_to_many",
-      sourceProperty: "",
-      targetProperty: joinMethod === "foreign_key" ? targetObject?.primaryKey ?? "" : "",
-      datasetJoinFromProperty: joinMethod === "dataset" ? sourceObject?.primaryKey ?? "" : "",
-      datasetJoinToProperty: joinMethod === "dataset" ? targetObject?.primaryKey ?? "" : "",
-      dataSourceIds: joinMethod === "dataset" ? form.dataSourceIds : "",
-      backingObjectTypeId: joinMethod === "object_type" ? form.backingObjectTypeId : "",
-      backingObjectFromProperty: "",
-      backingObjectToProperty: ""
-    });
+  function selectJoinMethod(joinMethod: OntologyLinkEditorJoinMethod) {
+    if (form.joinMethod !== joinMethod) onPatch(ontologyLinkJoinMethodPatch(form, joinMethod, registry, projectBinding));
   }
 
-  function selectObject(field: "fromObjectTypeId" | "toObjectTypeId", value: string) {
-    const objectType = registry.objectTypes.find((candidate) => candidate.id === value);
+  function endpointPatch(
+    field: "fromObjectTypeId" | "toObjectTypeId",
+    objectType: ObjectType | undefined,
+    current: OntologyAuxiliaryResourceForm
+  ): Partial<OntologyAuxiliaryResourceForm> {
+    const value = objectType?.id ?? "";
     const displayName = localizedResourceName(objectType?.label, objectType?.name, value);
     if (field === "fromObjectTypeId") {
-      onPatch({
+      return {
         fromObjectTypeId: value,
         fromSideDisplayName: displayName,
         fromSidePluralDisplayName: objectType?.pluralName ?? pluralizeObjectName(displayName),
         fromSideApiName: ontologyApiNameFromLabel(displayName) || "linkedObject",
         sourceProperty: "",
-        datasetJoinFromProperty: form.joinMethod === "dataset" ? objectType?.primaryKey ?? "" : "",
-        datasetJoinFromColumn: form.joinMethod === "dataset" && form.datasetJoinMode === "generated"
-          ? ontologyLinkGeneratedJoinColumn(value, objectType?.primaryKey ?? "")
-          : form.datasetJoinFromColumn,
+        datasetJoinFromProperty: current.joinMethod === "dataset" ? objectType?.primaryKey ?? "" : "",
+        datasetJoinFromColumn: current.joinMethod === "dataset" && current.datasetJoinMode === "generated"
+          ? ontologyLinkGeneratedJoinColumn(value, objectType?.primaryKey ?? "", "from", current.datasetJoinToColumn)
+          : current.datasetJoinFromColumn,
         backingObjectFromProperty: ""
-      });
-      return;
+      };
     }
-    onPatch({
+    return {
       toObjectTypeId: value,
       toSideDisplayName: displayName,
       toSidePluralDisplayName: objectType?.pluralName ?? pluralizeObjectName(displayName),
       toSideApiName: ontologyApiNameFromLabel(displayName) || "linkedObject",
       sourceProperty: "",
-      targetProperty: form.joinMethod === "foreign_key" ? objectType?.primaryKey ?? "" : "",
-      datasetJoinToProperty: form.joinMethod === "dataset" ? objectType?.primaryKey ?? "" : "",
-      datasetJoinToColumn: form.joinMethod === "dataset" && form.datasetJoinMode === "generated"
-        ? ontologyLinkGeneratedJoinColumn(value, objectType?.primaryKey ?? "")
-        : form.datasetJoinToColumn,
+      targetProperty: current.joinMethod === "foreign_key" ? objectType?.primaryKey ?? "" : "",
+      datasetJoinToProperty: current.joinMethod === "dataset" ? objectType?.primaryKey ?? "" : "",
+      datasetJoinToColumn: current.joinMethod === "dataset" && current.datasetJoinMode === "generated"
+        ? ontologyLinkGeneratedJoinColumn(value, objectType?.primaryKey ?? "", "to", current.datasetJoinFromColumn)
+        : current.datasetJoinToColumn,
       backingObjectToProperty: ""
+    };
+  }
+
+  function selectObject(field: "fromObjectTypeId" | "toObjectTypeId", value: string) {
+    onPatch(endpointPatch(field, ontologyLinkEditorObjectType(registry, value, projectBinding), form));
+  }
+
+  function selectResourceScope(resourceId: string) {
+    if (!projectId || resourceId === currentResourceId) return;
+    const scope = resourceScopes.find(option => option.value === resourceId)?.binding ?? {};
+    const binding = { projectId, ...scope };
+    const source = ontologyLinkEditorObjectType(registry, form.fromObjectTypeId, binding);
+    const target = ontologyLinkEditorObjectType(registry, form.toObjectTypeId, binding);
+    const backing = ontologyLinkEditorObjectType(registry, form.backingObjectTypeId, binding);
+    const sourcePatch = source === sourceObject ? {} : endpointPatch("fromObjectTypeId", source, form);
+    const targetPatch = target === targetObject ? {} : endpointPatch("toObjectTypeId", target, { ...form, ...sourcePatch });
+    const originalBacking = ontologyLinkEditorObjectType(registry, form.backingObjectTypeId, projectBinding);
+    onResourceScopeChange(scope);
+    onPatch({
+      ...sourcePatch,
+      ...targetPatch,
+      ...(backing === originalBacking ? {} : {
+        backingObjectTypeId: backing?.id ?? "", backingObjectFromProperty: "", backingObjectToProperty: ""
+      })
     });
   }
 
@@ -193,14 +238,15 @@ export function LinkTypeEditorWizard({
   }
 
   function selectDatasetJoinMode(mode: OntologyAuxiliaryResourceForm["datasetJoinMode"]) {
+    const generatedFromColumn = ontologyLinkGeneratedJoinColumn(form.fromObjectTypeId, sourceObject?.primaryKey ?? "", "from");
     onPatch({
       datasetJoinMode: mode,
       dataSourceIds: mode === "generated" ? "" : form.dataSourceIds,
       datasetJoinFromColumn: mode === "generated"
-        ? ontologyLinkGeneratedJoinColumn(form.fromObjectTypeId, sourceObject?.primaryKey ?? "")
+        ? generatedFromColumn
         : form.datasetJoinFromColumn,
       datasetJoinToColumn: mode === "generated"
-        ? ontologyLinkGeneratedJoinColumn(form.toObjectTypeId, targetObject?.primaryKey ?? "")
+        ? ontologyLinkGeneratedJoinColumn(form.toObjectTypeId, targetObject?.primaryKey ?? "", "to", generatedFromColumn)
         : form.datasetJoinToColumn
     });
   }
@@ -239,24 +285,19 @@ export function LinkTypeEditorWizard({
                 <>
                   <WizardHeading title={i18n.t("ontology.linkWizard.relationshipType")} description={i18n.t("ontology.linkWizard.relationshipDescription")} />
                   <div className="ontology-link-wizard__method-grid">
-                    {form.preservedLink ? (
-                      <Button className={form.joinMethod === "registry_native" ? "is-selected" : ""} type="button" onClick={() => selectJoinMethod("registry_native")}>
-                        <Icon icon="data-lineage" />
-                        <span><strong>{i18n.t("ontology.linkWizard.registryNative")}</strong><small>{i18n.t("ontology.linkWizard.registryNativeDescription")}</small></span>
-                      </Button>
-                    ) : null}
-                    <Button className={form.joinMethod === "foreign_key" ? "is-selected" : ""} type="button" onClick={() => selectJoinMethod("foreign_key")}>
-                      <Icon icon="key" />
-                      <span><strong>{i18n.t("detail.foreignKey")}</strong><small>{i18n.t("ontology.linkWizard.foreignKeyDescription")}</small></span>
-                    </Button>
-                    <Button className={form.joinMethod === "dataset" ? "is-selected" : ""} type="button" onClick={() => selectJoinMethod("dataset")}>
-                      <Icon icon="th" />
-                      <span><strong>{i18n.t("detail.datasetJoin")}</strong><small>{i18n.t("ontology.linkWizard.datasetDescription")}</small></span>
-                    </Button>
-                    <Button className={form.joinMethod === "object_type" ? "is-selected" : ""} type="button" onClick={() => selectJoinMethod("object_type")}>
-                      <Icon icon="cube" />
-                      <span><strong>{i18n.t("detail.objectTypeJoin")}</strong><small>{i18n.t("ontology.linkWizard.objectTypeDescription")}</small></span>
-                    </Button>
+                    {joinMethods.filter((method) => method.id !== "registry_native" || form.preservedLink).map((method) => {
+                      const selected = form.joinMethod === method.id;
+                      return (
+                        <Button aria-labelledby={`ontology-link-method-${method.id}`} aria-describedby={`ontology-link-method-${method.id}-description`}
+                          aria-pressed={selected} className={selected ? "is-selected" : ""} icon={method.icon} key={method.id}
+                          type="button" onClick={() => selectJoinMethod(method.id)}>
+                          <span className="ontology-link-wizard__method-copy">
+                            <strong id={`ontology-link-method-${method.id}`}>{i18n.t(method.label)}</strong>
+                            <small id={`ontology-link-method-${method.id}-description`}>{i18n.t(method.description)}</small>
+                          </span>
+                        </Button>
+                      );
+                    })}
                   </div>
                   <FormGroup label={i18n.t("ontology.auxEditor.cardinality")} labelFor="ontology-link-wizard-cardinality">
                     <HTMLSelect
@@ -276,18 +317,24 @@ export function LinkTypeEditorWizard({
                       ))}
                     </HTMLSelect>
                   </FormGroup>
-                  <div className="ontology-link-wizard__deferred">
-                    <Icon icon="info-sign" />
-                    <span>{i18n.t(form.joinMethod === "registry_native"
-                      ? "ontology.linkWizard.registryNativeNotice"
-                      : "ontology.linkWizard.generatedJoinAvailable")}</span>
-                  </div>
+                  {form.joinMethod !== "registry_native" ? (
+                    <Checkbox checked={form.implemented} label={i18n.t("ontology.linkWizard.traversalEnabled")} onChange={(event) => onPatch({ implemented: event.currentTarget.checked })} />
+                  ) : (
+                    <div className="ontology-link-wizard__deferred"><Icon icon="info-sign" /><span>{i18n.t("ontology.linkWizard.registryNativeNotice")}</span></div>
+                  )}
                 </>
               ) : null}
 
               {step === "resources" ? (
                 <>
                   <WizardHeading title={i18n.t("ontology.linkWizard.resources")} description={i18n.t("ontology.linkWizard.resourcesDescription")} />
+                  {!editing && resourceScopeOptions.length > 1 ? (
+                    <FormGroup label={i18n.t("ontology.linkWizard.resourceScope")} labelFor="ontology-link-wizard-resource-scope">
+                      <HTMLSelect fill id="ontology-link-wizard-resource-scope"
+                        options={resourceScopeOptions}
+                        value={currentResourceId} onChange={(event) => selectResourceScope(event.currentTarget.value)} />
+                    </FormGroup>
+                  ) : null}
                   <div className="action-type-wizard-input-row">
                     <FormGroup label={i18n.t("detail.sourceObject")} labelFor="ontology-link-wizard-from">
                       <HTMLSelect disabled={form.joinMethod === "registry_native"} fill id="ontology-link-wizard-from" options={objectTypeOptions} value={form.fromObjectTypeId} onChange={(event) => selectObject("fromObjectTypeId", event.currentTarget.value)} />
@@ -329,8 +376,9 @@ export function LinkTypeEditorWizard({
                         />
                       </FormGroup>
                       {form.datasetJoinMode === "existing" ? (
-                        <FormGroup label={i18n.t("ontology.linkWizard.backingDatasource")} labelFor="ontology-link-wizard-datasource">
-                          <HTMLSelect fill id="ontology-link-wizard-datasource" options={datasourceOptions} value={form.dataSourceIds.split(",")[0] ?? ""} onChange={(event) => onPatch({ dataSourceIds: event.currentTarget.value })} />
+                        <FormGroup helperText={currentProjectSources?.error} intent={currentProjectSources?.error ? "warning" : undefined}
+                          label={i18n.t("ontology.linkWizard.backingDatasource")} labelFor="ontology-link-wizard-datasource">
+                          <HTMLSelect fill id="ontology-link-wizard-datasource" options={datasourceOptions} value={form.dataSourceIds.split(",")[0]?.trim() ?? ""} onChange={(event) => onPatch({ dataSourceIds: event.currentTarget.value })} />
                         </FormGroup>
                       ) : (
                         <div className="ontology-link-wizard__deferred">
@@ -411,6 +459,7 @@ export function LinkTypeEditorWizard({
                       <span>
                         <strong>{selectedProject?.name ?? projectBinding?.resourceName ?? projectBinding?.projectId}</strong>
                         <code>{projectBinding?.projectId}</code>
+                        {projectBinding?.resourceId ? <small>{i18n.t("ontology.linkWizard.resourceScope")} · {projectBinding.resourceName ?? projectBinding.resourceId}</small> : null}
                         {selectedProject?.role ? <small>{selectedProject.role}</small> : null}
                       </span>
                       <HTMLSelect
@@ -450,6 +499,7 @@ export function LinkTypeEditorWizard({
                     <Tag minimal>{draftPreview.id}</Tag>
                   </div>
                   <LinkTypeChangeImpactPanel
+                    branchId={branchId}
                     draft={draftPreview}
                     editing={editing}
                     projectBinding={projectBinding}

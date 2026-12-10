@@ -23,7 +23,7 @@ export function workflowLineagePanelVisibility({
     && !previewCollapsed
     && (workshopSelection || workshopPreviewAvailable);
   return {
-    detailsPanelOpen: !presentationMode && Boolean(selectedNodeKind) && !leftCollapsed && !workshopSelection,
+    detailsPanelOpen: !presentationMode && Boolean(selectedNodeKind) && !leftCollapsed && !(workshopSelection && workshopPanelOpen),
     workshopPanelOpen
   };
 }

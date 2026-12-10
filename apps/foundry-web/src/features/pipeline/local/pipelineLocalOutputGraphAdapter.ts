@@ -54,6 +54,7 @@ export function localOutputNodesFromRecords(
         ontologyOutput: output.ontologyOutput
       },
       localPreview: output.preview,
+      localPreviewIsSample: sourceNode.localPreviewIsSample,
       trainedModelOutput,
       x: offsetCoordinate(sourceX, 22, sourceX),
       y: outputY,

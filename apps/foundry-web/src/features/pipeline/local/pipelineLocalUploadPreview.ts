@@ -1,4 +1,12 @@
-﻿import type { PipelineLocalFilePreview } from "../core/pipelineTypes";
+﻿import {
+  isPipelineJsonInputFile,
+  parsePipelineDelimitedInput,
+  parsePipelineJsonInput,
+  pipelineJsonInputCell
+} from "#shared/pipeline";
+import type { PipelineLocalFilePreview } from "../core/pipelineTypes";
+
+export { isPipelineJsonInputFile as isJsonPipelineUploadFile };
 
 export function formatFileSize(value: number): string {
   if (value < 1024) return `${value} B`;
@@ -14,13 +22,6 @@ function datasetNameFromFileName(fileName: string): string {
 export function isDelimitedPipelineUploadFile(fileName: string): boolean {
   const lowerName = fileName.toLowerCase();
   return lowerName.endsWith(".csv") || lowerName.endsWith(".tsv");
-}
-
-export function isJsonPipelineUploadFile(fileName: string, mimeType?: string): boolean {
-  const normalizedMimeType = mimeType?.split(";", 1)[0]?.trim().toLowerCase();
-  return fileName.toLowerCase().endsWith(".json")
-    || normalizedMimeType === "application/json"
-    || normalizedMimeType === "text/json";
 }
 
 export function isImagePipelineUploadFile(fileName: string, mimeType?: string): boolean {
@@ -75,60 +76,13 @@ function inferJsonColumnType(values: unknown[]): string {
   return "string";
 }
 
-function isJsonRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
-}
-
-interface JsonRecordCandidate {
-  path: string;
-  records: Record<string, unknown>[];
-}
-
-const preferredJsonRecordPathSegments = new Set(["records", "items", "results", "data", "features"]);
-
-function jsonRecordCandidates(value: unknown, path = "$", depth = 0): JsonRecordCandidate[] {
-  if (depth > 6) return [];
-  if (Array.isArray(value)) {
-    const records = value.filter(isJsonRecord);
-    return records.length === value.length && records.length ? [{ path, records }] : [];
-  }
-  if (!isJsonRecord(value)) return [];
-  return Object.entries(value).flatMap(([key, child]) =>
-    jsonRecordCandidates(child, path === "$" ? key : `${path}.${key}`, depth + 1)
-  );
-}
-
-function jsonRecordCandidateScore(candidate: JsonRecordCandidate): number {
-  const segments = candidate.path.split(".");
-  const terminal = segments.at(-1)?.toLowerCase() ?? "";
-  const preferredPathBonus = preferredJsonRecordPathSegments.has(terminal) ? 1_000_000 : 0;
-  const dataGovSgBonus = candidate.path.toLowerCase() === "result.records" ? 2_000_000 : 0;
-  return dataGovSgBonus + preferredPathBonus + candidate.records.length * 100 - segments.length;
-}
-
-function jsonCellValue(value: unknown): string {
-  if (value === null || value === undefined) return "";
-  if (typeof value === "string") return value;
-  if (typeof value === "number" || typeof value === "boolean") return String(value);
-  return JSON.stringify(value);
-}
-
 function jsonPreviewFromText(
   fileName: string,
   text: string,
   sizeBytes: number,
   mimeType?: string
 ): PipelineLocalFilePreview | null {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text.replace(/^\uFEFF/, ""));
-  } catch {
-    return null;
-  }
-  const candidates = jsonRecordCandidates(parsed)
-    .sort((left, right) => jsonRecordCandidateScore(right) - jsonRecordCandidateScore(left));
-  const selected = candidates[0]
-    ?? (isJsonRecord(parsed) ? { path: "$", records: [parsed] } : null);
+  const selected = parsePipelineJsonInput(text);
   if (!selected) return null;
 
   const labels = [...new Set(selected.records.flatMap((record) => Object.keys(record)))];
@@ -136,7 +90,7 @@ function jsonPreviewFromText(
   const columns = labels.map((label, index) => ({
     key: columnKey(label, index, seen),
     label,
-    type: inferJsonColumnType(selected.records.map((record) => record[label])),
+    type: inferJsonColumnType(selected.records.map((record) => Object.hasOwn(record, label) ? record[label] : undefined)),
     origin: `${fileName}:${selected.path}`
   }));
   return {
@@ -145,64 +99,17 @@ function jsonPreviewFromText(
     ...(mimeType ? { mimeType } : {}),
     sizeBytes,
     columns,
-    rows: selected.records.slice(0, 50).map((record) => labels.map((label) => jsonCellValue(record[label]))),
+    rows: selected.records.slice(0, 50).map((record) => labels.map((label) =>
+      pipelineJsonInputCell(Object.hasOwn(record, label) ? record[label] : undefined)
+    )),
     rowCount: selected.records.length,
     datasetName: datasetNameFromFileName(fileName),
     recordPath: selected.path
   };
 }
 
-function parseDelimitedText(text: string, delimiter: "," | "\t"): string[][] {
-  const rows: string[][] = [];
-  let row: string[] = [];
-  let cell = "";
-  let inQuotes = false;
-
-  for (let index = 0; index < text.length; index += 1) {
-    const char = text[index];
-    const next = text[index + 1];
-    if (inQuotes) {
-      if (char === "\"" && next === "\"") {
-        cell += "\"";
-        index += 1;
-      } else if (char === "\"") {
-        inQuotes = false;
-      } else {
-        cell += char;
-      }
-      continue;
-    }
-    if (char === "\"") {
-      inQuotes = true;
-    } else if (char === delimiter) {
-      row.push(cell);
-      cell = "";
-    } else if (char === "\n" || char === "\r") {
-      row.push(cell);
-      if (row.some((value) => value.trim())) rows.push(row);
-      row = [];
-      cell = "";
-      if (char === "\r" && next === "\n") index += 1;
-    } else {
-      cell += char;
-    }
-  }
-
-  if (cell || row.length) {
-    row.push(cell);
-    if (row.some((value) => value.trim())) rows.push(row);
-  }
-  if (rows[0]?.[0]) rows[0][0] = rows[0][0].replace(/^\uFEFF/, "");
-  return rows;
-}
-
 function csvPreviewFromText(fileName: string, text: string, sizeBytes: number, mimeType?: string): PipelineLocalFilePreview {
-  const delimiter = fileName.toLowerCase().endsWith(".tsv") ? "\t" : ",";
-  const rows = parseDelimitedText(text, delimiter);
-  const headerRow = rows[0] ?? ["value"];
-  const headers = headerRow.length ? headerRow.map((header, index) => header.trim() || `Column ${index + 1}`) : ["value"];
-  const rawDataRows = rows.slice(1);
-  const dataRows = rawDataRows.map((row) => headers.map((_, index) => row[index] ?? ""));
+  const { header: headers, rows: dataRows } = parsePipelineDelimitedInput(fileName, text);
   const previewRows = dataRows.slice(0, 50);
   const seen = new Set<string>();
   const columns = headers.map((label, index) => ({
@@ -247,7 +154,7 @@ export function pipelineLocalUploadPreviewFromText(
   if (isDelimitedPipelineUploadFile(fileName)) {
     return csvPreviewFromText(fileName, text, sizeBytes, mimeType);
   }
-  if (isJsonPipelineUploadFile(fileName, mimeType)) {
+  if (isPipelineJsonInputFile(fileName, mimeType)) {
     return jsonPreviewFromText(fileName, text, sizeBytes, mimeType)
       ?? unstructuredPreviewFromFile(fileName, sizeBytes, mimeType, text);
   }

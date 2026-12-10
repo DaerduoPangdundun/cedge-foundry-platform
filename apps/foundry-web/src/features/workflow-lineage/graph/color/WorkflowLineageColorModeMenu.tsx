@@ -26,7 +26,7 @@ const colorModeGroups = [
   },
   {
     id: "organization",
-    modes: ["folder", "project", "portfolio", "functionsRepository"]
+    modes: ["folder", "project", "functionsRepository"]
   }
 ] as const satisfies ReadonlyArray<{
   id: "general" | "permissions" | "usage" | "organization";

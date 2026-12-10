@@ -1,0 +1,10 @@
+/* Verified publication source: components/PdfComparisonRange.css */
+.cad-native-workflow .cad-comparison-range{display:grid;gap:10px;border:1px solid #cbd8eb;background:#f8fbff;border-radius:6px;padding:14px;min-width:0}
+.cad-native-workflow .cad-comparison-range h3,.cad-native-workflow .cad-comparison-range p{margin:0;line-height:1.6;overflow-wrap:anywhere}.cad-native-workflow .cad-comparison-range p{font-size:13px}
+.cad-native-workflow .cad-comparison-range>small{font-size:12px;overflow-wrap:anywhere}
+.cad-native-workflow .cad-range-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-width:0}.cad-native-workflow .cad-range-actions button{white-space:normal;max-width:100%;padding:8px 12px}.cad-native-workflow .cad-range-actions button[aria-pressed=true]{border-color:#0f62fe;background:#edf4ff}.cad-native-workflow .cad-range-actions label{display:flex;align-items:center;gap:8px}.cad-native-workflow .cad-range-actions select{width:auto!important}
+.cad-native-workflow .cad-range-applied{font-weight:600}.cad-native-workflow .cad-range-page-scroll{--cad-range-fit-height:460px;width:100%;max-height:var(--cad-range-fit-height);overflow:auto;background:#fff;overscroll-behavior:contain;min-width:0}.cad-native-workflow .cad-range-page{display:block;height:auto;margin-inline:auto;max-width:none;touch-action:pan-y;cursor:crosshair}
+.cad-native-workflow .cad-range-coordinates{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;min-width:0}.cad-native-workflow .cad-range-coordinates label{display:grid;gap:5px;min-width:0}.cad-native-workflow .cad-range-coordinates input{width:100%;min-width:0;box-sizing:border-box}.cad-native-workflow .cad-range-error{color:#8a1024}
+@media(max-width:650px){.cad-native-workflow .cad-comparison-range{padding:10px}.cad-native-workflow .cad-range-coordinates{grid-template-columns:repeat(2,minmax(0,1fr))}.cad-native-workflow .cad-range-page-scroll{--cad-range-fit-height:320px}.cad-native-workflow .cad-range-actions strong{font-size:13px;overflow-wrap:anywhere}}
+
+

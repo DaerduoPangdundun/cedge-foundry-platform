@@ -10,6 +10,7 @@ export type WorkflowLineageTopActionsProps = {
   graphSaving: boolean;
   i18n: I18nApi;
   nodePositions: Record<string, NodePosition>;
+  readOnly?: boolean;
   selectedNode: WorkflowLineageNode | null;
   onCenterSelectedNode: () => void;
   onFocusBranchResources: () => void;
@@ -27,6 +28,7 @@ export function WorkflowLineageTopActions({
   graphSaving,
   i18n,
   nodePositions,
+  readOnly = false,
   selectedNode,
   onCenterSelectedNode,
   onFocusBranchResources,
@@ -100,6 +102,7 @@ export function WorkflowLineageTopActions({
       </ButtonGroup>
       <Button
         className="workflow-lineage-save-graph-button"
+        disabled={readOnly}
         icon="upload"
         intent="success"
         loading={graphSaving}

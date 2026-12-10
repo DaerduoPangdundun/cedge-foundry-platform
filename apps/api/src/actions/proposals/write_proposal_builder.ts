@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import type {
   ActionTypeDefinition,
+  ActionLogicEvidenceReceipt,
   WriteOperation,
   WriteProposalAction,
   WriteProposalRecord,
@@ -9,16 +10,25 @@ import type {
 import type { AgentRiskLevel } from "#shared";
 import type { PlatformWriteProposalService } from "../../core/runtime/platform_runtime_services.js";
 import { requiredActionWriteTenantScope } from "./write_proposal_lifecycle.js";
+import { idempotentProposalId, proposalIdempotency } from "./write_proposal_idempotency.js";
+import { HttpRouteError } from "../../http/route_helpers.js";
 
 type ProposalScope = Parameters<PlatformWriteProposalService["list"]>[1] | undefined;
 
 export function createProposalRecord(
   request: WriteProposalRequest & NonNullable<ProposalScope>,
-  actionTypes: ActionTypeDefinition[]
+  actionTypes: ActionTypeDefinition[],
+  logicEvidence?: ActionLogicEvidenceReceipt
 ): WriteProposalRecord {
   const tenantScope = requiredActionWriteTenantScope(request);
   const now = new Date().toISOString();
   const actionType = actionTypes.find((action) => action.id === (request.actionTypeId ?? request.operation));
+  if (request.expectedActionTypeVersion !== undefined && request.expectedActionTypeVersion !== actionType?.version) {
+    throw new HttpRouteError("Action definition version changed; reload before submitting a new proposal", 409);
+  }
+  if ((request.logicEvidence || actionType?.logicEvidence) && !logicEvidence) {
+    throw new HttpRouteError("Action Logic evidence must be verified before proposal construction", 400);
+  }
   const operation = writeOperationFromRequest(request.operation ?? actionType?.operation);
   const target = request.target
     ?? request.targetValidation?.target
@@ -26,7 +36,8 @@ export function createProposalRecord(
     ?? operation;
   const riskLevel = actionType?.riskLevel ?? "medium";
   return {
-    proposalId: simulationProposalId(request) ?? `proposal-${randomUUID()}`,
+    proposalId: idempotentProposalId(request) ?? simulationProposalId(request) ?? `proposal-${randomUUID()}`,
+    ...(request.idempotencyKey ? { idempotency: proposalIdempotency(request) } : {}),
     ...(request.projectId ? { projectId: request.projectId } : {}),
     ...(request.resourceId ? { resourceId: request.resourceId } : {}),
     ...(request.resourceType ? { resourceType: request.resourceType } : {}),
@@ -53,6 +64,7 @@ export function createProposalRecord(
       : {}),
     rationale: request.rationale ?? "Governed write proposal created from a platform action request.",
     ...(request.simulationEvidence ? { simulationEvidence: request.simulationEvidence } : {}),
+    ...(logicEvidence ? { logicEvidence: structuredClone(logicEvidence) } : {}),
     ...(request.branchContext ? { branchContext: structuredClone(request.branchContext) } : {}),
     ...(request.inlineEditBatch ? { inlineEditBatch: structuredClone(request.inlineEditBatch) } : {}),
     ...(request.functionBatch ? { functionBatch: structuredClone(request.functionBatch) } : {}),

@@ -21,7 +21,6 @@ export function CodeRepositoryWorkspaceModeContent({
         creatingBranch: branches.creatingBranch,
         deletingBranch: branches.deletingBranch,
         currentBranch: branches.currentBranch,
-        defaultPortfolio: branches.defaultPortfolio,
         i18n: branches.i18n,
         mergeMessage: branches.mergeMessage,
         mergingBranch: branches.mergingBranch,
@@ -53,10 +52,14 @@ export function CodeRepositoryWorkspaceModeContent({
       checksPageProps={{
         building: checks.building,
         branches: checks.branches,
+        builds: checks.builds,
         checks: checks.checks,
         currentBranch: checks.currentBranch,
         failedChecks: checks.failedChecks,
         warningChecks: checks.warningChecks,
+        preview: checks.preview,
+        onBuild: () => void checks.handleBuild(),
+        onPreview: () => void checks.handlePreview(),
         onBranchChange: (branchName) => void checks.handleBranchChange(branchName),
         onRunChecks: () => void checks.handleRunChecks(),
         onSelect: checks.onSelect
@@ -66,7 +69,6 @@ export function CodeRepositoryWorkspaceModeContent({
         changes: pullRequests.changes,
         checks: pullRequests.checks,
         currentBranch: pullRequests.currentBranch,
-        defaultPortfolio: pullRequests.defaultPortfolio,
         proposals: pullRequests.proposal
           ? [pullRequests.proposal, ...pullRequests.proposals.filter((item) => item.proposalId !== pullRequests.proposal?.proposalId)]
           : pullRequests.proposals,
@@ -118,7 +120,6 @@ export function CodeRepositoryWorkspaceModeContent({
         filteredBuilds: activity.filteredBuilds,
         i18n: activity.i18n,
         lineage: activity.lineage,
-        outputDatasets: activity.outputDatasets,
         preview: activity.preview,
         proposal: activity.proposal ?? activity.proposals[0] ?? null,
         repoId: activity.repoId,
@@ -132,7 +133,6 @@ export function CodeRepositoryWorkspaceModeContent({
           ? activity.handleDeleteRepository(activity.repo)
           : Promise.resolve(false),
         onOpenFile: (path) => void activity.openFile(path),
-        onPreview: (dataset) => void activity.handlePreview(dataset),
         onSelect: activity.onSelect,
         onSelectAllCommitPaths: activity.toggleAllCommitPaths,
         onSelectChangeFile: (file) => void activity.handleSelectChangeFile(file),

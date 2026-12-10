@@ -1013,6 +1013,7 @@
   "aipControl.longTurnMemory.objectTypeCatalog": "対象型一覧",
   "aipControl.longTurnMemory.objectTypeName": "対象型名",
   "aipControl.longTurnMemory.objectTypes": "対象型",
+  "aipControl.longTurnMemory.ontologizePublicOntology": "公開業務モデルの構築",
   "aipControl.longTurnMemory.ontology": "業務モデル",
   "aipControl.longTurnMemory.ontologyContext": "業務モデル",
   "aipControl.longTurnMemory.ontologyContextPickerHint": "この対象型は、業務モデル参照文脈として各入力とともに送信されます。",

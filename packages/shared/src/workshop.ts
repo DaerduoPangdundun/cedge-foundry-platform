@@ -15,17 +15,17 @@ import {
   normalizeWorkshopMapEventBindings,
   normalizeWorkshopMapObjectLayers,
   normalizeWorkshopMapOverlayLayers,
-} from "./workshop_map.js";
+} from "./domains/workshop/workshop_map.js";
 import {
   WORKSHOP_WIDGET_KINDS,
   WORKSHOP_WIDGET_MANIFESTS,
   type WorkshopWidgetKind
-} from "./workshop_widget_manifests.js";
+} from "./domains/workshop/workshop_widget_manifests.js";
 import {
   compileWorkshopModule,
   assertCanonicalWorkshopModuleInput
-} from "./workshop_compiler.js";
-import type { WorkshopModule } from "./workshop_module.js";
+} from "./domains/workshop/workshop_compiler.js";
+import type { WorkshopModule } from "./domains/workshop/workshop_module.js";
 import {
   isMachineryWidgetSettings,
   type MachineryWidgetSettings,
@@ -35,26 +35,26 @@ import {
   type WorkshopResourceType
 } from "./workshop_resource.js";
 
-export * from "./workshop_compiler.js";
-export * from "./workshop_module.js";
-export * from "./workshop_runtime.js";
+export * from "./domains/workshop/workshop_compiler.js";
+export * from "./domains/workshop/workshop_module.js";
+export * from "./domains/workshop/workshop_runtime.js";
 export {
   normalizeWorkshopMapChoroplethValue,
   normalizeWorkshopMapEditedObjectLayer,
   normalizeWorkshopMapObjectLayers,
   normalizeWorkshopMapOverlayLayers
-} from "./workshop_map.js";
+} from "./domains/workshop/workshop_map.js";
 export {
   workshopMapDisplayObjectLoadingReasons,
   workshopMapDisplayRequiresObjectLoading,
   workshopMapLayerHasCustomTooltip
-} from "./workshop_map.js";
+} from "./domains/workshop/workshop_map.js";
 export {
   WORKSHOP_WIDGET_KINDS,
   WORKSHOP_WIDGET_MANIFESTS,
   workshopWidgetManifest
-} from "./workshop_widget_manifests.js";
-export type { WorkshopWidgetKind } from "./workshop_widget_manifests.js";
+} from "./domains/workshop/workshop_widget_manifests.js";
+export type { WorkshopWidgetKind } from "./domains/workshop/workshop_widget_manifests.js";
 export {
   WORKSHOP_RESOURCE_TYPE,
   type WorkshopResourceType
@@ -67,7 +67,7 @@ import type {
   WorkshopMapObjectLayer,
   WorkshopMapObjectLoadingReason,
   WorkshopMapOverlayLayer,
-} from "./workshop_map.js";
+} from "./domains/workshop/workshop_map.js";
 export type {
   WorkshopMapBasemap,
   WorkshopMapDrawingConfiguration,
@@ -102,7 +102,7 @@ export type {
   WorkshopMapObjectLayer,
   WorkshopMapOverlayLayer,
   WorkshopMapShapeOutputType,
-} from "./workshop_map.js";
+} from "./domains/workshop/workshop_map.js";
 
 export type WorkshopBindingConfidence = "declared" | "derived" | "fallback";
 export type WorkshopActionBindingRole =
@@ -733,7 +733,7 @@ export interface WorkshopWidgetRunResponse {
   ok: true;
   draftId: string;
   projectBinding?: WorkshopProjectBinding;
-  outputVariable: import("./workshop_module.js").WorkshopVariable;
+  outputVariable: import("./domains/workshop/workshop_module.js").WorkshopVariable;
   runtimeObject: WorkshopRuntimeObjectRecord;
   logicRun?: LogicFunctionRunRecord;
   proposal?: WriteProposalRecord;

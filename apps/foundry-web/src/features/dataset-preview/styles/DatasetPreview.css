@@ -1,5 +1,12 @@
 @import "./DatasetPreviewLayout.css";
 @import "./DatasetPreviewControls.css";
+.dataset-preview-attachments { padding: 10px 14px; }
+.dataset-preview-main:has(> .dataset-preview-attachments):has(> .dataset-preview-table-toolbar) { grid-template-rows: auto auto minmax(0, 1fr); }
+.dataset-preview-attachment-links { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-bottom: 8px; }
+.dataset-preview-attachment { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; }
+.dataset-preview-attachment > svg { flex: 0 0 18px; width: 18px; height: 18px; }
+.dataset-preview-text-attachment { margin: 0; padding: 16px; max-width: 100%; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--bp-ui-background, #f6f7f9); }
+.dataset-preview-image { display: block; width: auto; max-width: 100%; height: auto; background: white; }
 .dataset-preview-virtual-table-notice {
   margin: 10px 14px 0;
 }

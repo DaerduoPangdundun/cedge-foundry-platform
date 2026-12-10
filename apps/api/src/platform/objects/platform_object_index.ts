@@ -1,7 +1,9 @@
 import type {
   PlatformObjectProviderRegistryResponse,
+  PlatformObjectProviderRegistryScope,
   PlatformObjectLinkTraversalRequest,
   PlatformObjectLinkTraversalResponse,
+  PlatformObjectIndexCompactionOptions,
   PlatformObjectIndexCompactionResult,
   PlatformObjectIndexProjectRebuildOptions,
   PlatformObjectIndexRebuildOptions,
@@ -21,10 +23,12 @@ import type {
   PlatformSavedObjectSetListResponse,
   PlatformSavedObjectSetRecord
 } from "../../core/runtime/platform_runtime_services.js";
+import {createHash} from "node:crypto";
+import {projectNativeObjectTileFields} from "./spatial/platform_object_tile_projection.js";
 import type {
   PlatformObjectSavedSetMembershipAggregationRequest,
   PlatformObjectSavedSetMembershipQueryRequest
-} from "../../core/runtime/platform_runtime_object_services.js";
+} from "../../core/runtime/services/platform_runtime_object_services.js";
 import type {
   PlatformObjectAggregationRequest,
   PlatformObjectAggregationResponse,
@@ -44,40 +48,33 @@ import type {
 } from "../../core/persistence/platform_persistence_service.js";
 import type { PlatformTenantScope } from "../tenancy/platform_tenant_scope.js";
 import {
-  commitPlatformDatasetKernelProjectionWriteBatch,
-  type PlatformDatasetKernelProjectionCommitResult
-} from "../../core/persistence/platform_dataset_kernel_commit_gateway.js";
-import {
-  platformDatasetKernelProjectionResultWithActiveView
-} from "../../core/persistence/platform_dataset_kernel_projection_writer.js";
-import {
-  type PlatformDatasetKernelProjectionPublishReceipt,
-  type PlatformDatasetKernelTransactionProjectionReadModel,
   platformDatasetKernelObjectQueryStorageMetadata as platformObjectQueryStorageMetadata,
   platformDatasetKernelObjectQueryWithActiveView,
-  platformDatasetKernelObjectQueryWithKernelRead,
-  platformDatasetKernelWriteProjectionFromObjectIndexRebuild
+  platformDatasetKernelObjectQueryWithKernelRead
 } from "#shared/platform-dataset-kernel";
 import {
   persistenceNamespace,
+  PlatformPersistenceConflictError,
   rethrowConfiguredPersistenceError
 } from "../../core/persistence/platform_persistence_helpers.js";
 import type { PlatformStorageOptions } from "../../core/persistence/platform_storage.js";
 import type { PlatformCacheService } from "../../core/cache/platform_cache.js";
-import { requireObjectIndexSecurityPlan } from "./platform_object_index_security_plan.js";
+import { requireObjectIndexSecurityPlan } from "./index/platform_object_index_security_plan.js";
 import { envValue } from "../../core/runtime/runtime_env.js";
+import { mapWithConcurrency } from "../../core/limits/platform_concurrency.js";
+import { assertSavedObjectSetDerivationChain } from "./sets/platform_object_set_derivation_chain.js";
 import { parseOntologyProjectDatasetDataSourceId } from "../../ontology/registry/platform_ontology_dataset_sources.js";
 import {
   objectSetAccessDecision,
   objectSetListAccessDecision,
   PlatformObjectSetAccessDeniedError
-} from "./platform_object_set_access.js";
+} from "./access/platform_object_set_access.js";
 import {
   objectSetPolicyKey,
   objectSetPolicyRegistryResponse,
   objectSetPolicyResponse,
   normalizeObjectSetPolicySaveRequest
-} from "./platform_object_set_policies.js";
+} from "./sets/platform_object_set_policies.js";
 import {
   boundedSavedObjectSetLimit,
   assertSavedObjectSetDeletionAllowed,
@@ -91,91 +88,95 @@ import {
   savedObjectSetRecordForPage,
   savedObjectSetDeleteResponse,
   savedObjectSetDataScope
-} from "./platform_object_saved_sets.js";
-import type { PlatformSavedObjectSetPage } from "./platform_object_saved_sets.js";
+} from "./sets/platform_object_saved_sets.js";
+import type { PlatformSavedObjectSetPage } from "./sets/platform_object_saved_sets.js";
 import {
   objectRecordVisibleForRequest,
+  parseObjectSqlQuery,
   platformObjectQueryKernelReadModel
-} from "./platform_object_query.js";
+} from "./query/platform_object_query.js";
 import type {
   PlatformObjectIndexObjectListOptions,
+  PlatformObjectIndexSavedSetMembershipExpression,
   PlatformObjectIndexPersistence,
+  PlatformObjectIndexSecurityPlan,
   PlatformObjectIndexSnapshot,
   PlatformObjectLinkRecord,
   PlatformObjectSetIndexRecord,
   PlatformObjectSetPolicyCursor,
   PlatformSavedObjectSetCursor
-} from "./platform_object_index_persistence.js";
+} from "./index/platform_object_index_persistence.js";
 
 import {
   platformObjectSetQueryMembershipVersion
-} from "./platform_object_set_membership_version.js";
+} from "./sets/platform_object_set_membership_version.js";
 import {
   canonicalObjectIndexRecordPages,
   canonicalObjectIndexRecords,
-  confirmedObjectIndexProjectionPublish,
   indexedObjectQueryOptions,
   isObjectSqlQuery,
   objectIdsPageLimit,
-  objectIndexContentSignature,
-  objectIndexProjectSnapshotId,
-  objectIndexSignature,
-  objectIndexSnapshotId,
   objectIndexSpatialCacheTtlSeconds,
   objectIndexTenantScope,
-  objectLinkRecords,
   objectPersistenceNamespace,
   objectRecordKey,
-  objectTypeCounts,
-  projectBinding,
   queryResponseLimit,
   savedObjectSetRecordPreviewLimit
-} from "./platform_object_index_helpers.js";
+} from "./index/platform_object_index_helpers.js";
 import {
   aggregateIndexedObjectLinks,
   traverseIndexedObjectLinks
-} from "./platform_object_link_index.js";
-import { readDerivedSavedObjectSetPage } from "./platform_object_index_derived_saved_set.js";
-import { readObjectIndexRebuildPreflight } from "./platform_object_index_rebuild_preflight_reader.js";
-import type { PlatformObjectIndexWriteResult } from "./platform_object_index_model.js";
-import { readObjectIndexDatasetKernelSnapshot } from "./platform_object_index_dataset_kernel_read.js";
-import { PlatformObjectIndexHistoryReader } from "./platform_object_index_history.js";
+} from "./index/platform_object_link_index.js";
+import { readDerivedSavedObjectSetPage } from "./index/platform_object_index_derived_saved_set.js";
+import { readObjectIndexRebuildPreflight } from "./index/platform_object_index_rebuild_preflight_reader.js";
+import { PlatformObjectIndexRebuilder } from "./index/platform_object_index_rebuild.js";
+import { readObjectIndexDatasetKernelSnapshot } from "./index/platform_object_index_dataset_kernel_read.js";
+import { PlatformObjectIndexHistoryReader } from "./index/platform_object_index_history.js";
 import {
-  assertPlatformObjectTileBindingsSearchable,
-  assertPlatformObjectSetTileScope,
-  platformMapObjectTileProviderResponse,
-  readPlatformObjectSetTileFromMartin,
-  validatePlatformObjectTileCoordinate
-} from "./platform_object_tiles.js";
+  PlatformObjectTileError
+} from "./spatial/platform_object_tiles.js";
+import {readNativeObjectTileProvider,readNativeObjectTile,readNativeObjectTileSnapshotWitness} from "./spatial/platform_object_tile_read.js";
+import type {
+  PlatformObjectReadExecutionOptions,
+  PlatformObjectSourceReadMode
+} from "../../core/runtime/services/platform_runtime_object_services.js";
 import type {
   PlatformMapObjectTileProviderResponse,
   PlatformMapObjectTileReadRequest,
-  PlatformMapObjectTileReadResult
+  PlatformMapObjectTileReadResult,
+  PlatformMapExistingObjectTileProviderRequest
 } from "#shared/map-object-tiles";
 
 
 const OBJECTS_AREA = "objects";
 const SAVED_OBJECT_SET_RECORD_PREVIEW_LIMIT = 100;
 
-export type PlatformObjectProviderRegistrySnapshot = () => PlatformObjectProviderRegistryResponse | undefined;
+export type PlatformObjectProviderRegistrySnapshot = (scope?: PlatformObjectProviderRegistryScope) => PlatformObjectProviderRegistryResponse | undefined;
 
 export class PlatformObjectIndex {
   constructor(
-    private readonly getSourceRecords: (access?: PlatformObjectSetAccessRequest) => PlatformObjectRecord[] | Promise<PlatformObjectRecord[]>,
+    private readonly getSourceRecords: (
+      access?: PlatformObjectSetAccessRequest,
+      mode?: PlatformObjectSourceReadMode
+    ) => PlatformObjectRecord[] | Promise<PlatformObjectRecord[]>,
     private readonly storage: PlatformStorageOptions,
     private readonly persistence: PlatformPersistenceService,
     private readonly getProviderRegistry: PlatformObjectProviderRegistrySnapshot = () => undefined,
     private readonly defaultTenantScope: PlatformTenantScope = {},
     private readonly cache?: PlatformCacheService,
     private readonly getSourceRecordPages?: (
-      access?: PlatformObjectSetAccessRequest
+      access?: PlatformObjectSetAccessRequest,
+      mode?: PlatformObjectSourceReadMode
     ) => AsyncIterable<readonly PlatformObjectRecord[]>
   ) {}
 
-  private async canonicalSourceRecords(access?: PlatformObjectSetAccessRequest): Promise<PlatformObjectRecord[]> {
+  private async canonicalSourceRecords(
+    access?: PlatformObjectSetAccessRequest,
+    mode?: PlatformObjectSourceReadMode
+  ): Promise<PlatformObjectRecord[]> {
     return this.getSourceRecordPages
-      ? canonicalObjectIndexRecordPages(this.getSourceRecordPages(access))
-      : canonicalObjectIndexRecords(await this.getSourceRecords(access));
+      ? canonicalObjectIndexRecordPages(this.getSourceRecordPages(access, mode))
+      : canonicalObjectIndexRecords(await this.getSourceRecords(access, mode));
   }
 
   private persistenceStore(): PlatformObjectIndexPersistence {
@@ -200,166 +201,33 @@ export class PlatformObjectIndex {
     access?: PlatformObjectSetAccessRequest,
     options: PlatformObjectIndexRebuildOptions = {}
   ): Promise<PlatformObjectIndexRebuildResult> {
-    const records = await this.canonicalSourceRecords(access);
-    const providerRegistry = this.getProviderRegistry();
-    const tenant = this.tenantScope(access);
-    const ontologyVersionId = await this.ontologyVersionForWrite(tenant, options.ontologyVersionId);
-    const contentSignature = objectIndexContentSignature(records, providerRegistry);
-    const namespace = objectPersistenceNamespace(this.storage);
-    const latestSnapshot = await this.persistenceStore().getLatestSnapshot(namespace, tenant);
-    if (
-      ontologyVersionId
-      && latestSnapshot?.contentSignature === contentSignature
-    ) {
-      const rebound = await this.bindOntologyToLatestSnapshot(
-        latestSnapshot,
-        records,
-        contentSignature,
-        ontologyVersionId,
-        providerRegistry,
-        tenant
-      );
-      return {
-        ok: true,
-        kind: "platform_object_index_rebuild",
-        generatedAt: rebound.snapshot.ontologyBoundAt ?? rebound.snapshot.indexedAt,
-        snapshotId: rebound.snapshot.snapshotId,
-        writeProjection: rebound.writeProjection,
-        publishReceipt: rebound.publishReceipt,
-        activeView: rebound.activeView,
-        totalObjects: rebound.snapshot.totalObjects,
-        totalLinks: rebound.snapshot.totalLinks,
-        providers: providerRegistry?.providers.length ?? 0,
-        objectTypes: rebound.snapshot.objectTypes,
-        writeMode: "ontology_bind"
-      };
-    }
-    const signature = objectIndexSignature(records, providerRegistry, ontologyVersionId);
-    const written = await this.writeIndex(
-      records,
-      signature,
-      contentSignature,
-      providerRegistry,
-      tenant,
-      ontologyVersionId
-    );
-    if (!written) {
-      throw new Error("Object Index rebuild must publish a DatasetKernel write projection");
-    }
-    return {
-      ok: true,
-      kind: "platform_object_index_rebuild",
-      generatedAt: written.snapshot.indexedAt,
-      snapshotId: written.snapshot.snapshotId,
-      writeProjection: written.writeProjection,
-      publishReceipt: written.publishReceipt,
-      activeView: written.activeView,
-      totalObjects: written.snapshot.totalObjects,
-      totalLinks: written.snapshot.totalLinks,
-      providers: providerRegistry?.providers.length ?? 0,
-      objectTypes: written.snapshot.objectTypes,
-      writeMode: "snapshot_replace"
-    };
+    return this.objectIndexRebuilder().rebuild(access, options);
   }
 
   async rebuildProject(
     options: PlatformObjectIndexProjectRebuildOptions,
     access?: PlatformObjectSetAccessRequest
   ): Promise<PlatformObjectIndexRebuildResult> {
-    if (!options.projectId || access?.projectId !== options.projectId) {
-      throw new Error("project Object Index rebuild requires an exact project access scope");
-    }
-    if (!options.idempotencyKey || !options.approvalId) {
-      throw new Error("project Object Index rebuild requires an idempotency key and governance approval");
-    }
-    const records = (await this.canonicalSourceRecords(access))
-      .filter((record) => projectBinding(record.source?.dataSourceId)?.projectId === options.projectId);
-    const providerRegistry = this.getProviderRegistry();
-    const providers = (providerRegistry?.providers ?? []).filter((provider) =>
-      projectBinding(provider.dataSourceId)?.projectId === options.projectId
-    );
-    const indexedAt = new Date().toISOString();
-    const ontologyVersionId = await this.ontologyVersionForWrite(this.tenantScope(access));
-    const signature = objectIndexSignature(records, providerRegistry ? { ...providerRegistry, providers } : undefined, ontologyVersionId);
-    const links = objectLinkRecords(records, indexedAt);
-    const snapshot: PlatformObjectIndexSnapshot = {
-      snapshotId: objectIndexProjectSnapshotId(options.projectId, options.idempotencyKey),
-      indexedAt,
-      ...(ontologyVersionId ? { ontologyVersionId } : {}),
-      totalObjects: records.length,
-      totalLinks: links.length,
-      objectTypes: objectTypeCounts(records)
-    };
-    const namespace = objectPersistenceNamespace(this.storage);
-    const tenant = this.tenantScope(access);
-    const writeProjection = platformDatasetKernelWriteProjectionFromObjectIndexRebuild(snapshot, records, {
-      generatedAt: indexedAt
-    });
-    const projectionLedger = await commitPlatformDatasetKernelProjectionWriteBatch(this.persistence, [
-      {
-        kind: "object-index.replace-project",
-        namespace,
-        ...tenant,
-        projectId: options.projectId,
-        expectedLatestSnapshotId: options.expectedLatestSnapshotId,
-        indexedAt,
-        providers,
-        objects: records,
-        links,
-        snapshot
-      },
-      {
-        kind: "event.append",
-        event: {
-          namespace,
-          ...tenant,
-          area: OBJECTS_AREA,
-          eventType: "objects.project-indexed",
-          recordId: snapshot.snapshotId,
-          payload: {
-            at: indexedAt,
-            projectId: options.projectId,
-            expectedLatestSnapshotId: options.expectedLatestSnapshotId,
-            idempotencyKey: options.idempotencyKey,
-            approvalId: options.approvalId,
-            signature,
-            scopedObjects: records.length,
-            scopedLinks: links.length
-          }
-        }
-      }
-    ], writeProjection, { namespace, ...tenant });
-    const publishedSnapshot = await this.persistenceStore().getLatestSnapshot(namespace, tenant);
-    if (!publishedSnapshot || publishedSnapshot.snapshotId !== snapshot.snapshotId) {
-      throw new Error("project Object Index rebuild did not publish the approved snapshot");
-    }
-    const confirmedProjectionPublish = confirmedObjectIndexProjectionPublish(projectionLedger);
-    return {
-      ok: true,
-      kind: "platform_object_index_rebuild",
-      generatedAt: publishedSnapshot.indexedAt,
-      snapshotId: publishedSnapshot.snapshotId,
-      writeProjection,
-      publishReceipt: confirmedProjectionPublish.publishReceipt,
-      activeView: confirmedProjectionPublish.activeView,
-      totalObjects: publishedSnapshot.totalObjects,
-      totalLinks: publishedSnapshot.totalLinks,
-      providers: providers.length,
-      objectTypes: publishedSnapshot.objectTypes,
-      projectId: options.projectId,
-      expectedLatestSnapshotId: options.expectedLatestSnapshotId,
-      idempotencyKey: options.idempotencyKey,
-      approvalId: options.approvalId,
-      writeMode: "project_replace"
-    };
+    return this.objectIndexRebuilder().rebuildProject(options, access);
   }
 
-  async compact(options: { retainSnapshots?: number; limit?: number } = {}): Promise<PlatformObjectIndexCompactionResult> {
+  private objectIndexRebuilder(): PlatformObjectIndexRebuilder {
+    return new PlatformObjectIndexRebuilder(
+      this.storage,
+      this.persistence,
+      () => this.persistenceStore(),
+      (access) => this.canonicalSourceRecords(access, "complete"),
+      (access) => this.getProviderRegistry(access),
+      (access) => this.tenantScope(access)
+    );
+  }
+
+  async compact(options: PlatformObjectIndexCompactionOptions = {}): Promise<PlatformObjectIndexCompactionResult> {
     const generatedAt = new Date().toISOString();
-    const namespace = objectPersistenceNamespace(this.storage);
-    const tenant = this.tenantScope(options);
+    const { namespace = objectPersistenceNamespace(this.storage), ...compactionOptions } = options;
+    const tenant = this.tenantScope(compactionOptions);
     const compaction = await this.persistenceStore().compactSnapshots?.(namespace, {
-      ...options,
+      ...compactionOptions,
       ...tenant
     });
     if (!compaction) {
@@ -383,8 +251,11 @@ export class PlatformObjectIndex {
       referenceRowsWritten: compaction.referenceRowsWritten ?? 0,
       providerReferenceRowsWritten: compaction.providerReferenceRowsWritten ?? 0,
       linkReferenceRowsWritten: compaction.linkReferenceRowsWritten ?? 0,
+      linkEndpointReferenceRowsWritten: compaction.linkEndpointReferenceRowsWritten ?? 0,
       storageSegmentsRetained: compaction.storageSegmentsRetained ?? 0,
+      storageSegmentGcPending: compaction.storageSegmentGcPending === true,
       deltaSquashDeferred: compaction.deltaSquashDeferred === true,
+      checkpointPending: compaction.checkpointPending === true,
       mutationRowLimit: compaction.mutationRowLimit ?? 0,
       committedTransactions: compaction.committedTransactions ?? 0,
       transactionStatementTimeoutMs: compaction.transactionStatementTimeoutMs ?? 0
@@ -397,13 +268,15 @@ export class PlatformObjectIndex {
     maximumResponseRecords?: number,
     security?: PlatformObjectIndexObjectListOptions["security"]
   ): Promise<PlatformObjectQueryResponse | null> {
-    if (isObjectSqlQuery(request.query)) return null;
     try {
       const namespace = objectPersistenceNamespace(this.storage);
       const tenant = this.tenantScope(access);
       const snapshot = await this.latestUsableSnapshot(namespace, tenant);
       if (!snapshot) return null;
       const scopedRequest = objectQueryRequestWithAccessScope(request, access);
+      if (isObjectSqlQuery(request.query)) {
+        return await this.queryIndexedObjectSql(namespace, tenant, snapshot, scopedRequest, maximumResponseRecords, security);
+      }
       const result = await this.persistenceStore().queryObjects(
         namespace,
         indexedObjectQueryOptions(
@@ -411,7 +284,8 @@ export class PlatformObjectIndex {
           queryResponseLimit(scopedRequest, maximumResponseRecords),
           scopedRequest.cursor,
           tenant,
-          security
+          security,
+          snapshot.snapshotId
         )
       );
       const generatedAt = new Date().toISOString();
@@ -446,6 +320,45 @@ export class PlatformObjectIndex {
     }
   }
 
+  private async queryIndexedObjectSql(
+    namespace: string,
+    tenant: PlatformTenantScope,
+    snapshot: PlatformObjectIndexSnapshot,
+    request: PlatformObjectQueryRequest,
+    maximumResponseRecords?: number,
+    security?: PlatformObjectIndexObjectListOptions["security"]
+  ): Promise<PlatformObjectQueryResponse | null> {
+    const store = this.persistenceStore();
+    if (!store.queryObjectSql || !request.objectTypeId || !request.projectId || request.cursor) return null;
+    const plan = parseObjectSqlQuery(request.query, true);
+    if (!plan) return null;
+    const limit = queryResponseLimit({
+      ...request, limit: plan.limit ?? request.limit
+    }, Math.min(maximumResponseRecords ?? 100, 100));
+    const result = await store.queryObjectSql(namespace, {
+      ...indexedObjectQueryOptions(request, limit, undefined, tenant, security),
+      objectTypeId: request.objectTypeId, plan, limit
+    });
+    if (!result || result.snapshotId !== snapshot.snapshotId) return null;
+    const generatedAt = new Date().toISOString();
+    return {
+      ok: true,
+      kind: "object_query",
+      generatedAt,
+      query: request.query,
+      queryMode: "sql",
+      objectTypeId: request.objectTypeId,
+      items: [],
+      columns: result.columns,
+      rows: result.rows,
+      total: result.total,
+      page: { limit, nextCursor: null },
+      storage: platformObjectQueryStorageMetadata({
+        source: "object_index_projection", generatedAt, snapshotId: snapshot.snapshotId
+      })
+    };
+  }
+
   async queryIndexedObjectsBySavedSetMembership(
     request: PlatformObjectSavedSetMembershipQueryRequest,
     access?: PlatformObjectSetAccessRequest,
@@ -465,10 +378,11 @@ export class PlatformObjectIndex {
           queryResponseLimit(scopedRequest, maximumResponseRecords),
           scopedRequest.cursor,
           tenant,
-          security
+          security,
+          snapshot.snapshotId
         ),
         savedSetMembershipExpression: {
-          expression: request.membership,
+          expression: await this.currentMembershipExpression(request.membership, security, access),
           targetIdentity: request.targetIdentity
         }
       });
@@ -532,6 +446,7 @@ export class PlatformObjectIndex {
         ...(request.groupBy ? { groupBy: request.groupBy } : {}),
         ...(request.segmentBy ? { segmentBy: request.segmentBy } : {}),
         metric: request.metric,
+        ...(request.query ? { query: request.query } : {}),
         ...(request.filterExpression ? { filterExpression: request.filterExpression } : {}),
         ...(scoped.projectId ? { projectId: scoped.projectId } : {}),
         ...(scoped.resourceId ? { resourceId: scoped.resourceId } : {}),
@@ -587,13 +502,14 @@ export class PlatformObjectIndex {
         ...(aggregation.groupBy ? { groupBy: aggregation.groupBy } : {}),
         ...(aggregation.segmentBy ? { segmentBy: aggregation.segmentBy } : {}),
         metric: aggregation.metric,
+        ...(aggregation.query ? { query: aggregation.query } : {}),
         ...(aggregation.filterExpression ? { filterExpression: aggregation.filterExpression } : {}),
         ...(scoped.projectId ? { projectId: scoped.projectId } : {}),
         ...(scoped.resourceId ? { resourceId: scoped.resourceId } : {}),
         ...(scoped.scope ? { scope: scoped.scope } : {}),
         limit: Math.max(0, Math.min(aggregation.limit ?? 20, 10_000)),
         savedSetMembershipExpression: {
-          expression: request.membership,
+          expression: await this.currentMembershipExpression(request.membership, security, access),
           targetIdentity: request.targetIdentity,
         }
       });
@@ -637,6 +553,7 @@ export class PlatformObjectIndex {
       const namespace = objectPersistenceNamespace(this.storage);
       const tenant = this.tenantScope(access);
       const scopedRequest = objectQueryRequestWithAccessScope(request, access);
+      const expectedSnapshotId = query.storage?.readSurface.snapshotId;
       const members = await this.persistenceStore().queryObjectIds(
         namespace,
         indexedObjectQueryOptions(
@@ -644,7 +561,8 @@ export class PlatformObjectIndex {
           objectIdsPageLimit(scopedRequest),
           scopedRequest.objectIdsCursor,
           tenant,
-          security
+          security,
+          expectedSnapshotId
         )
       );
       const records = scopedRequest.objectTypeId
@@ -658,7 +576,11 @@ export class PlatformObjectIndex {
               objectTypeId: scopedRequest.objectTypeId!,
               objectId
             })),
-            { ...tenant, security: requireObjectIndexSecurityPlan(security) }
+            {
+              ...tenant,
+              security: requireObjectIndexSecurityPlan(security),
+              expectedSnapshotId: members.snapshotId ?? expectedSnapshotId,
+            }
           )
         : query.items;
       return {
@@ -711,25 +633,38 @@ export class PlatformObjectIndex {
   private async recordsForDerivedSavedObjectSet(
     saved: PlatformSavedObjectSetRecord,
     access: PlatformObjectSetAccessRequest | undefined,
-    options: Pick<PlatformObjectQueryRequest, "objectIdsLimit" | "objectIdsCursor">,
+    options: Pick<PlatformObjectQueryRequest, "objectIdsLimit" | "objectIdsCursor"> & { expectedSnapshotId?: string },
     snapshotId: string,
-    security: PlatformObjectIndexObjectListOptions["security"]
+    security: PlatformObjectIndexObjectListOptions["security"],
+    securityForSourceType?: (objectTypeId: string) => PlatformObjectIndexSecurityPlan
   ): Promise<PlatformSavedObjectSetPage | undefined> {
-    return readDerivedSavedObjectSetPage({
+    const namespace = objectPersistenceNamespace(this.storage);
+    const tenant = this.tenantScope(access);
+    const read = (expectedSnapshotId: string) => readDerivedSavedObjectSetPage({
       saved,
       access,
       options,
-      snapshotId,
-      namespace: objectPersistenceNamespace(this.storage),
-      tenant: this.tenantScope(access),
+      snapshotId: expectedSnapshotId,
+      namespace,
+      tenant,
       security,
+      securityForSourceType,
       store: this.persistenceStore(),
       listPolicyRecords: () => this.listObjectSetPolicyRecords(access),
-      readSavedObjectSet: (source) => this.recordsForSavedObjectSet(source, access, {
+      readSavedObjectSet: (source, sourceSecurity) => this.recordsForSavedObjectSet(source, access, {
         objectIdsLimit: 1000,
-        security
+        expectedSnapshotId,
+        security: sourceSecurity
       })
     });
+    try {
+      return await read(snapshotId);
+    } catch (error) {
+      if (options.objectIdsCursor || options.expectedSnapshotId || !(error instanceof PlatformPersistenceConflictError)) throw error;
+      const latest = await this.latestUsableSnapshot(namespace, tenant);
+      if (!latest || latest.snapshotId === snapshotId) throw error;
+      return read(latest.snapshotId);
+    }
   }
 
   async objectHistory(
@@ -782,7 +717,7 @@ export class PlatformObjectIndex {
         security,
         store: this.persistenceStore(),
         listPolicyRecords: () => this.listObjectSetPolicyRecords(access),
-        getSourceRecords: (sourceAccess) => Promise.resolve(this.getSourceRecords(sourceAccess))
+        getSourceRecords: (sourceAccess) => Promise.resolve(this.getSourceRecords(sourceAccess, "complete"))
       });
     } catch (error) {
       rethrowConfiguredPersistenceError(this.persistence, error, "Preview Object Index rebuild");
@@ -793,7 +728,7 @@ export class PlatformObjectIndex {
   async traverseIndexedLinks(
     request: PlatformObjectLinkTraversalRequest,
     security: Pick<
-      import("./platform_object_index_persistence.js").PlatformObjectIndexLinkAggregationOptions,
+      import("./index/platform_object_index_persistence.js").PlatformObjectIndexLinkAggregationOptions,
       "sourceSecurity" | "linkedSecurity"
     >,
     access?: PlatformObjectSetAccessRequest,
@@ -829,7 +764,7 @@ export class PlatformObjectIndex {
   async aggregateIndexedLinks(
     request: PlatformObjectLinkAggregationRequest,
     security: Pick<
-      import("./platform_object_index_persistence.js").PlatformObjectIndexLinkAggregationOptions,
+      import("./index/platform_object_index_persistence.js").PlatformObjectIndexLinkAggregationOptions,
       "sourceSecurity" | "linkedSecurity"
     >,
     access?: PlatformObjectSetAccessRequest
@@ -931,56 +866,117 @@ export class PlatformObjectIndex {
     expectedSecurityContextDigest?: string,
     security?: PlatformObjectIndexObjectListOptions["security"]
   ): Promise<PlatformMapObjectTileProviderResponse> {
-    const store = this.persistenceStore();
-    if (!store.getObjectSetTileCoverage) {
-      throw new Error("PostgreSQL Object Tile persistence is required");
-    }
-    const namespace = objectPersistenceNamespace(this.storage);
-    const tenant = this.tenantScope(access);
-    const objectSet = await store.getObjectSet(namespace, objectSetId, tenant);
-    if (!objectSet) throw new Error("Materialized ObjectSet was not found");
-    if (objectSet.request.securityContextDigest !== expectedSecurityContextDigest) {
-      throw new Error("Materialized ObjectSet authorization context is stale or does not match the current principal");
-    }
-    assertPlatformObjectSetTileScope(objectSet, access);
-    const objectTypeId = objectSet.objectTypeId?.trim();
-    if (!objectTypeId) throw new Error("Materialized ObjectSet has no object type");
-    assertPlatformObjectTileBindingsSearchable(
-      objectTypeId,
-      bindingIds,
-      this.getProviderRegistry()
-    );
-    const coverage = await store.getObjectSetTileCoverage(
-      namespace,
-      objectSetId,
-      bindingIds,
-      tenant,
-      requireObjectIndexSecurityPlan(security)
-    );
-    if (!coverage) throw new Error("Materialized ObjectSet tile coverage was not found");
-    return platformMapObjectTileProviderResponse(objectSet, bindingIds, coverage, access);
+    const result=await readNativeObjectTileProvider({store:this.persistenceStore(),namespace:objectPersistenceNamespace(this.storage),tenant:this.tenantScope(access),
+      registry:()=>this.getProviderRegistry(access),securityDigest:()=>expectedSecurityContextDigest,security:()=>security},{objectSetId,bindingIds},access);
+    if(!result)throw new PlatformObjectTileError("Materialized ObjectSet or its current authorization is unavailable",404);
+    return result;
+  }
+
+  async readExistingObjectTileProvider(request:PlatformMapExistingObjectTileProviderRequest,access:PlatformObjectSetAccessRequest|undefined,
+    securityDigest:(objectTypeId:string)=>string|undefined,security:(objectTypeId:string)=>PlatformObjectIndexObjectListOptions["security"],options?:PlatformObjectReadExecutionOptions) {
+    if(typeof request.objectSetGeneratedAt!=="string"||!request.objectSetGeneratedAt.trim())throw new PlatformObjectTileError("An exact existing ObjectSet snapshot version is required",400);
+    return readNativeObjectTileProvider({store:this.persistenceStore(),namespace:objectPersistenceNamespace(this.storage),tenant:this.tenantScope(access),
+      registry:()=>this.getProviderRegistry(access),securityDigest,security},request,access,options);
+  }
+
+  async readExistingObjectTileSnapshotWitness(request:PlatformMapExistingObjectTileProviderRequest,access:PlatformObjectSetAccessRequest|undefined,
+    securityDigest:(objectTypeId:string)=>string|undefined,security:(objectTypeId:string)=>PlatformObjectIndexObjectListOptions["security"],options:PlatformObjectReadExecutionOptions={}) {
+    const store=this.persistenceStore(),namespace=objectPersistenceNamespace(this.storage),tenant=this.tenantScope(access);
+    const selected=await readNativeObjectTileSnapshotWitness({store,namespace,tenant,
+      registry:()=>this.getProviderRegistry(access),securityDigest},request,access,options);
+    if(!selected)return null;
+    const prove=async()=>{
+      await selected.revalidate();
+      // Re-run the original native read selection, never the materialization/write path.
+      const current=await this.queryIndexedObjectSet({...selected.query},access,security(selected.objectTypeId));
+      if(!current||JSON.stringify(current.lineage)!==JSON.stringify(selected.lineage))
+        throw new PlatformObjectTileError("Native tile source lineage changed",409);
+      const persisted:string[]=[],live:string[]=[];
+      let cursor:string|undefined;const seen=new Set<string>();
+      do {
+        options.signal?.throwIfAborted();await options.authorize?.();
+        const page=await store.queryObjectSetMembers(namespace,"object_set",selected.objectSetId,{...tenant,limit:1000,...(cursor?{cursor}:{})});
+        if(page.members.some(member=>member.objectTypeId!==selected.objectTypeId))throw new PlatformObjectTileError("Native tile membership is incomplete",409);
+        persisted.push(...page.members.map(member=>member.objectId));
+        const next=page.nextCursor;if(page.hasMore&&!next||next&&seen.has(next))throw new PlatformObjectTileError("Native tile membership cursor is incomplete",409);
+        if(next)seen.add(next);cursor=next;
+      }while(cursor);
+      cursor=undefined;seen.clear();
+      do {
+        options.signal?.throwIfAborted();await options.authorize?.();
+        const page=await store.queryObjectIds(namespace,indexedObjectQueryOptions({...selected.query},1000,cursor,tenant,security(selected.objectTypeId)));
+        live.push(...page.objectIds);
+        const next=page.nextCursor;if(page.hasMore&&!next||next&&seen.has(next))throw new PlatformObjectTileError("Current native tile selection cursor is incomplete",409);
+        if(next)seen.add(next);cursor=next;
+      }while(cursor);
+      persisted.sort();live.sort();
+      if((selected.totalMode==="exact"?persisted.length!==selected.total:persisted.length<selected.total)||live.length!==persisted.length||new Set(persisted).size!==persisted.length||new Set(live).size!==live.length||persisted.some((id,index)=>id!==live[index]))
+        throw new PlatformObjectTileError("Native tile membership differs from its current source query",409);
+      // Martin selects the historical index frame at generatedAt, not the latest
+      // frame. Prove the actual historical payload is the current native view.
+      const canonical=(value:unknown):unknown=>Array.isArray(value)?value.map(canonical):value&&typeof value==="object"
+        ?Object.fromEntries(Object.entries(value).sort(([a],[b])=>a<b?-1:a>b?1:0).map(([key,item])=>[key,canonical(item)])):value;
+      const payload=(record:PlatformObjectRecord)=>JSON.stringify(canonical({objectTypeId:record.objectTypeId,objectId:record.objectId,
+        properties:record.properties,displayName:record.displayName,spatial:record.spatial}));
+      const bindingContract=(spatial:PlatformObjectRecord["spatial"])=>JSON.stringify(canonical(request.bindingIds.map(id=>{
+        const point=spatial?.pointBindings?.find(binding=>binding.bindingId===id.trim()),shape=spatial?.shapeBindings?.find(binding=>binding.bindingId===id.trim());
+        if(Boolean(point)===Boolean(shape))throw new PlatformObjectTileError("Native tile geometry binding is missing or ambiguous",409);
+        const reference=(point??shape)!.spatialReference;
+        return point?{kind:"point",id:id.trim(),longitude:point.longitudePropertyId,latitude:point.latitudePropertyId,srid:reference?.srid??4326,axisOrder:reference?.axisOrder??"longitude_latitude"}
+          :{kind:"shape",id:id.trim(),property:shape!.propertyId,srid:reference?.srid??4326,axisOrder:reference?.axisOrder??"longitude_latitude"};
+      })));
+      let frameId:string|undefined;
+      for(let offset=0;offset<persisted.length;offset+=1000){
+        options.signal?.throwIfAborted();await options.authorize?.();
+        const refs=persisted.slice(offset,offset+1000).map(objectId=>({objectTypeId:selected.objectTypeId,objectId}));
+        const plan=requireObjectIndexSecurityPlan(security(selected.objectTypeId));
+        const type=plan.kind==="object_security"?plan.objectTypes.find(type=>type.id===selected.objectTypeId):undefined;
+        if(!type)throw new PlatformObjectTileError("Native tile published geometry authority is unavailable",403);
+        const expectedBinding=bindingContract(type.spatial);
+        const historical=await store.readObjectFrame(namespace,refs,selected.generatedAt,{...tenant,security:plan});
+        if(!historical.snapshot||frameId&&historical.snapshot.snapshotId!==frameId||historical.records.length!==refs.length||new Set(historical.records.map(record=>record.objectId)).size!==refs.length)
+          throw new PlatformObjectTileError("Native historical tile frame is incomplete or changed",409);
+        frameId=historical.snapshot.snapshotId;
+        if(historical.records.some(record=>bindingContract(record.spatial)!==expectedBinding))
+          throw new PlatformObjectTileError("Historical tile geometry differs from its current published binding",409);
+        if(historical.records.some(record=>record.displayName!==undefined&&record.displayName!==record.objectId
+          &&record.displayName!==String(record.properties[type.displayField]??record.objectId)))
+          throw new PlatformObjectTileError("Historical tile display label differs from its current published field",409);
+        const latest=await store.getObjects(namespace,refs,{...tenant,security:plan});
+        const currentById=new Map(latest.map(record=>[record.objectId,payload(record)]));
+        if(latest.length!==refs.length||currentById.size!==refs.length||historical.records.some(record=>currentById.get(record.objectId)!==payload(record)))
+          throw new PlatformObjectTileError("Historical tile payload differs from the current native source view",409);
+      }
+      await selected.revalidate();
+      return {sha256:createHash("sha256").update(JSON.stringify(persisted)).digest("hex"),total:persisted.length};
+    };
+    const membership=await prove();
+    return Object.freeze({...selected,membershipSha256:membership.sha256,membershipTotal:membership.total,revalidate:async()=>{
+      const current=await prove();if(current.sha256!==membership.sha256||current.total!==membership.total)throw new PlatformObjectTileError("Native tile membership changed during delivery",409);
+    }});
   }
 
   async objectTile(
     request: PlatformMapObjectTileReadRequest,
     access?: PlatformObjectSetAccessRequest,
-    expectedSecurityContextDigest?: (objectTypeId: string) => string | undefined
+    expectedSecurityContextDigest?: (objectTypeId: string) => string | undefined,
+    options?:PlatformObjectReadExecutionOptions,
+    security?:(objectTypeId:string)=>PlatformObjectIndexObjectListOptions["security"],
+    binaryHiddenFields?:(objectTypeId:string)=>ReadonlySet<string>
   ): Promise<PlatformMapObjectTileReadResult | null> {
-    validatePlatformObjectTileCoordinate(request.z, request.x, request.y);
-    const store = this.persistenceStore();
-    const namespace = objectPersistenceNamespace(this.storage);
-    const tenant = this.tenantScope(access);
-    const objectSet = await store.getObjectSet(namespace, request.objectSetId, tenant);
-    if (!objectSet) return null;
-    const objectTypeId = objectSet.objectTypeId?.trim();
-    if (!objectTypeId) return null;
-    if (objectSet.request.securityContextDigest !== expectedSecurityContextDigest?.(objectTypeId)) return null;
-    if (
-      request.objectSetGeneratedAt
-      && request.objectSetGeneratedAt !== objectSet.generatedAt
-    ) return null;
-    assertPlatformObjectSetTileScope(objectSet, access);
-    return readPlatformObjectSetTileFromMartin(request, namespace, tenant, objectSet);
+    let witness:Awaited<ReturnType<PlatformObjectIndex["readExistingObjectTileSnapshotWitness"]>>|undefined;
+    return readNativeObjectTile({store:this.persistenceStore(),namespace:objectPersistenceNamespace(this.storage),tenant:this.tenantScope(access),
+      registry:()=>this.getProviderRegistry(access),securityDigest:id=>expectedSecurityContextDigest?.(id),authorizeBinarySnapshot:async record=>{
+        if(!security||!binaryHiddenFields)throw new PlatformObjectTileError("Native binary tiles require current field and row authorization",503);
+        binaryHiddenFields(record.objectTypeId!);
+        if(witness===undefined)witness=await this.readExistingObjectTileSnapshotWitness({...request,objectSetGeneratedAt:record.generatedAt},access,id=>expectedSecurityContextDigest?.(id),security,options);
+        else if(witness)await witness.revalidate();
+        if(!witness)throw new PlatformObjectTileError("Native tile original snapshot authority changed",409);
+        binaryHiddenFields(record.objectTypeId!);
+      },projectBinarySnapshot:async(content,record)=>{
+        if(!binaryHiddenFields)throw new PlatformObjectTileError("Native tile field authorization is unavailable",503);
+        return projectNativeObjectTileFields(content,binaryHiddenFields(record.objectTypeId!));
+      }},request,access,options);
   }
 
   async upsertSavedObjectSet(
@@ -1123,13 +1119,33 @@ export class PlatformObjectIndex {
     try {
       const policies = await this.listObjectSetPolicyRecords(access);
       const tenant = this.tenantScope(access);
-      const objectSets = (await this.persistenceStore().listSavedObjectSets(
-        objectPersistenceNamespace(this.storage),
+      const store = this.persistenceStore();
+      const namespace = objectPersistenceNamespace(this.storage);
+      const candidates = (await store.listSavedObjectSets(
+        namespace,
         boundedSavedObjectSetLimit(limit),
         tenant
       ))
         .filter((record) => objectSetAccessDecision(record, access, "read", policies).ok);
-      return savedObjectSetListResponse(objectSets, objectSetListAccessDecision(access));
+      const sourceChains = new Map<string, Promise<PlatformSavedObjectSetRecord[]>>();
+      const checked = await mapWithConcurrency(candidates, 4, async (record) => {
+        if (!record.derivation) return record;
+        const sourceId = record.derivation.sourceObjectSetId;
+        let chain = sourceChains.get(sourceId);
+        if (!chain) {
+          chain = store.getSavedObjectSetSourceChain(namespace, sourceId, tenant);
+          sourceChains.set(sourceId, chain);
+        }
+        const sources = await chain;
+        try {
+          assertSavedObjectSetDerivationChain(record, sources);
+        } catch (error) {
+          if (error instanceof PlatformPersistenceConflictError) return null;
+          throw error;
+        }
+        return sources.every(source => objectSetAccessDecision(source, access, "read", policies).ok) ? record : null;
+      });
+      return savedObjectSetListResponse(checked.filter((record): record is PlatformSavedObjectSetRecord => record !== null), objectSetListAccessDecision(access));
     } catch (error) {
       rethrowConfiguredPersistenceError(this.persistence, error, "List saved ObjectSets");
       return savedObjectSetListResponse([], objectSetListAccessDecision(access));
@@ -1151,7 +1167,11 @@ export class PlatformObjectIndex {
   async deleteSavedObjectSet(
     objectSetId: string,
     request: PlatformSavedObjectSetDeleteRequest,
-    access?: PlatformObjectSetAccessRequest
+    access: PlatformObjectSetAccessRequest | undefined,
+    readSecurity: (saved: PlatformSavedObjectSetRecord) => {
+      security: PlatformObjectIndexSecurityPlan;
+      securityForSourceType?: (objectTypeId: string) => PlatformObjectIndexSecurityPlan;
+    }
   ): Promise<PlatformSavedObjectSetDeleteResponse | null> {
     try {
       const namespace = objectPersistenceNamespace(this.storage);
@@ -1161,16 +1181,17 @@ export class PlatformObjectIndex {
       if (!saved) return null;
       const decision = objectSetAccessDecision(saved, access, "write", await this.listObjectSetPolicyRecords(access));
       if (!decision.ok) throw new PlatformObjectSetAccessDeniedError(decision);
-      const currentPage = await this.recordsForSavedObjectSet(saved, access, { objectIdsLimit: 1 });
+      const snapshot = await store.getLatestSnapshot(namespace, tenant);
+      const usableSnapshot = await this.latestUsableSnapshot(namespace, tenant, snapshot);
+      const currentPage = usableSnapshot
+        ? await this.recordsForSavedObjectSet(saved, access, {
+            ...readSecurity(saved),
+            objectIdsLimit: 1,
+            expectedSnapshotId: usableSnapshot.snapshotId
+          })
+        : undefined;
       const effectiveSaved = currentPage ? savedObjectSetRecordForPage(saved, currentPage) : saved;
-      const visibleObjectSets: PlatformSavedObjectSetRecord[] = [];
-      let cursor: PlatformSavedObjectSetCursor | undefined;
-      do {
-        const page = await store.listSavedObjectSetsPage(namespace, { ...tenant, limit: 500, ...(cursor ? { cursor } : {}) });
-        visibleObjectSets.push(...page.objectSets);
-        cursor = page.nextCursor;
-      } while (cursor);
-      assertSavedObjectSetDeletionAllowed(effectiveSaved, request, visibleObjectSets);
+      assertSavedObjectSetDeletionAllowed(effectiveSaved, request);
       const deletedAt = new Date().toISOString();
       await this.persistence.writeBatch([
         {
@@ -1178,7 +1199,10 @@ export class PlatformObjectIndex {
           namespace,
           ...tenant,
           objectSetId,
-          expectedMembershipVersion: saved.membershipVersion
+          expectedMembershipVersion: saved.membershipVersion,
+          expectedRecord: saved,
+          expectedSourceRecords: currentPage?.sourceObjectSets,
+          expectedIndexSnapshotId: snapshot?.snapshotId ?? null
         },
         {
           kind: "event.append",
@@ -1208,28 +1232,54 @@ export class PlatformObjectIndex {
     }
   }
 
+  private async currentMembershipExpression(
+    expression: PlatformObjectIndexSavedSetMembershipExpression,
+    security: PlatformObjectIndexObjectListOptions["security"] | undefined,
+    access?: PlatformObjectSetAccessRequest,
+  ): Promise<PlatformObjectIndexSavedSetMembershipExpression> {
+    if (expression.kind === "empty") return expression;
+    if (expression.kind === "scope") {
+      const saved = await this.getSavedObjectSet(expression.scope.sourceObjectSetId, access);
+      if (!saved || saved.derivation) throw new Error("Current membership requires a saved query ObjectSet.");
+      const query = indexedObjectQueryOptions(objectQueryRequestWithAccessScope(saved.query, access),
+        1, undefined, this.tenantScope(access), security);
+      return { kind: "scope", scope: { ...expression.scope, currentSourceQuery: query } };
+    }
+    if (expression.kind === "difference") return { kind: "difference",
+      base: await this.currentMembershipExpression(expression.base, security, access),
+      subtract: await this.currentMembershipExpression(expression.subtract, security, access),
+    };
+    return { kind: expression.kind, operands: await Promise.all(expression.operands.map(
+      operand => this.currentMembershipExpression(operand, security, access),
+    )) };
+  }
+
   async recordsForSavedObjectSet(
     saved: PlatformSavedObjectSetRecord,
     access?: PlatformObjectSetAccessRequest,
     options: Pick<PlatformObjectQueryRequest, "objectIdsLimit" | "objectIdsCursor"> & {
+      expectedSnapshotId?: string;
+      securityForSourceType?: (objectTypeId: string) => PlatformObjectIndexSecurityPlan;
       /** Server-owned row-security plan. Public Saved ObjectSet read options never populate this field. */
       security?: PlatformObjectIndexObjectListOptions["security"];
     } = {}
   ): Promise<PlatformSavedObjectSetPage | undefined> {
-    if (!saved.objectTypeId) return undefined;
+    const objectTypeId = saved.objectTypeId ?? saved.query.objectTypeId;
+    if (!objectTypeId && saved.derivation) return undefined;
     try {
       const namespace = objectPersistenceNamespace(this.storage);
       const store = this.persistenceStore();
       const tenant = this.tenantScope(access);
-      const snapshot = await this.latestUsableSnapshot(namespace, tenant);
-      if (!snapshot) return undefined;
+      const snapshotId = options.expectedSnapshotId ?? (await this.latestUsableSnapshot(namespace, tenant))?.snapshotId;
+      if (!snapshotId) return undefined;
       if (saved.derivation) {
         return await this.recordsForDerivedSavedObjectSet(
           saved,
           access,
           options,
-          snapshot.snapshotId,
-          requireObjectIndexSecurityPlan(options.security)
+          snapshotId,
+          requireObjectIndexSecurityPlan(options.security),
+          options.securityForSourceType
         );
       }
       // A Saved ObjectSet stores a governed query, not a permanently frozen UI
@@ -1243,12 +1293,28 @@ export class PlatformObjectIndex {
         tenant,
         options.security
       );
-      const memberPage = await store.queryObjectIds(namespace, currentQuery);
+      const pinnedQuery = { ...currentQuery, expectedSnapshotId: snapshotId };
+      if (!objectTypeId) {
+        const page = await store.queryObjects(namespace, pinnedQuery);
+        return {
+          objectIds: page.records.map(record => record.objectId),
+          records: page.records,
+          total: page.total,
+          totalMode: page.hasMore === false && !options.objectIdsCursor ? "exact" : page.totalMode,
+          membershipVersion: platformObjectSetQueryMembershipVersion({ snapshotId, query: currentQuery }),
+          hasMore: page.hasMore,
+          limit: savedObjectSetRecordPreviewLimit(options),
+          ...(options.objectIdsCursor ? { cursor: options.objectIdsCursor } : {}),
+          ...(page.nextCursor ? { nextCursor: page.nextCursor } : {})
+        };
+      }
+      const memberPage = await store.queryObjectIds(namespace, pinnedQuery);
       const refs = memberPage.objectIds
-        .map((objectId) => ({ objectTypeId: saved.objectTypeId as string, objectId }));
+        .map((objectId) => ({ objectTypeId, objectId }));
       const records = await store.getObjects(namespace, refs, {
         ...tenant,
-        security: requireObjectIndexSecurityPlan(options.security)
+        security: requireObjectIndexSecurityPlan(options.security),
+        expectedSnapshotId: snapshotId,
       });
       // A saved ObjectSet is an authorized, project-scoped membership artifact and may
       // intentionally compose objects produced by another resource in the same project
@@ -1257,7 +1323,7 @@ export class PlatformObjectIndex {
       // cross-resource member after the ObjectSet access decision has already succeeded.
       const savedScope = savedObjectSetDataScope(saved);
       const savedVisibility = {
-        objectTypeId: saved.objectTypeId,
+        objectTypeId,
         ...(savedScope.projectId ? { projectId: savedScope.projectId } : {}),
         ...(saved.query.scope ? { scope: saved.query.scope } : {})
       };
@@ -1274,7 +1340,7 @@ export class PlatformObjectIndex {
         objectIds: refs.map((ref) => ref.objectId),
         total: memberPage.total,
         membershipVersion: platformObjectSetQueryMembershipVersion({
-          snapshotId: snapshot.snapshotId,
+          snapshotId,
           query: currentQuery
         }),
         totalMode: memberPage.hasMore === false && !options.objectIdsCursor
@@ -1287,6 +1353,7 @@ export class PlatformObjectIndex {
         records: visibleRecords
       };
     } catch (error) {
+      if (error instanceof PlatformObjectSetAccessDeniedError) throw error;
       rethrowConfiguredPersistenceError(this.persistence, error, "Read indexed saved ObjectSet records");
       return undefined;
     }
@@ -1385,171 +1452,14 @@ export class PlatformObjectIndex {
     }
   }
 
-  private async writeIndex(
-    records: PlatformObjectRecord[],
-    signature: string,
-    contentSignature: string,
-    providerRegistry: PlatformObjectProviderRegistryResponse | undefined,
-    tenant: PlatformTenantScope,
-    ontologyVersionId?: string
-  ): Promise<PlatformObjectIndexWriteResult | null> {
-    try {
-      // rebuild() already canonicalizes once. Rebuilding the Map here doubled
-      // peak heap for large tenant snapshots without adding correctness.
-      const indexRecords = records;
-      const indexedAt = new Date().toISOString();
-      const links = objectLinkRecords(indexRecords, indexedAt);
-      const namespace = objectPersistenceNamespace(this.storage);
-      const snapshot: PlatformObjectIndexSnapshot = {
-        snapshotId: objectIndexSnapshotId(indexedAt, signature),
-        indexedAt,
-        ...(ontologyVersionId ? { ontologyVersionId } : {}),
-        contentSignature,
-        totalObjects: indexRecords.length,
-        totalLinks: links.length,
-        objectTypes: objectTypeCounts(indexRecords)
-      };
-      const writeProjection = platformDatasetKernelWriteProjectionFromObjectIndexRebuild(snapshot, indexRecords, {
-        generatedAt: indexedAt
-      });
-      const projectionLedger = await commitPlatformDatasetKernelProjectionWriteBatch(
-        this.persistence,
-        [
-          {
-            kind: "object-index.replace",
-            namespace,
-            ...tenant,
-            indexedAt,
-            providers: providerRegistry?.providers ?? [],
-            objects: indexRecords,
-            links,
-            snapshot
-          },
-          {
-            kind: "event.append",
-            event: {
-              namespace,
-              ...tenant,
-              area: OBJECTS_AREA,
-              eventType: "objects.indexed",
-              recordId: snapshot.snapshotId,
-              payload: { at: indexedAt, providers: providerRegistry?.providers.length ?? 0, ...snapshot }
-            }
-          }
-        ],
-        writeProjection,
-        {
-          namespace,
-          ...tenant
-        }
-      );
-      const confirmedProjectionPublish = confirmedObjectIndexProjectionPublish(projectionLedger);
-      return {
-        snapshot,
-        writeProjection,
-        publishReceipt: confirmedProjectionPublish.publishReceipt,
-        activeView: confirmedProjectionPublish.activeView
-      };
-    } catch (error) {
-      rethrowConfiguredPersistenceError(this.persistence, error, "Persist object index");
-      // Query behavior still uses the source materializer when the object index is unavailable.
-      return null;
-    }
-  }
-
-  private async bindOntologyToLatestSnapshot(
-    latestSnapshot: PlatformObjectIndexSnapshot,
-    records: PlatformObjectRecord[],
-    contentSignature: string,
-    ontologyVersionId: string,
-    providerRegistry: PlatformObjectProviderRegistryResponse | undefined,
-    tenant: PlatformTenantScope
-  ): Promise<PlatformObjectIndexWriteResult> {
-    const boundAt = new Date().toISOString();
-    const namespace = objectPersistenceNamespace(this.storage);
-    const reboundSnapshot: PlatformObjectIndexSnapshot = {
-      ...latestSnapshot,
-      ontologyVersionId,
-      contentSignature,
-      ontologyBoundAt: boundAt
-    };
-    const writeProjection = platformDatasetKernelWriteProjectionFromObjectIndexRebuild(
-      reboundSnapshot,
-      records,
-      // Reusing a snapshot must also reuse its immutable Dataset Kernel
-      // transaction envelope; only the separate ontology binding is new.
-      { generatedAt: latestSnapshot.indexedAt }
-    );
-    const projectionLedger = await commitPlatformDatasetKernelProjectionWriteBatch(
-      this.persistence,
-      [
-        {
-          kind: "object-index.bind-ontology",
-          namespace,
-          ...tenant,
-          expectedLatestSnapshotId: latestSnapshot.snapshotId,
-          ontologyVersionId,
-          contentSignature,
-          boundAt
-        },
-        {
-          kind: "event.append",
-          event: {
-            namespace,
-            ...tenant,
-            area: OBJECTS_AREA,
-            eventType: "objects.index-ontology-bound",
-            recordId: latestSnapshot.snapshotId,
-            payload: {
-              at: boundAt,
-              ontologyVersionId,
-              contentSignature,
-              providers: providerRegistry?.providers.length ?? 0,
-              snapshotId: latestSnapshot.snapshotId
-            }
-          }
-        }
-      ],
-      writeProjection,
-      { namespace, ...tenant }
-    );
-    const publishedSnapshot = await this.persistenceStore().getLatestSnapshot(namespace, tenant);
-    if (
-      !publishedSnapshot
-      || publishedSnapshot.snapshotId !== latestSnapshot.snapshotId
-      || publishedSnapshot.ontologyVersionId !== ontologyVersionId
-    ) {
-      throw new Error("Object Index ontology binding was not published on the expected snapshot");
-    }
-    const confirmedProjectionPublish = confirmedObjectIndexProjectionPublish(projectionLedger);
-    return {
-      snapshot: publishedSnapshot,
-      writeProjection,
-      publishReceipt: confirmedProjectionPublish.publishReceipt,
-      activeView: confirmedProjectionPublish.activeView
-    };
-  }
-
-  private async ontologyVersionForWrite(
-    tenant: PlatformTenantScope,
-    expectedOntologyVersionId?: string
-  ): Promise<string | undefined> {
-    const namespace = objectPersistenceNamespace(this.storage);
-    const activeVersion = await this.persistence.ontologyDefinitions?.getActiveVersion?.(namespace, tenant);
-    if (expectedOntologyVersionId && activeVersion?.versionId !== expectedOntologyVersionId) {
-      throw new Error(
-        `Object Index rebuild expected ontology ${expectedOntologyVersionId}, ` +
-        `but active ontology is ${activeVersion?.versionId ?? "unavailable"}`
-      );
-    }
-    return expectedOntologyVersionId ?? activeVersion?.versionId;
-  }
-
   private async latestUsableSnapshot(
     namespace: string,
-    tenant: PlatformTenantScope
+    tenant: PlatformTenantScope,
+    capturedSnapshot?: PlatformObjectIndexSnapshot | null
   ): Promise<PlatformObjectIndexSnapshot | null> {
-    const snapshot = await this.persistenceStore().getLatestSnapshot(namespace, tenant);
+    const snapshot = capturedSnapshot === undefined
+      ? await this.persistenceStore().getLatestSnapshot(namespace, tenant)
+      : capturedSnapshot;
     if (!snapshot) return null;
     const activeVersion = await this.persistence.ontologyDefinitions?.getActiveVersion?.(namespace, tenant);
     if (!activeVersion) return snapshot;

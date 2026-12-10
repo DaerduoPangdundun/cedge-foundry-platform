@@ -4,14 +4,14 @@ import {
   HttpRouteError,
   readPositiveIntegerQueryParam
 } from "../http/route_helpers.js";
-import type { PlatformAgentJobScheduler } from "../platform/agents/platform_agent_job_scheduler.js";
+import type { PlatformAgentJobScheduler } from "../platform/agents/jobs/platform_agent_job_scheduler.js";
 import type { PlatformAgentStudioService } from "../platform/agents/platform_agent_contract.js";
-import { summarizePlatformAgentRuntimeDynamicNodeTerminalEvidence } from "../platform/agents/platform_agent_runtime_dynamic_subplan.js";
+import { summarizePlatformAgentRuntimeDynamicNodeTerminalEvidence } from "../platform/agents/runtime/platform_agent_runtime_dynamic_subplan.js";
 import {
   PLATFORM_PERMISSION_PLATFORM_ADMIN,
   type PlatformAuthService
 } from "../platform/identity/platform_auth.js";
-import { projectContextFiltersFromUrl } from "../platform/projects/project_context_filtering.js";
+import { projectContextFiltersFromUrl } from "../platform/projects/access/project_context_filtering.js";
 import { requireRouteSessionPermission, routeSessionTenantScope } from "./route_auth.js";
 
 interface AgentJobSchedulerRouteContext {

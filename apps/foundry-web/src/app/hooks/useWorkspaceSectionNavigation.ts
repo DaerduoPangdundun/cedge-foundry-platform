@@ -1,8 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { aipLogicModeUrl, parseAipLogicRouteTarget } from "../../shared/aip-logic-route";
+import { clearObjectExplorerTargetParams } from "../../features/object-explorer/public/objectExplorerPublic";
+import { clearSqlStudioPublishedFunctionRouteTarget } from "../../features/sql-studio/model/sqlStudioRoute";
+import { aipLogicModeUrl, clearAipLogicSourceRouteTarget, parseAipLogicRouteTarget } from "../../shared/aip-logic-route";
 import type { SectionId } from "../../shared/types";
 import { sectionFromRouteValue } from "../../shared/section-registry";
-import { ontologyWorkspacePath, parseOntologyCanonicalRoute } from "../../shared/ontology-route";
+import { legacyCadWorkspaceRedirectPath } from "../../shared/cad-workspace-route";
+import { clearCodeRepositoryRouteTarget } from "../../shared/code-repository-route";
+import { ONTOLOGY_BRANCH_ROUTE_PARAM, ontologyWorkspacePath, parseOntologyCanonicalRoute } from "../../shared/ontology-route";
 import {
   projectIdFromWorkspaceRoute,
   workspaceHistoryStateWithProjectId
@@ -10,6 +14,7 @@ import {
 
 function sectionFromUrl(): SectionId {
   if (typeof window === "undefined") return "overview";
+  if (legacyCadWorkspaceRedirectPath(window.location.href)) return "cad";
   const url = new URL(window.location.href);
   if (parseAipLogicRouteTarget(url)) return "aipLogic";
   if (parseOntologyCanonicalRoute(url)) return "ontology";
@@ -22,6 +27,14 @@ function sectionFromUrl(): SectionId {
 function syncSectionNavigationUrl(section: SectionId): void {
   if (typeof window === "undefined") return;
   const url = new URL(window.location.href);
+  if (section !== "ontology") url.searchParams.delete(ONTOLOGY_BRANCH_ROUTE_PARAM);
+  if (section !== "sqlStudio") clearSqlStudioPublishedFunctionRouteTarget(url);
+  if (section !== "aipLogic") clearAipLogicSourceRouteTarget(url);
+  if (section !== "cad") {
+    url.searchParams.delete("modelingSessionId");
+    url.searchParams.delete("cadDrawingResourceId");
+    url.searchParams.delete("cadDrawingSha256");
+  }
   const routeProjectId = projectIdFromWorkspaceRoute(window.location.href, window.history.state);
   const ontologyRoute = parseOntologyCanonicalRoute(url);
   const removedLegacyOntologyRoute = !ontologyRoute && url.searchParams.get("section") === "ontology";
@@ -92,16 +105,14 @@ function syncSectionNavigationUrl(section: SectionId): void {
   if (section === "files") {
     ["sourceId", "sourceTab", "syncId"].forEach((key) => url.searchParams.delete(key));
   }
-  if (section !== "objectExplorer") {
-    url.searchParams.delete("objectExplorerObjectTypeId");
-    url.searchParams.delete("objectExplorerObjectId");
-  }
+  if (section !== "objectExplorer") clearObjectExplorerTargetParams(url.searchParams);
   if (section !== "workflowLineage") {
     [
       "workflowLineageMode",
       "workflowLineageView",
       "workflowLineageWorkshopDraftId",
       "workflowLineageFocusResourceId",
+      "workflowLineageArtifactId",
       "workflowLineageEntrySource",
       "openSavedGraph",
       "resumeDraft"
@@ -109,6 +120,11 @@ function syncSectionNavigationUrl(section: SectionId): void {
   }
   if (section !== "vertex") {
     url.searchParams.delete("vertexGraphId");
+  }
+  if (section !== "workshop") url.searchParams.delete("freeApp");
+  if (section !== "code") {
+    url.searchParams.delete("freeApplicationResourceId");
+    clearCodeRepositoryRouteTarget(url);
   }
   const resourceType = url.searchParams.get("resourceType");
   const isMapResource = resourceType === "runtime-map"
@@ -142,6 +158,7 @@ export function useWorkspaceSectionNavigation(options: {
   useEffect(() => {
     function handlePopState() {
       const nextSection = sectionFromUrl();
+      if (nextSection === "cad" && legacyCadWorkspaceRedirectPath(window.location.href)) syncSectionNavigationUrl(nextSection);
       onPopStateSectionRef.current?.(nextSection);
       setSection(nextSection);
     }
@@ -150,8 +167,10 @@ export function useWorkspaceSectionNavigation(options: {
   }, []);
 
   const navigateToSection = useCallback((nextSection: SectionId) => {
-    syncSectionNavigationUrl(nextSection);
-    setSection(nextSection);
+    const target = nextSection === "workshop" && typeof window !== "undefined" && legacyCadWorkspaceRedirectPath(window.location.href)
+      ? "cad" : nextSection;
+    syncSectionNavigationUrl(target);
+    setSection(target);
   }, []);
 
   return {

@@ -117,6 +117,8 @@ export interface AipRegisteredModel {
   capabilities: AipModelCapability[];
   contextWindow?: number;
   maxOutputTokens?: number;
+  /** Per HTTP attempt, 1-600 seconds; does not expand Agent deadlines or retries. */
+  requestTimeoutMs?: number;
   temperature?: number;
   thinkingMode?: "enabled" | "disabled";
   pricing?: AipRegisteredModelPricing;

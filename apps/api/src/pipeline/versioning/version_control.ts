@@ -28,9 +28,9 @@ import type {
   PlatformProjectResourceRecord,
   PlatformProjectService
 } from "../../platform/projects/platform_project_contract.js";
-import { propagatedProjectAccessElevation } from "../../platform/projects/platform_project_access_elevation.js";
-import type { PlatformProjectContextFilters } from "../../platform/projects/project_context_filtering.js";
-import type { PlatformPersistenceService } from "../../core/persistence/platform_persistence_service.js";
+import { propagatedProjectAccessElevation } from "../../platform/projects/access/platform_project_access_elevation.js";
+import type { PlatformProjectContextFilters } from "../../platform/projects/access/project_context_filtering.js";
+import type { PlatformPersistenceService, PlatformPersistenceWriteOperation } from "../../core/persistence/platform_persistence_service.js";
 import {
   platformTenantScope,
   type PlatformTenantScope
@@ -874,17 +874,25 @@ export async function persistPipelineVersionControlResourceUpdate(
   expectedStateRevision: number,
   actor: string,
   updatedAt: string,
-  storage?: PipelineVersionControlStorageContext
+  storage?: PipelineVersionControlStorageContext,
+  additionalOperations: PlatformPersistenceWriteOperation[] = []
 ): Promise<PlatformProjectResourceRecord> {
   const persistence = storage?.persistence;
   if (!persistence?.pipelineVersionControl || !storage) {
-    const updated = await projects.updateResource(currentResource.projectId, currentResource.resourceId, {
+    const embeddedRequest = {
       ...request,
       metadata: {
         ...(request.metadata ?? currentResource.metadata),
         [PIPELINE_VERSION_CONTROL_METADATA_KEY]: state
       }
-    });
+    };
+    if (additionalOperations.length) {
+      if (!persistence || !projects.getResourceUpdateOperations) throw routeError("pipeline deployment side effects require atomic persistence", 503);
+      const prepared = await projects.getResourceUpdateOperations(currentResource.projectId, currentResource.resourceId, embeddedRequest);
+      await persistence.writeBatch([...prepared.operations, ...additionalOperations]);
+      return prepared.resource;
+    }
+    const updated = await projects.updateResource(currentResource.projectId, currentResource.resourceId, embeddedRequest);
     return updated.resource;
   }
   if (!projects.getResourceUpdateOperations) {
@@ -908,6 +916,7 @@ export async function persistPipelineVersionControlResourceUpdate(
   );
   await persistence.writeBatch([
     ...prepared.operations,
+    ...additionalOperations,
     pipelineVersionControlStateReplaceOperation({
       ...platformTenantScope(scope as PlatformProjectContextFilters & PlatformTenantScope),
       namespace: storage.namespace,

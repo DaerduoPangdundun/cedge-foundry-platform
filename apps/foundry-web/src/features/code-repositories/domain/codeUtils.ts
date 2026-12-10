@@ -5,9 +5,10 @@ import type {
   FoundryCodeProjectContext,
   FoundryCodeTreeItem
 } from "../../../shared/types";
+import { codeRepositoryIdFromApiPath, selectedCodeWorkspaceBranch } from "./codeWorkspaceBranch";
 
 export type CodeProjectQueryContext = {
-  defaultPortfolio: string;
+  
   projectContext: FileExplorerRecord | FoundryCodeProjectContext | null;
 };
 
@@ -89,10 +90,6 @@ export function shortLabel(value: string, maxLength = 34): string {
   return value.length > maxLength ? `${value.slice(0, maxLength - 1)}...` : value;
 }
 
-export function toVsCodeUri(path: string): string {
-  return `vscode://file/${encodeURI(path.replace(/\\/g, "/"))}`;
-}
-
 export function starterContentForPath(path: string): string {
   if (path.endsWith(".json")) return "{\n  \n}\n";
   if (path.endsWith(".md")) return `# ${fileName(path).replace(/\.md$/i, "")}\n`;
@@ -112,32 +109,31 @@ export function formatTime(locale: string, value?: string): string {
 }
 
 export function toCodeProjectContext(
-  project: FileExplorerRecord | FoundryCodeProjectContext | null,
-  defaultPortfolio = "Runtime Workspace"
+  project: FileExplorerRecord | FoundryCodeProjectContext | null
 ): FoundryCodeProjectContext | undefined {
   if (!project) return undefined;
   if ("projectId" in project) return project;
-  const portfolio = project.portfolio || defaultPortfolio;
   return {
     projectId: project.id,
     name: project.name,
-    portfolio,
-    location: `/${portfolio}/${project.name}`,
-    pathSegments: [portfolio, project.name]
+    location: `/${project.name}`,
+    pathSegments: [project.name]
   };
 }
 
 export function withProjectQuery(
   path: string,
-  project: FileExplorerRecord | FoundryCodeProjectContext | null,
-  defaultPortfolio?: string
+  project: FileExplorerRecord | FoundryCodeProjectContext | null
 ): string {
-  const context = toCodeProjectContext(project, defaultPortfolio);
-  if (!context) return path;
-  const params = new URLSearchParams({
-    projectId: context.projectId,
-    projectName: context.name,
-    portfolio: context.portfolio
-  });
+  const context = toCodeProjectContext(project);
+  const repoId = codeRepositoryIdFromApiPath(path);
+  const branch = repoId ? selectedCodeWorkspaceBranch(repoId) : undefined;
+  const params = new URLSearchParams();
+  if (context) {
+    params.set("projectId", context.projectId);
+    params.set("projectName", context.name);
+  }
+  if (branch) params.set("branch", branch);
+  if (!params.size) return path;
   return `${path}${path.includes("?") ? "&" : "?"}${params.toString()}`;
 }

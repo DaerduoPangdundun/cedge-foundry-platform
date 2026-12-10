@@ -39,6 +39,7 @@ import type {
 } from "../model/types";
 import type { PersistedAgentEditorState } from "../model/agentStudioModel";
 import type { AgentKnowledgeSessionState } from "../hooks/useAgentKnowledgeSessions";
+import type { RuntimeAgentResourceBinding } from "../model/resourceBinding";
 import {
   AGENT_STUDIO_TOOL_PRESENTATION,
   COMMAND_CATALOG,
@@ -65,7 +66,10 @@ import { AgentToolsSection } from "./AgentToolsSection";
 import { ProjectKnowledgeFilePicker } from "./ProjectKnowledgeFilePicker";
 import { RetrievalContextConfigPanel } from "./RetrievalContextConfigPanel";
 import { BoundKnowledgeSourceRow } from "./BoundKnowledgeSourceRow";
+import { ProjectReferencePicker } from "./ProjectReferencePicker";
 import { useAgentKnowledgeContext } from "./useAgentKnowledgeContext";
+import { AgentToolDetailPanel } from "./AgentToolDetailPanel";
+import { AgentToolCatalogPanel } from "./AgentToolCatalogPanel";
 
 export function EditorConfigurationPanel({
   activeAgentModel,
@@ -73,6 +77,7 @@ export function EditorConfigurationPanel({
   activeApplicationVariableId,
   activeToolboxId,
   agentGovernance,
+  agentBinding = null,
   agentExecutionMode = "tool_loop",
   agentOutputContract = null,
   agentModelOptions,
@@ -138,6 +143,7 @@ export function EditorConfigurationPanel({
   activeApplicationVariableId: string | null;
   activeToolboxId: ToolboxId | null;
   agentGovernance: PlatformAgentGovernanceSettings;
+  agentBinding?: RuntimeAgentResourceBinding | null;
   agentExecutionMode?: PlatformAgentExecutionMode;
   agentOutputContract?: PlatformAgentOutputContract | null;
   agentModelOptions: string[];
@@ -200,7 +206,6 @@ export function EditorConfigurationPanel({
 }) {
   const i18n = useI18n();
   const copy = studioCopy(i18n);
-  const [querySubmenuPosition, setQuerySubmenuPosition] = useState<{ left: number; top: number } | null>(null);
   const [activeToolConfigName, setActiveToolConfigName] = useState<string | null>(null);
   const agentStudioTools = toolboxTools[AGENT_STUDIO_TOOLBOX_ID] ?? [];
   const activeTools = activeToolboxId ? toolboxTools[activeToolboxId] ?? [] : [];
@@ -272,6 +277,19 @@ export function EditorConfigurationPanel({
   const commandsConfigOpen = activeToolConfigName === "agent.commands";
   const geotemporalConfigOpen = activeToolConfigName === "agent.query_geotemporal_series";
   const retrievalConfigOpen = activeToolConfigName === "automatic-retrieval-context";
+  const specializedToolConfigNames = new Set([
+    "agent.query_objects",
+    "agent.query_connection_records",
+    "agent.call_function",
+    "agent.apply_action",
+    "agent.update_application_variable",
+    "agent.commands",
+    "agent.query_geotemporal_series",
+    "automatic-retrieval-context"
+  ]);
+  const activeGenericTool = activeToolConfigName && !specializedToolConfigNames.has(activeToolConfigName)
+    ? Object.values(toolboxTools).flat().find((tool) => tool.name === activeToolConfigName) ?? null
+    : null;
   const {
     buildProjectKnowledgeBase,
     clearTemporaryKnowledge,
@@ -483,18 +501,6 @@ export function EditorConfigurationPanel({
     setActiveToolConfigName(null);
   }
 
-  function removeToolFromList(toolName: string): void {
-    if (toolName === "agent.query_objects") {
-      removeQueryObjectsSqlTool();
-      return;
-    }
-    if (toolName === "agent.commands") {
-      removeCommandsTool();
-      return;
-    }
-    removeConfiguredTool(toolName);
-  }
-
   function removeKnowledgeSourceBinding(source: PlatformAgentKnowledgeSourceBinding): void {
     const nextKnowledgeSources = (agentPublishSettings.knowledgeSources ?? [])
       .filter((candidate) => candidate.sourceType !== source.sourceType || candidate.sourceId !== source.sourceId);
@@ -530,9 +536,36 @@ export function EditorConfigurationPanel({
     if (toolName === "agent.apply_action") onRefreshActionTypes();
   }
 
-  function positionQuerySubmenu(element: HTMLElement): void {
-    const rect = element.getBoundingClientRect();
-    setQuerySubmenuPosition({ left: rect.right + 2, top: rect.top - 1 });
+  function toggleCatalogTool(toolName: string, selected: boolean): void {
+    if (selected) {
+      if (toolName === "agent.query_objects") removeQueryObjectsSqlTool();
+      else if (toolName === "agent.commands") removeCommandsTool();
+      else removeConfiguredTool(toolName);
+      return;
+    }
+    if (toolName === "agent.query_objects") {
+      openSqlObjectTypePicker();
+      return;
+    }
+    if (toolName === "agent.commands") {
+      openCommandPicker();
+      return;
+    }
+    if (["agent.call_function", "agent.apply_action", "agent.update_application_variable", "agent.query_connection_records"]
+      .includes(toolName)) {
+      openToolConfig(toolName);
+      return;
+    }
+    addAgentTool(toolName);
+  }
+
+  function openToolConfig(toolName: string): void {
+    addAgentTool(toolName);
+    onOpenDetailsPanel();
+    setActiveToolConfigName(toolName);
+    if (toolName === "agent.call_function") onRefreshLogicFunctions();
+    if (toolName === "agent.apply_action") onRefreshActionTypes();
+    if (toolPickerOpen) onToggleToolPicker();
   }
 
   return (
@@ -619,6 +652,28 @@ export function EditorConfigurationPanel({
         <GeotemporalToolConfigPanel
           onBack={() => setActiveToolConfigName(null)}
           onDelete={() => removeConfiguredTool("agent.query_geotemporal_series")}
+        />
+      ) : activeGenericTool ? (
+        <AgentToolDetailPanel
+          binding={agentBinding}
+          description={toolDescription(activeGenericTool)}
+          icon={toolIcon(activeGenericTool.name)}
+          title={toolTitle(activeGenericTool.name)}
+          tool={activeGenericTool}
+          onBack={() => setActiveToolConfigName(null)}
+          onDelete={() => removeConfiguredTool(activeGenericTool.name)}
+        />
+      ) : toolPickerOpen ? (
+        <AgentToolCatalogPanel
+          agentToolNames={agentToolNames}
+          emptyMessage={pickerEmptyMessage}
+          loading={pickerLoading}
+          tools={pickerTools}
+          toolDescription={toolDescription}
+          toolIcon={toolIcon}
+          toolTitle={toolTitle}
+          onBack={onToggleToolPicker}
+          onToggle={toggleCatalogTool}
         />
       ) : (
         <>
@@ -711,6 +766,12 @@ export function EditorConfigurationPanel({
           <Icon icon="chevron-up" />
         </header>
         <p>{i18n.t("agentStudio.documentationSourcesDescription")}</p>
+        {currentProjectId && <ProjectReferencePicker
+          key={currentProjectId}
+          projectId={currentProjectId}
+          bindings={agentPublishSettings.knowledgeSources ?? []}
+          onChange={knowledgeSources => onAgentPublishSettingsChange({ ...agentPublishSettings, knowledgeSources })}
+        />}
         <div className={`agent-studio-editor__notepad-binding-summary${projectResourceToolsEnabled ? " active" : ""}`}>
           <Icon icon={projectResourceToolsEnabled ? "tick-circle" : "info-sign"} />
           <span>
@@ -732,7 +793,7 @@ export function EditorConfigurationPanel({
               source={source}
               onRemove={removeKnowledgeSourceBinding}
             />
-          )) : boundKnowledgeSourceCount || projectResourceToolsEnabled ? null : (
+          )) : currentProjectId || boundKnowledgeSourceCount || projectResourceToolsEnabled ? null : (
             <div className="agent-studio-editor__notepad-source-empty">
               <Icon icon="endorsed" />
               <span>{i18n.t("agentStudio.noDocumentationSources")}</span>
@@ -743,26 +804,10 @@ export function EditorConfigurationPanel({
 
       <AgentToolsSection
         agentToolNames={agentToolNames}
-        pickerEmptyMessage={pickerEmptyMessage}
-        pickerLoading={pickerLoading}
-        pickerTools={pickerTools}
-        querySubmenuPosition={querySubmenuPosition}
-        toolPickerOpen={toolPickerOpen}
-        addAgentTool={addAgentTool}
         configuredToolTitle={configuredToolTitle}
-        onOpenDetailsPanel={onOpenDetailsPanel}
-        onRefreshActionTypes={onRefreshActionTypes}
-        onRefreshLogicFunctions={onRefreshLogicFunctions}
-        onToggleToolPicker={onToggleToolPicker}
-        openCommandPicker={openCommandPicker}
         openConfiguredTool={openConfiguredTool}
-        openSqlObjectTypePicker={openSqlObjectTypePicker}
-        positionQuerySubmenu={positionQuerySubmenu}
-        removeToolFromList={removeToolFromList}
-        setActiveToolConfigName={setActiveToolConfigName}
-        toolDescription={toolDescription}
         toolIcon={toolIcon}
-        toolTitle={toolTitle}
+        onOpenToolCatalog={onToggleToolPicker}
       />
 
       <AgentGuardrailsSection

@@ -381,7 +381,8 @@
   display: grid;
   gap: 9px;
   align-content: start;
-  flex: 1 1 auto;
+  /* Long input forms must scroll the panel, not shrink results behind the footer. */
+  flex: 1 0 auto;
   min-width: 0;
   min-height: 0;
 }

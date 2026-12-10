@@ -4,8 +4,8 @@ import { useRef } from "react";
 import { useMemo, useState } from "react";
 import { withProjectResourceQuery } from "../../../shared/project-query";
 import type { ScopedPipelineUrl } from "../clients/pipelineApiClient";
+import { submitPipelineWorkspaceDeployment } from "../clients/pipelineDeploymentClient";
 import {
-  deployPipelineWorkspaceState,
   loadPipelineWorkspace,
   savePipelineWorkspaceState
 } from "../clients/pipelineWorkspaceClient";
@@ -168,6 +168,14 @@ export function pipelineWorkspaceHydrationShouldStart({
 export function usePipelineWorkspaceRemote(input: UsePipelineWorkspaceRemoteInput) {
   const hydrationBaselineRef = useRef<PipelineWorkspaceHydrationBaseline | null>(null);
   const resourceVersionRef = useRef<PipelineWorkspaceResourceVersion | null>(null);
+  const acknowledgeResourceMetadataUpdate = useCallback((version: PipelineWorkspaceResourceVersion, previousUpdatedAt: string) => {
+    const current = resourceVersionRef.current;
+    if (current?.projectId === version.projectId
+      && current.resourceId === version.resourceId
+      && current.updatedAt === previousUpdatedAt) {
+      resourceVersionRef.current = version;
+    }
+  }, []);
   const [settledBindingKey, setSettledBindingKey] = useState<string | null>(null);
   const [readyBindingKey, setReadyBindingKey] = useState<string | null>(null);
   const [outputCapabilities, setOutputCapabilities] = useState<PipelineOutputRuntimeCapabilities | undefined>();
@@ -284,7 +292,7 @@ export function usePipelineWorkspaceRemote(input: UsePipelineWorkspaceRemoteInpu
       expectedBranchHeadRevisionId: string;
     }
   ) => {
-    const response = await deployPipelineWorkspaceState(
+    const response = await submitPipelineWorkspaceDeployment(
       (path) => pipelineWorkspaceScopedUrl(path, workspace),
       workspace,
       scope,
@@ -301,6 +309,7 @@ export function usePipelineWorkspaceRemote(input: UsePipelineWorkspaceRemoteInpu
   }, []);
 
   return {
+    acknowledgeResourceMetadataUpdate,
     applyRemotePipelineWorkspace,
     deployRemoteWorkspace,
     loading,

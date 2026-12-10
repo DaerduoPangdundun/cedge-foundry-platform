@@ -1,3 +1,4 @@
+import { workshopPublishedStateSha256, workshopPublicationSha256 } from "../../platform/workshop_publication_identity.js";
 import {
   randomUUID, isDeepStrictEqual,
   summarizeLogicFunctionRuns, PlatformPersistenceEvent,
@@ -84,8 +85,7 @@ import {
   PlatformMemoryLongTurnIngestJobPageOptions, PlatformMemoryLongTurnIngestJobQueuePointerPageOptions,
   PlatformMemorySettingsRecord, PersistedToolResultRecord,
   AiScenarioRunRecord, SqlStudioWorkspaceStateRecord,
-  SqlStudioHistoryItem, PersistedCheckoutIntentRecord,
-  PersistedSubscriptionRecord, PlatformSubscriptionPersistence,
+  SqlStudioHistoryItem,
   PlatformAssetGraphPersistedSnapshot, platformAssetGraphPersistedSnapshot,
   PlatformResourceManagementPersistence, platformAgentJobHasRuntimeContinuationClaimAffinity,
   PlatformAgentProviderUsageState, PlatformAgentRuntimeSessionFileRecord,
@@ -122,7 +122,6 @@ import {
   compareProjectResourceFileMetadata, compareProjectResourceFileCursor,
   compareProjectResourceFileTransaction, compareProjectResourceFileTransactionCursor,
   compareProjectResourceFileBranch, projectResourceFileTransactionViewKey,
-  subscriptionKey, subscriptionCheckoutIntentKey,
   resourceManagementKey, resourceManagementKeyPrefix,
   listMemoryResourceManagementRecords, boundedResourceManagementLimit,
   recordKey, valueKey,
@@ -189,6 +188,7 @@ import {
   tenantOrganizationId, tenantSpaceId,
 } from "./platform_persistence_memory_helpers_objects.test_support.js";
 import type { MemoryPlatformPersistenceContext } from "./platform_persistence_memory_state.test_support.js";
+import { mergeSourceMirrorCheckpointFromRun } from "./platform_source_mirror_checkpoint_state.js";
 
 export async function applyMemoryWriteSecondary(
   context: MemoryPlatformPersistenceContext,
@@ -218,14 +218,14 @@ export async function applyMemoryWriteSecondary(
     dataConnectionSourceMirrorAlertSubscriptions, dataConnectionSourceMirrorAlertNotifications,
     dataConnectionMirrorSchemaSnapshots, dataConnectionMirrorSchemaReviews, dataConnectionMirroredDatasetRows,
     dataConnectionMirroredDatasetRowTombstones, dataConnectionMirroredDatasetRowEvents,
-    dataConnectionWriteBackProposals, agentSessions, toolResults, memorySettings,
+    dataConnectionWriteBackProposals, toolResults, memorySettings,
     memoryEntries, memoryProposals, memorySkills, memoryLongTurnIngestJobs,
-    memoryLongTurnIngestJobQueuePointers, scenarioRuns, simulationScenarios, aipControlSettings, sqlStudioStates,
+    scenarioRuns, simulationScenarios, aipControlSettings, sqlStudioStates,
     sqlStudioHistory, applicationWorkbenchApps, applicationWorkbenchVersions, modelStudioModels,
     modelStudioTrainingJobs, modelResourceRegistries, platformSecrets, marketplaceInstallations,
     workshopDrafts, workshopPublishedApps, controlPanelApprovals, projectResourceFiles,
     projectResourceFileTransactions, projectResourceFileTransactionViews, projectResourceFileBranches, writeProposals,
-    writeExecutionOutbox, subscriptions, subscriptionCheckoutIntents, resourceManagementAipUsage,
+    writeExecutionOutbox, resourceManagementAipUsage,
     resourceManagementUsage, resourceManagementBudgets, resourceManagementAnomalyDetectors, resourceManagementResourceQueues,
     governedWriteEvents, materializationJobs, pipelineEventReplayGovernanceAlerts, pipelineEventReplayGovernanceRuns,
     status, rememberProjectResourceFileTransaction, appendFoundryConfigTransaction, ontologyDefinitionKey,
@@ -257,6 +257,10 @@ export async function applyMemoryWriteSecondary(
       operation.policy
     );
   } else if (operation.kind === "logic-draft.upsert") {
+    const key = logicDraftKey({namespace: operation.namespace, organizationId: operation.organizationId, spaceId: operation.spaceId, draftId: operation.draft.draftId});
+    const current = logicDrafts.get(key);
+    if (operation.expectedDraft !== undefined && (operation.expectedDraft === null ? current !== undefined : !current || !isDeepStrictEqual(current, operation.expectedDraft)))
+      throw new PlatformPersistenceConflictError("Logic draft changed before atomic write");
     logicDrafts.set(
       logicDraftKey({
         namespace: operation.namespace,
@@ -264,7 +268,7 @@ export async function applyMemoryWriteSecondary(
         spaceId: operation.spaceId,
         draftId: operation.draft.draftId
       }),
-      operation.draft
+      structuredClone(operation.draft)
     );
   } else if (operation.kind === "logic-function-version.publish") {
     const key = logicFunctionVersionKey({
@@ -493,18 +497,19 @@ export async function applyMemoryWriteSecondary(
       operation.run
     );
   } else if (operation.kind === "data-connection.source-mirror-checkpoint.upsert") {
-    dataConnectionSourceMirrorCheckpoints.set(
-      dataConnectionAuditKey({
-        namespace: operation.namespace,
-        organizationId: operation.organizationId,
-        spaceId: operation.spaceId,
-        id: operation.checkpoint.checkpointId
-      }),
-      operation.checkpoint
-    );
+    const checkpointKey = dataConnectionAuditKey({ ...operation, id: operation.checkpoint.checkpointId });
+    const current = dataConnectionSourceMirrorCheckpoints.get(checkpointKey);
+    if (operation.expectedCheckpoint && !isDeepStrictEqual(current, operation.expectedCheckpoint)) {
+      throw new PlatformPersistenceConflictError("Data Connection source mirror checkpoint changed before write");
+    }
     const checkpoint = operation.checkpoint;
+    dataConnectionSourceMirrorCheckpoints.set(checkpointKey, operation.fromRun && current
+      ? mergeSourceMirrorCheckpointFromRun(current, checkpoint)
+      : checkpoint);
     if (checkpoint.status === "ready" && checkpoint.lastSuccessfulRunId) {
+      const tenantPrefix = dataConnectionAuditKeyPrefix(operation);
       for (const [key, review] of dataConnectionMirrorSchemaReviews.entries()) {
+        if (!key.startsWith(tenantPrefix)) continue;
         if (review.status !== "pending" || review.runId === checkpoint.lastSuccessfulRunId) continue;
         if (review.mirrorId !== checkpoint.mirrorId || review.sourceId !== checkpoint.sourceId) continue;
         if ((review.projectId ?? null) !== (checkpoint.projectId ?? null)) continue;
@@ -583,15 +588,19 @@ export async function applyMemoryWriteSecondary(
       operation.review
     );
   } else if (operation.kind === "data-connection.writeback-proposal.upsert") {
-    dataConnectionWriteBackProposals.set(
-      dataConnectionAuditKey({
-        namespace: operation.namespace,
-        organizationId: operation.organizationId,
-        spaceId: operation.spaceId,
-        id: operation.proposal.proposalId
-      }),
-      operation.proposal
-    );
+    const key = dataConnectionAuditKey({
+      namespace: operation.namespace,
+      organizationId: operation.organizationId,
+      spaceId: operation.spaceId,
+      id: operation.proposal.proposalId
+    });
+    const dispatch = dataConnectionWriteBackProposals.get(key)?.executionDispatch;
+    const expectedId = operation.expectedExecutionDispatchId;
+    const canWrite = expectedId === undefined
+      ? dispatch == null
+      : dispatch?.state === "dispatching" && dispatch.dispatchId === expectedId;
+    if (!canWrite) throw new PlatformPersistenceConflictError("Data Connection writeback proposal execution dispatch changed before write");
+    dataConnectionWriteBackProposals.set(key, operation.proposal);
   } else if (operation.kind === "governed-write.proposal.upsert") {
     writeProposals.set(memoryKey({
       namespace: operation.namespace,
@@ -608,16 +617,6 @@ export async function applyMemoryWriteSecondary(
       id: operation.outbox.outboxId
     }), operation.outbox);
     governedWriteEvents.push(operation.event);
-  } else if (operation.kind === "agent-session.upsert") {
-    agentSessions.set(
-      coreAuditKey({
-        namespace: operation.namespace,
-        organizationId: operation.organizationId,
-        spaceId: operation.spaceId,
-        id: operation.session.sessionId
-      }),
-      operation.session
-    );
   } else if (operation.kind === "tool-result.upsert") {
     toolResults.set(
       coreAuditKey({
@@ -669,12 +668,19 @@ export async function applyMemoryWriteSecondary(
       operation.skill
     );
   } else if (operation.kind === "materialization-job.upsert") {
-    materializationJobs.set(materializationJobKey({
+    if (operation.enqueueIfNeeded && operation.job.status !== "queued") {
+      throw new Error("Conditional materialization admission requires a queued job");
+    }
+    const key = materializationJobKey({
       namespace: operation.namespace,
       jobId: operation.job.jobId,
       organizationId: operation.organizationId,
       spaceId: operation.spaceId
-    }), operation.job);
+    });
+    const prior = materializationJobs.get(key);
+    if (!operation.enqueueIfNeeded || !prior || prior.status === "failed" || prior.status === "canceled") {
+      materializationJobs.set(key, operation.job);
+    }
   } else if (operation.kind === "materialization-job.complete") {
     if (!completeMemoryMaterializationJob(operation.namespace, operation.job, operation)) {
       throw new PlatformMaterializationJobLeaseLostError(operation.namespace, operation.job.jobId);
@@ -810,6 +816,15 @@ export async function applyMemoryWriteSecondary(
       operation.draft
     );
   } else if (operation.kind === "workshop-published-app.upsert") {
+    if (operation.expectedPublishedVersion !== undefined || operation.expectedPublishedStateSha256 !== undefined) {
+      const current = workshopPublishedApps.get(experienceKey({ namespace: operation.namespace, tenant: operation, id: operation.app.draftId, projectId: operation.app.projectId, resourceId: operation.app.resourceId, resourceType: operation.app.resourceType }));
+      if (operation.expectedPublishedVersion !== undefined && (current?.version ?? 0) !== operation.expectedPublishedVersion) throw new PlatformPersistenceConflictError();
+      if (operation.expectedPublishedStateSha256 !== undefined && (current ? workshopPublishedStateSha256(current) : null) !== operation.expectedPublishedStateSha256) throw new PlatformPersistenceConflictError();
+    }
+    if (operation.expectedDraft) {
+      const draft = workshopDrafts.get(experienceKey({ namespace: operation.namespace, tenant: operation, id: operation.app.draftId, projectId: operation.app.projectId, resourceId: operation.app.resourceId, resourceType: operation.app.resourceType }));
+      if (!draft || draft.version !== operation.expectedDraft.version || workshopPublicationSha256(draft.payload) !== operation.expectedDraft.payloadSha256) throw new PlatformPersistenceConflictError();
+    }
     workshopPublishedApps.set(
       experienceKey({
         namespace: operation.namespace,

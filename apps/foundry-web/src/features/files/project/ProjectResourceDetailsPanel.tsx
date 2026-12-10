@@ -5,6 +5,10 @@ import type { MessageKey } from "../../../i18n";
 import type { PlatformProjectResourceRecord } from "../../../shared/types";
 import type { ProjectResourceInspectorRow, ProjectWorkspaceFile } from "../model/filesProjectModel";
 import { projectResourceIcon } from "../../resource-management/resourceIcon";
+import { ProjectResourceIcon } from "./ProjectWorkspaceFileTableShared";
+import { projectResourceDisplayName, projectResourceTypeExtensions } from "../model/projectFilePresentation";
+import { projectApplicationEntryPath } from "../model/projectApplicationEntryModel";
+import { freeApplicationEditorPath } from "../../free-application/editor/freeApplicationStarter";
 
 type ProjectResourceDetailsPanelProps = {
   canManage: boolean;
@@ -32,6 +36,8 @@ export function ProjectResourceDetailsPanel({
   sourceUrl
 }: ProjectResourceDetailsPanelProps) {
   const i18n = useI18n();
+  const applicationEntry = file?.applicationEntry;
+  const extensions = applicationEntry ? [".app"] : projectResourceTypeExtensions(resource);
 
   return (
     <>
@@ -39,8 +45,21 @@ export function ProjectResourceDetailsPanel({
         <div className="project-details-title">
           <div className="eyebrow">{i18n.t("files.projectResourceDetails")}</div>
           <div>
-            <Icon icon={projectResourceIcon(resource)} />
-            <strong>{resource.name}</strong>
+            <ProjectResourceIcon
+              kind={applicationEntry ? "workspace" : resource.kind}
+              resourceType={applicationEntry ? "runtime-free-application" : resource.resourceType}
+              section={file?.section}
+              icon={projectResourceIcon(resource)}
+              fileName={resource.name}
+              fileNames={resource.fileNames}
+              files={resource.files}
+              fileCount={resource.fileCount}
+              className="project-details-title__carbon-icon"
+            />
+            <strong>{applicationEntry ? resource.name : projectResourceDisplayName(resource)}</strong>
+            {extensions.length ? (
+              <small className="project-file-extensions">{extensions.join(" · ")}</small>
+            ) : null}
           </div>
         </div>
         <Button aria-label={i18n.t("files.clearResourceSelection")} icon="cross" minimal onClick={onClearSelection} />
@@ -48,11 +67,17 @@ export function ProjectResourceDetailsPanel({
       <section>
         <h2>{i18n.t("files.description")}</h2>
         <p>
-          {resourceTypeDescriptionKey
+          {applicationEntry
+            ? i18n.t("files.newResource.freeApplicationDescription")
+            : resourceTypeDescriptionKey
             ? i18n.t(resourceTypeDescriptionKey as MessageKey)
             : i18n.t("files.projectResourceDetailsDescription")}
         </p>
         <div className="project-resource-detail-actions">
+          {applicationEntry ? <a href={projectApplicationEntryPath(applicationEntry)}>{i18n.t("freeApplication.open")} · {applicationEntry.title}</a> : null}
+          {canManage && resource.resourceType === "runtime-free-application" ? (
+            <a href={freeApplicationEditorPath(resource.projectId, resource.resourceId)}>{i18n.t("code.freeApplication.edit")}</a>
+          ) : null}
           {canManage && file ? (
             <Button
               aria-label={i18n.t("files.actions")}
@@ -90,7 +115,12 @@ export function ProjectResourceDetailsPanel({
                 href={resourceFileDownloadUrl(resource, resourceFile.fileId)}
                 key={resourceFile.fileId}
               >
-                <Icon icon="document" />
+                <ProjectResourceIcon
+                  icon="document"
+                  fileName={resourceFile.fileName}
+                  files={[resourceFile]}
+                  className="project-resource-file-card__icon"
+                />
                 <span>
                   <strong>{resourceFile.fileName}</strong>
                   <small>{formatFileSize(resourceFile.sizeBytes)} - {resourceFile.sha256.slice(0, 12)}</small>

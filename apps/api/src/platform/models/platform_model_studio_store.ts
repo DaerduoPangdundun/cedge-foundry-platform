@@ -15,9 +15,10 @@ import type {
   PlatformModelStudioPersistence,
   PlatformModelStudioPersistenceFilters
 } from "./platform_model_studio_persistence.js";
+import { PlatformModelStudioError } from "./platform_model_studio_errors.js";
 
 export interface PlatformModelStudioStore {
-  listModels(scope?: PlatformModelStudioPersistenceFilters): Promise<ModelStudioModelRecord[]>;
+  listModels(scope?: PlatformModelStudioPersistenceFilters, bounds?: {maxItems: number}): Promise<ModelStudioModelRecord[]>;
   listTrainingJobs(scope?: PlatformModelStudioPersistenceFilters): Promise<ModelStudioTrainingJobRecord[]>;
   saveModel(model: ModelStudioModelRecord, scope?: PlatformModelStudioPersistenceFilters, additionalOperations?: readonly PlatformPersistenceWriteOperation[]): Promise<void>;
   saveTrainingJob(job: ModelStudioTrainingJobRecord, scope?: PlatformModelStudioPersistenceFilters, additionalOperations?: readonly PlatformPersistenceWriteOperation[]): Promise<void>;
@@ -41,9 +42,9 @@ export function createInMemoryModelStudioStore(options: InMemoryModelStudioStore
     .slice(0, maxTrainingJobs)
     .map((job) => ({ job, tenant: defaultTenantScope() }));
   return {
-    listModels: async (scope) => {
+    listModels: async (scope, bounds) => {
       const tenant = platformTenantScope(scope);
-      return models.filter((item) => tenantMatches(item.tenant, tenant)).map((item) => item.model);
+      return boundedModels(models.filter((item) => tenantMatches(item.tenant, tenant) && (!bounds || matchesModelScope(item.model, scope))).map((item) => item.model), bounds?.maxItems);
     },
     listTrainingJobs: async (scope) => {
       const tenant = platformTenantScope(scope);
@@ -76,14 +77,15 @@ export function createPersistentModelStudioStore(options: PersistentModelStudioS
   const persistence = modelStudioPersistence(options.persistence);
 
   return {
-    listModels: async (scope) => {
+    listModels: async (scope, bounds) => {
       const tenant = platformTenantScope(scope);
       try {
-        const records = await listAllModelStudioModels(persistence, namespace, scope);
-        return uniqueModels([...records, ...seedModelsForTenant(seedModels, tenant)]);
+        const records = await listAllModelStudioModels(persistence, namespace, scope, bounds?.maxItems);
+        return boundedModels(uniqueModels([...records, ...seedModelsForTenant(seedModels, tenant).filter(model => !bounds || matchesModelScope(model, scope))]), bounds?.maxItems);
       } catch (error) {
+        if (error instanceof PlatformModelStudioError) throw error;
         rethrowConfiguredPersistenceError(options.persistence, error, "List Model Studio models");
-        return seedModelsForTenant(seedModels, tenant);
+        return boundedModels(seedModelsForTenant(seedModels, tenant).filter(model => !bounds || matchesModelScope(model, scope)), bounds?.maxItems);
       }
     },
     listTrainingJobs: async (scope) => {
@@ -172,8 +174,10 @@ export function createPersistentModelStudioStore(options: PersistentModelStudioS
 async function listAllModelStudioModels(
   persistence: PlatformModelStudioPersistence,
   namespace: string,
-  scope: PlatformModelStudioPersistenceFilters | undefined
+  scope: PlatformModelStudioPersistenceFilters | undefined,
+  maxItems?: number
 ): Promise<ModelStudioModelRecord[]> {
+  boundedModels([], maxItems);
   const models: ModelStudioModelRecord[] = [];
   const seenModels = new Set<string>();
   let cursor: PlatformModelStudioCursor | undefined;
@@ -181,13 +185,14 @@ async function listAllModelStudioModels(
   do {
     const page = await persistence.listModelsPage(namespace, {
       ...scope,
-      limit: 500,
+      limit: maxItems === undefined ? 500 : Math.min(500, maxItems - models.length + 1),
       ...(cursor ? { cursor } : {})
     });
     for (const model of page.models) {
       if (seenModels.has(model.modelId)) continue;
       seenModels.add(model.modelId);
       models.push(model);
+      boundedModels(models, maxItems);
     }
     cursor = nextModelStudioPaginationCursor(
       page.nextCursor,
@@ -195,6 +200,17 @@ async function listAllModelStudioModels(
       "model catalog"
     );
   } while (cursor);
+  return models;
+}
+
+function matchesModelScope(model: ModelStudioModelRecord, scope?: PlatformModelStudioPersistenceFilters) {
+  return !scope?.projectId || Boolean(model.projectBinding && model.projectBinding.projectId === scope.projectId
+    && (!scope.resourceId || model.projectBinding.resourceId === scope.resourceId)
+    && (!scope.resourceType || model.projectBinding.resourceType === scope.resourceType));
+}
+function boundedModels(models: ModelStudioModelRecord[], maxItems?: number): ModelStudioModelRecord[] {
+  if (maxItems !== undefined && (!Number.isSafeInteger(maxItems) || maxItems < 1)) throw new PlatformModelStudioError("Invalid stored-model snapshot bound", 503);
+  if (maxItems !== undefined && models.length > maxItems) throw new PlatformModelStudioError("Stored-model catalog exceeds the snapshot budget; select a model resource", 413);
   return models;
 }
 

@@ -1,7 +1,7 @@
 import { Button, Icon } from "@blueprintjs/core";
 import { useI18n } from "../../../i18n/context";
 import type { ResourceManagementSummaryResponse } from "../../../shared/types";
-import type { ResourceManagementViewId } from "../ResourceManagementNavigation";
+import type { ResourceManagementViewId } from "../model/ResourceManagementNavigation";
 import {
   formatCompactNumber,
   formatPercent,
@@ -13,7 +13,7 @@ import {
   ResourcePanel,
   ResourceProgress,
   ResourceSignalState
-} from "../ResourceManagementShared";
+} from "../components/ResourceManagementShared";
 
 export function ResourceManagementOverview({
   loading,

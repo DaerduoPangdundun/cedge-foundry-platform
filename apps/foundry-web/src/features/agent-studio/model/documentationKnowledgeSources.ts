@@ -3,7 +3,7 @@ import { RUNTIME_NOTEPAD_RESOURCE_TYPE } from "../../../shared/project-resource-
 import type {
   PlatformProjectResourceRecord
 } from "../../../shared/types";
-import { notepadKnowledgeSourceFromResource } from "../../notepad/model/notepadKnowledgeSources";
+import { notepadReferenceCandidateFromResource } from "../../notepad/model/notepadKnowledgeSources";
 
 export interface DocumentationKnowledgeSource {
   id: string;
@@ -22,7 +22,7 @@ export interface DocumentationKnowledgeSource {
 const PROJECT_KNOWLEDGE_SOURCE_PAGE_LIMIT = 100;
 
 export function projectKnowledgeSourceFromResource(resource: PlatformProjectResourceRecord): DocumentationKnowledgeSource | null {
-  const notepadSource = notepadKnowledgeSourceFromResource(resource);
+  const notepadSource = notepadReferenceCandidateFromResource(resource);
   if (notepadSource) return notepadSource;
   if (resource.status === "archived") return null;
   const metadata = plainRecord(resource.metadata);

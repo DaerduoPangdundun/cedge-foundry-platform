@@ -1,0 +1,6 @@
+{
+  "extends": "./tsconfig.cad.build.json",
+  "include": [
+    "src/vendors/cad_takeoff/server_native.ts"
+  ]
+}

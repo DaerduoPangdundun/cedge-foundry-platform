@@ -1,3 +1,11 @@
+import {transferSimulationSnapshotAdmission} from "./snapshots/simulation_snapshot_admission.js";
+import {readPlatformModelAccessContext} from "../model-resources/platform_model_access_context.js";
+import {intersectPlatformPrincipal} from "../identity/access/platform_principal_authority.js";
+import {SimulationReadAuthorityError} from "./access/simulation_read_authority.js";
+import {simulationProfileDispatcherRegistry} from "./profile-registry/simulation_profile_dispatcher.js";
+import type {SimulationReadAuthorityOptions} from "./queries/simulation_read_contract.js";
+import {readSimulationProjectProjection} from "./queries/simulation_project_read_projection.js";
+import {sealSimulationSnapshotReadProof, hasSimulationSnapshotReadProof, renewSimulationLedgerReadProof} from "./snapshots/simulation_snapshot_read_proof.js";
 import type {
   SimulationCapabilitiesResponse,
   SimulationEventsQuery,
@@ -41,47 +49,48 @@ import type { PlatformObjectSetAccessRequest } from "#shared/objects";
 import type {
   PlatformSimulationService,
   SimulationProjectContext
-} from "../../core/runtime/platform_runtime_services.js";
+} from "./simulation_service_contract.js";
 import {
   createDetachedSimulationAdapters,
   simulationAdapterManifest,
   type SimulationAdapters,
   type SimulationSnapshotMaterializer
-} from "./simulation_adapters.js";
+} from "./runtime/simulation_adapters.js";
 import {
   createMemorySimulationStore,
   type SimulationStore
-} from "./simulation_store.js";
+} from "./stores/simulation_store.js";
 import {
   createSimulationMetricRollupQueryService
-} from "./simulation_metric_rollup_query_service.js";
+} from "./queries/simulation_metric_rollup_query_service.js";
 import {
   createSimulationSemanticSpatialQueryService
-} from "./simulation_semantic_spatial_query_service.js";
+} from "./queries/simulation_semantic_spatial_query_service.js";
 import {
   createSimulationProposalEvidenceService
-} from "./simulation_proposal_evidence_service.js";
-import { createSimulationShadowComparisonService } from "./simulation_shadow_comparison_service.js";
+} from "./services/simulation_proposal_evidence_service.js";
+import { createSimulationShadowComparisonService } from "./services/simulation_shadow_comparison_service.js";
 import {
   initialSimulationRunLedgerSummary,
   nextSimulationRunLedgerSummary
-} from "./simulation_run_ledger.js";
-import { SimulationServiceError } from "./simulation_errors.js";
-import { DEFAULT_SIMULATION_LIMITS, clampLimit } from "./simulation_limits.js";
+} from "./services/simulation_run_ledger.js";
+import { SimulationServiceError } from "./contracts/simulation_errors.js";
+import { DEFAULT_SIMULATION_LIMITS, clampLimit } from "./contracts/simulation_limits.js";
 import {
   SIMULATION_ISOLATION_POLICY,
   generatedId,
   nowIso,
   responseClone,
-  scopePatch
-} from "./simulation_runtime_helpers.js";
+  scopePatch,
+  simulationObjectStateKey
+} from "./runtime/simulation_runtime_helpers.js";
 import {
   buildSimulationObjectStates,
   normalizeSimulationEvents,
   normalizeSimulationIntents,
   normalizeSimulationMetrics
-} from "./simulation_tick_builder.js";
-import { runSimulationTickRunner } from "./simulation_tick_runner.js";
+} from "./runtime/simulation_tick_builder.js";
+import { runSimulationTickRunner } from "./runtime/simulation_tick_runner.js";
 import type { SimulationProfileRegistry } from "./profile-registry/simulation_profile.js";
 import { simulationCapabilityProfileDigest } from "./profile-registry/simulation_profile_contract.js";
 import { simulationProfileParametersHash } from "./profile-registry/simulation_profile_parameters_hash.js";
@@ -93,11 +102,12 @@ import {
   optionalStringList,
   parseTickTime,
   requiredString
-} from "./simulation_validation.js";
+} from "./contracts/simulation_validation.js";
 
-export { SimulationServiceError } from "./simulation_errors.js";
+export { SimulationServiceError } from "./contracts/simulation_errors.js";
 
 export interface PlatformSimulationServiceOptions {
+  readAuthority?: SimulationReadAuthorityOptions;
   adapters?: Partial<SimulationAdapters>;
   limits?: Partial<SimulationLimits>;
   profileRegistry?: SimulationProfileRegistry;
@@ -221,12 +231,12 @@ async function materializeRunSnapshot(
     objectSetAccess: scope.objectSetAccess,
     actor: request.createdBy
   });
-  return {
+  return transferSimulationSnapshotAdmission(snapshot, {
     ...snapshot,
     sourceSavedObjectSetId: snapshot.sourceSavedObjectSetId ?? request.snapshot?.sourceSavedObjectSetId ?? scenario.savedObjectSetId,
     ontologyVersion: snapshot.ontologyVersion ?? request.snapshot?.ontologyVersion ?? scenario.ontologyVersion,
     frozenAt: snapshot.frozenAt ?? request.snapshot?.frozenAt ?? fallbackFrozenAt
-  };
+  });
 }
 
 export function createPlatformSimulationService(
@@ -237,6 +247,15 @@ export function createPlatformSimulationService(
     ...(options.limits ?? {})
   };
   const store = options.store ?? createMemorySimulationStore();
+  const nativeReadAuthority = options.readAuthority, nativeProfiles = options.profileRegistry;
+  async function authorizeManagedRun(run: SimulationRun, scope: SimulationProjectScope) {
+    if (!hasSimulationSnapshotReadProof(run)) return;
+    const access = (scope as SimulationSnapshotScope).objectSetAccess, consumer = access && readPlatformModelAccessContext(access);
+    if (!nativeReadAuthority || !access?.principal || !consumer || consumer.actorId !== run.createdBy || !run.organizationId || !run.spaceId || !run.projectId) throw new SimulationReadAuthorityError();
+    await readSimulationProjectProjection(store,nativeReadAuthority,{organizationId:run.organizationId,spaceId:run.spaceId,projectId:run.projectId,action:"run",runId:run.runId,
+      consumer:{...consumer,principal:intersectPlatformPrincipal(consumer.principal,access.principal)}},nativeProfiles);
+  }
+
   const metricRollups = createSimulationMetricRollupQueryService({ metrics: store });
   const semanticSpatial = createSimulationSemanticSpatialQueryService({ states: store });
   const proposalEvidence = createSimulationProposalEvidenceService({
@@ -287,6 +306,7 @@ export function createPlatformSimulationService(
     scope: SimulationProjectScope,
     options: { commit: boolean }
   ): Promise<SimulationTickResponse | SimulationTickPreviewResponse> {
+    await authorizeManagedRun(run,scope);
     const ledgerCounts = options.commit ? await store.ledgerCounts(run.runId, run) : { events: 0, metrics: 0, states: 0, ticks: 0 };
     const tickIndex = request.tickIndex ?? run.currentTick + 1;
     if (!Number.isInteger(tickIndex) || tickIndex <= run.currentTick) {
@@ -343,6 +363,7 @@ export function createPlatformSimulationService(
       patches: inputStates,
       run,
       store,
+      storedStateCount: options.commit ? ledgerCounts.states : undefined,
       tickIndex,
       updatedAt: startedAt
     });
@@ -363,6 +384,7 @@ export function createPlatformSimulationService(
       diagnostics: runnerOutput.diagnostics
     };
 
+    await authorizeManagedRun(run,scope);
     const responseRun = responseClone(run);
     responseRun.currentTick = tickIndex;
     responseRun.status = "running";
@@ -370,12 +392,20 @@ export function createPlatformSimulationService(
     responseRun.updatedAt = completedAt;
 
     if (options.commit) {
+      await authorizeManagedRun(run,scope);
       const expectedCurrentTick = run.currentTick;
       run.currentTick = tickIndex;
       run.status = "running";
       run.startedAt = run.startedAt ?? startedAt;
       run.updatedAt = completedAt;
       run.ledger = nextSimulationRunLedgerSummary(ledgerCounts, tickIndex, completedAt);
+      if (hasSimulationSnapshotReadProof(run)) {
+        const [oldEvents,oldMetrics] = await Promise.all([store.listEvents(run.runId,{},500,run),store.listMetrics(run.runId,{},500,run)]);
+        const nextStates = new Map(currentState.map(row=>[simulationObjectStateKey(row.objectTypeId,row.objectId),row]));
+        for (const row of states) nextStates.set(simulationObjectStateKey(row.objectTypeId,row.objectId),row);
+        await authorizeManagedRun(run,scope);
+        renewSimulationLedgerReadProof(nativeReadAuthority!,run,[...oldEvents,...events],[...oldMetrics,...metrics],[...nextStates.values()]);
+      }
       await store.commitTick({
         expectedCurrentTick,
         run,
@@ -385,6 +415,7 @@ export function createPlatformSimulationService(
         metrics,
         states
       });
+      await authorizeManagedRun(run,scope);
       return {
         ok: true,
         kind: "simulation_tick",
@@ -416,6 +447,7 @@ export function createPlatformSimulationService(
   }
 
   return {
+    readProjection: options.readAuthority ? request => readSimulationProjectProjection(store, options.readAuthority!, request, options.profileRegistry) : undefined,
     capabilities(): SimulationCapabilitiesResponse {
       const persistence = options.storePersistence ?? (options.store ? "external" : "memory");
       return {
@@ -481,7 +513,9 @@ export function createPlatformSimulationService(
     async createScenario(request: SimulationScenarioCreateRequest, scope = {}): Promise<SimulationScenarioResponse> {
       const timestamp = nowIso();
       const scenarioId = cleanId(request.scenarioId, "scenarioId") ?? generatedId("simulation-scenario");
-      if (await store.getScenario(scenarioId)) {
+      const recordScope = scopePatch({ ...request, ...scope });
+      const { organizationId, spaceId } = recordScope;
+      if (await store.getScenario(scenarioId, { organizationId, spaceId })) {
         throw new SimulationServiceError("simulation scenario already exists", 409);
       }
       const scenario: SimulationScenario = {
@@ -496,7 +530,7 @@ export function createPlatformSimulationService(
         allowedActionTypeIds: optionalStringList(request.allowedActionTypeIds, "allowedActionTypeIds"),
         parameters: optionalRecord(request.parameters, "parameters"),
         isolation: SIMULATION_ISOLATION_POLICY,
-        ...scopePatch({ ...request, ...scope }),
+        ...recordScope,
         ...(optionalString(request.createdBy, "createdBy") ? { createdBy: optionalString(request.createdBy, "createdBy") } : {}),
         createdAt: timestamp,
         updatedAt: timestamp
@@ -528,12 +562,15 @@ export function createPlatformSimulationService(
       scope = {}
     ): Promise<SimulationRunResponse> {
       const scenario = await scenarioInScope(scenarioId, scope);
-      if (await store.countRunsForScenario(scenario.scenarioId, scope) >= limits.maxRunsPerScenario) {
+      const scenarioTenant = { organizationId: scenario.organizationId, spaceId: scenario.spaceId };
+      if (await store.countRunsForScenario(scenario.scenarioId, scenarioTenant) >= limits.maxRunsPerScenario) {
         throw new SimulationServiceError("simulation scenario run limit exceeded", 409);
       }
       const timestamp = nowIso();
       const runId = cleanId(request.runId, "runId") ?? generatedId("simulation-run");
-      if (await store.getRun(runId)) {
+      const recordScope = scopePatch({ ...scenario, ...request, ...scope });
+      const { organizationId, spaceId } = recordScope;
+      if (await store.getRun(runId, { organizationId, spaceId })) {
         throw new SimulationServiceError("simulation run already exists", 409);
       }
       const run: SimulationRun = {
@@ -550,7 +587,7 @@ export function createPlatformSimulationService(
           ...scenario.parameters,
           ...optionalRecord(request.parameters, "parameters")
         },
-        ...scopePatch({ ...scenario, ...request, ...scope }),
+        ...recordScope,
         ...(optionalString(request.createdBy, "createdBy") ? { createdBy: optionalString(request.createdBy, "createdBy") } : scenario.createdBy ? { createdBy: scenario.createdBy } : {}),
         createdAt: timestamp,
         updatedAt: timestamp
@@ -565,7 +602,8 @@ export function createPlatformSimulationService(
       } else if (scenario.rulePackId) {
         run.rulePackId = scenario.rulePackId;
       }
-      await store.createRun(run);
+      if (options.readAuthority) await sealSimulationSnapshotReadProof(options.readAuthority, scenario, run, (scope as SimulationSnapshotScope).objectSetAccess, adapters.snapshotMaterializer.mode, simulationProfileDispatcherRegistry(adapters.tickRunner) === options.profileRegistry ? options.profileRegistry : undefined);
+      await store.createRun(run, limits.maxRunsPerScenario);
       return {
         ok: true,
         kind: "simulation_run",

@@ -5,8 +5,9 @@ import type {
   OntologySecurityValueSource
 } from "#shared/ontology";
 import type { PlatformObjectSetPrincipal } from "#shared/objects";
-import type { PlatformObjectIndexSecurityPlan } from "../../../platform/objects/platform_object_index_persistence.js";
+import type { PlatformObjectIndexSecurityPlan } from "../../../platform/objects/index/platform_object_index_persistence.js";
 import { serializedPostgresJsonbValue } from "./platform_persistence_postgres_jsonb_batches.js";
+import { objectRecordCurrentSourceForType, objectRecordEvidenceForType } from "../../../platform/objects/evidence/platform_object_record_evidence.js";
 
 const MAX_DEPTH = 8;
 const MAX_NODES = 200;
@@ -25,13 +26,42 @@ export function postgresObjectSecurityPredicate(
   const predicates = security.objectTypes.map((objectType) => {
     params.push(objectType.id);
     const objectTypePredicate = `${objectAlias}.object_type_id = $${params.length}`;
-    const policyPredicate = objectTypeSecurityPredicate(
+    const policyParamStart = params.length;
+    let policyPredicate = objectTypeSecurityPredicate(
       objectType,
       security.principal,
       security.datasourceAccess,
       params,
       objectAlias
     );
+    if (security.recordEvidence?.currentSources && Object.hasOwn(security.recordEvidence.currentSources, objectType.id)) {
+      const current = objectRecordCurrentSourceForType(objectType, security.principal, security.recordEvidence);
+      if (!current) policyPredicate = "false";
+      else {
+        params.push(current.dataSourceId, objectType.primaryKey,
+          serializedPostgresJsonbValue(current.records, { maxBytes: 2 * 1024 * 1024, valueLabel: "Current source rows" }).json);
+        policyPredicate = `(${policyPredicate} and ${objectAlias}.data_source_id = $${params.length - 2}
+          and ${objectAlias}.payload->'source'->>'dataSourceId' = ${objectAlias}.data_source_id
+          and ${objectAlias}.payload->>'objectTypeId' = ${objectAlias}.object_type_id
+          and ${objectAlias}.payload->>'objectId' = ${objectAlias}.object_id
+          and ${objectAlias}.payload->'properties'->>$${params.length - 1} = ${objectAlias}.object_id
+          and $${params.length}::jsonb -> ${objectAlias}.object_id = ${objectAlias}.payload->'properties')`;
+      }
+    }
+    if (objectType.security?.sourceEvidence !== undefined && policyPredicate !== "false") {
+      if (!objectRecordEvidenceForType(objectType, security.principal, security.recordEvidence)) policyPredicate = "false";
+      else {
+        const slots = [objectType, security.recordEvidence, security.principal].map(value => {
+          params.push(serializedPostgresJsonbValue(value, { maxBytes: 2 * 1024 * 1024, valueLabel: "Object source evidence" }).json);
+          return `$${params.length}::jsonb`;
+        });
+        policyPredicate = `(${policyPredicate} and ${objectAlias}.object_id = ${objectAlias}.payload->>'objectId' and `
+          + `platform_object_source_evidence_allows(${slots[0]}, ${objectAlias}.payload, ${objectAlias}.data_source_id, ${slots[1]}, ${slots[2]}))`;
+      }
+    }
+    // A rejected attestation replaces the entire policy expression. Remove its
+    // abandoned parameters too; untyped holes make PostgreSQL reject the query.
+    if (policyPredicate === "false") params.length = policyParamStart;
     return `(${objectTypePredicate} and ${policyPredicate})`;
   });
   if (predicates.length === 1 && predicates[0]?.endsWith(" and false)")) {

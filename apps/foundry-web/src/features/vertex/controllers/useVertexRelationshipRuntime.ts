@@ -203,13 +203,19 @@ export function useVertexRelationshipRuntime(input: {
       setRecordsByLayer((current) => new Map([...current, ...loadedRecords]));
       setNotice(i18n.t("vertex.traversalComplete", { count: steps.length, name: definition.name }));
     } catch (error) {
-      const rollback = await Promise.allSettled([...createdObjectSets].reverse().map((saved) => deleteVertexObjectSet({
-        projectId,
-        resourceId: activeResource.resourceId,
-        objectSetId: saved.objectSetId,
-        expectedMembershipVersion: saved.membershipVersion
-      })));
-      const rollbackFailures = rollback.filter((result) => result.status === "rejected").length;
+      let rollbackFailures = 0;
+      for (const saved of [...createdObjectSets].reverse()) {
+        try {
+          await deleteVertexObjectSet({
+            projectId,
+            resourceId: activeResource.resourceId,
+            objectSetId: saved.objectSetId,
+            expectedMembershipVersion: saved.membershipVersion
+          });
+        } catch {
+          rollbackFailures++;
+        }
+      }
       const reason = error instanceof Error ? error.message : "The multi-step Search Around could not be executed.";
       setNotice(rollbackFailures ? i18n.t("vertex.cleanupReview", { reason, count: rollbackFailures }) : reason);
     } finally {

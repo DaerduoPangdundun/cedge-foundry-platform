@@ -84,8 +84,7 @@ import {
   PlatformMemoryLongTurnIngestJobPageOptions, PlatformMemoryLongTurnIngestJobQueuePointerPageOptions,
   PlatformMemorySettingsRecord, PersistedToolResultRecord,
   AiScenarioRunRecord, SqlStudioWorkspaceStateRecord,
-  SqlStudioHistoryItem, PersistedCheckoutIntentRecord,
-  PersistedSubscriptionRecord, PlatformSubscriptionPersistence,
+  SqlStudioHistoryItem,
   PlatformAssetGraphPersistedSnapshot, platformAssetGraphPersistedSnapshot,
   PlatformResourceManagementPersistence, platformAgentJobHasRuntimeContinuationClaimAffinity,
   PlatformAgentProviderUsageState, PlatformAgentRuntimeSessionFileRecord,
@@ -122,7 +121,6 @@ import {
   compareProjectResourceFileMetadata, compareProjectResourceFileCursor,
   compareProjectResourceFileTransaction, compareProjectResourceFileTransactionCursor,
   compareProjectResourceFileBranch, projectResourceFileTransactionViewKey,
-  subscriptionKey, subscriptionCheckoutIntentKey,
   resourceManagementKey, resourceManagementKeyPrefix,
   listMemoryResourceManagementRecords, boundedResourceManagementLimit,
   recordKey, valueKey,
@@ -211,14 +209,14 @@ export function createMemoryAgentsPersistence(context: MemoryPlatformPersistence
     dataConnectionOperations, dataConnectionSourceAccesses, dataConnectionSyncRuns, dataConnectionSyncSnapshots,
     dataConnectionSyncSchedules, dataConnectionSourceMirrors, dataConnectionSourceMirrorRuns, dataConnectionSourceMirrorCheckpoints,
     dataConnectionMirrorSchemaSnapshots, dataConnectionMirrorSchemaReviews, dataConnectionMirroredDatasetRows, dataConnectionMirroredDatasetRowEvents,
-    dataConnectionWriteBackProposals, agentSessions, toolResults, memorySettings,
+    dataConnectionWriteBackProposals, toolResults, memorySettings,
     memoryEntries, memoryProposals, memorySkills, memoryLongTurnIngestJobs,
-    memoryLongTurnIngestJobQueuePointers, scenarioRuns, aipControlSettings, sqlStudioStates,
+    scenarioRuns, aipControlSettings, sqlStudioStates,
     sqlStudioHistory, applicationWorkbenchApps, applicationWorkbenchVersions, modelStudioModels,
     modelStudioTrainingJobs, modelResourceRegistries, platformSecrets, marketplaceInstallations,
     workshopDrafts, workshopPublishedApps, controlPanelApprovals, projectResourceFiles,
     projectResourceFileTransactions, projectResourceFileTransactionViews, projectResourceFileBranches, writeProposals,
-    writeExecutionOutbox, subscriptions, subscriptionCheckoutIntents, resourceManagementAipUsage,
+    writeExecutionOutbox, resourceManagementAipUsage,
     resourceManagementUsage, resourceManagementBudgets, resourceManagementAnomalyDetectors, resourceManagementResourceQueues,
     governedWriteEvents, materializationJobs, pipelineEventReplayGovernanceAlerts, pipelineEventReplayGovernanceRuns,
     status, rememberProjectResourceFileTransaction, appendFoundryConfigTransaction, ontologyDefinitionKey,
@@ -373,6 +371,8 @@ export function createMemoryAgentsPersistence(context: MemoryPlatformPersistence
         .filter(([key, run]) =>
           matchesExperienceKey(key, { namespace, ...filters }) &&
           run.agentId === agentId &&
+          (!filters.excludeDeleted || run.historyStatus !== "deleted") &&
+          (!filters.conversationId || run.conversationId === filters.conversationId) &&
           (!filters.projectId || run.projectId === filters.projectId) &&
           (!filters.resourceId || run.resourceId === filters.resourceId) &&
           (!filters.resourceType || run.resourceType === filters.resourceType)
@@ -495,6 +495,30 @@ export function createMemoryAgentsPersistence(context: MemoryPlatformPersistence
         .map(([, job]) => job)
         .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt) || right.jobId.localeCompare(left.jobId))
         .slice(0, limit),
+      listAgentJobsPage: async (namespace, agentId, options = {}) => {
+        const limit = Math.max(1, Math.min(Math.floor(options.limit ?? 100), 500));
+        const matches = Array.from(agentJobs.entries())
+          .filter(([key, job]) =>
+            matchesExperienceKey(key, { namespace, ...options }) &&
+            job.agentId === agentId &&
+            (!options.projectId || job.projectId === options.projectId) &&
+            (!options.resourceId || job.resourceId === options.resourceId) &&
+            (!options.resourceType || job.resourceType === options.resourceType) &&
+            (!options.status || job.status === options.status) &&
+            (!options.jobCursor || job.updatedAt < options.jobCursor.updatedAt || (
+              job.updatedAt === options.jobCursor.updatedAt && job.jobId < options.jobCursor.jobId
+            ))
+          )
+          .map(([, job]) => job)
+          .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt) || right.jobId.localeCompare(left.jobId));
+        const rows = matches.slice(0, limit + 1);
+        const jobs = rows.slice(0, limit);
+        const last = rows.length > limit ? jobs.at(-1) : undefined;
+        return {
+          jobs,
+          ...(last ? { nextCursor: { updatedAt: last.updatedAt, jobId: last.jobId } } : {})
+        };
+      },
       saveAgentContextCompaction: async (record) => {
         const key = memoryKey({
           namespace: record.namespace,
@@ -590,7 +614,8 @@ export function createMemoryAgentsPersistence(context: MemoryPlatformPersistence
             (!options.resourceId || job.resourceId === options.resourceId) &&
             (!options.resourceType || job.resourceType === options.resourceType) &&
             !excludeProjectIds.includes(job.projectId) &&
-            (job.status === "queued" || (job.status === "running" && job.leaseUntil !== undefined && job.leaseUntil <= now))
+            (!options.jobId || job.jobId === options.jobId) &&
+            (job.status === "queued" || (["running", "cancel_requested"].includes(job.status) && job.leaseUntil !== undefined && job.leaseUntil <= now))
           )
           .sort(([, left], [, right]) =>
             right.priority - left.priority ||
@@ -609,8 +634,8 @@ export function createMemoryAgentsPersistence(context: MemoryPlatformPersistence
         const [key, job] = candidate;
         const claimed: PlatformAgentJobRecord = {
           ...job,
-          status: "running",
-          attempts: job.attempts + 1,
+          status: job.status === "cancel_requested" ? "cancel_requested" : "running",
+          attempts: job.attempts + (job.status === "cancel_requested" ? 0 : 1),
           startedAt: job.startedAt ?? now,
           updatedAt: now,
           updatedBy: options.workerId,

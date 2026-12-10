@@ -7,7 +7,7 @@ import {
   HTMLSelect,
   Switch
 } from "@blueprintjs/core";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import type { PipelineBuildSettings } from "#shared/pipeline";
 import type { I18nApi } from "../../../i18n";
 import { pipelineBatchComputeProfiles } from "../workspace/pipelineBuildSettingsModel";
@@ -29,12 +29,14 @@ export function PipelineBuildSettingsDialog({
   onSave: (settings: PipelineBuildSettings) => Promise<boolean>;
 }) {
   const [draft, setDraft] = useState(settings);
+  const formId = useId();
 
   useEffect(() => {
     if (isOpen) setDraft(settings);
   }, [isOpen, settings]);
 
   const save = async () => {
+    if (mutating) return;
     if (await onSave(draft)) onClose();
   };
 
@@ -51,9 +53,12 @@ export function PipelineBuildSettingsDialog({
         <FormGroup
           helperText={i18n.t("pipeline.buildSettings.computeProfileHint")}
           label={i18n.t("pipeline.buildSettings.computeProfile")}
+          labelFor={`${formId}-profile`}
         >
           <HTMLSelect
+            disabled={mutating}
             fill
+            id={`${formId}-profile`}
             value={draft.computeProfile}
             onChange={(event) => setDraft((current) => ({
               ...current,
@@ -70,9 +75,12 @@ export function PipelineBuildSettingsDialog({
         <FormGroup
           helperText={i18n.t("pipeline.buildSettings.managementHint")}
           label={i18n.t("pipeline.buildSettings.profileManagement")}
+          labelFor={`${formId}-profile-management`}
         >
           <HTMLSelect
+            disabled={mutating}
             fill
+            id={`${formId}-profile-management`}
             value={draft.profileManagement}
             onChange={(event) => setDraft((current) => ({
               ...current,
@@ -85,6 +93,7 @@ export function PipelineBuildSettingsDialog({
         </FormGroup>
         <Switch
           checked={draft.nativeAcceleration}
+          disabled={mutating}
           label={i18n.t("pipeline.buildSettings.nativeAcceleration")}
           onChange={(event) => setDraft((current) => ({
             ...current,

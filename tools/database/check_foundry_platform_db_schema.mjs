@@ -4,6 +4,8 @@ import { readdir, readFile } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import pg from "pg";
+import { planBaselineAdoption } from "./foundry_platform_db_baseline_adoption.mjs";
+import { compareSchemaBaselineVersions } from "./foundry_platform_db_schema_order.mjs";
 import {
   foundryPlatformMaintenanceDatabaseUrlRequirement,
   resolveFoundryPlatformMaintenanceDatabaseUrl
@@ -108,11 +110,91 @@ async function loadLocalSchemaState(schemaDir) {
       checksum: schemaChecksum(sql)
     });
   }
-  return { schemas, retiredModules: manifest.retiredModules };
+  return { schemas, retiredModules: manifest.retiredModules, ...(manifest.baselineAdoption ? { baselineAdoption: manifest.baselineAdoption } : {}) };
 }
 
 export async function loadSchemaBaselineModuleFilenames(schemaDir) {
   return (await loadSchemaBaselineManifest(schemaDir)).modules;
+}
+
+export async function loadSchemaBaselinePhaseSql(schemaDir, phase) {
+  const prefix = String(phase).padStart(2, "0");
+  if (!["00", "10", "20", "30", "40", "50", "60"].includes(prefix)) throw new Error("Unknown baseline phase.");
+  const modules = await loadSchemaBaselineModuleFilenames(schemaDir);
+  const matches = modules.filter((filename) => filename.startsWith(`${prefix}_`));
+  if (matches.length !== 1) throw new Error(`Baseline phase ${prefix} must have exactly one active module.`);
+  return readFile(join(schemaDir, matches[0]), "utf8");
+}
+
+// Audit/test access to absorbed source bytes, never a second executable entrypoint.
+export async function loadAbsorbedBaselineSourceSql(schemaDir, sourceFilename) {
+  const manifest = await loadSchemaBaselineManifest(schemaDir);
+  return (await findAbsorbedBaselineSourceSql(schemaDir, manifest, sourceFilename)).sql;
+}
+
+export async function loadBaselineSourceSql(schemaDir, sourceFilename) {
+  const manifest = await loadSchemaBaselineManifest(schemaDir);
+  return manifest.modules.includes(sourceFilename)
+    ? readFile(join(schemaDir, sourceFilename), "utf8")
+    : (await findAbsorbedBaselineSourceSql(schemaDir, manifest, sourceFilename)).sql;
+}
+
+export async function isBaselineSourceApplied(client, schemaDir, sourceFilename) {
+  const manifest = await loadSchemaBaselineManifest(schemaDir);
+  let filenames = [sourceFilename];
+  if (!manifest.modules.includes(sourceFilename)) {
+    const owner = await findAbsorbedBaselineSourceSql(schemaDir, manifest, sourceFilename);
+    filenames = [sourceFilename, owner.filename];
+  }
+  const pins = filenames.map(filename => ({
+    filename,
+    version: filename.slice(0, -4),
+    checksum: manifest.moduleChecksums[filename] ?? manifest.retiredModules.find(row => row.filename === filename)?.checksum
+  }));
+  const { rows: [result] } = await client.query(
+    `select exists (
+       select 1 from public.platform_schema_baseline as ledger
+       join jsonb_to_recordset($1::jsonb) as known(version text, filename text, checksum text)
+         using (version, filename, checksum)
+       where ledger.status = 'applied'
+     ) as applied`,
+    [JSON.stringify(pins)]
+  );
+  return result?.applied === true;
+}
+
+async function findAbsorbedBaselineSourceSql(schemaDir, manifest, sourceFilename) {
+  const pin = manifest.retiredModules.find((row) => row.filename === sourceFilename);
+  if (!pin) throw new Error(`Unknown absorbed baseline source ${sourceFilename}.`);
+  const marker = `-- Consolidated source module: ${sourceFilename}\n`;
+  const absorbedBegin = `-- BEGIN ABSORBED MODULE: ${sourceFilename}`;
+  const absorbedEnd = `-- END ABSORBED MODULE: ${sourceFilename}`;
+  for (const filename of manifest.modules) {
+    const sql = await readFile(join(schemaDir, filename), "utf8");
+    const absorbedStart = sql.indexOf(absorbedBegin);
+    if (absorbedStart >= 0) {
+      const body = sql.indexOf("\n", absorbedStart + absorbedBegin.length) + 1;
+      const end = sql.indexOf(absorbedEnd, body);
+      if (body > absorbedStart && end >= body) {
+        const original = sql.slice(body, end);
+        if (schemaChecksum(original) === pin.checksum) return { filename, sql: original };
+      }
+    }
+    const start = sql.indexOf(marker);
+    if (start < 0) continue;
+    const body = sql.indexOf("\n", start + marker.length) + 1;
+    const ends = [...sql.matchAll(/\n-- ={10,}\r?\n-- Consolidated source module: /g)].map((match) => match.index);
+    ends.push(sql.length);
+    for (const boundary of ends) {
+      // An older last source can gain one separator newline per later consolidation.
+      for (let end = boundary; end > body; end -= 1) {
+        const original = sql.slice(body, end);
+        if (schemaChecksum(original) === pin.checksum) return { filename, sql: original };
+        if (sql[end - 1] !== "\n" && sql[end - 1] !== "\r") break;
+      }
+    }
+  }
+  throw new Error(`Absorbed baseline source checksum could not be verified: ${sourceFilename}.`);
 }
 
 export async function loadSchemaBaselineManifest(schemaDir) {
@@ -123,7 +205,7 @@ export async function loadSchemaBaselineManifest(schemaDir) {
   if (!Array.isArray(manifest.modules) || !manifest.modules.length || manifest.modules.some((file) => !SCHEMA_FILE_PATTERN.test(file))) {
     throw new Error(`PostgreSQL schema baseline manifest in ${schemaDir} must list ordered SQL modules.`);
   }
-  const sqlFiles = (await readdir(schemaDir)).filter((file) => SCHEMA_FILE_PATTERN.test(file)).sort();
+  const sqlFiles = (await readdir(schemaDir)).filter((file) => SCHEMA_FILE_PATTERN.test(file)).sort(compareSchemaBaselineVersions);
   if (sqlFiles.join("|") !== manifest.modules.join("|")) {
     throw new Error(
       `PostgreSQL schema baseline module mismatch in ${schemaDir}; manifest has ${manifest.modules.join(", ")}, directory has ${sqlFiles.join(", ")}.`
@@ -155,7 +237,8 @@ export async function loadSchemaBaselineManifest(schemaDir) {
   if (retiredModules.map((item) => item.version).join("|") !== [...retiredModules].sort((left, right) => left.version.localeCompare(right.version)).map((item) => item.version).join("|")) {
     throw new Error(`Retired PostgreSQL schema baseline modules in ${schemaDir} must be ordered by version.`);
   }
-  return { modules: manifest.modules, moduleChecksums: manifest.moduleChecksums, retiredModules };
+  return { modules: manifest.modules, moduleChecksums: manifest.moduleChecksums, retiredModules,
+    ...(manifest.baselineAdoption ? { baselineAdoption: manifest.baselineAdoption } : {}) };
 }
 
 async function validateActiveModuleChecksums(schemaDir, manifest) {
@@ -427,6 +510,18 @@ async function main() {
       databaseSchemaBaseline,
       localSchemaState.retiredModules
     );
+    let adoption;
+    if (localSchemaState.baselineAdoption && databaseSchemaBaseline) {
+      try {
+        const plan = planBaselineAdoption({
+          modules: localSchemaState.schemas.map((row) => row.filename),
+          moduleChecksums: Object.fromEntries(localSchemaState.schemas.map((row) => [row.filename, row.checksum])),
+          retiredModules: localSchemaState.retiredModules,
+          baselineAdoption: localSchemaState.baselineAdoption
+        }, databaseSchemaBaseline);
+        adoption = { status: plan.status, sourceModuleCount: plan.sourceModuleCount, metadataRowsToInsert: plan.insert.length, sqlReplayAllowed: false };
+      } catch (error) { adoption = { status: "blocked", reason: error.message, sqlReplayAllowed: false }; }
+    }
     console.log(JSON.stringify({
       checkedAt: new Date().toISOString(),
       databaseUrlSource: databaseTarget.source,
@@ -435,6 +530,7 @@ async function main() {
       retiredCount: localSchemaState.retiredModules.length,
       databaseCount: databaseSchemaBaseline?.length ?? 0,
       ...comparison,
+      ...(adoption ? { baselineAdoption: adoption } : {}),
       repairPlan: includeRepairPlan ? buildSchemaBaselineRepairPlan(comparison) : undefined
     }, null, 2));
     if (comparison.status !== "ok") {

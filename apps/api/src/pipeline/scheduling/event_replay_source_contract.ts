@@ -35,6 +35,19 @@ export function pipelineEventReplayContractDigest(
   return sha256({ scope, declaration });
 }
 
+export function appendEventReplayRegistrationHistory(
+  history: PipelineEventReplaySourceRegistration[] | undefined,
+  current: PipelineEventReplaySourceRegistration | undefined,
+  next: PipelineEventReplaySourceRegistration
+): PipelineEventReplaySourceRegistration[] {
+  const records = [...(history ?? [])];
+  if (current && !records.some((record) => record.registeredAt === current.registeredAt && record.contractDigest === current.contractDigest)) {
+    records.push(current);
+  }
+  records.push(next);
+  return records;
+}
+
 export function registerPipelineEventReplaySource(
   scope: PipelineEventReplaySourceScope,
   declaration: PipelineEventReplaySourceDeclaration,

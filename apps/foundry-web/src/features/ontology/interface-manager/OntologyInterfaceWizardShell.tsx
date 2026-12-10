@@ -16,7 +16,8 @@ export function InterfaceWizardShell({
   isOpen,
   steps,
   title,
-  onClose
+  onClose,
+  onStepChange
 }: {
   children: ReactNode;
   className: string;
@@ -28,6 +29,7 @@ export function InterfaceWizardShell({
   steps: InterfaceWizardStep[];
   title: string;
   onClose: () => void;
+  onStepChange: (step: number) => void;
 }) {
   return (
     <LocalizedDialog
@@ -41,11 +43,12 @@ export function InterfaceWizardShell({
           {steps.map((item, index) => (
             <Button
               alignText="left"
+              aria-current={index === currentStep ? "step" : undefined}
               className={index === currentStep ? "active" : index < currentStep ? "complete" : ""}
-              disabled={index > currentStep}
+              disabled={disabled || index > currentStep}
               key={`${index}:${item.label}`}
               minimal
-              tabIndex={-1}
+              onClick={() => onStepChange(index)}
               text={(
                 <>
                   <span className="ontology-interface-official-dialog__step-number">{index + 1}</span>

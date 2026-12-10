@@ -12,7 +12,11 @@ import type {
 import type { PlatformObjectSetPrincipal } from "../../core/runtime/platform_runtime_services.js";
 import type { PlatformGovernedWriteExecutor } from "../proposals/write_proposal_service.js";
 import { createProposalRecord } from "../proposals/write_proposal_builder.js";
-import { LOGIC_FUNCTION_ACTION_EXECUTOR_NAME } from "../execution/logic_function_action_executor.js";
+import {
+  actionTestRunConfigurationBlockers,
+  actionTestRunExecutionMode,
+  isActionTestRunRuleEdit
+} from "./action_test_run_plan.js";
 import type {
   ActionTestRunEvidenceQuery,
   PlatformActionTestRunEvidenceRepository
@@ -28,6 +32,7 @@ export interface PlatformActionTestRunService {
     request: WriteProposalRequest;
     principal: PlatformObjectSetPrincipal;
     plan: ActionTestRunPlanResponse;
+    branchId?: string;
     signal?: AbortSignal;
   }): Promise<ActionTestRunExecutionResponse>;
   listEvidence(query: ActionTestRunEvidenceQuery): Promise<ActionTestRunEvidenceRecord[]>;
@@ -72,6 +77,28 @@ async function executeActionTestRun(
     persist: false
   }, [input.actionType]);
   proposal.proposalId = testRunId;
+  if (actionTestRunExecutionMode(input.actionType) === "ontology_rules") {
+    const changes = proposal.actions.filter((action) => isActionTestRunRuleEdit(action.ruleKind));
+    const redacted = input.actionType.parameters.some((parameter) =>
+      parameter.secret && Object.hasOwn(input.request.parameters ?? {}, parameter.id)
+    );
+    const payload = {
+      changes: redacted ? changes.map(({ id, ruleKind }) => ({ id, ruleKind })) : changes,
+      ...(redacted ? { redacted: true } : {})
+    };
+    const result: ActionTestRunResultPreview = {
+      resultKind: "governed_write_plan",
+      executorName: "ontology_rules",
+      resultDigest: digest(payload),
+      proposedChanges: {
+        kind: "ontology_rules",
+        changeCount: changes.length,
+        payload
+      },
+      writebackCalls: []
+    };
+    return persistEvidence(completed(base, result, [], false), input, evidence!);
+  }
   const writebackResults: ActionTestRunResultPreview["writebackCalls"] = [];
   let externalCallsExecuted = false;
   for (const effect of input.actionType.effects.filter((candidate) =>
@@ -155,7 +182,16 @@ async function executeActionTestRun(
       false
     ), input, evidence!);
   }
-  return persistEvidence({
+  return persistEvidence(completed(base, result, dryRun.warnings, externalCallsExecuted), input, evidence!);
+}
+
+function completed(
+  base: ReturnType<typeof responseBase>,
+  result: ActionTestRunResultPreview,
+  warnings: string[],
+  externalCallsExecuted: boolean
+): ActionTestRunExecutionResponse {
+  return {
     ...base,
     completedAt: new Date().toISOString(),
     status: "completed",
@@ -164,16 +200,16 @@ async function executeActionTestRun(
     result,
     blockers: [],
     warnings: [
-      ...dryRun.warnings,
-      "The Action result and required writeback responses were computed, but no Ontology edits were applied."
+      ...warnings,
+      "The Action result was computed without applying any Ontology edits."
     ],
     audit: {
       persisted: false,
-      executorName: dryRun.executorName,
+      executorName: result.executorName,
       externalCallConfirmationMatched: true,
       mutationSubmitted: false
     }
-  }, input, evidence!);
+  };
 }
 
 function executionCapabilityBlockers(
@@ -188,49 +224,10 @@ function executionCapabilityBlockers(
   if (!input.request.projectId || !input.request.organizationId || !input.request.spaceId) {
     blockers.push("Test Run execution requires explicit project and tenant scope.");
   }
-  const executorName = input.actionType.executor?.name;
-  const supportedExecutors = new Set([
-    LOGIC_FUNCTION_ACTION_EXECUTOR_NAME,
-    "data_connection_writeback",
-    "interface_data_connection_writeback"
-  ]);
-  if (input.actionType.executionMode !== "executor_v0"
-    || !executorName
-    || !supportedExecutors.has(executorName)
-    || input.actionType.executor?.supported !== true) {
-    blockers.push("Real Test Run execution requires a supported executor_v0 Function or Data Connection binding.");
-  }
-  const functionEffect = input.actionType.effects.find((effect) => effect.kind === "function" && effect.function);
-  const writebackEffects = new Map(input.actionType.effects.flatMap((effect) =>
-    effect.kind === "webhook" && effect.webhook?.mode === "writeback"
-      ? [[effect.id, {
-          webhookId: effect.webhook.webhookId,
-          inputFunctionId: effect.webhook.inputFunctionId
-        }] as const]
-      : []
-  ));
-  if (writebackEffects.size && !writebacks) {
+  if (!writebacks && input.actionType.effects.some((effect) => effect.kind === "webhook" && effect.webhook?.mode === "writeback")) {
     blockers.push("Action Test Run writeback executor is unavailable.");
   }
-  const functionExecutorSelected = executorName === LOGIC_FUNCTION_ACTION_EXECUTOR_NAME;
-  const unsupportedCalls = input.plan.externalCalls.filter((call) =>
-    call.kind === "function"
-      && functionExecutorSelected
-      && call.sourceId === functionEffect?.function?.functionId
-      ? false
-      : call.kind === "writeback_webhook"
-        ? writebackEffects.get(call.effectId)?.webhookId !== call.sourceId
-        : call.kind === "webhook_input_function"
-          ? writebackEffects.get(call.effectId)?.inputFunctionId !== call.sourceId
-          : true
-  );
-  const expectedCallCount = (functionExecutorSelected ? 1 : 0)
-    + writebackEffects.size
-    + Array.from(writebackEffects.values()).filter((binding) => binding.inputFunctionId).length;
-  if (input.plan.externalCalls.length !== expectedCallCount || unsupportedCalls.length) {
-    blockers.push("Every result-producing external call must be owned by the selected Test Run executor.");
-  }
-  return blockers;
+  return [...blockers, ...actionTestRunConfigurationBlockers(input.actionType, input.plan.externalCalls)];
 }
 
 async function persistEvidence(
@@ -264,6 +261,7 @@ function evidenceFromResponse(
     externalCallDigest: response.externalCallDigest,
     currentPrincipalId: response.currentPrincipalId,
     projectId: input.request.projectId!,
+    ...(input.branchId ? { branchId: input.branchId } : {}),
     ...(input.request.resourceId ? { resourceId: input.request.resourceId } : {}),
     ...(input.request.resourceType ? { resourceType: input.request.resourceType } : {}),
     organizationId: input.request.organizationId!,

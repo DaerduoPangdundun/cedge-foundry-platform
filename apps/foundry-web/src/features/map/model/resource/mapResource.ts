@@ -52,7 +52,7 @@ export type { SavedMapTimeState } from "./mapResourceTime";
 
 export const MAP_RESOURCE_TYPE = "runtime-map";
 export const MAP_RESOURCE_SCHEMA_VERSION = 3;
-const MAP_RECENT_RESOURCE_STORAGE_PREFIX = "foundry.map.recent-resource";
+export { readRecentMapResourceId, recentMapResourceStorageKey, writeRecentMapResourceId } from "./recentMapResource";
 
 export type SavedMapLayer = {
   id: string;
@@ -65,6 +65,8 @@ export type SavedMapLayer = {
   includedObjectIds?: string[];
   excludedObjectIds?: string[];
 };
+
+export type UnavailableSavedMapLayer = { index: number; layer: SavedMapLayer };
 
 export type SavedMapOverlay = {
   projectId: string;
@@ -105,6 +107,15 @@ export type SavedMapSearchAroundState = {
   }>;
 };
 
+export function savedMapRequiresOntologyCatalog(state: SavedMapState): boolean {
+  return Boolean(
+    state.layers.length
+    || state.searchAround?.edges.length
+    || state.searchAround?.measures.length
+    || state.time?.series?.length
+  );
+}
+
 export type MapResourceBinding = {
   projectId?: string;
   resourceId?: string;
@@ -133,39 +144,6 @@ export function mapResourceBinding(
       projectId && resourceId ? MAP_RESOURCE_TYPE : undefined
     )
   };
-}
-
-export function recentMapResourceStorageKey(projectId: string): string {
-  return `${MAP_RECENT_RESOURCE_STORAGE_PREFIX}:${projectId.trim()}`;
-}
-
-export function readRecentMapResourceId(
-  storage: Pick<Storage, "getItem">,
-  projectId: string
-): string | undefined {
-  try {
-    return cleanText(storage.getItem(recentMapResourceStorageKey(projectId)));
-  } catch {
-    return undefined;
-  }
-}
-
-export function writeRecentMapResourceId(
-  storage: Pick<Storage, "setItem">,
-  projectId: string,
-  resourceId: string
-): void {
-  const normalizedProjectId = projectId.trim();
-  const normalizedResourceId = resourceId.trim();
-  if (!normalizedProjectId || !normalizedResourceId) return;
-  try {
-    storage.setItem(
-      recentMapResourceStorageKey(normalizedProjectId),
-      normalizedResourceId
-    );
-  } catch {
-    // Browsers can deny storage access; the saved project resource remains canonical.
-  }
 }
 
 export function selectRestorableMapResource<

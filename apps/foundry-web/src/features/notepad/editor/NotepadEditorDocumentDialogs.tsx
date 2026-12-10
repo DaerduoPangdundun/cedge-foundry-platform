@@ -541,8 +541,8 @@ export function NotepadEditorDocumentDialogs({ controller }: { controller: Notep
                         <option value="B4Jis">B4 (JIS) (257 × 364 mm)</option>
                         <option value="B5Jis">B5 (JIS) (182 × 257 mm)</option>
                         <option value="Letter">{i18n.t("notepad.pageSetup.paper.letter")} (8.5 × 11 in)</option>
-                        <option value="Legal">Legal (8.5 × 14 in)</option>
-                        <option value="Executive">Executive (7.25 × 10.5 in)</option>
+                        <option value="Legal">{i18n.t("notepad.pageSetup.paper.legal")} (8.5 × 14 in)</option>
+                        <option value="Executive">{i18n.t("notepad.pageSetup.paper.executive")} (7.25 × 10.5 in)</option>
                         <option value="Custom">{i18n.t("notepad.pageSetup.paper.custom")}</option>
                       </HTMLSelect>
                     </label>

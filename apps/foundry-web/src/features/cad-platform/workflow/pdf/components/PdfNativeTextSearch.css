@@ -1,0 +1,26 @@
+/* Verified publication source: components/PdfNativeTextSearch.css */
+.cad-native-workflow .cad-native-text-search{margin:1rem 0;padding:.8rem;border:1px solid var(--cds-border-subtle,#c6c6c6);background:var(--cds-layer-02,#f4f4f4);min-width:0;overflow-wrap:anywhere}
+.cad-native-workflow .cad-native-text-search h4{margin:0 0 .5rem}
+.cad-native-workflow .cad-native-text-search p{font-size:.8rem;line-height:1.5}
+.cad-native-workflow .cad-native-search-controls{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:.7rem;margin:.7rem 0}
+.cad-native-workflow .cad-native-search-controls label{display:flex;flex-direction:column;gap:.35rem;min-width:0;font-size:.8rem}
+.cad-native-workflow .cad-native-search-controls input,.cad-native-workflow .cad-native-search-controls select{box-sizing:border-box;min-width:0;width:100%;max-width:100%;padding:.5rem;border:1px solid var(--cds-border-strong,#8d8d8d);background:var(--cds-field,#fff);color:inherit}
+.cad-native-workflow .cad-native-search-actions{display:flex;flex-wrap:wrap;gap:.5rem;margin:.65rem 0}
+.cad-native-workflow .cad-native-text-search button{max-width:100%;white-space:normal;overflow-wrap:anywhere;padding:.5rem .65rem;border:1px solid #0f62fe;background:var(--cds-layer-01,#fff);color:#0f62fe;font-size:.78rem;cursor:pointer}
+.cad-native-workflow .cad-native-text-search button:disabled{border-color:#c6c6c6;color:#8d8d8d;cursor:default}
+.cad-native-workflow .cad-native-text-search button:focus-visible,.cad-native-workflow .cad-native-search-controls input:focus-visible,.cad-native-workflow .cad-native-search-controls select:focus-visible{outline:2px solid #0f62fe;outline-offset:-2px}
+.cad-native-workflow .cad-native-search-hits{padding:0;margin:.7rem 0;list-style:none;max-height:28rem;overflow:auto;overscroll-behavior:contain}
+.cad-native-workflow .cad-native-search-hits li{padding:.65rem;border:1px solid var(--cds-border-subtle,#c6c6c6);min-width:0;background:var(--cds-layer-01,#fff)}
+.cad-native-workflow .cad-native-search-hits li+li{margin-top:.5rem}
+.cad-native-workflow .cad-native-search-hits strong,.cad-native-workflow .cad-native-search-hits small{display:block;font-size:.75rem;overflow-wrap:anywhere}
+.cad-native-workflow .cad-native-search-hits pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:.8rem;margin:.5rem 0;max-height:12rem;overflow:auto}
+.cad-native-workflow .cad-native-search-hint,.cad-native-workflow .cad-native-search-empty{color:var(--cds-text-secondary,#525252)}
+.cad-native-workflow .cad-native-search-error{padding:.55rem;border-left:3px solid #da1e28;background:#fff1f1;color:#a2191f}
+.cad-native-workflow .cad-native-search-notice{padding:.55rem;border-left:3px solid #0f62fe;background:#edf5ff}
+.cad-native-workflow .cad-native-search-provenance{font-size:.75rem;margin:.6rem 0;min-width:0}
+.cad-native-workflow .cad-native-search-provenance summary{cursor:pointer;line-height:1.5}
+.cad-native-workflow .cad-native-search-provenance dl{grid-template-columns:minmax(0,1fr)}
+.cad-native-workflow .cad-native-search-provenance dd{margin:.25rem 0 0;overflow-wrap:anywhere;white-space:pre-wrap;font-size:.72rem}
+@media(max-width:650px){.cad-native-workflow .cad-native-search-controls{grid-template-columns:minmax(0,1fr)}.cad-native-workflow .cad-native-text-search{padding:.6rem}}
+
+

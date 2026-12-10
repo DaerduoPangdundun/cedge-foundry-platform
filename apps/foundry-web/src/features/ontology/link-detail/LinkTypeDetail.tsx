@@ -1,12 +1,14 @@
-import { Alert, Button, Callout, HTMLSelect, Icon, Intent, Menu, MenuItem, Popover, Tag } from "@blueprintjs/core";
+import { Alert, AnchorButton, Button, Callout, HTMLSelect, Icon, Intent, Menu, MenuItem, Popover, Tag } from "@blueprintjs/core";
 import { useState } from "react";
 import { createPortal } from "react-dom";
+import { ontologyResourceBinding, parseOntologyProjectDatasetDataSourceId, resolveOntologyLinkObjectType, type OntologyWorkingState } from "#shared/ontology";
 import { EmptyState } from "../../../components/common";
 import { useI18n } from "../../../i18n/context";
 import { localizedText } from "../../../shared/localized-text";
 import { ontologyLinkDisplayStatus } from "../../../shared/ontology-link-status";
-import type { OntologyAuxiliaryUsageModel } from "../../../shared/ontology-usage-model";
-import type { DataSource, LinkType, ObjectType } from "../../../shared/types";
+import type { OntologyAuxiliaryUsageModel, OntologyAuxiliaryUsageRow } from "../../../shared/ontology-usage-model";
+import type { OntologyLinkEditorJoinMethod } from "../../../shared/ontology-auxiliary-resource-model";
+import type { DataSource, LinkDetailTab, LinkType, ObjectType } from "../../../shared/types";
 import { statusIntent } from "../../../shared/utils";
 import { GeneratedJoinTableMaintenance } from "./GeneratedJoinTableMaintenance";
 import { LinkTypeGovernancePanel } from "./LinkTypeGovernancePanel";
@@ -14,9 +16,8 @@ import { linkTypeEditReadiness, linkTypeReadinessStatus } from "./LinkTypeReadin
 import { ProjectOntologyResourceAccessManager } from "../../files/project/ProjectOntologyResourceAccessManager";
 import "./LinkTypeDetail.css";
 
-type LinkDetailTab = "overview" | "security" | "datasources" | "governance" | "usage";
-
 export function LinkTypeDetail({
+  activeTab,
   dataSources,
   link,
   objectTypes,
@@ -24,13 +25,18 @@ export function LinkTypeDetail({
   projectId,
   governanceRefreshKey,
   saving,
+  workingStates = [],
   usage,
+  backToObjectType = false,
+  onTabChange,
   onBack,
   onDelete,
   onEdit,
   onOpenObjectType,
+  onOpenUsageTarget,
   onOpenReviewDraft
 }: {
+  activeTab: LinkDetailTab;
   dataSources: DataSource[];
   link: LinkType;
   objectTypes: ObjectType[];
@@ -38,22 +44,26 @@ export function LinkTypeDetail({
   projectId?: string | null;
   governanceRefreshKey?: string;
   saving: boolean;
+  workingStates?: OntologyWorkingState[];
   usage?: OntologyAuxiliaryUsageModel;
+  backToObjectType?: boolean;
+  onTabChange: (tab: LinkDetailTab) => void;
   onBack: () => void;
   onDelete?: () => Promise<void>;
-  onEdit?: () => void;
+  onEdit?: (method?: OntologyLinkEditorJoinMethod) => void;
   onOpenObjectType?: (objectType: ObjectType) => void;
+  onOpenUsageTarget?: (row: OntologyAuxiliaryUsageRow) => void;
   onOpenReviewDraft?: (draftId: string) => void;
 }) {
   const i18n = useI18n();
-  const [activeTab, setActiveTab] = useState<LinkDetailTab>("overview");
   const [deleteDraftOpen, setDeleteDraftOpen] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
-  const source = objectTypes.find((item) => item.id === link.from);
-  const target = objectTypes.find((item) => item.id === link.to);
+  const source = resolveOntologyLinkObjectType(objectTypes, link, link.from, projectId ?? undefined);
+  const target = resolveOntologyLinkObjectType(objectTypes, link, link.to, projectId ?? undefined);
   const sourceName = localizedText(source?.label, i18n.locale) ?? source?.name ?? link.from;
   const targetName = localizedText(target?.label, i18n.locale) ?? target?.name ?? link.to;
   const linkName = localizedText(link.label, i18n.locale) ?? link.id;
+  const resourceId = ontologyResourceBinding(link).resourceId;
   const fromSideName = localizedText(link.fromSide?.displayName, i18n.locale) ?? sourceName;
   const toSideName = localizedText(link.toSide?.displayName, i18n.locale) ?? targetName;
   const fromSidePluralDisplayName = localizedText(link.fromSide?.pluralDisplayName, i18n.locale);
@@ -64,6 +74,7 @@ export function LinkTypeDetail({
   const targetProperties = target?.properties ?? [];
   const backingSources = dataSources.filter((sourceItem) => link.dataSources.includes(sourceItem.id));
   const generatedJoinResource = link.datasetJoin?.generatedResource;
+  const datasourceCount = backingSources.length + (generatedJoinResource && !backingSources.some((item) => item.id === link.datasetJoin?.dataSourceId) ? 1 : 0);
   const editReadiness = linkTypeEditReadiness(link, dataSources);
   const joinMethod = link.joinMethod === "foreign_key"
     ? "foreign-key"
@@ -80,7 +91,7 @@ export function LinkTypeDetail({
             : link.backingObject
               ? "object-type"
               : "registry-native";
-  const backingObjectType = objectTypes.find((item) => item.id === link.backingObject?.objectTypeId);
+  const backingObjectType = resolveOntologyLinkObjectType(objectTypes, link, link.backingObject?.objectTypeId, projectId ?? undefined);
   const status = ontologyLinkDisplayStatus(link);
   const cardinality = i18n.t(`detail.cardinality.${link.cardinality}`);
   const detailTabs: Array<{ id: LinkDetailTab; icon: string; label: string; count?: number }> = [
@@ -90,7 +101,7 @@ export function LinkTypeDetail({
       id: "datasources",
       icon: "database",
       label: i18n.t("ontology.datasources"),
-      count: backingSources.length + (generatedJoinResource ? 1 : 0)
+      count: datasourceCount
     },
     { id: "governance", icon: "endorsed", label: i18n.t("ontology.linkGovernance.tab") },
     { id: "usage", icon: "timeline-events", label: i18n.t("detail.usage"), count: usage?.rows.length ?? 0 }
@@ -98,103 +109,118 @@ export function LinkTypeDetail({
   const navigationTarget = typeof document === "undefined"
     ? null
     : document.querySelector<HTMLElement>("[data-ontology-detail-navigation-slot]");
-  const detailNavigation = (
-    <div className="link-detail-navigation">
+  const backLabel = i18n.t(backToObjectType ? "detail.objectTypeTitle" : "managerNav.linkTypes");
+  const endpointSummary = `${sourceName} ↔ ${targetName}`;
+  function detailNavigation(compact = false) {
+    return (
+    <div className={`link-detail-navigation${compact ? " link-detail-navigation--compact" : ""}`}>
       <nav className="manager-quick-nav object-context-nav" aria-label={i18n.t("detail.linkType")}>
         <Button
-          aria-label={i18n.t("managerNav.linkTypes")}
           className="manager-quick-link"
+          icon="arrow-left"
+          minimal
           onClick={onBack}
-          title={i18n.t("managerNav.linkTypes")}
+          text={backLabel}
+          title={backLabel}
           type="button"
-        >
-          <Icon icon="arrow-left" />
-          <span>{i18n.t("managerNav.linkTypes")}</span>
-        </Button>
-        <div className="object-context-card link-context-card">
+        />
+        {!compact ? <div className="object-context-card link-context-card" title={`${linkName}\n${endpointSummary}`}>
           <span className="object-context-card__icon link-context-card__icon">
             <Icon icon="git-merge" />
           </span>
           <span>
-            <strong>{sourceName} ↔ {targetName}</strong>
-            <small>{cardinality} {i18n.t("detail.linkType")}</small>
+            <strong>{linkName}</strong>
+            <small>{endpointSummary}</small>
           </span>
           <Icon className="object-context-card__status" icon={status === "active" ? "tick-circle" : "info-sign"} />
-        </div>
+        </div> : null}
       </nav>
       <nav className="section-nav object-detail-section-nav" aria-label={i18n.t("detail.linkType")}>
         {detailTabs.map((tab) => (
           <Button
             aria-label={tab.label}
+            aria-current={activeTab === tab.id ? "true" : undefined}
             className={activeTab === tab.id ? "nav-item active" : "nav-item"}
+            icon={tab.icon as never}
             key={tab.id}
-            onClick={() => setActiveTab(tab.id)}
+            minimal
+            onClick={() => onTabChange(tab.id)}
             title={tab.label}
             type="button"
           >
-            <Icon icon={tab.icon as never} />
-            <span><strong>{tab.label}</strong></span>
+            <strong className="link-detail-navigation__label">{tab.label}</strong>
             {typeof tab.count === "number" ? <Tag minimal>{i18n.number(tab.count)}</Tag> : null}
           </Button>
         ))}
       </nav>
     </div>
-  );
+    );
+  }
 
   return (
     <>
-      {navigationTarget ? createPortal(detailNavigation, navigationTarget) : null}
+      {navigationTarget ? createPortal(detailNavigation(), navigationTarget) : null}
       <section className="link-detail-workspace">
         <main className="link-detail-main">
+        {detailNavigation(true)}
         <header className="link-detail-header">
           <div>
+            <h1 className="link-detail-header__name">{linkName}</h1>
             <span className="link-detail-header__title">
-              <Icon icon="cube" />
-              {source && onOpenObjectType ? (
-                <Button
-                  className="link-detail-header__endpoint"
-                  type="button"
-                  onClick={() => onOpenObjectType(source)}
-                >
-                  {sourceName}
-                </Button>
-              ) : <strong>{sourceName}</strong>}
-              <Icon icon="git-branch" />
-              <Icon icon="office" />
-              {target && onOpenObjectType ? (
-                <Button
-                  className="link-detail-header__endpoint"
-                  type="button"
-                  onClick={() => onOpenObjectType(target)}
-                >
-                  {targetName}
-                </Button>
-              ) : <strong>{targetName}</strong>}
+              <span className="link-detail-header__endpoint-group">
+                <Icon icon="cube" />
+                {source && onOpenObjectType ? (
+                  <Button
+                    className="link-detail-header__endpoint"
+                    minimal
+                    type="button"
+                    onClick={() => onOpenObjectType(source)}
+                  >
+                    {sourceName}
+                  </Button>
+                ) : <strong>{sourceName}</strong>}
+              </span>
+              <span className="link-detail-header__endpoint-group">
+                <Icon icon="git-branch" />
+                <Icon icon="office" />
+                {target && onOpenObjectType ? (
+                  <Button
+                    className="link-detail-header__endpoint"
+                    minimal
+                    type="button"
+                    onClick={() => onOpenObjectType(target)}
+                  >
+                    {targetName}
+                  </Button>
+                ) : <strong>{targetName}</strong>}
+              </span>
             </span>
             <small>{cardinality} {i18n.t("detail.linkType")}</small>
           </div>
           {onEdit || onDelete ? (
-            <Popover
-              content={(
-                <Menu>
-                  {onEdit ? <MenuItem icon="edit" text={i18n.t("ontology.auxEditor.editDraft")} onClick={onEdit} /> : null}
-                  {onDelete ? (
-                    <MenuItem
-                      icon="trash"
-                      intent="danger"
-                      text={i18n.t("ontology.auxEditor.deleteDraft")}
-                      onClick={() => {
-                        setDeleteError(null);
-                        setDeleteDraftOpen(true);
-                      }}
-                    />
-                  ) : null}
-                </Menu>
-              )}
-              placement="bottom-end"
-            >
-              <Button disabled={saving} rightIcon="caret-down" text={i18n.t("detail.actionsMenu")} />
-            </Popover>
+            <div className="link-detail-header__actions">
+              <Popover
+                content={(
+                  <Menu>
+                    {onEdit ? <MenuItem icon="edit" text={i18n.t("ontology.auxEditor.editDraft")} onClick={() => onEdit()} /> : null}
+                    {onDelete ? (
+                      <MenuItem
+                        icon="trash"
+                        intent="danger"
+                        text={i18n.t("ontology.auxEditor.deleteDraft")}
+                        onClick={() => {
+                          setDeleteError(null);
+                          setDeleteDraftOpen(true);
+                        }}
+                      />
+                    ) : null}
+                  </Menu>
+                )}
+                placement="bottom-end"
+              >
+                <Button disabled={saving} rightIcon="caret-down" text={i18n.t("detail.actionsMenu")} />
+              </Popover>
+            </div>
           ) : null}
         </header>
 
@@ -205,6 +231,7 @@ export function LinkTypeDetail({
                 <div><dt>{i18n.t("detail.ontology")}</dt><dd>{i18n.t("detail.defaultOntology")}</dd></div>
                 <div><dt>{i18n.t("detail.description")}</dt><dd>{localizedText(link.description, i18n.locale) ?? "—"}</dd></div>
                 <div><dt>{i18n.t("ontology.auxEditor.cardinality")}</dt><dd>{cardinality}</dd></div>
+                {resourceId ? <div><dt>{i18n.t("ontology.linkWizard.resourceScope")}</dt><dd>{link.resourceName || link.projectBinding?.resourceName || resourceId}</dd></div> : null}
               </dl>
               <dl>
                 <div><dt>{i18n.t("table.status")}</dt><dd><Tag minimal intent={statusIntent(status)}>{i18n.status(status)}</Tag></dd></div>
@@ -251,7 +278,7 @@ export function LinkTypeDetail({
                       aria-pressed
                       className="is-selected"
                       disabled={!onEdit || saving}
-                      onClick={onEdit}
+                      onClick={() => onEdit?.("registry_native")}
                       title={onEdit ? i18n.t("detail.actionsMenu") : undefined}
                       type="button"
                     ><Icon icon="data-lineage" /><span>{i18n.t("ontology.linkWizard.registryNative")}</span></Button>
@@ -260,7 +287,7 @@ export function LinkTypeDetail({
                     aria-pressed={joinMethod === "foreign-key"}
                     className={joinMethod === "foreign-key" ? "is-selected" : ""}
                     disabled={!onEdit || saving}
-                    onClick={onEdit}
+                    onClick={() => onEdit?.("foreign_key")}
                     title={onEdit ? i18n.t("detail.actionsMenu") : undefined}
                     type="button"
                   ><Icon icon="key" /><span>{i18n.t("detail.foreignKey")}</span></Button>
@@ -268,7 +295,7 @@ export function LinkTypeDetail({
                     aria-pressed={joinMethod === "dataset"}
                     className={joinMethod === "dataset" ? "is-selected" : ""}
                     disabled={!onEdit || saving}
-                    onClick={onEdit}
+                    onClick={() => onEdit?.("dataset")}
                     title={onEdit ? i18n.t("detail.actionsMenu") : undefined}
                     type="button"
                   ><Icon icon="th" /><span>{i18n.t("detail.datasetJoin")}</span></Button>
@@ -276,7 +303,7 @@ export function LinkTypeDetail({
                     aria-pressed={joinMethod === "object-type"}
                     className={joinMethod === "object-type" ? "is-selected" : ""}
                     disabled={!onEdit || saving}
-                    onClick={onEdit}
+                    onClick={() => onEdit?.("object_type")}
                     title={onEdit ? i18n.t("detail.actionsMenu") : undefined}
                     type="button"
                   ><Icon icon="cube" /><span>{i18n.t("detail.objectTypeJoin")}</span></Button>
@@ -304,7 +331,11 @@ export function LinkTypeDetail({
                 ) : null}
                 {joinMethod === "object-type" && link.backingObject ? (
                   <dl className="link-detail-summary">
-                    <div><dt>{i18n.t("ontology.linkWizard.backingObjectType")}</dt><dd>{localizedText(backingObjectType?.label, i18n.locale) ?? link.backingObject.objectTypeId}</dd></div>
+                    <div><dt>{i18n.t("ontology.linkWizard.backingObjectType")}</dt><dd>
+                      {backingObjectType && onOpenObjectType ? (
+                        <Button minimal onClick={() => onOpenObjectType(backingObjectType)} text={localizedText(backingObjectType.label, i18n.locale) ?? backingObjectType.id} type="button" />
+                      ) : localizedText(backingObjectType?.label, i18n.locale) ?? link.backingObject.objectTypeId}
+                    </dd></div>
                     <div><dt>{i18n.t("ontology.linkWizard.backingSourceProperty")}</dt><dd><code>{link.backingObject.fromProperty}</code></dd></div>
                     <div><dt>{i18n.t("ontology.linkWizard.backingTargetProperty")}</dt><dd><code>{link.backingObject.toProperty}</code></dd></div>
                   </dl>
@@ -381,6 +412,7 @@ export function LinkTypeDetail({
           <>
             {generatedJoinResource ? (
               <GeneratedJoinTableMaintenance
+                key={JSON.stringify([generatedJoinResource.projectId, generatedJoinResource.resourceId])}
                 projectId={generatedJoinResource.projectId}
                 resourceId={generatedJoinResource.resourceId}
               />
@@ -388,9 +420,36 @@ export function LinkTypeDetail({
             <section className="link-detail-tab-card">
               <header><Icon icon="database" /><strong>{i18n.t("ontology.datasources")}</strong><Tag minimal>{i18n.number(backingSources.length)}</Tag></header>
               <div className="link-detail-resource-list">
-                {backingSources.map((sourceItem) => (
-                  <div key={sourceItem.id}><Icon icon="th" /><span><strong>{localizedText(sourceItem.label, i18n.locale) ?? sourceItem.name ?? sourceItem.id}</strong><small>{sourceItem.id}</small></span><Tag minimal intent={statusIntent(sourceItem.status)}>{i18n.status(sourceItem.status)}</Tag></div>
-                ))}
+                {backingSources.map((sourceItem) => {
+                  const label = sourceItem.resourceName ?? localizedText(sourceItem.label, i18n.locale) ?? sourceItem.name ?? sourceItem.id;
+                  const binding = parseOntologyProjectDatasetDataSourceId(sourceItem.id);
+                  const usesMaintenance = generatedJoinResource && sourceItem.id === link.datasetJoin?.dataSourceId;
+                  const previewHref = binding && !usesMaintenance
+                    ? `/foundry/?${new URLSearchParams({ section: "datasetPreview", projectId: binding.projectId, resourceId: binding.resourceId })}`
+                    : undefined;
+                  return (
+                    <div className="link-detail-resource-list__row" key={sourceItem.id}>
+                      <Icon icon="th" />
+                      <span className="link-detail-resource-list__label"><strong>{label}</strong><small>{sourceItem.id}</small></span>
+                      <div className="link-detail-resource-list__data-actions">
+                        <Tag minimal intent={statusIntent(sourceItem.status)}>{i18n.status(sourceItem.status)}</Tag>
+                        {previewHref ? (
+                          <AnchorButton
+                            aria-label={`${i18n.t("datasetPreview.tab.preview")} · ${label}`}
+                            href={previewHref}
+                            icon="share"
+                            minimal
+                            rel="noopener noreferrer"
+                            role="link"
+                            small
+                            target="_blank"
+                            text={i18n.t("datasetPreview.tab.preview")}
+                          />
+                        ) : null}
+                      </div>
+                    </div>
+                  );
+                })}
                 {!backingSources.length && !generatedJoinResource ? <EmptyState title={i18n.t("detail.noRealBackingDatasource")} description={i18n.t("detail.backingDatasourceDescription")} /> : null}
               </div>
             </section>
@@ -402,6 +461,7 @@ export function LinkTypeDetail({
             linkTypeId={link.id}
             projectId={projectId ?? null}
             refreshKey={governanceRefreshKey}
+            workingStates={workingStates}
             onOpenReviewDraft={onOpenReviewDraft}
           />
         ) : null}
@@ -410,7 +470,18 @@ export function LinkTypeDetail({
           <section className="link-detail-tab-card">
             <header><Icon icon="timeline-events" /><strong>{i18n.t("detail.usage")}</strong><Tag minimal>{i18n.number(usage?.rows.length ?? 0)}</Tag></header>
             <div className="link-detail-resource-list">
-              {(usage?.rows ?? []).map((row) => <div key={row.id}><Icon icon={row.icon as never} /><span><strong>{row.label}</strong><small>{row.detail}</small></span><Tag minimal>{row.kind}</Tag></div>)}
+              {(usage?.rows ?? []).map((row) => {
+                const content = (
+                  <>
+                    <Icon icon={row.icon as never} />
+                    <span className="link-detail-resource-list__label"><strong>{row.label}</strong><small>{row.detail}</small></span>
+                    <Tag className="link-detail-resource-list__usage-kind" minimal>{row.kind}</Tag>
+                  </>
+                );
+                return row.target && onOpenUsageTarget
+                  ? <Button className="link-detail-resource-list__action" key={row.id} minimal onClick={() => onOpenUsageTarget(row)}>{content}</Button>
+                  : <div className="link-detail-resource-list__row" key={row.id}>{content}</div>;
+              })}
               {!usage?.rows.length ? <EmptyState title={i18n.t("ontology.usage.empty")} description={i18n.t("ontology.usage.emptyDescription")} /> : null}
             </div>
           </section>

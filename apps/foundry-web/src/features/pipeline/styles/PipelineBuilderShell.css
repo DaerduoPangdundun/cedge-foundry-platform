@@ -1,4 +1,10 @@
 .pipeline-app {
+  --pipeline-canvas-color: #edf2f6;
+  --pipeline-canvas-grid-color: #dce4ec;
+  --pipeline-border: #d4dce5;
+  --pipeline-surface: #ffffff;
+  --pipeline-muted-surface: #f7f9fb;
+  --pipeline-selection-color: var(--blue-4, #2d72d2);
   position: relative;
   display: grid;
   grid-template-rows: minmax(0, 1fr);
@@ -6,7 +12,7 @@
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  background: #eef1f5;
+  background: var(--pipeline-canvas-color);
   color: #202b33;
   font-size: 12px;
 }
@@ -36,26 +42,22 @@
 }
 
 .pipeline-context-path {
-  gap: 7px;
+  gap: 6px;
   max-width: clamp(260px, 32vw, 420px);
   overflow: hidden;
   color: #52606d;
   white-space: nowrap;
 }
 
-.pipeline-context-path > a {
-  color: inherit;
-  text-decoration: none;
-}
-
-.pipeline-context-path > a:hover,
-.pipeline-context-path > a:focus-visible {
-  color: var(--blue-4, #2d72d2);
-  text-decoration: underline;
+.pipeline-context-crumb {
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
 }
 
 .pipeline-context-path__segment {
-  gap: 7px;
+  flex: 0 1 auto;
+  gap: 5px;
   min-width: 0;
 }
 
@@ -66,14 +68,23 @@
   text-overflow: ellipsis;
 }
 
+.pipeline-context-path .bp6-icon {
+  flex: none;
+  color: #647383;
+}
+
 .pipeline-context-path strong {
   color: #111d26;
   font-weight: 700;
 }
 
 .pipeline-context-menu {
+  container-type: inline-size;
   gap: 18px;
   min-width: 0;
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
   color: #4d5966;
   font-size: 11px;
   line-height: 16px;
@@ -81,8 +92,34 @@
 }
 
 .pipeline-context-menu__items {
+  flex: 1 1 auto;
   gap: 7px;
   min-width: 0;
+  overflow: hidden;
+}
+
+.pipeline-context-menu__items .bp6-button-group,
+.pipeline-context-menu__items .bp6-button {
+  min-width: 0;
+}
+
+.pipeline-context-menu__items .bp6-button-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pipeline-context-menu__tab-picker {
+  display: none;
+}
+
+@container (max-width: 200px) {
+  .pipeline-context-menu__items .pipeline-context-menu__tabs {
+    display: none;
+  }
+
+  .pipeline-context-menu__tab-picker {
+    display: block;
+  }
 }
 
 .pipeline-context-menu button,
@@ -157,6 +194,10 @@
   gap: 4px;
   overflow: hidden;
   white-space: nowrap;
+}
+
+.pipeline-context-actions > .pipeline-context-actions__compact {
+  display: none;
 }
 
 .pipeline-toolbelt {

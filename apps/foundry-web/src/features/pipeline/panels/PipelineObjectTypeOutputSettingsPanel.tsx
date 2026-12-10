@@ -28,7 +28,7 @@ export function PipelineObjectTypeOutputSettingsPanel({
           <InputGroup
             intent={issues.includes("id") ? "danger" : "none"}
             onChange={(event) => onChange({ ...definition, objectTypeId: event.currentTarget.value })}
-            placeholder="Part"
+            placeholder={i18n.t("pipeline.objectOutput.apiIdPlaceholder")}
             value={definition.objectTypeId ?? ""}
           />
         </label>

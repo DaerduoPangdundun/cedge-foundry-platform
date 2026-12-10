@@ -23,6 +23,7 @@ import { marketplaceProductResourceManifest } from "../packages/marketplace_reso
 import { resolveMarketplaceInstallationTarget } from "../installation/marketplace_installation_target.js";
 import { preflightMarketplaceInstallationFolderStructure } from "../installation/marketplace_installation_folder_structure.js";
 import { preflightMarketplaceInstallationBuildSettings } from "../installation/marketplace_installation_build_settings.js";
+import { resolveMarketplaceOntologyDatasetInputs } from "../installation/marketplace_ontology_dataset_inputs.js";
 import type { MarketplaceContext, MarketplaceRuntimeContext } from "./marketplace.js";
 
 /** One governed preflight boundary for every output materializer in an installation. */
@@ -58,7 +59,11 @@ export async function marketplaceInstallationPreflightResult(
     ...context,
     installationTarget: targetResolution.target
   };
+  const datasetBindings = await resolveMarketplaceOntologyDatasetInputs(
+    product, result.ontologyObjects, projectId, request, targetRuntimeContext, tenant,
+  );
   const resourceIssues = [
+    ...datasetBindings.issues,
     ...targetResolution.issues,
     ...preflightMarketplaceInstallationFolderStructure(product, targetRuntimeContext),
     ...preflightMarketplaceInstallationBuildSettings(product, targetRuntimeContext),
@@ -78,6 +83,7 @@ export async function marketplaceInstallationPreflightResult(
   if (!resourceIssues.length) {
     return {
       ...result,
+      ontologyObjects: datasetBindings.ontologyObjects,
       response: { ...result.response, target: targetResolution.target }
     };
   }

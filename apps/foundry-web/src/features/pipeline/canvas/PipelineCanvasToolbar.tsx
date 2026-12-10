@@ -9,7 +9,7 @@ import {
   Tag,
   Tooltip
 } from "@blueprintjs/core";
-import { useEffect, useRef, useState, type KeyboardEvent, type SyntheticEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import type { I18nApi } from "../../../i18n";
 import {
   projectIdFromWorkspaceUrl,
@@ -117,7 +117,8 @@ export function PipelineCanvasToolbar({
     if (canvasSearchOpen || localQuery) searchInputRef.current?.focus();
   }, [canvasSearchOpen, localQuery]);
 
-  function handleImportDataToFoundry(event: SyntheticEvent<HTMLElement>) {
+  function handleImportDataToFoundry(event: MouseEvent<HTMLAnchorElement>) {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
     event.stopPropagation();
     if (typeof window === "undefined") {
@@ -146,7 +147,7 @@ export function PipelineCanvasToolbar({
   }
 
   const addDataMenu = (
-    <Menu className="pipeline-add-data-menu">
+    <Menu className="pipeline-add-data-menu" onPointerDown={(event) => event.stopPropagation()}>
       <MenuItem
         icon="panel-table"
         text={i18n.t("pipeline.welcome.foundryData.title")}
@@ -156,8 +157,6 @@ export function PipelineCanvasToolbar({
         className="bp6-menu-item bp6-popover-dismiss"
         href={importDataHref}
         onClick={handleImportDataToFoundry}
-        onMouseDown={handleImportDataToFoundry}
-        onPointerDownCapture={handleImportDataToFoundry}
         role="menuitem"
       >
         <Icon icon="database" />

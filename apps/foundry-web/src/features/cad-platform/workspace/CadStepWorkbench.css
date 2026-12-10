@@ -1,0 +1,71 @@
+.cad-step-workbench.bp6-dialog {
+  width: min(1420px, calc(100vw - 32px));
+  height: min(900px, calc(100dvh - 52px));
+  max-height: calc(100dvh - 52px);
+  padding: 0;
+  overflow: hidden;
+}
+.cad-step-workbench-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.cad-step-workbench-files {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  padding: 8px 12px;
+  gap: 8px;
+  color: #243240;
+}
+.cad-step-workbench-files label {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.cad-step-workbench-files select {
+  max-width: min(42ch, 72vw);
+}
+.cad-step-workbench-stage {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.cad-step-workbench-stage iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: #f7f8fa;
+}
+.cad-step-workbench-stage iframe[hidden] {
+  display: none;
+}
+.cad-step-workbench-status {
+  margin: auto;
+  padding: 16px;
+  text-align: center;
+}
+.cad-step-workbench-status [role='status'] {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+}
+.cad-native-step-actions {
+  position: absolute;
+  right: 8px;
+  bottom: 4px;
+  z-index: 5;
+  display: flex;
+  gap: 4px;
+}
+@media (max-width: 660px) {
+  .cad-step-workbench.bp6-dialog {
+    width: calc(100vw - 14px);
+    height: calc(100dvh - 18px);
+    max-height: calc(100dvh - 18px);
+  }
+}

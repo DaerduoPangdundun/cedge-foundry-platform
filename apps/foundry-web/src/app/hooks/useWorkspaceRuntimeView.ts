@@ -46,6 +46,7 @@ export function useWorkspaceRuntimeView(options: {
   refreshing: boolean;
   savedAt: string | null;
   section: SectionId;
+  applicationTitle?: string;
 }) {
   const runtimeView = useMemo(() => filterRuntimeForCapabilities(options.data.runtime), [options.data.runtime]);
   const availableSections = useMemo(() => availableSectionIds(runtimeView), [runtimeView]);
@@ -55,8 +56,9 @@ export function useWorkspaceRuntimeView(options: {
   );
   const sections = useMemo(() => buildRuntimeSections(runtimeView, options.i18n), [runtimeView, options.i18n]);
   const productRailItems = useMemo(
-    () => buildProductRailItems(runtimeView, sections, options.i18n),
-    [runtimeView, sections, options.i18n]
+    () => buildProductRailItems(runtimeView, sections, options.i18n).map(item =>
+      item.targetSection === "workshop" && options.applicationTitle ? { ...item, label: options.applicationTitle } : item),
+    [runtimeView, sections, options.i18n, options.applicationTitle]
   );
   const workspaceName = useMemo(() => runtimeWorkspaceName(runtimeView, options.i18n), [runtimeView, options.i18n]);
   const assistName = useMemo(() => runtimeAssistName(runtimeView, options.i18n), [runtimeView, options.i18n]);
@@ -93,8 +95,10 @@ export function useWorkspaceRuntimeView(options: {
         }
       };
     }
-    if (viewData.actions && options.draftActionTypes.length) {
-      const actionTypes = mergeActionTypesWithDrafts(viewData.actions.actionTypes ?? [], options.draftActionTypes);
+    if (viewData.actions && (options.draftActionTypes.length || viewData.actions.publishedOverlayBindings?.length)) {
+      const actionTypes = mergeActionTypesWithDrafts(
+        viewData.actions.actionTypes ?? [], options.draftActionTypes, viewData.actions.publishedOverlayBindings
+      );
       next = {
         ...next,
         actions: {
@@ -110,8 +114,9 @@ export function useWorkspaceRuntimeView(options: {
     return next;
   }, [viewData, visibleLocalDraftObjects, options.draftActionTypes]);
   const activeSection = useMemo(
-    () => sectionNavigationItemFromDefinition(options.section, options.i18n),
-    [options.i18n, options.section]
+    () => { const item = sectionNavigationItemFromDefinition(options.section, options.i18n);
+      return options.section === "workshop" && options.applicationTitle ? { ...item, label: options.applicationTitle } : item; },
+    [options.i18n, options.section, options.applicationTitle]
   );
   const configuredTools = useMemo(() => collectToolIds(effectiveData.toolboxes?.toolboxes), [effectiveData.toolboxes?.toolboxes]);
   const savedLabel = useMemo(

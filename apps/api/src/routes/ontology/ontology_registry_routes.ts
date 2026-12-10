@@ -2,10 +2,13 @@ import type {
   OntologyLinkDefinition,
   OntologyObjectTypeDefinition,
   OntologyObjectTypeCreationPreviewRequest,
-  OntologyObjectTypeCreationPreviewResponse
+  OntologyObjectTypeCreationPreviewResponse,
+  OntologyProjectScope
 } from "#shared/ontology";
+import { ontologyDefinitionScope, ontologyLinkTypeCandidates, ontologyResourceBinding, parseOntologyProjectDatasetDataSourceId } from "#shared/ontology";
 import { sendJson } from "../../http/http.js";
 import { HttpRouteError, matchRoutePath, readJsonBodyWithSchema, sendRouteError } from "../../http/route_helpers.js";
+import { ONTOLOGY_MAIN_BRANCH_ID } from "../../ontology/branching/ontology_branch_model.js";
 import { ontologyObjectTypeCreationService } from "../../ontology/creation/object_type_creation.js";
 import {
   buildOntologyConfigurationRouteResponse,
@@ -23,17 +26,20 @@ import {
 } from "../../ontology/registry/registry_route_model.js";
 import { buildOntologyCatalogRouteResponse } from "../../ontology/registry/ontology_catalog_model.js";
 import { ontologyDraftResourcesForCatalog } from "../../ontology/registry/ontology_draft_catalog_projection.js";
+import { scopedDefinitionKey } from "../../ontology/promotion/platform_ontology_promotion_validation_payload.js";
 import { ontologyRegistryForScopeAt } from "../../ontology/storage/platform_ontology_history.js";
 import { analyzeOntologyLinkChange } from "../../ontology/change-impact/platform_ontology_link_change_impact.js";
 import { PLATFORM_PERMISSION_PLATFORM_ADMIN } from "../../platform/identity/platform_auth.js";
 import { requireRoutePermission } from "../route_auth.js";
-import { requireRouteProjectAccess } from "../route_project_access.js";
+import { requireRouteProjectAccess } from "../access/route_project_access.js";
 import type { OntologyRouteRequestContext } from "./ontology_route_context.js";
 import { currentOntologyRegistry } from "./ontology_route_context.js";
-import { ontologyRegistryForBranch } from "./ontology_branch_registry.js";
+import { ontologyHealthRequestScope, ontologyRegistryForBranch } from "./ontology_branch_registry.js";
 import { ontologyRouteKernelOptions } from "./ontology_route_kernel.js";
+import { restoreOntologyHistoryObjectType } from "./ontology_history_restore.js";
 import {
   historicalOntologySourceIsVisible,
+  ontologyRegistryForUrl,
   ontologyRegistryForAuxiliaryRead,
   ontologyRegistryForLinkChange,
   ontologyRegistryForRead,
@@ -48,15 +54,26 @@ import {
   ontologyObjectTypeCreationPreviewRequestBodySchema
 } from "./ontology_request_schemas.js";
 
-export async function handleOntologyRegistryRoutes({
-  request,
-  response,
-  url,
-  context,
-  user,
-  tenant,
-  foundryConfig
-}: OntologyRouteRequestContext): Promise<boolean> {
+async function readOntologyLinkChangeRegistry(requestContext: OntologyRouteRequestContext, projectId: string) {
+  const { context, tenant, user } = requestContext;
+  const { scopedRequest } = await ontologyHealthRequestScope(requestContext);
+  const { url } = scopedRequest;
+  const kernelOptions = await ontologyRouteKernelOptions(context, tenant);
+  const project = { ...tenant, projectId, scope: "project" as const };
+  const ontology = context.ontology.registryForAuthoring?.(project) ?? context.ontology.registry(project);
+  const published = ontologyRegistryForLinkChange(ontology, projectId, kernelOptions);
+  const working = await ontologyRegistryForBranch(published, context, url, tenant, kernelOptions);
+  const publishedRegistry = await ontologyRegistryWithProjectAccess(published, url, user, context.persistence, tenant, context.projects);
+  return {
+    registry: working === published ? publishedRegistry
+      : await ontologyRegistryWithProjectAccess(working, url, user, context.persistence, tenant, context.projects),
+    publishedRegistry,
+    branchId: ontologyScopeFromUrl(url).branchId
+  };
+}
+
+export async function handleOntologyRegistryRoutes(requestContext: OntologyRouteRequestContext): Promise<boolean> {
+  const { request, response, url, context, user, tenant, foundryConfig } = requestContext;
   const ontologyService = context.ontology;
 
   if (request.method === "GET" && url.pathname === "/api/ontology") {
@@ -66,20 +83,81 @@ export async function handleOntologyRegistryRoutes({
   }
 
   if (request.method === "GET" && url.pathname === "/api/ontology/catalog") {
+    const includeDrafts = url.searchParams.get("includeDrafts") === "true";
+    const includeSourceMappingContext = url.searchParams.get("includeSourceMappingContext") === "true";
+    const includeWorkingContext = url.searchParams.get("includeWorkingContext") === "true";
+    const needsWorkingRegistry = includeSourceMappingContext || includeWorkingContext;
+    const projectDefinitionsOnly = url.searchParams.get("projectDefinitionsOnly") === "true";
+    const { projectId, branchId = ONTOLOGY_MAIN_BRANCH_ID } = ontologyScopeFromUrl(url);
+    if (projectDefinitionsOnly && (!projectId || includeDrafts || needsWorkingRegistry || branchId !== ONTOLOGY_MAIN_BRANCH_ID)) {
+      throw new HttpRouteError("projectDefinitionsOnly requires a project and the published main catalog", 400);
+    }
+    const scopedCatalog = includeDrafts || needsWorkingRegistry
+      ? await ontologyHealthRequestScope(requestContext)
+      : undefined;
+    if (scopedCatalog && !scopedCatalog.scope) {
+      throw new HttpRouteError(includeWorkingContext
+        ? "projectId is required for scoped Ontology catalog context"
+        : includeSourceMappingContext
+          ? "projectId is required for source mapping context"
+          : "projectId is required when includeDrafts=true", 400);
+    }
+    const catalogUrl = scopedCatalog?.scopedRequest.url ?? url;
+    const previewScope = includeDrafts ? scopedCatalog?.scope : undefined;
+    const publishedUrl = previewScope && previewScope.branchId !== ONTOLOGY_MAIN_BRANCH_ID ? new URL(catalogUrl) : catalogUrl;
+    if (publishedUrl !== catalogUrl) publishedUrl.searchParams.delete("branchId");
     const kernelOptions = await ontologyRouteKernelOptions(context, tenant);
-    const ontology = await ontologyRegistryForRead(context, ontologyService, url, user, tenant, kernelOptions);
+    const registryUrl = needsWorkingRegistry ? catalogUrl : publishedUrl;
+    const ontology = await ontologyRegistryForRead(context, ontologyService, registryUrl, user, tenant, kernelOptions);
+    let catalogRegistry = ontology;
     let draftObjectTypes: OntologyObjectTypeDefinition[] = [];
     let draftLinks: OntologyLinkDefinition[] = [];
-    if (url.searchParams.get("includeDrafts") === "true") {
-      const scope = ontologyScopeFromUrl(url);
-      if (!scope.projectId) throw new HttpRouteError("projectId is required when includeDrafts=true", 400);
+    if (previewScope) {
       if (!foundryConfig) throw new HttpRouteError("Foundry Config draft service is unavailable", 503);
-      const drafts = await foundryConfig.listDrafts({ limit: 500, projectId: scope.projectId, ...tenant });
-      const draftResources = ontologyDraftResourcesForCatalog(ontology, drafts, scope.projectId);
-      draftObjectTypes = draftResources.objectTypes;
-      draftLinks = draftResources.links;
+      const published = registryUrl === publishedUrl ? ontology
+        : await ontologyRegistryForRead(context, ontologyService, publishedUrl, user, tenant, kernelOptions);
+      const { projectId, branchId } = previewScope;
+      const drafts = await foundryConfig.listPendingOntologyDrafts({ ...tenant, projectId, branchId });
+      const draftResources = ontologyDraftResourcesForCatalog(published, drafts, projectId);
+      if (!needsWorkingRegistry && draftResources.registry !== published) {
+        const survivingObjectKeys = new Set(draftResources.registry.objectTypes.map(scopedDefinitionKey));
+        const survivingLinkKeys = new Set(draftResources.registry.links.map(scopedDefinitionKey));
+        catalogRegistry = {
+          ...published,
+          objectTypes: published.objectTypes.filter(objectType => survivingObjectKeys.has(scopedDefinitionKey(objectType))),
+          links: published.links.filter(link => survivingLinkKeys.has(scopedDefinitionKey(link)))
+        };
+      }
+      if (draftResources.objectTypes.length || draftResources.links.length) {
+        const scopedDrafts = ontologyRegistryForUrl({
+          ...draftResources.registry,
+          links: draftResources.links
+        }, catalogUrl, kernelOptions, tenant.spaceId);
+        const visibleDrafts = await ontologyRegistryWithProjectAccess(scopedDrafts, catalogUrl, user, context.persistence, tenant, context.projects);
+        const visibleObjectKeys = new Set(visibleDrafts.objectTypes.map(scopedDefinitionKey));
+        draftObjectTypes = draftResources.objectTypes.filter(objectType => visibleObjectKeys.has(scopedDefinitionKey(objectType)));
+        draftLinks = visibleDrafts.links;
+      }
     }
-    sendJson(response, buildOntologyCatalogRouteResponse(ontology, draftObjectTypes, draftLinks));
+    if (projectDefinitionsOnly && projectId) {
+      const belongsToProject = (definition: OntologyProjectScope, dataSources: string[]) => {
+        const owner = ontologyDefinitionScope(definition).projectId;
+        return owner ? owner === projectId : dataSources.some(
+          (source) => parseOntologyProjectDatasetDataSourceId(source)?.projectId === projectId
+        );
+      };
+      catalogRegistry = {
+        ...catalogRegistry,
+        objectTypes: catalogRegistry.objectTypes.filter((type) => belongsToProject(type, type.dataSources)),
+        links: catalogRegistry.links.filter((link) => belongsToProject(link, link.dataSources)),
+        sourceMappings: catalogRegistry.sourceMappings?.filter((mapping) => belongsToProject(mapping, [mapping.dataSourceId]))
+      };
+    }
+    const catalog = buildOntologyCatalogRouteResponse(catalogRegistry, draftObjectTypes, draftLinks,
+      includeSourceMappingContext ? scopedCatalog?.scope : undefined);
+    sendJson(response, includeWorkingContext && scopedCatalog?.scope
+      ? { ...catalog, workingContext: { ...scopedCatalog.scope, registry: ontology } }
+      : catalog);
     return true;
   }
 
@@ -88,10 +166,7 @@ export async function handleOntologyRegistryRoutes({
       const scope = requiredOntologyWorkingStateScope(url);
       const at = url.searchParams.get("at")?.trim();
       if (!at || !Number.isFinite(new Date(at).getTime())) throw new HttpRouteError("a valid at timestamp is required", 400);
-      const historical = await ontologyRegistryForScopeAt({
-        ontology: ontologyService,
-        foundryConfig
-      }, scope, at);
+      const historical = await ontologyRegistryForScopeAt(foundryConfig, { ...scope, ...tenant }, at);
       if (historical.registry) {
         historical.registry = await ontologyRegistryWithProjectAccess(
           historical.registry,
@@ -117,58 +192,7 @@ export async function handleOntologyRegistryRoutes({
       if (!foundryConfig) throw new HttpRouteError("ontology working state service is unavailable", 503);
       const scope = requiredOntologyWorkingStateScope(url);
       const body = await readJsonBodyWithSchema(request, ontologyHistoryRestoreObjectTypeRequestBodySchema);
-      if (body.projectId !== scope.projectId) throw new HttpRouteError("request projectId must match route projectId", 400);
-      if (!body.objectTypeId?.trim()) throw new HttpRouteError("objectTypeId is required", 400);
-      await requireRouteOntologyProjectAccess(request, {
-        auth: context.auth,
-        projects: context.projects,
-        scope,
-        capability: "edit",
-        area: "ontology history restore",
-        resource: { resourceKind: "object_type", resourceId: body.objectTypeId.trim() }
-      });
-      const historical = await ontologyRegistryForScopeAt({
-        ontology: ontologyService,
-        foundryConfig
-      }, scope, body.at);
-      if (historical.coverage === "unavailable" || !historical.registry) {
-        throw new HttpRouteError(historical.diagnostics.join(" | ") || "historical ontology is unavailable", 409);
-      }
-      const visibleHistoricalRegistry = await ontologyRegistryWithProjectAccess(
-        historical.registry,
-        url,
-        user,
-        context.persistence,
-        tenant,
-        context.projects
-      );
-      const objectType = visibleHistoricalRegistry.objectTypes.find((candidate) => candidate.id === body.objectTypeId.trim());
-      if (!objectType) throw new HttpRouteError("object type did not exist at the requested time", 404);
-      const created = await foundryConfig.createObjectTypeDraft({
-        projectId: scope.projectId,
-        ...(scope.branchId ? { branchId: scope.branchId } : {}),
-        title: `Restore ${objectType.id} from ${historical.requestedAt}`,
-        createdBy: user.userId,
-        notes: [
-          `Restored from immutable Ontology history at ${historical.requestedAt}.`,
-          ...historical.diagnostics
-        ],
-        objectType: {
-          ...objectType,
-          projectBinding: {
-            projectId: scope.projectId,
-            ...(scope.resourceId ? { resourceId: scope.resourceId } : {}),
-            ...(scope.resourceType ? { resourceType: scope.resourceType } : {})
-          }
-        }
-      });
-      sendJson(response, {
-        ok: true,
-        kind: "ontology_history_restore",
-        historicalAt: historical.requestedAt,
-        coverage: historical.coverage,
-        draft: created.draft
-      }, 201);
+      await restoreOntologyHistoryObjectType({ ...requestContext, foundryConfig }, scope, body);
     } catch (error) {
       sendRouteError(response, error);
     }
@@ -252,27 +276,9 @@ export async function handleOntologyRegistryRoutes({
         area: "ontology Link Type change impact"
       });
       const candidate = await readJsonBodyWithSchema(request, ontologyLinkChangeCandidateRequestBodySchema);
-      const kernelOptions = await ontologyRouteKernelOptions(context, tenant);
-      const registry = await ontologyRegistryWithProjectAccess(
-        await ontologyRegistryForBranch(
-          ontologyRegistryForLinkChange(
-            ontologyService.registry({ projectId: scope.projectId, scope: "project" }),
-            scope.projectId,
-            kernelOptions
-          ),
-          context,
-          url,
-          tenant,
-          kernelOptions
-        ),
-        url,
-        user,
-        context.persistence,
-        tenant,
-        context.projects
-      );
+      const { registry } = await readOntologyLinkChangeRegistry(requestContext, scope.projectId);
       const impact = analyzeOntologyLinkChange({
-        projectId: scope.projectId,
+        ...scope,
         linkTypeId: ontologyLinkChangeImpactRoute.linkTypeId,
         registry,
         candidate
@@ -289,33 +295,22 @@ export async function handleOntologyRegistryRoutes({
     try {
       if (!foundryConfig) throw new HttpRouteError("ontology working state service is unavailable", 503);
       const scope = requiredOntologyWorkingStateScope(url);
-      await requireRouteOntologyProjectAccess(request, {
+      const requireLinkEdit = (targetScope: typeof scope) => requireRouteOntologyProjectAccess(request, {
         auth: context.auth,
         projects: context.projects,
-        scope,
+        scope: targetScope,
         capability: "edit",
         area: "ontology Link Type draft",
         resource: { resourceKind: "link_type", resourceId: ontologyLinkDraftRoute.linkTypeId }
       });
+      await requireLinkEdit(scope);
       const body = await readJsonBodyWithSchema(request, ontologyLinkDraftRequestBodySchema);
       if (!body.payload || typeof body.payload !== "object" || Array.isArray(body.payload)) {
         throw new HttpRouteError("Link Type draft payload is required", 400);
       }
-      const kernelOptions = await ontologyRouteKernelOptions(context, tenant);
-      const registry = await ontologyRegistryWithProjectAccess(
-        ontologyRegistryForLinkChange(
-          ontologyService.registry({ projectId: scope.projectId, scope: "project" }),
-          scope.projectId,
-          kernelOptions
-        ),
-        url,
-        user,
-        context.persistence,
-        tenant,
-        context.projects
-      );
+      const { registry, publishedRegistry, branchId } = await readOntologyLinkChangeRegistry(requestContext, scope.projectId);
       const impact = analyzeOntologyLinkChange({
-        projectId: scope.projectId,
+        ...scope,
         linkTypeId: ontologyLinkDraftRoute.linkTypeId,
         registry,
         candidate: body.payload
@@ -324,14 +319,34 @@ export async function handleOntologyRegistryRoutes({
         sendJson(response, impact, 409);
         return true;
       }
+      const binding = ontologyResourceBinding(impact);
+      if (binding.resourceId && binding.resourceId !== scope.resourceId) await requireLinkEdit({ ...scope, ...binding });
+      // Publication validates the cumulative change against the active contract.
+      // The editor also keeps the impact against the working definition it showed.
+      const branchEdit = Boolean(branchId && branchId !== "main");
+      const publicationScope = { projectId: scope.projectId, ...binding };
+      const affectsPublishedLink = branchEdit && ontologyLinkTypeCandidates(
+        publishedRegistry.links, ontologyLinkDraftRoute.linkTypeId, publicationScope
+      ).some(link => {
+        const publishedBinding = ontologyResourceBinding(link);
+        return publishedBinding.resourceId === binding.resourceId && publishedBinding.resourceType === binding.resourceType;
+      });
+      const publicationImpact = affectsPublishedLink ? analyzeOntologyLinkChange({
+        ...publicationScope, linkTypeId: ontologyLinkDraftRoute.linkTypeId,
+        registry: publishedRegistry, candidate: body.payload
+      }) : impact;
       const created = await foundryConfig.createDraft({
         kind: "ontology",
         title: body.title,
-        payload: { ...body.payload, linkChangeImpact: impact },
+        payload: {
+          ...body.payload,
+          ...binding,
+          linkChangeImpact: publicationImpact,
+          ...(branchEdit ? { branchLinkChangeImpact: impact } : {})
+        },
         projectId: scope.projectId,
-        ...(scope.branchId ? { branchId: scope.branchId } : {}),
-        ...(scope.resourceId ? { resourceId: scope.resourceId } : {}),
-        ...(scope.resourceType ? { resourceType: scope.resourceType } : {}),
+        ...(branchId ? { branchId } : {}),
+        ...binding,
         createdBy: user.userId,
         notes: body.notes
       });

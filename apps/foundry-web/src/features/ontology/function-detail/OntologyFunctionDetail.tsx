@@ -1,5 +1,5 @@
 import { Button, Callout, HTMLSelect, HTMLTable, Icon, Tag } from "@blueprintjs/core";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { apiGet, apiPatch, apiPost } from "../../../shared/api";
 import { EmptyState } from "../../../components/common";
@@ -56,7 +56,7 @@ export function OntologyFunctionDetail({
   const [runtimeUpdating, setRuntimeUpdating] = useState(false);
   const [runtimeError, setRuntimeError] = useState<string | null>(null);
   const [runtimeVersion, setRuntimeVersion] = useState(definition.version);
-  const [versions, setVersions] = useState<LogicFunctionVersionRecord[]>([]);
+  const [loadedVersions, setVersions] = useState<LogicFunctionVersionRecord[]>([]);
   const [versionLoadError, setVersionLoadError] = useState<string | null>(null);
   const [monitoring, setMonitoring] = useState<LogicFunctionMonitoringSummary | null>(null);
   const [monitoringLoading, setMonitoringLoading] = useState(false);
@@ -71,6 +71,10 @@ export function OntologyFunctionDetail({
   const [runtimeForm, setRuntimeForm] = useState<FunctionRuntimeConfigurationForm>(() =>
     functionRuntimeConfigurationForm(definition)
   );
+  const versions = useMemo(() => loadedVersions.filter(record => record.functionId === definition.id
+    && record.definition.projectBinding?.projectId === definition.projectBinding?.projectId
+    && record.definition.projectBinding?.resourceId === definition.projectBinding?.resourceId),
+  [loadedVersions, definition.id, definition.projectBinding?.projectId, definition.projectBinding?.resourceId]);
   const viewedDefinition = versionDefinition(definition, versions, runtimeVersion);
   const description = localizedLogicText(viewedDefinition.description, i18n, i18n.t("detail.noDescription"));
   const publication = viewedDefinition.publication;
@@ -139,7 +143,7 @@ export function OntologyFunctionDetail({
       `${logicFunctionVersionsPath(definition)}${logicFunctionProjectQuery(definition, projectId)}`,
       { signal: controller.signal }
     ).then((response) => {
-      setVersions(response.versions);
+      if (!controller.signal.aborted) setVersions(response.versions);
     }).catch((error: unknown) => {
       if (!controller.signal.aborted) {
         setVersionLoadError(error instanceof Error ? error.message : String(error));
@@ -287,7 +291,7 @@ export function OntologyFunctionDetail({
         functionRuntimeConfigurationPayload(runtimeForm, selectedDefinition)
       );
       if (persistedVersion) {
-        setVersions((current) => current.map((record) => record.version === runtimeVersion ? {
+        setVersions((current) => current.map((record) => record.functionId === definition.id && record.version === runtimeVersion ? {
           ...record,
           definition: response.function,
           runtimeConfiguration: response.function.runtimeConfiguration
@@ -317,6 +321,7 @@ export function OntologyFunctionDetail({
           monitoringDays={monitoringDays}
           objectTypeIds={objectTypeIds}
           objectTypes={objectTypes}
+          projectId={projectId}
           runs={runs}
           versions={versions}
           onNavigate={onNavigate}
@@ -393,6 +398,7 @@ function FunctionOverviewTab({
   monitoringDays,
   objectTypeIds,
   objectTypes,
+  projectId,
   runs,
   versions,
   onNavigate,
@@ -409,6 +415,7 @@ function FunctionOverviewTab({
   monitoringDays: number;
   objectTypeIds: string[];
   objectTypes: ObjectType[];
+  projectId?: string;
   runs: LogicFunctionRunRecord[];
   versions: LogicFunctionVersionRecord[];
   onNavigate: (section: SectionId) => void;
@@ -419,7 +426,8 @@ function FunctionOverviewTab({
 }) {
   const i18n = useI18n();
   const [showRunHistory, setShowRunHistory] = useState(false);
-  const source = functionOverviewSource(definition);
+  const sourceBranch = versions.find(record => record.version === definition.version)?.branch?.branchName;
+  const source = functionOverviewSource(definition, projectId, sourceBranch);
   const preview = functionDefinitionPreview(definition);
   const displayName = localizedLogicText(definition.title, i18n, definition.id);
   const publishedAt = functionPublishedAt(definition, versions);
@@ -446,22 +454,27 @@ function FunctionOverviewTab({
     : source.kind === "sql_studio"
       ? i18n.t("sqlStudio.openInStudio")
       : i18n.t("ontology.functionOpenInAipLogic");
+  const openSource = () => {
+    if (source.href) window.location.assign(source.href);
+    else if (source.targetSection) onNavigate(source.targetSection);
+  };
   const visible = definition.visibility === "visible";
   return (
     <div className="ontology-function-official-overview">
       <div className="ontology-function-readonly-banner">
         <span>
           <Icon icon="eye-open" />
-          {source.targetSection
-            ? i18n.t("ontology.functionReadonlyDescription")
-            : i18n.t("ontology.functionSourceUnavailableDescription")}
+          {!source.targetSection ? i18n.t("ontology.functionSourceUnavailableDescription")
+            : source.kind === "sql_studio" ? i18n.t("sqlStudio.publishedSource.detailDescription")
+            : source.kind === "aip_logic" ? i18n.t("logic.publishedSource.detailDescription")
+            : i18n.t("ontology.functionReadonlyDescription")}
         </span>
         {source.targetSection ? (
           <Button
             minimal
             rightIcon="arrow-top-right"
             text={sourceActionLabel}
-            onClick={() => onNavigate(source.targetSection!)}
+            onClick={openSource}
           />
         ) : null}
       </div>
@@ -506,7 +519,7 @@ function FunctionOverviewTab({
             <button
               className="ontology-function-source-reference"
               disabled={!source.targetSection}
-              onClick={() => source.targetSection && onNavigate(source.targetSection)}
+              onClick={openSource}
               type="button"
             >
               <Icon icon={source.kind === "code_repository" ? "code" : source.kind === "sql_studio" ? "database" : "diagram-tree"} />
@@ -535,7 +548,7 @@ function FunctionOverviewTab({
             <strong>{preview.sourceBacked ? i18n.t("ontology.functionCodePreview") : i18n.t("ontology.functionDefinitionPreview")}</strong>
             <Tag minimal>{displayToken(preview.language)}</Tag>
             {source.targetSection ? (
-              <Button minimal small rightIcon="arrow-top-right" text={sourceActionLabel} onClick={() => onNavigate(source.targetSection!)} />
+              <Button minimal small rightIcon="arrow-top-right" text={sourceActionLabel} onClick={openSource} />
             ) : null}
           </header>
           <pre className="ontology-function-code-preview"><code>{preview.content}</code></pre>
@@ -859,7 +872,7 @@ function functionPublicationRows(
 
 function functionMcpServerSettings(definition: LogicFunctionDefinition): FunctionMcpServerSettings {
   const projectId = definition.projectBinding?.projectId;
-  const path = `/api/mcp/rpc${projectId ? `?projectId=${encodeURIComponent(projectId)}` : ""}`;
+  const path = `/api/mcp${projectId ? `?projectId=${encodeURIComponent(projectId)}` : ""}`;
   const origin = typeof window === "undefined" ? "" : window.location.origin;
   return {
     enabled: functionHasMcpServerSurface(definition),

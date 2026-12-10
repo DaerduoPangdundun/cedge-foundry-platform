@@ -13,7 +13,6 @@ import type {
   PlatformAgentRunFeedbackRating,
   PlatformAgentRunRecord,
   PlatformAgentRunResponse,
-  PlatformAgentRuntimeSessionResponse,
   PlatformAgentTestRunResponse
 } from "#shared/agents";
 import { useI18n } from "../../../i18n/context";
@@ -59,7 +58,11 @@ import {
   type AgentPublishSuccessState
 } from "./AgentPublishDialogs";
 import { AgentRunPanel } from "./AgentRunPanel";
+import { AgentToolSurfaceBar } from "./AgentToolSurfaceBar";
+import {currentCadDrawing,currentCadDrawingResultIds} from "../model/currentCadDrawing";
 import { AgentAudioComposer, type AgentComposerRunOptions } from "./AgentAudioComposer";
+import {AgentSupervisionWorkspace} from "./AgentSupervisionWorkspace";
+import type {AgentSupervisionController} from "../hooks/useAgentSupervision";
 
 const LazyAgentEvaluationPanel = lazy(() =>
   import("./AgentEvaluationPanel").then((module) => ({
@@ -170,6 +173,9 @@ export function AgentStudioEditor({
   selectedToolResult,
   selectedToolResultId,
   submittingRunFeedback,
+  supervision,
+  supervisionEnabled = false,
+  supervisionIdentity = "",
   temperature,
   testingAgent,
   toolResultError,
@@ -226,8 +232,6 @@ export function AgentStudioEditor({
   onSelectConversation,
   onSelectRunHistory,
   onSubmitRunFeedback,
-  onResolveToolResult,
-  onResolveRuntimeSession,
   onOpenToolResult,
   onTemperatureChange,
   onToggleAgentTool,
@@ -238,6 +242,9 @@ export function AgentStudioEditor({
   onEnterVoiceMode,
   onExitVoiceMode
 }: {
+  supervision?: AgentSupervisionController;
+  supervisionEnabled?: boolean;
+  supervisionIdentity?: string;
   activeAgent: PlatformAgentDraftRecord | null;
   activeAgentModel: string;
   aipControl?: AipControlSettingsResponse | null;
@@ -357,8 +364,6 @@ export function AgentStudioEditor({
   onSelectConversation: (conversationId: string) => void;
   onSelectRunHistory: (run: PlatformAgentRunRecord) => void;
   onSubmitRunFeedback: (rating: PlatformAgentRunFeedbackRating) => void;
-  onResolveToolResult: (resultId: string) => Promise<ToolResultRecord | null>;
-  onResolveRuntimeSession: (runId: string) => Promise<PlatformAgentRuntimeSessionResponse | null>;
   onOpenToolResult: (resultId: string) => void;
   onTemperatureChange: (temperature: number) => void;
   onToggleAgentTool: (toolName: string) => void;
@@ -371,13 +376,16 @@ export function AgentStudioEditor({
 }) {
   const i18n = useI18n();
   const activeAgentBinding = useMemo(() => runtimeAgentBindingFromDraft(activeAgent), [activeAgent]);
+  const registeredTools = useMemo(() => Object.values(toolboxTools).flat(), [toolboxTools]);
   const selectedVariable =
     agentVariables.find((variable) => variable.variableId === activeApplicationVariableId) ?? null;
   const [leftPanelCollapsed, setLeftPanelCollapsed] = useState(false);
   const [leftPanelWidth, setLeftPanelWidth] = useState(storedLeftPanelWidth);
-  const [rightPanelOpen, setRightPanelOpen] = useState(true);
+  const [rightPanelOpen, setRightPanelOpen] = useState(false);
   const [publishSettingsOpen, setPublishSettingsOpen] = useState(false);
   const conversationListRef = useRef<HTMLDivElement | null>(null);
+  const currentDrawing = useMemo(()=>currentCadDrawing(activeConversationId,knowledgeSession,runTranscriptTurns),[activeConversationId,knowledgeSession,runTranscriptTurns]);
+  const currentCadResultIds = useMemo(()=>currentCadDrawingResultIds(runTranscriptTurns,activeConversationId,knowledgeSession),[runTranscriptTurns,activeConversationId,knowledgeSession]);
   const leftPanelResizeRef = useRef<{
     startX: number;
     startWidth: number;
@@ -709,6 +717,7 @@ export function AgentStudioEditor({
           ) : (
             <EditorConfigurationPanel
               activeAgentModel={activeAgentModel}
+              agentBinding={activeAgentBinding}
               aipControl={aipControl}
               activeApplicationVariableId={activeApplicationVariableId}
               activeToolboxId={activeToolboxId}
@@ -799,6 +808,7 @@ export function AgentStudioEditor({
               onClick={onCreateConversation}
             />
             <div>
+              <AgentToolSurfaceBar binding={activeAgentBinding} tools={registeredTools} toolNames={agentToolNames} cadDrawing={currentDrawing} conversationId={activeConversationId} cadResultIds={currentCadResultIds}/>
               <AgentDebugApplicationStatePanel
                 sources={debugVariableSources}
                 values={debugVariableValues}
@@ -864,6 +874,7 @@ export function AgentStudioEditor({
                 const isLatestRun = Boolean(lastTestRun && turn.run?.runId === lastTestRun.runId);
                 return (
                   <AgentRunPanel
+                    imageUrls={turn.imageUrls}
                     agentGovernance={isLatestRun ? agentGovernance : { ...agentGovernance, feedbackEnabled: false }}
                     agentName={agentName}
                     agentToolNames={turn.toolNames.length ? turn.toolNames : agentToolNames}
@@ -878,8 +889,6 @@ export function AgentStudioEditor({
                     toolResultError={ownsSelectedToolResult ? toolResultError : null}
                     onCloseToolResult={onCloseToolResult}
                     onOpenToolResult={onOpenToolResult}
-                    onResolveToolResult={onResolveToolResult}
-                    onResolveRuntimeSession={onResolveRuntimeSession}
                     onSubmitRunFeedback={onSubmitRunFeedback}
                   />
                 );
@@ -893,6 +902,7 @@ export function AgentStudioEditor({
           )}
 
           <div className="agent-studio-editor__composer">
+            {supervision ? <AgentSupervisionWorkspace agent={activeAgent} controller={supervision} enabled={supervisionEnabled} identity={supervisionIdentity}/> : null}
             {!displayedRunTurns.length &&
             !pendingRun &&
             !previewInput.trim() &&
@@ -928,6 +938,10 @@ export function AgentStudioEditor({
               </div>
             ) : null}
             <AgentAudioComposer
+              onUploadTemporaryFiles={onUploadKnowledgeFiles}
+              onClearTemporaryFiles={onClearKnowledgeSession}
+              temporaryFiles={knowledgeSession?.files}
+              conversationId={activeConversationId}
               agentId={activeAgent?.agentId}
               placeholder={conversationPlaceholder}
               previewInput={previewInput}

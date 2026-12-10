@@ -21,6 +21,7 @@ import { displayText, interfaceLinkConstraintSummary } from "./OntologyInterface
 import { interfaceStatusLabel, type InterfaceCopy } from "./ontologyInterfaceCopy";
 
 export function InterfaceOverview({
+  canEdit,
   contract,
   copy,
   implementations,
@@ -31,6 +32,7 @@ export function InterfaceOverview({
   onImplement,
   onSelectObjectType
 }: {
+  canEdit: boolean;
   contract: InterfaceContract;
   copy: InterfaceCopy;
   implementations: ObjectType[];
@@ -49,7 +51,7 @@ export function InterfaceOverview({
           <span>{copy.descriptionOptional}</span><strong>{displayText(ontologyInterface.description, i18n.locale) || copy.noDescription}</strong>
           <span>{copy.ontology}</span><strong>{copy.ontology}</strong>
           <span>{copy.apiName}</span><strong>{ontologyInterface.apiName || ontologyInterface.id}</strong>
-          <Button disabled={saving} icon="edit" minimal aria-label={copy.editInterface} onClick={onEditMetadata} />
+          {canEdit ? <Button disabled={saving} icon="edit" minimal aria-label={copy.editInterface} onClick={onEditMetadata} /> : null}
         </div>
         <div className="ontology-interface-overview__status">
           <span>{copy.status}</span><Tag minimal>{interfaceStatusLabel(ontologyInterface.developmentStatus ?? ontologyInterface.status, copy)}</Tag>
@@ -62,7 +64,7 @@ export function InterfaceOverview({
       <section className="ontology-interface-panel ontology-interface-overview__properties">
         <div className="ontology-interface-panel__heading">
           <div><h2>{copy.properties} <Tag minimal>{contract.propertyRequirements.length}</Tag></h2></div>
-          <Button disabled={saving} minimal text={copy.edit} onClick={onEditProperties} />
+          {canEdit ? <Button disabled={saving} minimal text={copy.edit} onClick={onEditProperties} /> : null}
         </div>
         <div className="ontology-interface-overview__property-list">
           {contract.propertyRequirements.map((property) => (
@@ -77,7 +79,7 @@ export function InterfaceOverview({
       <section className="ontology-interface-panel ontology-interface-overview__implementations">
         <div className="ontology-interface-panel__heading">
           <div><h2>{copy.implementations} <Tag minimal>{implementations.length}</Tag></h2></div>
-          <Button disabled={saving} icon="plus" minimal text={copy.new} onClick={onImplement} />
+          {canEdit ? <Button disabled={saving} icon="plus" minimal text={copy.new} onClick={onImplement} /> : null}
         </div>
         <div className="ontology-interface-implementation-list">
           {implementations.map((objectType) => (
@@ -101,6 +103,7 @@ export function InterfaceOverview({
 }
 
 export function InterfaceLinks({
+  canEdit,
   copy,
   constraints,
   saving,
@@ -108,6 +111,7 @@ export function InterfaceLinks({
   onDelete,
   onEdit
 }: {
+  canEdit: boolean;
   copy: InterfaceCopy;
   constraints: OntologyInterfaceLinkTypeConstraint[];
   saving: boolean;
@@ -120,15 +124,19 @@ export function InterfaceLinks({
     <section className="ontology-interface-panel">
       <div className="ontology-interface-panel__heading">
         <div><h2>{copy.linkConstraints}</h2><p>{copy.linkDescription}</p></div>
-        <Button disabled={saving} icon="plus" text={copy.createConstraint} onClick={onCreate} />
+        {canEdit ? <Button disabled={saving} icon="plus" text={copy.createConstraint} onClick={onCreate} /> : null}
       </div>
       {constraints.map((constraint) => (
         <div className="ontology-interface-constraint" key={constraint.id}>
           <span className="ontology-interface-constraint__icon"><Icon icon="git-merge" /></span>
           <span><strong>{displayText(constraint.label, i18n.locale) || constraint.id}</strong><small>{interfaceLinkConstraintSummary(constraint, i18n)}</small></span>
           <Tag minimal intent={constraint.required ? "primary" : "none"}>{constraint.required ? copy.required : copy.optional}</Tag>
-          <Button disabled={saving} icon="edit" minimal aria-label={copy.editConstraint} onClick={() => onEdit(constraint)} />
-          <Button disabled={saving} icon="trash" minimal aria-label={copy.removeConstraint} onClick={() => onDelete(constraint.id)} />
+          {canEdit ? (
+            <>
+              <Button disabled={saving} icon="edit" minimal aria-label={copy.editConstraint} onClick={() => onEdit(constraint)} />
+              <Button disabled={saving} icon="trash" minimal aria-label={copy.removeConstraint} onClick={() => onDelete(constraint.id)} />
+            </>
+          ) : null}
         </div>
       ))}
       {!constraints.length ? <p className="ontology-interface-muted">{copy.noLinkConstraints}</p> : null}
@@ -138,6 +146,7 @@ export function InterfaceLinks({
 
 export function InterfaceActions({
   actionTypes,
+  canEdit,
   copy,
   constraints,
   saving,
@@ -146,6 +155,7 @@ export function InterfaceActions({
   onEdit
 }: {
   actionTypes: ActionType[];
+  canEdit: boolean;
   copy: InterfaceCopy;
   constraints: OntologyInterfaceActionTypeConstraint[];
   saving: boolean;
@@ -158,7 +168,7 @@ export function InterfaceActions({
     <section className="ontology-interface-panel">
       <div className="ontology-interface-panel__heading">
         <div><h2>{copy.actionConstraints}</h2><p>{copy.actionDescription}</p></div>
-        <Button disabled={saving} icon="plus" text={copy.createConstraint} onClick={onCreate} />
+        {canEdit ? <Button disabled={saving} icon="plus" text={copy.createConstraint} onClick={onCreate} /> : null}
       </div>
       {constraints.map((constraint) => (
         <div className="ontology-interface-constraint" key={constraint.id}>
@@ -168,8 +178,12 @@ export function InterfaceActions({
             <small>{constraint.parameterConstraints.length} {copy.parameters} · {constraint.fulfilledByActionTypeIds.map((id) => actionTypes.find((action) => action.id === id)?.name || id).join(", ") || copy.unmapped}</small>
           </span>
           <Tag minimal intent={constraint.required ? "primary" : "none"}>{constraint.required ? copy.required : copy.optional}</Tag>
-          <Button disabled={saving} icon="edit" minimal aria-label={copy.editConstraint} onClick={() => onEdit(constraint)} />
-          <Button disabled={saving} icon="trash" minimal aria-label={copy.removeConstraint} onClick={() => onDelete(constraint.id)} />
+          {canEdit ? (
+            <>
+              <Button disabled={saving} icon="edit" minimal aria-label={copy.editConstraint} onClick={() => onEdit(constraint)} />
+              <Button disabled={saving} icon="trash" minimal aria-label={copy.removeConstraint} onClick={() => onDelete(constraint.id)} />
+            </>
+          ) : null}
         </div>
       ))}
       {!constraints.length ? <p className="ontology-interface-muted">{copy.noActionConstraints}</p> : null}
@@ -178,6 +192,7 @@ export function InterfaceActions({
 }
 
 export function InterfaceImplementations({
+  canEdit,
   contract,
   copy,
   implementations,
@@ -188,6 +203,7 @@ export function InterfaceImplementations({
   onSelectObjectType,
   onSaveDraft
 }: {
+  canEdit: boolean;
   contract: InterfaceContract;
   copy: InterfaceCopy;
   implementations: ObjectType[];
@@ -203,7 +219,7 @@ export function InterfaceImplementations({
     <section className="ontology-interface-panel">
       <div className="ontology-interface-panel__heading">
         <div><h2>{copy.implementations}</h2><p>{copy.implementationDescription}</p></div>
-        <Button disabled={saving} icon="plus" text={copy.newImplementation} onClick={onImplement} />
+        {canEdit ? <Button disabled={saving} icon="plus" text={copy.newImplementation} onClick={onImplement} /> : null}
       </div>
       {implementations.map((objectType) => {
         const implementation = interfaceImplementationFor(ontologyInterface, objectType.id);
@@ -219,13 +235,13 @@ export function InterfaceImplementations({
               <span><strong>{displayText(objectType.label, i18n.locale) || objectType.id}</strong><small>{implementation.propertyMappings.length} / {contract.propertyRequirements.length} {copy.propertiesMapped}</small></span>
             </Button>
             <Tag intent={complete ? "success" : "warning"} minimal>{complete ? copy.complete : copy.incomplete}</Tag>
-            <Button
+            {canEdit ? <Button
               disabled={saving}
               icon="trash"
               minimal
               aria-label={copy.removeImplementation}
               onClick={() => void onSaveDraft(removeInterfaceImplementationDraft({ ontologyInterface, objectType, projectBinding })).catch(() => undefined)}
-            />
+            /> : null}
           </div>
         );
       })}

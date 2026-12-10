@@ -48,12 +48,14 @@ import { MapToolbar } from "../components/toolbar/MapToolbar";
 import { MapGeometryActions } from "../components/actions/MapGeometryActions";
 import { mapAppRootClass, mapBasemapPickerVisible } from "./mapAppShell";
 import type { useMapAppController } from "./useMapAppController";
+import { useMapDeparture } from "./useMapDeparture";
 
 export type MapAppViewProps = {
   controller: ReturnType<typeof useMapAppController>;
 };
 
 export function MapAppView({ controller }: MapAppViewProps) {
+  useMapDeparture(controller);
   const {
     actionParameterDefaults,
     autoPauseAt,
@@ -137,6 +139,7 @@ export function MapAppView({ controller }: MapAppViewProps) {
     runFunctionSearchAround,
     runSearchAround,
     runSpatialSearch,
+    saveConflict,
     saveDialogTarget,
     saveError,
     saveMap,
@@ -232,7 +235,7 @@ export function MapAppView({ controller }: MapAppViewProps) {
         <Tag icon="error" intent="danger" minimal>
           {i18n.t("map.resourceUnavailable")}
         </Tag>
-      ) : mapResource ? (
+      ) : saveConflict ? null : mapResource ? (
         <Tag
           className="map-top-bar__autosave"
           icon="saved"
@@ -276,6 +279,7 @@ export function MapAppView({ controller }: MapAppViewProps) {
     projectScope.projectId,
     resourceLoading,
     resourceUnavailable,
+    saveConflict,
     saving,
     setSettingsDialogOpen
   ]);
@@ -309,6 +313,12 @@ export function MapAppView({ controller }: MapAppViewProps) {
         histogramFilters.length || timeFilter ? " has-filters" : ""
       }`}>
         <div className="map-application__canvas" ref={mapContainerRef} />
+        {saveConflict ? (
+          <Callout className="map-application__save-conflict" intent="warning" role="alert">
+            <p>{i18n.t("map.saveConflict")}</p>
+            <Button disabled={saving} onClick={handleSaveClick} small text={i18n.t("map.saveAs")} />
+          </Callout>
+        ) : null}
         {resourceLoading ? (
           <div
             aria-live="polite"
@@ -413,6 +423,7 @@ export function MapAppView({ controller }: MapAppViewProps) {
           propertyDomainResolver={propertyDomainResolver}
           propertyDomainsLoading={propertyDomainsLoading}
           overlays={mapOverlays.overlays}
+          unavailableOverlays={mapOverlays.unavailableOverlays}
           mapResource={mapResource}
           mapTitle={mapTitle}
           onActivePanelChange={setActiveLeftPanel}
@@ -454,8 +465,9 @@ export function MapAppView({ controller }: MapAppViewProps) {
             focusMapPoint(result.point, result.record, additive)
           )}
           projectId={projectScope.projectId}
+          unavailableLayers={controller.unavailableLayers}
           resourceError={
-            resourceError
+            (saveConflict ? null : resourceError)
             ?? pollingError
             ?? propertyDomainError
             ?? timeExtentError
@@ -741,9 +753,10 @@ export function MapAppView({ controller }: MapAppViewProps) {
         saving={saving}
         timelineOpen={timelineOpen}
       /> : <MapSaveDialog
+        description={saveConflict ? i18n.t("map.saveCopyVisibility") : undefined}
         error={saveError} isOpen={saveDialogTarget === "map"} name={saveName}
         onClose={() => setSaveDialogTarget(null)} onNameChange={setSaveName}
-        onSave={() => void saveMap(saveName)} saving={saving}
+        onSave={() => void saveMap(saveName, undefined, false, saveConflict ? null : mapResource)} saving={saving}
       />}
       <MapTemplateParameterDialog
         initialValues={templateParameterValues ?? {}}

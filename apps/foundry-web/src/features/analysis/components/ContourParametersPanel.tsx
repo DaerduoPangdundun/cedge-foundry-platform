@@ -118,10 +118,10 @@ export function ContourParametersPanel({
             onChange={(event) => onDraftChange({ ...draft, type: event.currentTarget.value as ContourParameterType })}
             value={draft.type}
           >
-            <option>String</option>
-            <option>Integer</option>
-            <option>Double</option>
-            <option>Boolean</option>
+            <option value="String">{i18n.t("contourAnalysis.parameterTypes.string")}</option>
+            <option value="Integer">{i18n.t("contourAnalysis.parameterTypes.integer")}</option>
+            <option value="Double">{i18n.t("contourAnalysis.parameterTypes.double")}</option>
+            <option value="Boolean">{i18n.t("contourAnalysis.parameterTypes.boolean")}</option>
           </select>
         </label>
         <Button disabled={!canEdit} icon="floppy-disk" intent="success" onClick={onSave} small>

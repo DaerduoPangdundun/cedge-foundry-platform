@@ -66,7 +66,7 @@ async function readBoundedJson(path) {
   }
 }
 
-function validContinuityAssessment(value) {
+export function validContinuityAssessment(value) {
   if (!value || typeof value !== "object" || value.version !== 1 || value.matched !== true) return false;
   if (value.status !== "verified" || !Array.isArray(value.checks)) return false;
   return value.checks.every((item) => item && typeof item === "object" && item.matched === true);
@@ -84,14 +84,23 @@ function validRestoreEvidence(value, manifestHashes, requireAssessment = false) 
   return { backup, timestamp: backupTimestamp(backup), anchors };
 }
 
-function validBaseline(value, manifestHashes) {
+function validBaseline(value, manifestHashes, retainedNames) {
   if (!value || typeof value !== "object" || value.kind !== "platform_postgres_backup_continuity_baseline" || value.version !== 1) return undefined;
   if (typeof value.reason !== "string" || value.reason.trim().length < 8 || !normalizedTimestamp(value.approvedAt)) return undefined;
   const backup = typeof value.backup === "string" ? basename(value.backup) : "";
   const sha256 = normalizedSha256(value.sha256);
   const anchors = parseContinuityAnchors(value.continuityAnchors);
-  if (!backup || !sha256 || !anchors || manifestHashes.get(backup) !== sha256) return undefined;
-  return { backup, timestamp: backupTimestamp(backup), anchors };
+  const timestamp = backupTimestamp(backup);
+  if (!backup || !sha256 || !anchors || timestamp === undefined) return undefined;
+  if (manifestHashes.has(backup)) {
+    if (manifestHashes.get(backup) !== sha256) return undefined;
+  } else {
+    // An approved baseline carries the anchors established before the backup was retired.
+    // A retained backup or manifest still needs its original matching manifest digest.
+    const expectedManifest = backup.replace(/^foundry_platform-(\d{8}-\d{6})\.dump(?:\.enc)?$/u, "backup-manifest-$1.json");
+    if (retainedNames.has(backup) || retainedNames.has(expectedManifest)) return undefined;
+  }
+  return { backup, timestamp, anchors };
 }
 
 async function trustedManifestHashes(directory) {
@@ -112,18 +121,14 @@ async function trustedManifestHashes(directory) {
   return hashes;
 }
 
-export async function assessBackupContinuity(candidatePath) {
-  const candidate = await readBoundedJson(candidatePath);
-  const directory = dirname(candidatePath);
-  const manifests = await trustedManifestHashes(directory);
-  const current = validRestoreEvidence(candidate, manifests);
-  if (!current || current.timestamp === undefined) throw new Error("Candidate restore evidence is not bound to a trusted manifest and complete continuity anchors");
+async function continuityReferences(directory, manifests) {
   const entries = await readdir(directory, { withFileTypes: true });
-  const prior = [];
+  const retainedNames = new Set(entries.map((entry) => entry.name));
+  const references = [];
   for (const entry of entries.filter((item) => item.isFile() && /^restore-verification-.*\.json$/u.test(item.name))) {
     try {
       const evidence = validRestoreEvidence(await readBoundedJson(resolve(directory, entry.name)), manifests, true);
-      if (evidence && evidence.timestamp !== undefined && evidence.timestamp < current.timestamp) prior.push(evidence);
+      if (evidence && evidence.timestamp !== undefined) references.push(evidence);
     } catch {
       continue;
     }
@@ -131,14 +136,29 @@ export async function assessBackupContinuity(candidatePath) {
   for (const entry of entries.filter((item) => item.isFile()
     && (item.name === "platform-postgres-continuity-baseline.json"
       || /^platform-postgres-continuity-reset-baseline-\d{8}T\d{6}\.json$/u.test(item.name)))) {
-    const baseline = validBaseline(await readBoundedJson(resolve(directory, entry.name)), manifests);
+    const baseline = validBaseline(await readBoundedJson(resolve(directory, entry.name)), manifests, retainedNames);
     if (!baseline || baseline.timestamp === undefined) {
       throw new Error(`PostgreSQL continuity baseline ${entry.name} is malformed or is not bound to a trusted manifest`);
     }
-    if (baseline.timestamp < current.timestamp) prior.push(baseline);
+    references.push(baseline);
   }
-  prior.sort((left, right) => right.timestamp - left.timestamp);
-  const previous = prior[0];
+  return references.sort((left, right) => right.timestamp - left.timestamp);
+}
+
+export async function checkBackupContinuityReferences(directory) {
+  const manifests = await trustedManifestHashes(directory);
+  const [latest] = await continuityReferences(directory, manifests);
+  if (!latest) throw new Error("PostgreSQL backup continuity requires an approved baseline or a previously verified restore.");
+  return { status: "reference_available", backup: latest.backup };
+}
+
+export async function assessBackupContinuity(candidatePath) {
+  const candidate = await readBoundedJson(candidatePath);
+  const directory = dirname(candidatePath);
+  const manifests = await trustedManifestHashes(directory);
+  const current = validRestoreEvidence(candidate, manifests);
+  if (!current || current.timestamp === undefined) throw new Error("Candidate restore evidence is not bound to a trusted manifest and complete continuity anchors");
+  const previous = (await continuityReferences(directory, manifests)).find((reference) => reference.timestamp < current.timestamp);
   if (!previous) {
     return { version: 1, status: "baseline_required", matched: false, previousBackup: null, checks: [] };
   }
@@ -225,6 +245,11 @@ export async function approveBackupContinuityResetBaseline(
 
 async function main() {
   const args = process.argv.slice(2);
+  if (args[0] === "--preflight-directory") {
+    if (args.length !== 2) throw new Error("Usage: node platform_postgres_backup_continuity.mjs --preflight-directory <backup-directory>");
+    console.log(JSON.stringify(await checkBackupContinuityReferences(resolve(args[1]))));
+    return;
+  }
   if (args[0] === "approve-baseline") {
     const evidenceIndex = args.indexOf("--evidence");
     const reasonIndex = args.indexOf("--reason");

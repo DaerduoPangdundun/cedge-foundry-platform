@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import type { RegisteredToolDescriptor, ToolCallRecord, ToolResultRecord, ToolResultRef } from "#shared";
 import type { PlatformPersistenceService } from "./platform_persistence_service.js";
 import {
@@ -7,6 +8,10 @@ import {
 } from "./platform_persistence_helpers.js";
 import type { PlatformStorageOptions } from "./platform_storage.js";
 import type { PersistedToolResultRecord } from "./platform_core_audit_persistence.js";
+import type { PlatformBlobStore } from "./platform_blob_store.js";
+import { withCadDiagnosticArtifact } from "./cad_diagnostic_artifact.js";
+import { compactCadToolResultJson, restoreCadToolResultJsonOrder } from "./cad_tool_result_json_order.js";
+import { createPlatformPersistenceCommitGuard } from "./platform_execution_batch_commit.js";
 import {
   platformTenantScope,
   type PlatformTenantScope
@@ -21,16 +26,16 @@ interface ToolResultScope extends PlatformTenantScope {
 }
 
 function toolResultScopeFields(scope: ToolResultScope): Pick<ToolResultRecord, "projectId" | "resourceId" | "resourceType" | "projectBinding"> {
-  if (!scope.projectId || !scope.resourceId || !scope.resourceType) return {};
+  if (!scope.projectId) return {};
   return {
     projectId: scope.projectId,
-    resourceId: scope.resourceId,
-    resourceType: scope.resourceType,
-    projectBinding: {
+    ...(scope.resourceId ? { resourceId: scope.resourceId } : {}),
+    ...(scope.resourceType ? { resourceType: scope.resourceType } : {}),
+    ...(scope.resourceId && scope.resourceType ? { projectBinding: {
       projectId: scope.projectId,
       resourceId: scope.resourceId,
       resourceType: scope.resourceType
-    }
+    } } : {})
   };
 }
 
@@ -97,6 +102,12 @@ function compactObject(value: Record<string, unknown>): Record<string, unknown> 
 }
 
 export type ToolResultPreviewer = (result: unknown) => unknown;
+/** Internal caller policy; never derive this from a client tool argument. */
+export interface ToolResultSerializationPolicy {
+  preserveRawResultJson?: boolean;
+  artifactBlobStore?: PlatformBlobStore;
+  authorizeBeforeCommit?: () => Promise<void>;
+}
 
 export function previewToolResult(result: unknown): unknown {
   if (Array.isArray(result)) {
@@ -164,14 +175,19 @@ export async function writeToolResult(
   previewer: ToolResultPreviewer = previewToolResult,
   storage: PlatformStorageOptions = {},
   persistence?: PlatformPersistenceService,
-  scope: ToolResultScope = {}
+  scope: ToolResultScope = {},
+  serializationPolicy: ToolResultSerializationPolicy = {}
 ): Promise<{ record: ToolResultRecord; ref: ToolResultRef; preview: unknown }> {
   const persistenceService = requireToolResultPersistence(persistence, "tool results");
   const resultId = randomUUID();
   const createdAt = new Date().toISOString();
-  const resultBytes = Buffer.from(JSON.stringify(result), "utf8");
+  const storedResult = serializationPolicy.artifactBlobStore
+    ? await externalizeCadArtifacts(await withCadDiagnosticArtifact(result), resultId, scope, serializationPolicy.artifactBlobStore)
+    : result;
+  const resultJson = JSON.stringify(storedResult);
+  const resultBytes = Buffer.from(resultJson, "utf8");
   const hash = sha256(resultBytes);
-  const preview = previewer(result);
+  const preview = previewer(storedResult);
   const scopeFields = toolResultScopeFields(scope);
   const tenant = platformTenantScope(scope);
   const record: ToolResultRecord = {
@@ -181,18 +197,30 @@ export async function writeToolResult(
     tool,
     toolCall,
     input,
-    result,
+    result: storedResult,
     bytes: resultBytes.length,
     sha256: hash
   };
   const namespace = toolResultPersistenceNamespace(storage);
   const storageUri = `platform://${namespace}/${TOOL_RESULTS_AREA}/${resultId}`;
+  const authorize = serializationPolicy.authorizeBeforeCommit;
+  let authorizationFailure: {error: unknown} | undefined;
+  const guard = authorize ? createPlatformPersistenceCommitGuard(async () => {
+    try {
+      await authorize();
+    } catch (error) {
+      authorizationFailure = {error};
+      throw error;
+    }
+  }, {beforeCommitOnly: true}) : undefined;
   try {
-    const payload: PersistedToolResultRecord = {
-      ...record,
-      preview,
-      storageUri
-    };
+    const payload: PersistedToolResultRecord = { ...record, storageUri };
+    if (serializationPolicy.preserveRawResultJson === true) {
+      payload.result = JSON.parse(resultJson);
+      payload.rawResultJson = tool.name === "agent.cad"
+        ? compactCadToolResultJson(payload.result, resultJson, resultBytes.length)
+        : resultJson;
+    }
     await persistenceService.writeBatch([
       {
         kind: "tool-result.upsert",
@@ -216,12 +244,16 @@ export async function writeToolResult(
             toolboxId: tool.toolboxId,
             bytes: record.bytes,
             sha256: record.sha256,
-            storageUri
+            storageUri,
+            ...(storedResult && typeof storedResult === "object" && "kind" in storedResult
+              && storedResult.kind === "platform_operation_result" && "operation" in storedResult
+              ? { operation: storedResult.operation } : {})
           }
         }
       }
-    ]);
+    ], guard ? {guard} : undefined);
   } catch (error) {
+    if (authorizationFailure && Object.is(authorizationFailure.error, error)) throw error;
     rethrowConfiguredPersistenceError(persistenceService, error, "Persist tool-result");
   }
   return {
@@ -234,6 +266,56 @@ export async function writeToolResult(
     },
     preview
   };
+}
+
+async function externalizeCadArtifacts(
+  value: unknown,
+  resultId: string,
+  scope: ToolResultScope,
+  blobStore: PlatformBlobStore
+): Promise<unknown> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return value;
+  const record = value as Record<string, unknown>;
+  if (!Array.isArray(record.artifacts)) return value;
+  const artifacts = await Promise.all(record.artifacts.map(async (item, artifactIndex) => {
+    if (!item || typeof item !== "object" || Array.isArray(item)) return item;
+    const artifact = item as Record<string, unknown>;
+    if (artifact.kind !== "cad_scene" && artifact.kind !== "cad_partial_scene" && artifact.kind !== "cad_diagnostics") return item;
+    const binaryPayload = artifact.encoding === "gzip" && Buffer.isBuffer(artifact.payloadBytes)
+      ? artifact.payloadBytes
+      : undefined;
+    const legacyPayload = artifact.encoding === "gzip+base64" && typeof artifact.data === "string" && artifact.data
+      ? Buffer.from(artifact.data, "base64")
+      : undefined;
+    const content = binaryPayload ?? legacyPayload;
+    if (!content) return item;
+    const blob = await blobStore.write({
+      collection: "tool-result-artifacts",
+      content,
+      fileName: `${resultId}-${artifactIndex}.${artifact.kind === "cad_diagnostics" ? "cad-diagnostics" : "cad-scene"}.json.gz`,
+      mediaType: "application/gzip",
+      metadata: { resultId, artifactIndex, kind: artifact.kind }
+    });
+    const query = new URLSearchParams();
+    if (scope.projectId) query.set("projectId", scope.projectId);
+    if (scope.resourceId) query.set("resourceId", scope.resourceId);
+    if (scope.resourceType) query.set("resourceType", scope.resourceType);
+    const { data: _data, payloadBytes: _payloadBytes, ...artifactMetadata } = artifact;
+    return {
+      ...artifactMetadata,
+      encoding: "gzip",
+      compressedBytes: content.byteLength,
+      payload: {
+        kind: "tool_result_artifact",
+        blobRef: blob.blobRef,
+        sha256: blob.sha256,
+        sizeBytes: blob.sizeBytes,
+        mediaType: "application/gzip",
+        url: `/api/tool-results/${encodeURIComponent(resultId)}/artifacts/${artifactIndex}${query.size ? `?${query}` : ""}`
+      }
+    };
+  }));
+  return { ...record, artifacts };
 }
 
 export async function readToolResult(
@@ -256,7 +338,23 @@ export async function readToolResult(
     if (hasScopeFilters(filters) && !toolResultScopeMatches(record, filters)) {
       return null;
     }
-    const { preview: _preview, storageUri: _storageUri, ...stored } = record;
+    const { preview: _preview, storageUri: _storageUri, rawResultJson, ...stored } = record;
+    if (rawResultJson !== undefined) {
+      const legacyJson = typeof rawResultJson === "string";
+      if (!legacyJson && stored.tool.name !== "agent.cad") throw new Error("Tool result integrity: original JSON is invalid");
+      const restored = legacyJson ? undefined : restoreCadToolResultJsonOrder(stored.result, rawResultJson);
+      const originalBytes = Buffer.from(legacyJson ? rawResultJson : JSON.stringify(restored), "utf8");
+      if (originalBytes.length !== stored.bytes || sha256(originalBytes) !== stored.sha256)
+        throw new Error("Tool result integrity: original bytes or SHA256 do not match the seal");
+      if (legacyJson) {
+        const original: unknown = JSON.parse(rawResultJson);
+        if (!isDeepStrictEqual(original, stored.result))
+          throw new Error("Tool result integrity: original JSON differs from the stored JSONB value");
+        stored.result = original;
+      } else {
+        stored.result = restored;
+      }
+    }
     return stored;
   } catch (error) {
     rethrowConfiguredPersistenceError(persistenceService, error, "Read tool-result");

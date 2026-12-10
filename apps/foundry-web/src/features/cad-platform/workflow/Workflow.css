@@ -1,0 +1,22 @@
+/* Ordered composition; each source rule and its cascade order are preserved. */
+@import "./styles/foundation.css";
+@import "./styles/electrical-and-responsive.css";
+@import "./styles/drawing-review.css";
+@import "./styles/viewport-and-shell.css";
+@import "./styles/task-wizard.css";
+@import "./styles/workspace-bar.css";
+@import "./styles/georeference.css";
+@import "./styles/ocr.css";
+@import "./styles/pdf-native.css";
+@import "./components/DrawingDirectory.css";
+@import "./pdf/components/PdfAlignmentAnchorPreview.css";
+@import "./pdf/components/PdfComparisonCoverage.css";
+@import "./pdf/components/PdfComparisonPanel.css";
+@import "./pdf/components/PdfComparisonRange.css";
+@import "./pdf/components/PdfComparisonTextMatches.css";
+@import "./pdf/components/PdfHybridRegionReview.css";
+@import "./pdf/components/PdfNativeComparison.css";
+@import "./pdf/components/PdfNativeTextSearch.css";
+@import "./pdf/components/PdfOperatorSheetReview.css";
+@import "./components/TaskPlannerPanel.css";
+@import "./styles/native-embedding.css";

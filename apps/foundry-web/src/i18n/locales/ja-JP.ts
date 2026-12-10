@@ -13,7 +13,6 @@ import governanceMessages from "../catalogs/ja-JP/governance.json";
 import logicMessages from "../catalogs/ja-JP/logic.json";
 import machineryMessages from "../catalogs/ja-JP/machinery.json";
 import mapMessages from "../catalogs/ja-JP/map.json";
-import marketingMessages from "../catalogs/ja-JP/marketing.json";
 import marketplaceMessages from "../catalogs/ja-JP/marketplace.json";
 import modelStudioMessages from "../catalogs/ja-JP/model-studio.json";
 import notepadMessages from "../catalogs/ja-JP/notepad.json";
@@ -29,7 +28,7 @@ import workflowLineageMessages from "../catalogs/ja-JP/workflow-lineage.json";
 import workshopMessages from "../catalogs/ja-JP/workshop.json";
 
 export const jaJP = {
-  ...shellMessages, ...authMessages, ...marketingMessages, ...controlPanelMessages,
+  ...shellMessages, ...authMessages, ...controlPanelMessages,
   ...aipControlMessages, ...governanceMessages, ...resourceManagementMessages,
   ...dataConnectionMessages, ...datasetPreviewMessages, ...pipelineMessages,
   ...analysisMessages, ...logicMessages, ...agentStudioMessages, ...filesMessages,

@@ -86,8 +86,7 @@ import {
   PlatformMemoryLongTurnIngestJobPageOptions, PlatformMemoryLongTurnIngestJobQueuePointerPageOptions,
   PlatformMemorySettingsRecord, PersistedToolResultRecord,
   AiScenarioRunRecord, SqlStudioWorkspaceStateRecord,
-  SqlStudioHistoryItem, PersistedCheckoutIntentRecord,
-  PersistedSubscriptionRecord, PlatformSubscriptionPersistence,
+  SqlStudioHistoryItem,
   PlatformAssetGraphPersistedSnapshot, platformAssetGraphPersistedSnapshot,
   PlatformResourceManagementPersistence, platformAgentJobHasRuntimeContinuationClaimAffinity,
   PlatformAgentProviderUsageState, PlatformAgentRuntimeSessionFileRecord,
@@ -122,11 +121,11 @@ import {
 } from "./platform_persistence_memory_dependencies.test_support.js";
 import type { SimulationScenario } from "#shared/simulation";
 import type { OntologyManagerStateWrite } from "../../ontology/manager/ontology_manager_persistence.js";
+import { ontologyDefinitionScopeIdentity } from "../../ontology/storage/platform_ontology_definition_persistence.js";
 import {
   compareProjectResourceFileMetadata, compareProjectResourceFileCursor,
   compareProjectResourceFileTransaction, compareProjectResourceFileTransactionCursor,
   compareProjectResourceFileBranch, projectResourceFileTransactionViewKey,
-  subscriptionKey, subscriptionCheckoutIntentKey,
   resourceManagementKey, resourceManagementKeyPrefix,
   listMemoryResourceManagementRecords, boundedResourceManagementLimit,
   recordKey, valueKey,
@@ -192,7 +191,7 @@ import {
   writeOutboxEligibleForDrain, validIsoDate,
   tenantOrganizationId, tenantSpaceId,
 } from "./platform_persistence_memory_helpers_objects.test_support.js";
-import type { PlatformProjectOntologyResourceAccessStoredPolicy } from "../../platform/projects/platform_project_resource_persistence.js";
+import type { PlatformProjectOntologyResourceAccessStoredPolicy } from "../../platform/projects/resources/platform_project_resource_persistence.js";
 
 export function createMemoryPlatformPersistenceContext() {
   const records = new Map<string, PlatformPersistenceRecord<unknown>>();
@@ -289,14 +288,12 @@ export function createMemoryPlatformPersistenceContext() {
   const dataConnectionMirroredDatasetRowTombstones = new Map<string, DataConnectionMirroredDatasetRowRecord>();
   const dataConnectionMirroredDatasetRowEvents = new Map<string, DataConnectionMirroredDatasetRowEventRecord>();
   const dataConnectionWriteBackProposals = new Map<string, DataConnectionWriteBackProposalRecord>();
-  const agentSessions = new Map<string, AgentSessionRecord>();
   const toolResults = new Map<string, PersistedToolResultRecord>();
   const memorySettings = new Map<string, PlatformMemorySettingsRecord>();
   const memoryEntries = new Map<string, PlatformMemoryEntry>();
   const memoryProposals = new Map<string, PlatformMemoryProposalRecord>();
   const memorySkills = new Map<string, PlatformMemorySkillRecord>();
   const memoryLongTurnIngestJobs = new Map<string, { payload: unknown; status: string; createdAt: string; updatedAt: string }>();
-  const memoryLongTurnIngestJobQueuePointers = new Map<string, { payload: unknown; status: string; createdAt: string; updatedAt: string }>();
   const scenarioRuns = new Map<string, AiScenarioRunRecord>();
   const simulationScenarios = new Map<string, SimulationScenario>();
   const aipControlSettings = new Map<string, StoredAipControlSettings>();
@@ -318,8 +315,6 @@ export function createMemoryPlatformPersistenceContext() {
   const projectResourceFileBranches = new Map<string, PlatformProjectResourceFileBranchRecord[]>();
   const writeProposals = new Map<string, WriteProposalRecord>();
   const writeExecutionOutbox = new Map<string, WriteExecutionOutboxRecord>();
-  const subscriptions = new Map<string, PersistedSubscriptionRecord>();
-  const subscriptionCheckoutIntents = new Map<string, PersistedCheckoutIntentRecord>();
   const resourceManagementAipUsage = new Map<string, ResourceManagementAipUsageRecord>();
   const resourceManagementUsage = new Map<string, ResourceManagementUsageRecord>();
   const resourceManagementBudgets = new Map<string, ResourceManagementBudgetRecord>();
@@ -448,19 +443,14 @@ export function createMemoryPlatformPersistenceContext() {
   };
 
   const ontologyDefinitionKey = (
-    definition: Pick<PlatformOntologyDefinitionProjection, "namespace" | "status" | "draftId" | "publishedVersion" | "definitionType" | "definitionId" | "organizationId" | "spaceId">
+    definition: PlatformOntologyDefinitionProjection
   ): string => {
     const tenant = platformTenantScope(definition);
-    return [
-    tenant.organizationId,
-    tenant.spaceId,
-    definition.namespace,
-    definition.status,
-    definition.draftId,
-    definition.publishedVersion,
-    definition.definitionType,
-    definition.definitionId
-    ].join("::");
+    return JSON.stringify([
+      tenant.organizationId, tenant.spaceId, definition.namespace, definition.status,
+      definition.draftId, definition.publishedVersion, definition.definitionType, definition.definitionId,
+      ...ontologyDefinitionScopeIdentity(definition)
+    ]);
   };
 
   const replaceOntologyDefinitions = (operation: PlatformOntologyDefinitionReplaceOperation): void => {
@@ -478,6 +468,7 @@ export function createMemoryPlatformPersistenceContext() {
       }
     }
     for (const definition of operation.definitions) {
+      const [projectId, resourceId, resourceType] = ontologyDefinitionScopeIdentity(definition);
       const projection: PlatformOntologyDefinitionProjection = {
         organizationId: tenant.organizationId,
         spaceId: tenant.spaceId,
@@ -491,9 +482,9 @@ export function createMemoryPlatformPersistenceContext() {
         publishedVersion: operation.publishedVersion,
         publishedAt: operation.publishedAt,
         updatedAt: operation.updatedAt,
-        ...(definition.projectId ? { projectId: definition.projectId } : {}),
-        ...(definition.resourceId ? { resourceId: definition.resourceId } : {}),
-        ...(definition.resourceType ? { resourceType: definition.resourceType } : {}),
+        ...(projectId ? { projectId } : {}),
+        ...(resourceId ? { resourceId } : {}),
+        ...(resourceType ? { resourceType } : {}),
         ...(definition.resourceName ? { resourceName: definition.resourceName } : {}),
         ...(definition.projectBinding ? { projectBinding: definition.projectBinding } : {}),
         payload: definition.payload
@@ -520,8 +511,16 @@ export function createMemoryPlatformPersistenceContext() {
   const replaceOntologyHealthObservations = (operation: PlatformOntologyHealthObservationsReplaceOperation): void => {
     const prefix = `${memoryKeyPrefix(operation)}\0`;
     const activeIssueIds = new Set(operation.observations.map((observation) => observation.issueId));
+    const resolution = operation.resolution;
+    const evaluatedAt = Date.parse(operation.evaluatedAt);
     for (const [key, observation] of ontologyHealthObservations.entries()) {
       if (!key.startsWith(prefix) || activeIssueIds.has(observation.issueId)) continue;
+      if (Date.parse(observation.lastObservedAt) > evaluatedAt) continue;
+      if (resolution && (!resolution.codes.includes(observation.code) || !resolution.resourceKinds.includes(observation.resourceKind))) continue;
+      if (resolution?.resources && !resolution.resources.some((target) =>
+        target.resourceKind === observation.resourceKind && target.resourceId === observation.resourceId
+        && isDeepStrictEqual(target.resourceScope, observation.resourceScope)
+        && !target.exceptCodes?.includes(observation.code))) continue;
       if (observation.status === "open" || observation.status === "acknowledged") {
         ontologyHealthObservations.set(key, {
           ...observation,
@@ -533,6 +532,8 @@ export function createMemoryPlatformPersistenceContext() {
     for (const incoming of operation.observations) {
       const key = memoryKey({ ...operation, id: incoming.issueId });
       const existing = ontologyHealthObservations.get(key);
+      if (existing && Math.max(Date.parse(existing.lastObservedAt), Date.parse(existing.resolvedAt ?? existing.lastObservedAt))
+        > Date.parse(incoming.lastObservedAt)) continue;
       ontologyHealthObservations.set(key, {
         ...incoming,
         ...(operation.activeVersionId ? { ontologyVersionId: operation.activeVersionId } : {}),
@@ -622,14 +623,14 @@ export function createMemoryPlatformPersistenceContext() {
     dataConnectionSourceMirrorAlertSubscriptions, dataConnectionSourceMirrorAlertNotifications,
     dataConnectionMirrorSchemaSnapshots, dataConnectionMirrorSchemaReviews, dataConnectionMirroredDatasetRows,
     dataConnectionMirroredDatasetRowTombstones, dataConnectionMirroredDatasetRowEvents,
-    dataConnectionWriteBackProposals, agentSessions, toolResults,
+    dataConnectionWriteBackProposals, toolResults,
     memorySettings, memoryEntries, memoryProposals, memorySkills,
-    memoryLongTurnIngestJobs, memoryLongTurnIngestJobQueuePointers, scenarioRuns, simulationScenarios, aipControlSettings,
+    memoryLongTurnIngestJobs, scenarioRuns, simulationScenarios, aipControlSettings,
     sqlStudioStates, sqlStudioHistory, applicationWorkbenchApps, applicationWorkbenchVersions,
     modelStudioModels, modelStudioTrainingJobs, modelResourceRegistries, platformSecrets,
     marketplaceInstallations, workshopDrafts, workshopPublishedApps, controlPanelApprovals,
     projectResourceFiles, projectResourceFileTransactions, projectResourceFileTransactionViews, projectResourceFileBranches,
-    writeProposals, writeExecutionOutbox, subscriptions, subscriptionCheckoutIntents,
+    writeProposals, writeExecutionOutbox,
     resourceManagementAipUsage, resourceManagementUsage, resourceManagementBudgets, resourceManagementAnomalyDetectors,
     resourceManagementResourceQueues, governedWriteEvents, materializationJobs, pipelineEventReplayGovernanceStatuses,
     pipelineEventReplayGovernanceAlerts, pipelineEventReplayGovernanceRuns, status, rememberProjectResourceFileTransaction,

@@ -136,6 +136,7 @@ export function scalarText(value: unknown): string | null {
 }
 
 export function finiteMetricValue(value: unknown): number | null {
+  if (typeof value !== "number" && (typeof value !== "string" || !value.trim())) return null;
   const numeric = typeof value === "number" ? value : Number(value);
   return Number.isFinite(numeric) ? numeric : null;
 }

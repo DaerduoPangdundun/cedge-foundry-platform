@@ -32,7 +32,7 @@ export function loadMapLogicRegistry(
   signal?: AbortSignal
 ): Promise<LogicRegistryResponse> {
   return apiGet<LogicRegistryResponse>(
-    withProjectIdQuery("/api/v1/logic/functions", scope.projectId),
+    withProjectIdQuery("/api/logic/functions", scope.projectId),
     { signal }
   );
 }
@@ -44,7 +44,7 @@ export async function loadMapLogicFunction(
 ): Promise<LogicFunctionDefinition> {
   const response = await apiGet<LogicFunctionResponse>(
     withProjectIdQuery(
-      `/api/v1/logic/functions/${encodeURIComponent(functionId)}`,
+      `/api/logic/functions/${encodeURIComponent(functionId)}`,
       scope.projectId
     ),
     { signal }
@@ -58,7 +58,7 @@ export function runMapLogicFunction(
   signal?: AbortSignal
 ): Promise<LogicFunctionRunResponse> {
   return apiPost<LogicFunctionRunResponse>(
-    withProjectIdQuery("/api/v1/logic/runs", scope.projectId),
+    withProjectIdQuery("/api/logic/runs", scope.projectId),
     request,
     { signal }
   );

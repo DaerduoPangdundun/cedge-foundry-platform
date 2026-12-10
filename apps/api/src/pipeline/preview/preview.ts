@@ -15,22 +15,17 @@ import type {
   PipelineTrainedModelPreviewRequest,
   PipelineUnionPreviewRequest
 } from "#shared/pipeline";
-import { PIPELINE_UNION_MAX_INPUTS } from "#shared/pipeline";
+import { PIPELINE_UNION_MAX_INPUTS, pipelineRelationalJoinKeyIndexes, pipelineRelationalJoinRows } from "#shared/pipeline";
 import type {
   PlatformDataConnectionService,
   PlatformModelStudioService
 } from "../../core/runtime/platform_runtime_services.js";
-import type { PlatformProjectContextFilters } from "../../platform/projects/project_context_filtering.js";
+import type { PlatformProjectContextFilters } from "../../platform/projects/access/project_context_filtering.js";
 import type { DataConnectionProjectScope } from "../../data_connection/scope/project_scope.js";
-import type {
-  DataConnectionMirrorDatasetPersistence,
-  DataConnectionMirroredDatasetRowCursor,
-  DataConnectionMirroredDatasetRowFilters
-} from "../../data_connection/storage/data_connection_mirror_dataset_persistence.js";
+import type { DataConnectionMirrorDatasetPersistence } from "../../data_connection/storage/data_connection_mirror_dataset_persistence.js";
 import { resolvePipelineModelReference } from "../core/model_reference.js";
 import {
   pipelineConnectorSyncAliasCandidates,
-  pipelineConnectorSyncMaterializationSourceIds,
   preferredPipelineConnectorSyncMirrorCandidate
 } from "../sync/connector_sync_aliases.js";
 import { pipelinePreviewRowLimit } from "./preview_limit.js";
@@ -39,7 +34,9 @@ import {
   buildPythonFunctionPreview,
   type PipelinePythonFunctionUdfExecutor,
 } from "./python_function_preview_dispatch.js";
-import { mergePipelineSecurity, pipelineSourceSecurity } from "./preview_security.js";
+import { mergePipelineSecurity, mergePipelineSecurityValues, pipelineSourceSecurity } from "./preview_security.js";
+import { IncompletePipelineSnapshotError, readPipelineMaterializationSnapshot } from "./materialization_snapshot.js";
+import { mirrorRowMatchesSync, readPipelineMirrorCandidates } from "./mirror_rows.js";
 type PipelinePreviewScope = PlatformProjectContextFilters & DataConnectionProjectScope;
 interface PipelineMirrorPreviewOptions {
   mirrorDataset?: DataConnectionMirrorDatasetPersistence;
@@ -106,29 +103,34 @@ function syncReadModeDiagnostics(request: PipelinePreviewRequest): string[] {
     : [];
 }
 
-function previewColumns(preview: DataConnectionSourcePreviewResponse, sourceId: string, prefix = ""): PipelinePreviewColumn[] {
-  return preview.fields.map((field) => ({
-    key: `${prefix}${field.name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "") || "field"}`,
-    label: prefix ? `${prefix}${field.name}` : field.name,
-    type: field.type,
-    origin: field.origin,
-    sourceId,
-    sourceField: field.sourceField,
-    ontologyDataSourceId: field.ontologyDataSourceId
-  }));
+function previewColumns(preview: DataConnectionSourcePreviewResponse, sourceId: string): PipelinePreviewColumn[] {
+  const seenKeys = new Set<string>();
+  return preview.fields.map((field) => {
+    const key = uniqueColumnKey(schemaColumnKey(field.name), seenKeys);
+    seenKeys.add(key);
+    return {
+      key,
+      label: field.name,
+      type: field.type,
+      origin: field.origin,
+      sourceId,
+      sourceField: field.sourceField,
+      ontologyDataSourceId: field.ontologyDataSourceId
+    };
+  });
 }
 
-function prefixedColumns(columns: PipelinePreviewColumn[], prefix: string): PipelinePreviewColumn[] {
-  if (!prefix) return columns;
-  return columns.map((column) => ({
-    ...column,
-    key: `${prefix}${column.key}`,
-    label: `${prefix}${column.label}`
-  }));
+function rightJoinColumns(left: PipelinePreviewColumn[], right: PipelinePreviewColumn[]): PipelinePreviewColumn[] {
+  const seenKeys = new Set(left.map((column) => column.key));
+  return right.map((column) => {
+    const key = uniqueColumnKey(`right_${column.key}`, seenKeys);
+    seenKeys.add(key);
+    return { ...column, key, label: `right_${column.label}` };
+  });
 }
 
 function schemaColumnKey(value: string): string {
-  return value.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "") || "field";
+  return value.normalize("NFC").toLowerCase().replace(/[^\p{L}\p{N}\p{M}]+/gu, "_").replace(/^_|_$/g, "") || "field";
 }
 
 function modelSchemaColumns(
@@ -191,11 +193,18 @@ function dataConnectionPreviewScope(scope: PipelinePreviewScope): PipelinePrevie
 
 async function sourcePreview(
   dataConnection: PlatformDataConnectionService,
-  registry: DataConnectionRegistryResponse,
   sourceId: string,
   request: PipelinePreviewRequest,
-  scope: PipelinePreviewScope
+  scope: PipelinePreviewScope,
+  options: PipelineMirrorPreviewOptions
 ): Promise<DataConnectionSourcePreviewResponse | null> {
+  if (options.purpose === "materialization") {
+    return readPipelineMaterializationSnapshot(
+      (page) => dataConnection.sourcePreview(sourceId, page, scope),
+      { fieldNames: request.fieldNames },
+      `source ${sourceId}`
+    );
+  }
   return dataConnection.sourcePreview(sourceId, {
     fieldNames: request.fieldNames,
     limit: previewLimit(request)
@@ -208,12 +217,13 @@ async function buildSourcePreview(
   request: PipelinePreviewRequest,
   scope: PipelinePreviewScope,
   sourceId: string,
+  options: PipelineMirrorPreviewOptions,
   titleHint?: string
 ): Promise<PipelinePreviewResponse> {
-  const preview = await sourcePreview(dataConnection, registry, sourceId, request, scope);
+  const preview = await sourcePreview(dataConnection, sourceId, request, scope, options);
   if (!preview) return emptyPreview(request, [`Unknown source: ${sourceId}`]);
   const generatedAt = new Date().toISOString();
-  const rows = sampledRows(preview.rows, request);
+  const rows = sampledRows(preview.rows, request, options.purpose === "materialization");
   return {
     ok: true,
     kind: "pipeline_preview",
@@ -242,34 +252,6 @@ async function buildSourcePreview(
 
 type PipelinePreviewSync = DataConnectionRegistryResponse["syncs"][number];
 
-async function mirrorRowsForSource(
-  options: PipelineMirrorPreviewOptions,
-  filters: DataConnectionMirroredDatasetRowFilters,
-  scanLimit: number
-): Promise<DataConnectionMirroredDatasetRowRecord[]> {
-  if (!options.mirrorDataset) return [];
-  const rows: DataConnectionMirroredDatasetRowRecord[] = [];
-  let cursor: DataConnectionMirroredDatasetRowCursor | undefined;
-  let previousCursorKey: string | undefined;
-  do {
-    const page = await options.mirrorDataset.listRowsPage(options.namespace, {
-      activeOnly: true,
-      limit: scanLimit,
-      ...(cursor ? { cursor } : {}),
-      filters
-    });
-    rows.push(...page.rows);
-    if (options.purpose !== "materialization" || !page.nextCursor) break;
-    const nextCursorKey = `${page.nextCursor.updatedAt}\u0000${page.nextCursor.rowId}`;
-    if (nextCursorKey === previousCursorKey) {
-      throw new Error("Pipeline mirror materialization cursor did not advance.");
-    }
-    previousCursorKey = nextCursorKey;
-    cursor = page.nextCursor;
-  } while (cursor);
-  return rows;
-}
-
 async function buildMirrorSyncPreview(
   registry: DataConnectionRegistryResponse,
   request: PipelinePreviewRequest,
@@ -277,33 +259,18 @@ async function buildMirrorSyncPreview(
   sync: PipelinePreviewSync,
   options: PipelineMirrorPreviewOptions
 ): Promise<PipelinePreviewResponse | null> {
-  if (!options.mirrorDataset || !scope.projectId) return null;
-  const previewScope = dataConnectionPreviewScope(scope);
+  const { mirrorDataset, namespace } = options;
+  if (!mirrorDataset || !scope.projectId) return null;
+  const materialization = options.purpose === "materialization";
   const scanLimit = Math.max(PIPELINE_MIRROR_PREVIEW_ROW_SCAN_LIMIT, previewLimit(request));
   const candidates = [
     sync,
     ...pipelineConnectorSyncAliasCandidates(sync, registry.syncs)
   ];
-  const materializedCandidates: Array<{
-    sync: PipelinePreviewSync;
-    rows: DataConnectionMirroredDatasetRowRecord[];
-  }> = [];
-  const scannedSourceIds = new Set<string>();
-  for (const candidate of candidates) {
-    const rows: DataConnectionMirroredDatasetRowRecord[] = [];
-    for (const sourceId of pipelineConnectorSyncMaterializationSourceIds(candidate)) {
-      if (scannedSourceIds.has(sourceId)) continue;
-      scannedSourceIds.add(sourceId);
-      const sourceRows = await mirrorRowsForSource(options, {
-        projectId: previewScope.projectId,
-        sourceId,
-        ...(previewScope.organizationId ? { organizationId: previewScope.organizationId } : {}),
-        ...(previewScope.spaceId ? { spaceId: previewScope.spaceId } : {})
-      }, scanLimit);
-      rows.push(...sourceRows.filter((row) => mirrorRowMatchesSync(row, candidate)));
-    }
-    materializedCandidates.push({ sync: candidate, rows });
-  }
+  const materializedCandidates = await readPipelineMirrorCandidates({
+    candidates, persistence: mirrorDataset, namespace, scanLimit, materialization,
+    filters: { projectId: scope.projectId, organizationId: scope.organizationId, spaceId: scope.spaceId }
+  });
   const selectedMirror = preferredPipelineConnectorSyncMirrorCandidate(materializedCandidates);
   const matchingRows = selectedMirror?.rows ?? [];
   const matchingSyncIds = new Set(selectedMirror ? [selectedMirror.sync.id] : []);
@@ -346,10 +313,10 @@ async function buildMirrorSyncPreview(
       actionability: "actionable_snapshot",
       sourceIds,
       syncIds: [...new Set([sync.id, ...matchingSyncIds])],
-      security: mergePipelineSecurity(
+      security: mergePipelineSecurityValues([
         ...sourceIds.map((sourceId) => pipelineSourceSecurity(registry, sourceId)),
         ...sampledRowRecords.map((row) => row.security)
-      ),
+      ]),
       diagnostics: [
         ...samplingDiagnostics(request),
         ...syncReadModeDiagnostics(request),
@@ -366,19 +333,6 @@ async function buildMirrorSyncPreview(
   };
 }
 
-function mirrorRowMatchesSync(row: DataConnectionMirroredDatasetRowRecord, sync: PipelinePreviewSync): boolean {
-  if (!pipelineConnectorSyncMaterializationSourceIds(sync).includes(row.sourceId)) return false;
-  if (row.mirrorId.includes(sync.id)) return true;
-  if (row.sourcePrimaryKey.includes(sync.id)) return true;
-  const refs = new Set((sync.objectRefs ?? []).filter((ref) => ref && ref !== sync.sourceId));
-  return Boolean(
-    (row.targetObjectTypeId && refs.has(row.targetObjectTypeId))
-    || (row.targetDatasetId && refs.has(row.targetDatasetId))
-    || row.targetDatasetId === sync.target
-    || row.targetObjectTypeId === sync.target
-  );
-}
-
 function mirrorPreviewColumns(
   rows: DataConnectionMirroredDatasetRowRecord[],
   sourceId: string,
@@ -392,9 +346,9 @@ function mirrorPreviewColumns(
     for (const [label, value] of Object.entries(row.payload)) {
       if (columnKeyByLabel.has(label)) continue;
       const key = uniqueColumnKey(schemaColumnKey(label), seen);
-      if (wanted && !wanted.has(label.toLowerCase()) && !wanted.has(key.toLowerCase())) continue;
       seen.add(key);
       columnKeyByLabel.set(label, key);
+      if (wanted && !wanted.has(label.toLowerCase()) && !wanted.has(key.toLowerCase())) continue;
       columns.push({
         key,
         label,
@@ -511,11 +465,16 @@ async function buildSyncPreview(
         : mirrorPreview;
     }
   }
-  const preview = await dataConnection.syncPreview?.(syncId, {
+  const previewRequest = {
     fieldNames: request.fieldNames,
-    limit: previewLimit(request),
     transactionType: syncReadModeTransactionType(request)
-  }, dataConnectionPreviewScope(scope));
+  };
+  const previewScope = dataConnectionPreviewScope(scope);
+  const preview = options.purpose === "materialization"
+    ? await readPipelineMaterializationSnapshot(
+      (page) => dataConnection.syncPreview?.(syncId, page, previewScope), previewRequest, `sync ${syncId}`
+    )
+    : await dataConnection.syncPreview?.(syncId, { ...previewRequest, limit: previewLimit(request) }, previewScope);
   if (!preview) {
     return emptyPreview(request, [
       ...samplingDiagnostics(request),
@@ -525,7 +484,7 @@ async function buildSyncPreview(
     ]);
   }
   const generatedAt = new Date().toISOString();
-  const rows = sampledRows(preview.rows, request);
+  const rows = sampledRows(preview.rows, request, options.purpose === "materialization");
   return {
     ok: true,
     kind: "pipeline_preview",
@@ -551,94 +510,6 @@ async function buildSyncPreview(
       ]
     }
   };
-}
-
-function normalizedJoinKey(value: string): string {
-  return value
-    .trim()
-    .normalize("NFKC")
-    .toLocaleLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, "_")
-    .replace(/^_|_$/gu, "");
-}
-
-function joinColumnAliases(column: PipelinePreviewColumn): Set<string> {
-  return new Set([column.key, column.label, column.sourceField ?? ""]
-    .map(normalizedJoinKey)
-    .filter(Boolean));
-}
-
-function joinColumnIndex(columns: PipelinePreviewColumn[], requested: string): number {
-  const normalized = normalizedJoinKey(requested);
-  return columns.findIndex((column) => joinColumnAliases(column).has(normalized));
-}
-
-function configuredJoinKey(value: string | undefined): string | undefined {
-  const trimmed = value?.trim();
-  return trimmed && trimmed.toLocaleLowerCase() !== "auto" ? trimmed : undefined;
-}
-
-function relationalJoinKeyIndexes(
-  leftColumns: PipelinePreviewColumn[],
-  rightColumns: PipelinePreviewColumn[],
-  join: PipelineJoinPreviewRequest
-): { left: number; right: number } | null {
-  const configuredLeftKey = configuredJoinKey(join.leftKey);
-  const configuredRightKey = configuredJoinKey(join.rightKey);
-  const leftRequested = configuredLeftKey || configuredRightKey;
-  const rightRequested = configuredRightKey || configuredLeftKey;
-  if (leftRequested && rightRequested) {
-    const left = joinColumnIndex(leftColumns, leftRequested);
-    const right = joinColumnIndex(rightColumns, rightRequested);
-    return left >= 0 && right >= 0 ? { left, right } : null;
-  }
-  for (let left = 0; left < leftColumns.length; left += 1) {
-    const aliases = joinColumnAliases(leftColumns[left]!);
-    const right = rightColumns.findIndex((column) => [...joinColumnAliases(column)].some((alias) => aliases.has(alias)));
-    if (right >= 0) return { left, right };
-  }
-  return null;
-}
-
-function relationalJoinRows(
-  leftRows: string[][],
-  rightRows: string[][],
-  leftKeyIndex: number,
-  rightKeyIndex: number,
-  joinType: "inner" | "left" | "right" | "full",
-  leftWidth: number,
-  rightWidth: number
-): string[][] {
-  const rightIndexesByKey = new Map<string, number[]>();
-  rightRows.forEach((row, index) => {
-    const key = row[rightKeyIndex] ?? "";
-    if (!key) return;
-    const indexes = rightIndexesByKey.get(key) ?? [];
-    indexes.push(index);
-    rightIndexesByKey.set(key, indexes);
-  });
-  const matchedRightIndexes = new Set<number>();
-  const rows: string[][] = [];
-  for (const leftRow of leftRows) {
-    const key = leftRow[leftKeyIndex] ?? "";
-    const matches = key ? rightIndexesByKey.get(key) ?? [] : [];
-    if (matches.length) {
-      for (const rightIndex of matches) {
-        matchedRightIndexes.add(rightIndex);
-        rows.push([...leftRow, ...rightRows[rightIndex]!]);
-      }
-    } else if (joinType === "left" || joinType === "full") {
-      rows.push([...leftRow, ...Array.from({ length: rightWidth }, () => "")]);
-    }
-  }
-  if (joinType === "right" || joinType === "full") {
-    rightRows.forEach((rightRow, index) => {
-      if (!matchedRightIndexes.has(index)) {
-        rows.push([...Array.from({ length: leftWidth }, () => ""), ...rightRow]);
-      }
-    });
-  }
-  return rows;
 }
 
 function joinInputPreviewRequest(
@@ -729,7 +600,7 @@ async function buildJoinInputPreview(
       modelStudio,
       mirrorOptions
     );
-    if (preview.ok || input.nodeKind !== "sync" || !input.syncId) return preview;
+    if (preview.ok || mirrorOptions.purpose === "materialization" || input.nodeKind !== "sync" || !input.syncId) return preview;
     const sync = registry.syncs.find((item) => item.id === input.syncId);
     if (!sync) return preview;
     return await buildJoinSyncInputFallbackPreview(dataConnection, registry, inputRequest, scope, sync) ?? preview;
@@ -752,9 +623,7 @@ async function buildJoinPreview(
   modelStudio: PlatformModelStudioService | undefined,
   mirrorOptions: PipelineMirrorPreviewOptions
 ): Promise<PipelinePreviewResponse> {
-  const limit = mirrorOptions.purpose === "materialization"
-    ? Number.MAX_SAFE_INTEGER
-    : previewLimit(request);
+  const materialization = mirrorOptions.purpose === "materialization";
   const [left, right] = await Promise.all([
     buildJoinInputPreview(dataConnection, registry, request, scope, join.leftSourceId, join.leftInput, modelStudio, mirrorOptions),
     buildJoinInputPreview(dataConnection, registry, request, scope, join.rightSourceId, join.rightInput, modelStudio, mirrorOptions)
@@ -767,7 +636,7 @@ async function buildJoinPreview(
   }
   const leftColumns = left.columns;
   const rightColumns = right.columns;
-  const rightOutputColumns = prefixedColumns(rightColumns, "right_");
+  const rightOutputColumns = rightJoinColumns(leftColumns, rightColumns);
   const generatedAt = new Date().toISOString();
   const joinType = join.joinType ?? "inner";
   if (joinType === "knn") {
@@ -776,7 +645,7 @@ async function buildJoinPreview(
       "No synthetic similarity scores were generated."
     ]);
   }
-  const keyIndexes = relationalJoinKeyIndexes(leftColumns, rightColumns, join);
+  const keyIndexes = pipelineRelationalJoinKeyIndexes(leftColumns, rightColumns, join);
   if (!keyIndexes) {
     return emptyPreview(request, [
       `Join keys could not be resolved: ${join.leftKey ?? "auto"} = ${join.rightKey ?? "auto"}.`,
@@ -784,17 +653,17 @@ async function buildJoinPreview(
       `Right columns: ${rightColumns.map((column) => column.key).join(", ") || "none"}.`
     ]);
   }
-  const columns = [...leftColumns, ...rightOutputColumns].slice(0, 30);
-  const joinedRows = relationalJoinRows(
+  const outputColumns = [...leftColumns, ...rightOutputColumns];
+  const joinedRows = pipelineRelationalJoinRows(
     left.rows,
     right.rows,
-    keyIndexes.left,
-    keyIndexes.right,
+    keyIndexes,
     joinType,
     leftColumns.length,
     rightColumns.length
   );
-  const rows = joinedRows.slice(0, limit).map((row) => row.slice(0, columns.length));
+  const columns = materialization ? outputColumns : outputColumns.slice(0, 30);
+  const rows = materialization ? joinedRows : joinedRows.slice(0, previewLimit(request)).map((row) => row.slice(0, columns.length));
   return {
     ok: true,
     kind: "pipeline_preview",
@@ -946,7 +815,9 @@ async function buildUnionPreview(
   for (const input of inputs) {
     const remaining = limit - rows.length;
     if (remaining <= 0) break;
-    rows.push(...input.rows.slice(0, remaining));
+    for (let index = 0; index < Math.min(remaining, input.rows.length); index += 1) {
+      rows.push(input.rows[index]!);
+    }
   }
   const actionable = inputs.every((input) => input.provenance.actionable);
   return {
@@ -988,17 +859,15 @@ async function buildTrainedModelPreview(
   request: PipelinePreviewRequest,
   scope: PlatformProjectContextFilters,
   trainedModel: PipelineTrainedModelPreviewRequest,
-  modelStudio: PlatformModelStudioService | undefined
+  modelStudio: PlatformModelStudioService | undefined,
+  options: PipelineMirrorPreviewOptions
 ): Promise<PipelinePreviewResponse> {
   const resolved = await resolvePipelineModelReference(trainedModel.model, modelStudio, scope);
   const modelRequest: PipelineTrainedModelPreviewRequest = {
     ...trainedModel,
     model: resolved.model
   };
-  const inputPreview = await dataConnection.sourcePreview(trainedModel.sourceId, {
-    fieldNames: request.fieldNames,
-    limit: previewLimit(request)
-  }, dataConnectionPreviewScope(scope));
+  const inputPreview = await sourcePreview(dataConnection, trainedModel.sourceId, request, dataConnectionPreviewScope(scope), options);
   if (!inputPreview) return emptyPreview(request, [`Unknown source for model inference: ${trainedModel.sourceId}`]);
   const inputColumns = previewColumns(inputPreview, trainedModel.sourceId);
   const existingKeys = new Set(inputColumns.map((column) => column.key));
@@ -1061,15 +930,14 @@ export async function buildPipelinePreview(
   }
   const previewScope = dataConnectionPreviewScope(scope);
   const registry = await dataConnection.registry(previewScope);
-  return buildPipelinePreviewWithRegistry(
-    dataConnection,
-    registry,
-    request,
-    scope,
-    modelStudio,
-    mirrorOptions,
-    pythonFunctionExecutor
-  );
+  try {
+    return await buildPipelinePreviewWithRegistry(
+      dataConnection, registry, request, scope, modelStudio, mirrorOptions, pythonFunctionExecutor
+    );
+  } catch (error) {
+    if (error instanceof IncompletePipelineSnapshotError) return emptyPreview(request, [error.message]);
+    throw error;
+  }
 }
 
 async function buildPipelinePreviewWithRegistry(
@@ -1102,7 +970,7 @@ async function buildPipelinePreviewWithRegistry(
   }
   if (request.nodeKind === "trainedModel") {
     return request.trainedModel
-      ? buildTrainedModelPreview(dataConnection, request, scope, request.trainedModel, modelStudio)
+      ? buildTrainedModelPreview(dataConnection, request, scope, request.trainedModel, modelStudio, mirrorOptions)
       : emptyPreview(request, ["Trained model preview requires a source id and model reference."]);
   }
   if (request.nodeKind === "join") {
@@ -1117,7 +985,7 @@ async function buildPipelinePreviewWithRegistry(
   }
   if (request.nodeKind === "source") {
     return request.sourceId
-      ? buildSourcePreview(dataConnection, registry, request, previewScope, request.sourceId)
+      ? buildSourcePreview(dataConnection, registry, request, previewScope, request.sourceId, mirrorOptions)
       : emptyPreview(request, ["Source preview requires sourceId."]);
   }
   if (request.nodeKind === "sync") {

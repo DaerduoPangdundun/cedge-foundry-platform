@@ -20,7 +20,7 @@ export type UseCodeBuildActionsOptions = {
   activeFile: FoundryCodeFile | null;
   codeProjectContext: FoundryCodeProjectContext | undefined;
   currentBranch?: FoundryCodeBranch;
-  defaultPortfolio: string;
+  
   i18n: I18nApi;
   projectContext: FileExplorerRecord | null;
   repo: FoundryCodeRepo | null;

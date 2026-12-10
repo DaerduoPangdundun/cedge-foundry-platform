@@ -1,6 +1,4 @@
-import type {
-  PlatformControlPanelIdentityAccessProvider
-} from "../core/runtime/platform_runtime_services.js";
+import type { PlatformControlPanelIdentityAccessProvider } from "./platform_control_panel_contract.js";
 import type { PlatformAuthService } from "../platform/identity/platform_auth.js";
 
 export function createControlPanelIdentityAccessProvider(

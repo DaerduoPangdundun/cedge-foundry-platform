@@ -1,54 +1,49 @@
-import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
-import type {
-  WorkflowLineageResponse,
-  WorkflowLineageSettings
-} from "#shared/workflow-lineage";
+import { useEffect, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import type { WorkflowLineageSettings } from "#shared/workflow-lineage";
 import { ApiError } from "../../../shared/api";
 import type { I18nApi } from "../../../i18n";
 import { saveWorkflowLineageSettings } from "../client/workflowLineageClient";
 
 export function useWorkflowLineageTitle({
+  acceptSettings,
   currentProjectId,
   fixedName,
   i18n,
   usePersistedName = true,
-  setLineage,
   setNotice,
-  setWorkflowSettings,
   workflowSettings
 }: {
+  acceptSettings: (settings: WorkflowLineageSettings) => WorkflowLineageSettings | null;
   currentProjectId: string | null;
   fixedName: string | null;
   i18n: I18nApi;
   usePersistedName?: boolean;
-  setLineage: Dispatch<SetStateAction<WorkflowLineageResponse | null>>;
   setNotice: Dispatch<SetStateAction<string | null>>;
-  setWorkflowSettings: Dispatch<SetStateAction<WorkflowLineageSettings | null>>;
   workflowSettings: WorkflowLineageSettings | null;
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
   const [saving, setSaving] = useState(false);
-  const [override, setOverride] = useState<string | null>(null);
+  const [hasSavedName, setHasSavedName] = useState(false);
+  const activeSave = useRef<symbol | null>(null);
+  const editingRevision = useRef<string | undefined>(undefined);
   const workflowName = fixedName
-    ?? override
-    ?? (usePersistedName ? workflowSettings?.workflowName : undefined)
+    ?? (usePersistedName || hasSavedName ? workflowSettings?.workflowName : undefined)
     ?? i18n.t("workflowLineage.newWorkflow");
 
-  useEffect(() => {
-    setOverride(null);
+  useLayoutEffect(() => {
+    setHasSavedName(false);
     setEditing(false);
-  }, [currentProjectId]);
-
-  useEffect(() => {
-    if (override && workflowSettings?.workflowName === override) setOverride(null);
-  }, [override, workflowSettings?.workflowName]);
+    setSaving(false);
+    return () => { activeSave.current = null; };
+  }, [acceptSettings, currentProjectId]);
 
   useEffect(() => {
     if (!editing) setDraft(workflowName);
   }, [editing, workflowName]);
 
   function startEditing() {
+    editingRevision.current = workflowSettings?.nameRevision;
     setDraft(workflowName);
     setEditing(true);
     setNotice(null);
@@ -60,6 +55,7 @@ export function useWorkflowLineageTitle({
   }
 
   async function save(nextValue = draft) {
+    if (activeSave.current) return;
     const nextName = nextValue.trim();
     if (!nextName) {
       setNotice(i18n.t("workflowLineage.notice.nameRequired"));
@@ -69,27 +65,36 @@ export function useWorkflowLineageTitle({
       setEditing(false);
       return;
     }
+    const save = Symbol();
+    activeSave.current = save;
     setSaving(true);
     setNotice(null);
     try {
+      const expectedNameRevision = editing ? editingRevision.current : workflowSettings?.nameRevision;
       const response = await saveWorkflowLineageSettings(currentProjectId, {
-        workflowName: nextName
-      });
-      setOverride(response.settings.workflowName);
-      setWorkflowSettings(response.settings);
-      setLineage((current) => current ? {
-        ...current,
-        workflowName: response.settings.workflowName,
-        settings: response.settings
-      } : current);
-      setDraft(response.settings.workflowName);
+        workflowName: nextName,
+        ...(expectedNameRevision === undefined ? {} : { expectedNameRevision })
+      }, i18n.locale);
+      if (activeSave.current !== save) return;
+      const latestSettings = acceptSettings(response.settings);
+      if (!latestSettings) return;
+      setHasSavedName(true);
+      setDraft(latestSettings.workflowName);
       setEditing(false);
       setNotice(i18n.t("workflowLineage.notice.nameSaved"));
     } catch (error) {
+      if (activeSave.current !== save) return;
+      if (error instanceof ApiError && error.status === 409) {
+        setNotice(i18n.t("workflowLineage.notice.nameSaveConflict"));
+        return;
+      }
       const detail = error instanceof ApiError ? error.message : "";
       setNotice([i18n.t("workflowLineage.notice.nameSaveFailed"), detail].filter(Boolean).join(" "));
     } finally {
-      setSaving(false);
+      if (activeSave.current === save) {
+        activeSave.current = null;
+        setSaving(false);
+      }
     }
   }
 

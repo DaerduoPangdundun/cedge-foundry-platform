@@ -1,4 +1,6 @@
+import {duplicateActionTypeIdentities} from "../registry/platform_action_type_identity.js";
 import type { ActionTypeDefinition, ActionTypeRegistryResponse } from "#shared/actions";
+import { parseActionLogicEvidencePolicy } from "#shared/actions";
 import type { OntologyRegistryResponse } from "#shared/ontology";
 import type { OntologyPropertyDefinition } from "#shared/ontology";
 import { ontologyPropertyTypeAcceptsSourceType } from "#shared/ontology";
@@ -145,6 +147,10 @@ export function validatePlatformActionTypeDefinitions(
 
   for (const actionType of actionTypes) {
     const actionTypeId = actionType.id;
+    if (actionType.logicEvidence !== undefined) {
+      try { parseActionLogicEvidencePolicy(actionType.logicEvidence, actionType.parameters.map(parameter => parameter.id)); }
+      catch { issues.push(issue("error", "governance", actionType.id, "ActionType has an invalid Logic evidence policy.", actionTypeId)); }
+    }
     if (knownActionTypeIds && !knownActionTypeIds.has(actionType.id)) {
       issues.push(issue("error", "actionTypes", actionType.id, `Unknown ActionType id: ${actionType.id}`, actionTypeId));
     }
@@ -1161,38 +1167,4 @@ function duplicateIds(values: string[]): string[] {
     seen.add(value);
   }
   return Array.from(duplicates);
-}
-
-function duplicateActionTypeIdentities(actionTypes: ActionTypeDefinition[]): Array<{ label: string }> {
-  const labels = new Map<string, string>();
-  const seen = new Set<string>();
-  const duplicates = new Map<string, string>();
-  for (const actionType of actionTypes) {
-    const key = actionTypeIdentityKey(actionType);
-    const label = actionTypeIdentityLabel(actionType);
-    labels.set(key, label);
-    if (seen.has(key)) duplicates.set(key, label);
-    seen.add(key);
-  }
-  return Array.from(duplicates, ([key, label]) => ({ label: label || labels.get(key) || key }));
-}
-
-function actionTypeIdentityKey(actionType: ActionTypeDefinition): string {
-  const binding = actionType.projectBinding;
-  return [
-    actionType.id,
-    actionType.projectId ?? binding?.projectId ?? "",
-    actionType.resourceId ?? binding?.resourceId ?? "",
-    actionType.resourceType ?? binding?.resourceType ?? ""
-  ].join("\n");
-}
-
-function actionTypeIdentityLabel(actionType: ActionTypeDefinition): string {
-  const binding = actionType.projectBinding;
-  const scope = [
-    actionType.projectId ?? binding?.projectId,
-    actionType.resourceId ?? binding?.resourceId,
-    actionType.resourceType ?? binding?.resourceType
-  ].filter(Boolean).join("/");
-  return scope ? `${actionType.id} (${scope})` : actionType.id;
 }

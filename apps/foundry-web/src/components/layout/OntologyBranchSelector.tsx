@@ -15,11 +15,12 @@ import {
   TextArea
 } from "@blueprintjs/core";
 import "../../styles/vendor/blueprint-deferred-forms.scss";
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import type { OntologyBranch, OntologyBranchesResponse } from "#shared/ontology";
-import { apiDelete, apiGet, apiPost } from "../../shared/api";
+import { ApiError, apiDelete, apiGet, apiPost } from "../../shared/api";
 import { withProjectIdQuery } from "../../shared/project-query";
 import type { I18nApi } from "../../i18n";
+import "./OntologyBranchSelector.css";
 
 const MAIN_BRANCH_ID = "main";
 
@@ -35,7 +36,18 @@ type OntologyBranchCreateResponse = {
   branch: OntologyBranch;
 };
 
-export function OntologyBranchSelector({
+export function OntologyBranchSelector(props: OntologyBranchSelectorProps) {
+  return <ProjectOntologyBranchSelector key={props.projectId} {...props} />;
+}
+
+function loadProjectBranches(projectId: string, signal?: AbortSignal) {
+  return apiGet<OntologyBranchesResponse>(
+    withProjectIdQuery("/api/ontology/branches?includeArchived=true", projectId),
+    { signal }
+  );
+}
+
+function ProjectOntologyBranchSelector({
   branchId,
   canCreate = true,
   i18n,
@@ -43,7 +55,7 @@ export function OntologyBranchSelector({
   projectId
 }: OntologyBranchSelectorProps) {
   const [branches, setBranches] = useState<OntologyBranch[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(Boolean(projectId));
   const [error, setError] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [branchName, setBranchName] = useState("");
@@ -52,10 +64,17 @@ export function OntologyBranchSelector({
   const [creating, setCreating] = useState(false);
   const [manageOpen, setManageOpen] = useState(false);
   const [mutatingBranchId, setMutatingBranchId] = useState<string | null>(null);
-  const branchIdRef = useRef(branchId);
+  const mounted = useRef(false);
+  const pendingMutation = useRef(false);
+  const activeBranchId = useRef(branchId);
 
-  useEffect(() => {
-    branchIdRef.current = branchId;
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+
+  useLayoutEffect(() => {
+    activeBranchId.current = branchId;
   }, [branchId]);
 
   useEffect(() => {
@@ -63,41 +82,31 @@ export function OntologyBranchSelector({
     if (!projectId) {
       setBranches([]);
       setError(null);
-      onBranchChange(MAIN_BRANCH_ID);
+      setLoading(false);
       return () => controller.abort();
     }
     setLoading(true);
     setError(null);
-    void apiGet<OntologyBranchesResponse>(
-      withProjectIdQuery("/api/ontology/branches?includeArchived=true", projectId),
-      { signal: controller.signal }
-    )
+    void loadProjectBranches(projectId, controller.signal)
       .then((response) => {
         if (controller.signal.aborted) return;
         setBranches(response.branches);
-        const currentBranchId = branchIdRef.current;
-        const selected = response.branches.some((branch) => branch.branchId === currentBranchId && branch.status === "active")
-          ? currentBranchId
-          : response.defaultBranchId;
-        onBranchChange(selected);
       })
       .catch((caught: unknown) => {
         if (controller.signal.aborted) return;
         setBranches([]);
         setError(caught instanceof Error ? caught.message : i18n.t("ontology.branch.error"));
-        onBranchChange(MAIN_BRANCH_ID);
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [i18n, onBranchChange, projectId]);
+  }, [i18n, projectId]);
 
-  const selectedBranch = useMemo(
-    () => branches.find((branch) => branch.branchId === branchId && branch.status === "active") ?? branches.find((branch) => branch.isDefault),
-    [branchId, branches]
-  );
   const activeBranches = branches.filter((branch) => branch.status === "active");
+  const selectedBranch = activeBranches.find((branch) => branch.branchId === branchId);
+  const branchUnavailable = !loading && activeBranches.length > 0 && !selectedBranch;
+  const branchError = error ?? (branchUnavailable ? i18n.t("ontology.branch.selectionUnavailable") : null);
   const managedBranches = branches.filter((branch) => !branch.isDefault);
 
   async function createBranch(event: FormEvent<HTMLFormElement>) {
@@ -105,7 +114,9 @@ export function OntologyBranchSelector({
     const name = branchName.trim();
     const title = branchTitle.trim();
     const description = branchDescription.trim();
-    if (!canCreate || !projectId || !name || !title || creating) return;
+    if (!canCreate || !projectId || !name || !title || pendingMutation.current) return;
+    pendingMutation.current = true;
+    const previousBranch = activeBranchId.current;
     setCreating(true);
     setError(null);
     try {
@@ -116,24 +127,27 @@ export function OntologyBranchSelector({
         ...(description ? { description } : {}),
         fromBranchId: MAIN_BRANCH_ID
       });
+      if (!mounted.current) return;
       setBranches((current) => [
         ...current.filter((branch) => branch.branchId !== response.branch.branchId),
         response.branch
       ]);
-      onBranchChange(response.branch.branchId);
+      if (activeBranchId.current === previousBranch) onBranchChange(response.branch.branchId);
       setCreateOpen(false);
       setBranchName("");
       setBranchTitle("");
       setBranchDescription("");
     } catch (caught: unknown) {
-      setError(caught instanceof Error ? caught.message : i18n.t("ontology.branch.error"));
+      if (mounted.current) setError(caught instanceof Error ? caught.message : i18n.t("ontology.branch.error"));
     } finally {
-      setCreating(false);
+      pendingMutation.current = false;
+      if (mounted.current) setCreating(false);
     }
   }
 
   async function setBranchArchived(branch: OntologyBranch, archived: boolean) {
-    if (!canCreate || !projectId || mutatingBranchId) return;
+    if (!canCreate || !projectId || pendingMutation.current) return;
+    pendingMutation.current = true;
     setMutatingBranchId(branch.branchId);
     setError(null);
     const branchPath = `/api/ontology/branches/${encodeURIComponent(branch.branchId)}`;
@@ -147,14 +161,25 @@ export function OntologyBranchSelector({
             projectId,
             expectedUpdatedAt: branch.updatedAt
           });
+      if (!mounted.current) return;
       setBranches((current) => current.map((candidate) =>
         candidate.branchId === response.branch.branchId ? response.branch : candidate
       ));
-      if (archived && branch.branchId === branchId) onBranchChange(MAIN_BRANCH_ID);
+      if (archived && branch.branchId === activeBranchId.current) onBranchChange(MAIN_BRANCH_ID);
     } catch (caught: unknown) {
+      if (!mounted.current) return;
       setError(caught instanceof Error ? caught.message : i18n.t("ontology.branch.error"));
+      if (caught instanceof ApiError && (caught.status === 404 || caught.status === 409)) {
+        const latest = await loadProjectBranches(projectId).catch(() => null);
+        if (mounted.current && latest) {
+          setBranches(latest.branches);
+          if (latest.branches.some((candidate) => candidate.branchId === activeBranchId.current
+            && candidate.status === "archived")) onBranchChange(MAIN_BRANCH_ID);
+        }
+      }
     } finally {
-      setMutatingBranchId(null);
+      pendingMutation.current = false;
+      if (mounted.current) setMutatingBranchId(null);
     }
   }
 
@@ -206,7 +231,8 @@ export function OntologyBranchSelector({
           text={selectedBranch?.title || selectedBranch?.name || branchId}
         />
       </Popover>
-      {error ? <Callout className="ontology-branch-error" intent="danger" compact>{error}</Callout> : null}
+      {branchError && !createOpen && !manageOpen
+        ? <Callout className="ontology-branch-error" intent="danger" compact role="alert">{branchError}</Callout> : null}
       <Dialog
         isOpen={canCreate && createOpen}
         onClose={() => {
@@ -217,6 +243,7 @@ export function OntologyBranchSelector({
         <form onSubmit={createBranch}>
           <DialogBody>
             <p>{i18n.t("ontology.branch.createDescription")}</p>
+            {error ? <Callout intent="danger" compact role="alert">{error}</Callout> : null}
             <FormGroup label={i18n.t("ontology.branch.title")} labelFor="ontology-branch-title">
               <InputGroup
                 autoFocus
@@ -259,6 +286,7 @@ export function OntologyBranchSelector({
       >
         <DialogBody>
           <p>{i18n.t("ontology.branch.manageDescription")}</p>
+          {error ? <Callout intent="danger" compact role="alert">{error}</Callout> : null}
           <div className="ontology-branch-management-list">
             {managedBranches.map((branch) => (
               <div className="ontology-branch-management-row" key={branch.branchId}>

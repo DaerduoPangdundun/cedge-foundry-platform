@@ -315,7 +315,7 @@ function ProposalCard({
         <Tag intent={gothamRiskIntent(currentProposal.riskLevel)} minimal>{i18n.status(currentProposal.riskLevel)}</Tag>
         <Tag icon="person" minimal>{currentProposal.requestedBy ?? "—"}</Tag>
       </div>
-      <small>{new Date(currentProposal.createdAt).toLocaleString()}</small>
+      <small>{i18n.dateTime(currentProposal.createdAt)}</small>
       {currentProposal.rationale ? <p className="gotham-decisions__rationale">{currentProposal.rationale}</p> : null}
       {primaryObjectFocus
       && currentProposal.simulationEvidence
@@ -368,13 +368,13 @@ function ProposalCard({
         </Callout>
       ) : null}
       {currentProposal.simulationEvidence ? (
-        <div className="gotham-decisions__tags" aria-label="Simulation evidence">
+        <div className="gotham-decisions__tags" aria-label={i18n.t("gotham.simulationEvidence")}>
           <Tag icon="timeline-events" minimal title={currentProposal.simulationEvidence.profileBinding.profileId}>
-            Simulation {currentProposal.simulationEvidence.profileBinding.profileId}
+            {i18n.t("gotham.simulationRun", { id: currentProposal.simulationEvidence.profileBinding.profileId })}
           </Tag>
-          <Tag minimal title="Candidate simulation run">Candidate {currentProposal.simulationEvidence.candidateRunId}</Tag>
+          <Tag minimal title={i18n.t("gotham.candidateSimulationRun")}>{i18n.t("gotham.candidateRun", { id: currentProposal.simulationEvidence.candidateRunId })}</Tag>
           {currentProposal.simulationEvidence.baselineRunId ? (
-            <Tag minimal title="Baseline simulation run">Baseline {currentProposal.simulationEvidence.baselineRunId}</Tag>
+            <Tag minimal title={i18n.t("gotham.baselineSimulationRun")}>{i18n.t("gotham.baselineRun", { id: currentProposal.simulationEvidence.baselineRunId })}</Tag>
           ) : null}
         </div>
       ) : null}

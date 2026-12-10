@@ -13,7 +13,7 @@ import {
   planFoundryConfigDraftCreation,
   type FoundryConfigValidationContext
 } from "../../platform/foundry-config/foundry_config.js";
-import type { FoundryConfigDraftCreateRequest } from "../../platform/foundry-config/foundry_config_types.js";
+import type { FoundryConfigDraftCreateRequest } from "../../platform/foundry-config/contracts/foundry_config_types.js";
 
 export interface MarketplaceGovernedDraftDescriptor {
   checkpoint: string;

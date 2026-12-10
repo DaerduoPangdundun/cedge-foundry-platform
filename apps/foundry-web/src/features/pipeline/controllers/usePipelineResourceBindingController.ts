@@ -68,7 +68,6 @@ export function pipelineResourceBindingControllerModel({
     projectContext?.name ?? activeProjectId ?? labels.projectName
   ];
   const pipelinePathSegments = [
-    projectContext?.portfolio ?? labels.projectSegment,
     projectContext?.name ?? activeProjectId ?? labels.projectName,
     ...(pipelineBinding ? [pipelineNameLabel] : [])
   ];

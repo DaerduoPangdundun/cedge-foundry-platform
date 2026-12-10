@@ -7,12 +7,14 @@ import {
   Code,
   CodeReference,
   Cube,
-  Dashboard,
   FlowStream,
-  DataBase,
+  DataConnected,
+  DataTable,
   DataVis_1,
   FlowModeler,
+  Home,
   Map as MapIcon,
+  MachineLearningModel,
   Notebook,
   Pipelines,
   Search,
@@ -24,25 +26,26 @@ import {
 import type { ComponentType } from "react";
 import type { SectionId } from "../../shared/types";
 
-type CarbonIconComponent = ComponentType<{ className?: string }>;
+type CarbonIconComponent = ComponentType<{ className?: string; "data-project-icon-tone"?: string }>;
 
 const carbonSectionIcons: Partial<Record<SectionId, CarbonIconComponent>> = {
   agentStudio: ChatBot,
   controlPanel: Settings,
   aipLogic: FlowModeler,
   analysis: DataVis_1,
+  cad: Cube,
   code: Code,
   developerConsole: CodeReference,
-  dataConnection: DataBase,
-  datasetPreview: DataBase,
+  dataConnection: DataConnected,
+  datasetPreview: DataTable,
   files: Catalog,
   marketplace: Store,
   map: MapIcon,
-  modelStudio: Cube,
+  modelStudio: MachineLearningModel,
   notepad: Notebook,
   objectExplorer: Search,
   ontology: Cube,
-  overview: Dashboard,
+  overview: Home,
   pipeline: Pipelines,
   resourceManagement: ChartLine,
   sqlStudio: Sql,
@@ -58,11 +61,13 @@ export function sectionCarbonIconAvailable(sectionId?: SectionId): boolean {
 
 export function SectionCarbonIcon({
   className = "product-top-bar__carbon-section-icon",
-  sectionId
+  sectionId,
+  iconTone
 }: {
   className?: string;
   sectionId?: SectionId;
+  iconTone?: string;
 }) {
   const IconComponent = sectionId ? carbonSectionIcons[sectionId] : undefined;
-  return IconComponent ? <IconComponent className={className} /> : <Apps className={className} />;
+  return IconComponent ? <IconComponent className={className} data-project-icon-tone={iconTone} /> : <Apps className={className} data-project-icon-tone={iconTone} />;
 }

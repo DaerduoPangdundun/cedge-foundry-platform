@@ -1,0 +1,8 @@
+.free-cad-drawing-units-dialog{width:560px;max-width:calc(100vw - 32px)}
+.free-cad-drawing-units-dialog .bp6-dialog-body{max-height:calc(100vh - 150px);overflow:auto;overscroll-behavior:contain}
+.free-cad-drawing-units-dialog .project-cad-units-section{min-width:0;overflow-wrap:anywhere}
+.free-cad-drawing-units-dialog .project-cad-units-section>h2{display:none}
+.free-cad-drawing-units-dialog .project-cad-units-section>p{line-height:1.6;margin:0 0 16px}
+.free-cad-drawing-units-dialog .project-cad-units-section .bp6-form-group{margin-bottom:16px}
+.free-cad-drawing-units-dialog .project-management-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}
+.free-cad-drawing-units-loading{display:flex;align-items:center;gap:10px;padding:16px 0}

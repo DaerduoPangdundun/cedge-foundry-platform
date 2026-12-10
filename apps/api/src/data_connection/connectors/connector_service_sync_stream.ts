@@ -6,7 +6,7 @@ import {
 } from "#shared/data-connection";
 import type { DataConnectionConnectorArtifactStore } from "./connector_artifact_store.js";
 
-export const CONNECTOR_SERVICE_SYNC_STREAM_MAX_LINE_BYTES = 8 * 1024 * 1024;
+export const CONNECTOR_SERVICE_SYNC_STREAM_MAX_LINE_BYTES = 12 * 1024 * 1024;
 export const CONNECTOR_SERVICE_SYNC_STREAM_MAX_TOTAL_BYTES = 64 * 1024 * 1024 * 1024;
 
 export interface ReadConnectorServiceSyncStreamOptions {

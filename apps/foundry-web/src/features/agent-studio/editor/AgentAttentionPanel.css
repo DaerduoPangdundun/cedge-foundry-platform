@@ -1,0 +1,9 @@
+.agent-attention { width: 100%; min-width: 0; overflow-wrap: anywhere; }
+.agent-attention > header { display: flex; justify-content: space-between; align-items: center; margin: 12px 0; }
+.agent-attention-list { max-height: 360px; overflow-y: auto; }
+.agent-attention details { padding: 12px 0; border-top: 1px solid var(--agent-border, #d8e1e8); }
+.agent-attention summary { cursor: pointer; line-height: 1.6; }
+.agent-attention summary .bp6-icon { margin-right: 8px; }
+.agent-attention dl { margin: 12px 0 0; }
+.agent-attention dt { font-weight: 600; margin-top: 10px; }
+.agent-attention dd { margin: 4px 0 0; line-height: 1.5; white-space: pre-wrap; }

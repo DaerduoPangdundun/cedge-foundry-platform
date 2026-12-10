@@ -18,7 +18,6 @@ export function useCodeRepositoriesDeliveryControllerActions({
   onNavigate
 }: UseCodeRepositoriesDeliveryControllerActionsOptions) {
   const {
-    defaultPortfolio,
     shell,
     editor,
     repository,
@@ -33,7 +32,6 @@ export function useCodeRepositoriesDeliveryControllerActions({
     branchCompareBase: branchControls.branchCompareBase,
     branchCompareHead: branchControls.branchCompareHead,
     branchComparison: branchControls.branchComparison,
-    defaultPortfolio,
     loadRepo: repository.loadRepo,
     mergeMessage: branchControls.mergeMessage,
     newBranchName: branchControls.newBranchName,
@@ -54,7 +52,6 @@ export function useCodeRepositoriesDeliveryControllerActions({
     activeFile: editor.activeFile,
     codeProjectContext: derived.codeProjectContext,
     currentBranch: derived.currentBranch,
-    defaultPortfolio,
     i18n,
     projectContext,
     repo: repository.repo,
@@ -75,7 +72,6 @@ export function useCodeRepositoriesDeliveryControllerActions({
     autoGenerateCommitMessages: repository.repo?.settings?.autoGenerateCommitMessages !== false,
     changes: repository.changes,
     commitTargetPaths: derived.commitTargetPaths,
-    defaultPortfolio,
     projectContext,
     repoId: repository.repoId,
     resetCommitSelection: commitSelection.resetCommitSelection,
@@ -89,7 +85,6 @@ export function useCodeRepositoriesDeliveryControllerActions({
     onSelect
   });
   const diffActions = useCodeDiffActions({
-    defaultPortfolio,
     openFile: editor.openFile,
     projectContext,
     repoId: repository.repoId,
@@ -119,7 +114,6 @@ export function useCodeRepositoriesDeliveryControllerActions({
       handleBuild: buildActions.handleBuild,
       handleDataLineage: buildActions.handleDataLineage,
       handleOpenProposal: buildActions.handleOpenProposal,
-      handleOpenChecksRunnerDatasetPreview: buildActions.handleOpenChecksRunnerDatasetPreview,
       handlePreview: buildActions.handlePreview,
       handleProposalComment: buildActions.handleProposalComment,
       handleProposalMerge: buildActions.handleProposalMerge,

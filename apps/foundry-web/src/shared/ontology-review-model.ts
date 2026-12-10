@@ -1,3 +1,4 @@
+import type { OntologyWorkingState, OntologyWorkingStateResourceRef } from "#shared/ontology";
 import type { FoundryConfigDraftRecord } from "./types";
 
 const pendingStatuses = new Set(["draft", "validated", "in_review"]);
@@ -43,6 +44,12 @@ export function selectedPendingReviewDrafts(
 ): FoundryConfigDraftRecord[] {
   const selectedDraftIds = new Set(draftIds);
   return pendingReviewDrafts(drafts).filter((draft) => selectedDraftIds.has(draft.draftId));
+}
+
+export function resourcesAwaitingOntologyApproval(workingState: OntologyWorkingState): OntologyWorkingStateResourceRef[] {
+  return workingState.policyIssues.flatMap((issue) =>
+    issue.code === "resource_approval_required" ? [issue.resource] : []
+  );
 }
 
 function draftProjectId(draft: FoundryConfigDraftRecord): string | undefined {

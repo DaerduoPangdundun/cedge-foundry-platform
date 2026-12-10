@@ -13,7 +13,7 @@ import {
 import type { DeveloperApplicationService } from "../platform/developer-applications/developer_application_service.js";
 import type { PlatformAuthService } from "../platform/identity/platform_auth.js";
 import type { PlatformProjectService } from "../platform/projects/platform_project_contract.js";
-import { requireRouteProjectAccess } from "./route_project_access.js";
+import { requireRouteProjectAccess } from "./access/route_project_access.js";
 
 interface OsdkRegistryRouteContext {
   developerApplications: DeveloperApplicationService;

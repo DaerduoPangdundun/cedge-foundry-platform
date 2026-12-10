@@ -1,4 +1,5 @@
 import type { VertexGraphLayer } from "#shared/vertex";
+import { PLATFORM_SAVED_OBJECT_SET_MAX_LINK_DEPTH } from "#shared/objects";
 import { Button, FormGroup, HTMLSelect, InputGroup, Tag } from "@blueprintjs/core";
 import { useMemo, useState } from "react";
 import type { LinkType } from "../../../shared/types";
@@ -43,10 +44,10 @@ export function VertexTraversalBuilder({
         })}
       </div>
       <div className="vertex-traversal-add-step">
-        <HTMLSelect fill disabled={!canWrite || !eligible.length || steps.length >= 8} value={selectedNext} onChange={(event) => setNextLinkId(event.currentTarget.value)}>
+        <HTMLSelect fill disabled={!canWrite || !eligible.length || steps.length >= PLATFORM_SAVED_OBJECT_SET_MAX_LINK_DEPTH} value={selectedNext} onChange={(event) => setNextLinkId(event.currentTarget.value)}>
           {eligible.map((link) => <option key={link.id} value={link.id}>{localizedText(link.label, i18n.locale) ?? link.id}</option>)}
         </HTMLSelect>
-        <Button disabled={!canWrite || !selectedNext || steps.length >= 8} icon="add" onClick={() => { setSteps((current) => [...current, selectedNext]); setNextLinkId(""); }}>{i18n.t("vertex.addStep")}</Button>
+        <Button disabled={!canWrite || !selectedNext || steps.length >= PLATFORM_SAVED_OBJECT_SET_MAX_LINK_DEPTH} icon="add" onClick={() => { setSteps((current) => [...current, selectedNext]); setNextLinkId(""); }}>{i18n.t("vertex.addStep")}</Button>
       </div>
       {!eligible.length ? <p className="vertex-muted">{i18n.t("vertex.noFurtherLinks", { type: currentTypeId })}</p> : null}
       <Button

@@ -2,6 +2,7 @@ import type { PipelineBuilderAppViewProps } from "../view/PipelineBuilderAppView
 import type { PipelineBuilderRuntimeViewModelArgs } from "./pipelineBuilderRuntimeViewModelTypes";
 
 export function buildPipelineBuilderProjectBarProps({
+  acknowledgeResourceMetadataUpdate,
   activeProjectId,
   activeResourceId,
   canRedo,
@@ -59,6 +60,7 @@ export function buildPipelineBuilderProjectBarProps({
     onImportMappingBlueprint: importPipelineMappingBlueprint,
     onMaterializeMappingBlueprint: materializePipelineMappingBlueprint,
     onRestoreBranch: versionControl.restoreBranch,
+    onResourceMetadataSaved: acknowledgeResourceMetadataUpdate,
     onSaveGovernanceSettings: versionControl.setGovernanceSettings,
     onSaveBuildSettings: saveBuildSettings,
     onSwitchBranch: versionControl.switchBranch,

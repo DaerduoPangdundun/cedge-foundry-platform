@@ -10,7 +10,7 @@ import type {
   SimulationTownStatusResponse
 } from "#shared/simulation";
 import type { PlatformSimulationService } from "../../../core/runtime/platform_runtime_services.js";
-import type { SimulationWorkerJobStatus } from "../simulation_worker_job_lifecycle.js";
+import type { SimulationWorkerJobStatus } from "../workers/contracts/simulation_worker_job_lifecycle.js";
 
 export interface TownStatusWorkerJobQueries {
   listRunJobs(input: {

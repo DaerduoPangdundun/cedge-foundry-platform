@@ -14,8 +14,6 @@
 .workflow-lineage-actions,
 .workflow-lineage-toolbar-buttons,
 .workflow-lineage-preview-tabs,
-.workflow-lineage-resource-card span,
-.workflow-lineage-resource-row span,
 .workflow-lineage-preview-resources button,
 .workflow-lineage-relation-row {
   display: flex;
@@ -81,6 +79,12 @@
   padding: 8px 10px 8px 12px;
   transform: translateX(-50%);
   box-shadow: 0 6px 18px rgb(16 24 40 / 16%);
+  pointer-events: none;
+}
+
+.workflow-lineage-notice > button,
+.workflow-lineage-notice input {
+  pointer-events: auto;
 }
 
 .workflow-lineage-notice-content {
@@ -98,21 +102,8 @@
 
 .workflow-lineage-shell {
   display: grid;
-  grid-template-columns: minmax(220px, 264px) minmax(560px, 1fr) minmax(286px, 336px);
   min-width: 0;
   min-height: 0;
-}
-
-.workflow-lineage-shell.left-collapsed {
-  grid-template-columns: 42px minmax(560px, 1fr) minmax(286px, 336px);
-}
-
-.workflow-lineage-shell.right-collapsed {
-  grid-template-columns: minmax(220px, 264px) minmax(560px, 1fr) 42px;
-}
-
-.workflow-lineage-shell.left-collapsed.right-collapsed {
-  grid-template-columns: 42px minmax(560px, 1fr) 42px;
 }
 
 .workflow-lineage-filter-grid {

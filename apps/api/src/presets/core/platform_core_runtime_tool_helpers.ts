@@ -4,7 +4,7 @@ import type { PlatformProjectAccessOptions } from "../../platform/projects/platf
 import {
   agentObjectReadAccess,
   verifiedAgentObjectAccess
-} from "../../platform/agents/platform_agent_object_access.js";
+} from "../../platform/agents/access/platform_agent_object_access.js";
 import type { PlatformCoreAgentProviderActor, PlatformCoreAgentRuntimeFilters } from "./platform_core_runtime_tool_types.js";
 
 export function throwIfAborted(signal: AbortSignal | undefined): void {

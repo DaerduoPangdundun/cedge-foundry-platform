@@ -11,6 +11,7 @@ import {
   datasetSchemaJson,
   formatBuildTimestamp,
   formatDuration,
+  formatSqlStudioRowCount,
   typeGlyph
 } from "./model/sqlStudioFormatters";
 import { sqlStudioProjectPathFromDatasetPath } from "./model/sqlStudioPaths";
@@ -96,7 +97,7 @@ export function wait(ms: number): Promise<void> {
   });
 }
 
-export function worksheetDisplayVersion(worksheet: SqlStudioWorksheet): number {
+export function worksheetDisplayVersion(worksheet: Pick<SqlStudioWorksheet, "version">): number {
   return Math.max(0, worksheet.version - 1);
 }
 
@@ -233,7 +234,7 @@ export function DatasetView({
                   <dd className="sql-studio-size-detail">
                     <span>{i18n.t("sqlStudio.dataset.sizeSummary", { columns: table.columns.length, size: table.sizeLabel })}</span>
                     <Icon icon="info-sign" size={13} />
-                    <span>{i18n.t("sqlStudio.dataset.rowCount", { count: table.rowCount.toLocaleString() })}</span>
+                    <span>{i18n.t("sqlStudio.dataset.rowCount", { count: formatSqlStudioRowCount(table, i18n) })}</span>
                   </dd>
                   <dt>{i18n.t("sqlStudio.dataset.updatedVia")}</dt>
                   <dd>
@@ -275,7 +276,7 @@ export function DatasetView({
           <main className="sql-studio-dataset-table">
             <div className="sql-studio-dataset-table-head">
               <strong><Icon icon="panel-table" /> {table.name}</strong>
-              <span>{i18n.t("sqlStudio.dataset.showingRows", { count: previewRowCount.toLocaleString() })}</span>
+              <span>{i18n.t("sqlStudio.dataset.showingRows", { count: i18n.number(previewRowCount) })}</span>
               <InputGroup
                 leftIcon="search"
                 placeholder={i18n.t("sqlStudio.dataset.searchColumns")}
@@ -323,7 +324,7 @@ export function DatasetView({
                   </div>
                   <pre>{starterQuery}</pre>
                   <footer>
-                    <span>{i18n.t("sqlStudio.dataset.consoleFooter", { rows: table.rowCount.toLocaleString(), columns: table.columns.length.toLocaleString() })}</span>
+                    <span>{i18n.t("sqlStudio.dataset.consoleFooter", { rows: formatSqlStudioRowCount(table, i18n), columns: i18n.number(table.columns.length) })}</span>
                     <div className="sql-studio-dataset-console-actions">
                       <Button icon="play" minimal small onClick={() => onConsoleOpen(starterQuery, { run: true })}>{i18n.t("sqlStudio.dataset.consoleRunInStudio")}</Button>
                       <Button icon="floppy-disk" minimal small onClick={() => onConsoleOpen(starterQuery, { save: true })}>{i18n.t("sqlStudio.dataset.consoleSaveWorksheet")}</Button>
@@ -356,8 +357,8 @@ function DatasetCompareView({ build, table }: { build: SqlStudioBuildRecord | nu
         </span>
       </header>
       <div className="sql-studio-dataset-status-metrics">
-        <span><small>{i18n.t("sqlStudio.dataset.currentRows")}</small><strong>{table.rowCount.toLocaleString()}</strong></span>
-        <span><small>{i18n.t("sqlStudio.dataset.currentColumns")}</small><strong>{table.columns.length.toLocaleString()}</strong></span>
+        <span><small>{i18n.t("sqlStudio.dataset.currentRows")}</small><strong>{formatSqlStudioRowCount(table, i18n)}</strong></span>
+        <span><small>{i18n.t("sqlStudio.dataset.currentColumns")}</small><strong>{i18n.number(table.columns.length)}</strong></span>
       </div>
       {comparison ? (
         <section className="sql-studio-history-compare-card sql-studio-dataset-compare-card">
@@ -510,8 +511,8 @@ function historyMetricValue(item: SqlStudioHistoryItem, metric: SqlStudioHistory
   return 1;
 }
 
-function historyMetricAxisValue(value: number, metric: SqlStudioHistoryMetric): string {
-  return metric === "duration" ? formatDuration(value) : value.toLocaleString();
+function historyMetricAxisValue(value: number, metric: SqlStudioHistoryMetric, i18n: ReturnType<typeof useI18n>): string {
+  return metric === "duration" ? formatDuration(value) : i18n.number(value);
 }
 
 function historyAssociatedBuild(item: SqlStudioHistoryItem, build: SqlStudioBuildRecord | null): SqlStudioBuildRecord | null {
@@ -592,9 +593,9 @@ export function DatasetHistoryView({
         <section className="sql-studio-duration-chart" aria-label={chartMetricLabel}>
           <header><strong>{chartMetricLabel}</strong></header>
           <div className="sql-studio-chart-plot">
-            <span className="sql-studio-y-axis-label is-six">{historyMetricAxisValue(yAxisValues[0], metric)}</span>
-            <span className="sql-studio-y-axis-label is-four">{historyMetricAxisValue(yAxisValues[1], metric)}</span>
-            <span className="sql-studio-y-axis-label is-two">{historyMetricAxisValue(yAxisValues[2], metric)}</span>
+            <span className="sql-studio-y-axis-label is-six">{historyMetricAxisValue(yAxisValues[0], metric, i18n)}</span>
+            <span className="sql-studio-y-axis-label is-four">{historyMetricAxisValue(yAxisValues[1], metric, i18n)}</span>
+            <span className="sql-studio-y-axis-label is-two">{historyMetricAxisValue(yAxisValues[2], metric, i18n)}</span>
             {rangeHistory.map((item) => {
               const startedAt = new Date(item.startedAt).getTime();
               const left = Math.max(1, Math.min(98, ((startedAt - rangeStartMs) / Math.max(referenceMs - rangeStartMs, 1)) * 100));
@@ -605,7 +606,7 @@ export function DatasetHistoryView({
                   className={`sql-studio-chart-dot is-${sqlStudioHistoryStatus(item)}`}
                   key={item.id}
                   style={{ left: `${left}%`, bottom: `${bottom}px` }}
-                  title={`${formatBuildTimestamp(item.startedAt, i18n.locale)} | ${historyMetricAxisValue(value, metric)}`}
+                  title={`${formatBuildTimestamp(item.startedAt, i18n.locale)} | ${historyMetricAxisValue(value, metric, i18n)}`}
                 />
               );
             })}

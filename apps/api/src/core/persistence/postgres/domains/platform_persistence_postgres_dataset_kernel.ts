@@ -3,12 +3,15 @@ import {
   PLATFORM_DATASET_KERNEL_PRIMITIVE_TABLE_IDS,
   type PlatformDatasetKernelContractPrimitive
 } from "#shared/platform-dataset-kernel";
-import type {
-  PlatformDatasetKernelProjectionHead,
-  PlatformDatasetKernelProjectionHeadPage,
-  PlatformDatasetKernelProjectionHeadPageQuery,
-  PlatformDatasetKernelProjectionHeadReadQuery,
-  PlatformDatasetKernelProjectionHeadPersistence
+import {
+  decodeProjectionHeadCursor,
+  encodeProjectionHeadCursor,
+  platformDatasetKernelDatasetScopeFields,
+  type PlatformDatasetKernelProjectionHead,
+  type PlatformDatasetKernelProjectionHeadPage,
+  type PlatformDatasetKernelProjectionHeadPageQuery,
+  type PlatformDatasetKernelProjectionHeadReadQuery,
+  type PlatformDatasetKernelProjectionHeadPersistence
 } from "../../platform_dataset_kernel_projection_head_persistence.js";
 import type { PlatformDatasetKernelActiveViewInventoryItem } from "../../platform_dataset_kernel_projection_model.js";
 import { platformTenantScope } from "../../../../platform/tenancy/platform_tenant_scope.js";
@@ -25,6 +28,7 @@ interface ProjectionHeadRow {
   created_at: Date | string;
   created_by: string | null;
   dataset_id: string;
+  dataset_scope: string[];
 }
 
 interface PrimitiveCountRow {
@@ -37,6 +41,7 @@ interface ActiveViewInventoryRow {
   dataset_id: string;
   view_id: string;
   transaction_id: string | null;
+  coverage: string | null;
   row_count: string | number | null;
   updated_at: Date | string;
 }
@@ -48,7 +53,24 @@ implements PlatformDatasetKernelProjectionHeadPersistence {
   async getLatest(query: PlatformDatasetKernelProjectionHeadReadQuery): Promise<PlatformDatasetKernelProjectionHead | null> {
     await this.ready();
     const tenant = platformTenantScope(query);
+    const params: unknown[] = [tenant.organizationId, tenant.spaceId, query.namespace, query.datasetId];
+    const scopeFilters = platformDatasetKernelDatasetScopeFields.flatMap((field, index) => {
+      const value = query[field];
+      return value ? [`and dataset_scope[${index + 1}] = $${params.push(value)}`] : [];
+    });
+    if (query.datasetTransactionId) {
+      scopeFilters.push(`and dataset_transaction_id = $${params.push(query.datasetTransactionId)}`);
+    }
+    // Fence the tenant and dataset lookup before ordering by the global ledger sequence.
     const result = await queryPostgresTenant<ProjectionHeadRow>(this.pool, tenant, `
+      with scoped_heads as materialized (
+        select transaction_seq, ledger_transaction_id, dataset, dataset_id, dataset_scope, provider,
+               dataset_transaction_id, row_event_count, projection_status, created_at, created_by
+        from platform_dataset_kernel_projection_heads
+        where organization_id = $1 and space_id = $2 and namespace = $3
+          and dataset_id = $4
+          ${scopeFilters.join("\n          ")}
+      )
       select transaction_seq,
              ledger_transaction_id,
              dataset,
@@ -59,11 +81,10 @@ implements PlatformDatasetKernelProjectionHeadPersistence {
              projection_status,
              created_at,
              created_by
-      from platform_dataset_kernel_projection_heads
-      where organization_id = $1 and space_id = $2 and namespace = $3
-        and dataset_id = $4
+      from scoped_heads
+      order by transaction_seq desc, created_at desc, dataset_scope
       limit 1
-    `, [tenant.organizationId, tenant.spaceId, query.namespace, query.datasetId]);
+    `, params);
     return result.rows[0] ? projectionHeadFromRow(result.rows[0]) : null;
   }
 
@@ -71,11 +92,17 @@ implements PlatformDatasetKernelProjectionHeadPersistence {
     await this.ready();
     const tenant = platformTenantScope(query);
     const limit = Math.max(1, Math.min(query.limit ?? 100, 500));
+    const cursor = query.cursor ? decodeProjectionHeadCursor(query.cursor) : undefined;
+    const params: unknown[] = [tenant.organizationId, tenant.spaceId, query.namespace, cursor?.[0] ?? query.cursorDatasetId ?? ""];
+    const after = cursor
+      ? `(dataset_id, dataset_scope) > ($4, $${params.push(cursor[1])}::text[])`
+      : "dataset_id > $4";
     const result = await queryPostgresTenant<ProjectionHeadRow>(this.pool, tenant, `
       select transaction_seq,
              ledger_transaction_id,
              dataset,
              dataset_id,
+             dataset_scope,
              provider,
              dataset_transaction_id,
              row_event_count,
@@ -84,14 +111,15 @@ implements PlatformDatasetKernelProjectionHeadPersistence {
              created_by
       from platform_dataset_kernel_projection_heads
       where organization_id = $1 and space_id = $2 and namespace = $3
-        and dataset_id > $4
-      order by dataset_id asc
-      limit $5
-    `, [tenant.organizationId, tenant.spaceId, query.namespace, query.cursorDatasetId ?? "", limit]);
-    const items = result.rows.map(projectionHeadFromRow);
+        and ${after}
+      order by dataset_id asc, dataset_scope asc
+      limit $${params.push(limit + 1)}
+    `, params);
+    const pageRows = result.rows.slice(0, limit);
+    const last = pageRows.at(-1);
     return {
-      items,
-      ...(items.length === limit ? { nextCursor: result.rows[result.rows.length - 1]?.dataset_id } : {})
+      items: pageRows.map(projectionHeadFromRow),
+      ...(last && result.rows.length > limit ? { nextCursor: encodeProjectionHeadCursor(last.dataset_id, last.dataset_scope) } : {})
     };
   }
 
@@ -134,6 +162,7 @@ implements PlatformDatasetKernelProjectionHeadPersistence {
              payload_dataset_id as dataset_id,
              payload ->> 'viewId' as view_id,
              payload_transaction_id as transaction_id,
+             payload ->> 'coverage' as coverage,
              payload ->> 'rowCount' as row_count,
              updated_at
       from platform_dataset_kernel_primitives
@@ -153,6 +182,7 @@ implements PlatformDatasetKernelProjectionHeadPersistence {
       datasetId: row.dataset_id,
       viewId: row.view_id,
       ...(row.transaction_id ? { transactionId: row.transaction_id } : {}),
+      ...(row.coverage === "full_snapshot" || row.coverage === "change_batch" ? { coverage: row.coverage } : {}),
       ...(row.row_count === null ? {} : { rowCount: Number(row.row_count) }),
       updatedAt: new Date(row.updated_at).toISOString()
     }));

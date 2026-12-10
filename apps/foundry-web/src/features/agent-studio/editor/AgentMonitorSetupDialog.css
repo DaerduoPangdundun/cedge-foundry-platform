@@ -1,0 +1,26 @@
+.agent-monitor-setup-dialog .bp6-dialog-body { text-align: left; }
+.agent-monitor-setup-dialog .bp6-dialog-footer-actions { flex-wrap: wrap; }
+.agent-monitor-setup__grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px 18px; margin-top: 14px; }
+.agent-monitor-setup__grid .bp6-form-group { min-width: 0; margin-bottom: 0; }
+.agent-monitor-setup__grid .bp6-input-group { min-width: 0; }
+.agent-monitor-setup__source { display: flex; align-items: flex-start; gap: 6px; }
+.agent-monitor-setup__source > .bp6-form-group { flex: 1; min-width: 0; }
+.agent-monitor-setup__source > .bp6-button { margin-top: 21px; }
+.agent-monitor-setup__source .bp6-html-select { width: 100%; }
+.agent-monitor-setup__source select { text-overflow: ellipsis; max-width: 100%; }
+.agent-monitor-setup__source-status { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; margin: 0 0 16px; border-radius: 7px; background: #f3f7fa; color: #60778a; font-size: 11px; overflow-wrap: anywhere; }
+.agent-monitor-setup__advanced { border-top: 1px solid #e3ebf1; padding-top: 12px; margin-top: 14px; }
+.agent-monitor-setup__advanced > summary { color: #647e93; font-size: 12px; cursor: pointer; }
+.agent-monitor-setup__footer-note { display: block; color: #60778a; font-size: 11px; margin: 0 0 12px; overflow-wrap: anywhere; }
+.agent-monitor-policy__heading { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; justify-content: space-between; }
+.agent-monitor-policy__heading h4 { margin: 12px 0; }
+.agent-monitor-policy__rule { border: 1px solid #dce6ee; border-radius: 8px; padding: 14px; margin: 10px 0; }
+.agent-monitor-policy__rule .bp6-form-group { margin: 12px 0 0; }
+.agent-monitor-policy__checks { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-top: 12px; }
+.agent-monitor-policy__checks .bp6-control { margin-bottom: 0; }
+.agent-monitor-policy__budget-help { color: #688197; font-size: 11px; margin-top: 8px; }
+.agent-situations__controls { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 14px; padding: 12px; border: 1px solid #e1e9ef; border-radius: 8px; background: #f8fafc; }
+.agent-situations__controls > div:first-child { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 4px; }
+.agent-situations__controls > div:first-child strong { margin-right: auto; }
+.agent-situations__intro > div { display: flex; flex-wrap: wrap; gap: 6px; }
+@media(max-width:560px) { .agent-monitor-setup__grid { grid-template-columns: minmax(0,1fr); gap: 12px; } .agent-monitor-policy__rule { padding: 12px; } .agent-situations__intro { flex-wrap: wrap; } }

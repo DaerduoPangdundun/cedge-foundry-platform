@@ -5,8 +5,60 @@
   "engines": {
     "node": "^22.12.0 || >=24.0.0"
   },
-  "main": "dist/server.js",
+  "main": "dist/server_public.js",
   "imports": {
+    "#shared/cad-drawing-repair-limits": {
+      "types": "@foundry-platform/shared/cad-drawing-repair-limits",
+      "default": "@foundry-platform/shared/cad-drawing-repair-limits"
+    },
+    "#shared/cad-camera-path": {
+      "types": "@foundry-platform/shared/cad-camera-path",
+      "default": "@foundry-platform/shared/cad-camera-path"
+    },
+    "#shared/cad-dxf-affine": {
+      "types": "@foundry-platform/shared/cad-dxf-affine",
+      "default": "@foundry-platform/shared/cad-dxf-affine"
+    },
+    "#shared/cad-region": {
+      "types": "@foundry-platform/shared/cad-region",
+      "default": "@foundry-platform/shared/cad-region"
+    },
+    "#shared/cad-spline": {
+      "types": "@foundry-platform/shared/cad-spline",
+      "default": "@foundry-platform/shared/cad-spline"
+    },
+    "#shared/cad-text-dxf": {
+      "types": "@foundry-platform/shared/cad-text-dxf",
+      "default": "@foundry-platform/shared/cad-text-dxf"
+    },
+    "#shared/cad-text-dxf-writer": {
+      "types": "@foundry-platform/shared/cad-text-dxf-writer",
+      "default": "@foundry-platform/shared/cad-text-dxf-writer"
+    },
+    "#shared/http-response": {
+      "types": "@foundry-platform/shared/http-response",
+      "default": "@foundry-platform/shared/http-response"
+    },
+    "#shared/cad-imported-step-frame": {
+      "types": "@foundry-platform/shared/cad-imported-step-frame",
+      "default": "@foundry-platform/shared/cad-imported-step-frame"
+    },
+    "#shared/cad-model-preview": {
+      "types": "@foundry-platform/shared/cad-model-preview",
+      "default": "@foundry-platform/shared/cad-model-preview"
+    },
+    "#shared/cad-revolution": {
+      "types": "@foundry-platform/shared/cad-revolution",
+      "default": "@foundry-platform/shared/cad-revolution"
+    },
+    "#shared/cad-profile": {
+      "types": "@foundry-platform/shared/cad-profile",
+      "default": "@foundry-platform/shared/cad-profile"
+    },
+    "#shared/textile": {
+      "types": "@foundry-platform/shared/textile",
+      "default": "@foundry-platform/shared/textile"
+    },
     "#agent": {
       "types": "@foundry-platform/agent",
       "default": "@foundry-platform/agent"
@@ -18,6 +70,10 @@
     "#shared": {
       "types": "@foundry-platform/shared",
       "default": "@foundry-platform/shared"
+    },
+    "#shared/price-calculation": {
+      "types": "@foundry-platform/shared/price-calculation",
+      "default": "@foundry-platform/shared/price-calculation"
     },
     "#shared/ai": {
       "types": "@foundry-platform/shared/ai",
@@ -82,6 +138,10 @@
     "#shared/mcp-protocol": {
       "types": "@foundry-platform/shared/mcp-protocol",
       "default": "@foundry-platform/shared/mcp-protocol"
+    },
+    "#shared/platform-operations": {
+      "types": "@foundry-platform/shared/platform-operations",
+      "default": "@foundry-platform/shared/platform-operations"
     },
     "#shared/models": {
       "types": "@foundry-platform/shared/models",
@@ -247,6 +307,10 @@
       "types": "@foundry-platform/shared/simulation",
       "default": "@foundry-platform/shared/simulation"
     },
+    "#shared/workflow-orchestration": {
+      "types": "@foundry-platform/shared/workflow-orchestration",
+      "default": "@foundry-platform/shared/workflow-orchestration"
+    },
     "#shared/workflow-lineage": {
       "types": "@foundry-platform/shared/workflow-lineage",
       "default": "@foundry-platform/shared/workflow-lineage"
@@ -286,42 +350,32 @@
   },
   "dependencies": {
     "@foundry-platform/agent": "file:../../packages/agent",
+    "@foundry-platform/drawing-document-engine": "file:../../packages/drawing-document-engine",
     "@foundry-platform/notepad-runtime": "file:../../packages/notepad-runtime",
     "@foundry-platform/osdk-generator": "file:../../packages/osdk-generator",
     "@foundry-platform/shared": "file:../../packages/shared",
-    "@hocuspocus/extension-redis": "4.3.0",
     "@hocuspocus/server": "4.3.0",
+    "@modelcontextprotocol/core": "2.4.0",
+    "@modelcontextprotocol/ext-tasks": "0.2.2",
+    "@modelcontextprotocol/node": "2.1.2",
+    "@modelcontextprotocol/server": "2.4.0",
     "@shanghaikid/parquetjs": "1.8.8",
     "busboy": "1.6.0",
+    "ioredis": "5.6.1",
     "proj4": "2.21.0",
     "source-map-js": "^1.2.1",
     "ws": "8.21.1",
     "yjs": "13.6.31"
   },
   "scripts": {
-    "dev": "npm run build && npm run start",
-    "pretest": "npm run build",
-    "test": "cd ../.. && node tools/quality/run_test_shard.mjs --suite api --shard 1/1",
-    "test:postgres-persistence": "cd ../.. && tsx --test --test-concurrency=8 \"apps/api/src/core/persistence/postgres/tests/*.test.ts\"",
-    "test:postgres-simulation": "cd ../.. && tsx --test \"apps/api/src/platform/simulation/postgres_simulation_store.integration.test.ts\" \"apps/api/src/platform/simulation/postgres_simulation_worker_store.integration.test.ts\" \"apps/api/src/platform/simulation/postgres_simulation_scheduler_state_store.integration.test.ts\" \"apps/api/src/platform/simulation/postgres_simulation_retry_state_provider.integration.test.ts\" \"apps/api/src/platform/simulation/postgres_simulation_output_replay_source.integration.test.ts\" \"apps/api/src/platform/simulation/postgres_simulation_worker_fleet_sampler_coordinator.integration.test.ts\" \"apps/api/src/routes/simulation_postgres.integration.test.ts\" \"apps/api/src/presets/core/platform_core_runtime_simulation_postgres.integration.test.ts\"",
-    "test:postgres-agent-smoke": "cd ../.. && tsx --test \"apps/api/src/core/persistence/postgres/tests/platform_agent_postgres_*_smoke.test.ts\"",
-    "test:postgres-notepad": "cd ../.. && tsx --test \"apps/api/src/notepad/collaboration/persistence/platform_notepad_collaboration_postgres.integration.test.ts\" \"apps/api/src/notepad/collaboration/redis/platform_notepad_collaboration_redis.integration.test.ts\"",
-    "test:infrastructure": "npm run test:postgres-persistence && npm run test:postgres-simulation && npm run test:postgres-notepad",
-    "build": "npm --prefix ../../packages/shared run build && npm --prefix ../../packages/notepad-runtime run build && npm --prefix ../../packages/agent run build && npm --prefix ../../packages/osdk-generator run build && node ../../tools/deployment/sync_api_workspace_dependencies.mjs && npm run compile",
-    "compile": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.json",
+    "build": "npm --prefix ../../packages/shared run build && npm --prefix ../../packages/notepad-runtime run build && npm --prefix ../../packages/agent run build && npm --prefix ../../packages/osdk-generator run build && npm --prefix ../../packages/drawing-document-engine run build && node ../../tools/deployment/sync_api_workspace_dependencies.mjs --edition public && npm run compile",
+    "compile": "tsc -p tsconfig.json && node ../../tools/deployment/copy_api_runtime_assets.mjs --target api --edition public",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "postgres:benchmark": "cd ../.. && tsx apps/api/src/core/persistence/postgres/platform_persistence_postgres_benchmark.ts",
-    "postgres:benchmark:dry-run": "cd ../.. && tsx apps/api/src/core/persistence/postgres/platform_persistence_postgres_benchmark.ts --dry-run --batches 2 --batch-size 3",
-    "postgres:benchmark:current-schema": "cd ../.. && tsx apps/api/src/core/persistence/postgres/platform_persistence_postgres_benchmark.ts --assume-schema-current --batches 3 --batch-size 1000",
-    "postgres:benchmark:cleanup:dry-run": "cd ../.. && tsx apps/api/src/core/persistence/postgres/platform_persistence_postgres_benchmark.ts --cleanup --dry-run",
-    "postgres:benchmark:help": "cd ../.. && tsx apps/api/src/core/persistence/postgres/platform_persistence_postgres_benchmark.ts --help",
-    "postgres:governed-task-claim-benchmark": "cd ../.. && tsx apps/api/src/core/persistence/postgres/platform_governed_external_task_claim_benchmark.ts",
-    "postgres:governed-task-claim-benchmark:dry-run": "cd ../.. && tsx apps/api/src/core/persistence/postgres/platform_governed_external_task_claim_benchmark.ts --dry-run",
-    "postgres:governed-task-claim-benchmark:gate": "cd ../.. && tsx apps/api/src/core/persistence/postgres/platform_governed_external_task_claim_benchmark.ts --yes --max-p95-ms 300 --min-throughput 75",
-    "start": "cd ../.. && node tools/deployment/start_foundry_platform_api.mjs",
-    "start:functions-worker": "cd ../.. && node tools/deployment/start_foundry_functions_deployment_worker.mjs"
+    "start": "node dist/server_public.js",
+    "start:functions-worker": "node dist/functions_deployment_worker.js"
   },
   "devDependencies": {
+    "@modelcontextprotocol/client": "2.4.0",
     "@types/busboy": "1.5.4",
     "@types/ws": "8.18.1"
   }

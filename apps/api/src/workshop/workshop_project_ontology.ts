@@ -98,7 +98,6 @@ export async function projectScopedWorkshopCandidateObjectTypes({
   }
 
   let definitions = definitionsFromRegistry(registry);
-  const existingObjectTypeIds = new Set(registry.objectTypes.map((objectType) => objectType.id));
 
   for (const draft of candidateDrafts(drafts, projectId)) {
     const next = cloneDefinitions(definitions);
@@ -111,11 +110,7 @@ export async function projectScopedWorkshopCandidateObjectTypes({
         payload: draft.payload
       },
       createPlatformOntologyPromotionPromoted(),
-      issues,
-      {
-        existingObjectTypeIds,
-        warnOnExistingObjectTypes: false
-      }
+      issues
     );
     if (issues.some((issue) => issue.severity === "error")) continue;
     definitions = next;

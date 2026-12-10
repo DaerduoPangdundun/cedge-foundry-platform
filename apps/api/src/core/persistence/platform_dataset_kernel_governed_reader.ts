@@ -120,12 +120,9 @@ export async function readPlatformDatasetKernelGovernedDatasetActiveView(
   const rowEvents = await readDatasetKernelRowEvents(
     persistence,
     dataset,
-    provider,
+    datasetTransaction,
     governedLedgerEntry.payload.rowEventCount,
-    {
-      ...query,
-      transactionId: datasetTransaction.transactionId
-    }
+    query
   );
   const rowEventProofStatus = platformDatasetKernelGovernedRowEventProofStatus({
     datasetTransaction,

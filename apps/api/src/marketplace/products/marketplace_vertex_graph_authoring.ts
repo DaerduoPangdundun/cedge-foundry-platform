@@ -7,7 +7,7 @@ import {
   parseVertexGraphDocumentEnvelope,
   VERTEX_GRAPH_RESOURCE_TYPE
 } from "#shared/vertex";
-import type { PlatformObjectService } from "../../core/runtime/platform_runtime_object_services.js";
+import type { PlatformObjectService } from "../../core/runtime/services/platform_runtime_object_services.js";
 import type {
   PlatformProjectAccessOptions,
   PlatformProjectService

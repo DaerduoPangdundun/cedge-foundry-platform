@@ -1,0 +1,37 @@
+.agent-team { margin-block: 16px 20px; }
+.agent-team__roles { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px; margin-bottom: 14px; }
+.agent-team__roles > div { display: grid; grid-template-columns: 22px minmax(0,1fr); gap: 5px 8px; align-items: center; padding: 13px 12px; background: #f5f8fa; border: 1px solid #edf1f5; border-radius: 9px; }
+.agent-team__roles .bp6-icon { color: #6587a1; grid-row: 1 / 3; }
+.agent-team__roles strong { font-size: 12px; font-weight: 500; color: #687d8f; }
+.agent-team__roles span:not(.bp6-icon) { font-size: 13px; font-weight: 600; color: #334e63; }
+.agent-team__task { border: 1px solid #e7edf2; border-radius: 10px; padding: 16px; margin-top: 12px; background: #fff; }
+.agent-team__task--attention { border-color: #e6dfce; background: #fffefa; }
+.agent-team__task header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.agent-team__task h4 { margin: 3px 0 0; color: #273d4f; font-size: 14px; line-height: 1.6; font-weight: 600; }
+.agent-team__specialist { font-size: 11px; color: #7d8d99; letter-spacing: .02em; }
+.agent-team__task header > .bp6-tag { font-size: 11px; margin-top: 3px; white-space: nowrap; }
+.agent-team__task-status { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex-shrink: 0; }
+.agent-team__task-status .bp6-tag { font-size: 11px; }
+.agent-team__task-status .bp6-button { font-size: 11px; color: #4f7795; min-height: 24px; }
+.agent-team__task > p { color: #7a8c9b; font-size: 12px; margin: 7px 0 0; }
+.agent-team__summary { color: #657989; line-height: 1.7; margin: 9px 0; }
+.agent-team__question.bp6-callout { padding: 12px 13px 12px 38px; border-radius: 7px; background: #f8f3e8; color: #80653d; font-size: 13px; line-height: 1.7; }
+.agent-team__question .bp6-icon { color: #ad8b51; }
+.agent-team__assignment { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-block: 8px; color: #7c8c99; font-size: 11px; }
+.agent-team__execution { margin-block: 8px; }
+.agent-team__report-details { margin-top: 12px; }
+.agent-team__report-details > summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 0; }
+.agent-team__report-details > summary::before { content: '+'; color: #99a8b4; }
+.agent-team__report-details > summary span { margin-left: auto; font-size: 11px; color: #8a9aa7; }
+.agent-team__report h5 { margin-block: 10px 4px; font-size: 12px; }
+.agent-team__reply { margin: 14px 0 0; padding-top: 12px; border-top: 1px solid #ede9df; }
+.agent-team__reply .bp6-label { font-size: 12px; color: #6b7f8e; margin-bottom: 6px; }
+.agent-team__reply textarea.bp6-input { box-shadow: none; border: 1px solid #dce4eb; border-radius: 7px; min-height: 66px; font-size: 13px; line-height: 1.7; padding: 10px 12px; resize: vertical; background: #fff; }
+.agent-team__reply textarea.bp6-input:focus { border-color: #83a8c2; box-shadow: 0 0 0 2px #4b80a315; }
+.agent-team__reply-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 9px; }
+.agent-team__reply-footer .bp6-button { min-height: 30px; border-radius: 6px; background: #3d7398; box-shadow: none; font-size: 12px; }
+.agent-team__reply-footer .bp6-button:disabled { background: #eaf0f4; color: #9aa9b5; }
+.agent-team__reply-footer p { margin: 0 auto 0 0; color: #5f8a73; font-size: 12px; }
+.agent-team code { display: block; overflow-wrap: anywhere; }
+.agent-team__roles strong,.agent-team__specialist,.agent-team__task > p,.agent-team__report-details > summary span,.agent-team__assignment { color: #607487; }
+@media(max-width:560px) { .agent-team__roles { gap: 6px; } .agent-team__roles > div { display: flex; flex-direction: column; text-align: center; padding: 10px 5px; gap: 5px; } .agent-team__roles strong { font-size: 10px; } .agent-team__roles span:not(.bp6-icon) { font-size: 11px; } .agent-team__task { padding: 13px; } .agent-team__report-details > summary { flex-wrap: wrap; } .agent-team__report-details > summary span { font-size: 10px; } }

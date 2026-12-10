@@ -1,7 +1,7 @@
-import { MarketplaceView } from "./MarketplaceView";
-import { type MarketplaceProps, useMarketplaceController } from "./useMarketplaceController";
+import { MarketplaceView } from "./shell/MarketplaceView";
+import { type MarketplaceProps, useMarketplaceController } from "./controllers/useMarketplaceController";
 
-export * from "./useMarketplaceController";
+export * from "./controllers/useMarketplaceController";
 
 export function Marketplace(props: MarketplaceProps) {
   const model = useMarketplaceController(props);

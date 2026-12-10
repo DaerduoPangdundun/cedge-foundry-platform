@@ -1,4 +1,4 @@
-import { Button, Icon, InputGroup } from "@blueprintjs/core";
+import { Button, InputGroup } from "@blueprintjs/core";
 import type { Ref } from "react";
 import { useI18n } from "../../../i18n/context";
 import {
@@ -6,6 +6,7 @@ import {
   type NewResourceCategory,
   type NewResourceItem
 } from "../model/filesProjectModel";
+import { ProjectResourceIcon } from "./ProjectWorkspaceFileTableShared";
 
 type ProjectCreateMenuProps = {
   activeCategory: NewResourceCategory;
@@ -77,7 +78,12 @@ export function ProjectCreateMenu({
               onClick={() => onSelectItem(item)}
               type="button"
             >
-              <Icon icon={item.icon as never} />
+              <ProjectResourceIcon
+                resourceType={item.id}
+                section={item.section}
+                icon={item.icon}
+                className="project-create-option__carbon-icon"
+              />
               <span>
                 <strong>{titleForItem(item)}</strong>
                 <small>{descriptionForItem(item)}</small>

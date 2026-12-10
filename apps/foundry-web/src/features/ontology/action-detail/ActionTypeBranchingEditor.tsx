@@ -13,9 +13,11 @@ import "./ActionTypeBranchingEditor.css";
 
 export function ActionTypeBranchingEditor({
   actionType,
+  canEdit = true,
   onCreateActionTypeDraft
 }: {
   actionType: ActionType;
+  canEdit?: boolean;
   onCreateActionTypeDraft: (payload: Record<string, unknown>) => Promise<void>;
 }) {
   const i18n = useI18n();
@@ -23,6 +25,7 @@ export function ActionTypeBranchingEditor({
   const [acknowledged, setAcknowledged] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const editsDisabled = saving || !canEdit;
   const capabilities = useMemo(() => actionBranchingCapabilities(actionType), [actionType]);
   const externalRisk = actionBranchingHasExternalRisk(policy);
 
@@ -73,7 +76,7 @@ export function ActionTypeBranchingEditor({
           <Tag minimal>{i18n.number(capabilities.webhooks)}</Tag>
           <Switch
             checked={policy.webhooks === "enabled"}
-            disabled={saving}
+            disabled={editsDisabled}
             innerLabel={i18n.t("actionDetail.branching.disabled")}
             innerLabelChecked={i18n.t("actionDetail.branching.enabled")}
             onChange={(event) => patchPolicy({ webhooks: event.currentTarget.checked ? "enabled" : "disabled" })}
@@ -90,7 +93,7 @@ export function ActionTypeBranchingEditor({
           </Tag>
           <Switch
             checked={policy.functionsWithExternalCalls === "enabled"}
-            disabled={saving}
+            disabled={editsDisabled}
             innerLabel={i18n.t("actionDetail.branching.blocked")}
             innerLabelChecked={i18n.t("actionDetail.branching.enabled")}
             onChange={(event) => patchPolicy({
@@ -113,7 +116,7 @@ export function ActionTypeBranchingEditor({
           </span>
           <Tag minimal>{i18n.number(capabilities.notifications)}</Tag>
           <HTMLSelect
-            disabled={saving}
+            disabled={editsDisabled}
             value={policy.notifications}
             onChange={(event) => patchPolicy({
               notifications: event.currentTarget.value as GovernedActionBranchingPolicy["notifications"]
@@ -135,7 +138,7 @@ export function ActionTypeBranchingEditor({
             <p>{i18n.t("actionDetail.branching.externalRiskDescription")}</p>
             <Checkbox
               checked={acknowledged}
-              disabled={saving}
+              disabled={editsDisabled}
               label={i18n.t("actionDetail.branching.acknowledgeExternalRisk")}
               onChange={(event) => setAcknowledged(event.currentTarget.checked)}
             />
@@ -143,7 +146,7 @@ export function ActionTypeBranchingEditor({
         ) : null}
         {error ? <Callout intent="danger">{error}</Callout> : null}
         <Button
-          disabled={saving || (externalRisk && !acknowledged)}
+          disabled={editsDisabled || (externalRisk && !acknowledged)}
           intent="primary"
           loading={saving}
           text={i18n.t("actionDetail.metadata.createDraft")}

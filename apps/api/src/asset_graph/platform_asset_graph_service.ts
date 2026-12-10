@@ -36,6 +36,9 @@ import type {
 } from "../core/runtime/platform_runtime_services.js";
 import type { PlatformObjectSetAccessRequest } from "#shared/objects";
 import { platformTenantScope, type PlatformTenantScope } from "../platform/tenancy/platform_tenant_scope.js";
+import type {AssetGraphProjectionRequest} from "./platform_asset_graph_read_contract.js";
+import {readPlatformAssetGraphProjectProjection} from "./platform_asset_graph_project_projection.js";
+import {assetGraphLegacyProjectionRequest, publicLegacyAssetGraphResult} from "./platform_asset_graph_legacy_projection.js";
 
 type PlatformRuntimeProvider = PlatformRuntime | (() => PlatformRuntime);
 
@@ -46,6 +49,10 @@ export function createPlatformAssetGraphService(runtime: PlatformRuntimeProvider
 class RuntimePlatformAssetGraphService implements PlatformAssetGraphService {
   constructor(private readonly runtimeProvider: PlatformRuntimeProvider) {}
 
+  readProjection(request: AssetGraphProjectionRequest) {
+    return readPlatformAssetGraphProjectProjection(this.runtime().services, request);
+  }
+
   hasPersistedAssetGraph(): boolean {
     return Boolean(this.runtime().services.persistence?.assetGraph);
   }
@@ -55,6 +62,7 @@ class RuntimePlatformAssetGraphService implements PlatformAssetGraphService {
   }
 
   async materialize(request: PlatformAssetGraphServiceRequest): Promise<PlatformAssetGraphResponse> {
+    if (request.projectScope?.projectId) return (await this.readProjection(assetGraphLegacyProjectionRequest(request))).graph;
     const graph = await materializePlatformAssetGraph(this.runtime(), {
       locale: request.locale,
       limit: request.limit,
@@ -127,6 +135,7 @@ class RuntimePlatformAssetGraphService implements PlatformAssetGraphService {
   }
 
   async validate(request: PlatformAssetGraphValidationServiceRequest): Promise<PlatformAssetGraphValidationResult> {
+    if (request.projectScope?.projectId) return validatePlatformAssetGraph((await this.readProjection(assetGraphLegacyProjectionRequest(request, request.scope))).graph);
     const graph = request.scope
       ? await loadPlatformAssetGraphForQuery(this.runtime(), {
           locale: request.locale,
@@ -148,6 +157,8 @@ class RuntimePlatformAssetGraphService implements PlatformAssetGraphService {
     request: PlatformAssetGraphScopedQueryRequest,
     locale?: string
   ): Promise<PlatformAssetGraphQueryResponse> {
+    if (request.projectScope?.projectId) return publicLegacyAssetGraphResult(queryPlatformAssetGraph(
+      (await this.readProjection(assetGraphLegacyProjectionRequest(request, request.scope))).graph, {...request, visibility: {mode: "full"}}));
     const graph = await loadPlatformAssetGraphForQuery(this.runtime(), {
       locale,
       limit: request.limit,
@@ -162,6 +173,8 @@ class RuntimePlatformAssetGraphService implements PlatformAssetGraphService {
     request: PlatformAssetGraphScopedLineageRequest,
     locale?: string
   ): Promise<PlatformAssetGraphLineageResponse> {
+    if (request.projectScope?.projectId) return publicLegacyAssetGraphResult(tracePlatformAssetGraphLineage(
+      (await this.readProjection(assetGraphLegacyProjectionRequest(request, request.scope))).graph, {...request, visibility: {mode: "full"}}));
     const graph = await loadPlatformAssetGraphForQuery(this.runtime(), {
       locale,
       limit: request.limit,
@@ -176,6 +189,8 @@ class RuntimePlatformAssetGraphService implements PlatformAssetGraphService {
     request: PlatformAssetGraphScopedImpactRequest,
     locale?: string
   ): Promise<PlatformAssetImpactResponse> {
+    if (request.projectScope?.projectId) return publicLegacyAssetGraphResult(analyzePlatformAssetImpact(
+      (await this.readProjection(assetGraphLegacyProjectionRequest(request, request.scope))).graph, {...request, visibility: {mode: "full"}}));
     const graph = await loadPlatformAssetGraphForQuery(this.runtime(), {
       locale,
       limit: request.limit,

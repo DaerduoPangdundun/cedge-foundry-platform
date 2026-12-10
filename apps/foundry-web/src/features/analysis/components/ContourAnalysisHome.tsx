@@ -20,7 +20,7 @@ import { useContourAnalysisHomeController } from "../hooks/useContourAnalysisHom
 
 function contourProjectDisplayPath(projectContext: FileExplorerRecord | null, fallbackProjectName: string, productName: string): string {
   return [
-    projectContext?.portfolio,
+   ,
     projectContext?.name ?? fallbackProjectName,
     productName
   ].map((segment) => segment?.trim()).filter((segment): segment is string => Boolean(segment)).join(" / ");
@@ -525,7 +525,6 @@ export function ContourAnalysisHome({
               <>
                 <section className="contour-home-hero" aria-labelledby="contour-home-title">
                   <div className="contour-home-hero__copy">
-                    <span>{i18n.t("analysis.title")}</span>
                     <h1 id="contour-home-title">{i18n.t("contourHome.title")}</h1>
                     <p>{i18n.t("contourHome.subtitle")}</p>
                   </div>

@@ -1,5 +1,6 @@
 import type { PipelinePreviewColumn } from "#shared/pipeline";
 import type { PipelineTransformStep } from "../core/pipelineTypes";
+export { normalizePipelineFieldKey } from "#shared/pipeline";
 
 export type ParsedJsonRecord = {
   record: Record<string, unknown> | null;
@@ -46,14 +47,6 @@ export function parsePipelineJsonRecords(value: string): ParsedJsonRecord[] {
       }
     });
   }
-}
-
-export function normalizePipelineFieldKey(value: string): string {
-  return value
-    .trim()
-    .replace(/[^a-zA-Z0-9_]+/g, "_")
-    .replace(/^_+|_+$/g, "")
-    .toLowerCase() || "field";
 }
 
 export function inferPipelineFieldType(value: unknown): string {

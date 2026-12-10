@@ -27,12 +27,12 @@ import {
   type MarketplaceProjectAccessRuntimeContext
 } from "../core/marketplace_project_access.js";
 import { readVerifiedCodeBuildBundle } from "../../code/build/code_build_artifact.js";
-import { assertFunctionBuildReference } from "../../platform/logic/platform_logic_isolated_execution.js";
+import { assertFunctionBuildReference } from "../../platform/logic/execution/platform_logic_isolated_execution.js";
 import {
   buildLogicDraftRecord,
   publishedFunctionDefinitionFromDraft
-} from "../../platform/logic/platform_logic_function_model.js";
-import { immutableFunctionVersionWriteOperation } from "../../platform/logic/platform_logic_function_versions.js";
+} from "../../platform/logic/functions/platform_logic_function_model.js";
+import { immutableFunctionVersionWriteOperation } from "../../platform/logic/functions/platform_logic_function_versions.js";
 import {
   marketplaceFunctionArtifactIssues,
   marketplaceFunctionPackageIssues

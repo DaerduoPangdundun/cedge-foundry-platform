@@ -1,0 +1,11 @@
+.cad-hvac-duct-review{min-width:0;margin-block:8px}
+.cad-hvac-duct-review summary{cursor:pointer;font-weight:600}
+.cad-hvac-duct-review__body,.cad-hvac-duct-review__editor{display:grid;gap:8px;min-width:0;padding-block:8px}
+.cad-hvac-duct-review__body p{margin:0}
+.cad-hvac-duct-review__list{max-height:230px;overflow:auto}
+.cad-hvac-duct-review__list table{width:100%;font-variant-numeric:tabular-nums}
+.cad-hvac-duct-review__list td:not(:first-child),.cad-hvac-duct-review__list th:not(:first-child){text-align:right;white-space:nowrap}
+.cad-hvac-duct-review__pager{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.cad-hvac-duct-review__editor{border-top:1px solid #cbd4dd}
+.cad-hvac-duct-review__fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.cad-hvac-duct-review__editor .bp6-form-group{margin:0}

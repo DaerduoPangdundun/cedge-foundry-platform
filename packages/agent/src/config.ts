@@ -22,6 +22,8 @@ export interface ProviderConfig {
   trustEnv: boolean;
   thinkingMode?: "enabled" | "disabled";
   chatTemplateThinkingControl?: boolean;
+  /** In-process authority supplied by the hosting service; JSON configuration cannot provide this hook. */
+  authorizeRequest?: () => Promise<void>;
 }
 
 export interface AgentConfig {

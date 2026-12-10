@@ -50,6 +50,7 @@ export function publishModelStudioFunction(input: {
 export function createModelStudioTrainingJob(input: {
   framework: string;
   inputDataset: ModelStudioTrainingJobCreateResponse["job"]["inputDataset"];
+  evaluationDataset?: ModelStudioTrainingJobCreateResponse["job"]["inputDataset"];
   name: string;
   targetColumn?: string;
   featureColumns?: string[];
@@ -64,6 +65,7 @@ export function createModelStudioTrainingJob(input: {
       taskType: input.taskType,
       framework: input.framework,
       inputDataset: input.inputDataset,
+      ...(input.evaluationDataset ? { evaluationDataset: input.evaluationDataset } : {}),
       ...(input.targetColumn ? { targetColumn: input.targetColumn } : {}),
       ...(input.featureColumns?.length ? { featureColumns: input.featureColumns } : {}),
       ...(input.projectBinding ? { projectBinding: input.projectBinding } : {})

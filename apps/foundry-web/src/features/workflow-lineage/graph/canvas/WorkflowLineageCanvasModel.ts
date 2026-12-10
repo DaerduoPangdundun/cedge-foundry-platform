@@ -1,4 +1,6 @@
-import type { WorkflowLineageNode } from "#shared/workflow-lineage";
+import type { WorkflowLineageEdge, WorkflowLineageNode } from "#shared/workflow-lineage";
+import { WORKFLOW_LINEAGE_MIN_ZOOM } from "#shared/workflow-lineage";
+import { workflowLineageDependencyPositions } from "./WorkflowLineageDependencyLayout";
 
 export type CanvasInteractionMode = "pan" | "select";
 
@@ -55,7 +57,7 @@ export const canvasHeight = 1040;
 export const canvasExtentPadding = 2400;
 export const nodeWidth = 208;
 export const nodeHeight = 76;
-export const minZoom = 0.55;
+export const minZoom = WORKFLOW_LINEAGE_MIN_ZOOM;
 export const maxZoom = 1.8;
 export const defaultViewport: CanvasViewport = { x: 0, y: 0, zoom: 1 };
 
@@ -132,8 +134,14 @@ export function canvasBoundsForNodes(
 
 export function layoutPositionsForNodes(
   nodes: WorkflowLineageNode[],
-  mode: WorkflowLineageLayoutMode = "hierarchy"
+  mode: WorkflowLineageLayoutMode = "hierarchy",
+  compact = false,
+  edges: readonly Pick<WorkflowLineageEdge, "from" | "to">[] = []
 ): Record<string, NodePosition> {
+  if (mode === "hierarchy" || mode === "clusteredHierarchy") {
+    const dependencyPositions = workflowLineageDependencyPositions(nodes, edges, { width: nodeWidth, height: nodeHeight }, mode === "clusteredHierarchy");
+    if (dependencyPositions) return dependencyPositions;
+  }
   const sortedNodes = nodes.slice().sort((left, right) =>
     left.kind.localeCompare(right.kind) || left.label.localeCompare(right.label)
   );
@@ -178,6 +186,7 @@ export function layoutPositionsForNodes(
   }
 
   const positions: Record<string, NodePosition> = {};
+  const occupiedColumns = [...groups.keys()].sort((a, b) => a - b);
   const branch = nodes.find((node) => node.kind === "branch");
   if (branch) positions[branch.id] = { x: 620, y: 22 };
 
@@ -195,10 +204,10 @@ export function layoutPositionsForNodes(
         clusteredY += nodeHeight + (node.status === sorted[index - 1]?.status ? 24 : 58);
       }
       positions[node.id] = {
-        x: columnX[column],
+        x: compact ? 54 + occupiedColumns.indexOf(column) * (nodeWidth + 112) : columnX[column],
         y: mode === "clusteredHierarchy"
           ? clusteredY
-          : clamp(startY + index * spacing, 12, canvasHeight - nodeHeight - 12)
+          : startY + index * spacing
       };
     });
   }

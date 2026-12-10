@@ -11,6 +11,7 @@ export interface PlatformNotepadAiJobPersistenceScope extends PlatformTenantScop
 export interface PlatformNotepadAiJobPersistence {
   insertJob(scope: PlatformNotepadAiJobPersistenceScope, job: NotepadAiJobRecord): Promise<void>;
   getJob(scope: PlatformNotepadAiJobPersistenceScope, jobId: string): Promise<NotepadAiJobRecord | null>;
+  getDocumentJobByProposalId?(scope: PlatformNotepadAiJobPersistenceScope, projectId: string, documentId: string, proposalId: string): Promise<NotepadAiJobRecord | null>;
   listDocumentJobs(
     scope: PlatformNotepadAiJobPersistenceScope,
     projectId: string,
@@ -30,11 +31,18 @@ export interface PlatformNotepadAiJobPersistence {
     job: NotepadAiJobRecord,
     expected: { updatedAt: string; leaseToken?: string }
   ): Promise<boolean>;
+  /** Domain recovery only: CAS an actually expired running lease into a terminal unknown-outcome failure. */
+  interruptExpiredJob?(
+    scope: PlatformNotepadAiJobPersistenceScope,
+    failedJob: NotepadAiJobRecord,
+    expected: {updatedAt: string; leaseToken: string; expiredAt: string}
+  ): Promise<boolean>;
   completeJobWithProposal(
     scope: PlatformNotepadAiJobPersistenceScope,
     job: NotepadAiJobRecord,
     expected: { updatedAt: string; leaseToken: string },
-    proposal: NotepadAiProposalAuditRecord
+    proposal: NotepadAiProposalAuditRecord,
+    beforeCommit?: () => Promise<void>
   ): Promise<boolean>;
   requestCancellation(
     scope: PlatformNotepadAiJobPersistenceScope,

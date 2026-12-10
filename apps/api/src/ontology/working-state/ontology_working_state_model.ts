@@ -18,11 +18,17 @@ import type {
   OntologyWorkingStatesResponse
 } from "#shared/ontology";
 import type { ActionTypeRegistryResponse } from "#shared/actions";
+import { normalizedOntologyPhysicalType } from "#shared/ontology";
 import type {
   FoundryConfigDraftKind,
   FoundryConfigDraftRecord,
   FoundryConfigValidation
 } from "#shared/foundry-config";
+import { validatePlatformOntologyPromotion } from "../promotion/platform_ontology_promotion_validation.js";
+import { isExactlyScopedOntologyDeletion, isOntologyDefinitionDeletionPayload } from "../promotion/platform_ontology_promotion_apply.js";
+import { projectScopeFields } from "../promotion/platform_ontology_promotion_validation_payload.js";
+import { refreshResolvedOntologyLinkChangeImpact } from "../change-impact/platform_ontology_link_change_impact_validation.js";
+import { canonicalOntologyGroupId } from "../registry/ontology_resource_derivation.js";
 
 export const ONTOLOGY_WORKING_STATE_UNAVAILABLE_VERSION = "ontology-version-unavailable";
 
@@ -35,6 +41,8 @@ interface OntologyResourceSpec {
   idCollectionKey: string;
   singularKey: string;
 }
+
+type OntologyResourcePayloadSpec = Pick<OntologyResourceSpec, "payloadKey" | "idCollectionKey" | "singularKey">;
 
 const ONTOLOGY_RESOURCE_SPECS: OntologyResourceSpec[] = [
   { kind: "object_type", collectionKey: "objectTypes", payloadKey: "objectTypes", idCollectionKey: "objectTypeIds", singularKey: "objectType" },
@@ -107,6 +115,21 @@ function resourceKey(resource: OntologyWorkingStateResourceRef): string {
     resource.kind,
     resource.id
   ].join(":");
+}
+
+function workingStateResourceRef(
+  kind: OntologyWorkingStateResourceKind,
+  id: string,
+  payload: Record<string, unknown>,
+  candidate: Record<string, unknown>
+): OntologyWorkingStateResourceRef {
+  if (supportsExactDeletion(kind) && isExactlyScopedOntologyDeletion(candidate)) return resourceRef(kind, id, candidate);
+  const scope = projectScopeFields(candidate, projectScopeFields(payload));
+  return resourceRef(kind, id, { ...payload, ...candidate, ...scope });
+}
+
+function supportsExactDeletion(kind: OntologyWorkingStateResourceKind): boolean {
+  return kind === "object_type" || kind === "link_type";
 }
 
 function protectionPolicy(resource: OntologyWorkingStateResourceRef): OntologyWorkingStateProtectionPolicy {
@@ -192,47 +215,80 @@ export function applyOntologyWorkingStateResourceReview(
   review: Omit<OntologyWorkingStateResourceReview, "resource">,
   options: { allowAuthorReview?: boolean } = {}
 ): FoundryConfigDraftRecord {
+  return applyOntologyWorkingStateResourceReviews(draft, [requestedResource], review, options).draft;
+}
+
+export function applyOntologyWorkingStateResourceReviews(
+  draft: FoundryConfigDraftRecord,
+  requestedResources: readonly OntologyWorkingStateResourceRef[],
+  review: Omit<OntologyWorkingStateResourceReview, "resource">,
+  options: { allowAuthorReview?: boolean } = {}
+): { draft: FoundryConfigDraftRecord; policies: OntologyWorkingStateProtectionPolicy[] } {
   if (!draft.ontologyWorkingState) throw new Error("ontology working state metadata is unavailable");
-  const policies = ontologyWorkingStateProtectionPolicies(draft.ontologyWorkingState);
-  const matches = policies.filter((policy) =>
-    policy.resource.kind === requestedResource.kind
-    && policy.resource.id === requestedResource.id
-    && (!requestedResource.projectId || policy.resource.projectId === requestedResource.projectId)
-    && (!requestedResource.resourceId || policy.resource.resourceId === requestedResource.resourceId)
-    && (!requestedResource.resourceType || policy.resource.resourceType === requestedResource.resourceType)
-  );
-  if (matches.length !== 1) throw new Error("reviewed ontology resource is not uniquely affected by this working state");
-  const policy = matches[0]!;
-  if (!policy.resource.projectId) throw new Error("ontology resource must use project permissioning before review");
-  if (policy.requireDistinctApprover && review.reviewer === draft.createdBy && !options.allowAuthorReview) {
-    throw new Error("ontology working state authors cannot approve or reject their own resource changes");
+  if (!requestedResources.length) throw new Error("at least one ontology resource is required for review");
+
+  const policiesByResource = new Map<string, OntologyWorkingStateProtectionPolicy[]>();
+  for (const policy of ontologyWorkingStateProtectionPolicies(draft.ontologyWorkingState)) {
+    const key = `${policy.resource.kind}:${policy.resource.id}`;
+    const group = policiesByResource.get(key);
+    if (group) group.push(policy);
+    else policiesByResource.set(key, [policy]);
   }
-  const previous = resourceReviews(draft).filter((candidate) =>
-    candidate.reviewer !== review.reviewer || resourceKey(candidate.resource) !== resourceKey(policy.resource)
-  );
-  return {
-    ...draft,
-    review: {
-      ...draft.review,
-      resourceReviews: [...previous, {
-        ...review,
-        resource: policy.resource,
-        ...(options.allowAuthorReview ? { administrativeOverride: true } : {})
-      }]
-        .sort((left, right) => resourceKey(left.resource).localeCompare(resourceKey(right.resource)) || left.reviewer.localeCompare(right.reviewer))
+
+  const selected = new Map<string, OntologyWorkingStateProtectionPolicy>();
+  for (const resource of requestedResources) {
+    const candidates = policiesByResource.get(`${resource.kind}:${resource.id}`) ?? [];
+    const exact = resource.projectId ? candidates.filter((policy) =>
+      policy.resource.projectId === resource.projectId
+      && policy.resource.resourceId === resource.resourceId
+      && policy.resource.resourceType === resource.resourceType
+    ) : [];
+    const matches = exact.length ? exact : candidates.filter((policy) =>
+      (!resource.projectId || policy.resource.projectId === resource.projectId)
+      && (!resource.resourceId || policy.resource.resourceId === resource.resourceId)
+      && (!resource.resourceType || policy.resource.resourceType === resource.resourceType)
+    );
+    if (matches.length !== 1) throw new Error("reviewed ontology resource is not uniquely affected by this working state");
+    const policy = matches[0]!;
+    if (!policy.resource.projectId) throw new Error("ontology resource must use project permissioning before review");
+    if (policy.requireDistinctApprover && review.reviewer === draft.createdBy && !options.allowAuthorReview) {
+      throw new Error("ontology working state authors cannot approve or reject their own resource changes");
     }
+    const key = resourceKey(policy.resource);
+    if (selected.has(key)) throw new Error("each ontology resource may be reviewed only once per request");
+    selected.set(key, policy);
+  }
+
+  const policies = [...selected.values()];
+  const previous = resourceReviews(draft).filter((candidate) =>
+    candidate.reviewer !== review.reviewer || !selected.has(resourceKey(candidate.resource))
+  );
+  const submitted = policies.map(({ resource }) => ({
+    ...review,
+    resource,
+    ...(options.allowAuthorReview ? { administrativeOverride: true } : {})
+  }));
+  return {
+    draft: {
+      ...draft,
+      review: {
+        ...draft.review,
+        resourceReviews: [...previous, ...submitted]
+          .sort((left, right) => resourceKey(left.resource).localeCompare(resourceKey(right.resource)) || left.reviewer.localeCompare(right.reviewer))
+      }
+    },
+    policies
   };
 }
 
-function deletionIds(payload: Record<string, unknown>, spec: OntologyResourceSpec): string[] {
+function deletionShorthandKeys(spec: OntologyResourcePayloadSpec): string[] {
+  return [`deleted${upperFirst(spec.payloadKey)}`, `deleted${upperFirst(spec.idCollectionKey)}`, `remove${upperFirst(spec.payloadKey)}`];
+}
+
+function deletionIds(payload: Record<string, unknown>, spec: OntologyResourcePayloadSpec): string[] {
   const deletions = isRecord(payload.deletions) ? payload.deletions : {};
-  const deletedCollectionKey = `deleted${upperFirst(spec.payloadKey)}`;
-  const deletedIdCollectionKey = `deleted${upperFirst(spec.idCollectionKey)}`;
-  const removeCollectionKey = `remove${upperFirst(spec.payloadKey)}`;
   return [
-    ...stringArray(payload[deletedCollectionKey]),
-    ...stringArray(payload[deletedIdCollectionKey]),
-    ...stringArray(payload[removeCollectionKey]),
+    ...deletionShorthandKeys(spec).flatMap((key) => stringArray(payload[key])),
     ...stringArray(deletions[spec.payloadKey]),
     ...stringArray(deletions[spec.idCollectionKey]),
     ...recordArray(deletions[spec.payloadKey]).map((item) => stringValue(item.id)),
@@ -279,13 +335,16 @@ export function ontologyWorkingStateAffectedResources(
       ...recordArray(payload[spec.payloadKey]),
       ...(isRecord(payload[spec.singularKey]) ? [payload[spec.singularKey] as Record<string, unknown>] : [])
     ];
+    const exactDeletionIds = new Set<string>();
     for (const candidate of candidates) {
       const id = stringValue(candidate.id);
       if (!id) continue;
-      const ref = resourceRef(spec.kind, id, { ...payload, ...candidate });
+      if (supportsExactDeletion(spec.kind) && isExactlyScopedOntologyDeletion(candidate)) exactDeletionIds.add(id);
+      const ref = workingStateResourceRef(spec.kind, id, payload, candidate);
       resources.set(resourceKey(ref), ref);
     }
     for (const id of deletionIds(payload, spec)) {
+      if (exactDeletionIds.has(id)) continue;
       const ref = resourceRef(spec.kind, id, payload);
       const key = resourceKey(ref);
       if (!resources.has(key)) resources.set(key, ref);
@@ -340,9 +399,12 @@ function registryResource(
   if (!spec) return undefined;
   const collection = registry[spec.collectionKey];
   if (!Array.isArray(collection)) return undefined;
+  const resourceId = resource.kind === "group" ? canonicalOntologyGroupId(resource.id) : resource.id;
   const candidates: Record<string, unknown>[] = [];
   for (const candidate of collection as unknown[]) {
-    if (isRecord(candidate) && stringValue(candidate.id) === resource.id) candidates.push(candidate);
+    if (!isRecord(candidate)) continue;
+    const id = stringValue(candidate.id);
+    if ((resource.kind === "group" ? canonicalOntologyGroupId(id) : id) === resourceId) candidates.push(candidate);
   }
   const exact = candidates.find((candidate) => {
     const binding = isRecord(candidate.projectBinding) ? candidate.projectBinding : {};
@@ -421,15 +483,17 @@ function equalValue(left: unknown, right: unknown): boolean {
   return JSON.stringify(comparable(left)) === JSON.stringify(comparable(right));
 }
 
-function payloadSpecForResource(resource: OntologyWorkingStateResourceRef): Pick<OntologyResourceSpec, "payloadKey" | "singularKey"> | typeof ACTION_TYPE_PAYLOAD_SPEC | undefined {
+function payloadSpecForResource(resource: OntologyWorkingStateResourceRef): OntologyResourcePayloadSpec | undefined {
   if (resource.kind === "action_type") return ACTION_TYPE_PAYLOAD_SPEC;
   return ONTOLOGY_RESOURCE_SPECS.find((candidate) => candidate.kind === resource.kind);
 }
 
 function scopedResourceValue(resource: OntologyWorkingStateResourceRef, value: Record<string, unknown>): Record<string, unknown> {
-  const projectBinding = isRecord(value.projectBinding) ? value.projectBinding : {};
+  const { projectId: _projectId, resourceId: _resourceId, resourceType: _resourceType, projectBinding, ...fields } = value;
+  const { projectId: _bindingProject, resourceId: _bindingResource, resourceType: _bindingType, ...bindingDetails } =
+    isRecord(projectBinding) ? projectBinding : {};
   return {
-    ...value,
+    ...fields,
     id: resource.id,
     ...(resource.projectId ? { projectId: resource.projectId } : {}),
     ...(resource.resourceId ? { resourceId: resource.resourceId } : {}),
@@ -437,7 +501,7 @@ function scopedResourceValue(resource: OntologyWorkingStateResourceRef, value: R
     ...(resource.projectId
       ? {
           projectBinding: {
-            ...projectBinding,
+            ...bindingDetails,
             projectId: resource.projectId,
             ...(resource.resourceId ? { resourceId: resource.resourceId } : {}),
             ...(resource.resourceType ? { resourceType: resource.resourceType } : {})
@@ -463,7 +527,8 @@ function workingResourceValue(
     ...recordArray(draft.payload[spec.payloadKey]),
     ...(isRecord(draft.payload[spec.singularKey]) ? [draft.payload[spec.singularKey] as Record<string, unknown>] : [])
   ];
-  return candidates.find((candidate) => stringValue(candidate.id) === resource.id);
+  return candidates.find((candidate) => stringValue(candidate.id) === resource.id
+    && resourceKey(workingStateResourceRef(resource.kind, resource.id, draft.payload, candidate)) === resourceKey(resource));
 }
 
 function sortedStrings(value: unknown): string[] {
@@ -475,7 +540,8 @@ function schemaChangeId(
   code: OntologySchemaBreakingChange["code"],
   ...parts: string[]
 ): string {
-  return [resource.kind, resource.id, code, ...parts].map((part) => encodeURIComponent(part)).join(":");
+  const sourceIdentity = resource.resourceId ? [resource.resourceType ?? "", resource.resourceId] : [];
+  return [resource.kind, resource.id, code, ...sourceIdentity, ...parts].map((part) => encodeURIComponent(part)).join(":");
 }
 
 function propertyMap(value: Record<string, unknown>): Map<string, Record<string, unknown>> {
@@ -534,6 +600,40 @@ function breakingChange(
   };
 }
 
+function retainedEditStorageType(value: unknown): string {
+  const type = stringValue(value);
+  return ({ number: "double", enum: "string", datetime: "timestamp" } as Record<string, string>)[type]
+    ?? normalizedOntologyPhysicalType(type);
+}
+
+function editValuesRetained(before: Record<string, unknown>, after: Record<string, unknown>): boolean {
+  return retainedEditStorageType(before.type) === retainedEditStorageType(after.type)
+    && (stringValue(before.apiName) || stringValue(before.id)) === (stringValue(after.apiName) || stringValue(after.id))
+    && equalValue(before.security ?? null, after.security ?? null)
+    && (!before.fields || equalValue(before.fields, after.fields))
+    && (!before.arrayItemType || retainedEditStorageType(before.arrayItemType) === retainedEditStorageType(after.arrayItemType))
+    && (!Array.isArray(before.enumValues) || equalValue(before.enumValues, after.enumValues));
+}
+
+function retainedProjectContract(
+  draft: FoundryConfigDraftRecord,
+  resource: OntologyWorkingStateResourceRef,
+  before: Record<string, unknown>
+): Record<string, unknown> | undefined {
+  if (draft.kind !== "ontology" || !resource.resourceId || !resource.projectId) return undefined;
+  return recordArray(draft.payload.objectTypes).find(candidate => {
+    if (stringValue(candidate.id) !== resource.id || candidate.deleted === true || candidate.operation === "delete") return false;
+    const target = resourceRef("object_type", resource.id, { ...draft.payload, ...candidate });
+    if (target.projectId !== resource.projectId || target.resourceId || target.resourceType) return false;
+    if (candidate.primaryKey !== before.primaryKey || !equalValue(before.security ?? null, candidate.security ?? null)) return false;
+    const afterProperties = propertyMap(candidate);
+    return [...propertyMap(before)].every(([id, property]) => {
+      const replacement = afterProperties.get(id);
+      return Boolean(replacement && editValuesRetained(property, replacement));
+    });
+  });
+}
+
 export function ontologySchemaBreakingChanges(draft: FoundryConfigDraftRecord): OntologySchemaBreakingChange[] {
   const metadata = draft.ontologyWorkingState;
   if (!metadata) return [];
@@ -547,6 +647,21 @@ export function ontologySchemaBreakingChanges(draft: FoundryConfigDraftRecord): 
     const after = workingResourceValue(draft, resource);
     const deleted = !after || after.deleted === true || stringValue(after.operation) === "delete";
     if (deleted) {
+      const retained = retainedProjectContract(draft, resource, before);
+      if (retained) {
+        changes.push(breakingChange({
+          changeId: schemaChangeId(resource, "definition_source_retired"),
+          code: "definition_source_retired",
+          resource,
+          objectTypeId: resource.id,
+          before: resource.resourceId,
+          after: { projectId: resource.projectId, objectTypeId: resource.id },
+          allowedStrategies: ["retain_all_edits"],
+          recommendedStrategy: "retain_all_edits",
+          detail: `Retiring definition source ${resource.resourceId} keeps the compatible project contract ${resource.id} and all existing edits.`
+        }));
+        continue;
+      }
       changes.push(breakingChange({
         changeId: schemaChangeId(resource, "object_type_deleted"),
         code: "object_type_deleted",
@@ -653,6 +768,8 @@ export function ontologySchemaBreakingChanges(draft: FoundryConfigDraftRecord): 
       const beforeType = stringValue(beforeProperty.type);
       const afterType = stringValue(afterProperty.type);
       if (beforeType !== afterType) {
+        const retainedAlias = ["number:double", "datetime:timestamp", "enum:string"].includes(`${beforeType}:${afterType}`)
+          && editValuesRetained(beforeProperty, afterProperty);
         const castSupported = supportsPropertyCast(beforeType, afterType);
         changes.push(breakingChange({
           changeId: schemaChangeId(resource, "property_type_changed", propertyId, beforeType, afterType),
@@ -662,10 +779,10 @@ export function ontologySchemaBreakingChanges(draft: FoundryConfigDraftRecord): 
           propertyId,
           before: beforeType,
           after: afterType,
-          allowedStrategies: castSupported
+          allowedStrategies: retainedAlias ? ["retain_property_edits"] : castSupported
             ? ["cast_property_edits", "drop_property_edits"]
             : ["drop_property_edits"],
-          recommendedStrategy: castSupported ? "cast_property_edits" : "drop_property_edits",
+          recommendedStrategy: retainedAlias ? "retain_property_edits" : castSupported ? "cast_property_edits" : "drop_property_edits",
           detail: `Changing ${resource.id}.${propertyId} from ${beforeType} to ${afterType} requires an explicit edit migration.`
         }));
       }
@@ -750,6 +867,9 @@ export function ontologySchemaMigrationIssues(
   }
   if (!plan) {
     issues.push(`schema migration plan is required for ${changes.length} breaking change(s)`);
+    for (const change of changes) {
+      issues.push(`${change.code}: ${change.detail}`);
+    }
     return issues;
   }
   const fingerprint = ontologySchemaChangeFingerprint(changes);
@@ -835,17 +955,44 @@ function replaceWorkingResourceValue(
   }
   const spec = payloadSpecForResource(resource);
   if (!spec) throw new Error(`unsupported conflict resource kind: ${resource.kind}`);
+  const key = resourceKey(resource);
+  const matches = (candidate: Record<string, unknown>) => stringValue(candidate.id) === resource.id
+    && resourceKey(workingStateResourceRef(resource.kind, resource.id, payload, candidate)) === key;
   const collection = recordArray(payload[spec.payloadKey]);
-  const index = collection.findIndex((candidate) => stringValue(candidate.id) === resource.id);
+  const index = collection.findIndex(matches);
+  const singular = payload[spec.singularKey];
+  const matchingSingular = isRecord(singular) && matches(singular) ? singular : undefined;
+  const previous = collection[index] ?? matchingSingular;
+  const clearsLegacyDeletion = !isOntologyDefinitionDeletionPayload(value)
+    && (resourceKey(resourceRef(resource.kind, resource.id, payload)) === key
+      || (previous && supportsExactDeletion(resource.kind) && isExactlyScopedOntologyDeletion(previous)))
+    && deletionIds(payload, spec).includes(resource.id);
+  const nextPayload = clearsLegacyDeletion ? withoutDeletionShorthand(payload, spec, resource.id) : payload;
   if (index >= 0) {
     const next = [...collection];
     next[index] = scoped;
-    return { ...payload, [spec.payloadKey]: next };
+    return { ...nextPayload, [spec.payloadKey]: next };
   }
-  if (isRecord(payload[spec.singularKey]) && stringValue((payload[spec.singularKey] as Record<string, unknown>).id) === resource.id) {
-    return { ...payload, [spec.singularKey]: scoped };
+  if (matchingSingular) {
+    return { ...nextPayload, [spec.singularKey]: scoped };
   }
-  return { ...payload, [spec.payloadKey]: [...collection, scoped] };
+  return { ...nextPayload, [spec.payloadKey]: [...collection, scoped] };
+}
+
+function withoutDeletionShorthand(payload: Record<string, unknown>, spec: OntologyResourcePayloadSpec, id: string): Record<string, unknown> {
+  const omitId = (source: Record<string, unknown>, keys: string[]) => {
+    const next = { ...source };
+    for (const key of keys) {
+      const items = source[key];
+      if (Array.isArray(items)) next[key] = items.filter((item) => stringValue(isRecord(item) ? item.id : item) !== id);
+    }
+    return next;
+  };
+  const next = omitId(payload, deletionShorthandKeys(spec));
+  if (isRecord(payload.deletions)) {
+    next.deletions = omitId(payload.deletions, [spec.payloadKey, spec.idCollectionKey, spec.singularKey]);
+  }
+  return next;
 }
 
 function keepMainDeletion(
@@ -856,6 +1003,9 @@ function keepMainDeletion(
   const existing = workingResourceValue({ ...draft, payload }, resource) ?? { id: resource.id };
   if ((draft.kind === "ontology_object_type" && resource.kind === "object_type") || (draft.kind === "action_type" && resource.kind === "action_type")) {
     return scopedResourceValue(resource, { ...existing, operation: "delete", deleted: true });
+  }
+  if (supportsExactDeletion(resource.kind) && resource.projectId) {
+    return replaceWorkingResourceValue(draft, payload, resource, { ...existing, operation: "delete", deleted: true, exactScope: true });
   }
   const spec = payloadSpecForResource(resource);
   if (!spec) throw new Error(`unsupported deleted conflict resource kind: ${resource.kind}`);
@@ -993,14 +1143,44 @@ export function resolveOntologyWorkingStateDraftConflicts(
     });
   }
   const metadata = rebasedOntologyWorkingStateMetadata(draft.ontologyWorkingState, registry, actions, actor, resolvedAt);
-  return {
+  return withResolvedLinkChangeImpacts({
     ...draft,
     payload,
     ontologyWorkingState: {
       ...metadata,
       lastConflictResolutions: records
     }
-  };
+  }, records.map(({ resource }) => resource), registry, resolvedAt);
+}
+
+function withResolvedLinkChangeImpacts(
+  draft: FoundryConfigDraftRecord,
+  resources: readonly OntologyWorkingStateResourceRef[],
+  registry: OntologyRegistryResponse,
+  refreshedAt: string
+): FoundryConfigDraftRecord {
+  let payload = draft.payload;
+  for (const resource of resources) {
+    if (resource.kind !== "link_type") continue;
+    payload = refreshResolvedOntologyLinkChangeImpact(payload, resource, workingResourceValue(draft, resource), registry, refreshedAt);
+  }
+  return payload === draft.payload ? draft : { ...draft, payload };
+}
+
+/** Older resolved drafts retained stale impact evidence. The recorded resolution must still match main. */
+export function refreshPreviouslyResolvedOntologyLinkChangeImpacts(
+  draft: FoundryConfigDraftRecord,
+  registry: OntologyRegistryResponse | undefined,
+  actions: ActionTypeRegistryResponse | undefined,
+  refreshedAt: string
+): FoundryConfigDraftRecord {
+  const metadata = draft.ontologyWorkingState;
+  if (draft.kind !== "ontology" || draft.status !== "draft" || draft.review?.resourceReviews?.length || !metadata || !registry) return draft;
+  const resources = (metadata.lastConflictResolutions ?? [])
+    .filter(({ resource, resolvedAgainstVersion }) => resource.kind === "link_type" && resolvedAgainstVersion === metadata.baseVersion)
+    .map(({ resource }) => resource);
+  if (!resources.length || evaluateOntologyWorkingStateConflicts(metadata, registry, actions).length) return draft;
+  return withResolvedLinkChangeImpacts(draft, resources, registry, refreshedAt);
 }
 
 function diffFieldPaths(left: unknown, right: unknown, path = "$", result: string[] = []): string[] {
@@ -1050,8 +1230,9 @@ export function evaluateOntologyWorkingStateConflicts(
   if (metadata.baseVersion.includes(ONTOLOGY_WORKING_STATE_UNAVAILABLE_VERSION) || currentVersion.includes(ONTOLOGY_WORKING_STATE_UNAVAILABLE_VERSION)) {
     return [unavailableConflict(metadata, currentVersion)];
   }
-  if (metadata.baseVersion === currentVersion) return [];
+  const sameVersion = metadata.baseVersion === currentVersion;
 
+  // Replay can restore omitted fields without changing the publication version.
   const currentSnapshots = snapshotsForResources(metadata.affectedResources, registry, actions);
   const baseByResource = new Map(metadata.baseSnapshots.map((snapshot) => [resourceKey(snapshot.resource), snapshot]));
   const conflicts: OntologyWorkingStateConflict[] = [];
@@ -1082,7 +1263,7 @@ export function evaluateOntologyWorkingStateConflicts(
       blocksPublication: true
     });
   }
-  if (conflicts.length) return conflicts;
+  if (conflicts.length || sameVersion) return conflicts;
   return [{
     code: "base_version_stale",
     severity: "error",
@@ -1152,7 +1333,8 @@ export function applyOntologyWorkingStateValidationGate(
 export function ontologyWorkingStateFromDraft(
   draft: FoundryConfigDraftRecord,
   registry: OntologyRegistryResponse | undefined,
-  actions?: ActionTypeRegistryResponse
+  actions?: ActionTypeRegistryResponse,
+  spaceId?: string
 ): OntologyWorkingState {
   if (draft.kind !== "ontology" && draft.kind !== "ontology_object_type" && draft.kind !== "action_type") {
     throw new Error("Only ontology drafts can be projected as ontology working states");
@@ -1172,10 +1354,19 @@ export function ontologyWorkingStateFromDraft(
   const projectPermissioningPassed = !policyIssues.some((issue) => issue.code === "project_permissioning_required");
   const approvalIssues = policyIssues.filter((issue) => issue.code !== "project_permissioning_required");
   const approvalsPassed = approvalIssues.length === 0;
+  const workspaceReady = projectPermissioningPassed && validationOk && schemaMigrationsPassed && approvalsPassed;
+  // A branch can review drafts together, but a single publication can only use the published registry.
+  const publicationErrors = workspaceReady && reconciled.status === "in_review" && registry && reconciled.kind !== "action_type"
+    ? [...new Set(validatePlatformOntologyPromotion(reconciled, registry, [], spaceId).issues
+        .filter((issue) => issue.severity === "error")
+        .map((issue) => issue.message))]
+    : [];
   const mergeChecks = {
     projectPermissioning: projectPermissioningPassed ? "passed" as const : "failed" as const,
     conflicts: conflicts.length ? "failed" as const : "passed" as const,
-    validation: reconciled.validation ? (validationOk ? "passed" as const : "failed" as const) : "pending" as const,
+    validation: reconciled.validation
+      ? (validationOk && !publicationErrors.length ? "passed" as const : "failed" as const)
+      : "pending" as const,
     schemaMigrations: schemaMigrationsPassed
       ? "passed" as const
       : metadata.schemaMigrationPlan || breakingChanges.some((change) => !change.migrationSupported)
@@ -1186,13 +1377,14 @@ export function ontologyWorkingStateFromDraft(
       : reviews.length
         ? "failed" as const
         : "pending" as const,
-    ready: projectPermissioningPassed && conflicts.length === 0 && validationOk && schemaMigrationsPassed && approvalsPassed
+    ready: workspaceReady && !publicationErrors.length
   };
   return {
     workingStateId: reconciled.draftId,
     draftKind: reconciled.kind as OntologyDraftKind,
     title: reconciled.title,
     ...(reconciled.projectId ? { projectId: reconciled.projectId } : {}),
+    ...(reconciled.branchId ? { branchId: reconciled.branchId } : {}),
     ...(reconciled.resourceId ? { resourceId: reconciled.resourceId } : {}),
     ...(reconciled.resourceType ? { resourceType: reconciled.resourceType } : {}),
     baseVersion: metadata.baseVersion,
@@ -1213,6 +1405,7 @@ export function ontologyWorkingStateFromDraft(
     resourceReviews: reviews,
     policyIssues,
     mergeChecks,
+    ...(publicationErrors.length ? { publicationErrors } : {}),
     ...(reconciled.validation ? { validation: reconciled.validation } : {}),
     ...(reconciled.review ? { proposal: reconciled.review } : {}),
     canRequestReview: (reconciled.status === "draft" || reconciled.status === "validated")
@@ -1232,11 +1425,12 @@ export function ontologyWorkingStateFromDraft(
 export function ontologyWorkingStatesResponse(
   drafts: FoundryConfigDraftRecord[],
   registry: OntologyRegistryResponse | undefined,
-  actions?: ActionTypeRegistryResponse
+  actions?: ActionTypeRegistryResponse,
+  spaceId?: string
 ): OntologyWorkingStatesResponse {
   const workingStates = drafts
     .filter((draft): draft is FoundryConfigDraftRecord & { kind: OntologyDraftKind } => draft.kind === "ontology" || draft.kind === "ontology_object_type" || draft.kind === "action_type")
-    .map((draft) => ontologyWorkingStateFromDraft(draft, registry, actions));
+    .map((draft) => ontologyWorkingStateFromDraft(draft, registry, actions, spaceId));
   return {
     ok: true,
     kind: "ontology_working_states",
@@ -1260,13 +1454,14 @@ export function ontologyWorkingStatesResponse(
 export function ontologyWorkingStateResponse(
   draft: FoundryConfigDraftRecord,
   registry: OntologyRegistryResponse | undefined,
-  actions?: ActionTypeRegistryResponse
+  actions?: ActionTypeRegistryResponse,
+  spaceId?: string
 ): OntologyWorkingStateResponse {
   return {
     ok: true,
     kind: "ontology_working_state",
     generatedAt: new Date().toISOString(),
-    workingState: ontologyWorkingStateFromDraft(draft, registry, actions)
+    workingState: ontologyWorkingStateFromDraft(draft, registry, actions, spaceId)
   };
 }
 

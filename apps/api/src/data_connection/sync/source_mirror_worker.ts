@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type {
   DataConnectionRegistryResponse,
   DataConnectionSourceMirrorCheckpointDrainRequest,
@@ -17,11 +18,13 @@ import { persistenceNamespace } from "../../core/persistence/platform_persistenc
 import type { PlatformStorageOptions } from "../../core/persistence/platform_storage.js";
 import type { PlatformProjectionWorker } from "../../core/persistence/platform_projection_workers.js";
 import type { PlatformProjectionRunResult } from "../../core/persistence/platform_projection_runner.js";
+import { settleMapWithConcurrency } from "../../core/limits/platform_concurrency.js";
 import type { DataConnectionProjectScope } from "../scope/project_scope.js";
 import type { DataConnectionService } from "../service_contract.js";
-import type { DataConnectionSourceMirrorCheckpointCursor } from "../storage/data_connection_audit_persistence.js";
+import type { DataConnectionBackgroundScopeReader, DataConnectionSourceMirrorCheckpointCursor } from "../storage/data_connection_audit_persistence.js";
 import type { DataConnectionSourceMirrorStore } from "../storage/source_mirror_store.js";
 import { nextDataConnectionCadenceRunAt } from "./cadence.js";
+import { createDataConnectionBackgroundScopeBatch, DATA_CONNECTION_BACKGROUND_SCOPE_CONCURRENCY } from "./background_scope_batches.js";
 
 const DATA_CONNECTION_AREA = "data-connection";
 const SOURCE_MIRROR_CHECKPOINT_STREAM = "source-mirror-checkpoints";
@@ -37,6 +40,8 @@ const DEFAULT_SOURCE_MIRROR_MAX_FAILURES = 5;
 const DEFAULT_SOURCE_MIRROR_INITIAL_BACKOFF_MS = 30_000;
 const DEFAULT_SOURCE_MIRROR_MAX_BACKOFF_MS = 900_000;
 const activeSourceMirrorExecutions = new Map<string, AbortController>();
+
+type ClaimedSourceMirrorCheckpoint = DataConnectionSourceMirrorCheckpointRecord & { leaseToken: string };
 
 export type DataConnectionSourceMirrorCheckpointLock = <T>(
   key: string,
@@ -68,6 +73,7 @@ export interface DataConnectionSourceMirrorProjectionWorkerOptions {
   actor?: string;
   dryRun?: boolean;
   scope?: DataConnectionProjectScope;
+  listBackgroundScopes?: DataConnectionBackgroundScopeReader;
   clock?: DataConnectionSourceMirrorProjectionWorkerClock;
 }
 
@@ -75,6 +81,7 @@ export function createDataConnectionSourceMirrorProjectionWorker(
   options: DataConnectionSourceMirrorProjectionWorkerOptions
 ): PlatformProjectionWorker<DataConnectionSourceMirrorCheckpointDrainResponse> {
   const namespace = persistenceNamespace(options.storage?.namespace);
+  const readScopeBatch = createDataConnectionBackgroundScopeBatch(options.scope, options.listBackgroundScopes);
   return {
     workerId: options.workerId,
     label: "Data Connection source mirror checkpoints",
@@ -82,40 +89,51 @@ export function createDataConnectionSourceMirrorProjectionWorker(
     area: DATA_CONNECTION_AREA,
     stream: SOURCE_MIRROR_CHECKPOINT_STREAM,
     projectionId: SOURCE_MIRROR_CHECKPOINT_PROJECTION_ID,
-    runBatch: () => runDataConnectionSourceMirrorProjectionBatch(options)
+    runBatch: () => runDataConnectionSourceMirrorProjectionBatch(options, readScopeBatch)
   };
 }
 
 export async function runDataConnectionSourceMirrorProjectionBatch(
-  options: DataConnectionSourceMirrorProjectionWorkerOptions
+  options: DataConnectionSourceMirrorProjectionWorkerOptions,
+  readScopeBatch = createDataConnectionBackgroundScopeBatch(options.scope, options.listBackgroundScopes)
 ): Promise<PlatformProjectionRunResult<DataConnectionSourceMirrorCheckpointDrainResponse>> {
-  if (!options.dataConnection.drainSourceMirrorCheckpoints) {
+  const drainCheckpoints = options.dataConnection.drainSourceMirrorCheckpoints?.bind(options.dataConnection);
+  const reconcileAlerts = options.dataConnection.reconcileSourceMirrorAlertSubscriptions?.bind(options.dataConnection);
+  if (!drainCheckpoints) {
     throw new Error("Data Connection source mirror checkpoint drain service is unavailable.");
   }
-  if (!options.dataConnection.reconcileSourceMirrorAlertSubscriptions) {
+  if (!reconcileAlerts) {
     throw new Error("Data Connection source mirror alert subscription reconciliation service is unavailable.");
   }
 
   const clock = options.clock ?? { now: () => new Date() };
   const claimedAt = clock.now().toISOString();
-  const drain = await options.dataConnection.drainSourceMirrorCheckpoints({
-    requestedBy: options.actor ?? DEFAULT_SOURCE_MIRROR_WORKER_ACTOR,
-    workerId: options.workerId,
-    limit: boundedSourceMirrorWorkerLimit(options.limit),
-    now: claimedAt,
-    ...(options.dryRun !== undefined ? { dryRun: options.dryRun } : {})
-  }, options.scope);
-  const alertSweep = options.dryRun
-    ? { transitionedAlerts: 0 }
-    : await options.dataConnection.reconcileSourceMirrorAlertSubscriptions(options.scope);
+  const scopes = await readScopeBatch(boundedSourceMirrorWorkerLimit(options.limit));
+  const outcomes = await settleMapWithConcurrency(scopes, DATA_CONNECTION_BACKGROUND_SCOPE_CONCURRENCY, async ({ scope, limit }) => {
+    const drain = await drainCheckpoints({
+      requestedBy: options.actor ?? DEFAULT_SOURCE_MIRROR_WORKER_ACTOR,
+      workerId: options.workerId,
+      limit,
+      now: claimedAt,
+      ...(options.dryRun !== undefined ? { dryRun: options.dryRun } : {})
+    }, scope);
+    const transitions = options.dryRun ? 0 : (await reconcileAlerts(scope)).transitionedAlerts;
+    return { completed: drain.summary.completed + transitions, transactions: drain.results.length + transitions };
+  });
+  const failure = outcomes.find((outcome) => outcome.status === "rejected");
+  if (failure) throw failure.reason;
+  const totals = outcomes.reduce((total, outcome) => outcome.status === "fulfilled" ? {
+    completed: total.completed + outcome.value.completed,
+    transactions: total.transactions + outcome.value.transactions
+  } : total, { completed: 0, transactions: 0 });
   const finishedAt = clock.now().toISOString();
 
   return {
-    status: drain.summary.completed > 0 || alertSweep.transitionedAlerts > 0 ? "completed" : "empty",
+    status: totals.completed > 0 ? "completed" : "empty",
     claimedAt,
     leaseUntil: finishedAt,
     leaseToken: `data-connection-source-mirror-drain:${claimedAt}`,
-    transactionCount: drain.results.length + alertSweep.transitionedAlerts,
+    transactionCount: totals.transactions,
     transactions: []
   };
 }
@@ -133,7 +151,8 @@ export async function drainDataConnectionSourceMirrorCheckpoints(
   withCheckpointLock?: DataConnectionSourceMirrorCheckpointLock,
   runtimeOptions: DataConnectionSourceMirrorCheckpointRuntimeOptions = {}
 ): Promise<DataConnectionSourceMirrorCheckpointDrainResponse> {
-  const now = request.now?.trim() || new Date().toISOString();
+  const clock = runtimeOptions.now ?? (() => new Date());
+  const now = request.now?.trim() || clock().toISOString();
   const limit = boundedSourceMirrorDrainLimit(request.limit);
   const checkpoints = (await listDueSourceMirrorCheckpoints(sourceMirrorStore, filters, now, limit))
     .sort(compareSourceMirrorCheckpoints);
@@ -145,9 +164,10 @@ export async function drainDataConnectionSourceMirrorCheckpoints(
 
   for (const checkpoint of due) {
     const drainCheckpoint = async () => {
-      const claimed = request.dryRun
-        ? checkpoint
-        : await claimSourceMirrorCheckpoint(sourceMirrorStore, checkpoint, request, now, filters);
+      const acquired = request.dryRun
+        ? undefined
+        : await claimSourceMirrorCheckpoint(sourceMirrorStore, checkpoint, request, now, filters, clock);
+      const claimed = request.dryRun ? checkpoint : acquired;
       if (!claimed) {
         results.push({
           checkpointId: checkpoint.checkpointId,
@@ -161,8 +181,10 @@ export async function drainDataConnectionSourceMirrorCheckpoints(
       const sync = findCheckpointSync(registry, claimed);
       if (!sync) {
         const diagnostics = [`No Data Connection sync matches source mirror checkpoint ${claimed.checkpointId}.`];
-        if (!request.dryRun) {
-          await resolveFailedReplayCheckpoint(sourceMirrorStore, claimed, undefined, undefined, diagnostics, now, filters);
+        if (acquired) {
+          await resolveFailedReplayCheckpoint(
+            sourceMirrorStore, acquired, undefined, undefined, diagnostics, clock().toISOString(), filters
+          );
         }
         results.push({
           checkpointId: claimed.checkpointId,
@@ -174,19 +196,30 @@ export async function drainDataConnectionSourceMirrorCheckpoints(
         return;
       }
 
-      const schedule = typeof syncSchedules === "function"
-        ? await syncSchedules(claimed, sync.id)
-        : findCheckpointSchedule(syncSchedules, claimed, sync.id);
-      const execution = request.dryRun
-        ? undefined
-        : startSourceMirrorCheckpointHeartbeat(
+      const execution = acquired
+        ? startSourceMirrorCheckpointHeartbeat(
             sourceMirrorStore,
-            claimed,
+            acquired,
             request,
             filters,
             runtimeOptions
-          );
+          )
+        : undefined;
+      let schedule: DataConnectionSyncScheduleRecord | undefined;
+      let run: DataConnectionSyncRunRecord | undefined;
+      let status: "completed" | "blocked" = "blocked";
+      let diagnostics: string[];
       try {
+        schedule = typeof syncSchedules === "function"
+          ? await syncSchedules(claimed, sync.id)
+          : findCheckpointSchedule(syncSchedules, claimed, sync.id);
+        if (acquired) {
+          const current = await sourceMirrorStore.getCheckpoint(acquired.checkpointId, filters);
+          if (current?.status !== "running" || current.leaseToken !== acquired.leaseToken) {
+            throw new Error(sourceMirrorExecutionStoppedMessage(acquired, current));
+          }
+        }
+        execution?.signal.throwIfAborted();
         const response = await runSyncs({
           syncIds: [sync.id],
           dryRun: request.dryRun ?? false,
@@ -196,50 +229,40 @@ export async function drainDataConnectionSourceMirrorCheckpoints(
           ...(request.requestedBy ?? filters.actor ? { requestedBy: request.requestedBy ?? filters.actor } : {}),
           ...checkpointScopeFields(claimed, filters)
         }, execution ? { signal: execution.signal } : undefined);
-        await execution?.stop();
-        runs.push(...response.runs);
-        const run = response.runs.find((candidate) => candidate.syncId === sync.id) ?? response.runs[0];
-        const diagnostics = run?.blockers ?? [];
-        const status = run && run.status !== "blocked" && response.ok ? "completed" : "blocked";
-        if (!request.dryRun) {
-          if (status === "completed") {
-            await resolveCompletedReplayCheckpoint(sourceMirrorStore, claimed, schedule, run, now, filters);
-          } else {
-            await resolveFailedReplayCheckpoint(
-              sourceMirrorStore,
-              claimed,
-              schedule,
-              run,
-              run ? diagnostics : ["Data Connection source mirror checkpoint drain returned no run record."],
-              now,
-              filters
-            );
-          }
-        }
-        results.push({
-          checkpointId: claimed.checkpointId,
-          mirrorId: claimed.mirrorId,
-          sourceId: claimed.sourceId,
-          syncId: sync.id,
-          status,
-          ...(run ? { runId: run.runId } : {}),
-          diagnostics: run ? diagnostics : ["Data Connection source mirror checkpoint drain returned no run record."]
-        });
+        run = response.runs.find((candidate) => candidate.syncId === sync.id);
+        if (run) runs.push(run);
+        status = run?.status === "completed" && response.ok ? "completed" : "blocked";
+        diagnostics = run?.blockers.length ? run.blockers
+          : !run ? ["Data Connection source mirror checkpoint drain returned no run for the requested sync."]
+          : status === "blocked" ? [`Data Connection source mirror sync did not complete (status: ${run.status}).`]
+          : [];
       } catch (error) {
+        diagnostics = [error instanceof Error ? error.message : String(error)];
+      } finally {
         await execution?.stop();
-        const diagnostics = [error instanceof Error ? error.message : String(error)];
-        if (!request.dryRun) {
-          await resolveFailedReplayCheckpoint(sourceMirrorStore, claimed, schedule, undefined, diagnostics, now, filters);
-        }
-        results.push({
-          checkpointId: claimed.checkpointId,
-          mirrorId: claimed.mirrorId,
-          sourceId: claimed.sourceId,
-          syncId: sync.id,
-          status: "blocked",
-          diagnostics
-        });
       }
+      if (status === "blocked" && execution?.signal.aborted) {
+        const reason: unknown = execution.signal.reason;
+        const detail = reason instanceof Error ? reason.message : String(reason);
+        if (!diagnostics.includes(detail)) diagnostics = [...diagnostics, detail];
+      }
+      if (acquired) {
+        const finishedAt = clock().toISOString();
+        if (status === "completed" && run) {
+          await resolveCompletedReplayCheckpoint(sourceMirrorStore, acquired, schedule, run, finishedAt, filters);
+        } else {
+          await resolveFailedReplayCheckpoint(sourceMirrorStore, acquired, schedule, run, diagnostics, finishedAt, filters);
+        }
+      }
+      results.push({
+        checkpointId: claimed.checkpointId,
+        mirrorId: claimed.mirrorId,
+        sourceId: claimed.sourceId,
+        syncId: sync.id,
+        status,
+        ...(run ? { runId: run.runId } : {}),
+        diagnostics
+      });
     };
     if (withCheckpointLock) {
       await withCheckpointLock(sourceMirrorCheckpointLockKey(checkpoint, filters), drainCheckpoint);
@@ -333,32 +356,36 @@ async function claimSourceMirrorCheckpoint(
   sourceMirrorStore: DataConnectionSourceMirrorStore,
   checkpoint: DataConnectionSourceMirrorCheckpointRecord,
   request: DataConnectionSourceMirrorCheckpointDrainRequest,
-  now: string,
-  filters: DataConnectionProjectScope
-): Promise<DataConnectionSourceMirrorCheckpointRecord | undefined> {
-  const latest = await sourceMirrorStore.getCheckpoint(checkpoint.checkpointId, filters);
-  if (!latest || !sourceMirrorCheckpointIsDue(latest, now)) return undefined;
+  dueAt: string,
+  filters: DataConnectionProjectScope,
+  clock: () => Date
+): Promise<ClaimedSourceMirrorCheckpoint | undefined> {
   const workerId = request.workerId?.trim()
     || request.requestedBy?.trim()
     || filters.actor?.trim()
     || DEFAULT_SOURCE_MIRROR_WORKER_ACTOR;
-  const claimed = {
-    ...latest,
-    status: "running" as const,
-    leaseOwner: workerId,
-    leaseExpiresAt: new Date(Date.parse(now) + boundedSourceMirrorLeaseDurationMs(request.leaseDurationMs)).toISOString(),
-    updatedAt: now,
-    diagnostics: latest.status === "running" && latest.leaseExpiresAt && latest.leaseExpiresAt <= now
-      ? [...latest.diagnostics, `Recovered expired source mirror checkpoint lease previously held by ${latest.leaseOwner ?? "unknown worker"}.`]
-      : latest.diagnostics
-  };
-  await sourceMirrorStore.writeCheckpoint(claimed, filters);
-  return claimed;
+  const leaseToken = randomUUID();
+  const claimed = await sourceMirrorStore.transitionCheckpoint(checkpoint.checkpointId, filters, (latest) => {
+    const now = clock().toISOString();
+    if (!sourceMirrorCheckpointIsDue(latest, latest.status === "running" ? now : dueAt)) return undefined;
+    return {
+      ...latest,
+      status: "running",
+      leaseToken,
+      leaseOwner: workerId,
+      leaseExpiresAt: new Date(Date.parse(now) + boundedSourceMirrorLeaseDurationMs(request.leaseDurationMs)).toISOString(),
+      updatedAt: now,
+      diagnostics: latest.status === "running"
+        ? [...latest.diagnostics, `Recovered expired source mirror checkpoint lease previously held by ${latest.leaseOwner ?? "unknown worker"}.`]
+        : latest.diagnostics
+    };
+  });
+  return claimed && { ...claimed, leaseToken };
 }
 
 function startSourceMirrorCheckpointHeartbeat(
   sourceMirrorStore: DataConnectionSourceMirrorStore,
-  checkpoint: DataConnectionSourceMirrorCheckpointRecord,
+  checkpoint: ClaimedSourceMirrorCheckpoint,
   request: DataConnectionSourceMirrorCheckpointDrainRequest,
   filters: DataConnectionProjectScope,
   runtimeOptions: DataConnectionSourceMirrorCheckpointRuntimeOptions
@@ -372,40 +399,30 @@ function startSourceMirrorCheckpointHeartbeat(
       Math.max(1, leaseDurationMs - 1)
     )
   );
-  const executionKey = sourceMirrorCheckpointLockKey(checkpoint, filters);
+  const executionKey = checkpoint.leaseToken;
   activeSourceMirrorExecutions.set(executionKey, controller);
   const now = runtimeOptions.now ?? (() => new Date());
   let stopped = false;
-  let heartbeatFailure: unknown;
-  let pending = Promise.resolve();
+  let pending: Promise<void> | undefined;
   const heartbeat = () => {
-    pending = pending.then(async () => {
-      if (stopped || controller.signal.aborted) return;
-      const latest = await sourceMirrorStore.getCheckpoint(checkpoint.checkpointId, filters);
-      if (!latest) {
-        controller.abort(new Error(`Source mirror checkpoint ${checkpoint.checkpointId} disappeared while running.`));
-        return;
-      }
-      if (
-        latest.status !== "running"
-        || latest.leaseOwner !== checkpoint.leaseOwner
-      ) {
-        controller.abort(new Error(
-          latest.status === "paused"
-            ? `Source mirror checkpoint ${checkpoint.checkpointId} was canceled by pause.`
-            : `Source mirror checkpoint ${checkpoint.checkpointId} lease ownership changed while running.`
-        ));
-        return;
-      }
-      const heartbeatAt = now();
-      await sourceMirrorStore.writeCheckpoint({
-        ...latest,
-        leaseExpiresAt: new Date(heartbeatAt.getTime() + leaseDurationMs).toISOString(),
-        updatedAt: heartbeatAt.toISOString()
-      }, filters);
-    }).catch((error) => {
-      heartbeatFailure = error;
+    if (pending || stopped || controller.signal.aborted) return;
+    pending = (async () => {
+      let current: DataConnectionSourceMirrorCheckpointRecord | undefined;
+      const renewed = await sourceMirrorStore.transitionCheckpoint(checkpoint.checkpointId, filters, (latest) => {
+        current = latest;
+        if (latest.status !== "running" || latest.leaseToken !== executionKey) return undefined;
+        const heartbeatAt = now();
+        return {
+          ...latest,
+          leaseExpiresAt: new Date(heartbeatAt.getTime() + leaseDurationMs).toISOString(),
+          updatedAt: heartbeatAt.toISOString()
+        };
+      });
+      if (!renewed) controller.abort(new Error(sourceMirrorExecutionStoppedMessage(checkpoint, current)));
+    })().catch((error) => {
       controller.abort(error);
+    }).finally(() => {
+      pending = undefined;
     });
   };
   const timer = setInterval(heartbeat, heartbeatIntervalMs);
@@ -421,9 +438,18 @@ function startSourceMirrorCheckpointHeartbeat(
         }
       }
       await pending;
-      if (heartbeatFailure) throw heartbeatFailure;
     }
   };
+}
+
+function sourceMirrorExecutionStoppedMessage(
+  checkpoint: ClaimedSourceMirrorCheckpoint,
+  current: DataConnectionSourceMirrorCheckpointRecord | undefined
+): string {
+  const label = `Source mirror checkpoint ${checkpoint.checkpointId}`;
+  if (!current) return `${label} disappeared while running.`;
+  if (current.status === "paused") return `${label} was canceled by pause.`;
+  return `${label} lease ownership changed while running.`;
 }
 
 export class DataConnectionSourceMirrorCheckpointControlError extends Error {
@@ -443,13 +469,25 @@ export async function controlDataConnectionSourceMirrorCheckpoint(
   if (!["pause", "cancel", "resume"].includes(request.action)) {
     throw new DataConnectionSourceMirrorCheckpointControlError("Data Connection checkpoint control action is invalid.");
   }
-  const current = await sourceMirrorStore.getCheckpoint(id, filters);
-  if (!current) return null;
-  const now = new Date().toISOString();
   const actor = request.requestedBy?.trim() || filters.actor?.trim() || "data-connection-operator";
   const reason = request.reason?.trim();
-  let checkpoint: DataConnectionSourceMirrorCheckpointRecord;
-  if (request.action === "resume") {
+  const action = request.action;
+  const change = action === "cancel" ? "canceled" : "paused";
+  const written = await sourceMirrorStore.transitionCheckpoint(id, filters, (current) => {
+    const now = new Date().toISOString();
+    const replayFromCheckpoint = normalizedCheckpointCursor(current.checkpoint)
+      ?? normalizedCheckpointCursor(current.replayFromCheckpoint);
+    if (action !== "resume") {
+      const { nextRunAt: _nextRunAt, ...base } = current;
+      return {
+        ...base,
+        status: "paused",
+        replayFromCheckpoint,
+        replayReason: reason || `${action === "cancel" ? "Canceled" : "Paused"} by ${actor}.`,
+        diagnostics: [reason || `Source mirror checkpoint ${change} by ${actor}.`],
+        updatedAt: now
+      };
+    }
     if (
       current.status === "running"
       || (current.status === "paused" && current.leaseExpiresAt && current.leaseExpiresAt > now)
@@ -460,107 +498,102 @@ export async function controlDataConnectionSourceMirrorCheckpoint(
       );
     }
     const {
-      leaseOwner: _leaseOwner,
-      leaseExpiresAt: _leaseExpiresAt,
       consecutiveFailures: _consecutiveFailures,
-      nextRunAt: _nextRunAt,
       ...base
-    } = current;
-    checkpoint = {
+    } = withoutSourceMirrorLease(current);
+    return {
       ...base,
       status: "replay_required",
-      replayFromCheckpoint: normalizedCheckpointCursor(current.checkpoint)
-        ?? normalizedCheckpointCursor(current.replayFromCheckpoint),
+      replayFromCheckpoint,
       replayReason: reason || `Resumed by ${actor}.`,
       nextRunAt: now,
       diagnostics: [reason || `Source mirror checkpoint resumed by ${actor}.`],
       updatedAt: now
     };
-  } else {
-    checkpoint = {
-      ...current,
-      status: "paused",
-      replayFromCheckpoint: normalizedCheckpointCursor(current.checkpoint)
-        ?? normalizedCheckpointCursor(current.replayFromCheckpoint),
-      replayReason: reason || `${request.action === "cancel" ? "Canceled" : "Paused"} by ${actor}.`,
-      diagnostics: [reason || `Source mirror checkpoint ${request.action === "cancel" ? "canceled" : "paused"} by ${actor}.`],
-      updatedAt: now
-    };
-  }
-  const written = await sourceMirrorStore.writeCheckpoint(checkpoint, filters);
-  if (request.action !== "resume") {
+  });
+  if (!written) return null;
+  if (action !== "resume" && written.leaseToken) {
     activeSourceMirrorExecutions
-      .get(sourceMirrorCheckpointLockKey(current, filters))
-      ?.abort(new Error(`Source mirror checkpoint ${id} was ${request.action === "cancel" ? "canceled" : "paused"} by ${actor}.`));
+      .get(written.leaseToken)
+      ?.abort(new Error(`Source mirror checkpoint ${id} was ${change} by ${actor}.`));
   }
   return {
     ok: true,
     kind: "data_connection_source_mirror_checkpoint_control",
-    generatedAt: now,
-    action: request.action,
+    generatedAt: written.updatedAt,
+    action,
     checkpoint: written
   };
 }
 
 async function resolveCompletedReplayCheckpoint(
   sourceMirrorStore: DataConnectionSourceMirrorStore,
-  checkpoint: DataConnectionSourceMirrorCheckpointRecord,
+  checkpoint: ClaimedSourceMirrorCheckpoint,
   schedule: DataConnectionSyncScheduleRecord | undefined,
   run: DataConnectionSyncRunRecord,
   now: string,
   filters: DataConnectionProjectScope
 ): Promise<void> {
   const nextRunAt = schedule?.status === "active" ? nextCheckpointRunAt(schedule, now) : undefined;
-  const latest = await sourceMirrorStore.getCheckpoint(checkpoint.checkpointId, {
-    ...filters
-  }) ?? checkpoint;
-  if (leaseOwnershipChanged(latest, checkpoint)) return;
-  const {
-    replayFromCheckpoint: _replayFromCheckpoint,
-    replayReason: _replayReason,
-    consecutiveFailures: _consecutiveFailures,
-    lastFailedRunId: _lastFailedRunId,
-    lastFailedRunAt: _lastFailedRunAt,
-    leaseOwner: _leaseOwner,
-    leaseExpiresAt: _leaseExpiresAt,
-    ...base
-  } = latest;
-  const checkpointAfter = normalizedCheckpointCursor(run.checkpointAfter)
-    ?? normalizedCheckpointCursor(run.sourceCursor)
-    ?? normalizedCheckpointCursor(latest.checkpoint);
-  await sourceMirrorStore.writeCheckpoint({
-    ...base,
-    status: latest.status === "paused" ? "paused" : "ready",
-    ...(checkpointAfter ? { checkpoint: checkpointAfter, watermark: checkpointAfter } : {}),
-    lastRunId: run.runId,
-    lastSuccessfulRunId: run.runId,
-    lastSuccessfulRunAt: run.finishedAt,
-    ...(run.rows !== undefined ? { rowsMirrored: run.rows } : {}),
-    diagnostics: run.blockers,
-    ...(latest.status !== "paused" && nextRunAt ? { nextRunAt } : {}),
-    updatedAt: now
-  }, filters);
+  await sourceMirrorStore.transitionCheckpoint(checkpoint.checkpointId, filters, (latest) => {
+    if (latest.leaseToken !== checkpoint.leaseToken) return undefined;
+    const {
+      replayFromCheckpoint: _replayFromCheckpoint,
+      replayReason: _replayReason,
+      consecutiveFailures: _consecutiveFailures,
+      lastFailedRunId: _lastFailedRunId,
+      lastFailedRunAt: _lastFailedRunAt,
+      nextRunAt: _nextRunAt,
+      ...base
+    } = withoutSourceMirrorLease(latest);
+    const cursor = normalizedCheckpointCursor(run.checkpointAfter)
+      ?? normalizedCheckpointCursor(run.sourceCursor)
+      ?? normalizedCheckpointCursor(latest.checkpoint);
+    const paused = latest.status === "paused";
+    return {
+      ...base,
+      status: paused ? "paused" : "ready",
+      ...(cursor ? { checkpoint: cursor, watermark: cursor } : {}),
+      lastRunId: run.runId,
+      lastSuccessfulRunId: run.runId,
+      lastSuccessfulRunAt: run.finishedAt,
+      ...(run.rows !== undefined ? { rowsMirrored: run.rows } : {}),
+      diagnostics: paused ? [...latest.diagnostics, ...run.blockers] : run.blockers,
+      ...(paused ? {
+        replayFromCheckpoint: cursor ?? latest.replayFromCheckpoint,
+        replayReason: latest.replayReason
+      } : { nextRunAt }),
+      updatedAt: now > latest.updatedAt ? now : latest.updatedAt
+    };
+  });
 }
 
 async function resolveFailedReplayCheckpoint(
   sourceMirrorStore: DataConnectionSourceMirrorStore,
-  checkpoint: DataConnectionSourceMirrorCheckpointRecord,
+  checkpoint: ClaimedSourceMirrorCheckpoint,
   schedule: DataConnectionSyncScheduleRecord | undefined,
   run: DataConnectionSyncRunRecord | undefined,
   diagnostics: string[],
   now: string,
   filters: DataConnectionProjectScope
 ): Promise<void> {
-  const latest = await sourceMirrorStore.getCheckpoint(checkpoint.checkpointId, filters) ?? checkpoint;
-  if (leaseOwnershipChanged(latest, checkpoint)) return;
+  await sourceMirrorStore.transitionCheckpoint(checkpoint.checkpointId, filters, (latest) => {
+    if (latest.leaseToken !== checkpoint.leaseToken) return undefined;
+    return failedSourceMirrorCheckpoint(latest, schedule, run, diagnostics, now);
+  });
+}
+
+function failedSourceMirrorCheckpoint(
+  latest: DataConnectionSourceMirrorCheckpointRecord,
+  schedule: DataConnectionSyncScheduleRecord | undefined,
+  run: DataConnectionSyncRunRecord | undefined,
+  diagnostics: string[],
+  now: string
+): DataConnectionSourceMirrorCheckpointRecord {
+  const { nextRunAt: _nextRunAt, ...base } = withoutSourceMirrorLease(latest);
+  const updatedAt = now > latest.updatedAt ? now : latest.updatedAt;
   if (latest.status === "paused") {
-    const {
-      leaseOwner: _leaseOwner,
-      leaseExpiresAt: _leaseExpiresAt,
-      nextRunAt: _nextRunAt,
-      ...base
-    } = latest;
-    await sourceMirrorStore.writeCheckpoint({
+    return {
       ...base,
       status: "paused",
       replayFromCheckpoint: normalizedCheckpointCursor(latest.checkpoint)
@@ -568,9 +601,8 @@ async function resolveFailedReplayCheckpoint(
       replayReason: normalizedCheckpointCursor(latest.replayReason)
         ?? (diagnostics.join(" ") || "Source mirror checkpoint execution was canceled."),
       diagnostics: [...latest.diagnostics, ...diagnostics],
-      updatedAt: now
-    }, filters);
-    return;
+      updatedAt
+    };
   }
   const failurePolicy = schedule?.operationalPolicy?.failurePolicy ?? {
     maxConsecutiveFailures: DEFAULT_SOURCE_MIRROR_MAX_FAILURES,
@@ -584,13 +616,7 @@ async function resolveFailedReplayCheckpoint(
     failurePolicy.maxBackoffMs
   );
   const circuitOpen = consecutiveFailures >= failurePolicy.maxConsecutiveFailures;
-  const {
-    leaseOwner: _leaseOwner,
-    leaseExpiresAt: _leaseExpiresAt,
-    nextRunAt: _nextRunAt,
-    ...base
-  } = latest;
-  await sourceMirrorStore.writeCheckpoint({
+  return {
     ...base,
     status: circuitOpen ? "blocked" : "replay_required",
     replayFromCheckpoint: normalizedCheckpointCursor(latest.checkpoint)
@@ -606,20 +632,13 @@ async function resolveFailedReplayCheckpoint(
         ? [`Source mirror checkpoint circuit opened after ${consecutiveFailures} consecutive failures.`]
         : [])
     ],
-    updatedAt: now
-  }, filters);
+    updatedAt
+  };
 }
 
-function leaseOwnershipChanged(
-  latest: DataConnectionSourceMirrorCheckpointRecord,
-  claimed: DataConnectionSourceMirrorCheckpointRecord
-): boolean {
-  return Boolean(
-    latest.status === "running"
-    && latest.leaseOwner
-    && claimed.leaseOwner
-    && latest.leaseOwner !== claimed.leaseOwner
-  );
+function withoutSourceMirrorLease(checkpoint: DataConnectionSourceMirrorCheckpointRecord) {
+  const { leaseOwner: _leaseOwner, leaseExpiresAt: _leaseExpiresAt, leaseToken: _leaseToken, ...base } = checkpoint;
+  return base;
 }
 
 function findCheckpointSync(

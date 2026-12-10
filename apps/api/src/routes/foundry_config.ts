@@ -1,3 +1,5 @@
+import {bodylessMutationRequestSchema} from "../http/bodyless_mutation_request_schema.js";
+import {readJsonBodyWithLimitAndSchema} from "../http/route_helpers.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { createHash } from "node:crypto";
 import { sendJson } from "../http/http.js";
@@ -29,16 +31,16 @@ import type {
   PlatformProjectService
 } from "../platform/projects/platform_project_contract.js";
 import { requireRoutePermission } from "./route_auth.js";
-import { routeObjectReadAccessRequest } from "./route_object_set_principal.js";
+import { routeObjectReadAccessRequest } from "./access/route_object_set_principal.js";
 import {
   requireRouteProjectAccess,
   type RouteProjectAccessMode,
   type RouteProjectAccessResult
-} from "./route_project_access.js";
+} from "./access/route_project_access.js";
 import {
   MARKETPLACE_OPERATIONS,
   requireMarketplaceOperation,
-} from "./marketplace_route_permissions.js";
+} from "./marketplace/marketplace_route_permissions.js";
 import {
   requireRouteOntologyProjectAccess,
   requireRouteOntologyProjectResourcesAccess,
@@ -48,13 +50,13 @@ import {
   type OntologyProjectCapability,
   type OntologyProjectResourceTarget
 } from "./ontology/ontology_project_access.js";
-import { encodeFoundryConfigDraftCursor } from "../platform/foundry-config/foundry_config_persistence.js";
+import { encodeFoundryConfigDraftCursor } from "../platform/foundry-config/persistence/foundry_config_persistence.js";
 import {
   foundryConfigDraftChangesObjectSecurity,
   foundryConfigObjectSecurityReferenceIssues,
   foundryConfigObjectSecurityReferences,
   hasFoundryConfigObjectSecurityReferences
-} from "../platform/foundry-config/foundry_config_object_security_references.js";
+} from "../platform/foundry-config/access/foundry_config_object_security_references.js";
 import { buildOpenApplyProjectActionTypes } from "../data_connection/connectors/openapply/actions.js";
 import {
   DATA_CONNECTION_SOURCE_RESOURCE_TYPE,
@@ -63,12 +65,13 @@ import {
 import {
   foundryConfigDraftCreateRequestBodySchema,
   foundryConfigDraftCreateTransitionRequestBodySchema,
+  foundryConfigObjectTypeDraftCreateRequestBodySchema,
   foundryConfigObjectTypesDeleteRequestBodySchema,
   foundryConfigOntologyOverlayImportRequestBodySchema,
   foundryConfigOntologyResourcesDeleteRequestBodySchema,
   foundryConfigTransitionRequestBodySchema,
   openApplyActionDraftGenerationRequestBodySchema
-} from "./foundry_config_request_schemas.js";
+} from "./foundry-config/foundry_config_request_schemas.js";
 
 interface FoundryConfigRouteContext {
   foundryConfig: PlatformFoundryConfigService;
@@ -377,8 +380,31 @@ function ontologyResourceDeleteTargets(
 ): OntologyProjectResourceTarget[] {
   return [
     ...request.objectTypeIds.map((resourceId) => ({ resourceKind: "object_type" as const, resourceId })),
-    ...request.actionTypeIds.map((resourceId) => ({ resourceKind: "action_type" as const, resourceId }))
+    ...request.actionTypeIds.map((resourceId) => ({ resourceKind: "action_type" as const, resourceId })),
+    ...(request.linkTypeIds ?? []).map((resourceId) => ({ resourceKind: "link_type" as const, resourceId }))
   ];
+}
+
+async function requireObjectTypeDeleteBindingAccess(
+  request: IncomingMessage,
+  context: FoundryConfigRouteContext,
+  body: FoundryConfigObjectTypesDeleteRequest
+): Promise<void> {
+  const resources = new Map<string, { resourceId: string; resourceType?: string }>();
+  for (const binding of body.objectTypeBindings ?? []) {
+    if (!binding.resourceId) continue;
+    resources.set(`${binding.resourceId}: ${binding.resourceType ?? ""}`, {
+      resourceId: binding.resourceId,
+      resourceType: binding.resourceType
+    });
+  }
+  await Promise.all([...resources.values()].map((resource) => requireRouteProjectAccess(request, {
+    auth: context.auth,
+    projects: context.projects,
+    scope: { projectId: body.projectId, ...resource },
+    mode: "read",
+    area: "foundry config object type delete"
+  })));
 }
 
 function foundryConfigDraftVisible(
@@ -530,6 +556,22 @@ function draftCreateRequestWithActor<T extends FoundryConfigDraftCreateRequest>(
   actor?: string
 ): T {
   return (actor ? { ...body, createdBy: actor } : body) as T;
+}
+
+async function authorizeObjectTypeDraftCreation(
+  request: IncomingMessage,
+  context: FoundryConfigRouteContext,
+  scopedBody: FoundryConfigDraftCreateRequest
+): Promise<FoundryConfigDraftCreateRequest> {
+  const securityDraft = { ...scopedBody, kind: "ontology_object_type" as const };
+  const resource = ontologyObjectTypeTargetFromDraft(securityDraft);
+  if (draftChangesOntologyObjectSecurity(securityDraft)) {
+    const access = await requireFoundryConfigObjectSecurityOwnerAccess(request, context, scopedBody, resource);
+    await validateObjectSecurityReferences(securityDraft, context, access.authUser);
+    return draftCreateRequestWithActor(scopedBody, access.actor);
+  }
+  const actor = await requireFoundryConfigOntologyProjectAccess(request, context, scopedBody, "edit", undefined, resource);
+  return draftCreateRequestWithActor(scopedBody, actor);
 }
 
 function transitionRequestWithActor(
@@ -858,30 +900,25 @@ export async function handleFoundryConfigRoutes(
     }
 
     if (request.method === "POST" && url.pathname === "/api/foundry-config/drafts/object-types") {
-      const body = await readJsonBodyWithSchema(request, foundryConfigDraftCreateRequestBodySchema) as FoundryConfigDraftCreateRequest;
-      const scopedBody = requireProjectScopedDraft(body);
-      const securityDraft = { ...scopedBody, kind: "ontology_object_type" as const };
-      let actor: string | undefined;
-      if (draftChangesOntologyObjectSecurity(securityDraft)) {
-        const access = await requireFoundryConfigObjectSecurityOwnerAccess(
-          request,
-          context,
-          scopedBody,
-          ontologyObjectTypeTargetFromDraft(securityDraft)
-        );
-        await validateObjectSecurityReferences(securityDraft, context, access.authUser);
-        actor = access.actor;
-      } else {
-        actor = await requireFoundryConfigOntologyProjectAccess(
-          request,
-          context,
-          scopedBody,
-          "edit",
-          undefined,
-          ontologyObjectTypeTargetFromDraft(securityDraft)
-        );
+      const body = await readJsonBodyWithSchema(request, foundryConfigObjectTypeDraftCreateRequestBodySchema);
+      if ("drafts" in body) {
+        if (!foundryConfig.createDrafts) throw new FoundryConfigRouteError("Object Type batch draft creation is unavailable", 503);
+        const scoped = body.drafts.map(item => requireProjectScopedDraft(item as FoundryConfigDraftCreateRequest));
+        const first = scoped[0]!;
+        if (scoped.some(item => item.projectId !== first.projectId || (item.branchId ?? "main") !== (first.branchId ?? "main"))) {
+          throw new FoundryConfigRouteError("Object Type drafts in a batch must share a project and branch", 400);
+        }
+        const authorized = await Promise.all(scoped.map(item => authorizeObjectTypeDraftCreation(request, context, item)));
+        sendJson(response, await foundryConfig.createDrafts(authorized.map(item => ({
+          ...item,
+          kind: "ontology_object_type",
+          payload: item.objectType ?? item.payload ?? item
+        }))), 201);
+        return true;
       }
-      sendJson(response, await foundryConfig.createObjectTypeDraft(draftCreateRequestWithActor(scopedBody, actor)), 201);
+      const scoped = requireProjectScopedDraft(body as FoundryConfigDraftCreateRequest);
+      const authorized = await authorizeObjectTypeDraftCreation(request, context, scoped);
+      sendJson(response, await foundryConfig.createObjectTypeDraft(authorized), 201);
       return true;
     }
 
@@ -917,6 +954,7 @@ export async function handleFoundryConfigRoutes(
         area: "foundry config object type delete preflight",
         resources: body.objectTypeIds.map((resourceId) => ({ resourceKind: "object_type", resourceId }))
       });
+      await requireObjectTypeDeleteBindingAccess(request, context, body);
       sendJson(response, await foundryConfig.previewObjectTypesDeleteDraft(body));
       return true;
     }
@@ -930,6 +968,7 @@ export async function handleFoundryConfigRoutes(
         "edit",
         body.objectTypeIds.map((resourceId) => ({ resourceKind: "object_type", resourceId }))
       );
+      await requireObjectTypeDeleteBindingAccess(request, context, body);
       sendJson(response, await foundryConfig.createObjectTypesDeleteDraft(draftCreateRequestWithActor(body, actor)), 201);
       return true;
     }
@@ -943,6 +982,7 @@ export async function handleFoundryConfigRoutes(
         area: "foundry config ontology resource delete preflight",
         resources: ontologyResourceDeleteTargets(body)
       });
+      await requireObjectTypeDeleteBindingAccess(request, context, body);
       sendJson(response, await foundryConfig.previewOntologyResourcesDeleteDraft(body));
       return true;
     }
@@ -956,6 +996,7 @@ export async function handleFoundryConfigRoutes(
         "edit",
         ontologyResourceDeleteTargets(body)
       );
+      await requireObjectTypeDeleteBindingAccess(request, context, body);
       sendJson(response, await foundryConfig.createOntologyResourcesDeleteDraft(draftCreateRequestWithActor(body, actor)), 201);
       return true;
     }
@@ -980,12 +1021,12 @@ export async function handleFoundryConfigRoutes(
     const objectTypeDeletePreflightRoute = matchRoutePath(url, "/api/foundry-config/drafts/object-types/:objectTypeId/delete/preflight");
     if (request.method === "POST" && objectTypeDeletePreflightRoute) {
       const { objectTypeId } = objectTypeDeletePreflightRoute;
-      const body = await readJsonBodyWithSchema(request, foundryConfigDraftCreateRequestBodySchema) as FoundryConfigDraftCreateRequest;
-      const scope = scopedOptionsFromUrl(url);
+      const input = await readJsonBodyWithSchema(request, foundryConfigDraftCreateRequestBodySchema) as FoundryConfigDraftCreateRequest;
+      const body = requireProjectScopedDraft(input.projectId ? input : { ...scopedOptionsFromUrl(url), ...input });
       await requireRouteOntologyProjectResourcesViewAccess(request, {
         auth: context.auth,
         projects: context.projects,
-        scope,
+        scope: body,
         area: "foundry config object type delete preflight",
         resources: [{ resourceKind: "object_type", resourceId: objectTypeId }]
       });
@@ -1001,6 +1042,7 @@ export async function handleFoundryConfigRoutes(
 
     if (request.method === "POST" && url.pathname === "/api/foundry-config/ontology-overlays/projections/rebuild") {
       await requireFoundryConfigControlPlaneAccess(request, url, context);
+      await readJsonBodyWithLimitAndSchema(request, 1024, bodylessMutationRequestSchema);
       sendJson(response, await foundryConfig.rebuildOntologyProjections());
       return true;
     }
@@ -1022,8 +1064,15 @@ export async function handleFoundryConfigRoutes(
     if (request.method === "GET" && url.pathname === "/api/foundry-config/ontology-overlays/approvals") {
       await requireFoundryConfigControlPlaneAccess(request, url, context);
       const limit = readPositiveIntegerQueryParam(url, "limit", 20);
+      const artifactDigest = parseOptionalText(url.searchParams.get("artifactDigest"));
+      if (artifactDigest && !/^[0-9a-f]{64}$/i.test(artifactDigest)) {
+        throw new FoundryConfigRouteError("artifactDigest must be a SHA-256 digest", 400);
+      }
       const body: FoundryConfigOntologyOverlayApprovalsResponse = {
-        approvals: await foundryConfig.listOntologyOverlayApprovals({ limit })
+        approvals: await foundryConfig.listOntologyOverlayApprovals({
+          limit,
+          ...(artifactDigest ? { artifactDigest: artifactDigest.toLowerCase() } : {})
+        })
       };
       sendJson(response, body);
       return true;
@@ -1067,6 +1116,7 @@ export async function handleFoundryConfigRoutes(
       if (request.method === "POST" && validateDraftRoute) {
         const scope = requireDraftRouteScope(url);
         await requireFoundryConfigDraftWriteAccess(request, context, foundryConfig, draftId, scope);
+        await readJsonBodyWithLimitAndSchema(request, 1024, bodylessMutationRequestSchema);
         sendJson(response, await foundryConfig.validateDraft(draftId, scope));
         return true;
       }

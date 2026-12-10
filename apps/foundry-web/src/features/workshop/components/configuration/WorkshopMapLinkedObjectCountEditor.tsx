@@ -2,6 +2,7 @@ import type { WorkshopMapPointLabelRow } from "#shared/workshop";
 import { FormGroup, HTMLSelect } from "@blueprintjs/core";
 import type { MapRelatedLink } from "../../../map/model/data/mapData";
 import { mapLinkedEventCountRowKey } from "../../../map/model/events/mapEventLabels";
+import { useI18n } from "../../../../i18n/context";
 
 type LinkedCountRow = Extract<WorkshopMapPointLabelRow, { type: "linked-object-count" }>;
 
@@ -14,7 +15,8 @@ export function WorkshopMapLinkedObjectCountEditor({
   row: LinkedCountRow;
   onChange: (row: LinkedCountRow) => void;
 }) {
-  return <FormGroup label="Linked objects">
+  const i18n = useI18n();
+  return <FormGroup label={i18n.t("workshop.map.geometryDisplay.linkedObjects")}>
     <HTMLSelect fill value={workshopLinkedObjectCountRowValue(row)} onChange={(event) => {
       const related = relatedLinks.find((candidate) => (
         workshopLinkedObjectCountRowValue(workshopLinkedObjectCountRow(candidate))

@@ -21,6 +21,14 @@ export function createMapLayerId(objectTypeId: string): string {
   return `map-layer-${normalized || "object"}-${crypto.randomUUID()}`;
 }
 
+export function clearMapLayerObjectLoadErrors(layer: MapLayerState, objectIds: ReadonlySet<string>): Partial<MapLayerState> {
+  if (!layer.unloadedObjectIds?.length) return {};
+  const unloadedObjectIds = layer.unloadedObjectIds.filter((id) => !objectIds.has(id));
+  return unloadedObjectIds.length
+    ? { unloadedObjectIds, objectRecordsStatus: "error", message: layer.message }
+    : { unloadedObjectIds: undefined, status: "ready", objectRecordsStatus: "ready", message: undefined };
+}
+
 export function mapLayerObjectSetFilterExpression(
   layer: MapLayerState
 ): PlatformObjectFilterExpression | undefined {

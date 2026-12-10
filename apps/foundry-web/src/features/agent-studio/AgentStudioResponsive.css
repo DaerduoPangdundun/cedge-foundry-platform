@@ -18,17 +18,17 @@
     grid-template-rows: minmax(0, 1fr) minmax(128px, auto);
   }
 
-  .agent-studio-editor__shell.conversation-panel-active:not(.left-panel-collapsed) {
+  .agent-studio-editor__shell:where(.conversation-panel-active:not(.left-panel-collapsed)) {
     grid-template-columns:
       44px minmax(280px, min(var(--agent-studio-left-panel-width, 340px), 320px))
       8px minmax(0, 1fr);
   }
 
-  .agent-studio-editor__shell.left-panel-collapsed {
+  .agent-studio-editor__shell:where(.left-panel-collapsed) {
     grid-template-columns: 44px 44px 0 minmax(0, 1fr);
   }
 
-  .agent-studio-editor__shell.right-panel-collapsed {
+  .agent-studio-editor__shell:where(.right-panel-collapsed) {
     grid-template-rows: minmax(0, 1fr) 0;
   }
 
@@ -239,11 +239,11 @@
     grid-template-rows: auto auto minmax(360px, 1fr) auto;
   }
 
-  .agent-studio-editor__shell.left-panel-collapsed {
+  .agent-studio-editor__shell:where(.left-panel-collapsed) {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .agent-studio-editor__shell.right-panel-collapsed {
+  .agent-studio-editor__shell:where(.right-panel-collapsed) {
     grid-template-rows: auto auto minmax(360px, 1fr) 0;
   }
 
@@ -401,7 +401,7 @@
     grid-template-rows: auto auto minmax(320px, 1fr) auto;
   }
 
-  .agent-studio-editor__shell.right-panel-collapsed {
+  .agent-studio-editor__shell:where(.right-panel-collapsed) {
     grid-template-rows: auto auto minmax(320px, 1fr) 0;
   }
 

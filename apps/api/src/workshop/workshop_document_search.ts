@@ -1,3 +1,5 @@
+import type {AipModelAccessContext} from "../aip_control/aip_control.js";
+import type {PlatformObjectSetAccessRequest} from "#shared/objects";
 import { createHash } from "node:crypto";
 import {
   DEFAULT_WORKSHOP_DOCUMENT_DATASET_ID,
@@ -28,19 +30,15 @@ import type { PlatformVectorStoreService } from "../platform/vector-store/platfo
 import {
   projectContextFilters,
   type PlatformProjectContextFilters
-} from "../platform/projects/project_context_filtering.js";
+} from "../platform/projects/access/project_context_filtering.js";
 import type { PlatformProjectAccessOptions } from "../platform/projects/platform_project_contract.js";
 import {
   platformTenantScope,
   type PlatformTenantScope
 } from "../platform/tenancy/platform_tenant_scope.js";
-import {
-  OFFICIAL_DEMO_WORKSHOP_DOCUMENT_SEARCH_CHUNKS,
-  OFFICIAL_DEMO_WORKSHOP_DOCUMENT_SEARCH_SOURCES
-} from "../presets/platform/foundry_platform_demo_workshop.js";
+import { platformBuiltInContent } from "../core/runtime/platform_builtin_content.js";
 
 const WORKSHOP_DOCUMENT_SEARCH_TIMEOUT_MS = 3500;
-const WORKSHOP_DOCUMENT_SOURCE_BY_ID = new Map(OFFICIAL_DEMO_WORKSHOP_DOCUMENT_SEARCH_SOURCES.map((source) => [source.id, source]));
 
 export interface WorkshopDocumentEmbeddingInput {
   text: string;
@@ -56,12 +54,13 @@ export interface WorkshopDocumentEmbeddingResult {
 }
 
 export interface WorkshopDocumentSearchDependencies {
+  resolveModelPrincipal?: AipModelAccessContext["resolvePrincipal"];
   vectorStore?: PlatformVectorStoreService;
   modelResources?: PlatformModelResourceRegistryService;
   embedText?: (input: WorkshopDocumentEmbeddingInput) => Promise<WorkshopDocumentEmbeddingResult>;
 }
 
-type WorkshopDocumentSearchScope = PlatformProjectContextFilters & PlatformTenantScope & PlatformProjectAccessOptions;
+export type WorkshopDocumentSearchScope = PlatformProjectContextFilters & PlatformTenantScope & PlatformProjectAccessOptions & {objectAccess?:PlatformObjectSetAccessRequest;modelAccess?:AipModelAccessContext};
 type AipEmbeddingResolution = Awaited<ReturnType<typeof createAipEmbeddingProviderConfig>>;
 
 export async function searchWorkshopDocuments(
@@ -150,7 +149,15 @@ export async function searchWorkshopDocuments(
 
   const providedVector = numericVector(request.vector);
   const embeddingModelId = stringValue(request.embeddingModelId) || "runtime-default";
-  const actor = credentialActor(stringValue(request.actor) || stringValue(filters.actor));
+  const actor = credentialActor(stringValue(filters.actor));
+  const principal = filters.objectAccess?.principal;
+  const modelAccess = filters.modelAccess ?? (
+    principal && principal.id === filters.actor && filters.actor
+      && filters.objectAccess?.organizationId === tenant.organizationId
+      && filters.objectAccess?.spaceId === tenant.spaceId && dependencies.resolveModelPrincipal
+      ? { actorId: filters.actor, ...tenant, principal, resolvePrincipal: dependencies.resolveModelPrincipal }
+      : undefined
+  );
   let embeddingResolution: AipEmbeddingResolution | null = null;
   const embedText = async (text: string): Promise<WorkshopDocumentEmbeddingResult> => {
     if (dependencies.embedText) {
@@ -165,6 +172,7 @@ export async function searchWorkshopDocuments(
         modelId: embeddingModelId,
         actor,
         tenant,
+        modelAccess,
         enforceAccess: true
       });
     }
@@ -292,7 +300,10 @@ async function ensureWorkshopDocumentSearchIndex({
   indexId: string;
   collectionName: string;
 }): Promise<PlatformVectorStoreUpsertResponse> {
-  const embeddedChunks = await Promise.all(OFFICIAL_DEMO_WORKSHOP_DOCUMENT_SEARCH_CHUNKS.map(async (chunk) => ({
+  const workshop = platformBuiltInContent().workshop;
+  if (!workshop) throw new Error("No built-in Workshop document collection is configured.");
+  const sourceById = new Map(workshop.documentSources.map((source) => [source.id, source]));
+  const embeddedChunks = await Promise.all(workshop.documentChunks.map(async (chunk) => ({
     chunk,
     embedding: await embedText(`${chunk.heading}\n\n${chunk.text}`)
   })));
@@ -304,7 +315,7 @@ async function ensureWorkshopDocumentSearchIndex({
     throw new Error("Workshop document search project chunk embeddings have inconsistent dimensions.");
   }
   const records: PlatformVectorStoreRecord[] = embeddedChunks.map(({ chunk, embedding }) => {
-    const source = WORKSHOP_DOCUMENT_SOURCE_BY_ID.get(chunk.sourceId);
+    const source = sourceById.get(chunk.sourceId);
     if (!source) {
       throw new Error(`Workshop document search source ${chunk.sourceId} was not found in the demo project.`);
     }

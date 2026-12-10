@@ -88,7 +88,7 @@ export function createPlatformCoreActionService(options: PlatformCoreRuntimeServ
           : ["Review the governed proposal and approval policy before any real Windchill mutation."]
       };
     }
-  });
+  }, options.actionRuntimeAuthority);
 }
 
 function parameterValuePresent(value: unknown): boolean {

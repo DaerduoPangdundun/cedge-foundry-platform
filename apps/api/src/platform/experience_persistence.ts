@@ -6,7 +6,7 @@ import type {
 } from "#shared/marketplace";
 import type { PlatformDatasetKernelMarketplaceInstallationViewSummary } from "#shared/platform-dataset-kernel";
 import type { WorkshopDraftRecord, WorkshopPublishedAppRecord } from "#shared/workshop";
-import type { PlatformProjectContextFilters } from "./projects/project_context_filtering.js";
+import type { PlatformProjectContextFilters } from "./projects/access/project_context_filtering.js";
 import type { PlatformTenantScope } from "./tenancy/platform_tenant_scope.js";
 
 export type ExperienceListFilters = PlatformProjectContextFilters & PlatformTenantScope;
@@ -36,6 +36,17 @@ export interface MarketplaceInstallationPage {
   nextCursor?: MarketplaceInstallationCursor;
 }
 
+export interface MarketplacePluginInstallationAuthorityOptions {
+  organizationId: string;
+  spaceId: string;
+  projectId: string;
+  pluginId: string;
+  module: string;
+  exportName?: string;
+  moduleSha256?: string;
+  descriptorVersion?: string;
+}
+
 export interface WorkshopDraftUpsertOperation extends PlatformTenantScope {
   kind: "workshop-draft.upsert";
   namespace: string;
@@ -54,6 +65,9 @@ export interface WorkshopPublishedAppUpsertOperation extends PlatformTenantScope
   kind: "workshop-published-app.upsert";
   namespace: string;
   app: WorkshopPublishedAppRecord;
+  expectedDraft?: { version: number; payloadSha256: string };
+  expectedPublishedVersion?: number;
+  expectedPublishedStateSha256?: string | null;
 }
 
 export interface ControlPanelApprovalUpsertExpectation {
@@ -74,6 +88,7 @@ export interface ControlPanelApprovalPageCursor {
 }
 
 export interface ControlPanelApprovalPageOptions extends PlatformTenantScope {
+  projectId?: string;
   limit?: number;
   status?: ControlPanelApprovalStatus;
   moduleId?: string;
@@ -90,6 +105,7 @@ export interface ControlPanelApprovalCounts extends Record<ControlPanelApprovalS
 }
 
 export interface PlatformExperiencePersistence {
+  getMarketplacePluginInstallationAuthority(namespace: string, options: MarketplacePluginInstallationAuthorityOptions): Promise<MarketplaceInstallation | null>;
   listMarketplaceInstallations(namespace: string, limit?: number, filters?: ExperienceListFilters): Promise<MarketplaceInstallation[]>;
   listMarketplaceInstallationsPage(namespace: string, options?: MarketplaceInstallationPageOptions): Promise<MarketplaceInstallationPage>;
   summarizeMarketplaceInstallationView?(
@@ -103,5 +119,5 @@ export interface PlatformExperiencePersistence {
   listWorkshopPublishedApps(namespace: string, limit?: number, filters?: ExperienceListFilters): Promise<WorkshopPublishedAppRecord[]>;
   getControlPanelApproval(namespace: string, approvalId: string, tenant?: PlatformTenantScope): Promise<ControlPanelApprovalRecord | null>;
   listControlPanelApprovalPage(namespace: string, options?: ControlPanelApprovalPageOptions): Promise<ControlPanelApprovalPage>;
-  countControlPanelApprovals(namespace: string, filters?: Pick<ControlPanelApprovalPageOptions, "moduleId" | "organizationId" | "spaceId">): Promise<ControlPanelApprovalCounts>;
+  countControlPanelApprovals(namespace: string, filters?: Pick<ControlPanelApprovalPageOptions, "projectId" | "moduleId" | "organizationId" | "spaceId">): Promise<ControlPanelApprovalCounts>;
 }

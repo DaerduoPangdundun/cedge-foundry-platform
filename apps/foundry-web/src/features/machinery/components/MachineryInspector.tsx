@@ -32,8 +32,8 @@ import {
 import { MachineryProjectStatus } from "./MachineryProjectStatus";
 import { isContainerDescendant } from "./MachineryInspectorModel";
 import { MACHINERY_ELEMENT_ICONS } from "./machineryIconography";
+import { machineryMetricViewLabel } from "./machineryMetricViewLabel";
 import "../../../styles/vendor/blueprint-deferred-forms.scss";
-
 export function MachineryInspector({
   definition,
   mode,
@@ -919,7 +919,7 @@ export function MachineryInspector({
             >
               {definition.analysis.metricViews.map((view) => (
                 <option key={view.id} value={view.id}>
-                  {view.label}
+                  {machineryMetricViewLabel(view, i18n)}
                 </option>
               ))}
             </HTMLSelect>

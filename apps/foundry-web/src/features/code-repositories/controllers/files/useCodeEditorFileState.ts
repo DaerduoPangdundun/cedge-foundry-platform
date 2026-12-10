@@ -9,13 +9,13 @@ import type { OpenFileBuffer } from "../../domain/codeTypes";
 import { loadCodeFile } from "../../clients/codeFileClient";
 
 type UseCodeEditorFileStateOptions = {
-  defaultPortfolio: string;
+  
   getCurrentRepoId: () => string;
   projectContext: FileExplorerRecord | null;
   onSelect: (selection: Selection) => void;
 };
 
-export function useCodeEditorFileState({ defaultPortfolio, getCurrentRepoId, projectContext, onSelect }: UseCodeEditorFileStateOptions) {
+export function useCodeEditorFileState({ getCurrentRepoId, projectContext, onSelect }: UseCodeEditorFileStateOptions) {
   const [activeFile, setActiveFile] = useState<FoundryCodeFile | null>(null);
   const [openTabs, setOpenTabs] = useState<string[]>([]);
   const [fileBuffers, setFileBuffers] = useState<Record<string, OpenFileBuffer>>({});
@@ -56,8 +56,8 @@ export function useCodeEditorFileState({ defaultPortfolio, getCurrentRepoId, pro
     if (!targetRepoId) return;
     const currentRepoId = getCurrentRepoId();
     const cached = targetRepoId === currentRepoId ? fileBuffers[path] : undefined;
-    keepTabOpen(path);
     if (cached) {
+      keepTabOpen(path);
       setActiveFile(cached.file);
       setEditorContent(cached.content);
       setOriginalContent(cached.originalContent);
@@ -66,9 +66,10 @@ export function useCodeEditorFileState({ defaultPortfolio, getCurrentRepoId, pro
     }
     const result = await loadCodeFile(
       targetRepoId,
-      { defaultPortfolio, projectContext: projectContextOverride ?? projectContext },
+      { projectContext: projectContextOverride ?? projectContext },
       path
     );
+    keepTabOpen(result.file.path);
     setActiveFile(result.file);
     setEditorContent(result.file.content);
     setOriginalContent(result.file.content);

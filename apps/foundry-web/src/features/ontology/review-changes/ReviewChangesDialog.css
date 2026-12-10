@@ -1,11 +1,11 @@
-.review-changes-backdrop {
+.bp6-overlay.review-changes-overlay {
   position: fixed;
   inset: 0;
   z-index: 300;
-  display: grid;
-  place-items: center;
+}
+
+.bp6-overlay-backdrop.review-changes-backdrop {
   background: rgba(17, 24, 39, 0.62);
-  padding: 20px;
 }
 
 body > .bp6-portal .bp6-overlay:has(.review-changes-reject-alert),
@@ -14,6 +14,9 @@ body > .bp6-portal .bp6-overlay:has(.review-changes-admin-alert) {
 }
 
 .review-changes-dialog {
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
   display: grid;
   grid-template-rows: auto auto minmax(0, 1fr);
   width: min(1440px, calc(100vw - 40px));
@@ -335,8 +338,37 @@ body > .bp6-portal .bp6-overlay:has(.review-changes-admin-alert) {
   font-size: 12px;
   font-weight: var(--weight-label);
   letter-spacing: 0.02em;
-  padding: 0 12px;
+  padding: 6px 12px;
+  text-align: left;
   text-transform: uppercase;
+}
+
+.review-change-section__header > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.review-change-section__header > span:nth-child(2) {
+  text-align: right;
+}
+
+.review-resource-picker {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.review-resource-picker .bp6-html-select {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.review-resource-picker select {
+  max-width: 100%;
+  text-overflow: ellipsis;
 }
 
 .review-change-fields {
@@ -414,6 +446,14 @@ body > .bp6-portal .bp6-overlay:has(.review-changes-admin-alert) {
 .review-change-policy-row > .review-change-card__tools {
   justify-self: end;
   white-space: nowrap;
+}
+
+.review-change-policy-row__identity {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+  padding-block: 6px;
+  overflow-wrap: anywhere;
 }
 
 .review-change-policy-row .bp6-button {
@@ -538,19 +578,30 @@ body > .bp6-portal .bp6-overlay:has(.review-changes-admin-alert) {
 }
 
 @media (max-width: 760px) {
-  .review-changes-backdrop {
-    padding: 12px;
-  }
-
   .review-changes-dialog {
     width: calc(100vw - 24px);
     height: calc(100dvh - 24px);
     max-height: calc(100dvh - 24px);
   }
 
+  .review-changes-scope {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .review-changes-scope > div {
+    max-width: 100%;
+    flex-wrap: wrap;
+  }
+
   .review-changes-body {
     gap: 12px;
     padding: 14px 12px 18px;
+  }
+
+  .review-change-section__header {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 16px;
   }
 
   .review-change-field {
@@ -564,9 +615,20 @@ body > .bp6-portal .bp6-overlay:has(.review-changes-admin-alert) {
     grid-template-columns: 22px minmax(0, 1fr);
   }
 
-  .review-change-list small,
+  .review-change-list > span > small {
+    grid-column: 2;
+  }
+
   .review-change-policy-row > .review-change-card__tools {
     grid-column: 2;
+    flex-wrap: wrap;
+    justify-self: start;
+  }
+
+  .review-change-policy-row small,
+  .review-change-policy-row .bp6-button-text {
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 
   .review-schema-migration-list > div {

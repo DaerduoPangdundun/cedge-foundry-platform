@@ -1,104 +1,118 @@
-import { useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import type {
   FoundryConfigDraftResponse,
-  FoundryConfigOntologyResourcesDeletePreflightResponse
+  FoundryConfigObjectTypeDeleteBinding,
+  FoundryConfigOntologyResourcesDeletePreflightResponse,
+  FoundryConfigOntologyResourcesDeleteRequest
 } from "#shared/foundry-config";
 import type { I18nApi } from "../../../i18n";
 import { ApiError, apiPost } from "../../../shared/api";
-import type { SectionId, Selection } from "../../../shared/types";
+import { objectTypeDeleteBinding } from "../../../shared/project-binding-model";
+
+type DeleteSelection = Pick<FoundryConfigOntologyResourcesDeleteRequest, "objectTypeIds" | "actionTypeIds" | "objectTypeBindings"> & {
+  projectId: string;
+};
 
 export function useWorkflowLineageBulkDelete({
   currentProjectId,
   i18n,
-  onNavigate,
   onNotice,
-  onReload,
-  onSelect
+  onOpenProposal,
+  onReload
 }: {
   currentProjectId: string | null;
   i18n: I18nApi;
-  onNavigate: (section: SectionId) => void;
   onNotice: (message: string) => void;
+  onOpenProposal: (draftId: string) => void;
   onReload: () => Promise<unknown>;
-  onSelect: (selection: Selection) => void;
 }) {
-  const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [objectTypeIds, setObjectTypeIds] = useState<string[]>([]);
-  const [actionTypeIds, setActionTypeIds] = useState<string[]>([]);
-  const [preflight, setPreflight] = useState<FoundryConfigOntologyResourcesDeletePreflightResponse | null>(null);
+  const scope = useMemo(() => ({ projectId: currentProjectId }), [currentProjectId]);
+  const activeScope = useRef(scope);
+  activeScope.current = scope;
+  const submitting = useRef<DeleteSelection | null>(null);
+  const [dialog, setDialog] = useState<{
+    scope: typeof scope;
+    selection: DeleteSelection;
+    busy: boolean;
+    preflight?: FoundryConfigOntologyResourcesDeletePreflightResponse;
+    error?: string;
+  } | null>(null);
+  const current = dialog?.scope === scope ? dialog : null;
 
-  async function openDialog(nextObjectTypeIdsInput: readonly string[], nextActionTypeIdsInput: readonly string[]) {
-    if (!currentProjectId || nextObjectTypeIdsInput.length + nextActionTypeIdsInput.length < 2) return;
+  async function openDialog(
+    nextObjectTypeIdsInput: readonly string[],
+    nextActionTypeIdsInput: readonly string[],
+    bindings: readonly FoundryConfigObjectTypeDeleteBinding[] = []
+  ) {
     const nextObjectTypeIds = Array.from(new Set(nextObjectTypeIdsInput));
     const nextActionTypeIds = Array.from(new Set(nextActionTypeIdsInput));
-    setObjectTypeIds(nextObjectTypeIds);
-    setActionTypeIds(nextActionTypeIds);
-    setPreflight(null);
-    setError(null);
-    setOpen(true);
-    setBusy(true);
+    if (!currentProjectId || nextObjectTypeIds.length + nextActionTypeIds.length < 2) return;
+    const selection: DeleteSelection = {
+      projectId: currentProjectId,
+      objectTypeIds: nextObjectTypeIds,
+      actionTypeIds: nextActionTypeIds,
+      ...(bindings.length ? { objectTypeBindings: [...bindings] } : {})
+    };
+    setDialog({ scope, selection, busy: true });
     try {
-      const response = await apiPost<FoundryConfigOntologyResourcesDeletePreflightResponse>(
+      const preflight = await apiPost<FoundryConfigOntologyResourcesDeletePreflightResponse>(
         "/api/foundry-config/drafts/ontology-resources/delete/preflight",
-        { projectId: currentProjectId, objectTypeIds: nextObjectTypeIds, actionTypeIds: nextActionTypeIds }
+        selection
       );
-      setPreflight(response);
+      setDialog(state => state?.selection === selection ? { ...state, busy: false, preflight } : state);
     } catch (preflightError) {
-      setError(preflightError instanceof ApiError ? preflightError.message : i18n.t("workflowLineage.bulkDelete.preflightFailed"));
-    } finally {
-      setBusy(false);
+      const error = preflightError instanceof ApiError ? preflightError.message : i18n.t("workflowLineage.bulkDelete.preflightFailed");
+      setDialog(state => state?.selection === selection ? { ...state, busy: false, error } : state);
     }
   }
 
   function closeDialog() {
-    if (busy) return;
-    setOpen(false);
-    setPreflight(null);
-    setError(null);
-    setObjectTypeIds([]);
-    setActionTypeIds([]);
+    if (!current?.busy) setDialog(null);
   }
 
   async function createProposal() {
-    const resourceCount = objectTypeIds.length + actionTypeIds.length;
-    if (!currentProjectId || !preflight?.canCreateDraft || resourceCount < 2) return;
-    setBusy(true);
-    setError(null);
+    if (!current?.preflight?.canCreateDraft || current.busy || submitting.current) return;
+    const { selection, preflight } = current;
+    if (activeScope.current !== current.scope) return;
+    const objectTypeBindings = new Map((selection.objectTypeBindings ?? []).map(binding => [binding.objectTypeId, binding]));
+    for (const item of preflight.objectTypes) {
+      const binding = objectTypeDeleteBinding(item.objectTypeId, item, selection.projectId);
+      if (binding) objectTypeBindings.set(binding.objectTypeId, binding);
+    }
+    const resourceCount = selection.objectTypeIds.length + selection.actionTypeIds.length;
+    submitting.current = selection;
+    setDialog({ ...current, busy: true, error: undefined });
     try {
       const response = await apiPost<FoundryConfigDraftResponse>(
         "/api/foundry-config/drafts/ontology-resources/delete",
         {
-          projectId: currentProjectId,
-          objectTypeIds,
-          actionTypeIds,
+          ...selection,
+          ...(objectTypeBindings.size ? { objectTypeBindings: [...objectTypeBindings.values()] } : {}),
           title: i18n.t("workflowLineage.bulkDelete.proposalTitle", { count: i18n.number(resourceCount) }),
           notes: [i18n.t("workflowLineage.bulkDelete.proposalNote")]
         }
       );
-      setOpen(false);
-      setPreflight(null);
-      setObjectTypeIds([]);
-      setActionTypeIds([]);
-      await onReload();
+      setDialog(state => state?.selection === selection ? null : state);
+      if (activeScope.current !== current.scope) return;
+      await onReload().catch(() => undefined);
+      if (activeScope.current !== current.scope) return;
       onNotice(i18n.t("workflowLineage.notice.bulkDeleteProposalCreated", { count: i18n.number(resourceCount) }));
-      onSelect({ type: "foundryConfigDraft", id: response.draft.draftId, payload: response.draft });
-      onNavigate("ontology");
+      onOpenProposal(response.draft.draftId);
     } catch (proposalError) {
-      setError(proposalError instanceof ApiError ? proposalError.message : i18n.t("workflowLineage.bulkDelete.createFailed"));
+      const error = proposalError instanceof ApiError ? proposalError.message : i18n.t("workflowLineage.bulkDelete.createFailed");
+      setDialog(state => state?.selection === selection ? { ...state, busy: false, error } : state);
     } finally {
-      setBusy(false);
+      submitting.current = null;
     }
   }
 
   return {
-    busy,
+    busy: current?.busy ?? false,
     closeDialog,
     createProposal,
-    error,
-    open,
+    error: current?.error ?? null,
+    open: current !== null,
     openDialog,
-    preflight
+    preflight: current?.preflight ?? null
   };
 }

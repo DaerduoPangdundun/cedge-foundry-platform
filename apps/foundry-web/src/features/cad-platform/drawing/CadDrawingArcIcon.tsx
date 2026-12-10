@@ -1,0 +1,1 @@
+export function CadDrawingArcIcon(){return <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true" focusable="false"><path d="M3 16A10 10 0 0 1 17 4"/><circle cx="3" cy="16" r="1.5" fill="currentColor"/><circle cx="17" cy="4" r="1.5" fill="currentColor"/></svg>;}

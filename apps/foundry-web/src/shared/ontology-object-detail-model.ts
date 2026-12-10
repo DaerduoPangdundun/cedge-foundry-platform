@@ -6,16 +6,20 @@ import type {
   ObjectType
 } from "./types";
 import { objectTypeProperties } from "./ontology-object-model";
-import { isRelatedAction, isRelatedLink, isRelatedSource, objectRecordCount, objectRecordCountStatus } from "./ontology-relations";
+import { isRelatedAction, isRelatedSource, objectRecordCount, objectRecordCountStatus, relatedOntologyLinks } from "./ontology-relations";
 import { count } from "./utils";
 
 export function buildObjectDetailNavStats({
   objectType,
+  objectTypes = [],
+  projectId,
   links,
   actionTypes,
   dataSources
 }: {
   objectType: ObjectType;
+  objectTypes?: readonly ObjectType[];
+  projectId?: string | null;
   links: LinkType[];
   actionTypes: ActionType[];
   dataSources: DataSource[];
@@ -24,7 +28,7 @@ export function buildObjectDetailNavStats({
   const relatedDataSourceCount = dataSources.filter((source) => isRelatedSource(objectType, source)).length;
   return {
     properties: objectTypePropertyCount(objectType),
-    links: links.filter((link) => isRelatedLink(objectType, link)).length,
+    links: relatedOntologyLinks(objectType, objectTypes, links, projectId).length,
     actions: actionTypes.filter((action) => isRelatedAction(objectType, action) && !generatedActionIds.has(action.id)).length + generatedActionIds.size,
     dataSources: relatedDataSourceCount || count(objectType.dataSources),
     objectCount: objectRecordCount(objectType),

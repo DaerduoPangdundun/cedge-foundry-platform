@@ -5,6 +5,7 @@ import type {
   OntologyWorkingStatePreviewStatusResponse,
   OntologyWorkingStateResourceRef
 } from "#shared/ontology";
+import { ontologyScopedResourceKey } from "#shared/ontology";
 import type { FoundryConfigDraftRecord } from "../../../shared/types";
 
 export type ProposalWorkspaceTab = "overview" | "preview" | "review" | "changelog";
@@ -27,7 +28,7 @@ export type ProposalPreviewRow = {
   workingStateTitle: string;
   branchId?: string;
   validation: OntologyWorkingStateMergeChecks["validation"];
-  indexEvidence: "ready" | "missing" | "unavailable" | "not_applicable";
+  indexEvidence: "ready" | "indexing" | "missing" | "failed" | "unavailable" | "not_applicable";
   catalogRevision?: string;
 };
 
@@ -90,25 +91,42 @@ export function proposalWorkspaceOverview(
 
 export function proposalPreviewRows(
   workingStates: readonly OntologyWorkingState[],
-  previewStatusByWorkingState: ReadonlyMap<string, OntologyWorkingStatePreviewStatusResponse> = new Map()
+  previewStatusByWorkingState: ReadonlyMap<string, OntologyWorkingStatePreviewStatusResponse> = new Map(),
+  currentProjectId?: string
 ): ProposalPreviewRow[] {
-  const seen = new Set<string>();
   const rows: ProposalPreviewRow[] = [];
   for (const workingState of workingStates) {
+    const seen = new Set<string>();
+    const projectId = workingState.projectId || currentProjectId;
+    const candidate = previewStatusByWorkingState.get(workingState.workingStateId);
+    const preview = candidate?.workingStateId === workingState.workingStateId
+      && candidate.branchId === workingState.branchId
+      && (candidate.projectId === undefined || candidate.projectId === projectId)
+      && (candidate.workingStateRevision === undefined || candidate.workingStateRevision === workingState.revision)
+      ? candidate : undefined;
+    const boundObjectTypeIds = new Set(workingState.affectedResources
+      .filter((resource) => resource.kind === "object_type" && (resource.resourceId || resource.resourceType))
+      .map((resource) => resource.id));
+    const catalogEntries = new Map(preview?.objectTypes.flatMap((entry) => entry.resource
+      ? [[resourceIdentity(entry.resource), entry] as const]
+      : []) ?? []);
+    const legacyEntries = new Map(preview?.objectTypes.filter((entry) => !entry.resource)
+      .map((entry) => [entry.objectTypeId, entry]) ?? []);
     for (const resource of workingState.affectedResources) {
       if (resource.kind !== "object_type") continue;
-      const identity = resourceIdentity(resource);
+      const identity = resourceIdentity({ ...resource, projectId: resource.projectId || projectId });
       if (seen.has(identity)) continue;
       seen.add(identity);
-      const preview = previewStatusByWorkingState.get(workingState.workingStateId);
-      const indexed = preview?.objectTypes.find((objectType) => objectType.objectTypeId === resource.id)?.indexed;
-      const indexEvidence = preview?.status === "not_applicable"
-        ? "not_applicable"
-        : preview?.source === "global_branching" && indexed === true
-          ? "ready"
-          : preview?.source === "global_branching" && indexed === false
-            ? "missing"
-            : "unavailable";
+      let indexEvidence: ProposalPreviewRow["indexEvidence"] = "unavailable";
+      if (preview?.status === "not_applicable") indexEvidence = "not_applicable";
+      if (preview?.source === "global_branching" && (preview.status === "ready" || preview.status === "incomplete")) {
+        const entry = catalogEntries.get(identity) ?? (boundObjectTypeIds.has(resource.id)
+          || (resource.projectId && resource.projectId !== projectId) ? undefined : legacyEntries.get(resource.id));
+        const status = entry?.indexStatus ?? (entry ? (entry.indexed ? "ready" : "not_indexed") : undefined);
+        if (status === "ready" && entry?.indexed) indexEvidence = "ready";
+        if (status === "not_indexed") indexEvidence = "missing";
+        if (status === "indexing" || status === "failed") indexEvidence = status;
+      }
       rows.push({
         resource,
         workingStateId: workingState.workingStateId,
@@ -139,9 +157,7 @@ export function humanizeProposalEventType(eventType: string): string {
 }
 
 function resourceIdentity(resource: OntologyWorkingStateResourceRef): string {
-  return [resource.kind, resource.id, resource.projectId, resource.resourceId, resource.resourceType]
-    .map((value) => value ?? "")
-    .join(":");
+  return ontologyScopedResourceKey(resource);
 }
 
 function sameResource(left: OntologyWorkingStateResourceRef, right: OntologyWorkingStateResourceRef): boolean {

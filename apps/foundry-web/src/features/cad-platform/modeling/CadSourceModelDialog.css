@@ -1,0 +1,51 @@
+.cad-native-dialog.cad-source-model-dialog.bp6-dialog { width: 720px; max-width: calc(100vw - 32px); }
+.cad-native-dialog.cad-source-model-dialog .bp6-dialog-body { max-height: calc(100vh - 190px); overflow-y: auto; }
+.cad-source-line-controls { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
+.cad-source-line-controls > span { margin-left: auto; font-variant-numeric: tabular-nums; }
+.cad-source-line-filters { display: grid; grid-template-columns: minmax(160px, 1fr) minmax(120px, 190px); gap: 8px; }
+.cad-source-read-scope { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 8px; }
+.cad-source-read-scope .bp6-form-group { margin-bottom: 0; }
+.cad-source-selection-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 6px 0; }
+.cad-source-selection-actions > span { color: #647484; margin-left: auto; font-size: 12px; }
+.cad-source-line-list { min-height: 100px; max-height: 240px; overflow: auto; border: 1px solid #cbd3db; border-radius: 3px; padding: 5px 8px; margin-bottom: 10px; background: #fff; }
+.cad-source-line-list .bp6-checkbox { display: block; margin: 0; padding-top: 6px; padding-bottom: 6px; overflow-wrap: anywhere; }
+.cad-source-line-list .bp6-checkbox:focus-within { outline: 2px solid #2d72d2; outline-offset: -2px; border-radius: 2px; }
+.cad-source-line-option { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.cad-source-line-option .bp6-checkbox { flex: 1 1 auto; }
+.cad-source-line-restriction { color: #9b5a22; font-size: 12px; }
+.cad-source-lines-empty { color: #647484; margin: 12px 4px; }
+.cad-source-line-preview { position: relative; border: 1px solid #cbd3db; border-radius: 3px; margin-bottom: 10px; background: #fff; }
+.cad-source-overlap-popover .bp6-popover-content,
+.cad-source-overlap-popover .bp6-menu { background: #fff; color: #263442; }
+.cad-source-overlap-popover .bp6-menu { max-height: 240px; min-width: 240px; max-width: min(420px, calc(100vw - 32px)); overflow: auto; }
+.cad-source-overlap-popover .bp6-menu .bp6-button { color: #263442; white-space: normal; overflow-wrap: anywhere; }
+.cad-source-overlap-popover .bp6-menu .bp6-button:disabled { color: #7a8794; }
+.cad-source-preview-controls { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; padding: 4px 8px; border-bottom: 1px solid #e0e5ea; }
+.cad-source-preview-controls strong { margin-right: auto; font-size: 12px; }
+.cad-source-line-preview .cad-source-preview-canvas { display: block; width: 100%; height: 260px; background: #f6f8fa; touch-action: none; }
+.cad-source-line-preview [role="checkbox"] { cursor: pointer; outline: none; }
+.cad-source-line-preview [role="checkbox"][aria-disabled="true"] { cursor: not-allowed; }
+.cad-source-line-preview [role="checkbox"]:focus-visible .cad-source-preview-line { stroke: #176ac5; stroke-width: 4px; }
+.cad-source-line-preview p { margin: 6px 10px; color: #596b7b; font-size: 12px; }
+@media (max-width: 540px) { .cad-source-line-filters { grid-template-columns: 1fr; } .cad-source-selection-actions > span { width: 100%; margin-left: 4px; } }
+
+/* Blueprint portals retain bp6-dark from the Foundry shell. This editor is explicitly light. */
+.cad-native-dialog.cad-source-model-dialog.bp6-dialog { color: #263442; background: #f5f7f9; }
+.cad-native-dialog.cad-source-model-dialog .bp6-label,
+.cad-native-dialog.cad-source-model-dialog .bp6-control { color: #263442; }
+.cad-native-dialog.cad-source-model-dialog .cad-source-line-controls > span { color: #405260; }
+.cad-native-dialog.cad-source-model-dialog .bp6-input,
+.cad-native-dialog.cad-source-model-dialog .bp6-html-select select { color: #263442; background-color: #fff; }
+.cad-native-dialog.cad-source-model-dialog .bp6-input::placeholder { color: #647484; opacity: 1; }
+.cad-native-dialog.cad-source-model-dialog .bp6-button:not(.bp6-intent-primary) { color: #263442; }
+.cad-native-dialog.cad-source-model-dialog .bp6-control.bp6-disabled,
+.cad-native-dialog.cad-source-model-dialog .bp6-input:disabled,
+.cad-native-dialog.cad-source-model-dialog .bp6-html-select select:disabled,
+.cad-native-dialog.cad-source-model-dialog .bp6-button.bp6-disabled:not(.bp6-intent-primary) { color: #7a8794; }
+.cad-native-dialog.cad-source-model-dialog .bp6-input:disabled,
+.cad-native-dialog.cad-source-model-dialog .bp6-html-select select:disabled { background-color: #edf1f5; }
+.cad-native-dialog.cad-source-model-dialog .bp6-form-group.bp6-disabled .bp6-label { color: #7a8794 !important; }
+.cad-source-scale-calibration { margin:10px 0; padding:8px 10px; border:1px solid #c9d1d8; border-radius:3px; font-size:12px; }
+.cad-source-scale-calibration summary { cursor:pointer; font-weight:600; }
+.cad-source-scale-calibration p,.cad-source-calibration-basis { line-height:1.5; font-size:12px; }
+.cad-source-line-preview .cad-source-profile-diagnostic-note { color:#a12f2f; }

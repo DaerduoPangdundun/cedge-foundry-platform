@@ -1,80 +1,52 @@
-import { Alert, Button, Callout, Intent, Spinner, Tag } from "@blueprintjs/core";
+import { Button, Callout, Spinner, Tag } from "@blueprintjs/core";
 import { useEffect, useMemo, useState } from "react";
-import type { OntologyVersionsResponse, OntologyWorkingState } from "#shared/ontology";
+import type { OntologyWorkingState } from "#shared/ontology";
 import { EmptyState } from "../../../components/common";
 import { useI18n } from "../../../i18n/context";
-import { apiGet, apiPost } from "../../../shared/api";
-import type { FoundryConfigDraftResponse, ObjectType } from "../../../shared/types";
+import type { ObjectType } from "../../../shared/types";
+import { OntologyVersionRestoreConfirmation } from "../history/OntologyVersionRestoreConfirmation";
+import { useOntologyVersionHistory } from "../history/useOntologyVersionHistory";
+import { useOntologyVersionRestore } from "../history/useOntologyVersionRestore";
 import { formatHistoryTimestamp } from "../overview/OntologyOverviewModel";
 import {
   objectTypeHistoryVersions,
   objectTypeVersionCanRestore,
+  objectTypeVersionNeedsBinding,
   objectTypeVersionResource
 } from "./ObjectHistoryModel";
 import { ObjectProposalGovernance } from "./ObjectProposalGovernance";
 import "./ObjectHistoryTab.css";
 
 export function ObjectHistoryTab({
+  branchId,
   canEdit,
   objectType,
   projectId,
   workingStates,
+  onRefreshDrafts,
   onOpenReviewDraft
 }: {
+  branchId: string;
   canEdit: boolean;
   objectType: ObjectType;
   projectId: string | null;
   workingStates: OntologyWorkingState[];
+  onRefreshDrafts: () => Promise<void>;
   onOpenReviewDraft: (draftId: string) => void;
 }) {
   const i18n = useI18n();
-  const [versions, setVersions] = useState<OntologyVersionsResponse | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [expandedVersionIds, setExpandedVersionIds] = useState<string[]>([]);
-  const [restoreBusy, setRestoreBusy] = useState(false);
-  const [restoreTarget, setRestoreTarget] = useState<OntologyVersionsResponse["versions"][number] | null>(null);
+  const resourceId = objectType.resourceId ?? objectType.projectBinding?.resourceId;
+  const resourceType = objectType.resourceType ?? objectType.projectBinding?.resourceType;
+  const binding = useMemo(() => ({ resourceId, resourceType }), [resourceId, resourceType]);
+  const restore = useOntologyVersionRestore({ projectId, branchId, objectTypeId: objectType.id,
+    objectResourceId: resourceId, objectResourceType: resourceType, canEdit, onRefreshDrafts, onOpenReviewDraft });
+  const history = useOntologyVersionHistory({ projectId, kind: "object_type", resourceId: objectType.id });
   const objectVersions = useMemo(
-    () => objectTypeHistoryVersions(versions, objectType.id),
-    [objectType.id, versions]
+    () => objectTypeHistoryVersions(history.response ?? null, objectType.id, binding),
+    [objectType.id, history.response, binding]
   );
-
-  useEffect(() => {
-    let cancelled = false;
-    setVersions(null);
-    setError(null);
-    setExpandedVersionIds([]);
-    if (!projectId) return;
-    setLoading(true);
-    void apiGet<OntologyVersionsResponse>(
-      `/api/ontology/versions?projectId=${encodeURIComponent(projectId)}&limit=100`
-    ).then((response) => {
-      if (!cancelled) setVersions(response);
-    }).catch((loadError: unknown) => {
-      if (!cancelled) setError(loadError instanceof Error ? loadError.message : i18n.t("ontology.history.unavailable"));
-    }).finally(() => {
-      if (!cancelled) setLoading(false);
-    });
-    return () => { cancelled = true; };
-  }, [objectType.id, projectId]);
-
-  async function restoreVersion() {
-    if (!canEdit || !projectId || !restoreTarget) return;
-    setRestoreBusy(true);
-    setError(null);
-    try {
-      const result = await apiPost<{ draft: FoundryConfigDraftResponse["draft"] }>(
-        `/api/ontology/history/restore-object-type?projectId=${encodeURIComponent(projectId)}`,
-        { projectId, objectTypeId: objectType.id, at: restoreTarget.publishedAt }
-      );
-      setRestoreTarget(null);
-      onOpenReviewDraft(result.draft.draftId);
-    } catch (restoreError) {
-      setError(restoreError instanceof Error ? restoreError.message : i18n.t("ontology.history.restoreFailed"));
-    } finally {
-      setRestoreBusy(false);
-    }
-  }
+  useEffect(() => setExpandedVersionIds([]), [objectType.id, projectId, binding]);
 
   if (!projectId) {
     return <div className="object-history-tab"><Callout intent="warning">{i18n.t("ontology.history.unavailable")}</Callout></div>;
@@ -97,13 +69,18 @@ export function ObjectHistoryTab({
           </span>
           <Tag minimal>{objectVersions.length}</Tag>
         </header>
-        {error ? <Callout intent="warning">{error}</Callout> : null}
-        {loading ? <div className="object-history-tab__loading"><Spinner size={24} /></div> : null}
-        {!loading && objectVersions.length ? (
+        {history.error ? (
+          <Callout intent="warning">
+            <p>{history.error instanceof Error ? history.error.message : i18n.t("ontology.history.unavailable")}</p>
+            {!history.response ? <Button small onClick={history.retry} text={i18n.t("app.errorBoundary.tryAgain")} /> : null}
+          </Callout>
+        ) : null}
+        {history.loading ? <div className="object-history-tab__loading"><Spinner size={24} aria-label={i18n.t("common.loading")} /></div> : null}
+        {objectVersions.length ? (
           <div className="object-history-tab__timeline">
             {objectVersions.map((version) => {
               const expanded = expandedVersionIds.includes(version.versionId);
-              const resource = objectTypeVersionResource(version, objectType.id);
+              const resource = objectTypeVersionResource(version, objectType.id, binding);
               return (
                 <article className={`object-history-event${expanded ? " object-history-event--expanded" : ""}`} key={version.versionId}>
                   <div className="object-history-event__summary">
@@ -147,18 +124,28 @@ export function ObjectHistoryTab({
                         </div>
                         <div>
                           <dt>{i18n.t("ontology.history.changedResources")}</dt>
-                          <dd>{resource?.label ?? resource?.id ?? objectType.name ?? objectType.id}</dd>
+                          <dd>
+                            {resource?.label ?? resource?.id ?? objectType.name ?? objectType.id}
+                            {resource?.deleted ? ` · ${i18n.t("reviewChanges.deleted")}` : null}
+                          </dd>
                         </div>
                       </dl>
-                      {canEdit && objectTypeVersionCanRestore(version) ? (
+                      {canEdit && objectTypeVersionCanRestore(version, objectType.id, binding) ? (
                         <div className="object-history-event__actions">
                           <span>{i18n.t("ontology.history.restoreHint")}</span>
                           <Button
-                            disabled={restoreBusy}
+                            disabled={restore.busy}
                             icon="history"
                             small
                             text={i18n.t("ontology.history.restoreObjectType")}
-                            onClick={() => setRestoreTarget(version)}
+                            onClick={() => restore.select({
+                              objectTypeId: objectType.id,
+                              versionId: version.versionId,
+                              label: resource?.label ?? objectType.name ?? objectType.id,
+                              resourceBinding: binding,
+                              exactBindingRequired: Boolean(history.response?.supportsExactResourceBindingRestore)
+                                || objectTypeVersionNeedsBinding(version, objectType.id)
+                            })}
                           />
                         </div>
                       ) : null}
@@ -169,23 +156,27 @@ export function ObjectHistoryTab({
             })}
           </div>
         ) : null}
-        {!loading && versions !== null && !objectVersions.length ? (
+        {history.response && !objectVersions.length ? (
           <EmptyState title={i18n.t("ontology.history.emptyTitle")} description={i18n.t("ontology.history.emptyDescription")} />
         ) : null}
+        {history.response?.nextCursor ? (
+          <Button
+            className="object-history-tab__load-more"
+            icon="more"
+            loading={history.loadingMore}
+            onClick={() => void history.loadMore()}
+            text={i18n.t("ontology.history.loadMore")}
+          />
+        ) : null}
       </div>
-      <Alert
-        cancelButtonText={i18n.t("common.cancel")}
-        confirmButtonText={i18n.t("ontology.history.restoreObjectType")}
-        icon="history"
-        intent={Intent.WARNING}
-        isOpen={canEdit && restoreTarget !== null}
-        loading={restoreBusy}
-        onCancel={() => { if (!restoreBusy) setRestoreTarget(null); }}
-        onConfirm={() => void restoreVersion()}
-      >
-        <strong>{i18n.t("ontology.history.restoreConfirmTitle")}</strong>
-        <p>{i18n.t("ontology.history.restoreDescription", { name: objectType.name ?? objectType.id })}</p>
-      </Alert>
+      <OntologyVersionRestoreConfirmation
+        target={restore.target}
+        branchId={branchId}
+        busy={restore.busy}
+        error={restore.error}
+        onCancel={restore.cancel}
+        onConfirm={() => void restore.confirm()}
+      />
     </div>
   );
 }

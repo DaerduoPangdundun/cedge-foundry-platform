@@ -5,7 +5,7 @@ import {
 } from "../http/route_helpers.js";
 import type {
   PlatformAgentSessionCleanupScheduler
-} from "../platform/agents/platform_agent_session_cleanup_scheduler.js";
+} from "../platform/agents/sessions/platform_agent_session_cleanup_scheduler.js";
 import {
   PLATFORM_PERMISSION_PLATFORM_ADMIN,
   type PlatformAuthService

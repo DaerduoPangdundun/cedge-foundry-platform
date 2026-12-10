@@ -1,3 +1,5 @@
+import {bodylessMutationRequestSchema} from "../http/bodyless_mutation_request_schema.js";
+import {readJsonBodyWithLimitAndSchema} from "../http/route_helpers.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { z } from "zod";
 import type {
@@ -14,6 +16,7 @@ import type {
   WriteProposalRequest,
   WriteProposalResponse,
   WriteProposalRecord,
+  WriteProposalRequestLookupResponse,
   WriteProposalTransitionResponse,
   WriteProposalWithdrawalReadinessResponse
 } from "#shared/actions";
@@ -30,10 +33,11 @@ import type { ActionMediaService } from "../actions/attachments/action_media_ser
 import {
   governedProposalApprovalQueue,
   governedProposalApprovalReadiness,
-  governedProposalParticipantPlan
+  governedProposalParticipantPlan,
+  isVerifiedProposalAdministrator
 } from "../actions/proposals/write_proposal_approval_readiness.js";
 import { actionTypeForScopeWithOverlays } from "../actions/registry/service.js";
-import { sendJson } from "../http/http.js";
+import {sendGovernedWriteJson as sendJson} from "./governed-write/governed_write_public_json.js";
 import { HttpRouteError, matchRoutePath, readJsonBodyWithSchema, readPositiveIntegerQueryParam, sendRouteError } from "../http/route_helpers.js";
 import { requestFiniteNumberSchema, requestIdSchema, requestRequiredTextSchema, requestStrictObject } from "../http/request_schema.js";
 import type {
@@ -52,32 +56,37 @@ import type {
 import type { PlatformPersistenceService } from "../core/persistence/platform_persistence_service.js";
 import type { PlatformAuthService } from "../platform/identity/platform_auth.js";
 import type { PlatformProjectAccessOptions, PlatformProjectService } from "../platform/projects/platform_project_contract.js";
-import { propagatedProjectAccessElevation } from "../platform/projects/platform_project_access_elevation.js";
-import type { SimulationWorkerFleetCapacityHandoffService } from "../platform/simulation/simulation_worker_fleet_capacity_handoff_service.js";
-import type { SimulationProjectContext } from "../core/runtime/platform_runtime_object_services.js";
+import { propagatedProjectAccessElevation } from "../platform/projects/access/platform_project_access_elevation.js";
+import type { SimulationWorkerFleetCapacityHandoffService } from "../platform/simulation/workers/fleet/simulation_worker_fleet_capacity_handoff_service.js";
+import type { SimulationProjectContext } from "../core/runtime/services/platform_runtime_object_services.js";
 import type { DeveloperApplicationService } from "../platform/developer-applications/developer_application_service.js";
 import {
-  routeObjectSetAccessRequest,
   routeObjectSetPrincipal
-} from "./route_object_set_principal.js";
+} from "./access/route_object_set_principal.js";
+import {nativeObjectSourceRouteAccessRequest as routeObjectSetAccessRequest} from "./capabilities/native_object_source_access.js";
 import { requireRouteUser } from "./route_auth.js";
 import {
   rejectApplicationTokenForUnsupportedRoute,
   requestHasApplicationToken,
   requireApplicationRestriction
-} from "./application_restrictions.js";
-import { handleGovernedWriteOutboxRoutes } from "./governed_write_outbox_routes.js";
-import { handleGovernedWriteOutcomeRoutes } from "./governed_write_outcome_routes.js";
-import { mapGovernedApprovalQueue } from "./governed_write_approval_queue.js";
+} from "./applications/application_restrictions.js";
+import { handleGovernedWriteOutboxRoutes } from "./governed-write/governed_write_outbox_routes.js";
+import { handleGovernedWriteOutcomeRoutes } from "./governed-write/governed_write_outcome_routes.js";
+import { mapGovernedApprovalQueue } from "./governed-write/governed_write_approval_queue.js";
+import { governedWriteListQuery } from "./governed-write/governed_write_list_query.js";
+import { assertProposalReplay, idempotentProposalId, proposalRequestDigest, proposalRequestLookupIdentity } from "../actions/proposals/write_proposal_idempotency.js";
+import { requireRouteOntologyProjectResourcesViewAccess } from "./ontology/ontology_project_access.js";
 import {
   governedActionExecutionAccess,
   governedWriteProjectScope,
   requireGovernedActionOntologyResourceViewAccess,
   requireGovernedActionExecutionAccess,
   type GovernedActionExecutionAccessReadiness
-} from "./governed_write_route_common.js";
+} from "./governed-write/governed_write_route_common.js";
 
 interface GovernedWriteRouteContext {
+  actionReminders?: import("../actions/notifications/action_reminder_service.js").ActionReminderService;
+  actionPrincipals?: import("../actions/validation/action_principal_assignment_service.js").ActionPrincipalAssignmentService;
   proposals: PlatformWriteProposalService;
   dryRuns: PlatformWriteDryRunService;
   executions: PlatformWriteExecutionService;
@@ -125,6 +134,8 @@ const governedWriteParametersSchema = z.object({
   mimeType: requestRequiredTextSchema.max(255).optional()
 }).catchall(z.json());
 const writeProposalRequestSchema = requestStrictObject({
+  expectedActionTypeVersion: requestRequiredTextSchema.optional(),
+  idempotencyKey: z.string().regex(/^[A-Za-z0-9_-]{16,160}$/u).optional(),
   question: requestRequiredTextSchema,
   actionTypeId: requestIdSchema.optional(),
   projectId: requestIdSchema.optional(),
@@ -141,6 +152,11 @@ const writeProposalRequestSchema = requestStrictObject({
   interfaceResolutions: z.array(governedObjectContract<NonNullable<WriteProposalRequest["interfaceResolutions"]>[number]>()).max(1_000).optional(),
   rationale: requestRequiredTextSchema.optional(),
   simulationEvidence: governedObjectContract<NonNullable<WriteProposalRequest["simulationEvidence"]>>().optional(),
+  logicEvidence: requestStrictObject({
+    runId: requestIdSchema,
+    inputVersion: z.string().regex(/^sha256:[a-f0-9]{64}$/u),
+    resultVersion: z.string().regex(/^sha256:[a-f0-9]{64}$/u)
+  }).optional(),
   branchName: requestIdSchema.optional(),
   branchContext: governedObjectContract<NonNullable<WriteProposalRequest["branchContext"]>>().optional(),
   inlineEditBatch: governedObjectContract<NonNullable<WriteProposalRequest["inlineEditBatch"]>>().optional(),
@@ -175,7 +191,6 @@ export async function handleGovernedWriteRoutes(
   if (requestHasApplicationToken(request) && !(request.method === "POST" && proposalCollectionRoute)) {
     rejectApplicationTokenForUnsupportedRoute(request, "application token can only create governed Action proposals");
   }
-
   if (await handleGovernedWriteOutboxRoutes(request, response, url, context, {
     requireProposalActionResourceAccess: (routeRequest, routeUrl, scope, principal, proposal) =>
       requireGovernedProposalActionResourceAccess(routeRequest, routeUrl, context, scope, principal, proposal)
@@ -217,8 +232,50 @@ export async function handleGovernedWriteRoutes(
     await requireRouteUser(request, context.auth);
     const scope = await governedWriteProjectScope(request, url, context, "read");
     const limit = readPositiveIntegerQueryParam(url, "limit", 20);
-    const body: WriteProposalListResponse = { proposals: await proposals.list(limit, scope) };
+    const query = governedWriteListQuery(url);
+    if (Object.keys(query).length && !scope.projectId)
+      throw new HttpRouteError("filtered proposal lists require project scope", 400);
+    const body: WriteProposalListResponse = { proposals: await proposals.list(limit, { ...scope, ...query }) };
     sendJson(response, body);
+    return true;
+  }
+
+  const requestLookupRoute=matchRoutePath(url,"/api/proposals/requests/:idempotencyKey");
+  if (request.method==="GET" && requestLookupRoute) {
+    try {
+      await requireRouteUser(request,context.auth);
+      const queryKeys=[...url.searchParams.keys()];
+      if (new Set(queryKeys).size!==queryKeys.length || queryKeys.some(key=>!["projectId","resourceId","resourceType","actionTypeId"].includes(key))) throw new HttpRouteError("proposal request lookup scope cannot be overridden",400);
+      const scope=await governedWriteProjectScope(request,url,context,"read");
+      const principal=await routeObjectSetPrincipal(request,url,context);
+      if (!scope.projectId || !scope.resourceId || scope.resourceType!=="action-type") throw new HttpRouteError("proposal request lookup requires an explicit project Action resource",400);
+      const actionTypeId=url.searchParams.get("actionTypeId")??"";
+      const identity=proposalRequestLookupIdentity({...scope,actor:principal.id,actionTypeId,idempotencyKey:requestLookupRoute.idempotencyKey});
+      if (!context.projects?.getResource) throw new HttpRouteError("proposal request resource authorization is unavailable",503);
+      const resource=(await context.projects.getResource(scope.projectId,scope.resourceId,scope)).resource;
+      if (!resource || resource.projectId!==scope.projectId || resource.resourceId!==scope.resourceId || resource.resourceType!=="action-type" || !["active","draft"].includes(resource.status)) throw new HttpRouteError("proposal request Action resource was not found",404);
+      await requireRouteOntologyProjectResourcesViewAccess(request,{auth:context.auth,projects:context.projects,scope,area:"Proposal request",resources:[{resourceKind:"action_type",resourceId:actionTypeId}]});
+      const access=await routeObjectSetAccessRequest(request,url,"read",context,principal);
+      const currentAction=context.actions
+        ? context.foundryConfig
+          ? await actionTypeForScopeWithOverlays({actions:context.actions,foundryConfig:context.foundryConfig},actionTypeId,scope,access)
+          : context.actions.getForScope?.(actionTypeId,scope,access)??context.actions.get(actionTypeId)
+        : undefined;
+      const actionResourceId=currentAction?.projectBinding?.resourceId??currentAction?.resourceId;
+      const actionProjectId=currentAction?.projectBinding?.projectId??currentAction?.projectId;
+      if (actionProjectId && actionProjectId!==scope.projectId || actionResourceId && actionResourceId!==scope.resourceId) throw new HttpRouteError("proposal request Action contract is outside its bound project resource",404);
+      if (resource.metadata?.actionTypeId!==actionTypeId && actionResourceId!==scope.resourceId) throw new HttpRouteError("proposal request Action does not match the bound resource",404);
+      if (currentAction) await requireGovernedActionOntologyResourceViewAccess(request,{auth:context.auth,projects:context.projects,scope,actionType:currentAction});
+      let proposal:WriteProposalRecord;
+      try { proposal=await proposals.get(identity.proposalId,scope); }
+      catch(error) {
+        if (!error || typeof error!=="object" || !("status" in error) || error.status!==404) throw error;
+        sendJson(response,{kind:"write_proposal_request_lookup",found:false,proposal:null} satisfies WriteProposalRequestLookupResponse);return true;
+      }
+      if (proposal.proposalId!==identity.proposalId || proposal.requestedBy!==principal.id || proposal.projectId!==scope.projectId || proposal.resourceId!==scope.resourceId || proposal.resourceType!==scope.resourceType
+        || proposal.organizationId!==scope.organizationId || proposal.spaceId!==scope.spaceId || proposal.actionTypeId!==actionTypeId || proposal.idempotency?.keyDigest!==identity.keyDigest) throw new HttpRouteError("proposal request did not match its authenticated identity",409);
+      sendJson(response,{kind:"write_proposal_request_lookup",found:true,proposal} satisfies WriteProposalRequestLookupResponse);
+    } catch(error) { sendRouteError(response,error); }
     return true;
   }
 
@@ -269,8 +326,27 @@ export async function handleGovernedWriteRoutes(
       });
       const scopedBody: WriteProposalRequest = {
         ...body,
-        ...scope
+        ...scope,
+        requestedBy: principal.id,
+        ...(body.idempotencyKey ? { idempotencyRequestDigest: proposalRequestDigest(body) } : {})
       };
+      const replayId = idempotentProposalId(scopedBody);
+      if (replayId) {
+        let existing: WriteProposalRecord | undefined;
+        try { existing = await proposals.get(replayId, scope); }
+        catch (error) {
+          if (!error || typeof error !== "object" || !("status" in error) || error.status !== 404) throw error;
+        }
+        if (existing) {
+          assertProposalReplay(existing, scopedBody);
+          const replayResponse: WriteProposalResponse = { proposal: existing, audit: { written: false } };
+          sendJson(response, replayResponse);
+          return true;
+        }
+      }
+      if (body.expectedActionTypeVersion !== undefined && body.expectedActionTypeVersion !== resolvedActionType?.version) {
+        throw new HttpRouteError("Action definition version changed; reload before submitting a new proposal", 409);
+      }
       const branchPrepared = resolvedActionType
         ? await actionRequestWithAuthoritativeBranch(scopedBody, resolvedActionType, context.actionBranches)
         : { ok: true as const, request: scopedBody };
@@ -299,10 +375,14 @@ export async function handleGovernedWriteRoutes(
         sendJson(response, prepared.body, prepared.status);
         return true;
       }
+      if (resolvedActionType?.principalAssignment) {
+        if (!principal.id || !context.actionPrincipals || !scope.organizationId || !scope.spaceId || !scope.projectId) throw new HttpRouteError("Current assignment validation is unavailable", 503);
+        await context.actionPrincipals.validateRequest(resolvedActionType, prepared.request, {organizationId: scope.organizationId, spaceId: scope.spaceId, projectId: scope.projectId}, principal.id);
+      }
       const responseBody: WriteProposalResponse = await proposals.create({
         ...prepared.request,
         ...scope
-      }, resolvedActionType);
+      }, resolvedActionType, preparationContext.access);
       if (prepared.attachmentIds?.length && context.attachments && resolvedActionType) {
         const organizationId = scope.organizationId ?? prepared.request.organizationId;
         const spaceId = scope.spaceId ?? prepared.request.spaceId;
@@ -445,7 +525,9 @@ export async function handleGovernedWriteRoutes(
       if (capacityHandoffRequired && !context.workerFleetCapacityHandoffs) {
         throw new HttpRouteError("capacity Proposal approval handoff is not configured", 503);
       }
-      const responseBody: WriteProposalTransitionResponse = await proposals.approve(proposalId, body, scope);
+      const responseBody: WriteProposalTransitionResponse = await proposals.approve(proposalId, body, {
+        ...scope, actor: principal.id, actorPermissions: principal.permissions
+      });
       if (capacityHandoffRequired) {
         await context.workerFleetCapacityHandoffs!.reconcileApproved({ proposalId, scope });
       }
@@ -466,7 +548,9 @@ export async function handleGovernedWriteRoutes(
       );
       requireGovernedProposalReviewer(proposal, principal);
       const body = await readJsonBodyWithSchema(request, writeProposalRejectRequestSchema);
-      const responseBody: WriteProposalTransitionResponse = await proposals.reject(proposalId, body, scope);
+      const responseBody: WriteProposalTransitionResponse = await proposals.reject(proposalId, body, {
+        ...scope, actor: principal.id, actorPermissions: principal.permissions
+      });
       sendJson(response, responseBody);
       return true;
     }
@@ -489,6 +573,7 @@ export async function handleGovernedWriteRoutes(
     if (request.method === "POST" && dryRunRoute) {
       await requireRouteUser(request, context.auth);
       const scope = await governedWriteProjectScope(request, url, context, "write");
+      await readJsonBodyWithLimitAndSchema(request, 1024, bodylessMutationRequestSchema);
       const body: WriteDryRunResponse = await dryRuns.dryRun(proposalId, scope);
       sendJson(response, body);
       return true;
@@ -692,7 +777,8 @@ function requireGovernedProposalReviewer(
   if (principal.source !== "verified_session") {
     throw new HttpRouteError("governed proposal decisions require a verified interactive session", 403);
   }
-  if (proposal.requestedBy?.trim().toLocaleLowerCase() === reviewerId.toLocaleLowerCase()) {
+  if (!isVerifiedProposalAdministrator(principal)
+    && proposal.requestedBy?.trim().toLocaleLowerCase() === reviewerId.toLocaleLowerCase()) {
     throw new HttpRouteError("proposal requester cannot decide the same governed write", 403);
   }
   requireGovernedProposalApprovalAuthority(proposal, principal);
@@ -726,6 +812,7 @@ function requireGovernedProposalApprovalAuthority(
   proposal: Awaited<ReturnType<PlatformWriteProposalService["get"]>>,
   principal: PlatformObjectSetPrincipal
 ): void {
+  if (isVerifiedProposalAdministrator(principal)) return;
   const approvalRoles = proposal.approvalRoles ?? [];
   const approvalGroups = proposal.approvalGroups ?? [];
   const principalGroups = new Set((principal.groups ?? []).map((group) => group.trim().toLocaleLowerCase()));

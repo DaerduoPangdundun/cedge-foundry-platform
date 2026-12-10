@@ -1,6 +1,7 @@
 import type { PlatformProjectResourceRecord } from "#shared/projects";
 import { Callout, FormGroup, HTMLSelect, InputGroup, Intent, Spinner, Switch } from "@blueprintjs/core";
 import { useEffect, useState } from "react";
+import { useI18n } from "../../../../i18n/context";
 import { listVertexGraphs } from "../../../vertex/client/vertexClient";
 import { workshopTextWidgetBinding } from "../../model/mapTemplateRuntime";
 import type {
@@ -22,6 +23,7 @@ export function WorkshopVertexGraphWidgetSetup({
   selectedWidgetInstance: PlacedWidget;
   onChange: (updates: Partial<WorkshopVertexGraphWidgetConfiguration>) => void;
 }) {
+  const i18n = useI18n();
   const [graphs, setGraphs] = useState<PlatformProjectResourceRecord[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -42,12 +44,12 @@ export function WorkshopVertexGraphWidgetSetup({
       .catch((cause: unknown) => {
         if (!cancelled) {
           setGraphs([]);
-          setError(cause instanceof Error ? cause.message : "Vertex graphs could not be loaded.");
+          setError(cause instanceof Error ? cause.message : i18n.t("workshop.vertexSetup.loadFailed"));
         }
       })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [projectId, sourceMode]);
+  }, [i18n, projectId, sourceMode]);
 
   function outputSelect(
     label: string,
@@ -57,7 +59,7 @@ export function WorkshopVertexGraphWidgetSetup({
     return (
       <FormGroup label={label}>
         <HTMLSelect fill value={value ?? ""} onChange={(event) => onChange({ [key]: event.currentTarget.value || undefined })}>
-          <option value="">No output</option>
+          <option value="">{i18n.t("workshop.vertexSetup.noOutput")}</option>
           {objectVariables.map((variable) => <option key={variable.id} value={variable.id}>{variable.name} ({variable.objectTypeId})</option>)}
         </HTMLSelect>
       </FormGroup>
@@ -67,11 +69,11 @@ export function WorkshopVertexGraphWidgetSetup({
   return (
     <>
       <section className="workshop-config-section">
-        <h3>Vertex Graph input</h3>
+        <h3>{i18n.t("workshop.vertexSetup.inputTitle")}</h3>
         <Callout icon="shield" intent={Intent.PRIMARY}>
-          The embedded graph is loaded by resource ID under the current user and project ACL. Workshop does not copy graph data or elevate access.
+          {i18n.t("workshop.vertexSetup.securityDescription")}
         </Callout>
-        <FormGroup label="Input mode">
+        <FormGroup label={i18n.t("workshop.vertexSetup.inputMode")}>
           <HTMLSelect fill value={sourceMode} onChange={(event) => {
             const next = event.currentTarget.value === "variable" ? "variable" : "static";
             onChange({
@@ -79,55 +81,55 @@ export function WorkshopVertexGraphWidgetSetup({
               ...(next === "static" ? { vertexResourceBinding: undefined } : { vertexResourceId: undefined })
             });
           }}>
-            <option value="static">Static graph resource</option>
-            <option value="variable">Graph RID from variable</option>
+            <option value="static">{i18n.t("workshop.vertexSetup.staticResource")}</option>
+            <option value="variable">{i18n.t("workshop.vertexSetup.ridFromVariable")}</option>
           </HTMLSelect>
         </FormGroup>
         {sourceMode === "static" ? (
-          <FormGroup label="Vertex graph" helperText={loading ? "Loading governed project resources..." : undefined}>
+          <FormGroup label={i18n.t("workshop.vertexSetup.vertexGraph")} helperText={loading ? i18n.t("workshop.vertexSetup.loadingResources") : undefined}>
             <HTMLSelect fill disabled={!projectId || loading} value={selectedWidgetInstance.vertexResourceId ?? ""} onChange={(event) => onChange({
               vertexProjectId: projectId,
               vertexResourceId: event.currentTarget.value || undefined
             })}>
-              <option value="">Select a graph</option>
+              <option value="">{i18n.t("workshop.vertexSetup.selectGraph")}</option>
               {graphs.map((graph) => <option key={graph.resourceId} value={graph.resourceId}>{graph.name}</option>)}
             </HTMLSelect>
             {loading ? <Spinner size={16} /> : null}
           </FormGroup>
         ) : (
-          <FormGroup label="Graph RID binding" helperText="Bind a Text Input containing a governed Vertex graph RID.">
+          <FormGroup label={i18n.t("workshop.vertexSetup.ridBinding")} helperText={i18n.t("workshop.vertexSetup.ridBindingHelp")}>
             <HTMLSelect fill value={selectedWidgetInstance.vertexResourceBinding ?? ""} onChange={(event) => onChange({ vertexResourceBinding: event.currentTarget.value || undefined })}>
-              <option value="">Select a Text Input</option>
+              <option value="">{i18n.t("workshop.vertexSetup.selectTextInput")}</option>
               {textWidgets.map((widget) => <option key={widget.id} value={workshopTextWidgetBinding(widget.id)}>{widget.textInputValueName ?? widget.textInputLabel ?? widget.id}</option>)}
             </HTMLSelect>
           </FormGroup>
         )}
         {error ? <Callout intent={Intent.DANGER} icon="error">{error}</Callout> : null}
-        <FormGroup label="Incomplete inputs message">
-          <InputGroup value={selectedWidgetInstance.vertexIncompleteInputsMessage ?? ""} placeholder="Select a governed Vertex graph resource." onChange={(event) => onChange({ vertexIncompleteInputsMessage: event.currentTarget.value || undefined })} />
+        <FormGroup label={i18n.t("workshop.vertexSetup.incompleteMessage")}>
+          <InputGroup value={selectedWidgetInstance.vertexIncompleteInputsMessage ?? ""} placeholder={i18n.t("workshop.vertexSetup.incompletePlaceholder")} onChange={(event) => onChange({ vertexIncompleteInputsMessage: event.currentTarget.value || undefined })} />
         </FormGroup>
       </section>
 
       <section className="workshop-config-section">
-        <h3>Outputs</h3>
-        {outputSelect("Selected objects", selectedWidgetInstance.vertexSelectedObjectsVariableId, "vertexSelectedObjectsVariableId")}
-        {outputSelect("Visible objects", selectedWidgetInstance.vertexVisibleObjectsVariableId, "vertexVisibleObjectsVariableId")}
+        <h3>{i18n.t("workshop.vertexSetup.outputs")}</h3>
+        {outputSelect(i18n.t("workshop.vertexSetup.selectedObjects"), selectedWidgetInstance.vertexSelectedObjectsVariableId, "vertexSelectedObjectsVariableId")}
+        {outputSelect(i18n.t("workshop.vertexSetup.visibleObjects"), selectedWidgetInstance.vertexVisibleObjectsVariableId, "vertexVisibleObjectsVariableId")}
         {selectedWidgetInstance.vertexSelectedObjectsVariableId && selectedWidgetInstance.vertexSelectedObjectsVariableId === selectedWidgetInstance.vertexVisibleObjectsVariableId ? (
-          <Callout intent={Intent.WARNING} icon="warning-sign">Selected and visible outputs must use different ObjectSet variables.</Callout>
+          <Callout intent={Intent.WARNING} icon="warning-sign">{i18n.t("workshop.vertexSetup.distinctOutputs")}</Callout>
         ) : null}
       </section>
 
       <section className="workshop-config-section">
-        <h3>Interaction and interface</h3>
-        <Switch checked={selectedWidgetInstance.vertexReadOnly ?? true} label="Read-only graph" onChange={(event) => onChange({ vertexReadOnly: event.currentTarget.checked })} />
-        <Switch checked={selectedWidgetInstance.vertexEnableTransition ?? true} label="Allow transition to Vertex" onChange={(event) => onChange({ vertexEnableTransition: event.currentTarget.checked })} />
-        <Switch checked={selectedWidgetInstance.vertexEnablePngExport ?? false} label="Allow PNG export" onChange={(event) => onChange({ vertexEnablePngExport: event.currentTarget.checked })} />
-        <Switch checked={selectedWidgetInstance.vertexShowLegendPanel ?? true} label="Show legend" onChange={(event) => onChange({ vertexShowLegendPanel: event.currentTarget.checked })} />
-        <Switch checked={selectedWidgetInstance.vertexShowTimeSelection ?? true} label="Show time selection" onChange={(event) => onChange({ vertexShowTimeSelection: event.currentTarget.checked })} />
-        <Switch checked={selectedWidgetInstance.vertexEnableTimeline ?? true} label="Enable event timeline" onChange={(event) => onChange({ vertexEnableTimeline: event.currentTarget.checked })} />
-        <Switch disabled={selectedWidgetInstance.vertexEnableTimeline === false} checked={selectedWidgetInstance.vertexTimelineOpen ?? true} label="Open timeline by default" onChange={(event) => onChange({ vertexTimelineOpen: event.currentTarget.checked })} />
-        <Switch checked={selectedWidgetInstance.vertexShowInfoPanel ?? true} label="Show selection information" onChange={(event) => onChange({ vertexShowInfoPanel: event.currentTarget.checked })} />
-        <Switch disabled={selectedWidgetInstance.vertexReadOnly ?? true} checked={selectedWidgetInstance.vertexEnableAddObject ?? false} label="Allow adding objects" onChange={(event) => onChange({ vertexEnableAddObject: event.currentTarget.checked })} />
+        <h3>{i18n.t("workshop.vertexSetup.interactionTitle")}</h3>
+        <Switch checked={selectedWidgetInstance.vertexReadOnly ?? true} label={i18n.t("workshop.vertexSetup.readOnly")} onChange={(event) => onChange({ vertexReadOnly: event.currentTarget.checked })} />
+        <Switch checked={selectedWidgetInstance.vertexEnableTransition ?? true} label={i18n.t("workshop.vertexSetup.allowTransition")} onChange={(event) => onChange({ vertexEnableTransition: event.currentTarget.checked })} />
+        <Switch checked={selectedWidgetInstance.vertexEnablePngExport ?? false} label={i18n.t("workshop.vertexSetup.allowPngExport")} onChange={(event) => onChange({ vertexEnablePngExport: event.currentTarget.checked })} />
+        <Switch checked={selectedWidgetInstance.vertexShowLegendPanel ?? true} label={i18n.t("workshop.vertexSetup.showLegend")} onChange={(event) => onChange({ vertexShowLegendPanel: event.currentTarget.checked })} />
+        <Switch checked={selectedWidgetInstance.vertexShowTimeSelection ?? true} label={i18n.t("workshop.vertexSetup.showTimeSelection")} onChange={(event) => onChange({ vertexShowTimeSelection: event.currentTarget.checked })} />
+        <Switch checked={selectedWidgetInstance.vertexEnableTimeline ?? true} label={i18n.t("workshop.vertexSetup.enableTimeline")} onChange={(event) => onChange({ vertexEnableTimeline: event.currentTarget.checked })} />
+        <Switch disabled={selectedWidgetInstance.vertexEnableTimeline === false} checked={selectedWidgetInstance.vertexTimelineOpen ?? true} label={i18n.t("workshop.vertexSetup.openTimeline")} onChange={(event) => onChange({ vertexTimelineOpen: event.currentTarget.checked })} />
+        <Switch checked={selectedWidgetInstance.vertexShowInfoPanel ?? true} label={i18n.t("workshop.vertexSetup.showSelectionInfo")} onChange={(event) => onChange({ vertexShowInfoPanel: event.currentTarget.checked })} />
+        <Switch disabled={selectedWidgetInstance.vertexReadOnly ?? true} checked={selectedWidgetInstance.vertexEnableAddObject ?? false} label={i18n.t("workshop.vertexSetup.allowAddObjects")} onChange={(event) => onChange({ vertexEnableAddObject: event.currentTarget.checked })} />
       </section>
     </>
   );

@@ -20,7 +20,7 @@ export function createCodeProposal(
   }
 ) {
   return apiPost<{ proposal: FoundryCodeProposal }>(
-    withProjectQuery(`/api/code/repos/${encodeURIComponent(repoId)}/proposals`, context.projectContext, context.defaultPortfolio),
+    withProjectQuery(`/api/code/repos/${encodeURIComponent(repoId)}/proposals`, context.projectContext),
     input
   );
 }
@@ -28,8 +28,7 @@ export function createCodeProposal(
 function proposalActionPath(repoId: string, proposalId: string, action: string, context: CodeProjectQueryContext) {
   return withProjectQuery(
     `/api/code/repos/${encodeURIComponent(repoId)}/proposals/${encodeURIComponent(proposalId)}/${action}`,
-    context.projectContext,
-    context.defaultPortfolio
+    context.projectContext
   );
 }
 

@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo, useState, type RefObject } from "react";
 import type { I18nApi } from "../../../i18n";
 import type { PlatformProjectResourceRecord } from "../../../shared/types";
+import { apiGet } from "../../../shared/api";
+import { loadAnalysisProjectResources } from "../services/analysisService";
+import type { ContourDatasetSource } from "../services/contourDatasetSource";
 import type { ContourJoinMode } from "../ContourAnalysisCatalogModel";
 export type { ContourJoinMode } from "../ContourAnalysisCatalogModel";
 
@@ -11,6 +14,8 @@ export type ContourJoinDatasetPickerItem = {
   icon: "folder-open" | "panel-table" | "cube" | "flows";
   kind: "folder" | "module" | "aipLogic" | "dataset" | "pipeline";
   isDataset?: boolean;
+  source?: ContourDatasetSource;
+  projectId?: string;
 };
 
 export function useContourJoinDatasetController({
@@ -44,94 +49,48 @@ export function useContourJoinDatasetController({
   const [joinDatasetPickerFolderOpen, setJoinDatasetPickerFolderOpen] = useState(false);
   const [joinDatasetPickerFolderLoading, setJoinDatasetPickerFolderLoading] = useState(false);
 
-  const joinDatasetPickerItems = useMemo<ContourJoinDatasetPickerItem[]>(() => {
-    const basePath = `/Ontologize Public-33fd9b/${projectName}`;
-    const folderName = parentFolderName ?? "Deep Dive: Data Analysis in Contour";
-    const primaryDatasetPath = datasetPath || `${basePath}/${folderName}/${resource.name}`;
-    return [
-      {
-        id: "current-folder",
-        name: folderName,
-        path: `${basePath}/${folderName}`,
-        icon: "folder-open",
-        kind: "folder"
-      },
-      {
-        id: "current-project",
-        name: projectName,
-        path: basePath,
-        icon: "folder-open",
-        kind: "folder"
-      },
-      {
-        id: "current-dataset",
-        name: currentDatasetName,
-        path: primaryDatasetPath,
-        icon: "panel-table",
-        kind: "dataset",
-        isDataset: true
-      },
-      {
-        id: "intro-to-foundry",
-        name: "Intro to Foundry",
-        path: "/Ontologize Public-33fd9b/PERSONAL PROJECT: Ben Thomas/Intro to Foundry",
-        icon: "folder-open",
-        kind: "folder"
-      },
-      {
-        id: "aip",
-        name: "AIP",
-        path: "/Ontologize Public-33fd9b/PERSONAL PROJECT: Ben Thomas/Intro to Foundry/AIP",
-        icon: "folder-open",
-        kind: "folder"
-      },
-      {
-        id: "logic",
-        name: "logic",
-        path: "/Ontologize Public-33fd9b/PERSONAL PROJECT: Josh Miller/Code Repo Training/logic",
-        icon: "folder-open",
-        kind: "folder"
-      },
-      {
-        id: "research-paper-embeddings",
-        name: "[Gena] Research Paper Embeddings object type backing datasource",
-        path: "/Ontologize Public-33fd9b/[Gena] Learning Project/z-Archive/Archive/End to End RAG Workflow/[Gena] Research Paper Embeddings object type backing datasource",
-        icon: "panel-table",
-        kind: "dataset",
-        isDataset: true
-      }
-    ];
-  }, [currentDatasetName, datasetPath, parentFolderName, projectName, resource.name]);
+  const [joinSelectedSource, setJoinSelectedSource] = useState<ContourDatasetSource | null>(null);
+  const [joinDatasetPickerItems, setPickerItems] = useState<ContourJoinDatasetPickerItem[]>([]);
+  const [joinDatasetPickerFolderItems, setFolderItems] = useState<ContourJoinDatasetPickerItem[]>([]);
+  const [folderProjectId, setFolderProjectId] = useState<string | null>(null);
+  const filteredJoinDatasetPickerItems = useMemo(() => filterJoinItems(joinDatasetPickerItems,joinDatasetPickerSearch), [joinDatasetPickerItems,joinDatasetPickerSearch]);
+  const filteredJoinDatasetPickerFolderItems = useMemo(() => filterJoinItems(joinDatasetPickerFolderItems,joinDatasetPickerSearch), [joinDatasetPickerFolderItems,joinDatasetPickerSearch]);
 
-  const filteredJoinDatasetPickerItems = useMemo(() => {
-    return filterJoinItems(joinDatasetPickerItems, joinDatasetPickerSearch);
-  }, [joinDatasetPickerItems, joinDatasetPickerSearch]);
+  useEffect(() => {
+    if (!joinDatasetPickerOpen) return;
+    const controller = new AbortController();
+    setJoinDatasetPickerLoading(true); setPickerItems([]);
+    void (async () => {
+      const items: ContourJoinDatasetPickerItem[] = [];
+      const seen = new Set<string>();
+      let cursor: string | undefined;
+      do {
+        const page = await apiGet<{items:{projectId:string;name:string}[];nextCursor?:string}>(
+          '/api/projects?limit=100' + (cursor ? '&cursor='+encodeURIComponent(cursor) : ''), {signal:controller.signal});
+        items.push(...page.items.map(project => ({id:project.projectId,projectId:project.projectId,name:project.name,path:'/'+project.name,icon:'folder-open' as const,kind:'folder' as const})));
+        cursor=page.nextCursor;
+        if(cursor && seen.has(cursor)) throw new Error('Project pagination repeated a cursor');
+        if(cursor) seen.add(cursor);
+      } while(cursor);
+      if(!controller.signal.aborted) setPickerItems(items);
+    })().catch(() => {if(!controller.signal.aborted) onNotice(i18n.t('contourHome.datasetLoadFailed'));})
+      .finally(() => {if(!controller.signal.aborted) setJoinDatasetPickerLoading(false);});
+    return () => controller.abort();
+  }, [joinDatasetPickerOpen,i18n,onNotice]);
 
-  const joinDatasetPickerFolderItems = useMemo<ContourJoinDatasetPickerItem[]>(() => {
-    const folderPath = joinDatasetPickerItems[0]?.path ?? datasetPath;
-    return [
-      {
-        id: "equipment-dataset",
-        name: "equipment",
-        path: `${folderPath}/equipment`,
-        icon: "panel-table",
-        kind: "dataset",
-        isDataset: true
-      },
-      {
-        id: "parts-dataset",
-        name: "parts",
-        path: `${folderPath}/parts`,
-        icon: "panel-table",
-        kind: "dataset",
-        isDataset: true
-      }
-    ];
-  }, [datasetPath, joinDatasetPickerItems]);
-
-  const filteredJoinDatasetPickerFolderItems = useMemo(() => {
-    return filterJoinItems(joinDatasetPickerFolderItems, joinDatasetPickerSearch);
-  }, [joinDatasetPickerFolderItems, joinDatasetPickerSearch]);
+  useEffect(() => {
+    if(!joinDatasetPickerFolderOpen || !folderProjectId) return;
+    const controller = new AbortController();
+    setJoinDatasetPickerFolderLoading(true); setFolderItems([]);
+    void loadAnalysisProjectResources(folderProjectId,{resourceTypes:['dataset','upload-files'],signal:controller.signal})
+      .then(result => {if(!controller.signal.aborted) setFolderItems(result.items.filter(r=>r.status!=='archived').map(r=>({
+        id:JSON.stringify([r.projectId,r.resourceId]),name:r.name,path:'/'+r.projectId+'/'+r.name,
+        icon:'panel-table',kind:'dataset',isDataset:true,source:{projectId:r.projectId,resourceId:r.resourceId}
+      })));})
+      .catch(() => {if(!controller.signal.aborted) onNotice(i18n.t('contourHome.datasetLoadFailed'));})
+      .finally(() => {if(!controller.signal.aborted) setJoinDatasetPickerFolderLoading(false);});
+    return () => controller.abort();
+  }, [folderProjectId,joinDatasetPickerFolderOpen,i18n,onNotice]);
 
   useEffect(() => {
     if (!joinModeMenuOpen && !joinDatasetMenuOpen) return undefined;
@@ -156,30 +115,6 @@ export function useContourJoinDatasetController({
   }, [joinBoardRef, joinDatasetMenuOpen, joinModeMenuOpen]);
 
   useEffect(() => {
-    if (!joinDatasetPickerOpen) return undefined;
-    setJoinDatasetPickerLoading(true);
-    setJoinDatasetPickerSelection(null);
-    setJoinDatasetPickerFolderOpen(false);
-    setJoinDatasetPickerFolderLoading(false);
-    const timer = window.setTimeout(() => setJoinDatasetPickerLoading(false), 620);
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") setJoinDatasetPickerOpen(false);
-    }
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      window.clearTimeout(timer);
-      document.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [joinDatasetPickerOpen]);
-
-  useEffect(() => {
-    if (!joinDatasetPickerFolderOpen) return undefined;
-    setJoinDatasetPickerFolderLoading(true);
-    const timer = window.setTimeout(() => setJoinDatasetPickerFolderLoading(false), 620);
-    return () => window.clearTimeout(timer);
-  }, [joinDatasetPickerFolderOpen]);
-
-  useEffect(() => {
     if (!joinBoardOpen) return;
     window.setTimeout(() => {
       joinBoardRef.current?.scrollIntoView({ block: "center" });
@@ -192,6 +127,7 @@ export function useContourJoinDatasetController({
     setJoinModeMenuOpen(false);
     setJoinDatasetMenuOpen(false);
     setJoinSelectedDatasetName(null);
+    setJoinSelectedSource(null);
     setJoinDatasetPickerOpen(false);
     setJoinDatasetPickerLoading(false);
     setJoinDatasetPickerSearch("");
@@ -211,6 +147,7 @@ export function useContourJoinDatasetController({
     setJoinModeMenuOpen(false);
     setJoinDatasetMenuOpen(false);
     setJoinSelectedDatasetName(null);
+    setJoinSelectedSource(null);
   }
 
   function openJoinDatasetPicker() {
@@ -229,8 +166,10 @@ export function useContourJoinDatasetController({
   }
 
   function openJoinDatasetPickerFolder(itemId: string) {
+    if (!itemId) {setJoinDatasetPickerFolderOpen(false);setJoinDatasetPickerSelection(null);return;}
     const target = joinDatasetPickerItems.find((item) => item.id === itemId);
-    if (target?.isDataset) return;
+    if (!target?.projectId) return;
+    setFolderProjectId(target.projectId);
     setJoinDatasetPickerFolderOpen(true);
     setJoinDatasetPickerSelection(null);
   }
@@ -238,7 +177,8 @@ export function useContourJoinDatasetController({
   function selectJoinDatasetFromPicker() {
     const sourceItems = joinDatasetPickerFolderOpen ? joinDatasetPickerFolderItems : joinDatasetPickerItems;
     const selectedItem = sourceItems.find((item) => item.id === joinDatasetPickerSelection);
-    if (!selectedItem?.isDataset) return;
+    if (!selectedItem?.isDataset || !selectedItem.source) return;
+    setJoinSelectedSource(selectedItem.source);
     setJoinSelectedDatasetName(selectedItem.name);
     setJoinDatasetPickerOpen(false);
     setJoinDatasetPickerFolderOpen(false);
@@ -259,10 +199,7 @@ export function useContourJoinDatasetController({
       openJoinDatasetPicker();
       return;
     }
-    if (itemName) setJoinSelectedDatasetName(itemName);
-    onNotice(i18n.t("contourAnalysis.joinDatasetMenuSelected", {
-      target: itemName ?? (target === "datasets" ? currentDatasetName : "Path result")
-    }));
+    openJoinDatasetPicker();
   }
 
   function toggleJoinDatasetMenu() {
@@ -299,6 +236,8 @@ export function useContourJoinDatasetController({
     joinMode,
     joinModeMenuOpen,
     joinSelectedDatasetName,
+    joinSelectedSource,
+    setJoinSelectedSource,
     openJoinDatasetPicker,
     openJoinDatasetPickerFolder,
     openJoinBoard,

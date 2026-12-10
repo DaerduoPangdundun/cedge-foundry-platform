@@ -8,7 +8,7 @@ import { persistenceNamespace } from "../../core/persistence/platform_persistenc
 import type { PlatformStorageOptions } from "../../core/persistence/platform_storage.js";
 import type { PlatformPersistenceService } from "../../core/persistence/platform_persistence_service.js";
 import { platformTenantScope } from "../../platform/tenancy/platform_tenant_scope.js";
-import { encodeProjectResourceCursor } from "../../platform/projects/platform_project_resource_persistence.js";
+import { encodeProjectResourceCursor } from "../../platform/projects/resources/platform_project_resource_persistence.js";
 import type {
   PlatformProjectResourceRecord,
   PlatformProjectService
@@ -21,7 +21,7 @@ import type { DataConnectionProjectScope } from "../scope/project_scope.js";
 import {
   projectServiceAccessElevation,
   propagatedProjectAccessElevation
-} from "../../platform/projects/platform_project_access_elevation.js";
+} from "../../platform/projects/access/platform_project_access_elevation.js";
 import { scopeDataConnectionRegistry } from "../scope/scope.js";
 import { dataConnectionSourceProjectBindings } from "../scope/project_bindings.js";
 import {
@@ -129,7 +129,7 @@ export function createDataConnectionConnectorRegistryMaterializer(
       ...(options.version ? { version: options.version } : {}),
       ...(options.syncSchedulerEnabled !== undefined ? { syncSchedulerEnabled: options.syncSchedulerEnabled } : {}),
       ...(options.credentialVaultEnabled !== undefined ? { credentialVaultEnabled: options.credentialVaultEnabled } : {})
-    }).then((registry) => sanitizeRegistryProjectBindings(registry, options));
+    });
 
   const loadSharedRegistry = async (): Promise<DataConnectionRegistryResponse | null> => {
     if (!options.registryCoordination || registryCacheTtlMs <= 0) return null;
@@ -202,13 +202,15 @@ export function createDataConnectionConnectorRegistryMaterializer(
   async function loadScopedRegistryFresh(
     filters: DataConnectionProjectScope
   ): Promise<DataConnectionRegistryResponse> {
-      const registry = await loadFullRegistry();
+      const fullRegistry = await loadFullRegistry();
       if (!filters.projectId) {
+        const registry = await sanitizeRegistryProjectBindings(fullRegistry, options, filters);
         return scopeDataConnectionRegistry(registry, filters);
       }
       if (!(await scopedProjectExists(options, filters))) {
-        return unavailableProjectScopedRegistry(registry, filters);
+        return unavailableProjectScopedRegistry(fullRegistry, filters);
       }
+      const registry = await sanitizeRegistryProjectBindings(fullRegistry, options, filters);
       if (!options.persistence?.projectResources?.searchResources) {
         return scopeDataConnectionRegistry(registry, filters);
       }
@@ -240,7 +242,7 @@ function dataConnectionRegistrySharedCacheKey(
       .sort((left, right) => JSON.stringify(left).localeCompare(JSON.stringify(right)))
   });
   const digest = createHash("sha256").update(identity).digest("hex");
-  return `data-connection:registry:v2:${digest}`;
+  return `data-connection:registry:v3:${digest}`;
 }
 
 function isDataConnectionRegistryResponse(value: unknown): value is DataConnectionRegistryResponse {
@@ -287,9 +289,13 @@ function scopedRegistryFlightKey(filters: DataConnectionProjectScope): string {
 
 async function sanitizeRegistryProjectBindings(
   registry: DataConnectionRegistryResponse,
-  options: DataConnectionConnectorRegistryMaterializerOptions
+  options: DataConnectionConnectorRegistryMaterializerOptions,
+  scope: DataConnectionProjectScope
 ): Promise<DataConnectionRegistryResponse> {
   if (!options.projects?.getProject) return registry;
+  // Shared catalogues contain configuration candidates only. A tenant's project lifecycle must never be cached globally.
+  if (!scope.organizationId || !scope.spaceId) return registry;
+  const tenant = platformTenantScope(scope);
   const projectIds = new Set([
     ...registry.sources.flatMap((source) => (source.projectBindings ?? []).map((binding) => binding.projectId)),
     ...registry.sourceInstances.flatMap((instance) => (instance.projectBindings ?? []).map((binding) => binding.projectId))
@@ -299,15 +305,16 @@ async function sanitizeRegistryProjectBindings(
   const projectEntries = await mapDataConnectionRegistryProjectLookups(
     Array.from(projectIds),
     async (projectId) => {
-      const response = await options.projects!.getProject(
-        projectId,
-        projectServiceAccessElevation(
-          "data-connection-registry",
-          "validate configured project bindings",
-          { projectId }
-        )
-      );
-      return [projectId, Boolean(response.project && response.project.status !== "archived")] as const;
+      try {
+        const response = await options.projects!.getProject(projectId, {
+          ...tenant,
+          ...projectServiceAccessElevation("data-connection-registry", "validate configured project bindings", { projectId })
+        });
+        return [projectId, Boolean(response.project && response.project.status !== "archived")] as const;
+      } catch (error) {
+        if ((error as {status?: number}).status === 404) return [projectId, false] as const;
+        throw error;
+      }
     }
   );
   const activeProjectIds = new Set(projectEntries
@@ -319,8 +326,10 @@ async function sanitizeRegistryProjectBindings(
     .sort();
   return {
     ...registry,
-    sources: registry.sources.map((source) => sourceWithActiveProjectBindings(source, activeProjectIds)),
-    sourceInstances: registry.sourceInstances.map((instance) => sourceInstanceWithActiveProjectBindings(instance, activeProjectIds)),
+    sources: registry.sources.filter(source => !source.projectBindings?.length || source.projectBindings.some(binding => activeProjectIds.has(binding.projectId)))
+      .map((source) => sourceWithActiveProjectBindings(source, activeProjectIds)),
+    sourceInstances: registry.sourceInstances.filter(instance => !instance.projectBindings?.length || instance.projectBindings.some(binding => activeProjectIds.has(binding.projectId)))
+      .map((instance) => sourceInstanceWithActiveProjectBindings(instance, activeProjectIds)),
     gaps: [
       ...registry.gaps,
       ...unavailableProjectIds.map((projectId) =>

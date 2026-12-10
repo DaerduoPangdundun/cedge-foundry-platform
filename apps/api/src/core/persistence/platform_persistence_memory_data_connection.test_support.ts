@@ -84,8 +84,7 @@ import {
   PlatformMemoryLongTurnIngestJobPageOptions, PlatformMemoryLongTurnIngestJobQueuePointerPageOptions,
   PlatformMemorySettingsRecord, PersistedToolResultRecord,
   AiScenarioRunRecord, SqlStudioWorkspaceStateRecord,
-  SqlStudioHistoryItem, PersistedCheckoutIntentRecord,
-  PersistedSubscriptionRecord, PlatformSubscriptionPersistence,
+  SqlStudioHistoryItem,
   PlatformAssetGraphPersistedSnapshot, platformAssetGraphPersistedSnapshot,
   PlatformResourceManagementPersistence, platformAgentJobHasRuntimeContinuationClaimAffinity,
   PlatformAgentProviderUsageState, PlatformAgentRuntimeSessionFileRecord,
@@ -122,7 +121,6 @@ import {
   compareProjectResourceFileMetadata, compareProjectResourceFileCursor,
   compareProjectResourceFileTransaction, compareProjectResourceFileTransactionCursor,
   compareProjectResourceFileBranch, projectResourceFileTransactionViewKey,
-  subscriptionKey, subscriptionCheckoutIntentKey,
   resourceManagementKey, resourceManagementKeyPrefix,
   listMemoryResourceManagementRecords, boundedResourceManagementLimit,
   recordKey, valueKey,
@@ -189,6 +187,7 @@ import {
   tenantOrganizationId, tenantSpaceId,
 } from "./platform_persistence_memory_helpers_objects.test_support.js";
 import type { MemoryPlatformPersistenceContext } from "./platform_persistence_memory_state.test_support.js";
+import { hasUnresolvedDataConnectionWriteBackDispatch } from "#shared/data-connection";
 import { dataConnectionSourceAccessAllowed } from "../../data_connection/scope/scope.js";
 import {
   createWriteBackProposalSummaryAccumulator,
@@ -219,14 +218,14 @@ export function createMemoryDataConnectionPersistence(context: MemoryPlatformPer
     dataConnectionSourceMirrorAlertSubscriptions, dataConnectionSourceMirrorAlertNotifications,
     dataConnectionMirrorSchemaSnapshots, dataConnectionMirrorSchemaReviews, dataConnectionMirroredDatasetRows,
     dataConnectionMirroredDatasetRowTombstones, dataConnectionMirroredDatasetRowEvents,
-    dataConnectionWriteBackProposals, agentSessions, toolResults, memorySettings,
+    dataConnectionWriteBackProposals, toolResults, memorySettings,
     memoryEntries, memoryProposals, memorySkills, memoryLongTurnIngestJobs,
-    memoryLongTurnIngestJobQueuePointers, scenarioRuns, aipControlSettings, sqlStudioStates,
+    scenarioRuns, aipControlSettings, sqlStudioStates,
     sqlStudioHistory, applicationWorkbenchApps, applicationWorkbenchVersions, modelStudioModels,
     modelStudioTrainingJobs, modelResourceRegistries, platformSecrets, marketplaceInstallations,
     workshopDrafts, workshopPublishedApps, controlPanelApprovals, projectResourceFiles,
     projectResourceFileTransactions, projectResourceFileTransactionViews, projectResourceFileBranches, writeProposals,
-    writeExecutionOutbox, subscriptions, subscriptionCheckoutIntents, resourceManagementAipUsage,
+    writeExecutionOutbox, resourceManagementAipUsage,
     resourceManagementUsage, resourceManagementBudgets, resourceManagementAnomalyDetectors, resourceManagementResourceQueues,
     governedWriteEvents, materializationJobs, pipelineEventReplayGovernanceAlerts, pipelineEventReplayGovernanceRuns,
     status, rememberProjectResourceFileTransaction, appendFoundryConfigTransaction, ontologyDefinitionKey,
@@ -235,6 +234,27 @@ export function createMemoryDataConnectionPersistence(context: MemoryPlatformPer
   } = context;
   return {
     dataConnectionAudit: {
+      listBackgroundScopesPage: async (namespace, kind, options) => {
+        const keys = kind === "sync-schedules" ? [...dataConnectionSyncSchedules.keys()] : [
+          ...[...dataConnectionSourceMirrorCheckpoints].filter(([, checkpoint]) =>
+            checkpoint.status === "replay_required"
+            || (checkpoint.status === "ready" && Boolean(checkpoint.nextRunAt))
+            || (checkpoint.status === "running" && Boolean(checkpoint.leaseExpiresAt))
+          ).map(([key]) => key),
+          ...[...dataConnectionSourceMirrorAlertSubscriptions].filter(([, subscription]) => subscription.enabled).map(([key]) => key)
+        ];
+        const matches = new Map<string, { organizationId: string; spaceId: string }>();
+        const cursorKey = options.cursor && `${options.cursor.organizationId}\0${options.cursor.spaceId}`;
+        for (const key of keys) {
+          const [organizationId, spaceId, recordNamespace] = key.split("\0");
+          if (!organizationId || !spaceId || recordNamespace !== namespace) continue;
+          const scopeKey = `${organizationId}\0${spaceId}`;
+          if (!cursorKey || scopeKey > cursorKey) matches.set(scopeKey, { organizationId, spaceId });
+        }
+        const limit = Math.max(1, Math.min(Math.floor(options.limit), 100));
+        const scopes = [...matches.keys()].sort().slice(0, limit).map((key) => matches.get(key)!);
+        return { scopes, ...(matches.size > limit ? { nextCursor: scopes.at(-1) } : {}) };
+      },
       listSourceAccesses: async (namespace, limit, filters) => Array.from(dataConnectionSourceAccesses.entries())
         .filter(([key, access]) =>
           key.startsWith(dataConnectionAuditKeyPrefix({
@@ -309,8 +329,8 @@ export function createMemoryDataConnectionPersistence(context: MemoryPlatformPer
         const candidates: DataConnectionWriteBackProposalRecord[] = [];
         for (const [key, proposal] of dataConnectionWriteBackProposals.entries()) {
           if (!dataConnectionAuditRecordMatches(key, proposal, namespace, options)) continue;
-          const runnable = proposal.status === "approved" || (
-            proposal.status === "execution_failed" && writeBackProposalRetryDue(proposal, dueAt)
+          const runnable = !hasUnresolvedDataConnectionWriteBackDispatch(proposal) && (
+            proposal.status === "approved" || (proposal.status === "execution_failed" && writeBackProposalRetryDue(proposal, dueAt))
           );
           if ((options.selection === "runnable") !== runnable) continue;
           insertNewestWriteBackProposal(candidates, proposal, limit);

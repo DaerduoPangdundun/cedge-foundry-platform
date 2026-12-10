@@ -6,7 +6,7 @@ import type {
 } from "#shared/developer-applications";
 import { FUNCTIONS_INFRASTRUCTURE_ERROR_NAMES } from "#shared/logic";
 
-export const OSDK_GENERATOR_VERSION = "0.3.0";
+export const OSDK_GENERATOR_VERSION = "0.6.1";
 export { generatePythonOsdkPackage } from "./python.js";
 export type { GeneratedPythonOsdkFile, GeneratedPythonOsdkPackage } from "./python.js";
 export { generateJavaOsdkPackage } from "./java.js";
@@ -202,13 +202,14 @@ function generatedJavaScript(manifest: OsdkResourceManifest, names: ResourceName
         : `        execute: (parameters, request = {}) => this.executeOntologyQuery(${json(fn.publication!.ontologySpaceId)}, ${json(fn.apiName!)}, parameters, { ...request, projectId: ${json(manifest.projectId)} })\n`) +
       "      })";
   });
-  return `import { PlatformClient } from "@foundry-platform/sdk";\n\n` +
+  return `import { PlatformClient } from "@foundry-platform/sdk";\n\n` + operationHelper(false) +
     `export const applicationId = ${json(manifest.applicationId)};\n` +
     `export const projectId = ${json(manifest.projectId)};\n` +
     `export const sdkVersion = ${json(manifest.packageVersion)};\n\n` +
     `export class ${clientName} extends PlatformClient {\n` +
     "  constructor(options) {\n" +
     "    super(options);\n" +
+    `    this.operations = ${operationEntries(manifest)};\n` +
     `    this.objects = Object.freeze({${indentedEntries(objectEntries, 6)}\n    });\n` +
     `    this.interfaces = Object.freeze({${indentedEntries(interfaceEntries, 6)}\n    });\n` +
     `    this.actions = Object.freeze({${indentedEntries(actionEntries, 6)}\n    });\n` +
@@ -260,9 +261,13 @@ function generatedDeclarations(manifest: OsdkResourceManifest, names: ResourceNa
       "    };";
   }).join("\n");
   return `import { PlatformClient, type PlatformClientOptions, type PlatformOntologyQueryResponse, type PlatformOntologyQueryStream } from "@foundry-platform/sdk";\n` +
+    `import type { ToolRunResponse, ToolResultResponse } from "@foundry-platform/shared";\n` +
+    `import type { DeveloperApplicationOperationBinding } from "@foundry-platform/shared/developer-applications";\n` +
     `import type { ActionTypeValidationRequest, ActionTypeValidationResponse, WriteProposalRequest, WriteProposalResponse } from "@foundry-platform/shared/actions";\n` +
     `import type { LogicFunctionRunRequest, LogicFunctionRunResponse } from "@foundry-platform/shared/logic";\n` +
     `import type { PlatformObjectQueryRequest, PlatformObjectQueryResponse, PlatformObjectRecord, PlatformObjectRecordResponse } from "@foundry-platform/shared/objects";\n\n` +
+    "export type DeepReadonly<T> = T extends object ? { readonly [K in keyof T]: DeepReadonly<T[K]> } : T;\n" +
+    "export type BoundOperationBinding = DeepReadonly<DeveloperApplicationOperationBinding>;\n" +
     "export type IsoDateTime = string & { readonly __isoDateTime: unique symbol };\n" +
     "export type FunctionsError<Name extends string, Value = {}> = { readonly name: Name; readonly value: Value };\n" +
     "export type FunctionsResult<Output, Error extends FunctionsError<string, unknown>> =\n" +
@@ -277,6 +282,7 @@ function generatedDeclarations(manifest: OsdkResourceManifest, names: ResourceNa
     `export declare const sdkVersion: ${json(manifest.packageVersion)};\n\n` +
     `export declare class ${clientName} extends PlatformClient {\n` +
     "  constructor(options: PlatformClientOptions);\n" +
+    "  readonly operations: ReadonlyArray<{ readonly binding: BoundOperationBinding; call(input?: Record<string, unknown>): Promise<ToolRunResponse>; readResult(resultId: string): Promise<ToolResultResponse> }>;\n" +
     "  readonly objects: {\n" + `${objectSurface}\n  };\n` +
     "  readonly interfaces: {\n" + `${interfaceSurface}\n  };\n` +
     "  readonly actions: {\n" + `${actionSurface}\n  };\n` +
@@ -338,6 +344,7 @@ function generatedTypeScript(manifest: OsdkResourceManifest, names: ResourceName
     `export const projectId = ${json(manifest.projectId)};\n` +
     `export const sdkVersion = ${json(manifest.packageVersion)};\n\n` +
     `export class ${clientName} extends PlatformClient {\n` +
+    `  readonly operations = ${operationEntries(manifest, true)};\n` +
     `  readonly objects = Object.freeze({${indentedEntries(objectEntries, 4)}\n  });\n` +
     `  readonly interfaces = Object.freeze({${indentedEntries(interfaceEntries, 4)}\n  });\n` +
     `  readonly actions = Object.freeze({${indentedEntries(actionEntries, 4)}\n  });\n` +
@@ -345,7 +352,49 @@ function generatedTypeScript(manifest: OsdkResourceManifest, names: ResourceName
     `  readonly queries = Object.freeze({${indentedEntries(queryEntries, 4)}\n  });\n` +
     "}\n";
   return `// Generated from immutable OSDK manifest ${osdkManifestSha256(manifest)}.\n` +
-    `${typeDeclarations.trim()}\n\n${runtime}`;
+    `${typeDeclarations.trim()}\n\n${operationHelper(true)}${runtime}`;
+}
+
+function operationEntries(manifest: OsdkResourceManifest, typed = false): string {
+  return `Object.freeze((${JSON.stringify(manifest.selection.operationBindings ?? [])}${typed ? " as DeveloperApplicationOperationBinding[]" : ""}).map((binding${typed ? ": DeveloperApplicationOperationBinding" : ""}) => createBoundOperation(binding, (path${typed ? ": string" : ""}, body${typed ? ": unknown" : ""}) => this.request${typed ? "<ToolRunResponse>" : ""}(path, { method: "POST", body }), (path${typed ? ": string" : ""}) => this.request${typed ? "<ToolResultResponse>" : ""}(path, { method: "GET" }), ${json(manifest.projectId)})))`;
+}
+
+function operationHelper(typed: boolean): string {
+  return `function createBoundOperation(binding${typed ? ": DeveloperApplicationOperationBinding" : ""}, send${typed ? ": (path: string, body: unknown) => Promise<ToolRunResponse>" : ""}, read${typed ? ": (path: string) => Promise<ToolResultResponse>" : ""}, project${typed ? ": string" : ""})${typed ? ": { readonly binding: BoundOperationBinding; call(input?: Record<string, unknown>): Promise<ToolRunResponse>; readResult(resultId: string): Promise<ToolResultResponse> }" : ""} {
+  binding = Object.freeze({ ...binding, operation: Object.freeze({ ...binding.operation, owner: Object.freeze({ ...binding.operation.owner }) }), target: Object.freeze({ ...binding.target }), ...(binding.publication ? { publication: Object.freeze({ ...binding.publication }) } : {}), ...(binding.authoritySnapshot ? {authoritySnapshot: Object.freeze({...binding.authoritySnapshot, values: Object.freeze({...binding.authoritySnapshot.values})}), requestPins: Object.freeze({...binding.requestPins})} : {}) });
+  return Object.freeze({ binding, call: (input${typed ? ": Record<string, unknown>" : ""} = {}) => {
+    if (!input || typeof input !== "object" || Array.isArray(input)) throw new TypeError("Operation input must be an object");
+    const args = { ...input };
+    for (const key of ["projectId", "resourceId", "resourceType", "actor", "organizationId", "spaceId", "applicationBinding", "operationBinding"]) if (key in args) throw new Error("Operation scope cannot be overridden");
+    if (binding.authoritySnapshot) {
+      if (!binding.requestPins) throw new Error("Explicit SDK request pins are required");
+      for (const [key, value] of Object.entries(binding.requestPins)) {
+        if (key in args && args[key] !== value) throw new Error("Operation request pin does not match its binding");
+        args[key] = value;
+      }
+    } else if (binding.target.kind === "data_connection_source") {
+      if ("sourceId" in args && args.sourceId !== binding.target.sourceId) throw new Error("Operation source does not match its binding");
+      args.sourceId = binding.target.sourceId;
+    }
+    if (!binding.authoritySnapshot && binding.publication?.kind === "workshop") {
+      for (const key of ["draftId", "version", "payloadSha256"]${typed ? " as const" : ""}) {
+        if (key in args && args[key] !== binding.publication[key]) throw new Error("Workshop publication does not match its binding");
+        args[key] = binding.publication[key];
+      }
+    } else if (!binding.authoritySnapshot && binding.publication && binding.publication.kind !== "workshop") {
+      for (const key of ["expectedVersion", "expectedApplicationVersion"]) if (key in args && args[key] !== binding.publication.version) throw new Error("Operation publication version does not match its binding");
+      if ("expectedArtifactSha256" in args && args.expectedArtifactSha256 !== binding.publication.artifactSha256) throw new Error("Operation publication artifact does not match its binding");
+    }
+    const query = new URLSearchParams({ projectId: project });
+    if (binding.target.kind === "project_resource" || binding.target.kind === "data_connection_source") { query.set("resourceId", binding.target.resourceId); query.set("resourceType", binding.target.resourceType); }
+    return send("/api/tools/run?" + query.toString(), { name: binding.operation.apiName, input: args });
+  }, readResult: (resultId${typed ? ": string" : ""}) => {
+    if (typeof resultId !== "string" || resultId !== resultId.trim() || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,511}$/.test(resultId)) throw new TypeError("Invalid operation result ID");
+    const query = new URLSearchParams({ projectId: project });
+    if (binding.target.kind === "project_resource" || binding.target.kind === "data_connection_source") { query.set("resourceId", binding.target.resourceId); query.set("resourceType", binding.target.resourceType); }
+    return read("/api/tool-results/" + encodeURIComponent(resultId) + "?" + query.toString());
+  } });
+}\n\n`;
 }
 
 function generatedObjectDeclarations(
@@ -506,7 +555,7 @@ function generatedReadme(manifest: OsdkResourceManifest): string {
     "  applicationToken: process.env.FOUNDRY_APPLICATION_TOKEN\n" +
     "});\n" +
     "```\n\n" +
-    "The package exposes only resources listed in `manifest.json`. The application token is an additional server-side restriction and never replaces the caller's platform identity.\n";
+    "The package exposes only resources listed in `manifest.json`. The application token is an additional server-side restriction and never replaces the caller's platform identity.\n\n" + operationDocumentation(manifest);
 }
 
 function generatedResourceCatalog(manifest: OsdkResourceManifest): Record<string, unknown> {
@@ -518,6 +567,7 @@ function generatedResourceCatalog(manifest: OsdkResourceManifest): Record<string
     packageVersion: manifest.packageVersion,
     manifestSha256: osdkManifestSha256(manifest),
     operations: manifest.selection.platformOperations,
+    operationBindings: manifest.selection.operationBindings ?? [],
     objectTypes: manifest.objectTypes,
     interfaceTypes: manifest.interfaceTypes,
     links: manifest.links,
@@ -534,11 +584,16 @@ function generatedResourceDocumentation(manifest: OsdkResourceManifest): string 
   return `# Governed resource catalog\n\n` +
     `This documentation is generated from immutable manifest \`${osdkManifestSha256(manifest)}\`. Runtime authority remains the intersection of the caller identity, project access, this manifest, and the requested operation.\n\n` +
     `## Platform operations\n\n${manifest.selection.platformOperations.map((operation) => `- \`${operation}\``).join("\n") || "No operations selected."}\n\n` +
+    operationDocumentation(manifest) +
     section("Object types", manifest.objectTypes.map((item) => ({ id: item.id, label: documentationText(item.label), description: documentationText(item.description) }))) + "\n" +
     section("Interface types", manifest.interfaceTypes.map((item) => ({ id: item.id, label: documentationText(item.label), description: documentationText(item.description) }))) + "\n" +
     section("Links", manifest.links.map((item) => ({ id: item.id, label: documentationText(item.label), description: documentationText(item.description) }))) + "\n" +
     section("Actions", manifest.actionTypes.map((item) => ({ id: item.id, label: documentationText(item.title), description: documentationText(item.description) }))) + "\n" +
     section("Logic functions", manifest.logicFunctions.map((item) => ({ id: item.id, label: documentationText(item.title), description: documentationText(item.description) }))) + "\n";
+}
+
+function operationDocumentation(manifest: OsdkResourceManifest): string {
+  return `## Bound business operations\n\nUse \`const operation = client.operations[index]; const receipt = await operation.call(input);\`. Call returns the public ToolRunResponse. When resultRetention is ephemeral, use receipt.result directly; that response has no saved reference or preview. Otherwise, when resultRef is present, readResult(receipt.resultRef.resultId) fetches the full ToolResultResponse using the same fixed project/resource scope and credentials. Each entry preserves its exact binding, including multiple targets of one API. Source IDs are fixed; publication pins, when supplied, must match. Inputs and outputs use public JSON DTOs, without invented schema types. The server performs final authorization using the current caller, manifest, publication and target ACL, including every result read.\n\n\`\`\`json\n${canonicalJson(manifest.selection.operationBindings ?? [])}\n\`\`\`\n\n`;
 }
 
 function escapeMarkdown(value: string): string {

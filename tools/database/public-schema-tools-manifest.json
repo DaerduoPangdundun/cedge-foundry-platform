@@ -1,0 +1,14 @@
+{
+  "kind": "public_schema_onboarding_tools_manifest",
+  "version": 1,
+  "checksums": {
+    "apply_foundry_platform_db_schema.mjs": "690e4726598afd02ecff285a758d1fe9efdc861b09faa4dd4e05b57f2dafdc55",
+    "foundry_platform_db_baseline_adoption.mjs": "8b3530ef01eafb342dc3c8f7092b651da22e4508c1df14322e692d1c7043dafd",
+    "foundry_platform_db_roles.mjs": "6af2a64b8925482689b209621c723bbd62b157961ba03d9a7525c514a2cda75c",
+    "foundry_platform_db_schema_rebuild_protection.mjs": "c06b0d9bdb5b9aefa52524159ffd8575409dd092d61e5affa0c74381e935ba94",
+    "foundry_platform_db_schema_safety.mjs": "6f4645635632ad8bcd1317c7ab20d23464e42664ca6e81e8c43032206ccb4bb9",
+    "foundry_platform_db_secret_config.mjs": "08a582fda2ffe5b3360bb6da3f2a38a768698819a7c35bbaadb85ffc15b4110d",
+    "platform_postgres_backup_continuity.mjs": "d0d158dfa6086f342f1ab927bbbdbf5c83ed66c787c218a002421a1504ac86dd",
+    "postgres_sequence_resume.mjs": "b9c29c2b15c9922d22d0f088f1fb3d5fa739770604a91685f3408f7fedf2a30c"
+  }
+}

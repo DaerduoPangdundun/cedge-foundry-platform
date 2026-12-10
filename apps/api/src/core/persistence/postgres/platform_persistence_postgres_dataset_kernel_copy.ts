@@ -16,6 +16,11 @@ import { serializedPostgresJsonbValue } from "./platform_persistence_postgres_js
 
 type Tenant = { organizationId: string; spaceId: string };
 
+// Preserve the exact stored JSON representation and the caller's update time.
+export const DATASET_KERNEL_PRIMITIVE_CHANGED_SQL = `platform_dataset_kernel_primitives.updated_at is distinct from excluded.updated_at
+       or platform_dataset_kernel_primitives.payload::text collate pg_catalog."C"
+          is distinct from excluded.payload::text collate pg_catalog."C"`;
+
 export type DatasetKernelPrimitiveCopyResultRow = pg.QueryResultRow & {
   namespace: string;
   primitive_type: string;
@@ -72,6 +77,7 @@ export async function copyPostgresDatasetKernelPrimitives(
        from platform_dataset_kernel_primitive_stage
        on conflict (organization_id, space_id, namespace, primitive_type, primitive_id)
        do update set payload = excluded.payload, updated_at = excluded.updated_at
+       where ${DATASET_KERNEL_PRIMITIVE_CHANGED_SQL}
        returning namespace, primitive_type, updated_at, (xmax::text = '0') as inserted`,
       [tenant.organizationId, tenant.spaceId]
     );

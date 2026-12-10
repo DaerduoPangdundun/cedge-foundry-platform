@@ -1,3 +1,4 @@
+import {createSqlStudioReadService} from "./read/platform_sql_studio_read.js";
 import { randomUUID } from "node:crypto";
 import type {
   SqlStudioExecution,
@@ -17,48 +18,49 @@ import {
   stringBodyValue,
   stringBodyValueAllowEmpty,
   type SqlStudioServiceOptions
-} from "./platform_sql_studio_internal.js";
+} from "./support/platform_sql_studio_internal.js";
 import {
   generateSqlSuggestionWithModel,
   resolveSqlStudioAiModel,
   sqlStudioAuthoritativeAiRequest
-} from "./platform_sql_studio_ai.js";
+} from "./workspace/platform_sql_studio_ai.js";
 import {
   executeSql,
   isObjectModeRunnableSql,
   isObjectModeSql
-} from "./platform_sql_studio_data_sql.js";
+} from "./dialect/platform_sql_studio_data_sql.js";
 import {
   dataConnectionMirrorTables,
   sqlStudioWorkspacePreviewTables
-} from "./platform_sql_studio_mirror_tables.js";
+} from "./catalog/platform_sql_studio_mirror_tables.js";
 import {
   executeObjectSql,
   sqlStudioObjectTypeTables
-} from "./platform_sql_studio_object_sql.js";
+} from "./dialect/platform_sql_studio_object_sql.js";
 import {
   persistState,
   projectContextForScope,
   sqlStudioPersistenceNamespace,
   stateForProject,
   workspaceResponse
-} from "./platform_sql_studio_workspace.js";
+} from "./workspace/platform_sql_studio_workspace.js";
 import {
   requireSqlStudioActor,
   saveWorksheet,
   stageWorksheetDraft
-} from "./platform_sql_studio_worksheet.js";
-import { publishSqlStudioOntologyFunction } from "./platform_sql_studio_ontology_function.js";
+} from "./workspace/platform_sql_studio_worksheet.js";
+import { publishSqlStudioOntologyFunction } from "./catalog/platform_sql_studio_ontology_function.js";
 import {
   normalizeSqlStudioTimeout,
   runWithSqlExecutionBudget
-} from "./platform_sql_studio_execution_budget.js";
+} from "./read/platform_sql_studio_execution_budget.js";
 
 const SQL_STUDIO_DEFAULT_ROW_LIMIT = 1000;
 
 export function createSqlStudioService(options: SqlStudioServiceOptions): PlatformSqlStudioService {
   const namespace = sqlStudioPersistenceNamespace(options.storage?.namespace);
   return {
+    ...createSqlStudioReadService(options),
     workspace: async (filters) => {
       const project = await projectContextForScope(filters, options.projects);
       const state = await stateForProject(project, options.persistence, namespace, filters);

@@ -4,10 +4,12 @@ import type { I18nApi } from "../../../i18n";
 export type WorkflowLineageGraphToolbarSettingsProps = {
   aipUsageAvailable: boolean;
   aipUsagePanelOpen: boolean;
+  flowAnimationEnabled?: boolean;
   i18n: I18nApi;
   previewCollapsed: boolean;
   onAipUsageToggle: () => void;
   onFocusBranchResources: () => void;
+  onFlowAnimationToggle?: () => void;
   onOpenHistory: () => void;
   onOpenResources: () => void;
   onResetLayout: () => void;
@@ -17,10 +19,12 @@ export type WorkflowLineageGraphToolbarSettingsProps = {
 export function WorkflowLineageGraphToolbarSettings({
   aipUsageAvailable,
   aipUsagePanelOpen,
+  flowAnimationEnabled,
   i18n,
   previewCollapsed,
   onAipUsageToggle,
   onFocusBranchResources,
+  onFlowAnimationToggle,
   onOpenHistory,
   onOpenResources,
   onResetLayout,
@@ -37,6 +41,13 @@ export function WorkflowLineageGraphToolbarSettings({
               onClick={onResetLayout}
               text={i18n.t("workflowLineage.resetLayout")}
             />
+            {onFlowAnimationToggle ? <MenuItem
+              icon={flowAnimationEnabled ? "tick" : "blank"}
+              aria-checked={flowAnimationEnabled}
+              role="menuitemcheckbox"
+              onClick={onFlowAnimationToggle}
+              text={i18n.t("workflowLineage.flowAnimation")}
+            /> : null}
             <MenuItem
               active={aipUsagePanelOpen}
               disabled={!aipUsageAvailable}

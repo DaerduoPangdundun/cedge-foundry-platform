@@ -2,7 +2,7 @@ import type {
   SimulationPreviewExchangeRequest,
   SimulationPreviewExchangeResponse
 } from "#shared/simulation";
-import type { SimulationPreviewExchangeAdapter } from "../../simulation_preview_exchange_dispatcher.js";
+import type { SimulationPreviewExchangeAdapter } from "../../services/simulation_preview_exchange_dispatcher.js";
 import type { PlatformObjectSetAccessRequest } from "#shared/objects";
 import type { PlatformObjectService } from "../../../../core/runtime/platform_runtime_services.js";
 import {

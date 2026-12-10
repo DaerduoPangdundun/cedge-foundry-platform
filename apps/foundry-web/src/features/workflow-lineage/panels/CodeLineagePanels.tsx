@@ -41,6 +41,7 @@ export function CodeLineageVertexPanel({
 
   return (
     <aside
+      aria-label={i18n.t("workflowLineage.codeLineage.panelTitle")}
       className="workflow-lineage-code-vertex-panel workflow-lineage-floating-ui"
       onKeyDown={(event) => {
         if (event.key !== "Escape") return;
@@ -75,7 +76,10 @@ export function CodeLineageVertexPanel({
       {showResources ? (
         <div className="workflow-lineage-code-data-source-view">
           <header>
-            <button type="button" onClick={() => setActiveCategory(null)}>
+            <button type="button" onClick={() => {
+              setActiveCategory(null);
+              setQuery("");
+            }}>
               <Icon icon="chevron-left" />
               <span>{i18n.t("workflowLineage.codeLineage.allCategories")}</span>
             </button>
@@ -206,6 +210,7 @@ export function CodeLineageVertexDetails({
 
 export function CodeLineageCanvasVertices({
   expanded,
+  flowAnimationEnabled,
   i18n,
   selectedVertexId,
   vertices,
@@ -213,6 +218,7 @@ export function CodeLineageCanvasVertices({
   onSelect
 }: {
   expanded: boolean;
+  flowAnimationEnabled: boolean;
   i18n: I18nApi;
   selectedVertexId: string | null;
   vertices: CodeLineageDataSource[];
@@ -224,6 +230,10 @@ export function CodeLineageCanvasVertices({
   const lastCenterY = 26 + (vertices.length - 1) * 128;
   const outputCenterY = (firstCenterY + lastCenterY) / 2;
   const outputName = vertices[0]?.outputName;
+  const flowIndex = expanded && flowAnimationEnabled ? vertices.findIndex((vertex) => vertex.id === selectedVertexId) : -1;
+  const flowCenterY = 26 + flowIndex * 128;
+  const flowPath = flowIndex < 0 ? null
+    : `M 0 ${flowCenterY} H 35${flowCenterY === outputCenterY ? "" : ` V ${outputCenterY}`} H 68`;
   return (
     <div
       className={expanded ? "workflow-lineage-code-canvas-vertices expanded" : "workflow-lineage-code-canvas-vertices"}
@@ -231,17 +241,17 @@ export function CodeLineageCanvasVertices({
     >
       {vertices.map((vertex, index) => (
         <div
-          className="workflow-lineage-code-lineage-row"
+          className={selectedVertexId === vertex.id ? "workflow-lineage-code-lineage-row selected" : "workflow-lineage-code-lineage-row"}
           key={vertex.id}
           style={{ transform: `translate(0, ${index * 128}px)` }}
         >
           {expanded ? (
             <>
-              <div className="workflow-lineage-code-policy-node">
+              <div className="workflow-lineage-code-policy-node" data-code-lineage-node>
                 <small>{i18n.t("workflowLineage.codeLineage.networkPolicyNodeKind")}</small>
                 <strong>{codeLineagePolicyLabel(vertex)}</strong>
               </div>
-              <span className="workflow-lineage-code-edge left" aria-hidden />
+              <span className={`workflow-lineage-code-edge left${index === flowIndex ? " flow" : ""}`} aria-hidden />
             </>
           ) : null}
           <button
@@ -249,6 +259,7 @@ export function CodeLineageCanvasVertices({
             className={selectedVertexId === vertex.id
               ? "workflow-lineage-code-source-node selected"
               : "workflow-lineage-code-source-node"}
+            data-code-lineage-node
             onClick={() => onSelect(vertex.id)}
             title={vertex.name}
             type="button"
@@ -267,23 +278,26 @@ export function CodeLineageCanvasVertices({
           <svg
             aria-hidden
             className="workflow-lineage-code-merge-edges"
+            preserveAspectRatio="none"
             style={{ height: graphHeight }}
             viewBox={`0 0 70 ${graphHeight}`}
           >
             <defs>
-              <marker id="workflow-lineage-code-arrow" markerHeight="8" markerWidth="8" orient="auto" refX="7" refY="4">
+              <marker id="workflow-lineage-code-arrow" className={selectedVertexId ? "selected" : undefined} markerHeight="8" markerWidth="8" orient="auto" refX="7" refY="4">
                 <path d="M 0 0 L 8 4 L 0 8 z" />
               </marker>
             </defs>
             {vertices.map((vertex, index) => (
-              <path d={`M 0 ${26 + index * 128} H 35`} key={vertex.id} />
+              <path className={selectedVertexId === vertex.id ? "selected" : undefined} d={`M 0 ${26 + index * 128} H 35`} key={vertex.id} />
             ))}
             {vertices.length > 1 ? <path d={`M 35 ${firstCenterY} V ${lastCenterY}`} /> : null}
-            <path d={`M 35 ${outputCenterY} H 68`} markerEnd="url(#workflow-lineage-code-arrow)" />
+            <path className={selectedVertexId ? "selected" : undefined} d={`M 35 ${outputCenterY} H 68`} markerEnd="url(#workflow-lineage-code-arrow)" />
+            {flowPath ? <path className="workflow-lineage-edge-flow" d={flowPath} /> : null}
           </svg>
           <button
             aria-label={i18n.t("workflowLineage.codeLineage.openDatasetNamed", { dataset: outputName })}
             className="workflow-lineage-code-dataset-node"
+            data-code-lineage-node
             onClick={onOpenDataset}
             style={{ top: outputCenterY - 17 }}
             title={i18n.t("workflowLineage.codeLineage.openDatasetNamed", { dataset: outputName })}
@@ -297,7 +311,7 @@ export function CodeLineageCanvasVertices({
   );
 }
 
-export function CodeLineageGraphLegend({ i18n }: { i18n: I18nApi }) {
+export function CodeLineageGraphLegend({ expanded, i18n }: { expanded: boolean; i18n: I18nApi }) {
   const items = [
     { className: "data-source", labelKey: "workflowLineage.codeLineage.legend.dataSources" },
     { className: "dataset", labelKey: "workflowLineage.codeLineage.legend.dataset" },
@@ -306,7 +320,7 @@ export function CodeLineageGraphLegend({ i18n }: { i18n: I18nApi }) {
 
   return (
     <div className="workflow-lineage-code-legend workflow-lineage-floating-ui" aria-label={i18n.t("workflowLineage.codeLineage.legend.title")}>
-      {items.map((item) => (
+      {(expanded ? items : items.slice(0, 1)).map((item) => (
         <span key={item.className}>
           <i className={item.className} aria-hidden />
           {i18n.t(item.labelKey)}

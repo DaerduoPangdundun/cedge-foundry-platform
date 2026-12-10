@@ -14,11 +14,14 @@ import type {
   OntologySourceMappingDefinition,
   OntologyValueTypeDefinition
 } from "#shared/ontology";
+import {markOntologyAuthoringRegistry} from "../registry/ontology_authoring_registry.js";
+import {selectOntologyCodeDependencies,type OntologyCodeDependencySelection} from "../registry/ontology_code_dependencies.js";
 import type { PlatformDatasetKernelMetadata } from "#shared/platform-dataset-kernel";
-import type { FoundryConfigDraftRecord } from "../../platform/foundry-config/foundry_config_types.js";
-import { foundryConfigDraftsFromOntologyDefinitionProjections } from "../../platform/foundry-config/foundry_config_ontology_projection.js";
-import { listPublishedFoundryConfigOntologyDrafts } from "../../platform/foundry-config/foundry_config_draft_store.js";
+import type { FoundryConfigDraftRecord } from "../../platform/foundry-config/contracts/foundry_config_types.js";
+import { foundryConfigDraftsFromOntologyDefinitionProjections } from "../../platform/foundry-config/projection/foundry_config_ontology_projection.js";
+import { listPublishedFoundryConfigOntologyDrafts } from "../../platform/foundry-config/drafts/foundry_config_draft_store.js";
 import type { PlatformPersistenceService } from "../../core/persistence/platform_persistence_service.js";
+import type { PlatformOntologyDefinitionProjection, PlatformOntologyDefinitionPublishedCursor } from "./platform_ontology_definition_persistence.js";
 import {
   persistenceNamespace
 } from "../../core/persistence/platform_persistence_helpers.js";
@@ -26,6 +29,7 @@ import {
   type PlatformStorageOptions
 } from "../../core/persistence/platform_storage.js";
 import type { PlatformTenantScope } from "../../platform/tenancy/platform_tenant_scope.js";
+import type { PlatformObjectProviderRegistryScope } from "../../core/runtime/platform_runtime_services.js";
 import {
   applyPlatformOntologyPromotionDraft,
   createPlatformOntologyPromotionPromoted,
@@ -33,7 +37,9 @@ import {
   type PlatformOntologyDefinitions,
   type PlatformOntologyPromotionValidationIssue
 } from "../promotion/platform_ontology_promotion_validation.js";
-import { withDerivedOntologyResources } from "../registry/ontology_resource_derivation.js";
+import { ACTIVE_ONTOLOGY_REGISTRY_REPOSITORY_ID, withDerivedOntologyResources } from "../registry/ontology_resource_derivation.js";
+import type { PlatformOntologyPromotionApplyOptions } from "../promotion/platform_ontology_promotion_contract.js";
+import { ontologyDefinitionVisibleInProject, ontologyDataSourceVisibleInProject, ontologyDefinitionVisibleGlobally, ontologyDataSourceVisibleGlobally, ontologyValueTypeVisibleInScope } from "../registry/registry_route_model.js";
 import {
   ontologySourceMappingFromUnknown,
   withOntologySourceMappings
@@ -41,13 +47,21 @@ import {
 
 export type PlatformOntologyOverlayRefreshResult = OntologyOverlayRefreshResult;
 
+interface PlatformOntologyOverlayReplayOptions extends Pick<PlatformOntologyPromotionApplyOptions, "changedObjectTypeKeys" | "changedLinkKeys"> {
+  codeSelection?: OntologyCodeDependencySelection;
+  historicalSpaceValueTypes?: readonly OntologyValueTypeDefinition[];
+}
+
 export interface PlatformOntologyOverlayStore {
   refresh(): Promise<PlatformOntologyOverlayRefreshResult>;
-  apply(registry: OntologyRegistryResponse): OntologyRegistryResponse;
+  apply(registry: OntologyRegistryResponse, scope?: PlatformObjectProviderRegistryScope): OntologyRegistryResponse;
+  applyForAuthoring?(registry: OntologyRegistryResponse, scope?: PlatformObjectProviderRegistryScope): OntologyRegistryResponse;
+  applyForCodeDependencies?(registry:OntologyRegistryResponse,selection:OntologyCodeDependencySelection,scope?:PlatformObjectProviderRegistryScope):OntologyRegistryResponse;
   snapshot(): PlatformOntologyOverlayRefreshResult;
 }
 
 const FOUNDRY_CONFIG_AREA = "foundry-config";
+const authoringReadable = new WeakMap<OntologyRegistryResponse, readonly string[]>();
 const CONFIGURATION_REQUIRED_WARNING =
   "Ontology configuration is required before runtime object types are available.";
 
@@ -78,12 +92,23 @@ async function loadPublishedOntologyOverlays(
   if (!persistence) {
     throw new Error("PostgreSQL persistence is required for Foundry Config ontology overlays");
   }
-  const projections = await persistence.ontologyDefinitions?.listPublished(
-    configPersistenceNamespace(storage),
-    2000,
-    tenant
-  );
-  if (projections?.length) {
+  const projections: PlatformOntologyDefinitionProjection[] = [];
+  let after: PlatformOntologyDefinitionPublishedCursor | undefined;
+  while (persistence.ontologyDefinitions) {
+    const page = await persistence.ontologyDefinitions.listPublished(configPersistenceNamespace(storage), 2000, tenant, after);
+    projections.push(...page);
+    if (page.length < 2000) break;
+    const last = page.at(-1)!;
+    const next: PlatformOntologyDefinitionPublishedCursor = {
+      publishedAt: last.publishedAt, draftId: last.draftId, publishedVersion: last.publishedVersion,
+      definitionType: last.definitionType, definitionId: last.definitionId,
+      ...(last.projectId ? { projectId: last.projectId } : {}), ...(last.resourceId ? { resourceId: last.resourceId } : {}),
+      ...(last.resourceType ? { resourceType: last.resourceType } : {})
+    };
+    if (JSON.stringify(next) === JSON.stringify(after)) throw new Error("Published ontology pagination did not advance.");
+    after = next;
+  }
+  if (projections.length) {
     return sortPublishedOverlays(foundryConfigDraftsFromOntologyDefinitionProjections(projections));
   }
   return sortPublishedOverlays(
@@ -133,9 +158,16 @@ export function createFoundryConfigOntologyOverlayStore(
       }
       return lastRefresh;
     },
-    apply(registry) {
-      return applyPublishedOntologyOverlays(registry, overlays, overlayRoot(appRoot, storage, persistence), lastRefresh);
+    apply(registry, scope) {
+      return applyPublishedOntologyOverlays(registry, overlays, overlayRoot(appRoot, storage, persistence), lastRefresh, scope);
     },
+    applyForAuthoring(registry, scope) {
+      const result = applyPublishedOntologyOverlays(registry, overlays, overlayRoot(appRoot, storage, persistence), lastRefresh, scope);
+      if (!authoringReadable.has(result) && !(overlays.length === 0 && lastRefresh.ok && registry.ok && registry.configuration.validation.ok))
+        throw Object.assign(new Error("Ontology authoring definitions are unavailable due to base, refresh or replay errors."), {status: 503});
+      return markOntologyAuthoringRegistry(result, authoringReadable.get(result) ?? []);
+    },
+    applyForCodeDependencies(registry,selection,scope){return applyPublishedOntologyOverlays(registry,overlays,overlayRoot(appRoot,storage,persistence),lastRefresh,scope,{codeSelection:selection});},
     snapshot() {
       return lastRefresh;
     }
@@ -146,16 +178,21 @@ export function applyPublishedOntologyOverlays(
   registry: OntologyRegistryResponse,
   overlays: FoundryConfigDraftRecord[],
   root: string,
-  refresh: PlatformOntologyOverlayRefreshResult
+  refresh: PlatformOntologyOverlayRefreshResult,
+  scope?: PlatformObjectProviderRegistryScope,
+  { codeSelection, historicalSpaceValueTypes, changedObjectTypeKeys, changedLinkKeys }: PlatformOntologyOverlayReplayOptions = {}
 ): OntologyRegistryResponse {
-  if (!overlays.length && refresh.ok) {
+  const active = overlays.length > 0 || Boolean(historicalSpaceValueTypes?.length);
+  const scoped = scope?.scope === "global" || scope?.scope === "project" && Boolean(scope.projectId);
+  if (!active && refresh.ok && !codeSelection && !scoped) {
     return registry;
   }
 
-  const definitions: PlatformOntologyDefinitions = {
+  let definitions: PlatformOntologyDefinitions = {
     objectTypes: registry.objectTypes.map(cloneObjectType),
     links: registry.links.map(cloneLink),
     dataSources: registry.dataSources.map(cloneDataSource),
+    sourceMappings: (registry.sourceMappings ?? []).map(mapping => ({ ...mapping })),
     queryPatterns: registry.queryPatterns.map(cloneQueryPattern),
     sharedProperties: (registry.sharedProperties ?? []).map(cloneSharedProperty),
     groups: (registry.groups ?? []).map(cloneGroup),
@@ -176,7 +213,77 @@ export function applyPublishedOntologyOverlays(
       draftId: overlay.draftId,
       kind: overlay.kind,
       payload: overlay.payload
-    }, promoted, promotionIssues);
+    }, promoted, promotionIssues, {
+      changedObjectTypeKeys, changedLinkKeys, replayPublished: overlay.status === "published"
+    });
+  }
+  if (historicalSpaceValueTypes) {
+    // Resolve shared definitions after project replay so older project deletions
+    // cannot remove a later publication from a different project.
+    const projectValueTypes = definitions.valueTypes.filter((valueType) => !valueType.spaceId);
+    const projectValueTypeIds = new Set(projectValueTypes.map((valueType) => valueType.id));
+    definitions.valueTypes = [
+      ...projectValueTypes,
+      ...historicalSpaceValueTypes.filter((valueType) => !projectValueTypeIds.has(valueType.id)).map(cloneValueType)
+    ];
+  }
+  if (scope?.spaceId) {
+    definitions.valueTypes = definitions.valueTypes.filter(value => !value.spaceId || value.spaceId === scope.spaceId);
+  }
+  if(codeSelection)definitions=selectOntologyCodeDependencies(definitions,codeSelection,scope);
+  // Validate the requested project plus shared definitions, not unrelated projects.
+  // Filter definitions before validation: unresolved references in this project
+  // must still fail, and infrastructure/replay errors above remain blocking.
+  if (!codeSelection && scoped) {
+    // The project branch above requires its ID; global predicates never use it.
+    const projectScope = { projectId: scope.projectId! };
+    const visible = (definition: { projectId?: string; projectBinding?: { projectId: string }; dataSources?: string[] }) =>
+      scope.scope === "global" ? ontologyDefinitionVisibleGlobally(definition, definition.dataSources ?? [])
+        : ontologyDefinitionVisibleInProject(definition, definition.dataSources ?? [], projectScope);
+    const allObjectTypes = definitions.objectTypes;
+    definitions.objectTypes = allObjectTypes.filter(visible);
+    const visibleObjectTypeIds = new Set(definitions.objectTypes.map((objectType) => objectType.id));
+    const foreignObjectTypes = allObjectTypes.filter((objectType) => !visibleObjectTypeIds.has(objectType.id));
+    const foreignObjectIds = new Set(foreignObjectTypes.map((objectType) => objectType.id));
+    const foreignPropertyIds = new Set(foreignObjectTypes.flatMap((objectType) =>
+      objectType.properties.map((property) => `${objectType.id}.${property.id}`)));
+    definitions.links = definitions.links.filter(visible);
+    definitions.dataSources = definitions.dataSources.filter(source => scope.scope === "global" ? ontologyDataSourceVisibleGlobally(source) : ontologyDataSourceVisibleInProject(source, projectScope));
+    definitions.sourceMappings = (definitions.sourceMappings ?? []).filter(mapping =>
+      visible({...mapping, dataSources: [mapping.dataSourceId]}));
+    definitions.queryPatterns = definitions.queryPatterns.filter(visible);
+    // Tenant-wide membership inventories include known objects from other projects.
+    // Keep unresolved references so validation can still report actual dangling members.
+    definitions.sharedProperties = definitions.sharedProperties.filter(visible).flatMap((property) => {
+      if (property.projectId || property.projectBinding) return [property];
+      const objectTypeIds = property.objectTypeIds.filter((id) => !foreignObjectIds.has(id));
+      if (property.objectTypeIds.length && !objectTypeIds.length) return [];
+      return [{
+        ...property,
+        objectTypeIds,
+        propertyIds: property.propertyIds.filter((id) => !foreignPropertyIds.has(id))
+      }];
+    });
+    definitions.groups = definitions.groups.filter(visible).flatMap((group) => {
+      if (group.projectId || group.projectBinding) return [group];
+      const objectTypeIds = group.objectTypeIds.filter((id) => !foreignObjectIds.has(id));
+      if (group.objectTypeIds.length && !objectTypeIds.length) return [];
+      return [{ ...group, objectTypeIds }];
+    });
+    definitions.interfaces = definitions.interfaces.filter(visible).map((item) =>
+      item.projectId || item.projectBinding ? item : {
+        ...item,
+        implementedBy: item.implementedBy.filter((id) => !foreignObjectIds.has(id))
+      });
+    definitions.valueTypes = definitions.valueTypes.filter(value => ontologyValueTypeVisibleInScope(value, {
+      spaceId: scope.spaceId,
+      ...(scope.scope === "project" ? projectScope : {})
+    }));
+    // The generated repository is rebuilt from the scoped registry below.
+    definitions.ontologyCodeRepositories = definitions.ontologyCodeRepositories.filter(visible).map((repository) =>
+      repository.id === ACTIVE_ONTOLOGY_REGISTRY_REPOSITORY_ID
+        ? { ...repository, ontologyImports: undefined }
+        : repository);
   }
   const activeValidationIssues: PlatformOntologyPromotionValidationIssue[] = [];
   validateOntologyDefinitions(definitions, activeValidationIssues, new Set([
@@ -189,7 +296,7 @@ export function applyPublishedOntologyOverlays(
     ...promoted.interfaceIds,
     ...promoted.valueTypeIds,
     ...promoted.ontologyCodeRepositoryIds
-  ]));
+  ]), { publishedReplay: true });
 
   const overlayErrors = uniqueStrings(
     [...promotionIssues, ...activeValidationIssues]
@@ -202,7 +309,6 @@ export function applyPublishedOntologyOverlays(
       .filter((issue) => issue.severity === "warning")
       .map((issue) => issue.message)
   ]);
-  const active = overlays.length > 0;
   const baseValidationErrors = registry.configuration.validation.errors ?? [];
   const baseValidationWarnings = registry.configuration.validation.warnings ?? [];
   const baseWarnings = active && registry.configuration.mode === "configuration_required"
@@ -221,7 +327,7 @@ export function applyPublishedOntologyOverlays(
   const latest = overlays.at(-1);
   const versionSuffix = latest?.publishedVersion ? `+foundry-config:${latest.publishedVersion}` : "+foundry-config";
 
-  return withDerivedOntologyResources(withOntologySourceMappings({
+  const result = withDerivedOntologyResources(withOntologySourceMappings({
     ...registry,
     ok: registry.ok && validationErrors.length === 0,
     generatedAt: new Date().toISOString(),
@@ -242,6 +348,7 @@ export function applyPublishedOntologyOverlays(
     objectTypes: definitions.objectTypes,
     links: definitions.links,
     dataSources: definitions.dataSources,
+    sourceMappings: definitions.sourceMappings ?? [],
     queryPatterns: definitions.queryPatterns,
     sharedProperties: definitions.sharedProperties,
     groups: definitions.groups,
@@ -292,7 +399,16 @@ export function applyPublishedOntologyOverlays(
           "Keep Foundry Config review history as the promoted ontology source between environments."
         ]
       : registry.nextActions)
-  }, sourceMappingsFromOverlays(overlays)));
+  }, (codeSelection?definitions.sourceMappings??[]:sourceMappingsFromOverlays(overlays)).filter(mapping =>
+    codeSelection ? true : scope?.scope === "global" ? ontologyDefinitionVisibleGlobally(mapping, [mapping.dataSourceId])
+      : scope?.scope !== "project" || !scope.projectId
+        || ontologyDefinitionVisibleInProject(mapping, [mapping.dataSourceId], { projectId: scope.projectId }))));
+  // Only semantic definition errors are editable. Storage/replay/base failures
+  // must never become an incomplete repair workspace.
+  if (registry.ok && registry.configuration.validation.ok && refresh.ok && !promotionIssues.some(issue => issue.severity === "error")) authoringReadable.set(result,
+    [...promoted.objectTypeIds, ...promoted.linkIds, ...promoted.dataSourceIds, ...promoted.sourceMappingIds, ...promoted.queryPatternIds,
+      ...promoted.sharedPropertyIds, ...promoted.groupIds, ...promoted.interfaceIds, ...promoted.valueTypeIds, ...promoted.ontologyCodeRepositoryIds]);
+  return result;
 }
 
 // Branch working states use the same governed promotion semantics as published

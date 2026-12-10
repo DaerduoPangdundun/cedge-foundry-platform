@@ -8,6 +8,7 @@ import type {
 } from "#shared/applications";
 import { useI18n } from "../../i18n/context";
 import { localizedText } from "../../shared/localized-text";
+import { BusinessSituationOverview } from "./BusinessSituationOverview";
 import type { OperationalSituationRoleFilter } from "../operational-app/model/operationalApplication";
 
 const OPERATIONAL_ROLES: PlatformApplicationOperationalRole[] = [
@@ -61,6 +62,7 @@ export function GothamSituation({
           <Tag icon="cube" minimal>{i18n.t("gotham.situationRecordCount", { count: situation.summary.total })}</Tag>
         </div>
       </div>
+      <BusinessSituationOverview situation={situation} onFocusObject={onFocusObject} canFocusObject={canFocusObject}/>
       {availableRoles.length ? (
         <nav className="gotham-situation__role-filter" aria-label={i18n.t("gotham.situationRoleFilter")}>
           <Button

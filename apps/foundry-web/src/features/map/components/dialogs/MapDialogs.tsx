@@ -142,6 +142,7 @@ export function MapSearchAroundDialog({
 }
 
 export type MapSaveDialogProps = {
+  description?: string;
   error: string | null;
   isOpen: boolean;
   name: string;
@@ -153,6 +154,7 @@ export type MapSaveDialogProps = {
 };
 
 export function MapSaveDialog({
+  description,
   error,
   isOpen,
   name,
@@ -175,6 +177,7 @@ export function MapSaveDialog({
       title={title ?? i18n.t("map.saveAs")}
     >
       <form className="map-application__dialog-body" onSubmit={handleSubmit}>
+        {description ? <p>{description}</p> : null}
         <InputGroup
           autoFocus
           disabled={saving}

@@ -10,23 +10,18 @@
   grid-template-columns: 44px minmax(0, 1fr);
 }
 
-.workflow-lineage-home-rail,
-.workflow-lineage-left-rail {
+.workflow-lineage-home-rail {
   display: grid;
   align-content: start;
   min-width: 0;
   min-height: 0;
   border-right: 1px solid #d8dde4;
   background: #ffffff;
-}
-
-.workflow-lineage-home-rail {
   grid-auto-rows: 42px;
   padding-top: 6px;
 }
 
-.workflow-lineage-home-rail button,
-.workflow-lineage-left-rail button {
+.workflow-lineage-home-rail button {
   position: relative;
   display: grid;
   place-items: center;
@@ -39,9 +34,7 @@
 }
 
 .workflow-lineage-home-rail button:hover,
-.workflow-lineage-home-rail button.active,
-.workflow-lineage-left-rail button:hover,
-.workflow-lineage-left-rail button.active {
+.workflow-lineage-home-rail button.active {
   border-left-color: #b8c0ca;
   background: #eef1f5;
   color: #2f3742;
@@ -682,6 +675,8 @@
 
 .workflow-lineage-home-workshop-copy strong {
   font-size: 14px;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .workflow-lineage-home-workshop-copy small,
@@ -875,38 +870,4 @@
   .workflow-lineage-home-new.bp6-button {
     justify-content: center;
   }
-}
-
-.workflow-lineage-left-rail {
-  grid-auto-rows: 44px;
-  padding-top: 8px;
-}
-
-.workflow-lineage-left-rail button > .bp6-icon {
-  position: static;
-  display: grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-}
-
-.workflow-lineage-left-rail button > .bp6-icon svg {
-  display: block;
-}
-
-.workflow-lineage-left-rail .workflow-lineage-rail-count {
-  position: absolute;
-  top: 7px;
-  right: 5px;
-  display: grid;
-  place-items: center;
-  min-width: 16px;
-  height: 16px;
-  border-radius: 999px;
-  border: 1px solid #cfd5dd;
-  background: #eef1f5;
-  color: #4a5563;
-  padding: 0 4px;
-  font-size: 10px;
-  font-weight: 700;
 }

@@ -30,6 +30,7 @@ import {
   type MachineryMiningOverlay,
 } from "../domain/MachineryProcessModel";
 import { MACHINERY_ELEMENT_ICONS } from "./machineryIconography";
+import { machineryMetricViewLabel } from "./machineryMetricViewLabel";
 
 export function MachineryGraphCanvas({
   definition: authoredDefinition,
@@ -599,16 +600,16 @@ export function MachineryGraphCanvas({
                   const isPinned = pinnedMetricKeys.includes(metricPinKey(state.id, view.id));
                   return (
                     <button
-                      aria-label={`${i18n.t(isPinned ? "machinery.metric.unpin" : "machinery.metric.pin")} ${view.label}`}
+                      aria-label={`${i18n.t(isPinned ? "machinery.metric.unpin" : "machinery.metric.pin")} ${machineryMetricViewLabel(view, i18n)}`}
                       aria-pressed={isPinned}
                       className={isPinned ? "is-pinned" : undefined}
                       key={view.id}
                       onClick={() => onToggleMetricPin?.(state.id, view.id)}
-                      title={`${i18n.t(isPinned ? "machinery.metric.unpin" : "machinery.metric.pin")} ${view.label}`}
+                      title={`${i18n.t(isPinned ? "machinery.metric.unpin" : "machinery.metric.pin")} ${machineryMetricViewLabel(view, i18n)}`}
                       type="button"
                     >
                       <span className="machinery-metric-label">
-                        <span>{view.label}</span>
+                        <span>{machineryMetricViewLabel(view, i18n)}</span>
                         <Icon
                           className={`machinery-metric-pin-icon ${isPinned ? "is-pinned" : ""}`}
                           icon="pin"
@@ -781,8 +782,9 @@ function runtimeStateMetricMatrix(
       const processObjectId = processObjectByContainer.get(state.containerId);
       if (!processObjectId) return [];
       const metric = metricByProcessState.get(`${processObjectId}\0${state.value}`);
+      const hasHistory = definition.logBindings.some(binding => binding.processObjectId === processObjectId);
       const value = view.nodeMetric === "historical-count"
-        ? metric?.historicalCount ?? 0
+        ? hasHistory ? metric?.historicalCount ?? 0 : null
         : view.nodeMetric === "current-count"
           ? metric?.currentCount ?? 0
           : view.nodeMetric === "historical-duration"

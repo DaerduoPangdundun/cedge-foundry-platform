@@ -1,3 +1,6 @@
+import type { FunctionModelAuthorityService } from "../platform/model-resources/platform_function_model_authority.js";
+import { resolveFunctionRuntimeModelPublication, authorizeFunctionRuntimeModelPublication, refreshFunctionRuntimeModelToken } from "./logic/logic_function_model_runtime_authority.js";
+import {createRouteAipModelAccess} from "../http/route_aip_model_access.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
@@ -31,12 +34,12 @@ import { sendJson } from "../http/http.js";
 import { readJsonBodyWithSchema, routeErrorBody } from "../http/route_helpers.js";
 import { requestIdSchema, requestStrictObject, requestStringListSchema, requestTextSchema } from "../http/request_schema.js";
 import { LogicServiceError } from "../platform/logic/platform_logic.js";
-import { assertOntologyQueryDefinition } from "../platform/logic/platform_logic_function_model.js";
-import { issueLogicProjectExecutionRuntimeAuthority } from "../platform/logic/platform_logic_project_execution_credential.js";
+import { assertOntologyQueryDefinition } from "../platform/logic/functions/platform_logic_function_model.js";
+import { issueLogicProjectExecutionRuntimeAuthority } from "../platform/logic/access/platform_logic_project_execution_credential.js";
 import {
   projectContextFiltersFromUrl,
   type PlatformProjectContextFilters
-} from "../platform/projects/project_context_filtering.js";
+} from "../platform/projects/access/project_context_filtering.js";
 import type {
   PlatformCodeService,
   PlatformLogicService,
@@ -59,30 +62,31 @@ import {
   requireRouteProjectAccess,
   type RouteProjectAccessMode,
   type RouteProjectAccessResult
-} from "./route_project_access.js";
+} from "./access/route_project_access.js";
 import {
   rejectApplicationTokenForUnsupportedRoute,
   requestHasApplicationToken
-} from "./application_restrictions.js";
+} from "./applications/application_restrictions.js";
 import {
   routeLogicBranchContext,
   routeLogicRuntimeConfiguration,
   type RouteLogicBranchContext
-} from "./logic_function_route_model.js";
+} from "./logic/logic_function_route_model.js";
 import {
   logicFunctionVisibleInScope,
   requireLogicFunctionInRequestedProject
-} from "./logic_function_project_access.js";
-import { handleLogicQueryGatewayRoutes } from "./logic_query_gateway_routes.js";
-import { handleLogicFunctionManagementRoutes } from "./logic_function_management_routes.js";
-import { handleLogicRunHistoryRoutes } from "./logic_run_history_routes.js";
-import { handleLogicDraftRoutes } from "./logic_draft_routes.js";
+} from "./logic/logic_function_project_access.js";
+import { handleLogicQueryGatewayRoutes } from "./logic/logic_query_gateway_routes.js";
+import { handleLogicFunctionManagementRoutes } from "./logic/logic_function_management_routes.js";
+import { handleLogicRunHistoryRoutes } from "./logic/logic_run_history_routes.js";
+import { handleLogicDraftRoutes } from "./logic/logic_draft_routes.js";
 import {
   objectSetPrincipalFromSession,
   routeObjectSetAccessRequest
-} from "./route_object_set_principal.js";
+} from "./access/route_object_set_principal.js";
 
 interface LogicRouteContext {
+  functionModelAuthority?: FunctionModelAuthorityService;
   logic: PlatformLogicService;
   code?: PlatformCodeService;
   objects?: PlatformObjectService;
@@ -117,6 +121,7 @@ type FunctionRuntimeBrokerBody = {
   aggregation?: Omit<PlatformObjectAggregationRequest, "objectTypeId">;
 };
 
+const functionModelRefreshBodySchema = requestStrictObject({});
 const functionRuntimeBrokerBodySchema = requestStrictObject({
   functionId: requestIdSchema,
   buildId: requestIdSchema,
@@ -289,13 +294,28 @@ async function functionPlatformRunOptions(
   if (definition.runtime?.deployment !== "deployed" || !artifact) {
     return {
       principal,
+      modelPrincipal: initiatingPrincipal,
+      modelAccess: session.principal?.id === session.user.userId
+        ? createRouteAipModelAccess(request, context.auth!, session)
+        : undefined,
       objectAccess,
       ...(projectAuthority ? { projectCredential: projectAuthority.projectCredential } : {})
     };
   }
+  const sourceBuild = await context.code?.forTenant(routeSessionTenantScope(session)).builds?.getBuild(artifact.buildId);
+  const modelPublication = sourceBuild?.artifact?.aliases?.models.length
+    ? await resolveFunctionRuntimeModelPublication(context, session, definition)
+    : undefined;
+  const runId = randomUUID();
+  const modelAuthority = modelPublication
+    ? await context.functionModelAuthority?.admit({request,session,publication:modelPublication,runId})
+    : undefined;
+  if (modelPublication && !modelAuthority) throw new LogicServiceError("Durable original model authority admission is unavailable",503);
   const grant = context.auth!.issueFunctionRuntimeToken(session.user, {
     functionId: definition.id,
-    runId: randomUUID(),
+    runId,
+    ...(modelPublication ? { modelPublication } : {}),
+    ...(modelAuthority ? {modelAuthority:modelAuthority.reference,notAfter:modelAuthority.expiresAt} : {}),
     tenant: routeSessionTenantScope(session),
     ...(projectAuthority ? {
       projectScope: {
@@ -319,6 +339,10 @@ async function functionPlatformRunOptions(
   };
   return {
     principal,
+    modelPrincipal: initiatingPrincipal,
+      modelAccess: session.principal?.id === session.user.userId
+        ? createRouteAipModelAccess(request, context.auth!, session)
+        : undefined,
     objectAccess,
     ...(projectAuthority ? { projectCredential: projectAuthority.projectCredential } : {}),
     brokerClient: {
@@ -387,6 +411,20 @@ function functionRuntimeTokenFunctionId(request: IncomingMessage): string | unde
   } catch {
     return undefined;
   }
+}
+
+/** Called only after primary session authentication verifies the signed grant. */
+function functionRuntimeModelExecution(request:IncomingMessage,actor:string,artifactSha256:string,tenant:{organizationId:string;spaceId:string},projectId?:string,authorityExpiresAt?:string){
+  const header=Array.isArray(request.headers.authorization)?request.headers.authorization[0]:request.headers.authorization;
+  const token=header?.match(/^Bearer\s+(.+)$/iu)?.[1];
+  try{
+    if(!token?.startsWith("fprt1."))throw new Error();
+    const claims=JSON.parse(Buffer.from(token.split(".")[1]!,"base64url").toString("utf8"));
+    const deadline=claims.executionNotAfter??claims.exp;
+    if(typeof claims.functionId!=="string"||!claims.functionId.trim()||typeof claims.runId!=="string"||!claims.runId.trim()||!Number.isSafeInteger(claims.exp)||!Number.isSafeInteger(deadline)||deadline<claims.exp||claims.sub!==actor||claims.org!==tenant.organizationId||claims.space!==tenant.spaceId)throw new Error();
+    const expiry=Math.min(deadline*1000,authorityExpiresAt===undefined?Infinity:Date.parse(authorityExpiresAt));if(!Number.isFinite(expiry))throw new Error();
+    return {...tenant,functionId:claims.functionId,runId:claims.runId,actor,artifactSha256,expiresAt:new Date(expiry).toISOString(),...(projectId?{projectId}:{}),...(claims.modelExecution?{parentExecution:claims.modelExecution}:{})};
+  }catch{throw new LogicServiceError("A verified Function model execution grant is required",403);}
 }
 
 function functionRuntimeBrokerRequest(body: FunctionRuntimeBrokerBody) {
@@ -515,6 +553,16 @@ async function handleLogicRoutesInternal(
 
   if (requestHasApplicationToken(request) && !(request.method === "POST" && url.pathname === "/api/logic/runs")) {
     rejectApplicationTokenForUnsupportedRoute(request, "application token can only run selected Logic functions");
+  }
+
+  if (request.method === "POST" && url.pathname === "/api/logic/runtime-model-token/refresh") {
+    try {
+      const session = await requireRouteSessionUser(request, context.auth);
+      await readJsonBodyWithSchema(request, functionModelRefreshBodySchema);
+      const renewed = await refreshFunctionRuntimeModelToken(request, context, session);
+      sendJson(response, {ok:true,...renewed});
+    } catch (error) {sendJson(response, routeErrorBody(error), routeErrorStatus(error));}
+    return true;
   }
 
   if (request.method === "POST" && url.pathname === "/api/logic/runtime-broker") {
@@ -672,12 +720,19 @@ async function handleLogicRoutesInternal(
         return true;
       }
       if (!broker) throw new LogicServiceError("Function runtime broker is unavailable", 503);
+      const modelSource = body.kind === "model"
+        ? await authorizeFunctionRuntimeModelPublication(request, context, session, body)
+        : undefined;
       const value = await broker.call(
         builds,
         body.buildId,
         body.artifactSha256,
         functionRuntimeBrokerRequest(body),
-        projectAuthority?.principal.id ?? session.user.userId
+        projectAuthority?.principal.id ?? session.user.userId,
+        undefined,
+        modelSource?.modelAccess,
+        modelSource ? functionRuntimeModelExecution(request, session.user.userId, modelSource.publication.artifactSha256, routeSessionTenantScope(session), modelSource.publication.projectId,modelSource.modelAccess.authorityExpiresAt) : undefined,
+        modelSource
       );
       sendJson(response, { ok: true, value });
     } catch (error) {

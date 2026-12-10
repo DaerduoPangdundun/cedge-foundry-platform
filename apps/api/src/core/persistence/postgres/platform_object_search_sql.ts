@@ -51,6 +51,12 @@ function compileCandidateSetExpression(
       .join(` ${operator} `);
   }
   if (expression.mode === "phrase") {
+    if (expression.value.includes("'")) {
+      params.push(escapeRegex(expression.value));
+      return indexedObjectSearchFunctionSql(
+        "platform_search_indexed_object_keys_regex", options, params.length
+      );
+    }
     params.push(`%${escapeLike(expression.value)}%`);
     return indexedObjectSearchFunctionSql(
       "platform_search_indexed_object_keys_like",
@@ -100,6 +106,10 @@ function compileExpression(
     return `(${expression.operands.map((operand) => compileExpression(operand, params, column)).join(operator)})`;
   }
   if (expression.mode === "phrase") {
+    if (expression.value.includes("'")) {
+      params.push(escapeRegex(expression.value));
+      return `(${column} ~ $${params.length})`;
+    }
     params.push(`%${escapeLike(expression.value)}%`);
     return `(${column} like $${params.length} escape '\\')`;
   }
@@ -123,7 +133,7 @@ function wildcardRegex(value: string): string {
 }
 
 function escapeRegex(value: string): string {
-  return value.replace(/[\\^$+.[\]{}|()]/gu, "\\$&");
+  return value.replace(/[\\^$*?+.[\]{}|()]/gu, "\\$&").replaceAll("'", "['\u2018\u2019]");
 }
 
 function escapeLike(value: string): string {

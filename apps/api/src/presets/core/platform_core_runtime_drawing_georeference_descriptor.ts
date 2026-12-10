@@ -1,0 +1,14 @@
+import type {RegisteredToolDescriptor} from "#shared";
+import {DRAWING_GEOREFERENCE_TOOL_NAME} from "#shared/applications";
+
+export const PLATFORM_AGENT_GEOREFERENCE_DRAWING_TOOL:RegisteredToolDescriptor={
+  name:DRAWING_GEOREFERENCE_TOOL_NAME,permission:"read",category:"document",toolboxId:"platform.agent-studio",
+  description:"Fit a manual drawing-to-map registration from 3 to 12 explicit, non-collinear user anchors and an explicit source CRS. Requires the current application/published Agent, a sealed authorized drawing result and its raw file SHA, and the exact source page/crop/rotation frame. The first adapter supports rendered project PDF pages; complete CAD scene bounds require an additional trusted adapter. Returns small source/artifact references, target-CRS residuals and a WGS84 map footprint. It does not infer location, source units, survey accuracy or engineering quantities. It never stores another copy of a drawing/image.",
+  inputSchema:{type:"object",required:["resultId","expectedResultSha256","expectedSourceSha256","registration"],properties:{
+    resultId:{type:"string",format:"uuid"},expectedResultSha256:{type:"string",pattern:"^[a-f0-9]{64}$"},expectedSourceSha256:{type:"string",pattern:"^[a-f0-9]{64}$"},
+    registration:{type:"object",required:["schemaVersion","source","crs","anchors"],additionalProperties:false,properties:{schemaVersion:{const:1},
+      source:{type:"object",required:["sourceSha256","coordinateFrame"],additionalProperties:false,properties:{sourceSha256:{type:"string",pattern:"^[a-f0-9]{64}$"},coordinateFrame:{type:"object",description:"Exact sealed page-points-y-up coordinate frame, including page number/fingerprint, dimensions, effective rotation and crop."}}},
+      crs:{type:"object",required:["id","axisOrder","proj4Definition"],additionalProperties:false,properties:{id:{type:"string",minLength:1,maxLength:120},axisOrder:{type:"string",enum:["easting_northing","longitude_latitude"]},proj4Definition:{type:"string",minLength:1,maxLength:2048,description:"Explicit +proj= definition, datum and units. Grid files/URLs, implicit +init and non-ENU axis declarations are unsupported."}}},
+      anchors:{type:"array",minItems:3,maxItems:12,items:{type:"object",required:["drawing","target"],additionalProperties:false,properties:{drawing:{type:"array",minItems:2,maxItems:2,items:{type:"number"}},target:{type:"array",minItems:2,maxItems:2,items:{type:"number"}}}}}}}}},
+  outputHint:"kind drawing_georeference; quantityEligible=false; registration.source.raw SHA and the complete frame bind the manual anchors. map.cornersWgs84 follows image top-left clockwise corner order. Residuals are target CRS units; no independent survey accuracy is verified. previewArtifact points to the existing authorized sealed PNG, not a duplicate blob."
+};

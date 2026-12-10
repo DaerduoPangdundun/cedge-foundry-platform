@@ -39,9 +39,11 @@ const LazySyncPlanner = lazy(() =>
 
 export function dataConnectionRegistryLoadState(
   dataConnection: DataConnectionRegistryResponse | null,
-  registryError: string | null
-): "loading" | "error" | "ready" {
+  registryError: string | null,
+  hasProjectScope = true
+): "project-required" | "loading" | "error" | "ready" {
   if (dataConnection) return "ready";
+  if (!hasProjectScope) return "project-required";
   return registryError ? "error" : "loading";
 }
 
@@ -353,11 +355,25 @@ export function DataConnectionApp({
     onNavigate("pipeline");
   }
 
-  const registryLoadState = dataConnectionRegistryLoadState(registry, registryError);
+  const routeProjectId = dataConnectionRouteProjectId(currentProjectId);
+  const registryLoadState = dataConnectionRegistryLoadState(registry, registryError, Boolean(routeProjectId));
   if (!registry) {
     return (
       <div className="dc-app dc-home-mode">
-        {registryLoadState === "error" ? (
+        {registryLoadState === "project-required" ? (
+          <Callout
+            className="dc-operation-error"
+            icon="folder-close"
+            title={i18n.t("dataConnection.noProjectSelected")}
+          >
+            <Button
+              icon="folder-open"
+              intent="primary"
+              onClick={() => onNavigate("files")}
+              text={i18n.t("dataConnection.searchAllProjects")}
+            />
+          </Callout>
+        ) : registryLoadState === "error" ? (
           <Callout
             className="dc-operation-error"
             icon="error"

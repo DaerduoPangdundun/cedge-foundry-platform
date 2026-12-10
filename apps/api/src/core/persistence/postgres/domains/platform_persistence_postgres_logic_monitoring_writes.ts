@@ -6,7 +6,7 @@ import type {
   PlatformLogicFunctionMonitoringAlertUpsertOperation,
   PlatformLogicFunctionVersionConfigurationUpsertOperation,
   PlatformLogicFunctionVersionPublishOperation
-} from "../../../../platform/logic/platform_logic_draft_persistence.js";
+} from "../../../../platform/logic/drafts/platform_logic_draft_persistence.js";
 import { setPostgresTenantContext } from "../platform_persistence_postgres_tenant.js";
 import { serializedPostgresJsonbValue } from "../platform_persistence_postgres_jsonb_batches.js";
 

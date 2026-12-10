@@ -7,7 +7,7 @@ import type {
   MarketplaceReleaseReadinessResponse,
   MarketplaceStore,
 } from "../../../shared/types";
-import { formatMarketplaceDate } from "../MarketplaceModel";
+import { formatMarketplaceDate } from "../model/MarketplaceModel";
 import {
   marketplacePublishingDraftKindLabelKey,
   marketplacePublishingDrafts,

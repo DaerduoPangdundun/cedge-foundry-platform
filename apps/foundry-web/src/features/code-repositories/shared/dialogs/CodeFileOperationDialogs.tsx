@@ -36,7 +36,7 @@ export function CodeFileOperationDialogs({
         >
           <section aria-modal="true" className="code-file-dialog" role="dialog">
             <header>
-              <span><Icon icon="edit" /> {i18n.t("code.fileDialog.renameTitle")}</span>
+              <span><Icon icon="edit" /> {i18n.t(renameDialogPath.endsWith("/") ? "code.fileDialog.renameFolderTitle" : "code.fileDialog.renameTitle")}</span>
               <Button aria-label={i18n.t("code.fileDialog.closeRename")} minimal small icon="cross" disabled={renamingFile} onClick={onClose} />
             </header>
             <label>
@@ -52,11 +52,11 @@ export function CodeFileOperationDialogs({
                 }}
               />
             </label>
-            <p>{i18n.t("code.fileDialog.renameHelp")}</p>
+            <p>{i18n.t("code.fileDialog.moveHelp")}</p>
             <footer>
               <Button disabled={renamingFile} onClick={onClose}>{i18n.t("common.cancel")}</Button>
               <Button
-                disabled={!renameDialogValue.trim() || renameDialogValue.trim().replace(/\\/g, "/") === renameDialogPath}
+                disabled={!renameDialogValue.trim() || renameDialogValue.trim().replace(/\\/g, "/") === renameDialogPath.replace(/\/$/, "")}
                 intent="primary"
                 loading={renamingFile}
                 onClick={onRename}
@@ -77,11 +77,11 @@ export function CodeFileOperationDialogs({
         >
           <section aria-modal="true" className="code-file-dialog danger" role="dialog">
             <header>
-              <span><Icon icon="trash" /> {i18n.t("code.fileDialog.deleteTitle")}</span>
+              <span><Icon icon="trash" /> {i18n.t(deleteDialogPath.endsWith("/") ? "code.fileDialog.deleteFolderTitle" : "code.fileDialog.deleteTitle")}</span>
               <Button aria-label={i18n.t("code.fileDialog.closeDelete")} minimal small icon="cross" disabled={deletingFile} onClick={onClose} />
             </header>
             <p><strong>{deleteDialogPath}</strong></p>
-            <p>{i18n.t("code.fileDialog.deleteHelp")}</p>
+            <p>{i18n.t(deleteDialogPath.endsWith("/") ? "code.fileDialog.deleteFolderHelp" : "code.fileDialog.deleteHelp")}</p>
             <footer>
               <Button disabled={deletingFile} onClick={onClose}>{i18n.t("common.cancel")}</Button>
               <Button intent="danger" loading={deletingFile} onClick={onDelete}>

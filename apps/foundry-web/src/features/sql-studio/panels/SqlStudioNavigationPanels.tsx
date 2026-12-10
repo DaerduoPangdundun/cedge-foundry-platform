@@ -2,7 +2,7 @@ import { Button, Icon, InputGroup, Spinner } from "@blueprintjs/core";
 import { useEffect, useState } from "react";
 import type { SqlStudioHistoryItem, SqlStudioTable, SqlStudioWorkspaceResponse as SqlStudioWorkspace } from "#shared/sql-studio";
 import { useI18n } from "../../../i18n/context";
-import { formatDuration } from "../model/sqlStudioFormatters";
+import { formatDuration, formatSqlStudioRowCount } from "../model/sqlStudioFormatters";
 import { historyItemLabel, historySqlPreview } from "../model/sqlStudioHistoryDisplay";
 import type { SqlStudioDatasetTab, SqlStudioWorksheetScope } from "../model/sqlStudioTypes";
 import { CopyField } from "./SqlStudioCopyField";
@@ -139,7 +139,7 @@ export function LineageView({
               <header><Icon icon={selectedNode.kind === "transform" ? "layout" : "database"} /><span><strong>{selectedNode.label}</strong><small>{selectedNode.kind === "transform" ? i18n.t("sqlStudio.lineage.outputDataset") : i18n.t("sqlStudio.lineage.inputDataset")}</small></span></header>
               <dl>
                 {selectedTable?.path ? <div><dt>{i18n.t("sqlStudio.lineage.nodePath")}</dt><dd><CopyField value={selectedTable.path} displayValue={selectedTable.path} iconSize={12} /></dd></div> : null}
-                {selectedTable ? <><div><dt>{i18n.t("sqlStudio.lineage.rowCount")}</dt><dd>{i18n.number(selectedTable.rowCount)}</dd></div><div><dt>{i18n.t("sqlStudio.lineage.columnCount")}</dt><dd>{i18n.number(selectedTable.columns.length)}</dd></div></> : null}
+                {selectedTable ? <><div><dt>{i18n.t("sqlStudio.lineage.rowCount")}</dt><dd>{formatSqlStudioRowCount(selectedTable, i18n)}</dd></div><div><dt>{i18n.t("sqlStudio.lineage.columnCount")}</dt><dd>{i18n.number(selectedTable.columns.length)}</dd></div></> : null}
               </dl>
             </aside>
           ) : null}
@@ -192,8 +192,8 @@ export function HistoryPanel({
           ) : null}
           <StatusFilterButton label={i18n.t("sqlStudio.history.filter")} selected={selectedStatuses} onChange={setSelectedStatuses} />
           <span>{i18n.t("sqlStudio.history.searchCount", {
-            shown: visibleHistory.length.toLocaleString(),
-            total: history.length.toLocaleString()
+            shown: i18n.number(visibleHistory.length),
+            total: i18n.number(history.length)
           })}</span>
         </div>
       ) : null}

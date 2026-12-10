@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import { Button, Icon, Spinner, Tag } from "@blueprintjs/core";
 import type {
   PipelineBuildSettings,
@@ -18,8 +18,10 @@ import {
   pipelineDeployOutputSelectionIds
 } from "../workspace/pipelineDeploySelectionModel";
 import { compactLabel, pipelineOutputSyncIds } from "../graph/pipelineGraphUtils";
-import type { PipelineLocalDeploymentStatus, PipelineNode } from "../core/pipelineTypes";
+import type { PipelineDeployPanelEntryTab, PipelineDeployPanelSession, PipelineLocalDeploymentStatus, PipelineNode } from "../core/pipelineTypes";
+import { defaultPipelineBuildSettings } from "../workspace/pipelineBuildSettingsModel";
 import { PipelineDeployExpectationsReport } from "./PipelineDeployExpectationsReport";
+import { pipelineDeployExpectationFailure } from "./pipelineDeployExpectationsReportModel";
 import { PipelineDeployWriteReport } from "./PipelineDeployWriteReport";
 import { pipelineObjectTypeOutputIssues } from "../outputs/pipelineObjectTypeOutputModel";
 import { pipelineLinkTypeOutputIssues } from "../outputs/pipelineLinkTypeOutputModel";
@@ -36,7 +38,7 @@ import {
 } from "./pipelineDeploymentPresentation";
 import "./styles/PipelineDeployPanel.css";
 
-type PipelineDeployPanelTab = "settings" | "changes" | "buildReport" | "errors";
+type PipelineDeployPanelTab = PipelineDeployPanelEntryTab | "changes" | "errors";
 const DEPLOY_PANEL_DEFAULT_WIDTH = 440;
 const DEPLOY_PANEL_MIN_WIDTH = 360;
 const DEPLOY_PANEL_MAX_WIDTH = 520;
@@ -268,7 +270,7 @@ export type PipelineDeployPanelProps = {
   activeOutputNode: PipelineNode | null;
   buildSettings?: PipelineBuildSettings;
   deployLoading: boolean;
-  deployPanelSessionKey: number;
+  deployPanelSession: PipelineDeployPanelSession;
   deployStarting: boolean;
   deploymentArtifacts?: PipelineDeploymentArtifact[];
   deploymentError?: string | null;
@@ -292,16 +294,19 @@ export type PipelineDeployPanelProps = {
   geotemporalSeriesSyncOutputs?: PipelineGeotemporalSeriesSyncOutputDefinition[];
   outputNodes: PipelineNode[];
   selectedSyncIds: string[];
+  onClose: () => void;
+  onConfigureBuildSettings?: () => void;
   onDeploy: (scope?: PipelineDeploymentScope) => void;
+  onInspectOutput?: (node: PipelineNode) => void;
   onSelectedSyncIdsChange: (syncIds: string[]) => void;
   onViewDeploymentHistory: () => void;
 };
 
 export function PipelineDeployPanel({
   activeOutputNode,
-  buildSettings,
+  buildSettings = defaultPipelineBuildSettings,
   deployLoading,
-  deployPanelSessionKey,
+  deployPanelSession,
   deployStarting,
   deploymentArtifacts = [],
   deploymentError,
@@ -320,16 +325,26 @@ export function PipelineDeployPanel({
   geotemporalSeriesSyncOutputs = [],
   outputNodes,
   selectedSyncIds,
+  onClose,
+  onConfigureBuildSettings,
   onDeploy,
+  onInspectOutput,
   onSelectedSyncIdsChange,
   onViewDeploymentHistory
 }: PipelineDeployPanelProps) {
-  const [activeTab, setActiveTab] = useState<PipelineDeployPanelTab>("settings");
+  const [activeTab, setActiveTab] = useState<PipelineDeployPanelTab>(deploymentError ? "errors" : deployPanelSession.initialTab);
   const [panelWidth, setPanelWidth] = useState(storedPipelineDeployPanelWidth);
   const resizeState = useRef<{ startX: number; startWidth: number } | null>(null);
   useEffect(() => {
-    setActiveTab("settings");
-  }, [deployPanelSessionKey]);
+    setActiveTab(deployPanelSession.initialTab);
+  }, [deployPanelSession]);
+  useEffect(() => {
+    if (deploymentError) setActiveTab("errors");
+  }, [deploymentError, deployPanelSession]);
+  const expectationFailure = pipelineDeployExpectationFailure(deploymentError);
+  const failedOutput = expectationFailure
+    ? outputNodes.find((node) => node.id === expectationFailure.outputLabel)
+    : undefined;
   const deploymentRunning = deploymentStatus === "running";
   const deploymentSucceeded = deploymentStatus === "succeeded";
   const deploymentDirty = deploymentStatus === "dirty";
@@ -535,15 +550,16 @@ export function PipelineDeployPanel({
   if (deploymentRunning) {
     const buildingOutputs = deploymentRunningStage === "building";
     return (
-      <aside className="pipeline-outputs-panel deploy-panel running" aria-live="polite" role="status" style={{ width: panelWidth }}>
+      <aside className="pipeline-outputs-panel deploy-panel running" aria-live="polite" role="status" style={{ "--pipeline-deploy-width": `${panelWidth}px` } as CSSProperties}>
         {resizeHandle}
-        <header>
+        <header className="pipeline-deploy-panel-heading">
           <Icon icon="refresh" />
           <strong>
             {buildingOutputs
               ? i18n.t("pipeline.deployPanel.runningTaskOf", { total: i18n.number(runningOutputCount) })
               : i18n.t("pipeline.deployPanel.initializing")}
           </strong>
+          <Button aria-label={i18n.t("common.close")} icon="cross" minimal onClick={onClose} small />
         </header>
         <div className="pipeline-deploy-content">
           <div className="pipeline-deploy-run-grid">
@@ -577,10 +593,11 @@ export function PipelineDeployPanel({
   }
 
   return (
-    <aside className="pipeline-outputs-panel deploy-panel" style={{ width: panelWidth }}>
+    <aside className="pipeline-outputs-panel deploy-panel" style={{ "--pipeline-deploy-width": `${panelWidth}px` } as CSSProperties}>
       {resizeHandle}
-      <header>
+      <header className="pipeline-deploy-panel-heading">
         <strong>{i18n.t("pipeline.deployPanel.title")}</strong>
+        <Button aria-label={i18n.t("common.close")} icon="cross" minimal onClick={onClose} small />
       </header>
       <div className="pipeline-deploy-content">
         <p>{i18n.t("pipeline.deployPanel.description")}</p>
@@ -673,11 +690,13 @@ export function PipelineDeployPanel({
                 <section className="pipeline-deploy-section">
                   <header>
                     <strong>{i18n.t("pipeline.deployPanel.computeProfile")}</strong>
-                    <Button disabled small>{i18n.t("pipeline.deployPanel.configure")}</Button>
+                    <Button disabled={!onConfigureBuildSettings || deployStarting} onClick={onConfigureBuildSettings} small>
+                      {i18n.t("pipeline.deployPanel.configure")}
+                    </Button>
                   </header>
                   <div className="pipeline-compute-profile">
                     <span>{i18n.t("pipeline.deployPanel.defaultProfile")}</span>
-                    <Tag minimal>{i18n.t("pipeline.deployPanel.extraSmall")}</Tag>
+                    <Tag minimal>{i18n.t(`pipeline.buildSettings.profile.${buildSettings.computeProfile}`)}</Tag>
                   </div>
                 </section>
                 <section className="pipeline-deploy-section">
@@ -705,7 +724,7 @@ export function PipelineDeployPanel({
                             <Icon icon="folder-close" />
                             <strong>{definition.name}</strong>
                             <Tag minimal>
-                              {i18n.t(`pipeline.buildSettings.profile.${definition.computeProfile ?? buildSettings?.computeProfile ?? "medium"}`)}
+                              {i18n.t(`pipeline.buildSettings.profile.${definition.computeProfile ?? buildSettings.computeProfile}`)}
                             </Tag>
                           </div>
                           {groupOutputNodes.map(renderOutputSelection)}
@@ -795,7 +814,21 @@ export function PipelineDeployPanel({
                     <Icon icon="error" />
                     <span>
                       <strong>{i18n.t("pipeline.deployPanel.deploymentFailed")}</strong>
-                      <small>{deploymentError}</small>
+                      {failedOutput && expectationFailure ? (
+                        <>
+                          <small>{failedOutput.label} · {expectationFailure.expectationId}</small>
+                          <small>{expectationFailure.reason}</small>
+                          {onInspectOutput ? (
+                            <Button
+                              icon="properties"
+                              minimal
+                              onClick={() => onInspectOutput(failedOutput)}
+                              small
+                              text={i18n.t("pipeline.deployPanel.openOutputSettings")}
+                            />
+                          ) : null}
+                        </>
+                      ) : <small>{deploymentError}</small>}
                     </span>
                   </div>
                 ) : (

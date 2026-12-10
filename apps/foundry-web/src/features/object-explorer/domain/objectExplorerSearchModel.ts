@@ -1,6 +1,8 @@
 import type { PlatformObjectRecord } from "#shared/objects";
+import { ontologyScopedResourceKey } from "#shared/ontology";
 import type { PlatformSearchResponse } from "../../../shared/types";
 import type { ObjectTypeCardModel, ObjectTypeGroupModel } from "./objectExplorerModel";
+import { objectExplorerTypeForRecord } from "./objectExplorerSelection";
 
 export type ObjectExplorerPlatformResult = PlatformSearchResponse["results"][number];
 
@@ -8,7 +10,7 @@ export function uniqueObjectTypeCards(groups: ObjectTypeGroupModel[]): ObjectTyp
   const cards = new Map<string, ObjectTypeCardModel>();
   for (const group of groups) {
     for (const card of group.objectTypes) {
-      if (!cards.has(card.id)) cards.set(card.id, card);
+      if (!cards.has(card.key)) cards.set(card.key, card);
     }
   }
   return [...cards.values()];
@@ -44,9 +46,14 @@ export function objectExplorerSearchFacets(options: {
   objectRecords: PlatformObjectRecord[];
   platformResults: ObjectExplorerPlatformResult[];
 }) {
+  const cards = uniqueObjectTypeCards(options.groups);
+  const objectTypes = cards.map(card => card.source);
   const recordCounts = new Map<string, number>();
   for (const record of options.objectRecords) {
-    recordCounts.set(record.objectTypeId, (recordCounts.get(record.objectTypeId) ?? 0) + 1);
+    const objectType = objectExplorerTypeForRecord(objectTypes, record);
+    if (!objectType) continue;
+    const key = ontologyScopedResourceKey(objectType);
+    recordCounts.set(key, (recordCounts.get(key) ?? 0) + 1);
   }
 
   const artifactCounts = new Map<string, number>();
@@ -55,11 +62,12 @@ export function objectExplorerSearchFacets(options: {
   }
 
   return {
-    objectTypes: uniqueObjectTypeCards(options.groups)
-      .map((objectType) => ({
-        id: objectType.id,
-        label: objectType.label,
-        count: recordCounts.get(objectType.id) ?? 0
+    objectTypes: cards
+      .map((card) => ({
+        key: card.key,
+        source: card.source,
+        label: card.label,
+        count: recordCounts.get(card.key) ?? 0
       }))
       .filter((objectType) => objectType.count > 0)
       .sort((left, right) => right.count - left.count || left.label.localeCompare(right.label)),

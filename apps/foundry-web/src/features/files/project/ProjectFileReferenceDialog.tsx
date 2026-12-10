@@ -1,4 +1,5 @@
 import { Button, Dialog, HTMLSelect, HTMLTable, Icon, InputGroup, Spinner } from "@blueprintjs/core";
+import { ProjectFolderIcon } from "./ProjectFolderIcon";
 import { useI18n } from "../../../i18n/context";
 import type { useProjectFileReferences } from "./useProjectFileReferences";
 
@@ -50,7 +51,7 @@ export function ProjectFileReferenceDialog({ controller }: ProjectFileReferenceD
             </div>
           ) : !controller.sourceProjects.length ? (
             <div className="project-reference-dialog__state">
-              <Icon icon="folder-close" />
+              <ProjectFolderIcon size={16} />
               <span>{i18n.t("files.references.noSourceProjects")}</span>
             </div>
           ) : !controller.availableResources.length ? (

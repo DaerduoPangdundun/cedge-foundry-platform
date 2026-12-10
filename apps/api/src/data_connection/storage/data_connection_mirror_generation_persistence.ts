@@ -21,6 +21,8 @@ export interface DataConnectionMirrorGenerationBeginInput extends DataConnection
 export interface DataConnectionMirrorGenerationBeginResult {
   generationId: string;
   baseGenerationId?: string;
+  status: Exclude<DataConnectionMirrorGenerationSummary["status"], "aborted">;
+  publishEventCount: number;
 }
 
 export interface DataConnectionMirrorGenerationStageRowsInput extends DataConnectionMirrorGenerationIdentity {
@@ -32,6 +34,7 @@ export interface DataConnectionMirrorGenerationStageRowsResult {
   insertedRows: number;
   updatedRows: number;
   unchangedRows: number;
+  /** Newly staged upserts, including current observations of unchanged rows whose prior event is unavailable. */
   publishEvents: DataConnectionMirroredDatasetRowEventRecord[];
 }
 
@@ -80,9 +83,19 @@ export interface DataConnectionMirrorGenerationAbortInput extends DataConnection
   abortedAt: string;
 }
 
+export interface DataConnectionMirrorGenerationChanges {
+  insertedRows: number;
+  updatedRows: number;
+  unchangedRows: number;
+  deletedRows: number;
+}
+
 export interface DataConnectionMirrorGenerationPersistence {
   begin(input: DataConnectionMirrorGenerationBeginInput): Promise<DataConnectionMirrorGenerationBeginResult>;
+  read(input: DataConnectionMirrorGenerationIdentity): Promise<DataConnectionMirrorGenerationSummary | null>;
+  summarizeChanges(input: DataConnectionMirrorGenerationIdentity & { deletedAt: string }): Promise<DataConnectionMirrorGenerationChanges>;
   stageRows(input: DataConnectionMirrorGenerationStageRowsInput): Promise<DataConnectionMirrorGenerationStageRowsResult>;
+  verifySealedRows(input: DataConnectionMirrorGenerationStageRowsInput): Promise<void>;
   stageDeletes(input: DataConnectionMirrorGenerationStageDeletesInput): Promise<DataConnectionMirrorGenerationStageDeletesResult>;
   seal(input: DataConnectionMirrorGenerationSealInput): Promise<DataConnectionMirrorGenerationSummary>;
   abort(input: DataConnectionMirrorGenerationAbortInput): Promise<void>;

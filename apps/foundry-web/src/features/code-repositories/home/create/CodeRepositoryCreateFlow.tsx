@@ -20,7 +20,8 @@ export function CodeRepositoryCreateFlow({
   projectContext,
   repositoryTemplates,
   onClose,
-  onCreateRepository
+  onCreateRepository,
+  onCreateFreeApplication
 }: {
   creatingRepository: boolean;
   i18n: I18nApi;
@@ -28,6 +29,7 @@ export function CodeRepositoryCreateFlow({
   projectContext: FileExplorerRecord | null;
   repositoryTemplates: FoundryCodeRepositoryTemplate[];
   onClose: () => void;
+  onCreateFreeApplication?: () => void;
   onCreateRepository: (
     card: CodeHomeCard,
     template: FoundryCodeRepositoryTemplate,
@@ -88,7 +90,7 @@ export function CodeRepositoryCreateFlow({
         </Callout>
       ) : null}
       {step === "building" ? (
-        <CodeCreateBuildingStep i18n={i18n} onSelectCard={selectCard} />
+        <CodeCreateBuildingStep i18n={i18n} onSelectCard={selectCard} onCreateFreeApplication={onCreateFreeApplication} />
       ) : null}
 
       {step === "language" && card ? (

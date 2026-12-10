@@ -1,3 +1,4 @@
+import { resourceQueueBoundToProject } from "../../platform/resource-management/resource_management_queue_bindings.js";
 import {
   randomUUID, isDeepStrictEqual,
   summarizeLogicFunctionRuns, PlatformPersistenceEvent,
@@ -84,8 +85,7 @@ import {
   PlatformMemoryLongTurnIngestJobPageOptions, PlatformMemoryLongTurnIngestJobQueuePointerPageOptions,
   PlatformMemorySettingsRecord, PersistedToolResultRecord,
   AiScenarioRunRecord, SqlStudioWorkspaceStateRecord,
-  SqlStudioHistoryItem, PersistedCheckoutIntentRecord,
-  PersistedSubscriptionRecord, PlatformSubscriptionPersistence,
+  SqlStudioHistoryItem,
   PlatformAssetGraphPersistedSnapshot, platformAssetGraphPersistedSnapshot,
   PlatformResourceManagementPersistence, platformAgentJobHasRuntimeContinuationClaimAffinity,
   PlatformAgentProviderUsageState, PlatformAgentRuntimeSessionFileRecord,
@@ -122,7 +122,6 @@ import {
   compareProjectResourceFileMetadata, compareProjectResourceFileCursor,
   compareProjectResourceFileTransaction, compareProjectResourceFileTransactionCursor,
   compareProjectResourceFileBranch, projectResourceFileTransactionViewKey,
-  subscriptionKey, subscriptionCheckoutIntentKey,
   resourceManagementKey, resourceManagementKeyPrefix,
   listMemoryResourceManagementRecords, boundedResourceManagementLimit,
   recordKey, valueKey,
@@ -226,45 +225,20 @@ export function createMemoryPersistenceExtensions(context: MemoryPlatformPersist
     dataConnectionOperations, dataConnectionSourceAccesses, dataConnectionSyncRuns, dataConnectionSyncSnapshots,
     dataConnectionSyncSchedules, dataConnectionSourceMirrors, dataConnectionSourceMirrorRuns, dataConnectionSourceMirrorCheckpoints,
     dataConnectionMirrorSchemaSnapshots, dataConnectionMirrorSchemaReviews, dataConnectionMirroredDatasetRows, dataConnectionMirroredDatasetRowEvents,
-    dataConnectionWriteBackProposals, agentSessions, toolResults, memorySettings,
+    dataConnectionWriteBackProposals, toolResults, memorySettings,
     memoryEntries, memoryProposals, memorySkills, memoryLongTurnIngestJobs,
-    memoryLongTurnIngestJobQueuePointers, scenarioRuns, aipControlSettings, sqlStudioStates,
+    scenarioRuns, aipControlSettings, sqlStudioStates,
     sqlStudioHistory, applicationWorkbenchApps, applicationWorkbenchVersions, modelStudioModels,
     modelStudioTrainingJobs, modelResourceRegistries, platformSecrets, marketplaceInstallations,
     workshopDrafts, workshopPublishedApps, controlPanelApprovals, projectResourceFiles,
     projectResourceFileTransactions, projectResourceFileTransactionViews, projectResourceFileBranches, writeProposals,
-    writeExecutionOutbox, subscriptions, subscriptionCheckoutIntents, resourceManagementAipUsage,
+    writeExecutionOutbox, resourceManagementAipUsage,
     resourceManagementUsage, resourceManagementBudgets, resourceManagementAnomalyDetectors, resourceManagementResourceQueues,
     governedWriteEvents, materializationJobs, pipelineEventReplayGovernanceAlerts, pipelineEventReplayGovernanceRuns,
     status, rememberProjectResourceFileTransaction, appendFoundryConfigTransaction, ontologyDefinitionKey,
     replaceOntologyDefinitions, activateOntologyVersion, replaceOntologyHealthObservations, ontologyDefinitionUsageRows,
     completeMemoryMaterializationJob, upsertMemoryProjectResourceFileBranch,
   } = context;
-  const subscriptionPersistence: PlatformSubscriptionPersistence = {
-    getSubscription: async (namespace, userId) => subscriptions.get(subscriptionKey(namespace, userId)) ?? null,
-    upsertSubscription: async (namespace, record) => {
-      subscriptions.set(subscriptionKey(namespace, record.userId), record);
-    },
-    upsertProviderSubscriptionIfNewer: async (namespace, record) => {
-      const key = subscriptionKey(namespace, record.userId);
-      const existing = subscriptions.get(key);
-      if (existing?.source === "manual_override") return false;
-      const existingTime = Date.parse(existing?.providerEventCreatedAt ?? "");
-      const incomingTime = Date.parse(record.providerEventCreatedAt ?? "");
-      const shouldApply = !existing || !Number.isFinite(existingTime) || (
-        Number.isFinite(incomingTime) && (
-          incomingTime > existingTime ||
-          (incomingTime === existingTime && existing.status !== "canceled" && record.status === "canceled")
-        )
-      );
-      if (!shouldApply) return false;
-      subscriptions.set(key, record);
-      return true;
-    },
-    upsertCheckoutIntent: async (namespace, record) => {
-      subscriptionCheckoutIntents.set(subscriptionCheckoutIntentKey(namespace, record.referenceId), record);
-    }
-  };
   const appendResourceManagementEvent = (
     namespace: string,
     tenant: PlatformTenantScope,
@@ -341,7 +315,7 @@ export function createMemoryPersistenceExtensions(context: MemoryPlatformPersist
       namespace,
       tenant,
       (left, right) => right.updatedAt.localeCompare(left.updatedAt) || right.budgetId.localeCompare(left.budgetId)
-    ),
+    ).filter(row => !tenant.projectId || row.scope.kind === "project" && row.scope.id === tenant.projectId).slice(0, tenant.limit === undefined ? Number.MAX_SAFE_INTEGER : boundedResourceManagementLimit(tenant.limit)),
     upsertBudget: async (namespace, record, options) => {
       const tenant = options.tenant ?? {};
       resourceManagementBudgets.set(resourceManagementKey({ namespace, id: record.budgetId, tenant }), record);
@@ -380,7 +354,8 @@ export function createMemoryPersistenceExtensions(context: MemoryPlatformPersist
       namespace,
       tenant,
       (left, right) => right.updatedAt.localeCompare(left.updatedAt) || right.queueId.localeCompare(left.queueId)
-    ),
+    ).filter(row => !tenant.projectId || resourceQueueBoundToProject(row, tenant.projectId) || (tenant.includeDefaults && row.defaultQueue))
+      .slice(0, tenant.limit === undefined ? Number.MAX_SAFE_INTEGER : boundedResourceManagementLimit(tenant.limit)),
     upsertResourceQueue: async (namespace, record, options) => {
       const tenant = options.tenant ?? {};
       resourceManagementResourceQueues.set(resourceManagementKey({ namespace, id: record.queueId, tenant }), record);
@@ -458,7 +433,6 @@ export function createMemoryPersistenceExtensions(context: MemoryPlatformPersist
     }
   };
   return {
-    subscriptions: subscriptionPersistence,
     resourceManagement: resourceManagementPersistence,
     marketplaceCatalog,
     ontologyManager: {
