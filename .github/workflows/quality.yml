@@ -61,7 +61,7 @@ jobs:
         run: |
           npm --prefix apps/connectors run typecheck
           node --test tools/data/exceljs_compatibility.test.mjs
-          node --import tsx --test tools/quality/public_account_scope.test.mjs
+          node --import tsx --test tools/quality/public_account_scope.test.mjs tools/quality/agent_proxy_lifecycle.test.mjs
           node node_modules/tsx/dist/cli.mjs --tsconfig apps/connectors/tsconfig.json --test apps/connectors/src/service_http.test.ts apps/connectors/src/service_dispatch.test.ts apps/connectors/src/vendors/codebeamer/service.test.ts
       - name: Test the native drawing engine
         run: npm --prefix packages/drawing-document-engine test

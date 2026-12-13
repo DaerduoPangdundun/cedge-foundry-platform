@@ -96,8 +96,30 @@ export function createDataConnectionAgentProxyHub(
     pending.stream.remoteClose(reason);
   };
 
+  const detach = (connection: ProxyConnection, reason: string) => {
+    if (connections.get(connection.agentId) !== connection) return;
+    connections.delete(connection.agentId);
+    for (const id of connection.channels) closeChannel(id, reason, false);
+    connection.channels.clear();
+  };
+
+  // The socket close acknowledgement can arrive after a replacement has connected.
+  // Retire the old session and its tunnels before accepting a replacement.
+  const online = (agentId: string, at: string) => {
+    const connection = connections.get(agentId);
+    if (!connection) return;
+    const expired = Date.parse(at) - Date.parse(connection.lastSeenAt) >= staleAfterMs;
+    if (!expired && connection.socket.readyState === WebSocket.OPEN) return connection;
+    const reason = expired ? "Agent proxy heartbeat expired." : "Agent proxy disconnected.";
+    detach(connection, reason);
+    if (connection.socket.readyState === WebSocket.OPEN) connection.socket.close(1001, reason);
+  };
+
   const handleAgentFrame = (connection: ProxyConnection, frame: DataConnectionAgentProxyAgentFrame) => {
-    connection.lastSeenAt = now();
+    const at = now();
+    if (connections.get(connection.agentId) !== connection || !online(connection.agentId, at)) return;
+    if ("channelId" in frame && !connection.channels.has(frame.channelId)) return;
+    connection.lastSeenAt = at;
     if (frame.kind === "data_connection_agent_proxy_pong") return;
     if (frame.kind === "data_connection_agent_proxy_tunnel_opened") {
       const pending = channels.get(frame.channelId);
@@ -167,8 +189,8 @@ export function createDataConnectionAgentProxyHub(
           socket.close(1008, "Agent proxy hello rejected.");
           return;
         }
-        const existing = connections.get(frame.agentId);
-        if (existing && existing.socket.readyState === WebSocket.OPEN) {
+        const connectedAt = now();
+        if (online(frame.agentId, connectedAt)) {
           send(socket, {
             kind: "data_connection_agent_proxy_rejected",
             code: "duplicate_agent",
@@ -178,7 +200,6 @@ export function createDataConnectionAgentProxyHub(
           return;
         }
         clearTimeout(helloTimer);
-        const connectedAt = now();
         connection = {
           socket,
           agentId: frame.agentId,
@@ -203,20 +224,15 @@ export function createDataConnectionAgentProxyHub(
 
     socket.on("close", () => {
       clearTimeout(helloTimer);
-      if (!connection || connections.get(connection.agentId)?.socket !== socket) return;
-      connections.delete(connection.agentId);
-      for (const channel of [...connection.channels]) closeChannel(channel, "Agent proxy disconnected.", false);
+      if (connection) detach(connection, "Agent proxy disconnected.");
     });
     socket.on("error", () => undefined);
   };
 
   const heartbeat = setInterval(() => {
-    const current = Date.now();
+    const current = now();
     for (const connection of connections.values()) {
-      if (current - Date.parse(connection.lastSeenAt) > staleAfterMs) {
-        connection.socket.close(1001, "Agent proxy heartbeat expired.");
-        continue;
-      }
+      if (!online(connection.agentId, current)) continue;
       send(connection.socket, {
         kind: "data_connection_agent_proxy_ping",
         nonce: randomUUID(),
@@ -237,19 +253,23 @@ export function createDataConnectionAgentProxyHub(
       if (request.policy.mode !== "agent_proxy") {
         throw new Error(`Egress policy ${request.policy.policyId} is not an Agent proxy policy.`);
       }
+      request.signal?.throwIfAborted();
+      const at = now();
       const candidates = request.policy.agentIds
-        .map((agentId) => connections.get(agentId))
+        .map((agentId) => online(agentId, at))
         .filter((candidate): candidate is ProxyConnection => Boolean(candidate))
-          .filter((candidate) => candidate.socket.readyState === WebSocket.OPEN
-          && candidate.capabilities.includes("tcp_tunnel")
+        .filter((candidate) => candidate.capabilities.includes("tcp_tunnel")
           && candidate.channels.size < maxChannelsPerAgent);
       if (!candidates.length) throw new Error(`No online Agent proxy is assigned to egress policy ${request.policy.policyId}.`);
       const connection = candidates[roundRobin++ % candidates.length]!;
       const id = channelId();
-      const stream = new AgentProxyTunnelDuplex(
+      if (channels.has(id)) throw new Error("Agent proxy channel ID already in use.");
+      const stream: AgentProxyTunnelDuplex = new AgentProxyTunnelDuplex(
         id,
         (dataFrame, callback) => send(connection.socket, dataFrame, callback),
-        (reason) => closeChannel(id, reason, true),
+        (reason) => {
+          if (channels.get(id)?.stream === stream) closeChannel(id, reason, true);
+        },
         request.signal,
         maxBufferedBytesPerTunnel
       );
@@ -266,18 +286,36 @@ export function createDataConnectionAgentProxyHub(
         connectTimeoutMs: request.connectTimeoutMs ?? 10_000,
         idleTimeoutMs: request.idleTimeoutMs ?? 60_000
       };
-      send(connection.socket, openFrame);
+      // Before handoff, only the opening promise can report errors to the caller.
+      const openingError = () => {};
+      stream.once("error", openingError);
       try {
-        await stream.opened(request.connectTimeoutMs ?? 10_000);
+        const opened = stream.opened(request.connectTimeoutMs ?? 10_000);
+        const failOpening = (error?: Error) => {
+          if (error && channels.get(id)?.stream === stream) closeChannel(id, error.message, false);
+        };
+        try {
+          send(connection.socket, openFrame, failOpening);
+        } catch (error) {
+          failOpening(error instanceof Error ? error : new Error("Agent proxy open request failed."));
+        }
+        await opened;
+        request.signal?.throwIfAborted();
+        if (channels.get(id)?.stream !== stream) throw new Error("Agent proxy tunnel closed during opening.");
+        stream.off("error", openingError);
         return stream;
       } catch (error) {
-        closeChannel(id, error instanceof Error ? error.message : "Agent proxy tunnel failed to open.", true);
+        if (channels.get(id)?.stream === stream) {
+          closeChannel(id, error instanceof Error ? error.message : "Agent proxy tunnel failed to open.", true);
+        }
+        stream.destroy();
         throw error;
       }
     },
     listAgents() {
       const generatedAt = now();
       const agents: DataConnectionAgentProxyRecord[] = [...connections.values()]
+        .filter((connection) => online(connection.agentId, generatedAt))
         .map((connection) => ({
           agentId: connection.agentId,
           displayName: connection.displayName,
