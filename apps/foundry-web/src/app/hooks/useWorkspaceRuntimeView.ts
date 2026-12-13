@@ -164,7 +164,7 @@ export function workspaceRuntimeStatus(options: {
   const expected = foundryRuntimeDataDependenciesForSection(options.section).map((dependency) =>
     foundryRuntimeDataDependencyLoaded(options.data, dependency, Boolean(options.projectContextId))
   );
-  if (expected.every(Boolean)) return "ready";
+  if (!options.error && expected.every(Boolean)) return "ready";
   if (options.data.runtime || options.data.health) return "partial";
   return "blocked";
 }

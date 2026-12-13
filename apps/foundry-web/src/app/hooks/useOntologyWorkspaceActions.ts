@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { ontologyLinkTypeCandidates, ontologyResourceBinding } from "#shared/ontology";
 import type {
   OntologyWorkingState,
@@ -124,13 +124,27 @@ export function useOntologyWorkspaceActions(options: OntologyWorkspaceActionsOpt
     projectId: options.projectContextId,
     branchId: options.ontologyBranchId ?? "main"
   }), [options.projectContextId, options.ontologyBranchId]);
-  const currentWorkspaceScope = useRef(workspaceScope);
-  currentWorkspaceScope.current = workspaceScope;
-  const previousBranchId = useRef(workspaceScope.branchId);
-  const objectConfigSaveInFlight = useRef(false);
-  const localDraftSaveInFlight = useRef(false);
-  const objectTypeDeleteInFlight = useRef(false);
-  const [saving, setSaving] = useState(false);
+  const currentWorkspaceScope = useRef<typeof workspaceScope | null>(workspaceScope);
+  const previousWorkspaceScope = useRef(workspaceScope);
+  useLayoutEffect(() => {
+    currentWorkspaceScope.current = workspaceScope;
+    return () => { currentWorkspaceScope.current = null; };
+  }, [workspaceScope]);
+  const requests = useMemo(() => ({
+    workingStateRead: 0,
+    objectConfigSaveInFlight: false,
+    localDraftSaveInFlight: false,
+    objectTypeDeleteInFlight: false
+  }), [workspaceScope]);
+  const [pendingSaves, setPendingSaves] = useState({ scope: workspaceScope, count: 0 });
+  const saving = pendingSaves.scope === workspaceScope && pendingSaves.count > 0;
+  function setSaving(pending: boolean) {
+    if (currentWorkspaceScope.current !== workspaceScope) return;
+    setPendingSaves(current => ({
+      scope: workspaceScope,
+      count: Math.max(0, (current.scope === workspaceScope ? current.count : 0) + (pending ? 1 : -1))
+    }));
+  }
   const [reviewChangesOpen, setReviewChangesOpen] = useState(Boolean(options.initialReviewOpen));
   const [reviewFocusDraftIds, setReviewFocusDraftIds] = useState<string[] | null>(null);
   const [reviewChangesError, setReviewChangesError] = useState<string | null>(null);
@@ -159,6 +173,7 @@ export function useOntologyWorkspaceActions(options: OntologyWorkspaceActionsOpt
   const currentDeleteCheck = deleteCheck?.request.scope === workspaceScope ? deleteCheck : null;
 
   function requireCapability(allowed: boolean, permission: string): boolean {
+    if (currentWorkspaceScope.current !== workspaceScope) return false;
     if (allowed) return true;
     options.setWorkspaceNotice({
       message: `This operation requires ${permission} for the current project.`,
@@ -171,21 +186,41 @@ export function useOntologyWorkspaceActions(options: OntologyWorkspaceActionsOpt
   async function refreshOntologyWorkingStates(): Promise<OntologyWorkingState[]> {
     const { projectId, branchId } = workspaceScope;
     if (!projectId || currentWorkspaceScope.current !== workspaceScope) return [];
-    const response = await apiGet<OntologyWorkingStatesResponse>(
-      withProjectIdQuery("/api/ontology/working-states", projectId, branchId)
-    );
-    if (currentWorkspaceScope.current !== workspaceScope) return [];
-    setWorkingStateLoad({ scope: workspaceScope, states: response.workingStates });
-    return response.workingStates;
+    const read = ++requests.workingStateRead;
+    const isCurrent = () => currentWorkspaceScope.current === workspaceScope && read === requests.workingStateRead;
+    try {
+      const response = await apiGet<OntologyWorkingStatesResponse>(
+        withProjectIdQuery("/api/ontology/working-states", projectId, branchId)
+      );
+      if (!isCurrent()) return [];
+      const states = response.workingStates;
+      setWorkingStateLoad(current => {
+        if (!current || current.scope !== workspaceScope) return { scope: workspaceScope, states };
+        // A read can lag the revision just acknowledged by a review write.
+        // Keep removals authoritative and only compare matching proposals.
+        const previous = new Map(current.states.map(state => [state.workingStateId, state]));
+        return { scope: workspaceScope, states: states.map(state => {
+          const known = previous.get(state.workingStateId);
+          return known && known.projectId === state.projectId && known.branchId === state.branchId
+            && known.revision > state.revision ? known : state;
+        }) };
+      });
+      return states;
+    } catch (error) {
+      if (!isCurrent()) return [];
+      throw error;
+    }
   }
 
-  useEffect(() => {
-    if (previousBranchId.current === workspaceScope.branchId) return;
-    previousBranchId.current = workspaceScope.branchId;
+  useLayoutEffect(() => {
+    const previous = previousWorkspaceScope.current;
+    previousWorkspaceScope.current = workspaceScope;
+    // The first project resolution may be opening a deep-linked review.
+    if (previous.branchId === workspaceScope.branchId && (!previous.projectId || previous.projectId === workspaceScope.projectId)) return;
     setReviewChangesOpen(false);
     setReviewFocusDraftIds(null);
     setReviewChangesError(null);
-  }, [workspaceScope.branchId]);
+  }, [workspaceScope]);
 
   useEffect(() => {
     if (importedDraftLoad && !importedDraft) setImportedDraftLoad(undefined);
@@ -501,7 +536,7 @@ export function useOntologyWorkspaceActions(options: OntologyWorkspaceActionsOpt
   }
 
   const handleSaveObjectTypeConfig: SaveObjectTypeConfig = async (objectType, { retainLocalOnFailure = true } = {}) => {
-    if (objectConfigSaveInFlight.current) return { status: "failed", message: options.i18n.t("status.loading") };
+    if (requests.objectConfigSaveInFlight) return { status: "failed", message: options.i18n.t("status.loading") };
     if (!requireCapability(options.capabilities.edit, "ontology.edit")) {
       return { status: "failed", message: options.i18n.t("workspace.platformDraftRequired") };
     }
@@ -519,7 +554,7 @@ export function useOntologyWorkspaceActions(options: OntologyWorkspaceActionsOpt
       localDraft: true,
       editedAt: now
     };
-    objectConfigSaveInFlight.current = true;
+    requests.objectConfigSaveInFlight = true;
     setSaving(true);
     options.setWorkspaceNotice(null);
     try {
@@ -578,15 +613,15 @@ export function useOntologyWorkspaceActions(options: OntologyWorkspaceActionsOpt
       options.setWorkspaceNotice({ message, scope: "ontology", intent: "danger" });
       return { status: "failed", message };
     } finally {
-      objectConfigSaveInFlight.current = false;
+      requests.objectConfigSaveInFlight = false;
       setSaving(false);
     }
   };
 
   async function handleSaveWorkspace() {
-    if (localDraftSaveInFlight.current) return;
+    if (requests.localDraftSaveInFlight) return;
     if (!requireCapability(options.capabilities.edit, "ontology.edit")) return;
-    localDraftSaveInFlight.current = true;
+    requests.localDraftSaveInFlight = true;
     setSaving(true);
     options.setWorkspaceNotice(null);
     try {
@@ -598,7 +633,7 @@ export function useOntologyWorkspaceActions(options: OntologyWorkspaceActionsOpt
       options.setDirty(true);
       options.setWorkspaceNotice(err instanceof Error ? err.message : options.i18n.t("workspace.saveToBackendFailed"));
     } finally {
-      localDraftSaveInFlight.current = false;
+      requests.localDraftSaveInFlight = false;
       setSaving(false);
     }
   }
@@ -658,11 +693,11 @@ export function useOntologyWorkspaceActions(options: OntologyWorkspaceActionsOpt
 
   async function handleCreateObjectTypeDeleteDraft() {
     if (!requireCapability(options.capabilities.edit, "ontology.edit")) return;
-    if (!currentDeleteCheck?.preflight?.canCreateDraft || objectTypeDeleteInFlight.current) return;
+    if (!currentDeleteCheck?.preflight?.canCreateDraft || requests.objectTypeDeleteInFlight) return;
     const { request, preflight } = currentDeleteCheck;
     if (currentWorkspaceScope.current !== request.scope) return;
     const { binding, objectType } = request;
-    objectTypeDeleteInFlight.current = true;
+    requests.objectTypeDeleteInFlight = true;
     setDeleteCheck((current) => current?.request === request ? { ...current, error: undefined } : current);
     setSaving(true);
     options.setWorkspaceNotice(null);
@@ -689,7 +724,7 @@ export function useOntologyWorkspaceActions(options: OntologyWorkspaceActionsOpt
       const error = err instanceof Error ? err.message : options.i18n.t("workspace.objectConfigSaveFailed");
       setDeleteCheck((current) => current?.request === request ? { ...current, error } : current);
     } finally {
-      objectTypeDeleteInFlight.current = false;
+      requests.objectTypeDeleteInFlight = false;
       setSaving(false);
     }
   }
@@ -726,8 +761,8 @@ export function useOntologyWorkspaceActions(options: OntologyWorkspaceActionsOpt
       return;
     }
 
-    if (localDraftSaveInFlight.current) return;
-    localDraftSaveInFlight.current = true;
+    if (requests.localDraftSaveInFlight) return;
+    requests.localDraftSaveInFlight = true;
     setSaving(true);
     options.setWorkspaceNotice(null);
     try {
@@ -740,7 +775,7 @@ export function useOntologyWorkspaceActions(options: OntologyWorkspaceActionsOpt
       setReviewChangesError(message);
       options.setWorkspaceNotice(message);
     } finally {
-      localDraftSaveInFlight.current = false;
+      requests.localDraftSaveInFlight = false;
       setSaving(false);
       if (currentWorkspaceScope.current === workspaceScope) setReviewChangesOpen(true);
     }
@@ -906,6 +941,28 @@ export function useOntologyWorkspaceActions(options: OntologyWorkspaceActionsOpt
     }
   }
 
+  async function refreshUpdatedWorkingState(updated: OntologyWorkingState) {
+    if (currentWorkspaceScope.current !== workspaceScope) return false;
+    setWorkingStateLoad(current => {
+      if (!current || current.scope !== workspaceScope) return current;
+      return {
+        ...current,
+        states: current.states.map(state => state.workingStateId === updated.workingStateId
+          && state.projectId === updated.projectId && state.branchId === updated.branchId && state.revision <= updated.revision
+          ? updated : state)
+      };
+    });
+    await Promise.allSettled([options.refreshFoundryConfig(), refreshOntologyWorkingStates()]);
+    return currentWorkspaceScope.current === workspaceScope;
+  }
+
+  function reportWorkingStateError(error: unknown) {
+    if (currentWorkspaceScope.current !== workspaceScope) return;
+    const message = error instanceof Error ? error.message : options.i18n.t("workspace.draftActionFailed");
+    setReviewChangesError(message);
+    options.setWorkspaceNotice({ message, scope: "ontology", intent: "danger" });
+  }
+
   async function handleRebaseOntologyWorkingState(workingState: OntologyWorkingState) {
     if (!requireCapability(options.capabilities.edit, "ontology.edit")) return;
     const projectId = workingState.projectId ?? options.projectContextId;
@@ -922,15 +979,12 @@ export function useOntologyWorkspaceActions(options: OntologyWorkspaceActionsOpt
         ),
         { expectedRevision: workingState.revision }
       );
-      await options.refreshFoundryConfig();
-      await refreshOntologyWorkingStates();
+      if (!await refreshUpdatedWorkingState(response.workingState)) return;
       options.setWorkspaceNotice(options.i18n.t("workspace.ontologyWorkingStateRebased", {
         title: response.workingState.title
       }));
     } catch (error) {
-      const message = error instanceof Error ? error.message : options.i18n.t("workspace.draftActionFailed");
-      setReviewChangesError(message);
-      options.setWorkspaceNotice({ message, scope: "ontology", intent: "danger" });
+      reportWorkingStateError(error);
     } finally {
       setSaving(false);
     }
@@ -960,8 +1014,7 @@ export function useOntologyWorkspaceActions(options: OntologyWorkspaceActionsOpt
           expectedRevision: workingState.revision
         }
       );
-      await options.refreshFoundryConfig();
-      await refreshOntologyWorkingStates();
+      if (!await refreshUpdatedWorkingState(response.workingState)) return;
       options.setWorkspaceNotice({
         message: options.i18n.t(
           decision === "approved"
@@ -973,9 +1026,7 @@ export function useOntologyWorkspaceActions(options: OntologyWorkspaceActionsOpt
         intent: decision === "approved" ? "success" : "warning"
       });
     } catch (error) {
-      const message = error instanceof Error ? error.message : options.i18n.t("workspace.draftActionFailed");
-      setReviewChangesError(message);
-      options.setWorkspaceNotice({ message, scope: "ontology", intent: "danger" });
+      reportWorkingStateError(error);
     } finally {
       setSaving(false);
     }
@@ -1005,8 +1056,7 @@ export function useOntologyWorkspaceActions(options: OntologyWorkspaceActionsOpt
           expectedRevision: workingState.revision
         } satisfies OntologyWorkingStateResourceReviewBatchRequest
       );
-      await options.refreshFoundryConfig();
-      await refreshOntologyWorkingStates();
+      if (!await refreshUpdatedWorkingState(reviewed)) return;
       options.setWorkspaceNotice({
         message: options.i18n.t("workspace.ontologyAdministrativeApprovalComplete", {
           title: reviewed.title,
@@ -1016,9 +1066,7 @@ export function useOntologyWorkspaceActions(options: OntologyWorkspaceActionsOpt
         intent: "success"
       });
     } catch (error) {
-      const message = error instanceof Error ? error.message : options.i18n.t("workspace.draftActionFailed");
-      setReviewChangesError(message);
-      options.setWorkspaceNotice({ message, scope: "ontology", intent: "danger" });
+      reportWorkingStateError(error);
     } finally {
       setSaving(false);
     }
@@ -1050,8 +1098,7 @@ export function useOntologyWorkspaceActions(options: OntologyWorkspaceActionsOpt
           expectedRevision: workingState.revision
         }
       );
-      await options.refreshFoundryConfig();
-      await refreshOntologyWorkingStates();
+      if (!await refreshUpdatedWorkingState(response.workingState)) return;
       options.setWorkspaceNotice({
         message: options.i18n.t("workspace.ontologyConflictsResolved", {
           title: response.workingState.title,
@@ -1061,9 +1108,7 @@ export function useOntologyWorkspaceActions(options: OntologyWorkspaceActionsOpt
         intent: "success"
       });
     } catch (error) {
-      const message = error instanceof Error ? error.message : options.i18n.t("workspace.draftActionFailed");
-      setReviewChangesError(message);
-      options.setWorkspaceNotice({ message, scope: "ontology", intent: "danger" });
+      reportWorkingStateError(error);
     } finally {
       setSaving(false);
     }
@@ -1080,7 +1125,7 @@ export function useOntologyWorkspaceActions(options: OntologyWorkspaceActionsOpt
     setReviewChangesError(null);
     options.setWorkspaceNotice(null);
     try {
-      await apiPost<OntologyWorkingStateResponse>(
+      const response = await apiPost<OntologyWorkingStateResponse>(
         withProjectIdQuery(
           `/api/ontology/working-states/${encodeURIComponent(workingState.workingStateId)}/schema-migration-plan`,
           projectId,
@@ -1088,6 +1133,7 @@ export function useOntologyWorkspaceActions(options: OntologyWorkspaceActionsOpt
         ),
         { instructions, expectedRevision: workingState.revision }
       );
+      if (currentWorkspaceScope.current !== workspaceScope) return;
       await apiPost(
         withProjectIdQuery(
           `/api/foundry-config/drafts/${encodeURIComponent(workingState.workingStateId)}/validate`,
@@ -1096,8 +1142,7 @@ export function useOntologyWorkspaceActions(options: OntologyWorkspaceActionsOpt
         ),
         {}
       );
-      await options.refreshFoundryConfig();
-      await refreshOntologyWorkingStates();
+      if (!await refreshUpdatedWorkingState(response.workingState)) return;
       options.setWorkspaceNotice({
         message: options.i18n.t("workspace.ontologySchemaMigrationPlanSaved", {
           title: workingState.title,
@@ -1107,9 +1152,7 @@ export function useOntologyWorkspaceActions(options: OntologyWorkspaceActionsOpt
         intent: "success"
       });
     } catch (error) {
-      const message = error instanceof Error ? error.message : options.i18n.t("workspace.draftActionFailed");
-      setReviewChangesError(message);
-      options.setWorkspaceNotice({ message, scope: "ontology", intent: "danger" });
+      reportWorkingStateError(error);
     } finally {
       setSaving(false);
     }

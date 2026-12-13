@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type SetStateAction } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type SetStateAction } from "react";
 import { ApiError, apiGet } from "../../shared/api";
 import { withProjectIdQuery } from "../../shared/project-query";
 import { TOOLBOX_REGISTRY_PATH } from "../../shared/tool-registry";
@@ -39,7 +39,8 @@ export const FOUNDRY_ONTOLOGY_LOAD_TIMEOUT_MS = 30_000;
 export const FOUNDRY_ONTOLOGY_LOAD_RETRY_DELAY_MS = 350;
 
 type FoundryRuntimeDataPatch = Partial<FoundryData>;
-type FoundryRuntimeDataScope = { projectId: string; branchId: string };
+type RuntimeVisit = { project: { id: string }; branchId: string };
+type FoundryRuntimeDataScope = { visit: RuntimeVisit; requestId: number };
 const EMPTY_LOCAL_DRAFTS: LocalObjectType[] = [];
 export type FoundryRuntimeDataDependency =
   | "runtimeCapabilities"
@@ -365,9 +366,25 @@ export function useFoundryRuntimeData(options: {
   const [data, setData] = useState<FoundryData>(emptyFoundryData);
   const [dataScope, setDataScope] = useState<FoundryRuntimeDataScope | null>(null);
   const [settledOntologyRouteLoads, setSettledOntologyRouteLoads] = useState<Partial<Record<OntologyRouteDependency, number>>>({});
-  const activeBranchRef = useRef(branchId);
-  activeBranchRef.current = branchId;
-  const runtimeScopeLoaded = dataScope?.projectId === projectId && dataScope.branchId === branchId;
+  const enabled = options.projectContextInitialized;
+  // Reopening the same id starts a new visit even if the intervening project's
+  // metadata never arrived. Branches can share a project's published registry.
+  const projectVisit = useMemo(() => ({ id: projectId }), [enabled, projectId]);
+  const visit = useMemo(() => ({ project: projectVisit, branchId }), [projectVisit, branchId]);
+  const activeVisit = useRef<RuntimeVisit | null>(visit);
+  useLayoutEffect(() => {
+    activeVisit.current = visit;
+    return () => { activeVisit.current = null; };
+  }, [visit]);
+  const runtimeScopeLoaded = enabled && dataScope?.visit === visit;
+  // Render a new location immediately, without exposing the previous project's
+  // registries while its replacement metadata is pending or unavailable.
+  const visibleData = useMemo(() => {
+    if (!enabled || dataScope?.visit.project !== projectVisit) return emptyFoundryData();
+    if (!runtimeScopeLoaded && data.foundryConfig) return { ...data, foundryConfig: null };
+    return data;
+  }, [enabled, dataScope, projectVisit, runtimeScopeLoaded, data]);
+  const lastSectionScope = useRef<FoundryRuntimeDataScope | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [localDraftsByBranch, setLocalDraftsByBranch] = useState(() => new Map([["main", readLocalDraftObjects()]]));
@@ -405,6 +422,7 @@ export function useFoundryRuntimeData(options: {
     options?: {
       dependency?: FoundryRuntimeDataDependency;
       reportError?: boolean;
+      onError?: (error: unknown) => void;
       retryAttempts?: number;
       retryDelayMs?: number;
       timeoutMs?: number;
@@ -422,11 +440,12 @@ export function useFoundryRuntimeData(options: {
       options?.retryDelayMs,
       signal
     ).then((value) => {
-      if (signal.aborted) return null;
+      if (signal.aborted || activeVisit.current !== visit) return null;
       if (options?.reportError && options.dependency) clearDependencyError(options.dependency);
       return value;
     }).catch((error) => {
-      if (signal.aborted) return null;
+      if (signal.aborted || activeVisit.current !== visit) return null;
+      options?.onError?.(error);
       if (options?.reportError && options.dependency) {
         reportDependencyError(options.dependency, error);
       }
@@ -440,7 +459,7 @@ export function useFoundryRuntimeData(options: {
     patch: FoundryRuntimeDataPatch,
     signal?: AbortSignal
   ) => {
-    if (signal?.aborted || !options.isCurrentLoadRequest(requestId, requestProjectId)) return;
+    if (signal?.aborted || activeVisit.current !== visit || !options.isCurrentLoadRequest(requestId, requestProjectId)) return;
     setData((current) => mergeFoundryRuntimeDataPatch(current, patch));
   };
 
@@ -458,24 +477,20 @@ export function useFoundryRuntimeData(options: {
     requestId: number,
     requestProjectId: string,
     foundryConfig: FoundryConfigWorkspaceResponse | null,
-    signal: AbortSignal
+    signal: AbortSignal,
+    resetDirty: boolean
   ): Promise<void> => {
-    if (!foundryConfig || signal.aborted || !options.isCurrentLoadRequest(requestId, requestProjectId)) return;
+    const isCurrentRequest = () => !signal.aborted && activeVisit.current === visit
+      && options.isCurrentLoadRequest(requestId, requestProjectId);
+    if (!foundryConfig || !isCurrentRequest()) return;
     const { draftActionTypesFromWorkspace, draftObjectsFromWorkspace } = await import("../../shared/foundry-draft-model");
-    if (signal.aborted || !options.isCurrentLoadRequest(requestId, requestProjectId)) return;
+    if (!isCurrentRequest()) return;
     const backendDraftObjects = draftObjectsFromWorkspace(foundryConfig);
     setDraftActionTypes(draftActionTypesFromWorkspace(foundryConfig));
-    if (backendDraftObjects.length || foundryConfig) {
-      setLocalDraftObjects((current) => {
-        return replaceDraftObjectsForProject(current, requestProjectId, backendDraftObjects);
-      });
-      const latestDraft = backendDraftObjects[0];
-      const latestSavedAt = latestDraft?.editedAt ?? foundryConfig.latestPublished?.latestPublishedAt;
-      if (typeof latestSavedAt === "string") {
-        setSavedAt(latestSavedAt);
-      }
-      setDirty(false);
-    }
+    setLocalDraftObjects((current) => replaceDraftObjectsForProject(current, requestProjectId, backendDraftObjects));
+    const lastPublishedAt = foundryConfig.latestPublished?.latestPublishedAt;
+    setSavedAt(backendDraftObjects[0]?.editedAt ?? (typeof lastPublishedAt === "string" ? lastPublishedAt : null));
+    if (resetDirty) setDirty(false);
     applyPatch(requestId, requestProjectId, { foundryConfig }, signal);
   };
 
@@ -485,9 +500,10 @@ export function useFoundryRuntimeData(options: {
     requestId: number,
     requestProjectId: string,
     reportError: boolean,
-    signal: AbortSignal
-  ): Promise<void> {
-    if (signal.aborted || !options.isCurrentLoadRequest(requestId, requestProjectId)) return;
+    signal: AbortSignal,
+    mode: "section" | "manager" | "mutation" = "section"
+  ): Promise<FoundryRuntimeDataPatch | void> {
+    if (signal.aborted || activeVisit.current !== visit || !options.isCurrentLoadRequest(requestId, requestProjectId)) return;
     if (!requestProjectId && PROJECT_SCOPED_RUNTIME_DATA_DEPENDENCIES.has(dependency)) {
       clearDependencyError(dependency);
       return;
@@ -525,41 +541,38 @@ export function useFoundryRuntimeData(options: {
       }
       case "ontology": {
         const enabled = hasRuntimeService(runtime, "ontology");
+        let failure: unknown;
+        const readOptions = {
+          retryAttempts: mode === "mutation" ? 1 : 2,
+          timeoutMs: FOUNDRY_ONTOLOGY_LOAD_TIMEOUT_MS,
+          onError: (error: unknown) => { failure ??= error; }
+        };
         const [ontology, ontologyCatalog] = await Promise.all([
           optionalGet<OntologyRegistryResponse>(
             enabled,
             withProjectIdQuery("/api/ontology", requestProjectId),
             signal,
-            {
-              dependency,
-              reportError: false,
-              retryAttempts: 2,
-              timeoutMs: FOUNDRY_ONTOLOGY_LOAD_TIMEOUT_MS
-            }
+            readOptions
           ),
           optionalGet<OntologyCatalogResponse>(
             enabled,
             withProjectIdQuery("/api/ontology/catalog", requestProjectId),
             signal,
-            {
-              dependency,
-              reportError: false,
-              retryAttempts: 2,
-              timeoutMs: FOUNDRY_ONTOLOGY_LOAD_TIMEOUT_MS
-            }
+            readOptions
           )
         ]);
-        if (!signal.aborted && (ontology || ontologyCatalog)) {
+        if (signal.aborted || activeVisit.current !== visit || !options.isCurrentLoadRequest(requestId, requestProjectId)) return;
+        const versionMismatch = ontology?.version && ontologyCatalog?.baseVersion && ontology.version !== ontologyCatalog.baseVersion;
+        if (versionMismatch) {
+          if (reportError) reportDependencyError(dependency, new Error("Ontology registry and catalog versions do not match."));
+        } else if (ontology && ontologyCatalog) {
           clearDependencyError(dependency);
-          applyPatch(requestId, requestProjectId, {
-            ...(ontology ? { ontology } : {}),
-            ...(ontologyCatalog ? { ontologyCatalog } : {})
-          }, signal);
-        } else if (!signal.aborted && enabled && reportError) {
-          reportDependencyError(dependency, new Error("Ontology registry and catalog are unavailable."));
+          applyPatch(requestId, requestProjectId, { ontology, ontologyCatalog }, signal);
+        } else if (enabled && reportError) {
+          reportDependencyError(dependency, failure ?? new Error("Ontology registry or catalog is unavailable."));
         }
         markOntologyRouteLoadSettled(dependency, requestId, requestProjectId, signal);
-        return;
+        return !versionMismatch && ontology && ontologyCatalog ? { ontology, ontologyCatalog } : undefined;
       }
       case "actions": {
         const actions = await optionalGet<ActionTypeRegistryResponse>(
@@ -570,7 +583,7 @@ export function useFoundryRuntimeData(options: {
         );
         if (actions) applyPatch(requestId, requestProjectId, { actions }, signal);
         markOntologyRouteLoadSettled(dependency, requestId, requestProjectId, signal);
-        return;
+        return { actions };
       }
       case "toolboxes": {
         const toolboxes = await optionalGet<ToolboxResponse>(hasRuntimeService(runtime, "tools"), TOOLBOX_REGISTRY_PATH, signal, {
@@ -581,15 +594,17 @@ export function useFoundryRuntimeData(options: {
         return;
       }
       case "foundryConfig": {
+        let failure: unknown;
         const foundryConfig = await optionalGet<FoundryConfigWorkspaceResponse>(
           hasRuntimeService(runtime, "foundryConfig") && Boolean(requestProjectId),
           withProjectIdQuery("/api/foundry-config/workspace", requestProjectId, options.ontologyBranchId),
           signal,
-          { dependency, reportError }
+          { dependency, reportError, onError: error => { failure = error; } }
         );
-        await applyFoundryConfig(requestId, requestProjectId, foundryConfig, signal);
+        await applyFoundryConfig(requestId, requestProjectId, foundryConfig, signal, mode === "section");
         markOntologyRouteLoadSettled(dependency, requestId, requestProjectId, signal);
-        return;
+        if (mode === "mutation" && failure && !signal.aborted) throw failure;
+        return { foundryConfig };
       }
       case "dataConnection": {
         const dataConnection = await optionalGet<FoundryData["dataConnection"]>(
@@ -610,7 +625,7 @@ export function useFoundryRuntimeData(options: {
         );
         if (logic) applyPatch(requestId, requestProjectId, { logic }, signal);
         markOntologyRouteLoadSettled(dependency, requestId, requestProjectId, signal);
-        return;
+        return { logic };
       }
       case "aipControl": {
         const aipControl = await optionalGet<FoundryData["aipControl"]>(
@@ -650,7 +665,8 @@ export function useFoundryRuntimeData(options: {
     requestId: number,
     requestProjectId: string,
     dependencies: readonly FoundryRuntimeDataDependency[],
-    reportErrors = false
+    reportErrors = false,
+    mode: "section" | "manager" = "section"
   ): Promise<void> {
     const branchId = options.ontologyBranchId ?? "main";
     const scopeKey = foundryRuntimeDataRequestScopeKey(requestId, requestProjectId, branchId);
@@ -659,7 +675,9 @@ export function useFoundryRuntimeData(options: {
         foundryRuntimeDataDependencyRequestKey(dependency, requestId, requestProjectId, branchId),
         scopeKey,
         dependency,
-        (signal) => loadRuntimeDataDependency(dependency, runtime, requestId, requestProjectId, reportErrors, signal)
+        async (signal) => {
+          await loadRuntimeDataDependency(dependency, runtime, requestId, requestProjectId, reportErrors, signal, mode);
+        }
       );
     await Promise.all(dependencies.map((dependency) =>
       loadOnce(dependency)
@@ -672,7 +690,7 @@ export function useFoundryRuntimeData(options: {
     if (failedDependency && !dependencies.includes(failedDependency)) {
       clearDependencyError(failedDependency);
     }
-    if (!data.runtime || !runtimeScopeLoaded || !options.projectContextInitialized) return;
+    if (!data.runtime || !runtimeScopeLoaded || activeVisit.current !== visit) return;
     const requestProjectId = options.projectContext?.id ?? "";
     const requestId = options.loadRequestIdRef.current;
     dependencyRequestsRef.current.retainOnly(
@@ -685,8 +703,21 @@ export function useFoundryRuntimeData(options: {
     await loadRuntimeDataDependencies(data.runtime, requestId, requestProjectId, missingDependencies, true);
   }
 
+  // The shell owns initial loading and section changes. Revalidate the
+  // current section after a reload that leaves runtimeScopeLoaded true.
+  useEffect(() => {
+    if (!dataScope || !runtimeScopeLoaded || !data.runtime) return;
+    const previous = lastSectionScope.current;
+    lastSectionScope.current = dataScope;
+    if (previous?.visit !== visit || previous.requestId === dataScope.requestId) return;
+    if (!options.isCurrentLoadRequest(dataScope.requestId, projectId)) return;
+    const dependencies = foundryRuntimeDataDependenciesForSection(options.section)
+      .filter(dependency => dependency !== "runtimeCapabilities");
+    void loadRuntimeDataDependencies(data.runtime, dataScope.requestId, projectId, dependencies, true);
+  }, [dataScope, runtimeScopeLoaded, data.runtime, options.section, visit, projectId]);
+
   async function loadAipControl(): Promise<void> {
-    if (!data.runtime || !options.projectContextInitialized) return;
+    if (!data.runtime || !runtimeScopeLoaded || activeVisit.current !== visit) return;
     const requestProjectId = options.projectContext?.id ?? "";
     const requestId = options.loadRequestIdRef.current;
     if (foundryRuntimeDataDependencyLoaded(data, "aipControl", Boolean(requestProjectId))) return;
@@ -694,7 +725,9 @@ export function useFoundryRuntimeData(options: {
   }
 
   async function load() {
+    if (!enabled || activeVisit.current !== visit) return;
     const requestProjectId = options.projectContext?.id ?? "";
+    if (!options.isCurrentProjectScope(requestProjectId)) return;
     const requestId = options.loadRequestIdRef.current + 1;
     options.loadRequestIdRef.current = requestId;
     runtimeMetadataControllerRef.current?.abort();
@@ -707,12 +740,12 @@ export function useFoundryRuntimeData(options: {
     try {
       const runtime = await loadRuntimeMetadata(metadataController.signal);
       if (metadataController.signal.aborted || !options.isCurrentLoadRequest(requestId, requestProjectId)) return;
-      const preserveProjectData = dataScope?.projectId === requestProjectId;
+      const preserveProjectData = dataScope?.visit.project === projectVisit;
       setData((current) => foundryRuntimeDataForRuntimeRefresh(current, runtime, preserveProjectData, runtimeScopeLoaded));
       if (!runtimeScopeLoaded) setDraftActionTypes([]);
-      setDataScope({ projectId: requestProjectId, branchId });
+      setDataScope({ visit, requestId });
     } catch (err) {
-      if (options.isCurrentLoadRequest(requestId, requestProjectId)) {
+      if (!metadataController.signal.aborted && options.isCurrentLoadRequest(requestId, requestProjectId)) {
         setError(err instanceof Error ? err.message : "Failed to load configuration");
       }
     } finally {
@@ -733,95 +766,54 @@ export function useFoundryRuntimeData(options: {
     };
   }, [options.projectContext?.id, options.ontologyBranchId]);
 
-  async function refreshFoundryConfig(): Promise<FoundryConfigWorkspaceResponse | null> {
-    if (!data.runtime || !options.projectContextInitialized || !hasRuntimeService(data.runtime, "foundryConfig")) return null;
+  // A successful write makes all older reads of that dependency obsolete.
+  // Replace only that read, leaving independent project requests in flight.
+  async function refreshAfterMutation<K extends OntologyRouteDependency>(dependency: K): Promise<FoundryData[K] | null> {
+    const runtime = visibleData.runtime;
     const requestProjectId = options.projectContext?.id ?? "";
     if (!requestProjectId) return null;
+    if (!runtime || !runtimeScopeLoaded || !dataScope || !hasRuntimeService(runtime, dependency)) return null;
     const requestId = options.loadRequestIdRef.current;
-    const isCurrentRequest = () => activeBranchRef.current === branchId
-      && options.isCurrentLoadRequest(requestId, requestProjectId);
-    if (!isCurrentRequest()) return null;
-    const foundryConfig = await apiGet<FoundryConfigWorkspaceResponse>(
-      withProjectIdQuery("/api/foundry-config/workspace", requestProjectId, branchId)
+    const current = () => activeVisit.current === visit && options.isCurrentLoadRequest(requestId, requestProjectId);
+    if (!current()) return null;
+    const key = foundryRuntimeDataDependencyRequestKey(dependency, requestId, requestProjectId, branchId);
+    const coordinator = dependencyRequestsRef.current;
+    coordinator.cancel(key);
+    let result: FoundryRuntimeDataPatch = {};
+    let failure: unknown;
+    await coordinator.run(
+      key, foundryRuntimeDataRequestScopeKey(requestId, requestProjectId, branchId), dependency,
+      async signal => {
+        try {
+          const patch = await loadRuntimeDataDependency(dependency, runtime, requestId, requestProjectId, true, signal, "mutation");
+          if (patch && !signal.aborted) result = patch;
+        } catch (error) {
+          if (!signal.aborted) failure = error;
+        }
+      }
     );
-    if (!isCurrentRequest()) return null;
-    const { draftActionTypesFromWorkspace, draftObjectsFromWorkspace } = await import("../../shared/foundry-draft-model");
-    if (!isCurrentRequest()) return null;
-    setData((current) => ({ ...current, foundryConfig }));
-    const backendDraftObjects = draftObjectsFromWorkspace(foundryConfig);
-    setDraftActionTypes(draftActionTypesFromWorkspace(foundryConfig));
-    setLocalDraftObjects((current) => {
-      return replaceDraftObjectsForProject(current, requestProjectId, backendDraftObjects);
-    });
-    const latestDraft = backendDraftObjects[0];
-    if (latestDraft?.editedAt) {
-      setSavedAt(latestDraft.editedAt);
-    }
-    return foundryConfig;
-  }
-
-  async function refreshOntologyRegistry(): Promise<OntologyRegistryResponse | null> {
-    if (!data.runtime || !options.projectContextInitialized || !hasRuntimeService(data.runtime, "ontology")) return null;
-    const requestProjectId = options.projectContext?.id ?? "";
-    const [ontology, ontologyCatalog] = await Promise.all([
-      apiGet<OntologyRegistryResponse>(withProjectIdQuery("/api/ontology", requestProjectId)).catch(() => null),
-      apiGet<OntologyCatalogResponse>(withProjectIdQuery("/api/ontology/catalog", requestProjectId)).catch(() => null)
-    ]);
-    if (!options.isCurrentProjectScope(requestProjectId)) return null;
-    if (ontology || ontologyCatalog) {
-      setData((current) => ({
-        ...current,
-        ...(ontology ? { ontology } : {}),
-        ...(ontologyCatalog ? { ontologyCatalog } : {})
-      }));
-    }
-    return ontology;
-  }
-
-  async function refreshActionTypeRegistry(): Promise<ActionTypeRegistryResponse | null> {
-    if (!data.runtime || !options.projectContextInitialized || !hasRuntimeService(data.runtime, "actions")) return null;
-    const requestProjectId = options.projectContext?.id ?? "";
-    const actions = await apiGet<ActionTypeRegistryResponse>(
-      withProjectIdQuery("/api/action-types", requestProjectId)
-    ).catch(() => null);
-    if (!options.isCurrentProjectScope(requestProjectId)) return null;
-    if (actions) {
-      setData((current) => ({ ...current, actions }));
-    }
-    return actions;
-  }
-
-  async function refreshLogicRegistry(): Promise<LogicRegistryResponse | null> {
-    if (!data.runtime || !options.projectContextInitialized || !hasRuntimeService(data.runtime, "logic")) return null;
-    const requestProjectId = options.projectContext?.id ?? "";
-    if (!requestProjectId) return null;
-    const logic = await apiGet<LogicRegistryResponse>(
-      withProjectIdQuery("/api/logic/functions", requestProjectId)
-    ).catch(() => null);
-    if (!options.isCurrentProjectScope(requestProjectId)) return null;
-    if (logic) {
-      setData((current) => ({ ...current, logic }));
-    }
-    return logic;
+    if (!current()) return null;
+    if (failure) throw failure;
+    return result[dependency] ?? null;
   }
 
   async function refreshOntologyManager(): Promise<void> {
-    if (!data.runtime || !options.projectContextInitialized) return;
-    const requestProjectId = options.projectContext?.id ?? "";
+    if (!data.runtime || !runtimeScopeLoaded || !projectId || !dataScope || activeVisit.current !== visit) return;
+    const requestId = options.loadRequestIdRef.current;
+    if (!options.isCurrentProjectScope(projectId)) return;
+    if (requestId !== dataScope.requestId && error && !errorDependencyRef.current) {
+      // A failed metadata refresh leaves the last good registries on screen.
+      // Retry metadata first so the new dependency requests have a live scope.
+      if (!runtimeMetadataControllerRef.current) await load();
+      return;
+    }
     setRefreshing(true);
     try {
-      await Promise.all([
-        refreshOntologyRegistry(),
-        refreshActionTypeRegistry(),
-        refreshLogicRegistry(),
-        hasRuntimeService(data.runtime, "foundryConfig")
-          ? refreshFoundryConfig().catch(() => null)
-          : Promise.resolve(null)
-      ]);
+      await loadRuntimeDataDependencies(data.runtime, requestId, projectId, [
+        "ontology", "actions", "logic", "foundryConfig"
+      ], true, "manager");
     } finally {
-      if (options.isCurrentProjectScope(requestProjectId)) {
-        setRefreshing(false);
-      }
+      if (activeVisit.current === visit && options.isCurrentLoadRequest(requestId, projectId)) setRefreshing(false);
     }
   }
 
@@ -837,7 +829,7 @@ export function useFoundryRuntimeData(options: {
     : error;
 
   return {
-    data: runtimeScopeLoaded || !data.foundryConfig ? data : { ...data, foundryConfig: null },
+    data: visibleData,
     draftActionTypes: runtimeScopeLoaded ? draftActionTypes : [],
     dirty,
     error: sectionError,
@@ -847,11 +839,11 @@ export function useFoundryRuntimeData(options: {
     localDraftObjects,
     ontologyRouteDependencySettled: (dependency: OntologyRouteDependency) =>
       settledOntologyRouteLoads[dependency] === options.loadRequestIdRef.current,
-    refreshActionTypeRegistry,
-    refreshFoundryConfig,
-    refreshLogicRegistry,
+    refreshActionTypeRegistry: () => refreshAfterMutation("actions"),
+    refreshFoundryConfig: () => refreshAfterMutation("foundryConfig"),
+    refreshLogicRegistry: () => refreshAfterMutation("logic"),
     refreshOntologyManager,
-    refreshOntologyRegistry,
+    refreshOntologyRegistry: () => refreshAfterMutation("ontology"),
     refreshing,
     rememberDraftObject,
     runtimeScopeLoaded,

@@ -42,6 +42,11 @@ export class FoundryRuntimeRequestCoordinator<TDependency extends string> {
     }
   }
 
+  cancel(key: string): void {
+    const entry = this.entries.get(key);
+    if (entry) this.cancelEntry(key, entry);
+  }
+
   cancelAll(): void {
     for (const [key, entry] of this.entries) this.cancelEntry(key, entry);
   }
