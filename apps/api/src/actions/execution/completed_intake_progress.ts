@@ -7,6 +7,7 @@ export interface CompletedIntakeProgress {
   binding: string;
   before?: PlatformWriteProposalCursor;
   retryAfter?: number;
+  authorizationRetryMs?: number;
 }
 
 export type UpdateCompletedIntakeProgress = (

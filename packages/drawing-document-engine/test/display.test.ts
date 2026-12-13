@@ -15,7 +15,7 @@ const sha=createHash('sha256').update(bytes).digest('hex');
 const frame={coordinateSystem:'page-points-y-up' as const,pageNumber:1,width:16,height:16,rotation:0 as const,cropBox:[0,0,16,16] as [number,number,number,number]};
 const request=():DrawingDocumentPageDisplayWorkerRequest=>({operation:'page_region_display',sourceSha256:sha,pageNumber:1,rotation:0,expectedFrame:structuredClone(frame),roi:[0,0,16,16],maxEdge:1280,maxDpi:4608,pixelsPerPagePoint:4});
 const png=Buffer.from([137,80,78,71,13,10,26,10,0]);
-const payload=JSON.stringify({ok:true,displayOnly:true,quantityEligible:false,render:{sizeBytes:png.length}})+'\n';
+const payload=JSON.stringify({ok:true,displayOnly:true,quantityEligible:false,resourceUsage:{peakRssKiB:1024},render:{sizeBytes:png.length}})+'\n';
 const realSpawn=childProcess.spawn;
 function worker(t:TestContext,hold=0){
  const children:childProcess.ChildProcessWithoutNullStreams[]=[],paths:string[]=[],inputs:string[]=[];

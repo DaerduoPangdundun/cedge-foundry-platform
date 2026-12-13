@@ -67,7 +67,12 @@ export function createCompletedIntakeWorker(options: {
           if (signal.aborted) return;
           options.onError(error, proposal.proposalId);
           if (error instanceof IntakeWorkflowAuthorizationUnavailable) {
-            return { binding, before, retryAfter: now() + AUTHORIZATION_RETRY_MS };
+            // Keep the page until the bound principal is authorized. Advancing clears the delay.
+            const previous = progress?.authorizationRetryMs ?? 0;
+            const authorizationRetryMs = Number.isSafeInteger(previous) && previous > 0
+              ? Math.min(15 * AUTHORIZATION_RETRY_MS, previous * 2)
+              : AUTHORIZATION_RETRY_MS;
+            return { binding, before, authorizationRetryMs, retryAfter: now() + authorizationRetryMs };
           }
         }
       }
