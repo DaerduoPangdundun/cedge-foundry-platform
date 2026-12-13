@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useDataConnectionScope } from "./useDataConnectionScope";
 import type {
   DataConnectionConnectorObjectRef,
   DataConnectionSourcePreviewResponse,
@@ -54,6 +55,8 @@ export function useSourceLivePageController({
   onSavedSource?: () => void;
 }) {
   const sourceTypeId = connectorSourceTypeIdForSource(source);
+  const isCurrentSource = useDataConnectionScope(projectId, source.id, sourceTypeId);
+  const activeSyncBatch = useRef<typeof isCurrentSource | null>(null);
   const sourceExploreBlocker = source.status === "blocked"
     ? dataConnectionText(i18n, source.health.summary ?? source.health.diagnostics[0] ?? i18n.t("dataConnection.sourceExplorerUnavailable"))
     : source.runtime === "postgres_client" && source.status !== "ready"
@@ -126,14 +129,16 @@ export function useSourceLivePageController({
     setSourceCredentialFailed(false);
     try {
       const response = await loadDataConnectionSourceCredentials(projectId);
+      if (!isCurrentSource()) return;
       setSourceCredential(response.credentials.find((credential) => credential.sourceId === source.id) ?? null);
     } catch {
+      if (!isCurrentSource()) return;
       setSourceCredential(null);
       setSourceCredentialFailed(true);
     } finally {
-      setSourceCredentialLoading(false);
+      if (isCurrentSource()) setSourceCredentialLoading(false);
     }
-  }, [projectId, source.id]);
+  }, [projectId, source.id, isCurrentSource]);
 
   const previewExploreResource = useCallback((resource: SourceExploreResource) => {
     if (resource.objectRef) setPreviewResourceId(resource.id);
@@ -158,7 +163,7 @@ export function useSourceLivePageController({
   }, []);
 
   const runSelectedResourceSyncs = useCallback(() => {
-    if (!syncPaneResources.length) return;
+    if (!syncPaneResources.length || !isCurrentSource() || activeSyncBatch.current === isCurrentSource) return;
     const sourceTypeId = connectorSourceTypeIdForSource(source);
     const syncIds = uniqueSyncIds(syncPaneResources);
     const scopedSyncs = syncIds.map((syncId) => ({
@@ -169,12 +174,12 @@ export function useSourceLivePageController({
       sync: sourceDetail.syncs.find((candidate) => candidate.connectorSyncId === syncId || candidate.id === syncId)
         ?? discoveredSyncExecutionRef(syncId, source)
     }));
-    const createdResourceIds = new Set(syncPaneResources.map((resource) => resource.id));
     const resourcesToSave = syncPaneResources.filter((resource) => !savedResourceIds.has(resource.id));
     if (!projectId || !syncIds.length || !sourceTypeId || !onRunSync) {
       setSelectedSyncRunFailed(true);
       return;
     }
+    activeSyncBatch.current = isCurrentSource;
     setLastSyncScopeResources(syncPaneResources);
     setSelectedResourceIds(new Set());
     setSyncCreationRunning(true);
@@ -183,41 +188,64 @@ export function useSourceLivePageController({
     void mapWithConcurrency(
       resourcesToSave,
       SOURCE_LIVE_BULK_SAVE_CONCURRENCY,
-      (resource) => saveDiscoveredDataConnectionSource({
-        projectId,
-        source: discoveredSourceForResource(resource, discoveredSources),
-        sourceId: source.id,
-        sourceTypeId
-      })
+      async (resource) => {
+        if (!isCurrentSource()) return false;
+        try {
+          const result = await saveDiscoveredDataConnectionSource({
+            projectId,
+            source: discoveredSourceForResource(resource, discoveredSources),
+            sourceId: source.id,
+            sourceTypeId
+          });
+          return result.ok;
+        } catch {
+          return false;
+        }
+      }
     )
-      .then(() => {
+      .then((saved) => {
+        if (!isCurrentSource()) return null;
+        // Preserve successes from a partial batch. Retry only the objects the
+        // server did not accept and never start a sync with an incomplete set.
         setSavedResourceIds((current) => {
           const next = new Set(current);
-          for (const id of createdResourceIds) next.add(id);
+          resourcesToSave.forEach(({ id }, index) => { if (saved[index]) next.add(id); });
           return next;
         });
+        setSaveResourceFailedIds((current) => {
+          const next = new Set(current);
+          resourcesToSave.forEach(({ id }, index) => { if (saved[index]) next.delete(id); else next.add(id); });
+          return next;
+        });
+        if (saved.some(accepted => !accepted)) {
+          setSelectedSyncRunFailed(true);
+          return null;
+        }
         return mapWithConcurrency(
           scopedSyncs,
           SOURCE_LIVE_BULK_SYNC_CONCURRENCY,
-          (item) => onRunSync(item.sync, { objectRefs: item.objectRefs })
+          (item) => isCurrentSource() ? onRunSync(item.sync, { objectRefs: item.objectRefs }) : Promise.resolve(false)
         );
       })
       .then((results) => {
+        if (!results || !isCurrentSource()) return;
         setSelectedSyncRunSummary({
           blocked: results.filter((completed) => !completed).length,
           completed: results.filter(Boolean).length
         });
       })
       .catch(() => {
-        setSelectedSyncRunFailed(true);
+        if (isCurrentSource()) setSelectedSyncRunFailed(true);
       })
       .finally(() => {
+        if (activeSyncBatch.current === isCurrentSource) activeSyncBatch.current = null;
+        if (!isCurrentSource()) return;
         setSyncCreationRunning(false);
       });
-  }, [discoveredSources, onRunSync, projectId, savedResourceIds, source, sourceDetail.syncs, syncPaneResources]);
+  }, [discoveredSources, isCurrentSource, onRunSync, projectId, savedResourceIds, source, sourceDetail.syncs, syncPaneResources]);
 
   const saveDiscoveredSource = useCallback((resource: SourceExploreResource) => {
-    if (!projectId || !resource.objectRef) return;
+    if (!isCurrentSource() || !projectId || !resource.objectRef) return;
     const sourceTypeId = connectorSourceTypeIdForSource(source);
     const discovered = discoveredSourceForResource(resource, discoveredSources);
     if (!sourceTypeId) return;
@@ -233,21 +261,28 @@ export function useSourceLivePageController({
       sourceId: source.id,
       sourceTypeId
     })
-      .then(() => {
+      .then((result) => {
+        if (!isCurrentSource()) return;
+        if (!result.ok) {
+          setSaveResourceFailedIds((current) => new Set(current).add(resource.id));
+          return;
+        }
         setSavedResourceIds((current) => new Set(current).add(resource.id));
         onSavedSource?.();
       })
       .catch(() => {
+        if (!isCurrentSource()) return;
         setSaveResourceFailedIds((current) => new Set(current).add(resource.id));
       })
       .finally(() => {
+        if (!isCurrentSource()) return;
         setSavingResourceIds((current) => {
           const next = new Set(current);
           next.delete(resource.id);
           return next;
         });
       });
-  }, [discoveredSources, onSavedSource, projectId, source]);
+  }, [discoveredSources, isCurrentSource, onSavedSource, projectId, source]);
 
   const closeSyncNotification = useCallback(() => {
     setSyncCreationRunning(false);
@@ -258,7 +293,7 @@ export function useSourceLivePageController({
     const structuredValues = values
       ? Object.fromEntries(Object.entries(values).map(([key, entry]) => [key, entry.trim()]))
       : undefined;
-    if (!projectId || (!value && !Object.values(structuredValues ?? {}).some(Boolean)) || sourceCredentialRotating) return;
+    if (!isCurrentSource() || !projectId || (!value && !Object.values(structuredValues ?? {}).some(Boolean)) || sourceCredentialRotating) return;
     setSourceCredentialRotating(true);
     setSourceCredentialRotateFailed(false);
     void rotateDataConnectionSourceCredential({
@@ -269,17 +304,18 @@ export function useSourceLivePageController({
       rotationIntervalDays: sourceCredential?.rotation?.policy.intervalDays
     })
       .then((response) => {
+        if (!isCurrentSource()) return;
         setSourceCredential(response.credential);
         setSourceCredentialValue("");
         setSourceCredentialValues({});
       })
       .catch(() => {
-        setSourceCredentialRotateFailed(true);
+        if (isCurrentSource()) setSourceCredentialRotateFailed(true);
       })
       .finally(() => {
-        setSourceCredentialRotating(false);
+        if (isCurrentSource()) setSourceCredentialRotating(false);
       });
-  }, [i18n, projectId, source.id, source.name, sourceCredential?.rotation?.policy.intervalDays, sourceCredentialRotating, sourceCredentialValue]);
+  }, [i18n, isCurrentSource, projectId, source.id, source.name, sourceCredential?.rotation?.policy.intervalDays, sourceCredentialRotating, sourceCredentialValue]);
 
 
   useEffect(() => {
@@ -453,6 +489,8 @@ export function useSourceLivePageController({
     setResourcePreviewFailed(false);
     setLastSyncScopeResources([]);
     setSyncCreationRunning(false);
+    setSelectedSyncRunFailed(false);
+    setSelectedSyncRunSummary(null);
     setResourceFilter("");
     setSyncPaneOpen(false);
     setSourceCredential(null);
@@ -460,7 +498,7 @@ export function useSourceLivePageController({
     setSourceCredentialValues({});
     setSourceCredentialRotateFailed(false);
     setSourceCredentialRotating(false);
-  }, [source.id, sourceTypeId]);
+  }, [projectId, source.id, sourceTypeId]);
 
   useEffect(() => {
     setSavedResourceIds((current) => new Set([

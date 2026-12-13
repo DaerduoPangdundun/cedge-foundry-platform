@@ -121,7 +121,7 @@ export function syncPlannerSyncsForSource(
   syncs: Sync[],
   source: Pick<Source, "id" | "syncIds"> | null | undefined
 ): Sync[] {
-  if (!source) return syncs;
+  if (!source) return [];
   const declaredSyncIds = new Set(source.syncIds);
   return declaredSyncIds.size
     ? syncs.filter((sync) => declaredSyncIds.has(sync.id))
@@ -413,6 +413,11 @@ export function operationFromSyncScheduleDrain(
   i18n: I18nApi
 ): OperationRecord {
   const blocked = response.summary.blocked > 0 || !response.ok;
+  const diagnostics = Array.from(new Set((response.results ?? [])
+    .filter(result => result.status !== "completed")
+    .flatMap(result => result.diagnostics)
+    .map(message => customerFacingConnectionText(message, message).trim())
+    .filter(Boolean)));
   return {
     id: `sync-schedule-drain-${response.generatedAt}`,
     title: i18n.t("dataConnection.operationScheduleSync"),
@@ -428,7 +433,10 @@ export function operationFromSyncScheduleDrain(
         }),
     createdAt: operationTimeLabel(response.generatedAt, i18n.locale),
     icon: blocked ? "error" : "play",
-    badge: i18n.t("dataConnection.syncScheduleDryRun")
+    ...(diagnostics.length ? { diagnostics } : {}),
+    badge: response.runs.length > 0 && response.runs.every(run => run.dryRun === true)
+      ? i18n.t("dataConnection.syncScheduleDryRun")
+      : undefined
   };
 }
 

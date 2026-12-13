@@ -22,9 +22,10 @@ import {
   scopeDataConnectionSyncRuns,
   scopeDataConnectionSyncSnapshots
 } from "../scope/scope.js";
+import { syncRunFinishedAfter } from "../scope/sync_run_window.js";
 import type { DataConnectionConnectorAdapter } from "../connectors/adapter.js";
 import type { DataConnectionConnectorArtifactStore } from "../connectors/connector_artifact_store.js";
-import type { DataConnectionConnectorExecutionBudget } from "../connectors/execution_budget.js";
+import { maxConnectorSyncs, type DataConnectionConnectorExecutionBudget } from "../connectors/execution_budget.js";
 import {
   planConnectorBackedDataConnectionSyncs,
   runConnectorBackedDataConnectionSyncs
@@ -33,7 +34,9 @@ import {
   type DataConnectionMirrorProjectionOptions,
   writeDataConnectionSyncMirrorProjections
 } from "./mirror_projection.js";
-import { planDataConnectionSyncRunsForRegistry } from "./sync_run_planner.js";
+import { planDataConnectionSyncRunsForRegistry, uniqueSyncIds } from "./sync_run_planner.js";
+import type { DataConnectionSourceMirrorStore } from "../storage/source_mirror_store.js";
+import { dataConnectionSyncRequestWithAuthoritativeCheckpoint } from "./authoritative_checkpoint.js";
 import type { DataConnectionSyncRunStore } from "../storage/sync_run_store.js";
 import { dataConnectionRunWithMaterialization } from "./materialization.js";
 import { dataConnectionOperationalPolicyBlockers } from "./operational_policy.js";
@@ -49,6 +52,7 @@ export interface DataConnectionSyncRunExecutionOptions {
   signal?: AbortSignal;
   budget?: DataConnectionConnectorExecutionBudget;
   connectorArtifacts?: DataConnectionConnectorArtifactStore;
+  checkpointStore?: Pick<DataConnectionSourceMirrorStore, "resolveCheckpointCursor">;
   mirrorProjection?: DataConnectionMirrorProjectionOptions;
   operationalPolicy?: DataConnectionSyncScheduleOperationalPolicy;
   lockTimeoutMs?: number;
@@ -60,19 +64,19 @@ export async function listDataConnectionSyncRuns(
   filters: DataConnectionSyncRunListScope = {}
 ): Promise<DataConnectionSyncRunsResponse> {
   const boundedLimit = Math.max(1, Math.min(200, Math.floor(Number.isFinite(limit) ? limit : 30)));
-  const { cursor, sourceId, syncId, ...scope } = filters;
+  const { cursor, sourceId, syncId, finishedAfter, ...scope } = filters;
   const page = await store.listRunsPage({
     ...scope,
     ...(sourceId ? { sourceId } : {}),
     ...(syncId ? { syncId } : {}),
+    ...(finishedAfter !== undefined ? { finishedAfter } : {}),
     limit: boundedLimit,
     ...(cursor ? { cursor } : {})
   });
   const scopedRuns = scopeDataConnectionSyncRuns(page.runs, scope)
-    .filter((run) => (!sourceId || run.sourceId === sourceId) && (!syncId || run.syncId === syncId));
-  scopedRuns.sort((left, right) =>
-    right.startedAt.localeCompare(left.startedAt) || right.runId.localeCompare(left.runId)
-  );
+    .filter((run) => (!sourceId || run.sourceId === sourceId) && (!syncId || run.syncId === syncId)
+      && syncRunFinishedAfter(run.finishedAt, finishedAfter));
+  // Keep the persistence order paired with its keyset cursor, including timestamp ties.
   return {
     ok: true,
     kind: "data_connection_sync_runs",
@@ -95,9 +99,7 @@ export async function listDataConnectionSyncSnapshots(
     limit: boundedLimit,
     ...(cursor ? { cursor } : {})
   });
-  const snapshots = scopeDataConnectionSyncSnapshots(page.snapshots, scope).sort((left, right) =>
-    right.finishedAt.localeCompare(left.finishedAt) || right.snapshotId.localeCompare(left.snapshotId)
-  );
+  const snapshots = scopeDataConnectionSyncSnapshots(page.snapshots, scope);
   return {
     ok: true,
     kind: "data_connection_sync_snapshots",
@@ -131,18 +133,28 @@ export async function runDataConnectionSyncsForRegistry(
       }
     });
   }
+  const syncIds = uniqueSyncIds(request.syncIds);
   const execute = (): Promise<DataConnectionSyncRunResponse> =>
-    runSerializedDataConnectionSyncsForRegistry(store, registry, request, options);
-  if (!persistence?.withAdvisoryLock) return execute();
-  const lockKey = [
+    runSerializedDataConnectionSyncsForRegistry(store, registry, { ...request, syncIds }, options);
+  if (!persistence?.withAdvisoryLock && !persistence?.withAdvisoryLocks) return execute();
+  const maxSyncs = maxConnectorSyncs(options.budget);
+  if (maxSyncs !== undefined && syncIds.length > maxSyncs) return execute();
+  const prefix = [
     persistenceNamespace(options.mirrorProjection?.storage?.namespace),
     "data-connection-sync-run",
     request.organizationId ?? "",
     request.spaceId ?? "",
-    request.projectId ?? "",
-    ...[...(request.syncIds ?? [])].sort()
+    request.projectId ?? ""
   ].join(":");
-  return persistence.withAdvisoryLock(lockKey, execute, { timeoutMs: options.lockTimeoutMs });
+  // Batches [A, B] and [B, C] must both hold B, without serializing independent syncs.
+  const known = new Set(registry.syncs.map((sync) => sync.id));
+  const keys = syncIds.filter((id) => known.has(id)).map((id) => `${prefix}:${id}`).sort();
+  if (!keys.length) return execute();
+  const lockOptions = { timeoutMs: options.lockTimeoutMs };
+  if (persistence.withAdvisoryLocks) return persistence.withAdvisoryLocks(keys, execute, lockOptions);
+  const acquire = keys.reduceRight<typeof execute>((next, key) =>
+    () => persistence.withAdvisoryLock!(key, next, lockOptions), execute);
+  return acquire();
 }
 
 async function runSerializedDataConnectionSyncsForRegistry(
@@ -152,8 +164,14 @@ async function runSerializedDataConnectionSyncsForRegistry(
   options: DataConnectionSyncRunExecutionOptions = {}
 ): Promise<DataConnectionSyncRunResponse> {
   const persistence = options.mirrorProjection?.persistence;
+  throwIfDataConnectionExecutionAborted(options.signal);
   await options.authorize?.();
-  const plan = await runConnectorBackedDataConnectionSyncs(registry, options.adapters ?? [], request, {
+  // A previous owner can commit a new cursor while this request is waiting for the lock.
+  const resolved = options.checkpointStore
+    ? await dataConnectionSyncRequestWithAuthoritativeCheckpoint(request, registry, options.checkpointStore)
+    : request;
+  throwIfDataConnectionExecutionAborted(options.signal);
+  const plan = await runConnectorBackedDataConnectionSyncs(registry, options.adapters ?? [], resolved, {
     signal: options.signal,
     budget: options.budget,
     artifactStore: options.connectorArtifacts

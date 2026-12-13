@@ -23,6 +23,18 @@ export async function readConnectorServiceSyncStream(
 ): Promise<DataConnectionConnectorRunSyncResponse> {
   if (!response.body) throw new Error("Connector service sync stream response has no body.");
   const lines = readBoundedConnectorSyncLines(response.body, options)[Symbol.asyncIterator]();
+  try {
+    return await consumeConnectorSyncLines(lines, options);
+  } finally {
+    // Protocol errors and artifact-store failures can leave the generator suspended at a yield.
+    await lines.return(undefined);
+  }
+}
+
+async function consumeConnectorSyncLines(
+  lines: AsyncIterator<Record<string, unknown>>,
+  options: ReadConnectorServiceSyncStreamOptions
+): Promise<DataConnectionConnectorRunSyncResponse> {
   const header = await nextConnectorSyncLine(lines, "header");
   if (
     header.kind !== "data_connection_connector_sync_stream_header"
@@ -185,11 +197,14 @@ async function* readBoundedConnectorSyncLines(
   let parts: Uint8Array[] = [];
   let lineBytes = 0;
   let totalBytes = 0;
+  let complete = false;
   try {
     for (;;) {
-      throwIfAborted(options.signal);
-      const { done, value } = await readWithInactivityTimeout(reader, options.inactivityTimeoutMs);
-      if (done) break;
+      const { done, value } = await readWithInactivityTimeout(reader, options.inactivityTimeoutMs, options.signal);
+      if (done) {
+        complete = true;
+        break;
+      }
       totalBytes += value.byteLength;
       if (totalBytes > maxTotalBytes) {
         throw new Error(`Connector service sync stream exceeded ${maxTotalBytes} bytes.`);
@@ -197,6 +212,7 @@ async function* readBoundedConnectorSyncLines(
       let start = 0;
       for (let index = 0; index < value.byteLength; index += 1) {
         if (value[index] !== 0x0a) continue;
+        options.signal?.throwIfAborted();
         const segment = value.subarray(start, index);
         parts.push(segment);
         lineBytes += segment.byteLength;
@@ -218,10 +234,8 @@ async function* readBoundedConnectorSyncLines(
       }
     }
     if (lineBytes) yield parseConnectorSyncLine(parts, lineBytes, decoder);
-  } catch (error) {
-    await reader.cancel(error).catch(() => undefined);
-    throw error;
   } finally {
+    if (!complete) await reader.cancel().catch(() => undefined);
     reader.releaseLock();
   }
 }
@@ -250,18 +264,25 @@ function parseConnectorSyncLine(
   return parsed;
 }
 
-async function readWithInactivityTimeout(
+export async function readWithInactivityTimeout(
   reader: ReadableStreamDefaultReader<Uint8Array>,
-  timeoutMs: number
+  timeoutMs: number,
+  signal?: AbortSignal,
+  label = "Connector service sync stream"
 ): Promise<ReadableStreamReadResult<Uint8Array>> {
+  signal?.throwIfAborted();
   const boundedTimeout = boundedPositiveInteger(timeoutMs, 30_000, 10 * 60 * 1_000);
   let timeout: ReturnType<typeof setTimeout> | undefined;
+  let abort: (() => void) | undefined;
   try {
     return await Promise.race([
       reader.read(),
       new Promise<never>((_resolve, reject) => {
+        abort = () => reject(signal?.reason);
+        signal?.addEventListener("abort", abort, { once: true });
+        if (signal?.aborted) abort();
         timeout = setTimeout(
-          () => reject(new Error(`Connector service sync stream made no progress for ${boundedTimeout}ms.`)),
+          () => reject(new Error(`${label} made no progress for ${boundedTimeout}ms.`)),
           boundedTimeout
         );
         timeout.unref?.();
@@ -269,6 +290,7 @@ async function readWithInactivityTimeout(
     ]);
   } finally {
     if (timeout) clearTimeout(timeout);
+    if (abort) signal?.removeEventListener("abort", abort);
   }
 }
 
@@ -304,10 +326,6 @@ function boundedPositiveInteger(value: number | undefined, fallback: number, max
   return Number.isSafeInteger(value) && (value ?? 0) > 0
     ? Math.min(value!, maximum)
     : fallback;
-}
-
-function throwIfAborted(signal: AbortSignal | undefined): void {
-  if (signal?.aborted) throw signal.reason instanceof Error ? signal.reason : new Error("Connector sync stream aborted.");
 }
 
 function isRecord(value: unknown): value is Record<string, any> {

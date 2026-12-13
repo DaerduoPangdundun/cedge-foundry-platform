@@ -17,6 +17,12 @@ const MAX_RATE_LIMIT_DELAY_MS = 30_000;
 const OAUTH_EXPIRY_SKEW_MS = 60_000;
 const oauthTokenCache = new Map<string, { accessToken: string; expiresAt: number }>();
 
+interface RestApiPage {
+  response: Response;
+  signal: AbortSignal;
+  dispose: () => void;
+}
+
 export const REST_API_MAX_IN_MEMORY_SAMPLE_RECORDS = 200;
 
 export interface RestApiRecordSample {
@@ -126,6 +132,7 @@ export async function* streamRestApiRecords(
     try {
       const page = await fetchPage(fetchImpl, nextUrl, config, headers, options.signal);
       try {
+        page.signal.throwIfAborted();
         if (page.response.status >= 300 && page.response.status < 400) {
           await page.response.body?.cancel().catch(() => undefined);
           throw new Error(`REST API redirected the governed request (${page.response.status}); redirects must be configured as a new exact endpoint.`);
@@ -140,6 +147,7 @@ export async function* streamRestApiRecords(
           config.maxTotalResponseBytes - totalResponseBytes,
           pageState
         )) {
+          page.signal.throwIfAborted();
           const normalized = normalizedRecord(projectRecordFields(sourceRecord, config.recordFieldsPath));
           if (!matchesRestApiRecordFilters(normalized, config.recordFilters)) continue;
           filteredTotal += 1;
@@ -150,8 +158,13 @@ export async function* streamRestApiRecords(
             pageOverflow = true;
           }
         }
+        page.signal.throwIfAborted();
+      } catch (error) {
+        if (page.signal.aborted) throw new Error("REST API request timed out or was aborted.");
+        throw error;
       } finally {
         page.dispose();
+        if (!page.response.bodyUsed) await page.response.body?.cancel().catch(() => undefined);
       }
     } catch (error) {
       const pageNumber = pages + 1;
@@ -252,7 +265,7 @@ async function fetchPage(
   config: RestApiSourceConfig,
   headers: Record<string, string>,
   externalSignal?: AbortSignal
-): Promise<{ response: Response; dispose: () => void }> {
+): Promise<RestApiPage> {
   let rateLimitRetries = 0;
   let authenticationRetries = 0;
   let requestHeadersForAttempt = headers;
@@ -282,7 +295,8 @@ async function fetchPageAttempt(
   config: RestApiSourceConfig,
   headers: Record<string, string>,
   externalSignal?: AbortSignal
-): Promise<{ response: Response; dispose: () => void }> {
+): Promise<RestApiPage> {
+  externalSignal?.throwIfAborted();
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), config.timeoutMs);
   timeout.unref?.();
@@ -291,8 +305,7 @@ async function fetchPageAttempt(
     clearTimeout(timeout);
     externalSignal?.removeEventListener("abort", abort);
   };
-  if (externalSignal?.aborted) controller.abort();
-  else externalSignal?.addEventListener("abort", abort, { once: true });
+  externalSignal?.addEventListener("abort", abort, { once: true });
   try {
     const response = await fetchImpl(url, {
       method: "GET",
@@ -300,7 +313,7 @@ async function fetchPageAttempt(
       redirect: "manual",
       signal: controller.signal
     });
-    return { response, dispose };
+    return { response, signal: controller.signal, dispose };
   } catch (error) {
     dispose();
     if (controller.signal.aborted) throw new Error("REST API request timed out or was aborted.");
@@ -313,6 +326,7 @@ async function requestHeaders(
   config: RestApiSourceConfig,
   signal?: AbortSignal
 ): Promise<Record<string, string>> {
+  signal?.throwIfAborted();
   if (!config.oauth2) return config.headers;
   const cacheKey = oauthTokenCacheKey(config);
   const cached = oauthTokenCache.get(cacheKey);
@@ -323,8 +337,7 @@ async function requestHeaders(
   const timeout = setTimeout(() => controller.abort(), config.timeoutMs);
   timeout.unref?.();
   const abort = () => controller.abort();
-  if (signal?.aborted) controller.abort();
-  else signal?.addEventListener("abort", abort, { once: true });
+  signal?.addEventListener("abort", abort, { once: true });
   try {
     const basic = Buffer.from(`${config.oauth2.consumerKey}:${config.oauth2.consumerSecret}`, "utf8").toString("base64");
     const response = await fetchImpl(config.oauth2.tokenUrl, {
@@ -339,6 +352,7 @@ async function requestHeaders(
       signal: controller.signal
     });
     if (!response.ok) {
+      await response.body?.cancel().catch(() => undefined);
       throw new Error(`OAuth2 token request failed with HTTP ${response.status}.`);
     }
     const payload = await readBoundedDataConnectionResponseJson(
@@ -346,6 +360,7 @@ async function requestHeaders(
       DATA_CONNECTION_CONTROL_RESPONSE_MAX_BYTES,
       "OAuth2 token"
     ) as Record<string, unknown>;
+    controller.signal.throwIfAborted();
     const accessToken = typeof payload.access_token === "string" ? payload.access_token.trim() : "";
     const expiresIn = Number(payload.expires_in);
     if (!accessToken) throw new Error("OAuth2 token response did not contain an access_token.");

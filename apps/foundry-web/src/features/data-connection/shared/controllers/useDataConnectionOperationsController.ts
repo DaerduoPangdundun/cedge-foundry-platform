@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
+import { useDataConnectionScope } from "./useDataConnectionScope";
+import { dataConnectionRefresh } from "./dataConnectionRefresh";
 import type {
   DataConnectionOperationType,
   DataConnectionSyncConfiguration,
@@ -102,9 +104,22 @@ export function useDataConnectionOperationsController({
   const [syncPlannerObjectRefs, setSyncPlannerObjectRefs] = useState<string[]>([]);
   const [syncPlannerQuery, setSyncPlannerQuery] = useState("");
   const [selectedSyncIds, setSelectedSyncIds] = useState<Set<string>>(new Set());
-  const [syncRunPending, setSyncRunPending] = useState(false);
-  const [syncRunPendingIds, setSyncRunPendingIds] = useState<Set<string>>(new Set());
+  const isCurrentProject = useDataConnectionScope(currentProjectId);
+  const pendingSyncIds = useMemo(() => new Set<string>(), [currentProjectId]);
+  const requests = useMemo(() => ({
+    operations: new Set<string>(),
+    proposals: new Set<string>(),
+    schedules: new Set<string>(),
+    proposalRefresh: dataConnectionRefresh(),
+    scheduleRefresh: dataConnectionRefresh(),
+    drainingSchedules: false,
+    drainingProposals: false,
+    planningWriteBack: false
+  }), [currentProjectId]);
+  const [writeBackPlanPending, setWriteBackPlanPending] = useState(false);
   const [syncRunProgressById, setSyncRunProgressById] = useState<ReadonlyMap<string, DataConnectionSyncRunProgress>>(new Map());
+  const syncRunPendingIds = useMemo(() => new Set(syncRunProgressById.keys()), [syncRunProgressById]);
+  const syncRunPending = syncRunPendingIds.size > 0 || writeBackPlanPending;
   const [syncSchedules, setSyncSchedules] = useState<DataConnectionSyncScheduleRecord[]>([]);
   const [syncScheduleLoading, setSyncScheduleLoading] = useState(false);
   const [syncScheduleIntervalMs, setSyncScheduleIntervalMs] = useState(defaultSyncScheduleIntervalMs);
@@ -117,6 +132,7 @@ export function useDataConnectionOperationsController({
   const [writeBackProposals, setWriteBackProposals] = useState<DataConnectionWriteBackProposalRecord[]>([]);
   const [writeBackProposalSummary, setWriteBackProposalSummary] = useState<DataConnectionWriteBackProposalQueueSummary>(emptyWriteBackProposalSummary());
   const [writeBackProposalLoading, setWriteBackProposalLoading] = useState(false);
+  const [writeBackDrainPending, setWriteBackDrainPending] = useState(false);
   const [writeBackProposalPendingIds, setWriteBackProposalPendingIds] = useState<Set<string>>(new Set());
   const [showOperationLog, setShowOperationLog] = useState(false);
   const runnableSyncIdSet = useMemo(
@@ -149,8 +165,21 @@ export function useDataConnectionOperationsController({
   useEffect(() => {
     setOperationLog([]);
     setOperationError(null);
+    setOperationPendingKeys(new Set());
+    setSyncRunProgressById(new Map());
+    setSelectedSyncIds(new Set());
+    setShowSyncPlanner(false);
+    setSyncPlannerSourceId(null);
+    setSyncPlannerObjectRefs([]);
+    setSyncPlannerQuery("");
     setSyncSchedules([]);
+    setSyncScheduleDrainPending(false);
     setSyncSchedulePendingIds(new Set());
+    setWriteBackPlanPending(false);
+    setWriteBackDrainPending(false);
+    setWriteBackProposalLoading(false);
+    setSyncScheduleLoading(false);
+    setWriteBackProposalPendingIds(new Set());
     setWriteBackProposals([]);
     setWriteBackProposalSummary(emptyWriteBackProposalSummary());
   }, [currentProjectId]);
@@ -174,56 +203,8 @@ export function useDataConnectionOperationsController({
   }, [currentProjectId, i18n]);
 
   useEffect(() => {
-    if (!currentProjectId) {
-      setSyncScheduleLoading(false);
-      setSyncSchedules([]);
-      return undefined;
-    }
-    let cancelled = false;
-    setSyncScheduleLoading(true);
-    loadDataConnectionSyncSchedules(currentProjectId, 100)
-      .then((response) => {
-        if (!cancelled) setSyncSchedules(response.items);
-      })
-      .catch(() => {
-        if (!cancelled) setSyncSchedules([]);
-      })
-      .finally(() => {
-        if (!cancelled) setSyncScheduleLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [currentProjectId]);
-
-  useEffect(() => {
-    if (!currentProjectId) {
-      setWriteBackProposalLoading(false);
-      setWriteBackProposals([]);
-      setWriteBackProposalSummary(emptyWriteBackProposalSummary());
-      return undefined;
-    }
-    let cancelled = false;
-    setWriteBackProposalLoading(true);
-    loadDataConnectionWriteBackProposals(currentProjectId, 20)
-      .then((response) => {
-        if (!cancelled) {
-          setWriteBackProposals(response.proposals);
-          setWriteBackProposalSummary(response.summary);
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setWriteBackProposals([]);
-          setWriteBackProposalSummary(emptyWriteBackProposalSummary());
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setWriteBackProposalLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
+    void refreshSyncSchedules();
+    void refreshWriteBackProposals();
   }, [currentProjectId]);
 
   useEffect(() => {
@@ -236,6 +217,7 @@ export function useDataConnectionOperationsController({
   }
 
   function reportOperationError(error: unknown) {
+    if (!isCurrentProject()) return;
     setOperationError(error instanceof Error ? error.message : String(error || i18n.t("dataConnection.operationRequestFailed")));
   }
 
@@ -250,11 +232,16 @@ export function useDataConnectionOperationsController({
   }
 
   function addScheduleOperations(schedules: DataConnectionSyncScheduleRecord[]) {
+    requests.scheduleRefresh.invalidate();
+    setSyncScheduleLoading(false);
     const records = schedules.map((schedule) => operationFromSyncSchedule(schedule, i18n));
     setOperationLog((current) => mergeOperationLog(current, records));
   }
 
   function replaceWriteBackProposal(proposal: DataConnectionWriteBackProposalRecord) {
+    if (!isCurrentProject()) return;
+    requests.proposalRefresh.invalidate();
+    setWriteBackProposalLoading(false);
     setWriteBackProposals((current) => {
       const next = current.filter((item) => item.proposalId !== proposal.proposalId);
       return [proposal, ...next].sort((left, right) => right.createdAt.localeCompare(left.createdAt));
@@ -262,31 +249,26 @@ export function useDataConnectionOperationsController({
   }
 
   async function refreshWriteBackProposals() {
-    if (!currentProjectId) {
-      setWriteBackProposalLoading(false);
-      setWriteBackProposals([]);
-      setWriteBackProposalSummary(emptyWriteBackProposalSummary());
-      return;
-    }
-    setWriteBackProposalLoading(true);
-    try {
-      const response = await loadDataConnectionWriteBackProposals(currentProjectId, 20);
-      setWriteBackProposals(response.proposals);
-      setWriteBackProposalSummary(response.summary);
-    } catch {
-      setWriteBackProposals([]);
-      setWriteBackProposalSummary(emptyWriteBackProposalSummary());
-    } finally {
-      setWriteBackProposalLoading(false);
-    }
+    if (!currentProjectId || !isCurrentProject()) return;
+    await requests.proposalRefresh.load(
+      () => loadDataConnectionWriteBackProposals(currentProjectId, 20),
+      response => {
+        setWriteBackProposals(response.proposals);
+        setWriteBackProposalSummary(response.summary);
+      },
+      setWriteBackProposalLoading, reportOperationError, isCurrentProject
+    );
   }
 
   async function withProposalPending(proposalId: string, task: () => Promise<void>) {
+    if (!isCurrentProject() || !currentProjectId || requests.drainingProposals || requests.proposals.has(proposalId)) return;
+    requests.proposals.add(proposalId);
     setWriteBackProposalPendingIds((current) => new Set(current).add(proposalId));
     try {
       await task();
     } finally {
-      setWriteBackProposalPendingIds((current) => {
+      requests.proposals.delete(proposalId);
+      if (isCurrentProject()) setWriteBackProposalPendingIds((current) => {
         const next = new Set(current);
         next.delete(proposalId);
         return next;
@@ -307,8 +289,10 @@ export function useDataConnectionOperationsController({
     targetId: string | undefined,
     options: { refreshRegistry?: boolean } = {}
   ) {
-    setOperationError(null);
     const pendingKey = dataConnectionOperationPendingKey(operationType, targetId);
+    if (!isCurrentProject() || requests.operations.has(pendingKey)) return;
+    requests.operations.add(pendingKey);
+    setOperationError(null);
     setOperationPendingKeys((current) => new Set(current).add(pendingKey));
     try {
       const response = await requestDataConnectionOperation({
@@ -316,12 +300,14 @@ export function useDataConnectionOperationsController({
         projectId: currentProjectId,
         targetId
       });
+      if (!isCurrentProject()) return;
       addBackendOperations([response.operation]);
       if (options.refreshRegistry) onDataConnectionChanged?.();
     } catch (error) {
       reportOperationError(error);
     } finally {
-      setOperationPendingKeys((current) => {
+      requests.operations.delete(pendingKey);
+      if (isCurrentProject()) setOperationPendingKeys((current) => {
         const next = new Set(current);
         next.delete(pendingKey);
         return next;
@@ -329,27 +315,59 @@ export function useDataConnectionOperationsController({
     }
   }
 
-  async function runSyncIds(
-    syncIds: string[],
-    options: DataConnectionRunSyncOptions = {},
-    displaySyncIds: string[] = syncIds
-  ): Promise<boolean> {
+  function updateSyncProgress(syncIds: string[], stage?: DataConnectionSyncRunProgress["stage"]) {
+    if (!isCurrentProject()) return;
+    setSyncRunProgressById(current => {
+      const next = new Map(current);
+      for (const syncId of syncIds) {
+        if (stage) next.set(syncId, dataConnectionSyncRunProgress(stage));
+        else next.delete(syncId);
+      }
+      return next;
+    });
+  }
+
+  async function runSyncs(syncs: Sync[], options: DataConnectionRunSyncOptions = {}): Promise<boolean> {
+    if (!isCurrentProject()) return false;
+    if (!currentProjectId) {
+      reportOperationError(i18n.t("dataConnection.noProjectSelected"));
+      return false;
+    }
+    // A connector alias can be shared by several configured sources.
+    // The project registry id identifies the source selected by the user.
+    const syncIds = syncs.map(sync => sync.id);
+    if (!syncIds.length || syncIds.some(id => pendingSyncIds.has(id))) return false;
+    for (const id of syncIds) pendingSyncIds.add(id);
     setOperationError(null);
-    setSyncRunPending(true);
-    setSyncRunPendingIds(new Set(displaySyncIds));
-    setSyncRunProgressById(new Map(displaySyncIds.map((syncId) => [syncId, dataConnectionSyncRunProgress("planning")])));
+    updateSyncProgress(syncIds, "planning");
     const objectRefs = options.objectRefs ?? [];
     try {
       const plan = await requestDataConnectionSyncPlan(syncIds, currentProjectId, objectRefs, options.transactionType);
-      if (!addPlanOperation(plan)) return false;
-      setSyncRunProgressById(new Map(displaySyncIds.map((syncId) => [syncId, dataConnectionSyncRunProgress("running")])));
-      const response = await requestDataConnectionSyncRun(syncIds, currentProjectId, objectRefs, options.transactionType, {
+      if (!isCurrentProject() || !addPlanOperation(plan)) return false;
+      // A newly discovered object may have just acquired a project-scoped
+      // registry id. Pin the run to that exact plan, including its source.
+      const plannedIds = plan.plans.map(item => item.syncId);
+      const remaining = new Set(plannedIds);
+      for (const sync of syncs) {
+        if (remaining.delete(sync.id)) continue;
+        if (sync.connectorSyncId !== sync.id) break;
+        const projected = plan.plans.find(item => item.syncId === `${item.sourceId}:${sync.id}`);
+        if (!projected || !remaining.delete(projected.syncId)) break;
+      }
+      if (remaining.size || plannedIds.length !== syncs.length || new Set(plannedIds).size !== syncs.length) {
+        reportOperationError(i18n.t("dataConnection.operationRequestFailed"));
+        return false;
+      }
+      updateSyncProgress(syncIds, "running");
+      const response = await requestDataConnectionSyncRun(plannedIds, currentProjectId, objectRefs, options.transactionType, {
         dryRun: options.dryRun ?? false
       });
+      if (!isCurrentProject()) return false;
       if (response.runs.length) {
         addRunOperations(response.runs);
         onDataConnectionChanged?.();
-        return response.runs.every((run) => run.status === "completed");
+        return response.ok && plannedIds.every(id => response.runs.some(run => run.syncId === id))
+          && response.runs.every(run => run.status === "completed");
       } else {
         reportOperationError(i18n.t("dataConnection.noSyncsSelected"));
         return false;
@@ -358,9 +376,8 @@ export function useDataConnectionOperationsController({
       reportOperationError(error);
       return false;
     } finally {
-      setSyncRunProgressById(new Map());
-      setSyncRunPendingIds(new Set());
-      setSyncRunPending(false);
+      for (const id of syncIds) pendingSyncIds.delete(id);
+      updateSyncProgress(syncIds);
     }
   }
 
@@ -392,7 +409,7 @@ export function useDataConnectionOperationsController({
         transactionType: configuration.transactionType
       })
     });
-    onDataConnectionChanged?.();
+    if (isCurrentProject()) onDataConnectionChanged?.();
   }
 
   async function planConnectorWriteBack({
@@ -410,13 +427,15 @@ export function useDataConnectionOperationsController({
     source: Source;
     value: string;
   }) {
+    if (!isCurrentProject() || !currentProjectId || requests.planningWriteBack) return;
     const sourceTypeId = connectorSourceTypeIdForSource(source);
     if (!sourceTypeId) {
       reportOperationError(i18n.t("dataConnection.writebackUnsupportedSource"));
       return;
     }
 
-    setSyncRunPending(true);
+    requests.planningWriteBack = true;
+    setWriteBackPlanPending(true);
     try {
       const response = await requestDataConnectionWriteBackPlan({
         fieldName,
@@ -428,14 +447,17 @@ export function useDataConnectionOperationsController({
         sourceTypeId,
         value
       });
+      if (!isCurrentProject()) return;
       addBackendOperations([response.operation]);
       if (response.proposal) {
+        requests.proposalRefresh.invalidate();
         void refreshWriteBackProposals();
       }
     } catch (error) {
       reportOperationError(error);
     } finally {
-      setSyncRunPending(false);
+      requests.planningWriteBack = false;
+      if (isCurrentProject()) setWriteBackPlanPending(false);
     }
   }
 
@@ -481,6 +503,7 @@ export function useDataConnectionOperationsController({
           proposalId,
           reason: i18n.t("dataConnection.writebackDryRunJustification")
         });
+        if (!isCurrentProject()) return;
         replaceWriteBackProposal(response.proposal);
         addBackendOperations([response.operation]);
       } catch (error) {
@@ -508,29 +531,39 @@ export function useDataConnectionOperationsController({
     });
   }
 
-  async function drainWriteBackProposals() {
-    setWriteBackProposalLoading(true);
+  async function drainWriteBackQueue(run: () => Promise<void>) {
+    if (!isCurrentProject() || !currentProjectId || requests.drainingProposals || requests.proposals.size) return;
+    requests.drainingProposals = true;
+    setWriteBackDrainPending(true);
     try {
+      await run();
+      if (!isCurrentProject()) return;
+      requests.proposalRefresh.invalidate();
+      await refreshWriteBackProposals();
+    } catch (error) {
+      reportOperationError(error);
+    } finally {
+      requests.drainingProposals = false;
+      if (isCurrentProject()) setWriteBackDrainPending(false);
+    }
+  }
+
+  async function drainWriteBackProposals() {
+    await drainWriteBackQueue(async () => {
       const response = await drainDataConnectionWriteBackProposals({
         projectId: currentProjectId,
         reason: i18n.t("dataConnection.writebackDryRunJustification")
       });
+      if (!isCurrentProject()) return;
       response.executions.forEach((execution) => replaceWriteBackProposal(execution.proposal));
       addBackendOperations(response.executions.map((execution) => execution.operation));
-      const refreshed = await loadDataConnectionWriteBackProposals(currentProjectId, 20);
-      setWriteBackProposals(refreshed.proposals);
-      setWriteBackProposalSummary(refreshed.summary);
-    } catch (error) {
-      addWriteBackProposalError(i18n.t("dataConnection.operationWritebackRecords"), error);
-    } finally {
-      setWriteBackProposalLoading(false);
-    }
+    });
   }
 
   async function drainWriteBackProjectionWorker() {
-    setWriteBackProposalLoading(true);
-    try {
+    await drainWriteBackQueue(async () => {
       const response = await drainDataConnectionWriteBackProjectionWorker({ maxBatchesPerWorker: 1 });
+      if (!isCurrentProject()) return;
       addOperations([{
         title: i18n.t("dataConnection.operationWritebackRecords"),
         target: i18n.t("dataConnection.writebackProjectionWorker"),
@@ -541,14 +574,7 @@ export function useDataConnectionOperationsController({
         }),
         icon: response.summary.errors > 0 ? "error" : "play"
       }]);
-      const refreshed = await loadDataConnectionWriteBackProposals(currentProjectId, 20);
-      setWriteBackProposals(refreshed.proposals);
-      setWriteBackProposalSummary(refreshed.summary);
-    } catch (error) {
-      addWriteBackProposalError(i18n.t("dataConnection.writebackProjectionWorker"), error);
-    } finally {
-      setWriteBackProposalLoading(false);
-    }
+    });
   }
 
   function addWriteBackProposalError(target: string, error: unknown) {
@@ -562,7 +588,7 @@ export function useDataConnectionOperationsController({
       reportOperationError(dataConnectionText(i18n, blocker));
       return false;
     }
-    return await runSyncIds([sync.connectorSyncId ?? sync.id], options, [sync.id]);
+    return runSyncs([sync], options);
   }
 
   async function runSelectedSyncs() {
@@ -572,28 +598,38 @@ export function useDataConnectionOperationsController({
       reportOperationError(i18n.t("dataConnection.noSyncsSelected"));
       return;
     }
-    await runSyncIds(selected.map((sync) => sync.connectorSyncId ?? sync.id), {
+    const completed = await runSyncs(selected, {
       dryRun: true,
       objectRefs: syncPlannerObjectRefs
-    }, selected.map((sync) => sync.id));
+    });
+    if (!isCurrentProject() || !completed) return;
     setShowSyncPlanner(false);
     setSyncPlannerObjectRefs([]);
   }
 
   async function refreshSyncSchedules() {
-    setSyncScheduleLoading(true);
-    try {
-      const response = await loadDataConnectionSyncSchedules(currentProjectId, 100);
-      setSyncSchedules(response.items);
-    } catch {
-      setSyncSchedules([]);
-    } finally {
-      setSyncScheduleLoading(false);
-    }
+    if (!isCurrentProject() || !currentProjectId) return;
+    await requests.scheduleRefresh.load(
+      () => loadDataConnectionSyncSchedules(currentProjectId, 100),
+      response => setSyncSchedules(response.items),
+      setSyncScheduleLoading, reportOperationError, isCurrentProject
+    );
+  }
+
+  function beginScheduleChange(ids: string[]) {
+    if (requests.drainingSchedules || ids.some(id => requests.schedules.has(id))) return false;
+    ids.forEach(id => requests.schedules.add(id));
+    setSyncSchedulePendingIds(new Set(requests.schedules));
+    return true;
+  }
+
+  function finishScheduleChange(ids: string[]) {
+    ids.forEach(id => requests.schedules.delete(id));
+    if (isCurrentProject()) setSyncSchedulePendingIds(new Set(requests.schedules));
   }
 
   async function scheduleSelectedSyncs() {
-    if (!dataConnection) return;
+    if (!dataConnection || !isCurrentProject() || !currentProjectId) return;
     const selected = selectedRunnableSyncs(syncPlannerSyncs, selectedSyncIds, sourceMap);
     if (!selected.length) {
       reportOperationError(i18n.t("dataConnection.noSyncsSelected"));
@@ -601,13 +637,14 @@ export function useDataConnectionOperationsController({
     }
 
     const pendingIds = selected.map((sync) => sync.id);
-    setSyncSchedulePendingIds((current) => new Set([...current, ...pendingIds]));
+    if (!beginScheduleChange(pendingIds)) return;
     try {
       const nextRunAt = new Date(Date.now() + syncScheduleIntervalMs).toISOString();
       const upserted = await mapWithConcurrency(
         selected,
         DATA_CONNECTION_SCHEDULE_UPSERT_CONCURRENCY,
         async (sync) => {
+          if (!isCurrentProject()) return;
           const existing = syncScheduleBySyncId.get(sync.id);
           const response = await upsertDataConnectionSyncSchedule(currentProjectId, {
             ...(existing ? { scheduleId: existing.scheduleId } : {}),
@@ -622,20 +659,23 @@ export function useDataConnectionOperationsController({
             transactionType: sync.configuration?.transactionType ?? sync.transactionType,
             objectRefs: syncPlannerObjectRefs.length ? syncPlannerObjectRefs : sync.objectRefs,
             requestedBy: "data-connection-ui"
+          }).catch((error: unknown) => {
+            // A rejected worker must not release the other schedules' locks.
+            reportOperationError(error);
+            return null;
           });
-          return response.schedule;
+          return response?.schedule;
         }
       );
-      setSyncSchedules((current) => mergeSyncSchedules(current, upserted));
-      addScheduleOperations(upserted);
+      if (!isCurrentProject()) return;
+      const saved = upserted.filter((schedule): schedule is DataConnectionSyncScheduleRecord => Boolean(schedule));
+      if (!saved.length) return;
+      setSyncSchedules((current) => mergeSyncSchedules(current, saved));
+      addScheduleOperations(saved);
     } catch (error) {
       reportOperationError(error);
     } finally {
-      setSyncSchedulePendingIds((current) => {
-        const next = new Set(current);
-        pendingIds.forEach((syncId) => next.delete(syncId));
-        return next;
-      });
+      finishScheduleChange(pendingIds);
     }
   }
 
@@ -643,7 +683,8 @@ export function useDataConnectionOperationsController({
     schedule: DataConnectionSyncScheduleRecord,
     status: Extract<DataConnectionSyncScheduleStatus, "active" | "paused">
   ) {
-    setSyncSchedulePendingIds((current) => new Set([...current, schedule.syncId]));
+    if (!isCurrentProject() || !currentProjectId) return;
+    if (!beginScheduleChange([schedule.syncId])) return;
     try {
       const response = await upsertDataConnectionSyncSchedule(currentProjectId, {
         scheduleId: schedule.scheduleId,
@@ -660,16 +701,13 @@ export function useDataConnectionOperationsController({
         operationalPolicy: schedule.operationalPolicy,
         requestedBy: "data-connection-ui"
       });
+      if (!isCurrentProject()) return;
       setSyncSchedules((current) => mergeSyncSchedules(current, [response.schedule]));
       addScheduleOperations([response.schedule]);
     } catch (error) {
       reportOperationError(error);
     } finally {
-      setSyncSchedulePendingIds((current) => {
-        const next = new Set(current);
-        next.delete(schedule.syncId);
-        return next;
-      });
+      finishScheduleChange([schedule.syncId]);
     }
   }
 
@@ -677,7 +715,8 @@ export function useDataConnectionOperationsController({
     schedule: DataConnectionSyncScheduleRecord,
     operationalPolicy: DataConnectionSyncScheduleOperationalPolicy
   ) {
-    setSyncSchedulePendingIds((current) => new Set([...current, schedule.syncId]));
+    if (!isCurrentProject() || !currentProjectId) return;
+    if (!beginScheduleChange([schedule.syncId])) return;
     try {
       const response = await upsertDataConnectionSyncSchedule(currentProjectId, {
         scheduleId: schedule.scheduleId,
@@ -692,58 +731,62 @@ export function useDataConnectionOperationsController({
         operationalPolicy,
         requestedBy: "data-connection-ui"
       });
+      if (!isCurrentProject()) return;
       setSyncSchedules((current) => mergeSyncSchedules(current, [response.schedule]));
       addScheduleOperations([response.schedule]);
     } catch (error) {
       reportOperationError(error);
       throw error;
     } finally {
-      setSyncSchedulePendingIds((current) => {
-        const next = new Set(current);
-        next.delete(schedule.syncId);
-        return next;
-      });
+      finishScheduleChange([schedule.syncId]);
     }
   }
 
   async function removeSyncSchedule(schedule: DataConnectionSyncScheduleRecord) {
-    setSyncSchedulePendingIds((current) => new Set([...current, schedule.syncId]));
+    if (!isCurrentProject() || !currentProjectId) return;
+    if (!beginScheduleChange([schedule.syncId])) return;
     try {
       await deleteDataConnectionSyncSchedule(currentProjectId, schedule.scheduleId);
+      if (!isCurrentProject()) return;
+      requests.scheduleRefresh.invalidate();
+      setSyncScheduleLoading(false);
       setSyncSchedules((current) => current.filter((candidate) => candidate.scheduleId !== schedule.scheduleId));
     } catch (error) {
       reportOperationError(error);
     } finally {
-      setSyncSchedulePendingIds((current) => {
-        const next = new Set(current);
-        next.delete(schedule.syncId);
-        return next;
-      });
+      finishScheduleChange([schedule.syncId]);
     }
   }
 
   async function drainDueSyncSchedules() {
+    if (!isCurrentProject() || !currentProjectId || requests.drainingSchedules || requests.schedules.size) return;
+    const scheduleIds = syncPlannerSyncs
+      .map(sync => syncScheduleBySyncId.get(sync.id)?.scheduleId)
+      .filter((scheduleId): scheduleId is string => Boolean(scheduleId));
+    if (syncPlannerSourceId && !scheduleIds.length) return;
+    requests.drainingSchedules = true;
     setSyncScheduleDrainPending(true);
     try {
       const response = await drainDataConnectionSyncSchedules({
         dryRun: false,
         limit: 10,
         projectId: currentProjectId,
-        scheduleIds: syncPlannerSyncs
-          .map((sync) => syncScheduleBySyncId.get(sync.id)?.scheduleId)
-          .filter((scheduleId): scheduleId is string => Boolean(scheduleId))
+        scheduleIds
       });
+      if (!isCurrentProject()) return;
       setSyncSchedules((current) => mergeSyncSchedules(current, response.schedules));
       if (response.runs.length) {
         addRunOperations(response.runs);
         onDataConnectionChanged?.();
       }
       setOperationLog((current) => mergeOperationLog(current, [operationFromSyncScheduleDrain(response, i18n)]));
-      void refreshSyncSchedules();
+      requests.scheduleRefresh.invalidate();
+      await refreshSyncSchedules();
     } catch (error) {
       reportOperationError(error);
     } finally {
-      setSyncScheduleDrainPending(false);
+      requests.drainingSchedules = false;
+      if (isCurrentProject()) setSyncScheduleDrainPending(false);
     }
   }
 
@@ -835,7 +878,7 @@ export function useDataConnectionOperationsController({
     syncScheduleIntervalMixed,
     syncSchedulePendingIds,
     syncPlannerVisibleSyncs: syncPlannerView.visibleSyncs,
-    writeBackProposalLoading,
+    writeBackProposalLoading: writeBackProposalLoading || writeBackDrainPending,
     writeBackProposalPendingIds,
     writeBackProposalSummary,
     writeBackProposals,

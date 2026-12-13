@@ -86,8 +86,7 @@ export async function listDataConnectionSyncSchedules(
     store.summarize({ ...scope, dueAtOrBefore: generatedAt })
   ]);
   const schedules = scopeDataConnectionSyncSchedules(page.schedules, scope)
-    .map(withDefaultForceBuild)
-    .sort(compareSchedules);
+    .map(withDefaultForceBuild);
   return {
     ok: true,
     kind: "data_connection_sync_schedules",
@@ -295,6 +294,8 @@ export async function drainDataConnectionSyncSchedules(
 ): Promise<DataConnectionSyncScheduleDrainResponse> {
   const now = parseIsoTimestamp(request.now) ?? new Date().toISOString();
   const nowDate = new Date(now);
+  const started = performance.now();
+  const elapsedAt = () => new Date(nowDate.getTime() + (performance.now() - started)).toISOString();
   const limit = boundedScheduleDrainLimit(request.limit);
   const due = scopeDataConnectionSyncSchedules(
     candidates ?? await loadDataConnectionSyncScheduleDrainCandidates(store, request, filters),
@@ -309,6 +310,17 @@ export async function drainDataConnectionSyncSchedules(
   const runs: DataConnectionSyncScheduleDrainResponse["runs"] = [];
   const results: DataConnectionSyncScheduleDrainResult[] = [];
 
+  async function persistBlocked(record: DataConnectionSyncScheduleRecord) {
+    await store.write(record, filters);
+    updatedById.set(record.scheduleId, record);
+    results.push({
+      scheduleId: record.scheduleId,
+      syncId: record.syncId,
+      status: "blocked",
+      diagnostics: record.diagnostics
+    });
+  }
+
   for (const schedule of due) {
     if (schedule.forceBuild === false) {
       const diagnostics = [
@@ -321,14 +333,7 @@ export async function drainDataConnectionSyncSchedules(
         updatedAt: now,
         diagnostics
       };
-      await store.write(updated, filters);
-      updatedById.set(updated.scheduleId, updated);
-      results.push({
-        scheduleId: schedule.scheduleId,
-        syncId: schedule.syncId,
-        status: "blocked",
-        diagnostics
-      });
+      await persistBlocked(updated);
       continue;
     }
     const projectScopeDiagnostic = scheduleExecutionProjectScopeDiagnostic(registry, schedule, filters);
@@ -342,14 +347,7 @@ export async function drainDataConnectionSyncSchedules(
         updatedAt: now,
         diagnostics
       };
-      await store.write(updated, filters);
-      updatedById.set(updated.scheduleId, updated);
-      results.push({
-        scheduleId: schedule.scheduleId,
-        syncId: schedule.syncId,
-        status: "blocked",
-        diagnostics
-      });
+      await persistBlocked(updated);
       continue;
     }
     const missingDiagnostics = scheduleDiagnostics(registry, schedule.syncId, schedule.objectRefs);
@@ -362,17 +360,13 @@ export async function drainDataConnectionSyncSchedules(
         updatedAt: now,
         diagnostics: missingDiagnostics
       };
-      await store.write(updated, filters);
-      updatedById.set(updated.scheduleId, updated);
-      results.push({
-        scheduleId: schedule.scheduleId,
-        syncId: schedule.syncId,
-        status: "blocked",
-        diagnostics: missingDiagnostics
-      });
+      await persistBlocked(updated);
       continue;
     }
 
+    let updated: DataConnectionSyncScheduleRecord;
+    let result: DataConnectionSyncScheduleDrainResult;
+    let outcomeAt = now;
     try {
       const response = await runSyncs({
         syncIds: [schedule.syncId],
@@ -382,8 +376,11 @@ export async function drainDataConnectionSyncSchedules(
         ...(request.requestedBy ?? schedule.requestedBy ? { requestedBy: request.requestedBy ?? schedule.requestedBy } : {}),
         ...scheduleScopeFields(schedule)
       }, schedule.operationalPolicy);
-      runs.push(...response.runs);
-      const firstRun = response.runs.find((run) => run.syncId === schedule.syncId) ?? response.runs[0];
+      const firstRun = response.runs.find((run) => run.syncId === schedule.syncId);
+      if (firstRun) runs.push(firstRun);
+      // A slow connector may cross several cadence slots before returning.
+      const finishedAt = parseIsoTimestamp(firstRun?.finishedAt) ?? elapsedAt();
+      if (finishedAt > outcomeAt) outcomeAt = finishedAt;
       const runDiagnostics = firstRun?.blockers ?? [];
       const scheduleKernelRead = firstRun
         ? await dataConnectionSyncScheduleKernelRead(kernelRead, schedule, firstRun)
@@ -393,7 +390,7 @@ export async function drainDataConnectionSyncSchedules(
         ...(
           firstRun
             ? runDiagnostics
-            : ["Data Connection sync schedule drain returned no run record."]
+            : ["Data Connection sync schedule drain returned no run record for the requested sync."]
         ),
         ...kernelReadDecision.diagnostics
       ];
@@ -402,11 +399,11 @@ export async function drainDataConnectionSyncSchedules(
         : firstRun.status === "blocked" || !response.ok ? "blocked" : (kernelReadDecision.resultStatus ?? "completed");
       const executionFailed = !firstRun || firstRun.status === "blocked" || !response.ok;
       const operationalOutcome = executionFailed
-        ? failedOperationalOutcome(schedule, nowDate, diagnostics)
-        : successfulOperationalOutcome(schedule, nowDate, cadenceOffsets.get(schedule.scheduleId) ?? 0);
+        ? failedOperationalOutcome(schedule, new Date(outcomeAt), diagnostics)
+        : successfulOperationalOutcome(schedule, new Date(outcomeAt), cadenceOffsets.get(schedule.scheduleId) ?? 0);
       const { circuitDiagnostic, ...operationalFields } = operationalOutcome;
       const persistedDiagnostics = circuitDiagnostic ? [...diagnostics, circuitDiagnostic] : diagnostics;
-      const updated = {
+      updated = {
         ...withoutOperationalFailureState(schedule),
         forceBuild: schedule.forceBuild ?? true,
         ...operationalFields,
@@ -415,42 +412,44 @@ export async function drainDataConnectionSyncSchedules(
           : {}),
         ...(firstRun ? { lastRunAt: firstRun.finishedAt, lastRunId: firstRun.runId, lastStatus: firstRun.status } : {}),
         ...(scheduleKernelRead ? { kernelRead: scheduleKernelRead } : {}),
-        updatedAt: now,
+        updatedAt: outcomeAt,
         diagnostics: persistedDiagnostics
       };
-      await store.write(updated, filters);
-      updatedById.set(updated.scheduleId, updated);
-      results.push({
+      result = {
         scheduleId: schedule.scheduleId,
         syncId: schedule.syncId,
         status: resultStatus,
         ...(firstRun ? { runId: firstRun.runId } : {}),
         ...(scheduleKernelRead ? { kernelRead: scheduleKernelRead } : {}),
         diagnostics: persistedDiagnostics
-      });
+      };
     } catch (error) {
+      const failedAt = elapsedAt();
+      if (failedAt > outcomeAt) outcomeAt = failedAt;
       const diagnostics = [error instanceof Error ? error.message : String(error)];
-      const operationalOutcome = failedOperationalOutcome(schedule, nowDate, diagnostics);
+      const operationalOutcome = failedOperationalOutcome(schedule, new Date(outcomeAt), diagnostics);
       const { circuitDiagnostic, ...operationalFields } = operationalOutcome;
       const persistedDiagnostics = circuitDiagnostic ? [...diagnostics, circuitDiagnostic] : diagnostics;
-      const updated = {
+      updated = {
         ...withoutOperationalFailureState(schedule),
         forceBuild: schedule.forceBuild ?? true,
         ...operationalFields,
-        lastRunAt: now,
+        lastRunAt: outcomeAt,
         lastStatus: "blocked" as const,
-        updatedAt: now,
+        updatedAt: outcomeAt,
         diagnostics: persistedDiagnostics
       };
-      await store.write(updated, filters);
-      updatedById.set(updated.scheduleId, updated);
-      results.push({
+      result = {
         scheduleId: schedule.scheduleId,
         syncId: schedule.syncId,
         status: "blocked",
         diagnostics: persistedDiagnostics
-      });
+      };
     }
+    // An ambiguous persistence error must not turn a committed sync into a retry.
+    await store.write(updated, filters);
+    updatedById.set(updated.scheduleId, updated);
+    results.push(result);
   }
 
   const returnedSchedules = due.map((schedule) => updatedById.get(schedule.scheduleId) ?? schedule);

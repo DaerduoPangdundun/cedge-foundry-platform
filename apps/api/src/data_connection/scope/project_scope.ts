@@ -45,6 +45,8 @@ export interface DataConnectionSyncRunListScope extends DataConnectionProjectSco
   cursor?: DataConnectionSyncRunCursor;
   sourceId?: string;
   syncId?: string;
+  /** Internal exclusive completion bound. Paging remains ordered by start time and run ID. */
+  finishedAfter?: string;
 }
 
 export interface DataConnectionSyncScheduleListScope extends DataConnectionProjectScope {

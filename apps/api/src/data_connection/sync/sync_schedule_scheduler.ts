@@ -129,15 +129,19 @@ export function createDataConnectionSyncScheduleScheduler(
     try {
       const now = new Date().toISOString();
       const scopes = await readScopeBatch(limit);
-      const outcomes = await settleMapWithConcurrency(
+      const projectConcurrency = Math.max(1, Math.floor(DATA_CONNECTION_BACKGROUND_SCOPE_CONCURRENCY / Math.max(1, scopes.length)));
+      const scopeOutcomes = await settleMapWithConcurrency(
         scopes, DATA_CONNECTION_BACKGROUND_SCOPE_CONCURRENCY, async (entry) => {
           await options.dataConnection.reconcileSyncScheduleHealth(entry.scope);
           const schedules = await listAllSchedules(entry.scope);
           const due = schedules.filter((schedule) => scheduleDue(schedule, now)).sort(compareSchedules).slice(0, entry.limit);
           return drainProjectScopedSchedules(
-            entry.scope, due, now, earliestNextRunAt(schedules.filter((schedule) => schedule.status === "active"))
+            entry.scope, due, now, earliestNextRunAt(schedules.filter((schedule) => schedule.status === "active")), projectConcurrency
           );
         }
+      );
+      const outcomes = scopeOutcomes.flatMap<PromiseSettledResult<DataConnectionSyncScheduleDrainResponse>>(
+        (scope) => scope.status === "fulfilled" ? scope.value : [scope]
       );
       const drains = outcomes.flatMap((outcome) => outcome.status === "fulfilled" ? [outcome.value] : []);
       const scopeFailure = outcomes.find((outcome) => outcome.status === "rejected");
@@ -208,24 +212,24 @@ export function createDataConnectionSyncScheduleScheduler(
     scope: DataConnectionProjectScope & DataConnectionTenantScope,
     due: DataConnectionSyncScheduleRecord[],
     now: string,
-    nextRunAt: string | undefined
-  ): Promise<DataConnectionSyncScheduleDrainResponse> {
+    nextRunAt: string | undefined,
+    concurrency: number
+  ): Promise<Array<PromiseSettledResult<DataConnectionSyncScheduleDrainResponse>>> {
     if (!due.length) {
-      return emptyDrainResponse(now, nextRunAt);
+      return [{ status: "fulfilled", value: emptyDrainResponse(now, nextRunAt) }];
     }
-    const groups = new Map<string, {
+    const groups = new Map<string | undefined, {
       scope: DataConnectionProjectScope & DataConnectionTenantScope;
       scheduleIds: string[];
     }>();
     for (const schedule of due) {
-      const projectId = schedule.projectId?.trim();
-      const key = projectId ?? "__global__";
-      const existing = groups.get(key);
+      const projectId = schedule.projectId?.trim() || undefined;
+      const existing = groups.get(projectId);
       if (existing) {
         existing.scheduleIds.push(schedule.scheduleId);
         continue;
       }
-      groups.set(key, {
+      groups.set(projectId, {
         scope: {
           ...scope,
           ...(projectId ? { projectId } : {})
@@ -233,7 +237,8 @@ export function createDataConnectionSyncScheduleScheduler(
         scheduleIds: [schedule.scheduleId]
       });
     }
-    const drains = await Promise.all(Array.from(groups.values()).map((group) =>
+    // Keep the tick active until every project settles, even if a sibling fails.
+    return settleMapWithConcurrency(Array.from(groups.values()), concurrency, (group) =>
       options.dataConnection.drainSyncSchedules({
         limit: group.scheduleIds.length,
         now,
@@ -241,8 +246,7 @@ export function createDataConnectionSyncScheduleScheduler(
         requestedBy: options.requestedBy?.trim() || DEFAULT_REQUESTED_BY,
         scheduleIds: group.scheduleIds
       }, group.scope)
-    ));
-    return mergeDrainResponses(drains, now);
+    );
   }
 
   function scheduleNext(): void {

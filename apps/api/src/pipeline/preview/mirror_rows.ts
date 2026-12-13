@@ -31,18 +31,23 @@ async function readCandidates(
   pinned: boolean
 ): Promise<Array<{ sync: DataConnectionSync; rows: DataConnectionMirroredDatasetRowRecord[] }>> {
   const results: Array<{ sync: DataConnectionSync; rows: DataConnectionMirroredDatasetRowRecord[] }> = [];
-  const scannedSourceIds = new Set<string>();
+  const bySource = new Map<string, typeof results>();
   for (const candidate of options.candidates) {
-    const rows: DataConnectionMirroredDatasetRowRecord[] = [];
+    const result = { sync: candidate, rows: [] as DataConnectionMirroredDatasetRowRecord[] };
+    results.push(result);
     for (const sourceId of pipelineConnectorSyncMaterializationSourceIds(candidate)) {
-      if (scannedSourceIds.has(sourceId)) continue;
-      scannedSourceIds.add(sourceId);
-      const sourceRows = await readSourceRows(options, read, sourceId, pinned);
-      for (const row of sourceRows) {
-        if (mirrorRowMatchesSync(row, candidate)) rows.push(row);
+      const matches = bySource.get(sourceId) ?? [];
+      matches.push(result);
+      bySource.set(sourceId, matches);
+    }
+  }
+  for (const [sourceId, candidates] of bySource) {
+    const sourceRows = await readSourceRows(options, read, sourceId, pinned);
+    for (const row of sourceRows) {
+      for (const candidate of candidates) {
+        if (mirrorRowMatchesSync(row, candidate.sync)) candidate.rows.push(row);
       }
     }
-    results.push({ sync: candidate, rows });
   }
   return results;
 }

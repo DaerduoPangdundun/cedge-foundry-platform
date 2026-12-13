@@ -58,15 +58,8 @@ function summarizeSyncRuns(runs: DataConnectionSyncRunRecord[]): DataConnectionS
   };
 }
 
-function uniqueSyncIds(syncIds: string[]): string[] {
-  const seen = new Set<string>();
-  const values: string[] = [];
-  for (const syncId of syncIds.map((value) => String(value ?? "").trim()).filter(Boolean)) {
-    if (seen.has(syncId)) continue;
-    seen.add(syncId);
-    values.push(syncId);
-  }
-  return values;
+export function uniqueSyncIds(syncIds: readonly string[]): string[] {
+  return [...new Set(syncIds.map((value) => String(value ?? "").trim()).filter(Boolean))];
 }
 
 function plannedRunDetail(sync: DataConnectionSync, dryRun: boolean): string {

@@ -39,7 +39,7 @@ import type {
   DataConnectionWriteBackProposalRecord
 } from "#shared/data-connection";
 import type { PlatformTenantScope } from "../../platform/tenancy/platform_tenant_scope.js";
-import type { DataConnectionProjectScope, DataConnectionTenantScope } from "../scope/project_scope.js";
+import type { DataConnectionProjectScope, DataConnectionSyncRunListScope, DataConnectionTenantScope } from "../scope/project_scope.js";
 
 export type {
   DataConnectionOperationCursor,
@@ -168,11 +168,8 @@ export interface DataConnectionSyncScheduleDeleteOperation extends PlatformTenan
   scheduleId: string;
 }
 
-export interface DataConnectionSyncRunPageOptions extends DataConnectionProjectScope {
+export interface DataConnectionSyncRunPageOptions extends DataConnectionSyncRunListScope {
   limit?: number;
-  cursor?: DataConnectionSyncRunCursor;
-  sourceId?: string;
-  syncId?: string;
 }
 
 export interface DataConnectionSyncRunPage {

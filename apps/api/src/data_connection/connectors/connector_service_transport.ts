@@ -1,3 +1,4 @@
+import { setTimeout as waitForRetry } from "node:timers/promises";
 import type {
   DataConnectionConnectorDiscoverSourcesResponse,
   DataConnectionConnectorInspectSchemaResponse,
@@ -17,7 +18,8 @@ import type { ConnectorServiceDispatch } from "./service_client_adapter.js";
 import type { DataConnectionConnectorExecutionOptions } from "./adapter.js";
 import {
   CONNECTOR_SERVICE_SYNC_STREAM_MAX_TOTAL_BYTES,
-  readConnectorServiceSyncStream
+  readConnectorServiceSyncStream,
+  readWithInactivityTimeout
 } from "./connector_service_sync_stream.js";
 
 export interface ConnectorServiceHttpTransportOptions {
@@ -116,7 +118,10 @@ export function createConnectorServiceHttpClient(
   const recordManifestFailure = (reason: string) => { lastManifestFailureReason = reason; };
   const readManifest = async (executionOptions: DataConnectionConnectorExecutionOptions = {}) => {
     if (executionOptions.signal) {
-      return fetchConnectorServiceManifest(options.endpoint, fetchImpl, headers, maxResponseBytes, timeoutMs, executionOptions);
+      return fetchConnectorServiceManifest(
+        options.endpoint, fetchImpl, headers, maxResponseBytes, timeoutMs, executionOptions,
+        undefined, options.trustedPlaintextOrigins
+      );
     }
     if (!manifestPromise || Date.now() - manifestFetchedAtMs >= manifestCacheTtlMs) {
       manifestPromise = fetchConnectorServiceManifest(
@@ -147,9 +152,12 @@ export function createConnectorServiceHttpClient(
         : undefined;
       const manifestMismatch = await connectorServiceManifestMismatch(
         options.expectedManifest,
-        () => syncManifest ? Promise.resolve(syncManifest) : readManifest(executionOptions),
+        () => syncManifest !== undefined ? Promise.resolve(syncManifest) : readManifest(executionOptions),
         () => lastManifestFailureReason
       );
+      if (executionOptions.signal?.aborted) {
+        return transportFailureResponse(request, "connector.service.request_failed", "Connector request aborted before dispatch.");
+      }
       if (manifestMismatch) {
         return transportFailureResponse(request, "connector.service.manifest_mismatch", manifestMismatch);
       }
@@ -192,7 +200,7 @@ export function createConnectorServiceHttpClient(
           response = await dispatchFetch();
         } catch (fetchError) {
           if (liveWrite || request.operation === "runSync" || !isTransientNetworkError(fetchError)) throw fetchError;
-          await new Promise((resolveRetry) => setTimeout(resolveRetry, TRANSPORT_RETRY_DELAY_MS));
+          await waitForRetry(TRANSPORT_RETRY_DELAY_MS, undefined, { signal: executionOptions.signal });
           response = await dispatchFetch();
         }
         if (!response.ok) {
@@ -212,7 +220,7 @@ export function createConnectorServiceHttpClient(
             maxSyncStreamBytes,
             timeoutMs
           )
-          : await readConnectorServiceJson(response, maxResponseBytes, timeoutMs);
+          : await readConnectorServiceJson(response, maxResponseBytes, timeoutMs, executionOptions.signal);
         if (!isConnectorResponse(body, request)) {
           return transportFailureResponse(
             request,
@@ -343,7 +351,7 @@ async function fetchConnectorServiceManifest(
     let body: unknown = null;
     let bodyError: string | undefined;
     try {
-      body = await readConnectorServiceJson(response, maxResponseBytes, timeoutMs);
+      body = await readConnectorServiceJson(response, maxResponseBytes, timeoutMs, options.signal);
     } catch (error) {
       bodyError = error instanceof Error ? error.message : String(error);
       body = null;
@@ -379,7 +387,7 @@ async function fetchConnectorServiceHealth(
       timeoutMs,
       options.signal
     );
-    const body = await readConnectorServiceJson(response, maxResponseBytes, timeoutMs).catch(() => null);
+    const body = await readConnectorServiceJson(response, maxResponseBytes, timeoutMs, options.signal).catch(() => null);
     return response.ok && isConnectorServiceHealthResponse(body) ? body : null;
   } catch {
     return null;
@@ -393,10 +401,10 @@ async function fetchConnectorService(
   timeoutMs: number,
   externalSignal?: AbortSignal
 ): Promise<Response> {
+  externalSignal?.throwIfAborted();
   const controller = new AbortController();
   const abortFromCaller = () => controller.abort(externalSignal?.reason);
-  if (externalSignal?.aborted) abortFromCaller();
-  else externalSignal?.addEventListener("abort", abortFromCaller, { once: true });
+  externalSignal?.addEventListener("abort", abortFromCaller, { once: true });
   const timeout = setTimeout(
     () => controller.abort(new Error(`Connector service request timed out after ${timeoutMs}ms.`)),
     timeoutMs
@@ -419,14 +427,13 @@ async function fetchConnectorService(
   }
 }
 
-const CONNECTOR_SERVICE_BODY_INACTIVITY_MIN_MS = 1_000;
-const CONNECTOR_SERVICE_BODY_INACTIVITY_MAX_MS = 10 * 60 * 1_000;
 const TRANSPORT_RETRY_DELAY_MS = 200;
 const TRANSIENT_NETWORK_ERROR_CODES = new Set([
   "ECONNRESET",
   "ECONNREFUSED",
   "EPIPE",
   "ETIMEDOUT",
+  "UND_ERR_SOCKET",
   "EAI_AGAIN"
 ]);
 
@@ -439,14 +446,7 @@ function isTransientNetworkError(error: unknown): boolean {
   return error.name === "TypeError" && !!cause?.code && TRANSIENT_NETWORK_ERROR_CODES.has(cause.code);
 }
 
-function bodyInactivityTimeoutMs(timeoutMs: number): number {
-  return Math.min(
-    CONNECTOR_SERVICE_BODY_INACTIVITY_MAX_MS,
-    Math.max(CONNECTOR_SERVICE_BODY_INACTIVITY_MIN_MS, Math.floor(timeoutMs))
-  );
-}
-
-async function readConnectorServiceJson(response: Response, maxBytes: number, timeoutMs: number): Promise<unknown> {
+async function readConnectorServiceJson(response: Response, maxBytes: number, timeoutMs: number, signal?: AbortSignal): Promise<unknown> {
   const declaredLength = Number(response.headers.get("content-length"));
   if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
     await response.body?.cancel().catch(() => undefined);
@@ -454,27 +454,14 @@ async function readConnectorServiceJson(response: Response, maxBytes: number, ti
   }
   if (!response.body) return null;
   const reader = response.body.getReader();
-  const inactivityTimeoutMs = bodyInactivityTimeoutMs(timeoutMs);
   const chunks: Uint8Array[] = [];
   let totalBytes = 0;
-  let inactivity: ReturnType<typeof setTimeout> | undefined;
   try {
     while (true) {
-      const { done, value } = await Promise.race([
-        reader.read(),
-        new Promise<never>((_resolve, reject) => {
-          inactivity = setTimeout(
-            () => reject(new Error(`Connector service response body made no progress for ${inactivityTimeoutMs}ms.`)),
-            inactivityTimeoutMs
-          );
-          inactivity.unref?.();
-        })
-      ]);
+      const { done, value } = await readWithInactivityTimeout(reader, timeoutMs, signal, "Connector service response body");
       if (done) break;
-      if (inactivity) clearTimeout(inactivity);
       totalBytes += value.byteLength;
       if (totalBytes > maxBytes) {
-        await reader.cancel().catch(() => undefined);
         throw new Error(`Connector service response exceeded ${maxBytes} bytes.`);
       }
       chunks.push(value);
@@ -483,7 +470,6 @@ async function readConnectorServiceJson(response: Response, maxBytes: number, ti
     await reader.cancel(error).catch(() => undefined);
     throw error;
   } finally {
-    if (inactivity) clearTimeout(inactivity);
     reader.releaseLock();
   }
   const body = new Uint8Array(totalBytes);
