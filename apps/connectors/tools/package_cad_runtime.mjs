@@ -31,7 +31,7 @@ const require = createRequire(import.meta.url);
 // Only the CAD service's reviewed runtime dependencies may enter a release.
 // Ranges in npm metadata do not widen this exact installed-version contract.
 export const CAD_RUNTIME_DEPENDENCIES=Object.freeze({
-  zod:"4.4.3",three:"0.184.0",
+  zod:"4.6.7",three:"0.184.0",
   "@modelcontextprotocol/server":"2.4.0","@modelcontextprotocol/node":"2.1.2","@modelcontextprotocol/core":"2.4.0",
   hono:"4.13.16","@hono/node-server":"2.1.6",busboy:"1.6.0",streamsearch:"1.1.0"
 });
@@ -127,7 +127,7 @@ export async function packageCadRuntime(options = {}) {
     const selected=overrides[name]??(name==="zod"?options.zodRoot:undefined);
     const root=await realpath(resolve(selected??await installedPackageRoot(name,importer?createRequire(pathToFileURL(resolve(importer.root,"package.json"))):applicationRequire)));
     const metadataBytes=await regularBytes(resolveInside(root,"package.json")),metadata=JSON.parse(metadataBytes.toString("utf8"));
-    if(metadata.name!==name||metadata.version!==CAD_RUNTIME_DEPENDENCIES[name])throw new Error(name==="zod"?"The PDF runtime requires the fixed Zod 4.4.3 dependency.":`CAD runtime requires fixed ${name} ${CAD_RUNTIME_DEPENDENCIES[name]}.`);
+    if(metadata.name!==name||metadata.version!==CAD_RUNTIME_DEPENDENCIES[name])throw new Error(name==="zod"?"The PDF runtime requires the fixed Zod 4.6.7 dependency.":`CAD runtime requires fixed ${name} ${CAD_RUNTIME_DEPENDENCIES[name]}.`);
     const old=dependencies.get(name);
     if(old){if(old.root!==root||old.packageJsonSha256!==hash(metadataBytes))throw new Error(`Conflicting installed runtime dependency ${name}.`);return old;}
     for(const child of Object.keys(metadata.dependencies??{}))if(!Object.hasOwn(CAD_RUNTIME_DEPENDENCIES,child))throw new Error(`Unreviewed runtime dependency ${child} declared by ${name}.`);
