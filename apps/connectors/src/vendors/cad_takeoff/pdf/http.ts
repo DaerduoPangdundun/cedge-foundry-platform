@@ -155,10 +155,10 @@ export async function createPdfDocumentService(options: {directory: string; engi
     return true;
   };
   return {handle,
-    async close() {
+    async close(options?: {drain?: boolean}) {
       closed = true; clearInterval(timer); serviceAbort.abort(); for (const controller of queryControllers) controller.abort();
       const active = [...pendingQueries];
-      const drained = await Promise.allSettled([jobs.close(), ...active]);
+      const drained = await Promise.allSettled([jobs.close(options), ...active]);
       const stores = await Promise.allSettled([sources.close(), artifacts.close(), indexes.close()]);
       // Client cancellation is expected for active queries; genuine cleanup
       // errors from stores and jobs still reject the close operation.

@@ -15,6 +15,7 @@ import { assessCadRuntimeContract } from "./runtime_readiness.js";
 import {probeCadArtifactStorage,type CadArtifactStorageProbe} from "./artifact_storage_probe.js";
 import { createCadReleaseIdentityProbe } from "./runtime_release_identity.js";
 import { withCadHttpExecution } from "./bridge_execution.js";
+import {createCadRequestDrain, installCadShutdownHandlers} from "./server_shutdown.js";
 import {createPdfWorkbenchHandler} from "./pdf/http.js";
 import {openNativePdfService} from "./pdf/native_service.js";
 import type {PdfAuthenticatedHandler} from "./pdf/types.js";
@@ -50,6 +51,7 @@ async function startCadTakeoffConnectorService(entryPath: string, pdf: CadPdfCom
     ? undefined
     : createCadTakeoffHealthProbe(entryPath, process.env, releaseProbe);
   const pdfService = await (pdf.open ?? openNativePdfService)(bearerToken);
+  const drain = createCadRequestDrain();
   const pdfWorkbench = pdfService && pdf.workbenchHtml !== undefined ? createPdfWorkbenchHandler(pdf.workbenchHtml) : undefined;
   let started: StartedConnectorServiceServer;
   try {
@@ -60,20 +62,16 @@ async function startCadTakeoffConnectorService(entryPath: string, pdf: CadPdfCom
     publicPaths:[...(pdfWorkbench?["/pdf/workbench","/"]:[]),...(modelingEnabled?CAD_MODEL_WORKBENCH_PATHS:[])],
     publicHandler:composeCadAuthenticatedHandlers(modelingEnabled?workbench:undefined,pdfWorkbench??(async()=>false)),
     healthProbe,
-    withRequestExecution: (request, response, invoke) => withCadHttpExecution(request, response, config.timeoutMs, invoke),
+    withRequestExecution: (request, response, invoke) => drain.run(response, () => withCadHttpExecution(request, response, config.timeoutMs, invoke)),
     authenticatedHandler: composeCadAuthenticatedHandlers(cadMcp,composeCadAuthenticatedHandlers(modeling,composeCadAuthenticatedHandlers(drawingRepair,composeCadAuthenticatedHandlers(pdfService?.handle,sources))))
     });
   } catch (error) {
     await pdfService?.close();
     throw error;
   }
-  return {...started, close: async () => {
-    // Stop new sockets and cancel/drain PDF jobs together. The PDF close promise
-    // does not settle while its owned native child remains alive.
-    const results = await Promise.allSettled([cadMcp.close(),sources.close(),started.close(),pdfService?.close()]);
-    const failed = results.find(result => result.status === "rejected");
-    if (failed?.status === "rejected") throw failed.reason;
-  }};
+  return {...started, close: () => drain.close(started.close, [
+    () => cadMcp.close(), () => sources.close(), () => pdfService?.close({drain: true})
+  ])};
 }
 
 /** The enclosing HTTP server authenticates before either route family runs. */
@@ -253,7 +251,9 @@ export function createCadTakeoffServerEntryPoint(moduleUrl: string, pdf: CadPdfC
         console.error("[cad-takeoff] uncaught exception:", error);
         process.exitCode = 1;
       });
-      const started = await start();
+      const startup = start();
+      installCadShutdownHandlers(startup);
+      const started = await startup;
       console.log(`Open-source CAD connector service listening on ${started.url}`);
     }
   };

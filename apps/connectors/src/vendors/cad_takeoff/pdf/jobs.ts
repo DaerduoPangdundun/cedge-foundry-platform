@@ -211,9 +211,11 @@ export function createPdfJobs(engine: PdfEnginePort, sources: PdfSourceStore, ar
       return response;
     },
     sweep,
-    async close() {
+    async close(options?: {drain?: boolean}) {
       closed = true;
-      for (const job of jobs.values()) if (!terminal(job.status)) {job.status = "canceling"; job.controller.abort();}
+      if (!options?.drain) {
+        for (const job of jobs.values()) if (!terminal(job.status)) {job.status = "canceling"; job.controller.abort();}
+      }
       await Promise.allSettled([...jobs.values()].map(j => j.completion));
       for (const job of jobs.values()) await cleanup(job);
       jobs.clear();
