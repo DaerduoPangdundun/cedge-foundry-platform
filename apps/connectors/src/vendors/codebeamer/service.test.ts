@@ -1,3 +1,4 @@
+import { CodebeamerRestClient } from "./service_core.js";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { createConnectorServiceRuntime } from "../../service_dispatch.js";
@@ -987,7 +988,7 @@ describe("Codebeamer connector service runtime", () => {
         calls.push({
           url: String(url),
           method: init?.method,
-          body: init?.body ? JSON.parse(String(init.body)) : undefined
+          body: init?.body ? await new Response(init.body).json() : undefined
         });
         if (init?.method === "GET") return jsonResponse({ id: 1518, version: "7" });
         return jsonResponse({ id: 1518, name: "Updated requirement title" });
@@ -1043,7 +1044,7 @@ describe("Codebeamer connector service runtime", () => {
         calls.push({
           url: String(url),
           method: init?.method,
-          body: init?.body ? JSON.parse(String(init.body)) : undefined
+          body: init?.body ? await new Response(init.body).json() : undefined
         });
         return jsonResponse({
           id: 1518,
@@ -1112,7 +1113,7 @@ describe("Codebeamer connector service runtime", () => {
         calls.push({
           url: String(url),
           method: init?.method,
-          body: init?.body ? JSON.parse(String(init.body)) : undefined
+          body: init?.body ? await new Response(init.body).json() : undefined
         });
         return jsonResponse({ id: 2001, name: "New requirement" });
       }
@@ -1194,3 +1195,43 @@ function jsonResponse(body: unknown, status = 200, headers: Record<string, strin
     headers: { "content-type": "application/json", ...headers }
   });
 }
+
+it("rejects a truncated GET page rather than treating it as an empty result", async () => {
+  const client = new CodebeamerRestClient(configuredService(), async () => new Response('{"items":['));
+  await assert.rejects(client.get("/projects"));
+});
+
+it("cancels an unread rate limit reply and stops before a retry", async () => {
+  const controller = new AbortController();
+  let calls = 0;
+  let released = false;
+  const client = new CodebeamerRestClient(configuredService(), async () => {
+    calls++;
+    const body = new ReadableStream({ cancel() { released = true; controller.abort(); } });
+    return new Response(body, {status: 429, headers: {"retry-after": "0"}});
+  });
+  await assert.rejects(client.withSignal(controller.signal).get("/projects"), {name: "AbortError"});
+  assert.equal(calls, 1);
+  assert.ok(released);
+});
+
+it("aborting a stalled Codebeamer page leaves a concurrent reader available", { timeout: 5000 }, async () => {
+  const stop = new AbortController();
+  let released = false;
+  let reading!: () => void;
+  const started = new Promise<void>(resolve => { reading = resolve; });
+  const client = new CodebeamerRestClient(configuredService({ timeoutMs: 4000 }), async url => {
+    if (String(url).endsWith("/projects")) return Response.json({ count: 1 });
+    return new Response(new ReadableStream({
+      pull() { reading(); },
+      cancel() { released = true; }
+    }));
+  });
+  const pending = client.withSignal(stop.signal).get("/trackers");
+  await started;
+  const independent = client.withSignal(new AbortController().signal).get("/projects");
+  stop.abort();
+  await assert.rejects(pending, {name: "AbortError"});
+  assert.equal(released, true);
+  assert.deepEqual(await independent, { count: 1 });
+});

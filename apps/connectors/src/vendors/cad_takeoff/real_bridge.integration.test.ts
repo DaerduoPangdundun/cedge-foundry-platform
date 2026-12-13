@@ -14,7 +14,6 @@ import type {
   DataConnectionConnectorTestConnectionRequest,
   DataConnectionConnectorTestConnectionResponse
 } from "#shared/data-connection";
-import { createCadBridgeProcessDispatch } from "./bridge.js";
 import {
   CAD_TAKEOFF_CONNECTOR_ID,
   CAD_TAKEOFF_SOURCE_TYPE_ID,
@@ -25,19 +24,15 @@ import {
 } from "./service.js";
 
 const repoRoot = resolve(fileURLToPath(new URL("../../../../../", import.meta.url)));
-const vendoredPython = resolve(repoRoot, ".codex-runtime", "cad-takeoff", "python", "Scripts", "python.exe");
 const vendoredDwgread = resolve(repoRoot, ".codex-runtime", "cad-takeoff", "libredwg-0.14.8578-win64", "dwgread.exe");
 const installedNativeGeometry = resolve(
   repoRoot, ".codex-runtime", "cad-takeoff", "native-build", "Release", "foundry-cad-geometry-kernel.exe"
 );
 const vendoredNativeGeometry = installedNativeGeometry;
-const bridgePath = resolve(repoRoot, "apps", "connectors", "python", "cad_bridge", "bridge.py");
 const corpusRoot = process.env.CAD_TEST_CORPUS_ROOT ? resolve(process.env.CAD_TEST_CORPUS_ROOT) : "";
 
 const runtimeAvailable =
-  process.platform === "win32"
-  && existsSync(vendoredPython)
-  && existsSync(bridgePath)
+  existsSync(vendoredNativeGeometry)
   && Boolean(corpusRoot)
   && existsSync(corpusRoot);
 const dwgreadReady = existsSync(vendoredDwgread);
@@ -99,13 +94,11 @@ after(async () => {
   else process.env.CAD_NATIVE_GEOMETRY_KERNEL_PATH = previousNativeGeometryPath;
 });
 
-describe("real CAD bridge service integration", { skip: runtimeAvailable ? false : "vendored python runtime or sample corpus is unavailable" }, () => {
+describe("real CAD bridge service integration", { skip: runtimeAvailable ? false : "native runtime or sample corpus is unavailable" }, () => {
   const config = {
     sourceRoot: corpusRoot,
     artifactRoot,
-    bridgePath,
-    pythonPath: vendoredPython,
-    pythonArgs: [],
+    nativeRuntimePath: vendoredNativeGeometry,
     dwgreadPath: dwgreadReady ? vendoredDwgread : undefined,
     previewLimit: 5,
     maxFiles: 100,
@@ -119,9 +112,8 @@ describe("real CAD bridge service integration", { skip: runtimeAvailable ? false
     dwgDrawing = corpus.find((entry) => entry.relativePath.toLowerCase().endsWith(".dwg"));
   });
 
-  it("probes the real bridge with ezdxf and LibreDWG ready", async () => {
-    const bridge = createCadBridgeProcessDispatch({ ...config });
-    const service = createCadTakeoffConnectorServiceRuntime(config, { bridge });
+  it("probes the real bridge with native geometry and LibreDWG readiness", async () => {
+    const service = createCadTakeoffConnectorServiceRuntime(config);
     const testConnection = service.testConnection;
     assert.ok(testConnection);
     const tested = await testConnection(
@@ -133,8 +125,7 @@ describe("real CAD bridge service integration", { skip: runtimeAvailable ? false
   });
 
   it("discovers real drawings of both formats without leaking absolute paths", async () => {
-    const bridge = createCadBridgeProcessDispatch({ ...config });
-    const service = createCadTakeoffConnectorServiceRuntime(config, { bridge });
+    const service = createCadTakeoffConnectorServiceRuntime(config);
     const discoverSources = service.discoverSources;
     assert.ok(discoverSources);
     const discovered = await discoverSources(
@@ -150,8 +141,7 @@ describe("real CAD bridge service integration", { skip: runtimeAvailable ? false
 
   it("previews bounded entity rows from a real drawing", async () => {
     assert.ok(dxfDrawing, "corpus must contain at least one small DXF");
-    const bridge = createCadBridgeProcessDispatch({ ...config });
-    const service = createCadTakeoffConnectorServiceRuntime(config, { bridge });
+    const service = createCadTakeoffConnectorServiceRuntime(config);
     const previewRecords = service.previewRecords;
     assert.ok(previewRecords);
     const previewed = await previewRecords(request({
@@ -173,8 +163,7 @@ describe("real CAD bridge service integration", { skip: runtimeAvailable ? false
 
   it("validates a dry-run against the real parser without materializing artifacts", async () => {
     assert.ok(dxfDrawing);
-    const bridge = createCadBridgeProcessDispatch({ ...config });
-    const service = createCadTakeoffConnectorServiceRuntime(config, { bridge });
+    const service = createCadTakeoffConnectorServiceRuntime(config);
     const streamed = await service.runSyncStream!(request({
       operation: "runSync",
       syncIds: [CAD_TAKEOFF_SYNC_ID],
@@ -193,8 +182,7 @@ describe("real CAD bridge service integration", { skip: runtimeAvailable ? false
 
   it("materializes a verified takeoff summary from the real bridge", async () => {
     assert.ok(dxfDrawing);
-    const bridge = createCadBridgeProcessDispatch({ ...config });
-    const service = createCadTakeoffConnectorServiceRuntime(config, { bridge });
+    const service = createCadTakeoffConnectorServiceRuntime(config);
     const streamed = await service.runSyncStream!(request({
       operation: "runSync",
       syncIds: [CAD_TAKEOFF_SUMMARY_SYNC_ID],
@@ -223,8 +211,7 @@ describe("real CAD bridge service integration", { skip: runtimeAvailable ? false
 
   it("extracts every governed table from a real DWG through LibreDWG", { skip: dwgreadReady ? false : "dwgread binary unavailable" }, async () => {
     assert.ok(dwgDrawing, "corpus must contain at least one small DWG");
-    const bridge = createCadBridgeProcessDispatch({ ...config });
-    const service = createCadTakeoffConnectorServiceRuntime(config, { bridge });
+    const service = createCadTakeoffConnectorServiceRuntime(config);
     const streamed = await service.runSyncStream!(request({
       operation: "runSync",
       syncIds: [CAD_TAKEOFF_SYNC_ID],
@@ -235,7 +222,7 @@ describe("real CAD bridge service integration", { skip: runtimeAvailable ? false
     if (streamed.response.operation !== "runSync") return;
     const run = streamed.response.runs[0];
     assert.equal(run?.status, "completed", run?.detail);
-    assert.deepEqual(run?.toolNames, ["cad.ezdxf.parse", "cad.libredwg.convert"]);
+    assert.deepEqual(run?.toolNames, ["cad.native_cpp.extract", "cad.libredwg.convert"]);
     assert.match(run?.materializationTarget?.displayName ?? "", /JSONL/);
     const externalArtifacts = Number(run?.artifacts?.[0]?.metadata?.externalArtifactCount ?? 0);
     assert.ok(externalArtifacts >= 20, `expected full table extraction, got ${externalArtifacts} artifacts`);

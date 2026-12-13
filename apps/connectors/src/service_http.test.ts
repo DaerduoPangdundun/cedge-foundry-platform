@@ -17,6 +17,32 @@ afterEach(async () => {
 });
 
 describe("connector service HTTP dispatch", () => {
+  it("propagates a dropped HTTP connection while the first vendor page is pending", {timeout: 5000}, async () => {
+    let start!: () => void;
+    let cancel!: () => void;
+    const started = new Promise<void>(resolve => { start = resolve; });
+    const cancelled = new Promise<void>(resolve => { cancel = resolve; });
+    const runtime = streamingRuntime();
+    runtime.runSyncStream = async (_request, signal) => {
+      start();
+      assert.ok(signal);
+      signal.addEventListener("abort", cancel, {once: true});
+      await cancelled;
+      throw signal.reason;
+    };
+    const service = createConnectorServiceRuntime(runtime);
+    const url = await listen((request, response) => void handleConnectorServiceHttpRequest(service, request, response));
+    const controller = new AbortController();
+    const request = fetch(url + "/dispatch", {
+      method: "POST", signal: controller.signal,
+      headers: { accept: "application/x-foundry-connector-sync-ndjson", "content-type": "application/json" },
+      body: JSON.stringify({ operation: "runSync", connectorId: "stream.fixture", sourceTypeId: "stream-fixture", syncIds: ["fixture"] })
+    }).catch(() => undefined);
+    await started;
+    controller.abort();
+    await Promise.all([cancelled, request]);
+  });
+
   it("exposes service health and manifest without dispatching connector work", async () => {
     const service = createConnectorServiceRuntime(createDassaultConnectorServiceRuntime());
     const baseUrl = await listen((request, response) => {

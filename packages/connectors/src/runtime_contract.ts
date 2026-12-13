@@ -52,7 +52,8 @@ export interface DataConnectionConnectorRuntime {
     request: DataConnectionConnectorPlanSyncRequest
   ): Promise<DataConnectionConnectorPlanSyncResponse> | DataConnectionConnectorPlanSyncResponse;
   runSyncStream?(
-    request: DataConnectionConnectorRunSyncRequest
+    request: DataConnectionConnectorRunSyncRequest,
+    signal?: AbortSignal
   ): Promise<DataConnectionConnectorRunSyncStreamResult> | DataConnectionConnectorRunSyncStreamResult;
   writeBackRecords?(
     request: DataConnectionConnectorWriteBackRequest

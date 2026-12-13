@@ -1,8 +1,10 @@
+import { setTimeout as delay } from "node:timers/promises";
 import { Buffer } from "node:buffer";
 import type {
   DataConnectionConnectorManifest,
   DataConnectionSchemaField
 } from "#shared/data-connection";
+import { singleUseConnectorRequestBody } from "#shared/data-connection";
 import {
   CONNECTOR_CONTROL_RESPONSE_MAX_BYTES,
   CONNECTOR_PAGE_RESPONSE_MAX_BYTES,
@@ -194,12 +196,16 @@ export function codebeamerServiceConfigFromEnv(env: NodeJS.ProcessEnv = process.
 
 
 export class CodebeamerRestClient {
-  private sessionCookie: string | undefined;
-
   constructor(
     private readonly config: CodebeamerConnectorServiceConfig,
-    private readonly fetchImpl: typeof fetch
+    private readonly fetchImpl: typeof fetch,
+    private readonly signal?: AbortSignal,
+    private readonly session: { cookie: string | undefined } = { cookie: undefined }
   ) {}
+
+  withSignal(signal?: AbortSignal): CodebeamerRestClient {
+    return signal ? new CodebeamerRestClient(this.config, this.fetchImpl, signal, this.session) : this;
+  }
 
   async get(path: string): Promise<JsonRecord> {
     return this.request("GET", path);
@@ -226,40 +232,51 @@ export class CodebeamerRestClient {
     }
 
     const url = codebeamerUrl(baseUrl, this.config.apiRoot, path);
-    const maxAttempts = 4;
+    const maxAttempts = method === "GET" ? 4 : 1;
     for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+      this.signal?.throwIfAborted();
       if (formAuthEnabled(this.config)) await this.ensureSession();
+      this.signal?.throwIfAborted();
       const controller = new AbortController();
+      const signal = this.signal ? AbortSignal.any([this.signal, controller.signal]) : controller.signal;
       const timeout = setTimeout(() => controller.abort(), this.config.timeoutMs);
       try {
+        const headers = {
+          accept: "application/json",
+          "accept-language": "en_US",
+          ...(authorization ? { authorization } : {}),
+          ...(this.session.cookie ? { cookie: this.session.cookie } : {}),
+          ...(body ? { "content-type": "application/json" } : {})
+        };
         const response = await this.fetchImpl(url, {
           method,
-          headers: {
-            accept: "application/json",
-            "accept-language": "en_US",
-            ...(authorization ? { authorization } : {}),
-            ...(this.sessionCookie ? { cookie: this.sessionCookie } : {}),
-            ...(body ? { "content-type": "application/json" } : {})
-          },
-          ...(body ? { body: JSON.stringify(body) } : {}),
-          signal: controller.signal
+          ...(method === "GET" ? { headers } : {
+            ...singleUseConnectorRequestBody(body ? JSON.stringify(body) : "", headers),
+            redirect: "error" as const
+          }),
+          signal
         });
         if (response.status === 429 && attempt < maxAttempts - 1) {
-          await delay(retryAfterMs(response.headers.get("retry-after")) ?? retryBackoffMs(attempt));
+          await response.body?.cancel().catch(() => undefined);
+          await delay(retryAfterMs(response.headers.get("retry-after")) ?? retryBackoffMs(attempt), undefined, { signal: this.signal });
           continue;
         }
-        if (response.status === 401 && formAuthEnabled(this.config) && attempt < maxAttempts - 1) {
-          this.sessionCookie = undefined;
-          continue;
+        if (response.status === 401 && formAuthEnabled(this.config)) {
+          this.session.cookie = undefined;
+          if (attempt < maxAttempts - 1) {
+            await response.body?.cancel().catch(() => undefined);
+            continue;
+          }
         }
         if (!response.ok) {
           throw new Error(await codebeamerHttpErrorMessage(response));
         }
+        if (response.status === 204) return {};
         const parsed = await readBoundedConnectorResponseJson(
           response,
           CONNECTOR_PAGE_RESPONSE_MAX_BYTES,
-          "Codebeamer REST"
-        ).catch(() => ({}));
+          "Codebeamer REST", { signal }
+        );
         return isRecord(parsed) ? parsed : { value: parsed };
       } finally {
         clearTimeout(timeout);
@@ -269,26 +286,27 @@ export class CodebeamerRestClient {
   }
 
   private async ensureSession(): Promise<void> {
-    if (this.sessionCookie) return;
+    if (this.session.cookie) return;
     if (!this.config.baseUrl) throw new Error("CODEBEAMER_BASE_URL is not configured.");
     if (!this.config.username || !this.config.password) {
       throw new Error("CODEBEAMER_USERNAME/CODEBEAMER_PASSWORD is required for Codebeamer form authentication.");
     }
     const controller = new AbortController();
+    const signal = this.signal ? AbortSignal.any([this.signal, controller.signal]) : controller.signal;
     const timeout = setTimeout(() => controller.abort(), this.config.timeoutMs);
     timeout.unref?.();
     try {
       const login = await this.fetchImpl(codebeamerPageUrl(this.config.baseUrl, "/login"), {
         method: "GET",
         headers: { accept: "text/html" },
-        signal: controller.signal
+        signal
       });
       if (!login.ok) throw new Error(await codebeamerHttpErrorMessage(login));
       const loginCookie = cookieHeader(login.headers);
       const loginHtml = await readBoundedConnectorResponseText(
         login,
         CONNECTOR_CONTROL_RESPONSE_MAX_BYTES,
-        "Codebeamer login page"
+        "Codebeamer login page", { signal }
       );
       const csrf = csrfToken(loginHtml);
       const body = new URLSearchParams({
@@ -306,13 +324,13 @@ export class CodebeamerRestClient {
           ...(csrf ? { "x-csrf-token": csrf } : {})
         },
         body: body.toString(),
-        signal: controller.signal
+        signal
       });
       if (!response.ok) throw new Error(await codebeamerHttpErrorMessage(response));
       const responseCookie = cookieHeader(response.headers);
       await response.body?.cancel().catch(() => undefined);
-      this.sessionCookie = mergeCookieHeaders(loginCookie, responseCookie);
-      if (!this.sessionCookie) throw new Error("Codebeamer form authentication did not return a session cookie.");
+      this.session.cookie = mergeCookieHeaders(loginCookie, responseCookie);
+      if (!this.session.cookie) throw new Error("Codebeamer form authentication did not return a session cookie.");
     } finally {
       clearTimeout(timeout);
     }
@@ -436,10 +454,6 @@ export function uniqueStrings(values: Array<string | undefined>): string[] {
     unique.push(trimmed);
   }
   return unique;
-}
-
-function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 function retryAfterMs(value: string | null): number | undefined {

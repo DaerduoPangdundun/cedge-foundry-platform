@@ -4,9 +4,39 @@
     "outDir": "dist",
     "baseUrl": "../..",
     "paths": {
-      "#connectors": ["packages/connectors/src/index.ts"],
-      "#shared/data-connection": ["packages/shared/src/data_connection.ts"]
+      "#shared/cad-drawing-repair-limits": [
+        "packages/shared/src/cad_drawing_repair_limits.ts"
+      ],
+      "#shared/http-response": [
+        "packages/shared/src/http_response.ts"
+      ],
+      "#shared/cad-imported-step-frame": [
+        "packages/shared/src/cad_imported_step_frame.ts"
+      ],
+      "#shared/cad-model-preview": [
+        "packages/shared/src/cad_model_preview.ts"
+      ],
+      "#shared/cad-revolution": [
+        "packages/shared/src/cad_revolution.ts"
+      ],
+      "#shared/cad-profile": [
+        "packages/shared/src/cad_profile.ts"
+      ],
+      "#drawing-document-engine": [
+        "packages/drawing-document-engine/src/index.ts"
+      ],
+      "#connectors": [
+        "packages/connectors/src/index.ts"
+      ],
+      "#shared/data-connection": [
+        "packages/shared/src/data_connection.ts"
+      ],
+      "#shared/projects": [
+        "packages/shared/src/projects.ts"
+      ]
     }
   },
-  "include": ["src/**/*.ts"]
+  "include": [
+    "src/**/*.ts"
+  ]
 }

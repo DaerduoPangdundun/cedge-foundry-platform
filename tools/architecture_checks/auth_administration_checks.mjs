@@ -556,7 +556,7 @@ export function checkAuthAdministrationPermissionBoundary(file, text, errors) {
     }
   }
 
-  if (file === "apps/api/src/platform/identity/platform_auth_service_principals.ts") {
+  if (file === "apps/api/src/platform/identity/administration/platform_auth_service_principals.ts") {
     if ((text.match(/assertGrantableAuthGrants\(actor, groups, authorizationModel, request, existing\)/g) ?? []).length < 2) {
       errors.push(`${file}: user and group updates must validate only newly added grants`);
     }
@@ -579,9 +579,6 @@ export function checkAuthAdministrationPermissionBoundary(file, text, errors) {
     if (!text.includes("repository.commitUserCreation(")) {
       errors.push(`${file}: principal user creation and audit must use the repository atomic creation aggregate`);
     }
-    if (!text.includes("service-account users must be deleted through service-account management")) {
-      errors.push(`${file}: principal deletion must not bypass the service-account lifecycle`);
-    }
     if (
       !text.includes("repository.listUserDirectory")
       || !text.includes("repository.countUsersByStatus")
@@ -592,11 +589,31 @@ export function checkAuthAdministrationPermissionBoundary(file, text, errors) {
     ) {
       errors.push(`${file}: user and group administration must expose exact summaries and stable bounded cursor pages`);
     }
+    const updateUserStart = text.indexOf("updateUser: async");
     const deleteUserStart = text.indexOf("deleteUser: async");
     const listGroupsStart = text.indexOf("listGroups: async", deleteUserStart);
     const deleteUserBlock = deleteUserStart >= 0 && listGroupsStart > deleteUserStart
       ? text.slice(deleteUserStart, listGroupsStart)
       : "";
+    const updateUserBlock = updateUserStart >= 0 && deleteUserStart > updateUserStart
+      ? text.slice(updateUserStart, deleteUserStart)
+      : "";
+    const ownership = text.match(/async function requireManagedUser\([\s\S]*?\n\}/)?.[0] ?? "";
+    if (!ownership.includes("const home = userTenantScope(user)")
+      || !ownership.includes("repository.getServiceAccountByUserId(user.userId, home)")
+      || !ownership.includes("repository.listServiceAccounts(home)")
+      || !ownership.includes("if (account) throw new PlatformAuthError")) {
+      errors.push(`${file}: service-account ownership must be checked in the backing user's home space`);
+    }
+    for (const [block, operation, commit] of [
+      [updateUserBlock, "updated", "repository.commitUserSecurityMutation("],
+      [deleteUserBlock, "deleted", "repository.commitUserDeletion("]
+    ]) {
+      const check = block.indexOf(`await requireManagedUser(repository, existing, "${operation}")`);
+      if (check < 0 || check >= block.indexOf(commit)) {
+        errors.push(`${file}: principal ${operation === "updated" ? "update" : "deletion"} must not bypass the service-account lifecycle`);
+      }
+    }
     if (deleteUserBlock.includes("repository.revokeUserSessions")) {
       errors.push(`${file}: user deletion must not partially revoke sessions before the user delete succeeds`);
     }

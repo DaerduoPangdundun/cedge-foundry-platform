@@ -1,9 +1,29 @@
+import {readFileSync} from "node:fs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
   checkAuthAdministrationPermissionBoundary,
   checkAuthServiceAccountRouteBoundary
 } from "./auth_administration_checks.mjs";
+
+test("guards service-account ownership in the backing user's space before user mutations", () => {
+  const file = "apps/api/src/platform/identity/administration/platform_auth_service_principals.ts";
+  const source = readFileSync(new URL(`../../${file}`, import.meta.url), "utf8");
+  const inspect = text => {
+    const errors = [];
+    checkAuthAdministrationPermissionBoundary(file, text, errors);
+    return errors;
+  };
+  assert.deepEqual(inspect(source), []);
+  for (const call of ["getServiceAccountByUserId(user.userId, home)", "listServiceAccounts(home)"]) {
+    const broken = source.replace(call, call.replace("home", "actorScope"));
+    assert.ok(inspect(broken).some(error => error.includes("backing user's home space")));
+  }
+  for (const operation of ["updated", "deleted"]) {
+    const broken = source.replace(`await requireManagedUser(repository, existing, "${operation}")`, "");
+    assert.ok(inspect(broken).some(error => error.includes("must not bypass the service-account lifecycle")));
+  }
+});
 
 test("rejects reuse of auth.users.manage for identity source administration", () => {
   const errors = [];
@@ -247,7 +267,7 @@ test("rejects backend grant checks that trust frontend role assignability", () =
 test("rejects principal update paths that do not pass existing grants into authorization checks", () => {
   const errors = [];
   checkAuthAdministrationPermissionBoundary(
-    "apps/api/src/platform/identity/platform_auth_service_principals.ts",
+    "apps/api/src/platform/identity/administration/platform_auth_service_principals.ts",
     `PLATFORM_PERMISSION_AUTH_USERS_MANAGE
      updateUser: async () => assertGrantableAuthGrants(actor, groups, authorizationModel, request);
      updateGroup: async () => assertGrantableAuthGrants(actor, groups, authorizationModel, request);`,
@@ -404,7 +424,7 @@ test("rejects principal logic in the auth factory and unsafe user or group delet
 
   const principalErrors = [];
   checkAuthAdministrationPermissionBoundary(
-    "apps/api/src/platform/identity/platform_auth_service_principals.ts",
+    "apps/api/src/platform/identity/administration/platform_auth_service_principals.ts",
     `PLATFORM_PERMISSION_AUTH_USERS_MANAGE
      assertGrantableAuthGrants(actor, groups, authorizationModel, request, existing)
      assertGrantableAuthGrants(actor, groups, authorizationModel, request, existing)

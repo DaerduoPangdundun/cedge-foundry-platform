@@ -69,6 +69,16 @@ import {
 } from "./platform_auth_postgres_native_sessions.js";
 
 const { Pool } = pg;
+// Bind the deletion to the same space in which RLS exposes the owning service account.
+// Deleting a backing user otherwise cascades through accounts and keys without their lifecycle audit.
+const DELETE_MANAGED_USER = `delete from platform_auth_users
+  where user_id = $1 and organization_id = $2 and default_space_id = $3
+    and not exists (
+      select account.user_id from platform_auth_service_accounts account
+      where account.organization_id = platform_auth_users.organization_id
+        and account.user_id = platform_auth_users.user_id
+    )`;
+
 const PLATFORM_AUTH_POSTGRES_APPLICATION_NAME = "foundry-platform-api-auth";
 const PLATFORM_AUTH_POSTGRES_TIMEOUT_MS = 30_000;
 const PLATFORM_AUTH_POSTGRES_CONNECTION_TIMEOUT_MS = 5_000;
@@ -634,9 +644,8 @@ export class PostgresPlatformAuthRepository implements PlatformAuthRepository {
         );
         const revokedSessions = Number(sessionCount.rows[0]?.count ?? 0);
         const deleted = await client.query(
-          `delete from platform_auth_users
-           where user_id = $1 and organization_id = $2${expectedUpdatedAt === undefined ? "" : " and updated_at = $3::timestamptz"}`,
-          [user.userId, tenant.organizationId, ...(expectedUpdatedAt === undefined ? [] : [expectedUpdatedAt])]
+          DELETE_MANAGED_USER + (expectedUpdatedAt === undefined ? "" : " and updated_at = $4::timestamptz"),
+          [user.userId, tenant.organizationId, tenant.spaceId, ...(expectedUpdatedAt === undefined ? [] : [expectedUpdatedAt])]
         );
         if (!deleted.rowCount) throw new PlatformAuthError(
           expectedUpdatedAt === undefined ? "user not found" : "user changed since it was loaded; refresh before saving",
@@ -668,12 +677,13 @@ export class PostgresPlatformAuthRepository implements PlatformAuthRepository {
   }
 
   async deleteUser(userId: string, scope: PlatformTenantScope = {}): Promise<void> {
+    const tenant = platformTenantScope(scope);
     try {
       const result = await queryPostgresTenant(
         this.pool,
-        scope,
-        "delete from platform_auth_users where user_id = $1",
-        [userId]
+        tenant,
+        DELETE_MANAGED_USER,
+        [userId, tenant.organizationId, tenant.spaceId]
       );
       if (!result.rowCount) throw new PlatformAuthError("user not found", 404);
     } catch (error) {
@@ -1168,16 +1178,14 @@ export class PostgresPlatformAuthRepository implements PlatformAuthRepository {
     return await withPostgresTenantClient(this.pool, serviceAccountTenantScope(account), async (client, tenant) => {
       await client.query("begin isolation level read committed");
       try {
-        if (expectedUpdatedAt !== undefined) {
-          const locked = await client.query(
-            `select 1 from platform_auth_service_accounts
-             where service_account_id = $1 and organization_id = $2 and default_space_id = $3
-               and updated_at = $4::timestamptz
-             for update`,
-            [account.serviceAccountId, tenant.organizationId, tenant.spaceId, expectedUpdatedAt]
-          );
-          if (!locked.rowCount) throw new PlatformAuthError("service account changed since it was loaded; refresh before saving", 409);
-        }
+        const locked = await client.query(
+          `select 1 from platform_auth_service_accounts
+           where service_account_id = $1 and organization_id = $2 and default_space_id = $3
+             and user_id = $4 and updated_at = $5::timestamptz
+           for update`,
+          [account.serviceAccountId, tenant.organizationId, tenant.spaceId, user.userId, expectedUpdatedAt ?? account.updatedAt]
+        );
+        if (!locked.rowCount) throw new PlatformAuthError("service account changed since it was loaded; refresh before saving", 409);
         const countResult = await client.query<{ count: number }>(
           `select count(*)::int as count
            from platform_auth_api_keys

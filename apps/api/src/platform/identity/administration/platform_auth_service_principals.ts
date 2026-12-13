@@ -65,6 +65,15 @@ function principalDirectoryLimit(value: number | undefined): number {
   return Math.max(1, Math.min(PRINCIPAL_DIRECTORY_MAX_LIMIT, Math.floor(value ?? PRINCIPAL_DIRECTORY_DEFAULT_LIMIT)));
 }
 
+async function requireManagedUser(repository: PlatformAuthRepository, user: PlatformAuthStoredUser, operation: "updated" | "deleted") {
+  // User lookup is organization-wide, while service-account ownership is visible only in the user's home space.
+  const home = userTenantScope(user);
+  const account = repository.getServiceAccountByUserId
+    ? await repository.getServiceAccountByUserId(user.userId, home)
+    : (await repository.listServiceAccounts(home)).find(item => item.userId === user.userId);
+  if (account) throw new PlatformAuthError(`service-account users must be ${operation} through service-account management`, 409);
+}
+
 export function createPlatformAuthPrincipalOperations(options: {
   repository: PlatformAuthRepository;
   requireAuthorizationModel: () => Promise<PlatformAuthAuthorizationModelResponse>;
@@ -130,6 +139,7 @@ export function createPlatformAuthPrincipalOperations(options: {
       if (existing.updatedAt !== expectedUpdatedAt) {
         throw new PlatformAuthError("user changed since it was loaded; refresh before saving", 409);
       }
+      await requireManagedUser(repository, existing, "updated");
       const groups = await listPlatformAuthReferencedGroups(
         repository,
         actor,
@@ -197,12 +207,7 @@ export function createPlatformAuthPrincipalOperations(options: {
       if (existing.updatedAt !== expectedUpdatedAt) {
         throw new PlatformAuthError("user changed since it was loaded; refresh before saving", 409);
       }
-      const serviceAccount = repository.getServiceAccountByUserId
-        ? await repository.getServiceAccountByUserId(existing.userId, actorScope)
-        : (await repository.listServiceAccounts(actorScope)).find((account) => account.userId === existing.userId);
-      if (serviceAccount) {
-        throw new PlatformAuthError("service-account users must be deleted through service-account management", 409);
-      }
+      await requireManagedUser(repository, existing, "deleted");
       await assertPrincipalNotReferencedByObjectSecurity(objectSecurityReferenceUsage, {
         userIds: [existing.userId],
         groupIds: [],

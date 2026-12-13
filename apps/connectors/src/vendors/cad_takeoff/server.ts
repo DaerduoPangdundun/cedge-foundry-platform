@@ -3,7 +3,7 @@ import { readdir, rm, stat } from "node:fs/promises";
 import { resolve } from "node:path";
 import { createConnectorServiceRuntime } from "../../service_dispatch.js";
 import { startConnectorServiceServer, type StartedConnectorServiceServer } from "../../service_server.js";
-import { createCadBridgeProcessDispatch, type CadBridgeResponse } from "./bridge.js";
+import { createCadNativeRuntimeProcessDispatch, type CadBridgeResponse } from "./bridge.js";
 import {
   cadTakeoffServiceConfigFromEnv,
   createCadTakeoffConnectorServiceRuntime
@@ -79,7 +79,7 @@ interface CachedHealthProbe {
 }
 
 /**
- * Deep readiness probe: runs the bridge `probe` operation (ezdxf import,
+ * Runs the native bridge probe (geometry runtime,
  * dwgread availability, artifact-root writability) with a short TTL cache so
  * /health reflects real runtime readiness instead of a static contract check.
  */
@@ -87,10 +87,8 @@ export function createCadTakeoffHealthProbe(
   env: NodeJS.ProcessEnv = process.env
 ): () => Promise<{ ok: boolean; details?: Record<string, unknown> }> {
   const config = cadTakeoffServiceConfigFromEnv(env);
-  const dispatch = createCadBridgeProcessDispatch({
-    pythonPath: config.pythonPath,
-    pythonArgs: config.pythonArgs,
-    bridgePath: config.bridgePath,
+  const dispatch = createCadNativeRuntimeProcessDispatch({
+    executablePath: config.nativeRuntimePath,
     timeoutMs: Math.min(config.timeoutMs, 15_000)
   });
   let cached: CachedHealthProbe | undefined;
@@ -108,8 +106,7 @@ export function createCadTakeoffHealthProbe(
         inFlight = undefined;
       });
       const details = {
-        ezdxfReady: response.ezdxfReady ?? null,
-        ezdxfVersion: response.ezdxfVersion ?? null,
+        runtimeLanguage: response.runtimeLanguage ?? null,
         dwgreadReady: response.dwgreadReady ?? null,
         dwgreadVersion: response.dwgreadVersion ?? null,
         nativeGeometryReady: response.nativeGeometryReady ?? null,
@@ -120,7 +117,7 @@ export function createCadTakeoffHealthProbe(
         artifactRootFreeBytes: response.artifactRootFreeBytes ?? null,
         ...(response.error?.message ? { error: response.error.message } : {})
       };
-      // dwgread is optional for DXF-only deployments; ezdxf is not. A nearly
+      // DXF-only deployments require native geometry. A nearly
       // full artifact volume fails every future extraction, so report it early.
       const freeBytes = response.artifactRootFreeBytes;
       const diskExhausted = typeof freeBytes === "number"
@@ -129,8 +126,8 @@ export function createCadTakeoffHealthProbe(
         at: Date.now(),
         result: {
           ok: response.ok === true
-            && response.ezdxfReady === true
-            && (response.nativeGeometryRequired !== true || response.nativeGeometryReady === true)
+            && response.runtimeLanguage === "C++20"
+            && response.nativeGeometryReady === true
             && !diskExhausted,
           details
         }

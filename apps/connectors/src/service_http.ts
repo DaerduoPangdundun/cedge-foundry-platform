@@ -59,7 +59,20 @@ export async function handleConnectorServiceHttpRequest(
         });
         return;
       }
-      await sendRunSyncStream(response, await service.dispatchRunSyncStream(body));
+      // Observe disconnects before the first vendor read, and keep observing through the last row.
+      if (response.destroyed || response.writableEnded) return;
+      const controller = new AbortController();
+      const disconnect = () => controller.abort();
+      response.once("close", disconnect);
+      response.once("error", disconnect);
+      try {
+        const stream = await service.dispatchRunSyncStream(body, controller.signal);
+        controller.signal.throwIfAborted();
+        await sendRunSyncStream(response, stream);
+      } finally {
+        response.off("close", disconnect);
+        response.off("error", disconnect);
+      }
       return;
     }
     sendJson(response, 200, await service.dispatch(body));

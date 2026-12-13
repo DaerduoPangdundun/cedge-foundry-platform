@@ -112,7 +112,7 @@ export function createConnectorServiceHttpClient(
   }
 
   let manifestPromise: Promise<ConnectorServiceManifestResponse | null> | undefined;
-  let manifestFetchedAtMs = 0;
+  let manifestFetchedAtMs: number | undefined;
   let lastManifestFailureReason: string | undefined;
   const manifestCacheTtlMs = Math.max(0, Math.floor(options.manifestCacheTtlMs ?? CONNECTOR_SERVICE_MANIFEST_CACHE_TTL_MS));
   const recordManifestFailure = (reason: string) => { lastManifestFailureReason = reason; };
@@ -123,7 +123,10 @@ export function createConnectorServiceHttpClient(
         undefined, options.trustedPlaintextOrigins
       );
     }
-    if (!manifestPromise || Date.now() - manifestFetchedAtMs >= manifestCacheTtlMs) {
+    // A pending refresh has no completion time yet. Share it until it settles.
+    if (!manifestPromise || manifestCacheTtlMs === 0 ||
+        (manifestFetchedAtMs !== undefined && Date.now() - manifestFetchedAtMs >= manifestCacheTtlMs)) {
+      manifestFetchedAtMs = undefined;
       manifestPromise = fetchConnectorServiceManifest(
         options.endpoint,
         fetchImpl,
@@ -133,15 +136,22 @@ export function createConnectorServiceHttpClient(
         {},
         recordManifestFailure,
         options.trustedPlaintextOrigins
-      ).then((manifest) => {
-        manifestFetchedAtMs = manifest ? Date.now() : 0;
-        if (manifest) lastManifestFailureReason = undefined;
-        return manifest;
-      });
+      );
     }
-    const manifest = await manifestPromise;
-    if (!manifest) manifestPromise = undefined;
-    return manifest;
+    const current = manifestPromise;
+    try {
+      const manifest = await current;
+      if (manifestPromise === current) {
+        if (manifest) {
+          manifestFetchedAtMs ??= Date.now();
+          lastManifestFailureReason = undefined;
+        } else manifestPromise = undefined;
+      }
+      return manifest;
+    } catch (error) {
+      if (manifestPromise === current) manifestPromise = undefined;
+      throw error;
+    }
   };
 
   return {

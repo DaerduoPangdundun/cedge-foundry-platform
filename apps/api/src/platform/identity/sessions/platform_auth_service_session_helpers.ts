@@ -317,6 +317,8 @@ export async function publicServiceAccounts(
   return result;
 }
 
+export const SERVICE_ACCOUNT_USER_ID_PREFIX = "svcuser_";
+
 export async function createStoredServiceAccount(
   request: {
     name?: string;
@@ -330,7 +332,7 @@ export async function createStoredServiceAccount(
   const serviceAccountId = `svcacct_${randomUUID()}`;
   return {
     serviceAccountId,
-    userId: `svcuser_${randomUUID()}`,
+    userId: `${SERVICE_ACCOUNT_USER_ID_PREFIX}${randomUUID()}`,
     name,
     nameNormalized: normalizeId(name),
     displayName: validateDisplayName(request.displayName, name),

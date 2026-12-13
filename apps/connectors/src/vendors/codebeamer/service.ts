@@ -187,7 +187,7 @@ export function createCodebeamerConnectorServiceRuntime(
       }
     },
     planSync: (request) => planSyncResponse(config, request),
-    runSyncStream: async (request) => runSyncStreamResponse(config, client, request),
+    runSyncStream: async (request, signal) => runSyncStreamResponse(config, client.withSignal(signal), request),
     writeBackRecords: async (request) => writeBackRecordsResponse(config, client, request)
   };
 }

@@ -34,6 +34,9 @@ import {
 } from "../repositories/platform_auth_repository.js";
 import { createPlatformAuthSessionOperations } from "../sessions/platform_auth_service_sessions.js";
 
+import { SERVICE_ACCOUNT_USER_ID_PREFIX } from "../sessions/platform_auth_service_session_helpers.js";
+import { userTenantScope } from "./platform_auth_service_helpers.js";
+
 import { validateSamlLoginResponse } from "../login/platform_auth_service_external_login.js";
 import { createPlatformAuthServiceAccountOperations } from "../administration/platform_auth_service_service_accounts.js";
 import {
@@ -243,6 +246,8 @@ export function createPlatformAuthService(
       const tenant = platformTenantScope({...scope}), actor = userId;
       const classify = repository.getServiceAccountByUserId;
       if (typeof classify !== "function") throw new PlatformAuthError("Service identity classification is unavailable", 503);
+      // A tenant-bound checkpoint cannot see another space's service-account table.
+      if (actor.startsWith(SERVICE_ACCOUNT_USER_ID_PREFIX)) return null;
       const resolve = async (ports?: import("../repositories/platform_auth_repository.js").PlatformAuthHumanExecutionReadPorts) => {
       const isService = async () => {
         const value: unknown = ports ? await ports.readServiceAccount() : await classify.call(repository, actor, {...tenant});
@@ -285,10 +290,10 @@ export function createPlatformAuthService(
     resolveObjectSecurityPrincipal: (userId, scope) => resolveSecurityPrincipal(userId, scope),
     resolveHumanObjectSecurityPrincipal: async (userId, scope) => {
       if (!repository.getServiceAccountByUserId) throw new Error("Service identity classification is unavailable");
-      const service = await repository.getServiceAccountByUserId(userId, scope);
-      if (service) return null;
       const storedUser = await repository.getUser(userId, scope);
       if (!storedUser || storedUser.status !== "active") return null;
+      const service = await repository.getServiceAccountByUserId(userId, userTenantScope(storedUser));
+      if (service) return null;
       const [storedGroups, authorizationModel] = await Promise.all([repository.listGroups(scope),requireAuthorizationModel()]);
       return principalForUser(publicUser(storedUser),storedGroups.map(publicGroup),authorizationModel);
     },

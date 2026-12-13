@@ -8,6 +8,38 @@
   "main": "dist/apps/connectors/src/index.js",
   "types": "dist/apps/connectors/src/index.d.ts",
   "imports": {
+    "#shared/cad-drawing-repair-limits": {
+      "types": "./dist/packages/shared/src/cad_drawing_repair_limits.d.ts",
+      "default": "./dist/packages/shared/src/cad_drawing_repair_limits.js"
+    },
+    "#shared/http-response": {
+      "types": "./dist/packages/shared/src/http_response.d.ts",
+      "default": "./dist/packages/shared/src/http_response.js"
+    },
+    "#shared/cad-imported-step-frame": {
+      "types": "./dist/packages/shared/src/cad_imported_step_frame.d.ts",
+      "default": "./dist/packages/shared/src/cad_imported_step_frame.js"
+    },
+    "#shared/cad-model-preview": {
+      "types": "./dist/packages/shared/src/cad_model_preview.d.ts",
+      "default": "./dist/packages/shared/src/cad_model_preview.js"
+    },
+    "#shared/cad-revolution": {
+      "types": "./dist/packages/shared/src/cad_revolution.d.ts",
+      "default": "./dist/packages/shared/src/cad_revolution.js"
+    },
+    "#shared/cad-profile": {
+      "types": "./dist/packages/shared/src/cad_profile.d.ts",
+      "default": "./dist/packages/shared/src/cad_profile.js"
+    },
+    "#drawing-document-engine": {
+      "types": "./dist/packages/drawing-document-engine/src/index.d.ts",
+      "default": "./dist/packages/drawing-document-engine/src/index.js"
+    },
+    "#shared/projects": {
+      "types": "./dist/packages/shared/src/projects.d.ts",
+      "default": "./dist/packages/shared/src/projects.js"
+    },
     "#shared/data-connection": {
       "types": "./dist/packages/shared/src/data_connection.d.ts",
       "default": "./dist/packages/shared/src/data_connection.js"

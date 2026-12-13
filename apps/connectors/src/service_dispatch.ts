@@ -12,7 +12,7 @@ import {
 export interface ConnectorServiceRuntime {
   runtime: DataConnectionConnectorRuntime;
   dispatch(request: DataConnectionConnectorRequest): Promise<DataConnectionConnectorResponse>;
-  dispatchRunSyncStream?(request: DataConnectionConnectorRunSyncRequest): Promise<DataConnectionConnectorRunSyncStreamResult>;
+  dispatchRunSyncStream?(request: DataConnectionConnectorRunSyncRequest, signal?: AbortSignal): Promise<DataConnectionConnectorRunSyncStreamResult>;
   validate(): ReturnType<typeof validateConnectorRuntimeContract>;
 }
 
@@ -23,11 +23,12 @@ export function createConnectorServiceRuntime(
     runtime,
     dispatch: (request) => dispatchConnectorRuntimeRequest(runtime, request),
     ...(runtime.runSyncStream
-      ? { dispatchRunSyncStream: async (request: DataConnectionConnectorRunSyncRequest) => {
+      ? { dispatchRunSyncStream: async (request: DataConnectionConnectorRunSyncRequest, signal?: AbortSignal) => {
         if (request.connectorId !== runtime.manifest.id || request.sourceTypeId !== runtime.manifest.sourceTypeId) {
           throw new Error("Streaming request does not target this connector runtime.");
         }
-        return await runtime.runSyncStream!(request);
+        signal?.throwIfAborted();
+        return await runtime.runSyncStream!(request, signal);
       } }
       : {}),
     validate: () => validateConnectorRuntimeContract(runtime, {

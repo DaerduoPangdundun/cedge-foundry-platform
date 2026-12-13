@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { createCadBridgeProcessDispatch } from "./bridge.js";
+import { createCadNativeRuntimeProcessDispatch } from "./bridge.js";
 
 const nodePath = process.execPath;
 
@@ -11,12 +11,11 @@ function inlineScript(code: string): string[] {
 
 describe("cad bridge process dispatch", () => {
   it("parses a successful JSON response and pipes the request on stdin", async () => {
-    const dispatch = createCadBridgeProcessDispatch({
-      pythonPath: nodePath,
-      pythonArgs: inlineScript(
+    const dispatch = createCadNativeRuntimeProcessDispatch({
+      executablePath: nodePath,
+      args: inlineScript(
         "let raw='';process.stdin.on('data',(c)=>raw+=c).on('end',()=>{const r=JSON.parse(raw);process.stdout.write(JSON.stringify({ok:true,operation:r.operation,echo:r.file}))})"
       ),
-      bridgePath: "--json-rpc",
       timeoutMs: 15_000
     });
     const response = await dispatch({
@@ -31,10 +30,9 @@ describe("cad bridge process dispatch", () => {
   });
 
   it("rejects non-JSON stdout with exit code zero", async () => {
-    const dispatch = createCadBridgeProcessDispatch({
-      pythonPath: nodePath,
-      pythonArgs: inlineScript("process.stdout.write('not json')"),
-      bridgePath: "--json-rpc",
+    const dispatch = createCadNativeRuntimeProcessDispatch({
+      executablePath: nodePath,
+      args: inlineScript("process.stdout.write('not json')"),
       timeoutMs: 15_000
     });
     await assert.rejects(
@@ -44,10 +42,9 @@ describe("cad bridge process dispatch", () => {
   });
 
   it("surfaces stderr when the bridge exits non-zero", async () => {
-    const dispatch = createCadBridgeProcessDispatch({
-      pythonPath: nodePath,
-      pythonArgs: inlineScript("process.stderr.write('boom: bad drawing');process.exit(3)"),
-      bridgePath: "--json-rpc",
+    const dispatch = createCadNativeRuntimeProcessDispatch({
+      executablePath: nodePath,
+      args: inlineScript("process.stderr.write('boom: bad drawing');process.exit(3)"),
       timeoutMs: 15_000
     });
     await assert.rejects(
@@ -57,12 +54,11 @@ describe("cad bridge process dispatch", () => {
   });
 
   it("kills the bridge when output exceeds the configured byte cap", async () => {
-    const dispatch = createCadBridgeProcessDispatch({
-      pythonPath: nodePath,
-      pythonArgs: inlineScript(
+    const dispatch = createCadNativeRuntimeProcessDispatch({
+      executablePath: nodePath,
+      args: inlineScript(
         "process.stdout.write('x'.repeat(64 * 1024));setInterval(()=>{},1000)"
       ),
-      bridgePath: "--json-rpc",
       timeoutMs: 15_000,
       maxOutputBytes: 4 * 1024
     });
@@ -73,10 +69,9 @@ describe("cad bridge process dispatch", () => {
   });
 
   it("kills the bridge when the timeout elapses", async () => {
-    const dispatch = createCadBridgeProcessDispatch({
-      pythonPath: nodePath,
-      pythonArgs: inlineScript("setTimeout(()=>process.exit(0),60_000)"),
-      bridgePath: "--json-rpc",
+    const dispatch = createCadNativeRuntimeProcessDispatch({
+      executablePath: nodePath,
+      args: inlineScript("setTimeout(()=>process.exit(0),60_000)"),
       timeoutMs: 1_000
     });
     const started = Date.now();
@@ -88,9 +83,8 @@ describe("cad bridge process dispatch", () => {
   });
 
   it("rejects when the interpreter cannot start", async () => {
-    const dispatch = createCadBridgeProcessDispatch({
-      pythonPath: "definitely-not-a-real-interpreter",
-      bridgePath: "--json-rpc",
+    const dispatch = createCadNativeRuntimeProcessDispatch({
+      executablePath: "definitely-not-a-real-interpreter",
       timeoutMs: 15_000
     });
     await assert.rejects(
@@ -99,12 +93,11 @@ describe("cad bridge process dispatch", () => {
   });
 
   it("serializes bridge processes when maxConcurrentProcesses is 1", async () => {
-    const dispatch = createCadBridgeProcessDispatch({
-      pythonPath: nodePath,
-      pythonArgs: inlineScript(
+    const dispatch = createCadNativeRuntimeProcessDispatch({
+      executablePath: nodePath,
+      args: inlineScript(
         "setTimeout(()=>process.stdout.write(JSON.stringify({ok:true})),250)"
       ),
-      bridgePath: "--json-rpc",
       timeoutMs: 15_000,
       maxConcurrentProcesses: 1
     });
@@ -121,12 +114,11 @@ describe("cad bridge process dispatch", () => {
   });
 
   it("lets independent bridges overlap when the concurrency limit allows it", async () => {
-    const dispatch = createCadBridgeProcessDispatch({
-      pythonPath: nodePath,
-      pythonArgs: inlineScript(
+    const dispatch = createCadNativeRuntimeProcessDispatch({
+      executablePath: nodePath,
+      args: inlineScript(
         "setTimeout(()=>process.stdout.write(JSON.stringify({ok:true})),250)"
       ),
-      bridgePath: "--json-rpc",
       timeoutMs: 15_000,
       maxConcurrentProcesses: 4
     });

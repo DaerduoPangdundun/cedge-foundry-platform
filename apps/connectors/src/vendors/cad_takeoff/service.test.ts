@@ -1,3 +1,4 @@
+import releaseContract from "./cad_release_contract.json" with { type: "json" };
 ﻿import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
@@ -24,7 +25,6 @@ import {
 const temporaryRoot = await mkdtemp(join(tmpdir(), "foundry-cad-connector-test-"));
 const sourceRoot = join(temporaryRoot, "source");
 const artifactRoot = join(temporaryRoot, "artifacts");
-const bridgePath = join(temporaryRoot, "bridge.py");
 await mkdir(join(sourceRoot, "水消防"), { recursive: true });
 await mkdir(artifactRoot, { recursive: true });
 await writeFile(join(sourceRoot, "水消防", "一层.dxf"), "0\nSECTION\n0\nEOF\n", "utf8");
@@ -35,7 +35,6 @@ await writeFile(join(sourceRoot, "水消防", "建筑.obj"), "o room\nv 0 0 0\nv
 await writeFile(join(sourceRoot, "水消防", "扫描.ply"), "ply\nformat ascii 1.0\nelement vertex 1\nproperty float x\nproperty float y\nproperty float z\nend_header\n0 0 0\n", "utf8");
 await writeFile(join(sourceRoot, "水消防", "场景.gltf"), '{"asset":{"version":"2.0"}}', "utf8");
 await writeFile(join(sourceRoot, "水消防", "场景.glb"), "glTF fixture", "utf8");
-await writeFile(bridgePath, "# fixture\n", "utf8");
 const summaryPath = join(artifactRoot, "takeoff_summary.jsonl");
 const summaryRecord = {
   summaryId: "cad-summary:test",
@@ -65,9 +64,7 @@ after(async () => {
 const config: CadTakeoffConnectorServiceConfig = {
   sourceRoot,
   artifactRoot,
-  bridgePath,
-  pythonPath: "python",
-  pythonArgs: [],
+  nativeRuntimePath: process.execPath,
   dwgreadPath: "dwgread",
   previewLimit: 25,
   maxFiles: 100,
@@ -83,8 +80,7 @@ const fakeBridge: CadBridgeDispatch = async (request) => {
     return {
       ok: true,
       operation: "probe",
-      ezdxfReady: true,
-      ezdxfVersion: "1.4.4",
+      runtimeLanguage: "C++20",
       dwgreadReady: true,
       dwgreadVersion: "dwgread 0.14",
       nativeGeometryReady: true,
@@ -223,7 +219,7 @@ describe("open-source CAD connector service", () => {
     assert.ok(runtime.manifest.capabilities.includes("native_ply_mesh_index"));
     assert.ok(runtime.manifest.capabilities.includes("point_cloud_vertex_extraction"));
     assert.ok(runtime.manifest.capabilities.includes("native_gltf2_structural_scan"));
-    assert.equal(runtime.manifest.version, "0.10.0");
+    assert.equal(runtime.manifest.version, releaseContract.version);
     assert.ok(runtime.manifest.capabilities.includes("native_gltf2_geometry_index_v2"));
     assert.ok(runtime.manifest.capabilities.includes("gltf_world_transform_materialization"));
     assert.ok(runtime.manifest.capabilities.includes("gltf_scene_graph_validation"));
@@ -282,7 +278,7 @@ describe("open-source CAD connector service", () => {
     assert.equal(bridgeCalls.at(-1)?.table, "texts");
   });
 
-  it("coalesces Agent inspect previews into three parallel analysis-family bundles", async () => {
+  it("coalesces Agent inspect previews into six bundles with three parallel dispatches", async () => {
     const calls: CadBridgeRequest[] = [];
     let releaseBundle!: () => void;
     const bundleStarted = new Promise<void>((resolve) => {
@@ -327,10 +323,14 @@ describe("open-source CAD connector service", () => {
     const responses = await Promise.all(previews);
     assert.equal(responses.every((response) => response.operation === "previewRecords"), true);
     const bundles = calls.filter((call) => call.operation === "preview_bundle");
-    assert.deepEqual(bundles.map((call) => call.tables), [
-      ["drawings", "scene_manifest", "layers", "xrefs"],
+    // Parallel requests can start in either order. Keep each bundle and its table order exact.
+    assert.deepEqual(bundles.map((call) => call.tables).sort(), [
+      ["drawings", "source_object_evidence"],
+      ["layouts", "viewports", "layers", "xrefs"],
+      ["scene_manifest"],
       ["semantic_profile", "opening_types"],
-      ["quantity_coverage", "takeoff_summary"]
+      ["takeoff_summary"],
+      ["walls", "quantity_coverage"]
     ]);
     assert.equal(calls.filter((call) => call.operation === "preview").length, 0);
     for (let index = 0; index < responses.length; index += 1) {
