@@ -29,9 +29,7 @@ jobs:
           --health-retries 20
     env:
       FOUNDRY_MIGRATION_DATABASE_URL: postgresql://postgres:local-ci-owner@127.0.0.1:5432/foundry_public_ci
-      FOUNDRY_DATABASE_URL: postgresql://foundry_public_app:local-ci-runtime@127.0.0.1:5432/foundry_public_ci
       PLATFORM_POSTGRES_APP_USER: foundry_public_app
-      PLATFORM_POSTGRES_APP_PASSWORD: local-ci-runtime
       PLATFORM_PUBLIC_ORIGIN: http://127.0.0.1:8790
       PLATFORM_API_HOST: 127.0.0.1
       PLATFORM_API_PORT: "8790"
@@ -61,6 +59,12 @@ jobs:
           npm run foundry:typecheck
       - name: Test the native drawing engine
         run: npm --prefix packages/drawing-document-engine test
+      - name: Generate the disposable runtime role password
+        run: |
+          password="$(openssl rand -hex 32)"
+          echo "::add-mask::$password"
+          echo "PLATFORM_POSTGRES_APP_PASSWORD=$password" >> "$GITHUB_ENV"
+          echo "FOUNDRY_DATABASE_URL=postgresql://foundry_public_app:$password@127.0.0.1:5432/foundry_public_ci" >> "$GITHUB_ENV"
       - name: Migrate the empty database
         run: |
           npm run db:schema:apply
