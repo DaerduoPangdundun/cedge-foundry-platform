@@ -20,6 +20,7 @@ export interface DataConnectionAgentProxyOptions {
   localAllowlist?: string[];
   maxTunnels?: number;
   reconnectDelayMs?: number;
+  registrationTimeoutMs?: number;
   automaticReconnect?: boolean;
   now?: () => string;
 }
@@ -46,12 +47,14 @@ export async function startDataConnectionAgentProxy(
   const endpoint = agentProxyWebSocketUrl(options.platformBaseUrl);
   const maxTunnels = options.maxTunnels ?? 256;
   const reconnectDelayMs = options.reconnectDelayMs ?? 1_000;
+  const registrationTimeoutMs = options.registrationTimeoutMs ?? 15_000;
   const hostOverrides = normalizeHostOverrides(options.hostOverrides ?? {});
   const localAllowlist = new Set((options.localAllowlist ?? []).map((value) => value.trim().toLowerCase()).filter(Boolean));
   const channels = new Map<string, SourceChannel>();
   let webSocket: WebSocket | undefined;
   let accepted: DataConnectionAgentProxyAccepted | undefined;
   let closed = false;
+  let registeredOnce = false;
   let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
 
   const transmit = (frame: DataConnectionAgentProxyAgentFrame) => {
@@ -193,14 +196,6 @@ export async function startDataConnectionAgentProxy(
   };
 
   const handlePlatformFrame = (frame: DataConnectionAgentProxyPlatformFrame) => {
-    if (frame.kind === "data_connection_agent_proxy_accepted") {
-      accepted = frame;
-      return;
-    }
-    if (frame.kind === "data_connection_agent_proxy_rejected") {
-      webSocket?.close(1008, frame.message);
-      return;
-    }
     if (frame.kind === "data_connection_agent_proxy_ping") {
       transmit({ kind: "data_connection_agent_proxy_pong", nonce: frame.nonce, generatedAt: now() });
       return;
@@ -226,6 +221,13 @@ export async function startDataConnectionAgentProxy(
     });
     webSocket = socket;
     let settled = false;
+    const deadline = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      reject(new Error("Agent proxy registration timed out."));
+      socket.terminate();
+    }, registrationTimeoutMs);
+    deadline.unref?.();
     socket.once("open", () => {
       transmit({
         kind: "data_connection_agent_proxy_hello",
@@ -242,32 +244,54 @@ export async function startDataConnectionAgentProxy(
         socket.close(1003, "Invalid platform Agent proxy frame.");
         return;
       }
-      handlePlatformFrame(frame);
-      if (!settled && frame.kind === "data_connection_agent_proxy_accepted") {
+      if (closed || socket !== webSocket || socket.readyState !== WebSocket.OPEN) return;
+      if (frame.kind === "data_connection_agent_proxy_rejected") {
+        // A duplicate or invalid registration must not compete with the active service.
+        closed = true;
+        clearTimeout(deadline);
+        if (!settled) reject(new Error(frame.message));
+        settled = true;
+        socket.close(1008, "Agent proxy registration rejected.");
+        return;
+      }
+      if (frame.kind === "data_connection_agent_proxy_accepted") {
+        if (settled || frame.agentId !== options.agentId ||
+            frame.protocolVersion !== DATA_CONNECTION_AGENT_PROXY_PROTOCOL_VERSION) {
+          closed = true;
+          socket.close(1008, "Invalid Agent proxy registration.");
+          return;
+        }
+        clearTimeout(deadline);
+        registeredOnce = true;
+        accepted = frame;
         settled = true;
         resolve();
+        return;
       }
-      if (!settled && frame.kind === "data_connection_agent_proxy_rejected") {
-        settled = true;
-        reject(new Error(frame.message));
+      if (!accepted) {
+        socket.close(1008, "Registration required.");
+        return;
       }
+      handlePlatformFrame(frame);
     });
     socket.once("error", (error) => {
+      clearTimeout(deadline);
       if (!settled) {
         settled = true;
         reject(error);
       }
     });
     socket.once("close", () => {
+      clearTimeout(deadline);
       accepted = undefined;
       for (const channelId of [...channels.keys()]) closeChannel(channelId, "Platform tunnel disconnected.", false);
       if (!settled) {
         settled = true;
         reject(new Error("Agent proxy WebSocket closed before registration completed."));
       }
-      if (!closed && options.automaticReconnect !== false) {
+      if (registeredOnce && !closed && options.automaticReconnect !== false) {
+        // The standalone Agent has no other active handles between sessions.
         reconnectTimer = setTimeout(() => { void connect().catch(() => undefined); }, reconnectDelayMs);
-        reconnectTimer.unref?.();
       }
     });
   });

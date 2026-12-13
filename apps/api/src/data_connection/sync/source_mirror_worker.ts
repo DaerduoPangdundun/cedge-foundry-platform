@@ -207,7 +207,7 @@ export async function drainDataConnectionSourceMirrorCheckpoints(
         : undefined;
       let schedule: DataConnectionSyncScheduleRecord | undefined;
       let run: DataConnectionSyncRunRecord | undefined;
-      let status: "completed" | "blocked" = "blocked";
+      let status: DataConnectionSourceMirrorCheckpointDrainResult["status"] = "blocked";
       let diagnostics: string[];
       try {
         schedule = typeof syncSchedules === "function"
@@ -230,7 +230,6 @@ export async function drainDataConnectionSourceMirrorCheckpoints(
           ...checkpointScopeFields(claimed, filters)
         }, execution ? { signal: execution.signal } : undefined);
         run = response.runs.find((candidate) => candidate.syncId === sync.id);
-        if (run) runs.push(run);
         status = run?.status === "completed" && response.ok ? "completed" : "blocked";
         diagnostics = run?.blockers.length ? run.blockers
           : !run ? ["Data Connection source mirror checkpoint drain returned no run for the requested sync."]
@@ -248,12 +247,16 @@ export async function drainDataConnectionSourceMirrorCheckpoints(
       }
       if (acquired) {
         const finishedAt = clock().toISOString();
-        if (status === "completed" && run) {
-          await resolveCompletedReplayCheckpoint(sourceMirrorStore, acquired, schedule, run, finishedAt, filters);
-        } else {
-          await resolveFailedReplayCheckpoint(sourceMirrorStore, acquired, schedule, run, diagnostics, finishedAt, filters);
+        const committed = status === "completed" && run
+          ? await resolveCompletedReplayCheckpoint(sourceMirrorStore, acquired, schedule, run, finishedAt, filters)
+          : await resolveFailedReplayCheckpoint(sourceMirrorStore, acquired, schedule, run, diagnostics, finishedAt, filters);
+        if (run && !committed) {
+          // A replaced lease cannot contribute rows, even if its run reported partial progress.
+          status = "skipped";
+          diagnostics = [...diagnostics, `Source mirror checkpoint ${acquired.checkpointId} lease ownership changed before completion.`];
         }
       }
+      if (run && status !== "skipped") runs.push(run);
       results.push({
         checkpointId: claimed.checkpointId,
         mirrorId: claimed.mirrorId,
@@ -533,9 +536,9 @@ async function resolveCompletedReplayCheckpoint(
   run: DataConnectionSyncRunRecord,
   now: string,
   filters: DataConnectionProjectScope
-): Promise<void> {
+): Promise<DataConnectionSourceMirrorCheckpointRecord | undefined> {
   const nextRunAt = schedule?.status === "active" ? nextCheckpointRunAt(schedule, now) : undefined;
-  await sourceMirrorStore.transitionCheckpoint(checkpoint.checkpointId, filters, (latest) => {
+  return sourceMirrorStore.transitionCheckpoint(checkpoint.checkpointId, filters, (latest) => {
     if (latest.leaseToken !== checkpoint.leaseToken) return undefined;
     const {
       replayFromCheckpoint: _replayFromCheckpoint,
@@ -576,8 +579,8 @@ async function resolveFailedReplayCheckpoint(
   diagnostics: string[],
   now: string,
   filters: DataConnectionProjectScope
-): Promise<void> {
-  await sourceMirrorStore.transitionCheckpoint(checkpoint.checkpointId, filters, (latest) => {
+): Promise<DataConnectionSourceMirrorCheckpointRecord | undefined> {
+  return sourceMirrorStore.transitionCheckpoint(checkpoint.checkpointId, filters, (latest) => {
     if (latest.leaseToken !== checkpoint.leaseToken) return undefined;
     return failedSourceMirrorCheckpoint(latest, schedule, run, diagnostics, now);
   });

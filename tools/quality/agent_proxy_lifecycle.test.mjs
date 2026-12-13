@@ -8,7 +8,7 @@ function fixture(t) {
   const now = () => new Date(1700000000000 + elapsed).toISOString();
   const hub = createDataConnectionAgentProxyHub({ now, heartbeatIntervalMs: 60000, staleAfterMs: 500, maxChannelsPerAgent: 1 });
   t.after(() => hub.close());
-  function connect(agentId) {
+  function connect(agentId, defer = false) {
     const socket = Object.assign(new EventEmitter(), {
       readyState: 1, frames: [],
       send(raw, callback) { this.frames.push(JSON.parse(raw)); callback?.(); },
@@ -16,6 +16,7 @@ function fixture(t) {
       deliver(frame) { this.emit("message", JSON.stringify(frame)); }
     });
     hub.accept(socket, agentId);
+    if (defer) return socket;
     socket.deliver({kind:"data_connection_agent_proxy_hello", protocolVersion:"1", agentId,
       displayName:agentId, capabilities:["tcp_tunnel"], generatedAt:now()});
     return socket;
@@ -84,4 +85,16 @@ test("an unsent open frame fails immediately and frees the channel", async t => 
   socket.send = (_,callback) => callback(new Error("write failed"));
   await assert.rejects(open(), /write failed/);
   assert.equal(hub.listAgents().agents[0].activeTunnels,0);
+});
+
+test("a pending handshake cannot resurrect a retired hub", t => {
+  const {hub,connect,now} = fixture(t);
+  const pending = connect("a",true);
+  hub.close();
+  hub.close();
+  assert.equal(pending.readyState,2);
+  pending.deliver({kind:"data_connection_agent_proxy_hello",protocolVersion:"1",agentId:"a",
+    displayName:"a",capabilities:["tcp_tunnel"],generatedAt:now()});
+  assert.equal(connect("b").readyState,2);
+  assert.deepEqual(hub.listAgents().agents,[]);
 });

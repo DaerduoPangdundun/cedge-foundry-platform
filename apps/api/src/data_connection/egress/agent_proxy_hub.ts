@@ -81,6 +81,8 @@ export function createDataConnectionAgentProxyHub(
   );
   const connections = new Map<string, ProxyConnection>();
   const channels = new Map<string, PendingChannel>();
+  const registering = new Set<WebSocket>();
+  let closed = false;
   let roundRobin = 0;
 
   const closeChannel = (channel: string, reason: string, notifyAgent: boolean) => {
@@ -160,19 +162,28 @@ export function createDataConnectionAgentProxyHub(
   };
 
   const accept = (socket: WebSocket, authenticatedAgentId: string) => {
+    socket.on("error", () => undefined);
+    if (closed) {
+      socket.close(1001, "Platform shutdown.");
+      return;
+    }
+    registering.add(socket);
     let connection: ProxyConnection | undefined;
     const helloTimer = setTimeout(() => {
-      if (!connection) socket.close(1008, "Agent proxy hello timed out.");
+      if (registering.delete(socket)) socket.close(1008, "Agent proxy hello timed out.");
     }, helloTimeoutMs);
     helloTimer.unref?.();
 
     socket.on("message", (raw) => {
+      if (closed || socket.readyState !== WebSocket.OPEN) return;
       const frame = parseFrame(raw.toString());
       if (!frame) {
         socket.close(1003, "Invalid Agent proxy frame.");
         return;
       }
       if (!connection) {
+        if (!registering.delete(socket)) return;
+        clearTimeout(helloTimer);
         if (frame.kind !== "data_connection_agent_proxy_hello") {
           socket.close(1008, "Agent proxy hello is required.");
           return;
@@ -199,7 +210,6 @@ export function createDataConnectionAgentProxyHub(
           socket.close(1008, "Duplicate Agent proxy.");
           return;
         }
-        clearTimeout(helloTimer);
         connection = {
           socket,
           agentId: frame.agentId,
@@ -224,9 +234,9 @@ export function createDataConnectionAgentProxyHub(
 
     socket.on("close", () => {
       clearTimeout(helloTimer);
+      registering.delete(socket);
       if (connection) detach(connection, "Agent proxy disconnected.");
     });
-    socket.on("error", () => undefined);
   };
 
   const heartbeat = setInterval(() => {
@@ -330,7 +340,11 @@ export function createDataConnectionAgentProxyHub(
       return { ok: true, kind: "data_connection_agent_proxies", generatedAt, agents };
     },
     close() {
+      if (closed) return;
+      closed = true;
       clearInterval(heartbeat);
+      for (const socket of registering) socket.close(1001, "Platform shutdown.");
+      registering.clear();
       for (const connection of connections.values()) connection.socket.close(1001, "Platform shutdown.");
       connections.clear();
       for (const channel of [...channels.keys()]) closeChannel(channel, "Platform shutdown.", false);

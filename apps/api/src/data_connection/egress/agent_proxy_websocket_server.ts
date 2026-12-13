@@ -18,7 +18,7 @@ export function attachDataConnectionAgentProxyWebSocketServer(
   hub: DataConnectionAgentProxyHub,
   options: DataConnectionAgentProxyWebSocketServerOptions = {}
 ): DataConnectionAgentProxyWebSocketServer {
-  const path = options.path ?? "/api/data-connection/agent-proxy/tunnel";
+  const path = options.path ?? "/api/v1/data-connection/agent-proxy/tunnel";
   const tokenHashes = normalizeTokenHashes(options.claimTokenSha256ByAgentId
     ?? tokenHashesFromEnvironment(process.env.DATA_CONNECTION_AGENT_PROXY_CLAIM_TOKEN_SHA256_BY_AGENT_ID_JSON));
   const webSockets = new WebSocketServer({ noServer: true, maxPayload: 2 * 1024 * 1024 });

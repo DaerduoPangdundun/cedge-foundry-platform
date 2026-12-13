@@ -168,7 +168,7 @@ export function checkConnectorRuntimeTextBoundary(file, text, errors) {
       "DATA_CONNECTION_AGENT_PROXY_CLAIM_TOKEN_SHA256_BY_AGENT_ID_JSON",
       "authenticatedAgent",
       "timingSafeEqual",
-      "/api/data-connection/agent-proxy/tunnel"
+      "/api/v1/data-connection/agent-proxy/tunnel"
     ],
     "apps/connectors/src/agent_proxy.ts": [
       "assertDataConnectionNetworkEgress",
@@ -441,7 +441,7 @@ export function checkConnectorRuntimeTextBoundary(file, text, errors) {
       "## Agent Proxy Transport",
       "packages/shared/src/data_connection_agent_proxy.ts",
       "apps/api/src/data_connection/egress/agent_proxy_hub.ts",
-      "/api/data-connection/agent-proxy/tunnel",
+      "/api/v1/data-connection/agent-proxy/tunnel",
       "exact source binding",
       "ordered byte sequences",
       "HTTPS/TLS, and PostgreSQL clients"

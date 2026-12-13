@@ -2,6 +2,8 @@ import { Agent as HttpAgent, request as httpRequest } from "node:http";
 import { Agent as HttpsAgent, request as httpsRequest } from "node:https";
 import { connect as connectTls } from "node:tls";
 import { Readable, type Duplex } from "node:stream";
+import type { ReadableStream as NodeReadableStream } from "node:stream/web";
+import { pipeline } from "node:stream/promises";
 import { assertDataConnectionNetworkEgress } from "#shared/data-connection";
 import {
   platformDataConnectionAgentProxyHub,
@@ -64,21 +66,36 @@ export function createDataConnectionSourceFetch(
       }
       return boundedResponse(response, options.maxResponseBytes ?? 16 * 1024 * 1024);
     }
+    // Preserve the caller's Request when the source is routed through an Agent.
+    // A replacement body/headers in init take precedence over the original.
+    const original = input instanceof Request ? input : undefined;
+    const upload = init.body == null ? original?.body : undefined;
+    if (upload && (original?.bodyUsed || upload.locked)) {
+      throw new TypeError("Source request body has already been consumed or locked.");
+    }
+    const signal = init.signal === undefined ? original?.signal : init.signal;
+    const method = init.method ?? original?.method;
+    if ((upload || init.body != null) && /^(GET|HEAD)$/i.test(method ?? "")) {
+      throw new TypeError("GET and HEAD requests cannot have a body.");
+    }
     let tunnel: Duplex;
     try {
+      signal?.throwIfAborted();
       tunnel = await (options.hub ?? platformDataConnectionAgentProxyHub).openTunnel({
         sourceId: options.route.sourceId,
         connectorId: options.connectorId,
         policy: options.route.policy,
         binding: options.route.binding,
         destination: options.route.destination,
-        signal: init.signal ?? undefined
+        signal: signal ?? undefined
       });
     } catch (error) {
       throw sourceNetworkError(error, "agent_proxy_connect", options.route);
     }
     try {
-      return await requestThroughTunnel(url, init, tunnel, options.maxResponseBytes ?? 16 * 1024 * 1024);
+      return await requestThroughTunnel(url, {
+        signal, method, headers: init.headers ?? original?.headers, body: init.body
+      }, tunnel, options.maxResponseBytes ?? 16 * 1024 * 1024, upload);
     } catch (error) {
       tunnel.destroy();
       throw sourceNetworkError(error, "agent_proxy_request", options.route);
@@ -147,12 +164,12 @@ function sourceNetworkFailureIsRetryable(code: string | undefined, category: str
 }
 
 async function boundedResponse(response: Response, maxResponseBytes: number): Promise<Response> {
+  if (!response.body) return response;
   const contentLength = Number(response.headers.get("content-length"));
   if (Number.isFinite(contentLength) && contentLength > maxResponseBytes) {
     await response.body?.cancel();
     throw new Error(`Source response exceeded ${maxResponseBytes} bytes.`);
   }
-  if (!response.body) return response;
   const reader = response.body.getReader();
   let bytes = 0;
   const body = new ReadableStream<Uint8Array>({
@@ -193,17 +210,22 @@ async function requestThroughTunnel(
   url: URL,
   init: RequestInit,
   tunnel: Duplex,
-  maxResponseBytes: number
+  maxResponseBytes: number,
+  upload?: ReadableStream<Uint8Array> | null
 ): Promise<Response> {
   const secure = url.protocol === "https:";
   const socket = secure
     ? await tlsSocket(tunnel, url.hostname, init.signal ?? undefined)
     : tunnel;
-  const headers = new Headers(inputHeaders(init.headers));
-  if (!headers.has("host")) headers.set("host", url.host);
-  if (!headers.has("connection")) headers.set("connection", "close");
+  const headers = new Headers(init.headers);
+  headers.set("host", url.host);
+  headers.set("connection", "close");
+  // Let node:http frame streamed uploads. Never forward stale framing after a body override.
+  headers.delete("transfer-encoding");
+  headers.delete("content-length");
   const body = requestBody(init.body);
-  if (body && !headers.has("content-length")) headers.set("content-length", String(body.length));
+  if (body) headers.set("content-length", String(body.length));
+  const method = init.method ?? (body ? "POST" : "GET");
   return await new Promise<Response>((resolve, reject) => {
     const agent = secure ? new HttpsAgent({ keepAlive: false }) : new HttpAgent({ keepAlive: false });
     let settled = false;
@@ -218,11 +240,31 @@ async function requestThroughTunnel(
       protocol: url.protocol,
       hostname: url.hostname,
       port: url.port || (secure ? 443 : 80),
-      method: init.method ?? (body ? "POST" : "GET"),
+      method,
       path: `${url.pathname}${url.search}`,
       headers: Object.fromEntries(headers.entries()),
       agent
     }, (response) => {
+      response.once("end", () => agent.destroy());
+      response.once("aborted", () => fail(new Error("Source response was aborted before completion.")));
+      response.once("error", fail);
+      response.once("close", () => {
+        if (!response.complete) fail(new Error("Source response closed before completion."));
+      });
+      const status = response.statusCode ?? 502;
+      const responseHeaders = new Headers();
+      for (const [name, value] of Object.entries(response.headers)) {
+        if (Array.isArray(value)) value.forEach((item) => responseHeaders.append(name, item));
+        else if (value !== undefined) responseHeaders.set(name, String(value));
+      }
+      const metadata = { status, statusText: response.statusMessage, headers: responseHeaders };
+      if (method.toUpperCase() === "HEAD" || status === 204 || status === 205 || status === 304) {
+        // Content-Length on HEAD/304 can describe the selected representation.
+        response.resume();
+        resolve(new Response(null, metadata));
+        settled = true;
+        return;
+      }
       const contentLength = Number(response.headers["content-length"]);
       if (Number.isFinite(contentLength) && contentLength > maxResponseBytes) {
         request.destroy(new Error(`Source response exceeded ${maxResponseBytes} bytes.`));
@@ -241,31 +283,20 @@ async function requestThroughTunnel(
           controller.enqueue(chunk);
         }
       }));
+      resolve(new Response(boundedBody, metadata));
       settled = true;
-      const responseHeaders = new Headers();
-      for (const [name, value] of Object.entries(response.headers)) {
-        if (Array.isArray(value)) value.forEach((item) => responseHeaders.append(name, item));
-        else if (value !== undefined) responseHeaders.set(name, String(value));
-      }
-      resolve(new Response(boundedBody, {
-        status: response.statusCode ?? 502,
-        statusText: response.statusMessage,
-        headers: responseHeaders
-      }));
-      response.once("end", () => agent.destroy());
-      response.once("aborted", () => fail(new Error("Source response was aborted before completion.")));
-      response.once("error", fail);
-      response.once("close", () => {
-        if (!response.complete) fail(new Error("Source response closed before completion."));
-      });
     });
     request.once("error", fail);
     const abort = () => request.destroy(new Error("Source request was aborted."));
     if (init.signal?.aborted) abort();
     else init.signal?.addEventListener("abort", abort, { once: true });
     request.once("close", () => init.signal?.removeEventListener("abort", abort));
-    if (body) request.write(body);
-    request.end();
+    if (upload) {
+      const source = Readable.fromWeb(upload as NodeReadableStream<Uint8Array>);
+      void pipeline(source, request).catch(fail);
+    } else {
+      request.end(body);
+    }
   });
 }
 
@@ -304,10 +335,6 @@ function assertRequestMatchesRoute(url: URL, route: DataConnectionSourceNetworkR
 function requestUrl(input: string | URL | Request): URL {
   if (input instanceof Request) return new URL(input.url);
   return new URL(input);
-}
-
-function inputHeaders(value: HeadersInit | undefined): HeadersInit {
-  return value ?? {};
 }
 
 function requestBody(value: BodyInit | null | undefined): Buffer | undefined {
