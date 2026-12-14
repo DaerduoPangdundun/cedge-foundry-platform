@@ -1,3 +1,4 @@
+import { projectionRetirementTransaction } from "../../apps/api/src/core/persistence/postgres/domains/platform_persistence_postgres_dataset_kernel.ts";
 import { deletePostgresProjectResource } from "../../apps/api/src/core/persistence/postgres/domains/platform_persistence_postgres_project_resources.ts";
 import { executePlatformDatasetKernelReadPlan, planPlatformDatasetKernelGovernedActiveViewRead } from "../../apps/api/src/core/persistence/platform_dataset_kernel_read_planner.ts";
 import test from "node:test";
@@ -96,12 +97,41 @@ test("permanent resource deletion blocks only scoped file projections under the 
   });
   const index = fragment => statements.findIndex(q => q.sql.includes(fragment));
   const lock = index(":project-resource-files");
-  const fence = index("update platform_dataset_kernel_projection_heads");
+  const fence = index("from platform_dataset_kernel_projection_heads h");
   assert.ok(lock >= 0 && lock < fence && fence < index("delete from platform_project_resource_file_manifests"));
-  assert.deepEqual(statements[fence].params, ["org", "space", "ns", "project", "res"]);
+  assert.deepEqual(statements[fence].params, ["org", "space", "ns", "project", "res", "dataset-kernel", "write-projections"]);
   for (const fragment of [
-    "set projection_status = 'blocked'", "organization_id = $1 and space_id = $2 and namespace = $3",
-    "dataset ->> 'projectId' = $4 and dataset ->> 'resourceId' = $5",
-    "provider = 'project_resource_files' and projection_status = 'ready'"
+    "for update of h", "h.organization_id = $1 and h.space_id = $2 and h.namespace = $3",
+    "h.dataset ->> 'projectId' = $4 and h.dataset ->> 'resourceId' = $5",
+    "h.provider = 'project_resource_files' and h.projection_status = 'ready'"
   ]) assert.ok(statements[fence].sql.includes(fragment));
+});
+
+test("retirement advances the ledger without changing the original dataset proof", () => {
+  const dataset = { datasetId: "files", projectId: "project", resourceId: "res" };
+  const source = {
+    provider: "project_resource_files", transaction_seq: "145", dataset,
+    dataset_transaction_id: "file-tx", row_event_count: "7",
+    payload: {
+      kind: "platform_dataset_kernel_write_projection_ledger_entry", provider: "project_resource_files",
+      dataset, projectionStatus: "ready", blockers: [], transaction: { transactionId: "file-tx" },
+      activeView: { viewId: "original" }, lineage: {}, rowEventCount: 7, writeProjection: {}
+    }
+  };
+  const scope = { organizationId: "org", spaceId: "space", namespace: "ns" };
+  const time = "2026-12-01T10:20:00.000Z";
+  const retire = (row) => projectionRetirementTransaction(scope, row, "project_resource_permanently_deleted", time);
+  const event = retire(source);
+  assert.equal(event.transactionId, "dataset-kernel:retire:145");
+  assert.equal(event.stream, "write-projections");
+  assert.equal(event.payload.projectionStatus, "blocked");
+  assert.deepEqual(event.payload.blockers, ["project_resource_permanently_deleted"]);
+  assert.equal(event.payload.rowEventCount, 7);
+  assert.deepEqual(event.payload.transaction, source.payload.transaction);
+  assert.equal(event.payload.writeProjection, undefined);
+  assert.equal(source.payload.projectionStatus, "ready");
+  assert.throws(() => retire({ ...source, payload: null }), /matching ledger/);
+  assert.throws(() => retire({ ...source, dataset: { ...dataset, projectId: "other" } }), /matching ledger/);
+  assert.throws(() => retire({ ...source, provider: "data_connection_mirror" }), /matching ledger/);
+  assert.throws(() => retire({ ...source, row_event_count: 8 }), /matching ledger/);
 });

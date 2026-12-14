@@ -1,4 +1,7 @@
+import { isDeepStrictEqual } from "node:util";
 import pg from "pg";
+import { appendPostgresTransaction } from "../platform_persistence_postgres_append.js";
+import type { PlatformPersistenceTransaction } from "../../platform_persistence_primitives.js";
 import {
   PLATFORM_DATASET_KERNEL_PRIMITIVE_TABLE_IDS,
   type PlatformDatasetKernelContractPrimitive
@@ -13,7 +16,12 @@ import {
   type PlatformDatasetKernelProjectionHeadReadQuery,
   type PlatformDatasetKernelProjectionHeadPersistence
 } from "../../platform_dataset_kernel_projection_head_persistence.js";
-import type { PlatformDatasetKernelActiveViewInventoryItem } from "../../platform_dataset_kernel_projection_model.js";
+import {
+  PLATFORM_DATASET_KERNEL_PROJECTION_AREA,
+  PLATFORM_DATASET_KERNEL_PROJECTION_STREAM,
+  type PlatformDatasetKernelProjectionLedgerPayload,
+  type PlatformDatasetKernelActiveViewInventoryItem
+} from "../../platform_dataset_kernel_projection_model.js";
 import { platformTenantScope } from "../../../../platform/tenancy/platform_tenant_scope.js";
 import { queryPostgresTenant } from "../platform_persistence_postgres_tenant.js";
 
@@ -201,4 +209,76 @@ function projectionHeadFromRow(row: ProjectionHeadRow): PlatformDatasetKernelPro
     createdAt: new Date(row.created_at).toISOString(),
     ...(row.created_by ? { createdBy: row.created_by } : {})
   };
+}
+
+type RetirementSource = Pick<ProjectionHeadRow,
+  "provider" | "transaction_seq" | "dataset" | "dataset_transaction_id" | "row_event_count"
+> & { payload: PlatformDatasetKernelProjectionLedgerPayload | null };
+
+type RetirementScope = { organizationId: string; spaceId: string; namespace: string };
+
+export function projectionRetirementTransaction(
+  scope: RetirementScope,
+  current: RetirementSource,
+  reason: "project_resource_permanently_deleted" | "mirror_source_detached",
+  createdAt: string
+): PlatformPersistenceTransaction<PlatformDatasetKernelProjectionLedgerPayload> {
+  const source = current.payload;
+  const provider = reason === "project_resource_permanently_deleted" ? "project_resource_files" : "data_connection_mirror";
+  if (!source || source.kind !== "platform_dataset_kernel_write_projection_ledger_entry"
+    || source.projectionStatus !== "ready" || source.provider !== provider || current.provider !== provider
+    || !isDeepStrictEqual(source.dataset, current.dataset)
+    || source.transaction?.transactionId !== current.dataset_transaction_id
+    || source.rowEventCount !== Number(current.row_event_count)
+    || !/^[1-9]\d*$/u.test(String(current.transaction_seq))) {
+    throw new Error("Cannot retire a projection without matching ledger evidence.");
+  }
+  // Retain the original dataset transaction and its proofs. Only the ledger
+  // sequence advances. Do not duplicate an embedded legacy projection.
+  const { writeProjection: _legacy, ...proof } = source;
+  return {
+    organizationId: scope.organizationId, spaceId: scope.spaceId, namespace: scope.namespace,
+    area: PLATFORM_DATASET_KERNEL_PROJECTION_AREA,
+    stream: PLATFORM_DATASET_KERNEL_PROJECTION_STREAM,
+    transactionId: `dataset-kernel:retire:${current.transaction_seq}`,
+    transactionType: "UPDATE",
+    subjectId: `${provider}:${source.dataset.datasetId}`,
+    createdAt,
+    createdBy: "system:dataset-kernel",
+    payload: { ...proof, projectionStatus: "blocked", blockers: [reason] }
+  };
+}
+
+// Called under the project resource and file locks, before removing manifests.
+// The append atomically advances the scoped head through the normal ledger path.
+export async function retirePostgresProjectFileProjections(
+  client: pg.PoolClient,
+  scope: RetirementScope & { projectId: string; resourceId: string }
+): Promise<void> {
+  const { organizationId, spaceId, namespace, projectId, resourceId } = scope;
+  const { rows } = await client.query<RetirementSource>(
+    `select h.provider, h.transaction_seq, h.dataset, h.dataset_transaction_id, h.row_event_count, ledger.payload
+       from platform_dataset_kernel_projection_heads h
+       left join lateral (
+         select r.payload from platform_transaction_records r
+          where r.organization_id = h.organization_id and r.space_id = h.space_id and r.namespace = h.namespace
+            and r.area = $6 and r.stream = $7 and r.transaction_seq = h.transaction_seq
+            and r.created_at = h.created_at and r.transaction_id = h.ledger_transaction_id
+          limit 1
+       ) ledger on true
+      where h.organization_id = $1 and h.space_id = $2 and h.namespace = $3
+        and h.dataset ->> 'projectId' = $4 and h.dataset ->> 'resourceId' = $5
+        and h.provider = 'project_resource_files' and h.projection_status = 'ready'
+      order by h.dataset_id, h.dataset_scope for update of h`,
+    [organizationId, spaceId, namespace, projectId, resourceId,
+      PLATFORM_DATASET_KERNEL_PROJECTION_AREA, PLATFORM_DATASET_KERNEL_PROJECTION_STREAM]
+  );
+  const createdAt = new Date().toISOString();
+  for (const row of rows) {
+    const transaction = projectionRetirementTransaction(scope, row, "project_resource_permanently_deleted", createdAt);
+    const saved = await appendPostgresTransaction(client, transaction);
+    if (!saved.transactionSeq || BigInt(saved.transactionSeq) <= BigInt(row.transaction_seq)) {
+      throw new Error("Projection retirement did not advance the ledger.");
+    }
+  }
 }
