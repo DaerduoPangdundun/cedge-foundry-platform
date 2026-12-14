@@ -1,5 +1,4 @@
 import type { AgentSupervisionScheduler } from "../../platform/agent-supervision/platform_agent_supervision.js";
-import type { PlatformMaterializationJobCompleteOperation } from "../persistence/platform_materialization_persistence.js";
 import type {LogicDraftResourcePreparation} from "../../platform/logic/drafts/platform_logic_draft_resource_preparation.js";
 import type {LogicDraftWriteConditions} from "../../platform/logic/drafts/platform_logic_draft_cas.js";
 import type { LogicDraftListFilters } from "../../platform/logic/drafts/platform_logic_drafts.js";
@@ -9,7 +8,7 @@ import type {PlatformDocumentContentService} from "../../platform/document-conte
 export type {PlatformDocumentContentService} from "../../platform/document-content/document_content_contract.js";
 import type {PlatformAnalysisService} from "../../platform/analysis/analysis_read_contract.js";
 export type {PlatformAnalysisService, PlatformAnalysisWorkspaceOptions} from "../../platform/analysis/analysis_read_contract.js";
-﻿import type { IncomingMessage } from "node:http";
+import type { IncomingMessage } from "node:http";
 import type {
   HealthResponse,
   PlatformRuntimeLifecycleEventsResponse,
@@ -103,9 +102,7 @@ import type {
 } from "#shared/applications";
 import type {
   PlatformDatasetKernelActiveView,
-  PlatformExecutionHistoryDatasetKernelReadDiagnostic,
-  PlatformDatasetKernelProjectionPublishReceipt,
-  PlatformDatasetKernelTransactionProjectionReadModel
+  PlatformExecutionHistoryDatasetKernelReadDiagnostic
 } from "#shared/platform-dataset-kernel";
 import type { PlatformControlPanelService } from "../../control_panel/platform_control_panel_contract.js";
 export type {
@@ -370,20 +367,17 @@ import type {
   PlatformAssetImpactRequest,
   PlatformAssetImpactResponse
 } from "#shared/asset-graph";
-import type {
-  WorkflowLineageRelationshipDeleteRequest,
-  WorkflowLineageRelationshipHistoryResponse,
-  WorkflowLineageRelationshipMutation,
-  WorkflowLineageRelationshipQuery,
-  WorkflowLineageRelationshipsResponse,
-  WorkflowLineageResponse,
-  WorkflowLineageRunHistoryQuery,
-  WorkflowLineageRunHistoryResponse,
-  WorkflowLineageSecurityAnalysisResponse,
-  WorkflowLineageSecurityPrincipal,
-  WorkflowLineageSettingsResponse,
-  WorkflowLineageSettingsSaveRequest
-} from "#shared/workflow-lineage";
+import type { PlatformWorkflowLineageService } from "../../workflow_lineage/workflow_lineage_contract.js";
+export type {
+  PlatformWorkflowLineageUser,
+  PlatformWorkflowLineageMutationContext,
+  PlatformWorkflowLineageProjectionRebuildResult,
+  PlatformWorkflowLineageProjectionCompactResult,
+  PlatformWorkflowLineageProjectionRebuildOptions,
+  PlatformWorkflowLineageProjectionCompactOptions,
+  PlatformWorkflowLineageReadScope,
+  PlatformWorkflowLineageService
+} from "../../workflow_lineage/workflow_lineage_contract.js";
 import type { PlatformActorLike } from "../../platform/identity/access/platform_principal.js";
 import type { PlatformTenantScope } from "../../platform/tenancy/platform_tenant_scope.js";
 import type {
@@ -820,115 +814,6 @@ export interface PlatformAssetGraphService {
   query(request: PlatformAssetGraphScopedQueryRequest, locale?: string): Promise<PlatformAssetGraphQueryResponse>;
   lineage(request: PlatformAssetGraphScopedLineageRequest, locale?: string): Promise<PlatformAssetGraphLineageResponse>;
   impact(request: PlatformAssetGraphScopedImpactRequest, locale?: string): Promise<PlatformAssetImpactResponse>;
-}
-
-export interface PlatformWorkflowLineageUser {
-  userId: string;
-  username: string;
-  displayName?: string;
-  roles?: string[];
-  permissions: string[];
-}
-
-export interface PlatformWorkflowLineageMutationContext {
-  locale: string;
-  scope?: PlatformProjectContextFilters & PlatformTenantScope;
-  actor?: string;
-  user?: PlatformWorkflowLineageUser;
-}
-
-export interface PlatformWorkflowLineageProjectionRebuildResult {
-  ok: true;
-  kind: "workflow_lineage_projection_rebuild";
-  generatedAt: string;
-  runtimeId: string;
-  storageRuntimeId: string;
-  snapshotId: string;
-  writeProjection: PlatformDatasetKernelTransactionProjectionReadModel;
-  publishReceipt: PlatformDatasetKernelProjectionPublishReceipt;
-  activeView: PlatformDatasetKernelActiveView;
-  relationshipCount: number;
-  removedEdgeCount: number;
-  updatedAt: string;
-  updatedBy?: string;
-}
-
-export interface PlatformWorkflowLineageProjectionCompactResult {
-  ok: true;
-  kind: "workflow_lineage_projection_compaction";
-  generatedAt: string;
-  runtimeId: string;
-  storageRuntimeId: string;
-  snapshotId: string;
-  relationshipRowsDeleted: number;
-  removedEdgeRowsDeleted: number;
-  updatedAtThrough: string;
-}
-
-export interface PlatformWorkflowLineageProjectionRebuildOptions {
-  actor?: string;
-  prepareCompletion?: (result: Omit<PlatformWorkflowLineageProjectionRebuildResult, "publishReceipt" | "activeView">) =>
-    PlatformMaterializationJobCompleteOperation;
-}
-
-export interface PlatformWorkflowLineageProjectionCompactOptions {
-  actor?: string;
-  limit?: number;
-  prepareCompletion?: (result: PlatformWorkflowLineageProjectionCompactResult) => PlatformMaterializationJobCompleteOperation;
-}
-
-export type PlatformWorkflowLineageReadScope = PlatformProjectContextFilters & PlatformTenantScope & {
-  actor?: string;
-  canViewActionType?: (actionTypeId: string) => boolean;
-};
-
-export interface PlatformWorkflowLineageService {
-  lineage(locale: string, scope?: PlatformWorkflowLineageReadScope, artifactResourceId?: string): Promise<WorkflowLineageResponse>;
-  runHistory?(
-    query?: WorkflowLineageRunHistoryQuery,
-    scope?: PlatformProjectContextFilters & PlatformTenantScope
-  ): Promise<WorkflowLineageRunHistoryResponse>;
-  settings?(
-    locale: string,
-    scope?: PlatformProjectContextFilters & PlatformTenantScope
-  ): Promise<WorkflowLineageSettingsResponse>;
-  securityAnalysis?(
-    locale: string,
-    principal: WorkflowLineageSecurityPrincipal,
-    scope?: PlatformProjectContextFilters & PlatformTenantScope
-  ): Promise<WorkflowLineageSecurityAnalysisResponse>;
-  relationshipHistory(
-    relationshipId: string,
-    limit?: number,
-    scope?: PlatformProjectContextFilters & PlatformTenantScope
-  ): Promise<WorkflowLineageRelationshipHistoryResponse>;
-  relationships(
-    query?: WorkflowLineageRelationshipQuery,
-    scope?: PlatformProjectContextFilters & PlatformTenantScope
-  ): Promise<WorkflowLineageRelationshipsResponse>;
-  saveSettings(
-    request: WorkflowLineageSettingsSaveRequest,
-    user?: PlatformWorkflowLineageUser,
-    scope?: PlatformProjectContextFilters & PlatformTenantScope,
-    locale?: string
-  ): Promise<WorkflowLineageSettingsResponse>;
-  upsertRelationship(
-    request: WorkflowLineageRelationshipMutation,
-    context: PlatformWorkflowLineageMutationContext
-  ): Promise<WorkflowLineageRelationshipsResponse>;
-  deleteRelationship(
-    relationshipId: string,
-    request: WorkflowLineageRelationshipDeleteRequest,
-    context: PlatformWorkflowLineageMutationContext
-  ): Promise<WorkflowLineageRelationshipsResponse>;
-  rebuildProjection?(
-    scope?: PlatformProjectContextFilters & PlatformTenantScope,
-    options?: PlatformWorkflowLineageProjectionRebuildOptions
-  ): Promise<PlatformWorkflowLineageProjectionRebuildResult>;
-  compactProjection?(
-    scope?: PlatformProjectContextFilters & PlatformTenantScope,
-    options?: PlatformWorkflowLineageProjectionCompactOptions
-  ): Promise<PlatformWorkflowLineageProjectionCompactResult>;
 }
 
 export interface PlatformAiService {

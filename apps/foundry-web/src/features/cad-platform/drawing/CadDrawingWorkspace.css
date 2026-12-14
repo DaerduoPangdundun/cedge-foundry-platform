@@ -24,13 +24,58 @@
 }
 .cad-drawing-quantity-report .bp6-control,.cad-drawing-quantity-report strong,.cad-drawing-quantity-report summary,.cad-drawing-quantity-report [role=status]{color:#344251}
 .cad-drawing-center{display:flex;flex:1;flex-direction:column;min-width:0;min-height:0;overflow:hidden}
-.cad-drawing-measurement-dock{display:flex;flex:0 0 min(36%,240px);flex-direction:column;min-height:0;min-width:0;overflow:hidden;border-top:1px solid var(--cad-border,#c9cdd2);background:var(--cad-panel,#f7f7f7)}
-.cad-drawing-measurement-dock[data-expanded=true]{flex-basis:min(58%,430px)}
-.cad-drawing-measurement-heading{display:flex;flex-shrink:0;align-items:center;gap:6px;padding:1px 7px;min-height:26px;background:var(--cad-toolbar,#eceef0);border-bottom:1px solid var(--cad-border,#c9cdd2)}
-.cad-drawing-measurement-modes{margin-right:auto;min-width:0;overflow-x:auto}
-.cad-drawing-measurement-scroll{flex:1;min-height:0;overflow:auto}
+.cad-native-drawing-area:has(> .cad-drawing-workspace),.cad-drawing-workspace{position:relative}
+/* Keep the tool strip reachable even with a maximized window. */
+.cad-drawing-tool-layer{position:absolute;inset:48px 0 0;pointer-events:none}
+.cad-drawing-tool-window{
+ position:absolute;z-index:12;left:min(48px,3%);top:6px;box-sizing:border-box;pointer-events:auto;
+ display:flex;flex-direction:column;resize:both;overflow:hidden;container-type:inline-size;
+ width:min(648px,94%,max(520px,50% - 36px));height:min(480px,79%);max-width:100%;max-height:100%;
+ min-width:min(320px,100%);min-height:min(176px,100%);
+ border:1px solid var(--cad-border,#c9cdd2);border-radius:5px;box-shadow:0 5px 18px #12233330;
+ color:var(--cad-text,#344251);background:var(--cad-panel,#f7f7f7);font-size:13px;line-height:1.55
+}
+.cad-drawing-tool-window[data-extra=true]{height:min(760px,89%);left:auto;right:16px;top:32px}
+.cad-drawing-tool-window:focus-within{z-index:13;border-color:var(--cad-accent,#4f79a6);outline:none}
+.cad-drawing-tool-window[hidden]{display:none}
+.cad-drawing-tool-window[data-expanded=true]{left:1%!important;top:1%!important;width:98%!important;height:98%!important;resize:none}
+.cad-drawing-measurement-heading{
+ display:flex;align-items:center;flex:none;gap:8px;padding:6px 10px;min-height:38px;
+ cursor:move;user-select:none;touch-action:none;background:var(--cad-toolbar,#eceef0);border-bottom:1px solid var(--cad-border,#c9cdd2)
+}
+.cad-drawing-tool-window[data-expanded=true] .cad-drawing-measurement-heading{cursor:default}
+.cad-drawing-measurement-modes{margin-right:auto;min-width:0;gap:6px;overflow-x:auto;scrollbar-width:thin}
+.cad-drawing-measurement-modes .bp6-button{flex-shrink:0;white-space:nowrap}
+.cad-drawing-measurement-scroll{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;position:relative}
+@container (max-width:420px){
+ .cad-drawing-measurement-heading{gap:4px;padding-inline:6px}
+ .cad-drawing-measurement-modes .bp6-icon{display:none}
+}
 .cad-drawing-quantity-report{display:flex;flex-direction:column;gap:12px;padding:16px;min-width:0;max-height:75vh;overflow:auto;color:#344251;background:#f7f8fa}
-.cad-drawing-quantity-report[data-docked=true]{flex:1;min-height:0;max-height:none;gap:6px;padding:6px 8px}
+.cad-drawing-quantity-report[data-docked=true]{
+ flex:1;min-height:0;max-height:none;gap:12px;padding:14px 16px;line-height:1.6;overscroll-behavior:contain
+}
+.cad-drawing-quantity-report[data-docked=true]>*{flex-shrink:0;min-width:0;overflow-wrap:anywhere}
+.cad-drawing-quantity-totals{display:flex;flex-wrap:wrap;gap:8px 18px;font-variant-numeric:tabular-nums}
+.cad-drawing-measurement-dock .cad-drawing-quantity-totals{
+ display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 16px;
+ padding-block:10px;border-block:1px solid var(--cad-border,#d5dae0);font-size:12px;color:#556576
+}
+.cad-drawing-measurement-dock .cad-drawing-quantity-totals strong{display:block;margin-top:3px;font-size:14px;font-weight:600}
+.cad-drawing-measurement-dock .cad-drawing-quantity-controls{gap:10px}
+.cad-drawing-measurement-dock .cad-drawing-quantity-controls>.bp6-button{margin-left:auto}
+.cad-drawing-measurement-dock .bp6-html-table :is(th,td){white-space:nowrap;vertical-align:middle}
+.cad-drawing-measurement-dock .bp6-html-table :is(th,td):nth-child(n+5),
+.cad-drawing-measurement-dock .bp6-html-table:not(:has(.cad-drawing-quantity-locate)) :is(th,td):nth-child(n+3){text-align:right;font-variant-numeric:tabular-nums}
+.cad-drawing-measurement-dock .bp6-html-table td:nth-child(2){white-space:normal;min-width:7em;max-width:20em}
+.cad-drawing-measurement-dock .bp6-html-table tbody tr:hover{background:#e5eef6}
+@container (max-width:632px){
+ .cad-drawing-measurement-dock th>span{display:block;font-size:12px;font-weight:400;color:#556576}
+}
+@container (max-width:580px){
+ .cad-drawing-measurement-dock .cad-drawing-quantity-totals{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .cad-drawing-measurement-dock .cad-drawing-quantity-report{padding:12px}
+}
 .cad-drawing-quantity-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .cad-drawing-quantity-report[data-docked=true] .cad-drawing-quantity-controls select{height:24px;font-size:12px}
 .cad-drawing-quantity-report .cad-drawing-quantity-locate{width:1%;white-space:nowrap;text-align:center}

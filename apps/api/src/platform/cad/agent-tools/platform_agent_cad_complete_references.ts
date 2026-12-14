@@ -1,5 +1,5 @@
 import type {AgentToolCallPreview} from "../../agents/runtime/platform_agent_runtime_types.js";
-import type {CadDeliveryCheck} from "./platform_agent_cad_delivery_gate.js";
+import type {CadDeliveryCheck} from "./platform_agent_cad_delivery_contract.js";
 import {recordValue as row} from "../../agents/runtime/platform_agent_runtime_values.js";
 import {isCadDrawingNumber,matchesCadDrawingNumber} from "../../../presets/core/platform_core_runtime_cad_drawing_number.js";
 import {isDeepStrictEqual} from "node:util";

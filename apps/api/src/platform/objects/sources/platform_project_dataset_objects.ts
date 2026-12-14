@@ -33,6 +33,8 @@ import {
   type PlatformOntologyDatasetDataSourceBinding
 } from "../../../ontology/registry/platform_ontology_dataset_sources.js";
 import { PlatformGeneratedJoinTableError } from "../../../ontology/maintenance/platform_ontology_generated_join_table_errors.js";
+import { canonicalOntologyLinks, visibleOntologyEndpointResolver } from "../../../ontology/registry/platform_ontology_endpoints.js";
+import { ontologyDefinitionVisibleInProject } from "../../../ontology/registry/registry_route_model.js";
 import { platformGeneratedJoinTableContract } from "../../../ontology/maintenance/platform_ontology_generated_join_table_maintenance.js";
 import {
   materializePlatformObjectRecords,
@@ -68,6 +70,20 @@ export function ontologyDatasetObjectProviderRegistry(ontology: OntologyRegistry
   return providers.length ? platformObjectProviderRegistry(providers) : undefined;
 }
 
+function datasetLinksByProject(ontology: OntologyRegistryResponse) {
+  const cache = new Map<string, OntologyLinkDefinition[]>();
+  return (projectId: string) => {
+    const cached = cache.get(projectId);
+    if (cached) return cached;
+    const visible = (item: OntologyObjectTypeDefinition | OntologyLinkDefinition) =>
+      ontologyDefinitionVisibleInProject(item, item.dataSources, { projectId });
+    const resolveEndpoint = visibleOntologyEndpointResolver(ontology.objectTypes, ontology.objectTypes.filter(visible));
+    const links = canonicalOntologyLinks(ontology.links.filter(visible), resolveEndpoint);
+    cache.set(projectId, links);
+    return links;
+  };
+}
+
 export async function materializeOntologyProjectDatasetObjects(
   ontology: OntologyRegistryResponse,
   projects: PlatformProjectService | undefined,
@@ -86,6 +102,7 @@ export async function materializeOntologyProjectDatasetObjects(
     mode
   );
   const inputs: Array<PlatformObjectProviderInput<DatasetRow>> = [];
+  const linksForProject = datasetLinksByProject(ontology);
   const startedAt = Date.now();
   const traceProgress = process.env.PLATFORM_OBJECT_MATERIALIZATION_TRACE === "true";
   for (const objectType of ontology.objectTypes) {
@@ -97,7 +114,7 @@ export async function materializeOntologyProjectDatasetObjects(
         provider: ontologyDatasetProviderDefinition(
           objectType,
           binding,
-          ontology.links,
+          linksForProject(binding.projectId),
           ontology.objectTypes,
           datasetJoinTargetsByLink
         ),
@@ -118,9 +135,10 @@ export async function materializeOntologyProjectDatasetObjects(
 function ontologyDatasetProviderDefinitions(
   ontology: OntologyRegistryResponse
 ): Array<PlatformObjectProviderDefinition<DatasetRow>> {
+  const linksForProject = datasetLinksByProject(ontology);
   return ontology.objectTypes.flatMap((objectType) =>
     datasetBindingsForObjectType(objectType).map((binding) =>
-      ontologyDatasetProviderDefinition(objectType, binding, ontology.links, ontology.objectTypes)
+      ontologyDatasetProviderDefinition(objectType, binding, linksForProject(binding.projectId), ontology.objectTypes)
     )
   );
 }

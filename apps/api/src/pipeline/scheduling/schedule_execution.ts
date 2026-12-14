@@ -49,7 +49,7 @@ export function pipelineScheduleWithPendingRun(
 
 export function pipelineScheduleDecision(
   schedule: PipelineBuildScheduleRecord,
-  registry: DataConnectionRegistryResponse,
+  registry: DataConnectionRegistryResponse | undefined,
   nowIso: string,
   logicUpdatedAt?: string,
   eventContext?: PipelineScheduleEventContext
@@ -196,7 +196,7 @@ export function pipelineScheduleAfterBaseline(
 
 function compoundScheduleDecision(
   schedule: PipelineBuildScheduleRecord,
-  registry: DataConnectionRegistryResponse,
+  registry: DataConnectionRegistryResponse | undefined,
   nowIso: string,
   logicUpdatedAt?: string,
   eventContext?: PipelineScheduleEventContext
@@ -247,7 +247,7 @@ function evaluateScheduleCondition(
   path: string,
   createdAt: string,
   nowIso: string,
-  registry: DataConnectionRegistryResponse,
+  registry: DataConnectionRegistryResponse | undefined,
   logicUpdatedAt?: string,
   eventContext?: PipelineScheduleEventContext
 ): ScheduleConditionEvaluation {
@@ -346,7 +346,7 @@ function latestPipelineScheduleTime(
 
 function eventTriggerAt(
   trigger: PipelineBuildScheduleEventTrigger,
-  registry: DataConnectionRegistryResponse,
+  registry: DataConnectionRegistryResponse | undefined,
   logicUpdatedAt?: string,
   eventContext?: PipelineScheduleEventContext
 ): string | undefined {
@@ -358,11 +358,12 @@ function eventTriggerAt(
 
 function parentUpdateAt(
   parentResourceId: string,
-  registry: DataConnectionRegistryResponse,
+  registry: DataConnectionRegistryResponse | undefined,
   eventContext?: PipelineScheduleEventContext
 ): string | undefined {
   const nativeUpdate = eventContext?.parentUpdatedAtByResourceId?.[parentResourceId];
   if (nativeUpdate && Number.isFinite(Date.parse(nativeUpdate))) return nativeUpdate;
+  if (!registry) throw new Error("Pipeline parent update requires the Data Connection registry.");
   const directSync = registry.syncs.find((sync) => sync.id === parentResourceId);
   if (directSync) return directSync.lastRunAt;
   const source = registry.sources.find((candidate) => candidate.id === parentResourceId);

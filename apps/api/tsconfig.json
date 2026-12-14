@@ -257,6 +257,18 @@
       ],
       "#shared/logic": [
         "packages/shared/dist/logic.d.ts"
+      ],
+      "#shared/cad-symbol-library": [
+        "packages/shared/dist/cad_symbol_library.d.ts"
+      ],
+      "#shared/electrical-limits": [
+        "packages/shared/dist/electrical_limits.json"
+      ],
+      "#shared/electrical-primary-symbols": [
+        "packages/shared/dist/electrical_primary_symbols.d.ts"
+      ],
+      "#shared/project-file-stream": [
+        "packages/shared/dist/project_file_stream.d.mts"
       ]
     }
   },

@@ -1,3 +1,4 @@
+import { createPipelineSchedulerLoop, type PipelineSchedulerOptions } from "./pipeline_scheduler_loop.js";
 import { randomUUID } from "node:crypto";
 import type {
   PipelineEventReplaySourceGovernanceItem,
@@ -77,38 +78,15 @@ export interface PipelineEventReplayGovernanceScheduler {
   summary(): Promise<PipelineEventReplayGovernanceSchedulerSummary>;
 }
 
-export interface PipelineEventReplayGovernanceSchedulerOptions {
+export interface PipelineEventReplayGovernanceSchedulerOptions extends PipelineSchedulerOptions {
   projects: PlatformProjectService;
   pipeline: Required<Pick<PlatformPipelineService, "eventReplaySourceGovernance">>;
   evidence: PipelineEventReplayGovernancePersistence;
-  runExclusive?: <T>(task: () => Promise<T>) => Promise<T>;
-  intervalMs?: number;
-  now?: () => Date;
-  logger?: Pick<Console, "warn">;
-  setTimer?: (callback: () => void, ms: number) => SchedulerTimer;
-  clearTimer?: (timer: SchedulerTimer) => void;
 }
-
-interface SchedulerTimer { unref?: () => void }
 
 export function createPipelineEventReplayGovernanceScheduler(options: PipelineEventReplayGovernanceSchedulerOptions): PipelineEventReplayGovernanceScheduler {
   const intervalMs = boundedInterval(options.intervalMs);
   const now = options.now ?? (() => new Date());
-  const logger = options.logger ?? console;
-  const setTimer = options.setTimer ?? ((callback, ms) => setTimeout(callback, ms));
-  const clearTimer = options.clearTimer ?? ((timer) => clearTimeout(timer as ReturnType<typeof setTimeout>));
-  const runExclusive = options.runExclusive ?? (async (task) => await task());
-  let started = false;
-  let running = false;
-  let timer: SchedulerTimer | undefined;
-  let ticks = 0;
-  let completedTicks = 0;
-  let skippedTicks = 0;
-  let failedTicks = 0;
-  let lastStartedAt: string | undefined;
-  let lastFinishedAt: string | undefined;
-  let lastError: string | undefined;
-  let lastRun: PipelineEventReplayGovernanceSchedulerRunEvidence | undefined;
 
   async function executeSweep(startedAt: string): Promise<PipelineEventReplayGovernanceSchedulerRunEvidence> {
     const runId = randomUUID();
@@ -212,77 +190,17 @@ export function createPipelineEventReplayGovernanceScheduler(options: PipelineEv
     }
   }
 
-  async function runOnce() {
-    const startedAt = now().toISOString();
-    if (running) {
-      skippedTicks += 1;
-      return { status: "skipped" as const, reason: "already_running" as const, startedAt };
-    }
-    running = true;
-    ticks += 1;
-    lastStartedAt = startedAt;
-    try {
-      const run = await runExclusive(() => executeSweep(startedAt));
-      completedTicks += 1;
-      lastFinishedAt = run.finishedAt;
-      lastRun = run;
-      lastError = undefined;
-      return run;
-    } catch (error) {
-      if (isLeaseUnavailable(error)) {
-        skippedTicks += 1;
-        lastError = undefined;
-        return { status: "skipped" as const, reason: "lease_unavailable" as const, startedAt };
-      }
-      failedTicks += 1;
-      lastError = error instanceof Error ? error.message : String(error);
-      logger.warn(`[pipeline-event-replay-governance-scheduler] sweep failed: ${lastError}`);
-      throw error;
-    } finally {
-      running = false;
-    }
-  }
-
-  function scheduleNext(): void {
-    if (!started || timer) return;
-    timer = setTimer(() => {
-      timer = undefined;
-      void runOnce().catch(() => undefined).finally(scheduleNext);
-    }, intervalMs);
-    timer.unref?.();
-  }
-
-  const status = (): PipelineEventReplayGovernanceSchedulerStatus => ({
-    started,
-    running,
-    intervalMs,
-    ticks,
-    completedTicks,
-    skippedTicks,
-    failedTicks,
-    ...(lastStartedAt ? { lastStartedAt } : {}),
-    ...(lastFinishedAt ? { lastFinishedAt } : {}),
-    ...(lastError ? { lastError } : {}),
-    ...(lastRun ? { lastRun } : {})
+  const loop = createPipelineSchedulerLoop(options, {
+    intervalMs, firstRun: "immediate", execute: executeSweep,
+    failureLabel: "[pipeline-event-replay-governance-scheduler] sweep failed"
   });
-
   return {
-    start: () => {
-      if (started) return;
-      started = true;
-      void runOnce().catch(() => undefined).finally(scheduleNext);
-    },
-    stop: () => {
-      started = false;
-      if (timer) {
-        clearTimer(timer);
-        timer = undefined;
-      }
-    },
-    runOnce,
-    status,
+    start: loop.start,
+    stop: loop.stop,
+    runOnce: loop.runOnce,
+    status: loop.status,
     summary: async () => ({
-      scheduler: status(),
+      scheduler: loop.status(),
       recentRuns: await options.evidence.listRuns(),
       recentAlerts: await options.evidence.listAlerts()
     })
@@ -346,12 +264,6 @@ function statusMap(records: PipelineEventReplayGovernanceStatusRecord[]): Map<st
   return new Map(records.map((record) => [sourceKey(record.projectId, record.resourceId, record.outputId), record.status]));
 }
 
-function isLeaseUnavailable(error: unknown): boolean {
-  const code = typeof error === "object" && error !== null && "code" in error
-    ? String((error as { code?: unknown }).code)
-    : "";
-  return code === "PERSISTENCE_ADVISORY_LOCK_TIMEOUT" || code === "PERSISTENCE_ADVISORY_LOCK_OVERLOADED";
-}
 
 function boundedInterval(value: unknown): number {
   const numeric = typeof value === "number" ? value : Number(value);

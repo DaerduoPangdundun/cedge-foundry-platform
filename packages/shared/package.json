@@ -331,10 +331,23 @@
     "./calculation-analysis": {
       "types": "./dist/calculation_analysis.d.ts",
       "default": "./dist/calculation_analysis.js"
+    },
+    "./cad-symbol-library": {
+      "types": "./dist/cad_symbol_library.d.ts",
+      "default": "./dist/cad_symbol_library.js"
+    },
+    "./electrical-limits": "./dist/electrical_limits.json",
+    "./electrical-primary-symbols": {
+      "types": "./dist/electrical_primary_symbols.d.ts",
+      "default": "./dist/electrical_primary_symbols.js"
+    },
+    "./project-file-stream": {
+      "types": "./dist/project_file_stream.d.mts",
+      "default": "./dist/project_file_stream.mjs"
     }
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json && node -e \"for (const file of ['project_file_stream.mjs','project_file_stream.d.mts','electrical_limits.json']) require('node:fs').copyFileSync('src/'+file,'dist/'+file)\"",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   }
 }

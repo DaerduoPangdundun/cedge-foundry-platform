@@ -6,8 +6,8 @@ import {cadAssemblyFeatureSchema,cadAssemblyFeaturesSchema,checkCadAssemblyFeatu
   cadModelCoordinateSchema as coordinate,cadModelProfileSchema,cadProfilePointSchema as point,cadProfileVectorSchema as vector,cadSweepPathSchema} from "#shared/cad-profile";
 
 export const CAD_MODELING_PREVIEW_BYTES=16*1024*1024;
-export const CAD_IMPORTED_STEP_MAX_BYTES=12*1024*1024-4097;
-export const CAD_IMPORTED_STEP_MAX_BODIES=256;
+export {CAD_IMPORTED_STEP_MAX_BYTES,CAD_IMPORTED_STEP_MAX_BODIES} from "#shared/cad-model-preview";
+
 export {CAD_IMPORTED_STEP_BODY_ID} from "#shared/cad-model-preview";
 export const CAD_IMPORTED_STEP_GENERAL_EDIT_OPERATIONS=["move","rotate","cut-box","trim-plane","extrude-face","extrude-profile","fillet-edges","chamfer-edges","shell-faces","resize-cylinder","edit-surface"] as const;
 export const CAD_IMPORTED_STEP_EDIT_OPERATIONS=[...CAD_IMPORTED_STEP_GENERAL_EDIT_OPERATIONS,"drill-holes","heal-hole","draft-faces","offset-face","offset-faces",

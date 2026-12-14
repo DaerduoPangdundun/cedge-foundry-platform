@@ -351,16 +351,6 @@ function hasPartialMultiRecordCompletion(outbox: WriteExecutionOutboxRecord): bo
     && values.blocked > 0;
 }
 
-function outboxEligibleForDrain(
-  outbox: WriteExecutionOutboxRecord,
-  now: Date,
-  force: boolean
-): boolean {
-  if (!["waiting_executor", "ready_for_retry"].includes(outbox.status)) return false;
-  if (force) return true;
-  return !outbox.nextRetryAt || outbox.nextRetryAt <= now.toISOString();
-}
-
 interface ProposalExecutorReadiness {
   ok: boolean;
   blockers: string[];

@@ -189,10 +189,16 @@ import {
 import type { MemoryPlatformPersistenceContext } from "./platform_persistence_memory_state.test_support.js";
 import { hasUnresolvedDataConnectionWriteBackDispatch } from "#shared/data-connection";
 import { dataConnectionSourceAccessAllowed } from "../../data_connection/scope/scope.js";
+import { syncRunFinishedAfter } from "../../data_connection/scope/sync_run_window.js";
 import {
   createWriteBackProposalSummaryAccumulator,
   writeBackProposalRetryDue
 } from "../../data_connection/writeback/writeback_proposal_summary.js";
+
+// Keyset filters use < and >. Locale collation would skip or repeat tied mixed-case IDs.
+function compareCursorText(left: string, right: string): number {
+  return left === right ? 0 : left < right ? -1 : 1;
+}
 
 export function createMemoryDataConnectionPersistence(context: MemoryPlatformPersistenceContext): Partial<PlatformPersistenceService> {
   const {
@@ -300,7 +306,7 @@ export function createMemoryDataConnectionPersistence(context: MemoryPlatformPer
         const proposals = Array.from(dataConnectionWriteBackProposals.entries())
           .filter(([key, record]) => dataConnectionAuditRecordMatches(key, record, namespace, options))
           .map(([, record]) => record)
-          .sort((left, right) => right.createdAt.localeCompare(left.createdAt) || right.proposalId.localeCompare(left.proposalId))
+          .sort((left, right) => compareCursorText(right.createdAt, left.createdAt) || compareCursorText(right.proposalId, left.proposalId))
           .filter((proposal) =>
             !options.cursor ||
             proposal.createdAt < options.cursor.createdAt ||
@@ -343,7 +349,7 @@ export function createMemoryDataConnectionPersistence(context: MemoryPlatformPer
           .filter(([key, record]) => dataConnectionAuditRecordMatches(key, record, namespace, options))
           .map(([, record]) => record)
           .filter((operation) => !options.operationType || operation.operationType === options.operationType)
-          .sort((left, right) => right.finishedAt.localeCompare(left.finishedAt) || right.operationId.localeCompare(left.operationId))
+          .sort((left, right) => compareCursorText(right.finishedAt, left.finishedAt) || compareCursorText(right.operationId, left.operationId))
           .filter((operation) => !options.cursor ||
             operation.finishedAt < options.cursor.finishedAt ||
             (operation.finishedAt === options.cursor.finishedAt && operation.operationId < options.cursor.operationId)
@@ -361,7 +367,8 @@ export function createMemoryDataConnectionPersistence(context: MemoryPlatformPer
           .filter(([key, record]) => dataConnectionAuditRecordMatches(key, record, namespace, options))
           .map(([, record]) => record)
           .filter((run) => memoryDataConnectionArtifactBranchMatches(run, options.branchName))
-          .sort((left, right) => right.startedAt.localeCompare(left.startedAt) || right.runId.localeCompare(left.runId))
+          .filter((run) => syncRunFinishedAfter(run.finishedAt, options.finishedAfter))
+          .sort((left, right) => compareCursorText(right.startedAt, left.startedAt) || compareCursorText(right.runId, left.runId))
           .filter((run) => !options.cursor ||
             run.startedAt < options.cursor.startedAt ||
             (run.startedAt === options.cursor.startedAt && run.runId < options.cursor.runId)
@@ -379,7 +386,7 @@ export function createMemoryDataConnectionPersistence(context: MemoryPlatformPer
           .filter(([key, record]) => dataConnectionAuditRecordMatches(key, record, namespace, options))
           .map(([, record]) => record)
           .filter((snapshot) => memoryDataConnectionArtifactBranchMatches(snapshot, options.branchName))
-          .sort((left, right) => right.finishedAt.localeCompare(left.finishedAt) || right.snapshotId.localeCompare(left.snapshotId));
+          .sort((left, right) => compareCursorText(right.finishedAt, left.finishedAt) || compareCursorText(right.snapshotId, left.snapshotId));
         const snapshots = filteredSnapshots
           .filter((snapshot) => !options.cursor ||
             snapshot.finishedAt < options.cursor.finishedAt ||
@@ -403,7 +410,7 @@ export function createMemoryDataConnectionPersistence(context: MemoryPlatformPer
           .filter((schedule) => !options.syncId || schedule.syncId === options.syncId)
           .filter((schedule) => !options.status || schedule.status === options.status)
           .filter((schedule) => !options.dueAtOrBefore || schedule.nextRunAt <= options.dueAtOrBefore)
-          .sort((left, right) => left.nextRunAt.localeCompare(right.nextRunAt) || left.scheduleId.localeCompare(right.scheduleId))
+          .sort((left, right) => compareCursorText(left.nextRunAt, right.nextRunAt) || compareCursorText(left.scheduleId, right.scheduleId))
           .filter((schedule) => !options.cursor ||
             schedule.nextRunAt > options.cursor.nextRunAt ||
             (schedule.nextRunAt === options.cursor.nextRunAt && schedule.scheduleId > options.cursor.scheduleId)
@@ -488,7 +495,7 @@ export function createMemoryDataConnectionPersistence(context: MemoryPlatformPer
         .filter(([key, record]) => dataConnectionAuditRecordMatches(key, record, namespace, filters))
         .filter(([, record]) => dataConnectionSourceMirrorMatches(record, filters))
         .map(([, record]) => record)
-        .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt) || left.mirrorId.localeCompare(right.mirrorId))
+        .sort((left, right) => compareCursorText(right.updatedAt, left.updatedAt) || compareCursorText(left.mirrorId, right.mirrorId))
         .slice(0, limit),
       listSourceMirrorsPage: async (namespace, options = {}) => {
         const limit = Math.max(1, Math.min(Math.floor(options.limit ?? 100), 500));
@@ -496,7 +503,7 @@ export function createMemoryDataConnectionPersistence(context: MemoryPlatformPer
           .filter(([key, record]) => dataConnectionAuditRecordMatches(key, record, namespace, options))
           .filter(([, record]) => dataConnectionSourceMirrorMatches(record, options))
           .map(([, record]) => record)
-          .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt) || left.mirrorId.localeCompare(right.mirrorId))
+          .sort((left, right) => compareCursorText(right.updatedAt, left.updatedAt) || compareCursorText(left.mirrorId, right.mirrorId))
           .filter((mirror) =>
             !options.cursor ||
             mirror.updatedAt < options.cursor.updatedAt ||
@@ -595,7 +602,7 @@ export function createMemoryDataConnectionPersistence(context: MemoryPlatformPer
           .filter(([key, record]) => dataConnectionAuditRecordMatches(key, record, namespace, options))
           .filter(([, record]) => dataConnectionSourceMirrorRunMatches(record, options))
           .map(([, record]) => record)
-          .sort((left, right) => right.startedAt.localeCompare(left.startedAt) || right.runId.localeCompare(left.runId))
+          .sort((left, right) => compareCursorText(right.startedAt, left.startedAt) || compareCursorText(right.runId, left.runId))
           .filter((run) => !options.cursor ||
             run.startedAt < options.cursor.startedAt ||
             (run.startedAt === options.cursor.startedAt && run.runId < options.cursor.runId)
@@ -636,8 +643,8 @@ export function createMemoryDataConnectionPersistence(context: MemoryPlatformPer
           .filter(([, record]) => !options.runnableDueAtOrBefore || dataConnectionSourceMirrorCheckpointRunnableDueAtOrBefore(record, options.runnableDueAtOrBefore))
           .map(([, record]) => record)
           .sort((left, right) =>
-            dataConnectionSourceMirrorCheckpointDueCursorAt(left).localeCompare(dataConnectionSourceMirrorCheckpointDueCursorAt(right))
-            || left.checkpointId.localeCompare(right.checkpointId)
+            compareCursorText(dataConnectionSourceMirrorCheckpointDueCursorAt(left), dataConnectionSourceMirrorCheckpointDueCursorAt(right))
+            || compareCursorText(left.checkpointId, right.checkpointId)
           )
           .filter((checkpoint) =>
             !options.cursor
@@ -733,7 +740,7 @@ export function createMemoryDataConnectionPersistence(context: MemoryPlatformPer
         .filter(([key, record]) => dataConnectionAuditRecordMatches(key, record, namespace, filters))
         .filter(([, record]) => dataConnectionMirrorSchemaSnapshotMatches(record, filters))
         .map(([, record]) => record)
-        .sort((left, right) => right.recordedAt.localeCompare(left.recordedAt) || right.snapshotId.localeCompare(left.snapshotId))
+        .sort((left, right) => compareCursorText(right.recordedAt, left.recordedAt) || compareCursorText(right.snapshotId, left.snapshotId))
         .slice(0, limit),
       listMirrorSchemaSnapshotsPage: async (namespace, options = {}) => {
         const limit = Math.max(1, Math.min(Math.floor(options.limit ?? 100), 500));
@@ -741,7 +748,7 @@ export function createMemoryDataConnectionPersistence(context: MemoryPlatformPer
           .filter(([key, record]) => dataConnectionAuditRecordMatches(key, record, namespace, options))
           .filter(([, record]) => dataConnectionMirrorSchemaSnapshotMatches(record, options))
           .map(([, record]) => record)
-          .sort((left, right) => right.recordedAt.localeCompare(left.recordedAt) || right.snapshotId.localeCompare(left.snapshotId))
+          .sort((left, right) => compareCursorText(right.recordedAt, left.recordedAt) || compareCursorText(right.snapshotId, left.snapshotId))
           .filter((snapshot) =>
             !options.cursor ||
             snapshot.recordedAt < options.cursor.recordedAt ||
@@ -779,7 +786,7 @@ export function createMemoryDataConnectionPersistence(context: MemoryPlatformPer
           .filter(([key, record]) => dataConnectionAuditRecordMatches(key, record, namespace, options))
           .filter(([, record]) => dataConnectionMirrorSchemaReviewMatches(record, options))
           .map(([, record]) => record)
-          .sort((left, right) => right.requestedAt.localeCompare(left.requestedAt) || right.reviewId.localeCompare(left.reviewId))
+          .sort((left, right) => compareCursorText(right.requestedAt, left.requestedAt) || compareCursorText(right.reviewId, left.reviewId))
           .filter((review) =>
             !options.cursor ||
             review.requestedAt < options.cursor.requestedAt ||

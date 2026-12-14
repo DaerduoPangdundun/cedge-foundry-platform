@@ -848,6 +848,7 @@ export async function writeBackRecordsResponse(
       writes.push(writebackResult(request, record, true, "completed", writebackDryRunDetail(request, record), []));
       continue;
     }
+    let writeDispatched = false;
     try {
       const revisionBlocker = request.action === "update"
         ? await expectedRevisionBlocker(client, record)
@@ -860,14 +861,17 @@ export async function writeBackRecordsResponse(
         }));
         continue;
       }
+      writeDispatched = true;
       const response = request.action === "create"
         ? await client.post(createItemPath(request), codebeamerWritebackPayload(record))
         : await client.put(updateItemPath(record), codebeamerWritebackPayload(record));
       writes.push(writebackCompletedResult(request, record, response));
     } catch (error) {
       const message = errorMessage(error);
-      diagnostics.push(diagnostic("error", "codebeamer.writeback_failed", message, record.recordId));
-      writes.push(writebackResult(request, record, false, "blocked", message, [message]));
+      const code = writeDispatched ? "codebeamer.writeback_outcome_unknown" : "codebeamer.writeback_failed";
+      diagnostics.push(diagnostic("error", code, message, record.recordId));
+      const result = writebackResult(request, record, false, "blocked", message, [message]);
+      writes.push(writeDispatched ? { ...result, outcomeUncertain: true } : result);
     }
   }
 

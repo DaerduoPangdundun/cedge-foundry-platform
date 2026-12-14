@@ -1,11 +1,12 @@
+import {HiddenFilePicker} from "../../../components/HiddenFilePicker";
 import {Button,Callout,Checkbox} from '@blueprintjs/core';
 import "../../../styles/vendor/blueprint-deferred-forms.scss";
 import {useLayoutEffect,useRef,useState} from 'react';
 import {cadIesGainLimit,cadIesGrid,cadImportIesProfile,type CadIesProfile} from '../lighting/cadIesProfile';
 import {SceneNumber} from './CadSceneFields';
 
-export function CadLightIesPanel({zh,profile,disabled,onChange}: {
-  zh: boolean;
+export function CadLightIesPanel({locale,profile,disabled,onChange}: {
+  locale: string;
   profile?: CadIesProfile;
   disabled: boolean;
   onChange: (profile: CadIesProfile | undefined, label: string) => boolean;
@@ -17,7 +18,7 @@ export function CadLightIesPanel({zh,profile,disabled,onChange}: {
   const owner = useRef({disabled,profile,onChange});
   useLayoutEffect(() => {owner.current = {disabled,profile,onChange};});
   useLayoutEffect(() => () => {request.current++;},[]);
-  const local = (cn:string,en:string) => zh ? cn : en;
+  const local = (cn:string,en:string) => locale.startsWith('zh') ? cn : en;
   const peak = profile ? cadIesGrid(profile).peak : 0;
 
   function commit(value: CadIesProfile | undefined, label: string) {
@@ -50,13 +51,9 @@ export function CadLightIesPanel({zh,profile,disabled,onChange}: {
       {profile && <Button small minimal icon="cross" aria-label={local('移除 IES','Remove IES')} disabled={disabled || busy}
         onClick={() => commit(undefined,local('移除 IES 配光','Remove IES profile'))} />}
     </div>
-    <input type="file" accept=".ies" hidden ref={input} onChange={event => {
-      const file = event.currentTarget.files?.[0];
-      event.currentTarget.value = '';
-      if (file && !disabled && !busy) void importFile(file);
-    }} />
+    <HiddenFilePicker inputRef={input} accept=".ies" disabled={disabled || busy} onFile={importFile} />
     {profile && <>
-      <span className="cad-material-members" title={profile.name}>{profile.name} · {local('峰值','Peak')} {Number(peak.toPrecision(5)).toLocaleString()} cd</span>
+      <span className="cad-material-members" title={profile.name}>{profile.name} · {local('峰值','Peak')} {Number(peak.toPrecision(5)).toLocaleString(locale)} cd</span>
       <Checkbox label={local('使用文件光强','Use measured candela')} checked={profile.mode === 'candela'} disabled={disabled || busy}
         onChange={event => commit({...profile,mode:event.currentTarget.checked ? 'candela' : 'relative'},local('更改 IES 光强模式','Change IES intensity mode'))}/>
       {profile.mode === 'candela' && <SceneNumber label={local('IES 光强倍率','IES intensity multiplier')} value={profile.gain}

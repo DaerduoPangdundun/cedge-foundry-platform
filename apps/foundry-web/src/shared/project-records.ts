@@ -21,17 +21,17 @@ export function projectCanManageMembers(project: PlatformProjectRecord): boolean
 }
 
 export function fileProjectCanWriteResources(project: FileExplorerRecord | null | undefined): boolean {
-  if (!project || project.kind !== "project") return false;
+  if (project?.kind !== "project" || !project.payload) return false;
   return projectCanWriteResources(project.payload as PlatformProjectRecord);
 }
 
 export function fileProjectCanManage(project: FileExplorerRecord | null | undefined): boolean {
-  if (!project || project.kind !== "project") return false;
+  if (project?.kind !== "project" || !project.payload) return false;
   return projectCanManage(project.payload as PlatformProjectRecord);
 }
 
 export function fileProjectCanManageMembers(project: FileExplorerRecord | null | undefined): boolean {
-  if (!project || project.kind !== "project") return false;
+  if (project?.kind !== "project" || !project.payload) return false;
   return projectCanManageMembers(project.payload as PlatformProjectRecord);
 }
 

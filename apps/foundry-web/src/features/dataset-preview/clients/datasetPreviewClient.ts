@@ -60,11 +60,14 @@ export async function loadDatasetSyncHistory(
   return response.items;
 }
 
-export function updateDatasetResourceMetadata(
+export async function updateDatasetResourceMetadata(
   resource: PlatformProjectResourceRecord,
   metadata: Record<string, unknown>
 ) {
-  return apiPatch<PlatformProjectResourceResponse>(datasetResourcePath(resource), { metadata });
+  const result = await apiPatch<PlatformProjectResourceResponse>(datasetResourcePath(resource), { metadata });
+  if (result.resource.projectId !== resource.projectId || result.resource.resourceId !== resource.resourceId)
+    throw new Error("Dataset metadata response does not match the requested project resource");
+  return result;
 }
 
 export async function renameDatasetResource(resource: PlatformProjectResourceRecord, name: string) {

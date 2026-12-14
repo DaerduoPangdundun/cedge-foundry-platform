@@ -368,6 +368,10 @@ export const foundryWorkspaceConfig = defineConfig({
       "yjs"
     ],
     alias: [
+      { find: "#shared/cad-symbol-library", replacement: resolve(workspaceRoot, "packages/shared/src/cad_symbol_library.ts") },
+      { find: "#shared/project-file-stream", replacement: resolve(workspaceRoot, "packages/shared/src/project_file_stream.mjs") },
+      { find: "#shared/electrical-limits", replacement: resolve(workspaceRoot, "packages/shared/src/electrical_limits.json") },
+      { find: "#shared/electrical-primary-symbols", replacement: resolve(workspaceRoot, "packages/shared/src/electrical_primary_symbols.ts") },
       { find: "#shared/cad-spline", replacement: resolve(workspaceRoot, "packages/shared/src/cad_spline.ts") },
       { find: "#shared/cad-camera-path", replacement: resolve(workspaceRoot, "packages/shared/src/cad_camera_path.ts") },
       { find: "#shared/cad-drawing-repair-limits", replacement: resolve(workspaceRoot, "packages/shared/src/cad_drawing_repair_limits.ts") },

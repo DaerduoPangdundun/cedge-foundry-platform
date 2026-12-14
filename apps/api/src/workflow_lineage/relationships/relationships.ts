@@ -30,7 +30,7 @@ import { rethrowConfiguredPersistenceError } from "../../core/persistence/platfo
 import type {
   PlatformWorkflowLineageProjectionCompactOptions,
   PlatformWorkflowLineageProjectionRebuildOptions
-} from "../../core/runtime/platform_runtime_services.js";
+} from "../workflow_lineage_contract.js";
 import {
   assertExpectedUpdatedAt,
   boundedRelationshipHistoryLimit,

@@ -115,10 +115,10 @@ export async function reconcileDataConnectionSyncScheduleHealth(
 ): Promise<void> {
   const now = new Date().toISOString();
   for await (const schedule of scanDataConnectionSyncSchedules(store, filters)) {
-    const diagnostics = scheduleDiagnostics(registry, schedule.syncId, schedule.objectRefs);
-    if (diagnostics.length) {
-      const blockerKind = scheduleDiagnosticBlockerKind(registry, schedule.syncId, schedule.objectRefs) ?? "source_health";
-      if (schedule.status === "paused" || schedule.blockerKind === "kernel_read") continue;
+    // A source health transition must never clear a governed recheck or kernel repair.
+    if (schedule.status === "paused" || schedule.blockerKind === "kernel_read" || schedule.blockerKind === "operational_policy") continue;
+    const { diagnostics, blockerKind } = scheduleHealth(registry, schedule);
+    if (blockerKind) {
       if (schedule.status === "blocked" && schedule.blockerKind === blockerKind
         && sameStrings(schedule.diagnostics, diagnostics)) continue;
       await store.write({
@@ -154,17 +154,14 @@ export async function upsertDataConnectionSyncSchedule(
   const syncId = cleanRequiredString(request.syncId, "syncId");
   const { sync, source } = registrySyncSource(registry, syncId);
   const intervalMs = boundedScheduleInterval(request.intervalMs);
-  const existing = await findExistingSchedule(store, request.scheduleId, scheduleIdForRequest(request, scope), scope);
+  const scheduleId = scheduleIdForRequest(request, scope);
+  const existing = await store.get(scheduleId, scope);
+  const target = { syncId: sync.id, syncName: sync.name, sourceId: source.id, sourceName: source.name };
   const now = new Date();
   const requestedObjectRefs = "objectRefs" in request ? uniqueObjectRefs(request.objectRefs) : existing?.objectRefs;
-  const projectScopeDiagnostic = scheduleProjectScopeDiagnostic(source, scope);
-  const diagnostics = [
-    ...(projectScopeDiagnostic ? [projectScopeDiagnostic] : []),
-    ...scheduleDiagnostics(registry, syncId, requestedObjectRefs)
-  ];
-  const diagnosticsBlockerKind = projectScopeDiagnostic
-    ? "configuration" as const
-    : scheduleDiagnosticBlockerKind(registry, syncId, requestedObjectRefs);
+  const { diagnostics, blockerKind: diagnosticsBlockerKind } = scheduleHealth(registry, {
+    scheduleId, syncId, projectId: scope.projectId, objectRefs: requestedObjectRefs
+  });
   const requestedStatus = request.status ?? (existing?.status === "paused" ? "paused" : "active");
   const forceBuild = request.forceBuild ?? existing?.forceBuild ?? true;
   if (!forceBuild) {
@@ -183,14 +180,14 @@ export async function upsertDataConnectionSyncSchedule(
     && diagnostics.length === 0;
   const operationalRecheck = operationalRecheckRequired
     ? recheck
-      ? await recheck(existing)
+      ? await recheck({ ...existing, ...target })
       : {
           ok: false,
           diagnostics: ["A governed source connection recheck is required before this operational-policy circuit can be reactivated."]
         }
     : undefined;
   const resetOperationalFailure = operationalRecheckRequired && operationalRecheck?.ok === true;
-  const preservePausedOutcome = requestedStatus === "paused" && diagnostics.length === 0;
+  const preservePausedOutcome = requestedStatus === "paused" && (existing?.blockerKind !== undefined || diagnostics.length === 0);
   const status: DataConnectionSyncScheduleStatus = requestedStatus !== "paused"
     && (diagnostics.length > 0 || operationalRecheck?.ok === false)
       ? "blocked"
@@ -199,12 +196,9 @@ export async function upsertDataConnectionSyncSchedule(
     ?? existing?.nextRunAt
     ?? new Date(now.getTime() + intervalMs).toISOString();
   const schedule: DataConnectionSyncScheduleRecord = {
-    scheduleId: existing?.scheduleId ?? scheduleIdForRequest(request, scope),
+    scheduleId: existing?.scheduleId ?? scheduleId,
     ...scheduleScopeFields(scope),
-    syncId: sync.id,
-    syncName: sync.name,
-    sourceId: source.id,
-    sourceName: source.name,
+    ...target,
     status,
     schedule: scheduleLabel(intervalMs),
     intervalMs,
@@ -235,7 +229,7 @@ export async function upsertDataConnectionSyncSchedule(
         : diagnostics
   };
   if (status === "blocked") {
-    schedule.blockerKind = operationalRecheck?.ok === false
+    schedule.blockerKind = existing?.blockerKind === "operational_policy"
       ? "operational_policy"
       : diagnosticsBlockerKind ?? "source_health";
   }
@@ -336,29 +330,15 @@ export async function drainDataConnectionSyncSchedules(
       await persistBlocked(updated);
       continue;
     }
-    const projectScopeDiagnostic = scheduleExecutionProjectScopeDiagnostic(registry, schedule, filters);
-    if (projectScopeDiagnostic) {
-      const diagnostics = [projectScopeDiagnostic];
+    const { diagnostics, blockerKind } = scheduleHealth(registry, schedule, filters);
+    if (blockerKind) {
       const updated = {
         ...schedule,
         forceBuild: schedule.forceBuild ?? true,
         status: "blocked" as const,
-        blockerKind: "configuration" as const,
+        blockerKind,
         updatedAt: now,
         diagnostics
-      };
-      await persistBlocked(updated);
-      continue;
-    }
-    const missingDiagnostics = scheduleDiagnostics(registry, schedule.syncId, schedule.objectRefs);
-    if (missingDiagnostics.length) {
-      const updated = {
-        ...schedule,
-        forceBuild: schedule.forceBuild ?? true,
-        status: "blocked" as const,
-        blockerKind: scheduleDiagnosticBlockerKind(registry, schedule.syncId, schedule.objectRefs) ?? "source_health",
-        updatedAt: now,
-        diagnostics: missingDiagnostics
       };
       await persistBlocked(updated);
       continue;
@@ -589,26 +569,34 @@ function registrySyncSource(registry: DataConnectionRegistryResponse, syncId: st
   return { sync, source };
 }
 
-async function findExistingSchedule(
-  store: DataConnectionSyncScheduleStore,
-  requestedScheduleId: string | undefined,
-  fallbackScheduleId: string,
-  scope: DataConnectionProjectScope
-): Promise<DataConnectionSyncScheduleRecord | undefined> {
-  const scheduleId = cleanString(requestedScheduleId) ?? fallbackScheduleId;
-  return await store.get(scheduleId, scope);
-}
-
-function scheduleDiagnostics(
+function scheduleHealth(
   registry: DataConnectionRegistryResponse,
-  syncId: string,
-  objectRefs: string[] | undefined = undefined
-): string[] {
+  schedule: Pick<DataConnectionSyncScheduleRecord, "scheduleId" | "syncId" | "projectId" | "objectRefs">,
+  executionScope?: DataConnectionProjectScope
+): { diagnostics: string[]; blockerKind?: "source_health" | "configuration" } {
+  const { syncId, objectRefs } = schedule;
   const sync = registry.syncs.find((candidate) => candidate.id === syncId);
-  if (!sync) return [`Unknown Data Connection sync id: ${syncId}`];
+  if (!sync) return { blockerKind: "source_health", diagnostics: [`Unknown Data Connection sync id: ${syncId}`] };
   const source = registry.sources.find((candidate) => candidate.id === sync.sourceId);
-  if (!source) return [`Sync ${sync.id} references unknown source: ${sync.sourceId}`];
+  if (!source) return { blockerKind: "source_health", diagnostics: [`Sync ${sync.id} references unknown source: ${sync.sourceId}`] };
   const diagnostics: string[] = [];
+  let blockerKind: "source_health" | "configuration" | undefined;
+  // Tenant-wide reconciliation uses each saved binding. Execution additionally requires a matching caller scope.
+  if (sourceRequiresProjectScope(source)) {
+    if (executionScope && !executionScope.projectId) {
+      return { blockerKind: "configuration", diagnostics: [DATA_CONNECTION_SYNC_PROJECT_SCOPE_REQUIRED_DIAGNOSTIC] };
+    }
+    if (executionScope && schedule.projectId !== executionScope.projectId) {
+      return {
+        blockerKind: "configuration",
+        diagnostics: [`Data Connection sync schedule ${schedule.scheduleId} is not bound to the requested project scope.`]
+      };
+    }
+    if (!schedule.projectId) {
+      diagnostics.push(DATA_CONNECTION_SYNC_PROJECT_SCOPE_REQUIRED_DIAGNOSTIC);
+      blockerKind = "configuration";
+    }
+  }
   if (source.status === "blocked") {
     diagnostics.push(source.health.summary ?? source.health.diagnostics[0] ?? "Source is blocked.");
   }
@@ -623,30 +611,12 @@ function scheduleDiagnostics(
       diagnostics.push(`Scheduled object scope is not currently ready: ${unavailable.join(", ")}.`);
     }
   }
+  if (diagnostics.length) blockerKind ??= "source_health";
   if (sourceRequiresProjectSyncContract(source) && !sync.configuration) {
     diagnostics.push(DATA_CONNECTION_SYNC_CONTRACT_PROJECT_REQUIRED_DIAGNOSTIC);
+    blockerKind ??= "configuration";
   }
-  return diagnostics;
-}
-
-function scheduleDiagnosticBlockerKind(
-  registry: DataConnectionRegistryResponse,
-  syncId: string,
-  objectRefs: string[] | undefined = undefined
-): DataConnectionSyncScheduleRecord["blockerKind"] | undefined {
-  const sync = registry.syncs.find((candidate) => candidate.id === syncId);
-  if (!sync) return "source_health";
-  const source = registry.sources.find((candidate) => candidate.id === sync.sourceId);
-  if (!source) return "source_health";
-  if (source.status === "blocked" || sync.status === "blocked") return "source_health";
-  const requestedObjectRefs = uniqueObjectRefs(objectRefs);
-  const readiness = sync.readiness;
-  if (requestedObjectRefs.length && readiness
-    && requestedObjectRefs.some((objectRef) => !readiness.availableObjectRefs.includes(objectRef))) {
-    return "source_health";
-  }
-  if (sourceRequiresProjectSyncContract(source) && !sync.configuration) return "configuration";
-  return undefined;
+  return { diagnostics, blockerKind };
 }
 
 function sourceRequiresProjectSyncContract(
@@ -661,30 +631,6 @@ function sourceRequiresProjectScope(
   source: DataConnectionRegistryResponse["sources"][number]
 ): boolean {
   return source.projectBindings?.some((binding) => binding.origin === "configured_source") ?? false;
-}
-
-function scheduleProjectScopeDiagnostic(
-  source: DataConnectionRegistryResponse["sources"][number],
-  scope: DataConnectionProjectScope
-): string | undefined {
-  return sourceRequiresProjectScope(source) && !scope.projectId
-    ? DATA_CONNECTION_SYNC_PROJECT_SCOPE_REQUIRED_DIAGNOSTIC
-    : undefined;
-}
-
-function scheduleExecutionProjectScopeDiagnostic(
-  registry: DataConnectionRegistryResponse,
-  schedule: DataConnectionSyncScheduleRecord,
-  scope: DataConnectionProjectScope
-): string | undefined {
-  const sync = registry.syncs.find((candidate) => candidate.id === schedule.syncId);
-  const source = sync ? registry.sources.find((candidate) => candidate.id === sync.sourceId) : undefined;
-  if (!source || !sourceRequiresProjectScope(source)) return undefined;
-  if (!scope.projectId) return DATA_CONNECTION_SYNC_PROJECT_SCOPE_REQUIRED_DIAGNOSTIC;
-  if (!schedule.projectId || schedule.projectId !== scope.projectId) {
-    return `Data Connection sync schedule ${schedule.scheduleId} is not bound to the requested project scope.`;
-  }
-  return undefined;
 }
 
 async function dataConnectionSyncScheduleKernelRead(

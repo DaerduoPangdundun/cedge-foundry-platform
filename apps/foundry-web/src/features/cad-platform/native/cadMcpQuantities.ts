@@ -1,3 +1,4 @@
+import {readSourcePage,readCadSourcePins as readCadQuantityPins,sourceRecord as object,samePins,visitCadSourceRows,type CadSourcePageInfo,type CadSourcePins as CadQuantityPins} from './cadMcpSourcePages';
 import {cadEvidenceRequests,hydrateCadQuantityEvidence,type CadEvidenceProgress} from './cadMcpQuantityEvidence';
 import {createPlatformMcpClient} from '../../../shared/platform-mcp';
 import type {CadProjectDrawing} from '../modeling/cadModelingContracts';
@@ -21,7 +22,7 @@ export function cadSourceHandleFilter(text:string,multiple:boolean):string|strin
 }
 export type CadQuantitySourceMetadata={layers:string[];layouts:string[];pins:CadQuantityPins};
 export type CadQuantityPage = {table:CadQuantityTable;fields:{name:string}[];records:Record<string,string>[];
-  page:{snapshotId:string;offset:number;returnedRows:number;totalRows:number;nextOffset:number|null};
+  page:CadSourcePageInfo;
   source:Record<string,unknown>;coverage:Record<string,unknown>;sourceDiagnostics?:Record<string,unknown>;ruleCatalogSha256?:string;scope?:CadQuantityScope};
 export type CadWallOpeningCandidate = {id:string; label:string; handle:string; layer?:string; wallDistance?:{raw:number;meters?:number};
   anchorBasis?:CadOpeningAnchorBasis;parallelLeafHandles?:string[];wallProjection?:Omit<CadWallAnchorProximity,'distance'>};
@@ -30,27 +31,8 @@ export type CadWallOpeningCandidatePage = {
   offset:number; total:number; next:number|null; snapshot:string;
   canRankByWallDistance?:boolean;
 };
-export type CadQuantityPins = {expectedCatalogSha256:string;expectedUnitPolicySha256:string;expectedEngineRevision:string};
+export {readCadQuantityPins,type CadQuantityPins};
 export type CadQuantityCall = (operation:string,input:Record<string,unknown>,signal?:AbortSignal)=>Promise<unknown>;
-function object(value:unknown):Record<string,unknown>{if(!value||typeof value!=='object'||Array.isArray(value))throw Error('Invalid MCP CAD evidence');return value as Record<string,unknown>;}
-function digest(value:unknown):string{if(typeof value!=='string'||!/^\w{64}$/u.test(value)||!/^[a-f0-9]+$/u.test(value))throw Error('Invalid MCP CAD digest');return value;}
-export function readCadQuantityPins(value:unknown):CadQuantityPins{
-  const result=object(value);return {expectedCatalogSha256:digest(result.catalogSha256),expectedUnitPolicySha256:digest(result.unitPolicySha256),expectedEngineRevision:digest(object(result.engine).revision)};
-}
-function readSourcePage(value:unknown,projectId:string,file:CadProjectDrawing,table:string,offset:number,snapshotId?:string){
-  const result=object(value),body=object(result.value),source=object(body.source),page=object(body.page);
-  if(source.projectId!==projectId||source.resourceId!==file.resourceId||source.resourceType!=='upload-files'||source.fileId!==file.fileId||source.sourceSha256!==file.sha256
-    ||body.table!==table||page.sourceSha256!==file.sha256||typeof page.snapshotId!=='string'||!page.snapshotId
-    ||snapshotId!==undefined&&page.snapshotId!==snapshotId||page.offset!==offset||!Number.isSafeInteger(page.totalRows)||Number(page.totalRows)<offset
-    ||!Array.isArray(body.fields)||!Array.isArray(body.records)||body.records.length>50||page.returnedRows!==body.records.length
-    ||Number(page.totalRows)<offset+body.records.length||page.nextOffset!==(offset+body.records.length<Number(page.totalRows)?offset+body.records.length:null)
-    ||!body.records.length&&page.nextOffset!==null)throw Error('MCP CAD evidence does not match the selected file or snapshot');
-  const fields=body.fields.map(item=>{const field=object(item);if(typeof field.name!=='string'||!field.name)throw Error('Invalid MCP CAD column');return {name:field.name};});
-  if(new Set(fields.map(field=>field.name)).size!==fields.length)throw Error('Duplicate MCP CAD columns');
-  const records=body.records.map(item=>{const row=object(item);if(fields.some(field=>typeof row[field.name]!=='string'))throw Error('Invalid MCP CAD row');return row as Record<string,string>;});
-  return {table,fields,records,page:page as CadQuantityPage['page'],source,coverage:object(body.coverage),
-    ...(typeof body.ruleCatalogSha256==='string'?{ruleCatalogSha256:digest(body.ruleCatalogSha256)}:{})};
-}
 const hatchDiagnosticFields = [
   'failureId','drawingId','entityId','sourceOrdinal','handle','ownerHandle','entityType','containerType',
   'containerName','layer','failureCode','failureReason','diagnosticBasis','detailsAvailable','methodVersion',
@@ -187,7 +169,6 @@ function declaredQuantityIdentity(value:unknown):string{
   const normalized=(item:unknown):unknown=>typeof item==='string'?item.trim():Array.isArray(item)?item.map(normalized):item&&typeof item==='object'?Object.fromEntries(Object.entries(item).sort(([a],[b])=>a.localeCompare(b)).map(([key,value])=>[key,normalized(value)])):item;
   return JSON.stringify(normalized(value));
 }
-const samePins=(a:CadQuantityPins,b:CadQuantityPins)=>Object.entries(a).every(([key,value])=>b[key as keyof CadQuantityPins]===value);
 
 export async function authorizeCadStoredSourcePage({call,projectId,file,source,accepted,signal}:{
   call:CadQuantityCall;projectId:string;file:CadProjectDrawing;source:CadQuantityPage['source'];accepted:CadQuantityPins;signal:AbortSignal;
@@ -314,13 +295,13 @@ export function createCadQuantityReader(projectId:string,file:CadProjectDrawing,
       assertOpen();signal?.throwIfAborted();
       const accepted=fixedPins??readCadQuantityPins(await client.call('platform.cad.files.list.v1',{}, {signal}));
       async function names(table:'layers'|'layouts',field:'name'|'layoutName'){
-        const values=new Set<string>();let offset=0,snapshotId:string|undefined,total:number|undefined;
-        for(;;){assertOpen();signal?.throwIfAborted();const result=await client.call('platform.cad.query.v1',{...accepted,fileId:file.fileId,sourceSha256:file.sha256,table,offset,limit:50,...(snapshotId?{expectedSnapshotId:snapshotId}:{})},{signal});
-          assertOpen();signal?.throwIfAborted();const page=readSourcePage(result,projectId,file,table,offset,snapshotId);
-          if(!samePins(accepted,readCadQuantityPins(result))||!samePins(accepted,readCadQuantityPins(page.source))||total!==undefined&&page.page.totalRows!==total||page.page.totalRows>2048||!page.fields.some(item=>item.name===field))throw Error('Source layer/layout directory identity or budget changed');
-          for(const row of page.records){const name=row[field];if(typeof name!=='string'||!name.length||name.length>256)throw Error('Invalid source layer/layout name');values.add(name);}
-          total=page.page.totalRows;snapshotId=page.page.snapshotId;if(page.page.nextOffset===null)break;offset=page.page.nextOffset;
-        }return [...values];
+        const values=new Set<string>();
+        await visitCadSourceRows({client,projectId,file,pins:accepted,signal,assertOpen,table,fields:[field],limit:2048},row=>{
+          const name=row[field];
+          if(typeof name!=='string'||!name.length||name.length>256)throw Error('Invalid source layer/layout name');
+          values.add(name);
+        });
+        return [...values];
       }
       const layers=await names('layers','name');assertOpen();signal?.throwIfAborted();const layouts=await names('layouts','layoutName');assertOpen();signal?.throwIfAborted();
       metadata={layers,layouts,pins:{...accepted}};return {layers:[...layers],layouts:[...layouts],pins:{...accepted}};

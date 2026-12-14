@@ -1,5 +1,5 @@
 import { Button, Callout, Icon, Spinner, Tag } from "@blueprintjs/core";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { EmptyState } from "../../../components/common";
 import { DatasetAttachments, isDatasetImage } from "../components/DatasetAttachments";
 import { DatasetResourceTitle } from "../components/DatasetResourceTitle";
@@ -87,8 +87,11 @@ export type DatasetPreviewProps = {
 export function DatasetPreview(props: DatasetPreviewProps) {
   const { projectContext, selection, onSelect, onNavigate } = props;
   const i18n = useI18n();
-  const resource = useMemo(() => datasetResourceFromSelection(selection), [selection]);
-  const inlinePreviewTable = useMemo(() => datasetPreviewTableFromSelection(selection), [selection]);
+  const resource = useMemo(() => {
+    const selected = datasetResourceFromSelection(selection);
+    return projectContext?.id && selected?.projectId !== projectContext.id ? null : selected;
+  }, [projectContext?.id, selection]);
+  const inlinePreviewTable = useMemo(() => resource ? datasetPreviewTableFromSelection(selection) : null, [resource, selection]);
   const resourceSqlTableTarget = resource ? projectResourceDatasetPreviewRouteTarget(resource) : null;
   const routeSqlTableTarget = sqlStudioTableRouteTargetFromHref() ?? resourceSqlTableTarget;
   const isSqlProjection = resource?.metadata?.source === "sql-studio"
@@ -163,6 +166,7 @@ export function DatasetPreview(props: DatasetPreviewProps) {
 
   return (
     <DatasetPreviewContent
+      key={JSON.stringify([resource.projectId, resource.resourceId])}
       {...props}
       inlinePreviewTable={inlinePreviewTable}
       resource={resource}
@@ -194,13 +198,11 @@ function DatasetPreviewContent({
   const [savingKnowledgeSource, setSavingKnowledgeSource] = useState(false);
   const [shareCopied, setShareCopied] = useState(false);
   const actionMenuRef = useRef<HTMLDivElement | null>(null);
-  const currentResourceRef = useRef(resource);
-  currentResourceRef.current = resource;
-  const mountedRef = useRef(true);
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => { mountedRef.current = false; };
-  }, []);
+  const currentResourceRef = useRef<PlatformProjectResourceRecord | null>(resource);
+  useLayoutEffect(() => {
+    currentResourceRef.current = resource;
+    return () => { currentResourceRef.current = null; };
+  }, [resource]);
   const buildMenuRef = useRef<HTMLDivElement | null>(null);
   const fileMenuRef = useRef<HTMLDivElement | null>(null);
   const viewMenuRef = useRef<HTMLDivElement | null>(null);
@@ -436,6 +438,7 @@ function DatasetPreviewContent({
             documentationDescription: metadataString(activeResource.metadata, "documentationDescription") ?? metadataString(activeResource.metadata, "description") ?? i18n.t("datasetPreview.agentStudioKnowledgeSourceDefaultDescription"),
             documentationBody: body
       });
+      if (currentResourceRef.current !== activeResource) return;
       setNotice(i18n.t("datasetPreview.agentStudioKnowledgeSourceSaved"));
       const currentSelection = selection ?? {
         type: "projectfile",
@@ -447,11 +450,14 @@ function DatasetPreviewContent({
         id: currentSelection.id,
         ...(currentSelection.displayId ? { displayId: currentSelection.displayId } : {}),
         payload: {
-          ...result.resource
+          ...activeResource,
+          ...result.resource,
+          files,
+          ...(inlinePreviewTable ? { previewTable: inlinePreviewTable } : {})
         }
       });
     } catch {
-      setNotice(i18n.t("datasetPreview.agentStudioKnowledgeSourceFailed"));
+      if (currentResourceRef.current === activeResource) setNotice(i18n.t("datasetPreview.agentStudioKnowledgeSourceFailed"));
     } finally {
       setSavingKnowledgeSource(false);
     }
@@ -459,8 +465,7 @@ function DatasetPreviewContent({
 
   async function renameDataset(name: string) {
     const renamed = await renameDatasetResource(activeResource, name);
-    if (!mountedRef.current || currentResourceRef.current.projectId !== activeResource.projectId
-      || currentResourceRef.current.resourceId !== activeResource.resourceId) return;
+    if (currentResourceRef.current !== activeResource) return;
     const currentSelection = selection ?? { type: "projectfile", id: activeResource.resourceId };
     onSelect({
       ...currentSelection,

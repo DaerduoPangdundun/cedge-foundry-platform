@@ -39,6 +39,7 @@ import {
   stopPlatformRuntimeSchedulers
 } from "./core/runtime/lifecycle/platform_runtime_scheduler_lifecycle.js";
 import {
+  beginPlatformRuntimeShutdownSteps,
   PlatformRuntimeLifecycle,
   platformShutdownTimeoutMs,
   runPlatformRuntimeShutdown
@@ -409,9 +410,11 @@ async function main(createExtension?: PlatformServerExtensionFactory, runtimeOpt
   writeOutboxScheduler?.start();
   runtime.services.workflowExecution?.start();
   await runtimeDependencyMonitor.start();
-  runtimeLifecycle.markReady();
+  // A stop request may have arrived during the first dependency sample.
+  if (!runtimeLifecycle.markReady()) return;
   runtimeDiagnostics.start();
   await recordLifecycleEvent({ event: "ready", state: "ready", runtimeId: runtime.id });
+  if (shuttingDown) return;
   if (previousRuntimeWasUnclean(previousEvent)) {
     await recordLifecycleEvent({
       event: "recovered",
@@ -424,6 +427,7 @@ async function main(createExtension?: PlatformServerExtensionFactory, runtimeOpt
       }
     });
   }
+  if (shuttingDown) return;
   console.log(`Foundry runtime app listening on http://${HOST}:${PORT}`);
   console.log(`Runtime: ${runtime.title} (${runtime.id})`);
   if (notepadCollaboration?.isStarted()) {
@@ -462,41 +466,23 @@ async function shutdown(signal: string): Promise<void> {
   if (shuttingDown) return;
   shuttingDown = true;
   runtimeLifecycle.beginDraining(signal);
-  const writeOutboxClose = writeOutboxScheduler?.stop();
-  const materializationWorkerClose = runtime.services.materializationWorkerScheduler?.close();
-  const projectionSchedulerClose = runtime.services.projectionScheduler?.close?.();
   const backgroundWork = extensionBackgroundWork;
-  const extensionClose = backgroundWork ? Promise.resolve().then(() => backgroundWork.stop()) : undefined;
-  // The shutdown plan observes these promises within the shared grace period.
-  void writeOutboxClose?.catch(() => undefined);
-  void materializationWorkerClose?.catch(() => undefined);
-  void projectionSchedulerClose?.catch(() => undefined);
-  void extensionClose?.catch(() => undefined);
-  stopPlatformRuntimeSchedulers(runtime);
+  const workerSteps = beginPlatformRuntimeShutdownSteps([
+    { id: "workflow-execution", run: () => runtime.services.workflowExecution?.stop() },
+    { id: "write-outbox", run: () => writeOutboxScheduler?.stop() },
+    ...(backgroundWork ? [{ id: backgroundWork.id, run: () => backgroundWork.stop() }] : []),
+    { id: "runtime-schedulers", run: () => stopPlatformRuntimeSchedulers(runtime) },
+    { id: "native-application-jobs", run: () => runtime.services.nativeApplicationJobScheduler?.close() },
+    { id: "pipeline-build-worker", run: () => runtime.services.pipelineBuildWorkerScheduler?.close() },
+    { id: "materialization-worker", run: () => runtime.services.materializationWorkerScheduler?.close() },
+    // Active projections can still be using the Data Connection agent proxy.
+    { id: "projection-scheduler", run: () => runtime.services.projectionScheduler?.close?.() }
+  ]);
   await recordLifecycleEvent({ event: "draining", state: "draining", runtimeId: runtime.id, signal });
   const result = await runPlatformRuntimeShutdown({
     signal,
     timeoutMs: SHUTDOWN_TIMEOUT_MS,
-    steps: [{
-      id: "native-application-jobs",
-      run: async () => { await runtime.services.nativeApplicationJobScheduler?.close(); }
-    }, {
-      id: "pipeline-build-worker",
-      run: async () => { await runtime.services.pipelineBuildWorkerScheduler?.close(); }
-    }, {
-      id: "workflow-execution",
-      run: async () => { await runtime.services.workflowExecution?.stop(); }
-    }, {
-      id: "write-outbox",
-      run: () => writeOutboxClose
-    }, ...(backgroundWork ? [{ id: backgroundWork.id, run: () => extensionClose }] : []), {
-      id: "materialization-worker",
-      run: () => materializationWorkerClose
-    }, {
-      // Active projections can still be using the Data Connection agent proxy.
-      id: "projection-scheduler",
-      run: () => projectionSchedulerClose
-    }, {
+    steps: [...workerSteps, {
       id: "ingress",
       run: async () => {
         const outcomes = await Promise.allSettled([

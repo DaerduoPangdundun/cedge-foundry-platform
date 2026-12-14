@@ -1,4 +1,5 @@
 import type { DataConnectionConnectorCatalog } from "../adapter.js";
+import { connectorCatalogSyncBlockers, type ConnectorCatalogHealth } from "../connector_adapter_helpers.js";
 import type { RedisHealthProbe } from "./redis_connector_client.js";
 import {
   REDIS_AGENT_ID,
@@ -12,9 +13,9 @@ import { publicRuntimeEndpoint } from "../../catalog/public_connection_metadata.
 export function redisDataConnectionConnectorCatalog(
   generatedAt: string,
   config: RedisSourceConfig,
-  health: RedisHealthProbe
+  health: ConnectorCatalogHealth<RedisHealthProbe>
 ): DataConnectionConnectorCatalog {
-  const blockers = health.status === "ready" ? [] : health.diagnostics;
+  const blockers = connectorCatalogSyncBlockers(health);
   const endpoint = publicRuntimeEndpoint(config.publicEndpoint);
   return {
     sourceTypes: [],

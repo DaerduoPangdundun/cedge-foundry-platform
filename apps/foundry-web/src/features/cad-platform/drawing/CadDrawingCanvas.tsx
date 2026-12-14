@@ -1,3 +1,5 @@
+import {cadBlockVertexSnap} from './cadDrawingBlocks';
+import {CadBlockGlyph} from './CadBlockGlyph';
 import { CadDrawingDimensionsSvg } from './CadDrawingDimensionsSvg';
 import { useCadDrawingDraftPreview } from "./useCadDrawingDraftPreview";
 import { cadDrawingViewportGrid,useCadDrawingViewport,useCadDrawingViewportFraming,useCadDrawingViewportWires } from "./useCadDrawingViewport";
@@ -176,7 +178,13 @@ export function CadDrawingCanvas(props:CadDrawingCanvasProps){
   clearGeometrySnap:()=>{setSnapKind('');setSnapLimited(false);setEllipseSnapNotice('');},
   cancelDrawingDraft, setError, setText
  });
- const canObjectPick=operationIdle&&props.tool==='select'&&!props.spatialInput&&!props.navigationBlocked;
+ const placing=operationIdle&&props.tool==='select'&&!props.readOnly&&!props.spatialInput?props.blockPlacement:undefined;
+ const [portHit,setPortHit]=useState<ReturnType<typeof cadBlockVertexSnap>>();
+ useLayoutEffect(()=>{
+  setPortHit(undefined);
+  if(placing){rawPointer.current=null;setPointer(null);setSnapKind('');root.current?.focus({preventScroll:true});}
+ },[placing?.stamp]);
+ const canObjectPick=!placing&&operationIdle&&props.tool==='select'&&!props.spatialInput&&!props.navigationBlocked;
  useLayoutEffect(()=>{clearObjectHover();setObjectChoice(undefined);},[canObjectPick,editable,view,size]);
  const canFrameSelected=operationIdle&&!props.navigationBlocked&&(props.tool==='vertex'?vertexOwnerReady&&!!canonicalSelection?.controls.some(ref=>visibleIndex.has(ref.entityId)):visible.some(entity=>selectedIdSet.has(entity.id)));
  useLayoutEffect(()=>{if(storedBox?.scope==='vertices'&&storedBox.selectionKey!==boxSelectionKey)setBox(null);},[boxSelectionKey,storedBox]);
@@ -312,12 +320,18 @@ export function CadDrawingCanvas(props:CadDrawingCanvasProps){
  function snapped(p:Point,controlHeld=false,zoomOverride?:number):Point{
   const base=origin??modal?.origin,constraint=props.tool==='slot'&&points.length===2?null:axis;
   if(constraint&&base)p=constraint==='x'?[p[0],base[1]]:[base[0],p[1]];
-  if((props.snapEnabled!==false)===controlHeld){setSnapKind('');setSnapLimited(false);setEllipseSnapNotice('');return p;}
+  if((props.snapEnabled!==false)===controlHeld){if(placing)setPortHit(undefined);setSnapKind('');setSnapLimited(false);setEllipseSnapNotice('');return p;}
   // Translate the candidate query into the active control's moving frame.
   // Pointer/gesture origin can be offset from that control; preserve this offset
   // while resolving a real geometric target for the control itself.
   const snapSource=modal?.mode==='translate'?modal.snapSource:undefined,mouseOffset:Point=snapSource?[modal!.origin[0]-snapSource[0],modal!.origin[1]-snapSource[1]]:[0,0],query:Point=snapSource?[p[0]-mouseOffset[0],p[1]-mouseOffset[1]]:p,queryOrigin=snapSource??base;
   const snapZoom=zoomOverride??(props.spatialInput?(spatialZoom??view.zoom):view.zoom),tolerance=9/snapZoom;
+  if(placing){
+   const hit=(props.snapKinds??cadDrawingSnapKinds).includes('vertex')?cadBlockVertexSnap(placing.stamp,p,tolerance,near=>
+    cadDrawingSnapCandidates({...pointerSnapIndex.query(near,tolerance),pointer:near,tolerance,kinds:['vertex']}).targets):undefined;
+   setPortHit(hit);
+   if(hit){setSnapKind('vertex');setSnapLimited(false);setEllipseSnapNotice('');return hit.base;}
+  }
   const candidates=cadDrawingSnapCandidates({...pointerSnapIndex.query(query,tolerance),ellipses,ellipseAnchors,ellipseReferences,pointer:query,tolerance,origin:queryOrigin,axis:constraint,kinds:props.snapKinds});setSnapLimited(candidates.intersectionLimited);setEllipseSnapNotice(candidates.ellipseSnap?.complete===false?[...new Set(candidates.ellipseSnap.issues.map(issue=>issue.reason))].join(', '):'');
   const targets:{point:Point;kind:string}[]=[...((props.snapKinds??cadDrawingSnapKinds).includes('vertex')&&props.tool==='path'&&(sketch.draft.mode==='line'||!!sketch.draft.through)&&sketch.draft.points.length>1&&distance(sketch.draft.points[0]!,p)<=tolerance?[{point:sketch.draft.points[0]!,kind:'sketch-start'}]:[]),...candidates.targets,...splineAnchors.filter(target=>(props.snapKinds??cadDrawingSnapKinds).includes(target.kind)&&distance(target.point,query)<=tolerance)];
   const compatible=targets.filter(t=>!constraint||!queryOrigin||Math.abs(t.point[constraint==='x'?1:0]-queryOrigin[constraint==='x'?1:0])<1e-8);
@@ -325,7 +339,7 @@ export function CadDrawingCanvas(props:CadDrawingCanvasProps){
   // Continuous edge projection supplements deliberate anchors; it must not
   // steal an endpoint/midpoint inside the existing snap aperture.
   const target=compatible.find(candidate=>candidate.kind!=='edge')??compatible[0];
-  if(!target&&props.snapGrid&&(primitiveTool||props.tool==='path'||modal?.mode==='translate')){
+  if(!target&&props.snapGrid&&(placing||primitiveTool||props.tool==='path'||modal?.mode==='translate')){
    const gridPoint=cadDrawingSnapToGrid(query,cadDrawingGridScale(snapZoom).step,constraint,queryOrigin);
    if(gridPoint){setSnapKind('grid');return snapSource?[gridPoint[0]+mouseOffset[0],gridPoint[1]+mouseOffset[1]]:gridPoint;}
   }
@@ -375,7 +389,7 @@ export function CadDrawingCanvas(props:CadDrawingCanvasProps){
   canObjectPick&&objectHover&&objectHover.count>1?(zh?`重叠候选 ${objectHover.index+1}/${objectHover.count} · Shift+空格切换 · Ctrl+单击看候选`:`Overlapping objects ${objectHover.index+1}/${objectHover.count} · Shift+Space to cycle · Ctrl-click for choices`):null;
  const hint=(!error&&pickHint?pickHint:props.tool==='text'&&!modal&&!error?(zh?'\u70b9\u51fb\u9009\u62e9\u6587\u5b57\u63d2\u5165\u70b9':'Click to place text'):baseHint)+proportionalHint+((primitiveTool||props.tool==='path')?` \u00b7 ${shapeUnitHint}`:'')+(props.tool==='vertex'&&[...bezierNodeLayouts.values()].some(Boolean)?(zh?' \u00b7 Ctrl+\u5355\u51fb\u66f2\u7ebf\u63d2\u70b9\u5e76\u4fdd\u7559\u5f62\u72b6\uff1b\u53d7\u5f71\u54cd\u7684\u81ea\u52a8/\u77e2\u91cf\u67c4\u8f6c\u81ea\u7531':' \u00b7 Ctrl+click curve: insert node, keep shape; affected constrained handles may become Free'):'');
  const commandHint=activeCommand?cadDrawingCommandPrompt(activeCommand,points.length,props.selectedIds.length,zh):hint;
- const displayedHint=error?hint:[commandNotice,commandHint].filter(Boolean).join(' · ');
+ const displayedHint=placing?((portHit?(zh?'接点 ':'Port ')+portHit.port+' · ':'')+(zh?'单击放置图块 · Esc 取消':'Click to place block · Esc to cancel')):error?hint:[commandNotice,commandHint].filter(Boolean).join(' · ');
  const enteringCommand=!!commandLine&&!modal&&(props.tool==='select'||props.tool==='vertex'||props.tool==='trim'||props.tool==='text');
  useLayoutEffect(()=>{hoverStatus.current={canFrameSelected,controlSelection:props.tool==='vertex'&&canonicalSelection?{editEntityIds:[...canonicalSelection.editEntityIds],controls:canonicalSelection.controls.map(ref=>({...ref})),revision:canonicalSelection.revision}:undefined,canMakeSegment,controlPending:controlPending||!!vertexDeleteRequest,message:hint,points,pointer,mode:modal?.mode??null,canSelectVertices,selectionPending,canExtrudeEndpoint,extruding:modal?.extruding,canSplitPath,canToggleClosed,canCloseEndpoints,canSnapCursorToSelection,canSnapSelectionToCursor,vertexSelection:regionVertexSelection??(vertexStatusKey?{entityId:vertexEntity!.id,indices:[...vertexIndices]}:undefined),canChamferVertex,canFilletVertex,canUndoDraft,canRedoDraft,draftPending,edgeSelection:(props.tool==='select'||props.tool==='vertex')?explicitEdge:undefined};props.onStatus?.(hoverStatus.current);},[canFrameSelected,canMakeSegment,controlPending,vertexDeleteRequest,JSON.stringify(canonicalSelection?.controls),canonicalSelection?.revision,JSON.stringify(canonicalSelection?.editEntityIds),hint,points,pointer,modal?.mode,modal?.extruding,canSelectVertices,selectionPending,canExtrudeEndpoint,canSplitPath,canToggleClosed,canCloseEndpoints,canSnapCursorToSelection,canSnapSelectionToCursor,vertexStatusKey,JSON.stringify(regionVertexSelection),canChamferVertex,canFilletVertex,canUndoDraft,canRedoDraft,draftPending,explicitEdgeKey,props.onStatus]);
  const {fit,frameSelected}=useCadDrawingViewportFraming({
@@ -560,7 +574,7 @@ export function CadDrawingCanvas(props:CadDrawingCanvasProps){
  const previewIndex=new Map(preview?.map(entity=>[entity.id,entity]));
  const splinePreviewControlPoints=useMemo(()=>new Map((preview??[]).filter((entity):entity is Extract<CadDrawingEntity,{kind:'spline'}>=>entity.kind==='spline').map(entity=>[entity.id,cadDrawingSplineControlPoints(entity)])),[preview]);
  const regionPreviewControlPoints=useMemo(()=>{const result=new Map<string,Point[]>();for(const entity of preview??[])if(entity.kind==='region')result.set(entity.id,cadDrawingRegionWorldVertices(entity));return result;},[preview]);
- const snapMarkerPoint=pointer&&modal?.mode==='translate'&&modal.snapSource?[pointer[0]+modal.snapSource[0]-modal.origin[0],pointer[1]+modal.snapSource[1]-modal.origin[1]] as Point:pointer;
+ const snapMarkerPoint=placing&&portHit?portHit.point:pointer&&modal?.mode==='translate'&&modal.snapSource?[pointer[0]+modal.snapSource[0]-modal.origin[0],pointer[1]+modal.snapSource[1]-modal.origin[1]] as Point:pointer;
  const replacingPreview=previewIndex.size&&!modal?.duplicating&&!modal?.extruding?preview:null;
  const {paintEntities,viewportWirePaths}=useCadDrawingViewportWires(viewport,visible,viewportIndex,replacingPreview);
  const dimensionEntityIndex=replacingPreview&&props.document.dimensions.length?{
@@ -929,6 +943,7 @@ export function CadDrawingCanvas(props:CadDrawingCanvasProps){
   }
   if(event.key==='Escape'){
    event.preventDefault();
+   if(placing){placing.cancel();return;}
    if(objectChoice){closeObjectChoice();return;}
    if(canObjectPick&&props.selectedIds.length&&activeCommand!=='select')props.onSelect([]);
    clearObjectHover();cancelByUser();root.current?.focus();return;
@@ -1016,6 +1031,7 @@ export function CadDrawingCanvas(props:CadDrawingCanvasProps){
   if(insertBezierAt(event)||penPointerDown(event))return;
   if(circleSession.current){startCircleStroke(event);return;}
   if(controlFlight.current){if(event.button===2){event.preventDefault();cancel();}return;}
+  if(placing&&event.button===2){event.preventDefault();placing.cancel();return;}
   if(event.button===2)shiftCursorGesture.current=event.shiftKey;
   if(event.button===2&&event.shiftKey){event.preventDefault();if(operationIdle)changeCursor(world(event.clientX,event.clientY));return;}
   if(box&&(event.button===0||event.button===1&&!box.implied)){
@@ -1030,6 +1046,7 @@ export function CadDrawingCanvas(props:CadDrawingCanvasProps){
   }
   if(event.button!==0)return;
   const raw=world(event.clientX,event.clientY);
+  if(placing){placing.place(snapped(raw,event.ctrlKey));return;}
   if(!modal&&(props.tool==='select'||props.tool==='vertex'||props.tool==='trim')){
    idlePointer.current=raw;
    if(event.altKey&&!event.shiftKey&&!event.ctrlKey&&!event.metaKey&&(props.tool==='select'||props.tool==='vertex')){
@@ -1056,6 +1073,7 @@ export function CadDrawingCanvas(props:CadDrawingCanvasProps){
   if(controlFlight.current?.kind==='transform'||controlFlight.current?.kind==='vertex-edit'||controlFlight.current?.kind==='bezier-edit')return;
   if(viewport.movePan(event.clientX,event.clientY))return;
   const raw=world(event.clientX,event.clientY);
+  if(placing){rawPointer.current={point:raw,controlHeld:event.ctrlKey};setPointer(snapped(raw,event.ctrlKey));return;}
   if(box){
    setPointer(raw);
    if(box.start)setBox({...box,end:raw,operation:box.implied?(event.shiftKey?'subtract':'add'):event.ctrlKey||event.shiftKey?'subtract':box.operation});
@@ -1164,7 +1182,7 @@ export function CadDrawingCanvas(props:CadDrawingCanvasProps){
    onContextMenu={e=>{e.preventDefault();if(circleSession.current){endCircle();return;}if(e.shiftKey||shiftCursorGesture.current){shiftCursorGesture.current=false;return;}cancelByUser();}}
    onPointerDown={pointerDown}
    onPointerEnter={()=>{if(canObjectPick&&cadCanFocusPickSurface(document.activeElement))root.current?.focus({preventScroll:true});}}
-   onPointerLeave={clearObjectHover}
+   onPointerLeave={()=>{clearObjectHover();if(placing){rawPointer.current=null;setPortHit(undefined);setPointer(null);setSnapKind('');}}}
    onDoubleClick={e=>{if(e.button!==0||e.shiftKey||e.ctrlKey||e.metaKey||!operationIdle||(props.tool!=='select'&&props.tool!=='vertex'))return;e.preventDefault();pickInspectedEdge(world(e.clientX,e.clientY));}}
    onPointerMove={pointerMove}
    onPointerUp={pointerUp}
@@ -1178,6 +1196,9 @@ export function CadDrawingCanvas(props:CadDrawingCanvasProps){
    {modal?.controlSelection&&preview?.filter((entity):entity is Extract<CadDrawingEntity,{kind:'region'}>=>entity.kind==='region'&&!!modal.controlRefs?.has(entity.id)).map(entity=><g key={`control-region-${entity.id}`} data-control-transform-preview-id={entity.id}><CadDrawingRegionSvg entity={entity} screen={screen} zoom={view.zoom} preview locale={props.locale}/></g>)}
    {boundaryPath&&<path data-testid="cad-drawing-boundary-preview" data-boundary-count={props.boundaryPreview?.length??0} d={boundaryPath} fill="#83bdd64d" fillRule="evenodd" stroke="#4e8fac" strokeWidth={1} pointerEvents="none"/>}
    {regionPath&&<g pointerEvents="none"><defs><pattern id={regionPatternId} width={8} height={8} patternUnits="userSpaceOnUse"><rect width={8} height={8} fill="#d7ebf4" fillOpacity={.42}/><path d="M-2,2 L2,-2 M0,8 L8,0 M6,10 L10,6" stroke="#4e8fac" strokeOpacity={.38} strokeWidth={.8}/></pattern></defs><path data-testid="cad-drawing-net-region-preview" data-region-ids={regionEntities.map(entity=>entity.id).join(',')} d={regionPath} fill={`url(#${regionPatternId})`} fillRule="evenodd" stroke="none" pointerEvents="none"/></g>}
+   {placing&&pointer&&<g data-cad-block-preview pointerEvents="none" color="var(--cad-accent,#4f79a6)" transform={`translate(${screen(pointer).join(',')})`}>
+    <CadBlockGlyph definition={placing.stamp.definition} turns={placing.stamp.turns} zoom={placing.stamp.scale*view.zoom/1000} ports/>
+   </g>}
    <g data-drawing-cursor data-cursor-world={(props.cursor??[0,0]).join(',')} transform={`translate(${screen(props.cursor??[0,0]).join(',')})`} pointerEvents="none" stroke="var(--cad-draft-anchor)" strokeWidth={1.3}><circle r={6} fill="var(--cad-draft-background)"/><path d="M-11,0 H11 M0,-11 V11"/></g>
    {modal&&<g data-transform-pivot data-pivot-mode={modal.pivotMode??'geometry'} data-pivot-world={modal.pivot.join(',')} transform={`translate(${screen(modal.pivot).join(',')})`} pointerEvents="none" stroke="var(--cad-draft-guide)" strokeWidth={1.3}><circle r={4} fill="var(--cad-draft-background)"/><path d="M-7,0 H7 M0,-7 V7"/></g>}
    {box?.start&&box.end&&<rect data-testid="cad-drawing-selection-box" data-selection-mode={box.implied?(boxCrossing?"crossing":"window"):undefined}

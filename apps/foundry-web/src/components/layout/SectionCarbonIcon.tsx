@@ -34,6 +34,7 @@ const carbonSectionIcons: Partial<Record<SectionId, CarbonIconComponent>> = {
   aipLogic: FlowModeler,
   analysis: DataVis_1,
   cad: Cube,
+  electrical: ChartNetwork,
   code: Code,
   developerConsole: CodeReference,
   dataConnection: DataConnected,

@@ -275,6 +275,7 @@ export async function runAgentDraft({
   input,
   interactionMode,
   published,
+  signal,
   speech,
   parameterInputs,
   variables
@@ -286,6 +287,7 @@ export async function runAgentDraft({
   input?: string;
   interactionMode?: PlatformAgentInteractionMode;
   published: boolean;
+  signal?: AbortSignal;
   speech?: AipSpeechSynthesisRequest;
   parameterInputs?: Record<string, PlatformAgentParameterInputValue>;
   variables?: Record<string, unknown>;
@@ -304,7 +306,7 @@ export async function runAgentDraft({
     ...(speech ? { speech } : {}),
     ...(parameterInputs ? { parameterInputs } : {}),
     ...(variables ? { variables } : {})
-  });
+  }, { signal });
 }
 
 export async function runAgentDraftStream({

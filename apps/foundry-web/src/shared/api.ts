@@ -17,10 +17,11 @@ export function platformApiPath(path: string): string {
   return path;
 }
 
-async function fetchStaticAsset(url: URL | string, accept: string): Promise<Response> {
+async function fetchStaticAsset(url: URL | string, accept: string, signal?: AbortSignal): Promise<Response> {
   const response = await fetch(url, {
     credentials: "same-origin",
-    headers: { Accept: accept }
+    headers: { Accept: accept },
+    ...(signal ? { signal } : {})
   });
   if (!response.ok) {
     throw new ApiError(`Static asset ${String(url)} returned ${response.status}`, response.status, undefined);
@@ -28,9 +29,17 @@ async function fetchStaticAsset(url: URL | string, accept: string): Promise<Resp
   return response;
 }
 
-export async function loadStaticJsonAsset<T>(url: URL | string): Promise<T> {
-  const response = await fetchStaticAsset(url, "application/json");
+export async function loadStaticJsonAsset<T>(url: URL | string, signal?: AbortSignal): Promise<T> {
+  const response = await fetchStaticAsset(url, "application/json", signal);
   return await response.json() as T;
+}
+
+export async function loadStaticTextAsset(url: URL | string, signal?: AbortSignal): Promise<string> {
+  const response = await fetchStaticAsset(url, "text/plain, application/octet-stream", signal);
+  if (response.headers.get("content-type")?.toLowerCase().includes("text/html")) {
+    throw new ApiError("Expected a text asset but received HTML", response.status, undefined);
+  }
+  return response.text();
 }
 
 export async function loadStaticBinaryAsset(url: URL | string, accept = "application/octet-stream"): Promise<ArrayBuffer> {
@@ -68,10 +77,14 @@ function apiErrorMessage(path: string, status: number, body: unknown): string {
   return `${path} returned ${status}`;
 }
 
-async function assertOk(response: Response, path: string, options: ApiRequestOptions = {}): Promise<void> {
-  if (response.ok) return;
+async function checkedApiFetch(path: string, init: RequestInit, options: ApiRequestOptions): Promise<Response> {
+  const requestSession = apiSession;
+  const response = await apiFetch(path, init);
+  if (response.ok) return response;
   const body = await parseErrorBody(response);
-  notifyAuthRequired(path, response.status, body, options.suppressAuthRequired);
+  if (requestSession === apiSession && !options.signal?.aborted) {
+    notifyAuthRequired(path, response.status, body, options.suppressAuthRequired);
+  }
   throw new ApiError(
     apiErrorMessage(path, response.status, body),
     response.status,
@@ -104,6 +117,19 @@ type ApiRequestOptions = {
 const DEFAULT_GET_RETRY_ATTEMPTS = 3;
 const DEFAULT_GET_RETRY_MAX_DELAY_MS = 60_000;
 const inFlightJsonGets = new Map<string, Promise<unknown>>();
+let apiSession = new AbortController();
+
+export function apiSessionSignal(): AbortSignal {
+  return apiSession.signal;
+}
+
+/** Never attach a new session to a pending read made with the previous credentials. */
+export function invalidateApiSession(): void {
+  const previous = apiSession;
+  apiSession = new AbortController();
+  inFlightJsonGets.clear();
+  previous.abort(new DOMException("API session changed", "AbortError"));
+}
 
 export function platformApiHeaders(headers?: HeadersInit): Headers {
   const result = new Headers(headers);
@@ -140,10 +166,15 @@ export function apiFetch(path: string, init: RequestInit = {}): Promise<Response
 }
 
 export async function apiGet<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
-  const dedupeKey = apiGetDedupeKey(path, options);
+  const retry = options.retry === false ? null : options.retry ?? {};
+  const maxAttempts = retry ? positiveInteger(retry.maxAttempts, DEFAULT_GET_RETRY_ATTEMPTS) : 1;
+  const maxDelayMs = retry ? positiveInteger(retry.maxDelayMs, DEFAULT_GET_RETRY_MAX_DELAY_MS) : 0;
+  const dedupeKey = options.dedupe === false || options.signal || options.headers
+    ? null
+    : JSON.stringify([path, Boolean(options.suppressAuthRequired), maxAttempts, maxDelayMs]);
   const existing = dedupeKey ? inFlightJsonGets.get(dedupeKey) : undefined;
   if (existing) return existing as Promise<T>;
-  const request = apiGetWithRetry<T>(path, options);
+  const request = apiGetWithRetry<T>(path, options, maxAttempts, maxDelayMs);
   if (!dedupeKey) return request;
   const shared = request.finally(() => {
     if (inFlightJsonGets.get(dedupeKey) === shared) inFlightJsonGets.delete(dedupeKey);
@@ -152,28 +183,29 @@ export async function apiGet<T>(path: string, options: ApiRequestOptions = {}): 
   return shared;
 }
 
-async function apiGetWithRetry<T>(path: string, options: ApiRequestOptions): Promise<T> {
-  const retry = options.retry === false ? null : options.retry ?? {};
-  const maxAttempts = retry ? positiveInteger(retry.maxAttempts, DEFAULT_GET_RETRY_ATTEMPTS) : 1;
-  const maxDelayMs = retry ? positiveInteger(retry.maxDelayMs, DEFAULT_GET_RETRY_MAX_DELAY_MS) : 0;
+async function apiGetWithRetry<T>(
+  path: string,
+  options: ApiRequestOptions,
+  maxAttempts: number,
+  maxDelayMs: number
+): Promise<T> {
+  const requestSession = apiSession;
   let attempt = 0;
   while (attempt < maxAttempts) {
+    if (requestSession !== apiSession) throw new DOMException("API session changed", "AbortError");
     attempt += 1;
     try {
-      const response = await apiFetch(path, { headers: options.headers, signal: options.signal });
-      await assertOk(response, path, options);
-      return (await response.json()) as T;
+      const response = await checkedApiFetch(path, { headers: options.headers, signal: options.signal }, options);
+      const result = (await response.json()) as T;
+      if (requestSession !== apiSession) throw new DOMException("API session changed", "AbortError");
+      return result;
     } catch (error) {
-      if (attempt >= maxAttempts || !retryableGetError(error) || options.signal?.aborted) throw error;
-      await abortableDelay(apiGetRetryDelayMs(error, attempt, maxDelayMs), options.signal);
+      if (requestSession !== apiSession || attempt >= maxAttempts || !retryableGetError(error) || options.signal?.aborted) throw error;
+      const lifetime = options.signal ? AbortSignal.any([requestSession.signal, options.signal]) : requestSession.signal;
+      await abortableDelay(apiGetRetryDelayMs(error, attempt, maxDelayMs), lifetime);
     }
   }
   throw new Error(`GET ${path} exhausted its retry policy`);
-}
-
-function apiGetDedupeKey(path: string, options: ApiRequestOptions): string | null {
-  if (options.dedupe === false || options.signal || options.headers) return null;
-  return path;
 }
 
 function retryableGetError(error: unknown): boolean {
@@ -188,7 +220,7 @@ export function apiGetRetryDelayMs(error: unknown, attempt: number, maxDelayMs: 
   return Math.min(maxDelayMs, 250 * (2 ** Math.max(0, attempt - 1)));
 }
 
-function abortableDelay(delayMs: number, signal?: AbortSignal): Promise<void> {
+export function abortableDelay(delayMs: number, signal?: AbortSignal): Promise<void> {
   if (signal?.aborted) return Promise.reject(signal.reason ?? new Error("request aborted"));
   return new Promise((resolve, reject) => {
     const timeoutId = window.setTimeout(() => {
@@ -208,51 +240,47 @@ function positiveInteger(value: number | undefined, fallback: number): number {
 }
 
 export async function apiBlob(path: string, options: ApiRequestOptions = {}): Promise<Blob> {
-  const response = await apiFetch(path, { headers: options.headers, signal: options.signal });
-  await assertOk(response, path, options);
-  return response.blob();
+  const requestSession = apiSession;
+  const response = await checkedApiFetch(path, { headers: options.headers, signal: options.signal }, options);
+  const result = await response.blob();
+  requestSession.signal.throwIfAborted();
+  return result;
 }
 
-export async function apiPost<T>(path: string, body: unknown = {}, options: ApiRequestOptions = {}): Promise<T> {
-  const response = await apiFetch(path, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", ...options.headers },
-    body: JSON.stringify(body),
-    signal: options.signal
-  });
-  await assertOk(response, path, options);
-  return (await response.json()) as T;
-}
-
-export async function apiPut<T>(path: string, body: unknown = {}, options: ApiRequestOptions = {}): Promise<T> {
-  const response = await apiFetch(path, {
-    method: "PUT",
-    headers: { "Content-Type": "application/json", ...options.headers },
-    body: JSON.stringify(body),
-    signal: options.signal
-  });
-  await assertOk(response, path, options);
-  return (await response.json()) as T;
-}
-
-export async function apiPatch<T>(path: string, body: unknown = {}, options: ApiRequestOptions = {}): Promise<T> {
-  const response = await apiFetch(path, {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json", ...options.headers },
-    body: JSON.stringify(body),
-    signal: options.signal
-  });
-  await assertOk(response, path, options);
-  return (await response.json()) as T;
-}
-
-export async function apiDelete<T>(path: string, body?: unknown, options: ApiRequestOptions = {}): Promise<T> {
-  const response = await apiFetch(path, {
-    method: "DELETE",
+async function apiJsonMutation<T>(
+  method: "POST" | "PUT" | "PATCH" | "DELETE",
+  path: string,
+  body: unknown,
+  options: ApiRequestOptions
+): Promise<T> {
+  const requestSession = apiSession;
+  const response = await checkedApiFetch(path, {
+    method,
     headers: { ...(body === undefined ? {} : { "Content-Type": "application/json" }), ...options.headers },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     signal: options.signal
-  });
-  await assertOk(response, path, options);
-  return (await response.json()) as T;
+  }, options);
+  requestSession.signal.throwIfAborted();
+  // A write may affect several resources. A refresh must not join an older read.
+  inFlightJsonGets.clear();
+  if (response.status === 204 || response.status === 205) return undefined as T;
+  const result = await response.json() as T;
+  requestSession.signal.throwIfAborted();
+  return result;
+}
+
+export function apiPost<T>(path: string, body: unknown = {}, options: ApiRequestOptions = {}): Promise<T> {
+  return apiJsonMutation<T>("POST", path, body, options);
+}
+
+export function apiPut<T>(path: string, body: unknown = {}, options: ApiRequestOptions = {}): Promise<T> {
+  return apiJsonMutation<T>("PUT", path, body, options);
+}
+
+export function apiPatch<T>(path: string, body: unknown = {}, options: ApiRequestOptions = {}): Promise<T> {
+  return apiJsonMutation<T>("PATCH", path, body, options);
+}
+
+export function apiDelete<T>(path: string, body?: unknown, options: ApiRequestOptions = {}): Promise<T> {
+  return apiJsonMutation<T>("DELETE", path, body, options);
 }

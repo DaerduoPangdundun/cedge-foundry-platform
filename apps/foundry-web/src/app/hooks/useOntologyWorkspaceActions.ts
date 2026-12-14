@@ -126,6 +126,7 @@ export function useOntologyWorkspaceActions(options: OntologyWorkspaceActionsOpt
   }), [options.projectContextId, options.ontologyBranchId]);
   const currentWorkspaceScope = useRef<typeof workspaceScope | null>(workspaceScope);
   const previousWorkspaceScope = useRef(workspaceScope);
+  const pendingDraftActions = useMemo(() => new Set<string>(), [workspaceScope]);
   useLayoutEffect(() => {
     currentWorkspaceScope.current = workspaceScope;
     return () => { currentWorkspaceScope.current = null; };
@@ -148,16 +149,28 @@ export function useOntologyWorkspaceActions(options: OntologyWorkspaceActionsOpt
   const [reviewChangesOpen, setReviewChangesOpen] = useState(Boolean(options.initialReviewOpen));
   const [reviewFocusDraftIds, setReviewFocusDraftIds] = useState<string[] | null>(null);
   const [reviewChangesError, setReviewChangesError] = useState<string | null>(null);
-  const [importedDraftLoad, setImportedDraftLoad] = useState<{
+  const [acknowledged, setAcknowledged] = useState<{
     scope: typeof workspaceScope;
-    draft: FoundryConfigDraftRecord;
+    drafts: FoundryConfigDraftRecord[];
   }>();
   const workspaceDrafts = options.data.foundryConfig?.drafts;
-  const importedDraft = importedDraftLoad?.scope === workspaceScope
-    && !workspaceDrafts?.some((draft) => draft.draftId === importedDraftLoad.draft.draftId)
-    ? importedDraftLoad.draft
-    : undefined;
-  const reviewWorkspaceDrafts = importedDraft ? [...(workspaceDrafts ?? []), importedDraft] : workspaceDrafts ?? [];
+  // A mutation response is authoritative even when the subsequent GET fails
+  // or returns an older revision. Retire it once the workspace catches up.
+  const acknowledgedDrafts = acknowledged?.scope === workspaceScope ? acknowledged.drafts : [];
+  function mergeAcknowledgedDrafts(drafts: FoundryConfigDraftRecord[], updates: FoundryConfigDraftRecord[]) {
+    if (!updates.length) return drafts;
+    const byId = new Map(drafts.map(draft => [draft.draftId, draft]));
+    for (const draft of updates) byId.set(draft.draftId, draft);
+    return [...byId.values()];
+  }
+  function rememberAcknowledgedDrafts(drafts: FoundryConfigDraftRecord[]) {
+    if (!drafts.length || currentWorkspaceScope.current !== workspaceScope) return;
+    setAcknowledged(current => ({
+      scope: workspaceScope,
+      drafts: mergeAcknowledgedDrafts(current?.scope === workspaceScope ? current.drafts : [], drafts)
+    }));
+  }
+  const reviewWorkspaceDrafts = mergeAcknowledgedDrafts(workspaceDrafts ?? [], acknowledgedDrafts);
   const [workingStateLoad, setWorkingStateLoad] = useState<{
     scope: typeof workspaceScope;
     states: OntologyWorkingState[];
@@ -223,8 +236,20 @@ export function useOntologyWorkspaceActions(options: OntologyWorkspaceActionsOpt
   }, [workspaceScope]);
 
   useEffect(() => {
-    if (importedDraftLoad && !importedDraft) setImportedDraftLoad(undefined);
-  }, [importedDraft, importedDraftLoad]);
+    if (!acknowledged) return;
+    setAcknowledged(current => {
+      if (!current || current.scope !== workspaceScope) return undefined;
+      const remaining = current.drafts.filter(draft => {
+        const stored = workspaceDrafts?.find(item => item.draftId === draft.draftId);
+        if (!stored) return true;
+        return stored.revision !== undefined && draft.revision !== undefined
+          ? stored.revision < draft.revision
+          : stored.updatedAt < draft.updatedAt;
+      });
+      if (remaining.length === current.drafts.length) return current;
+      return remaining.length ? { scope: workspaceScope, drafts: remaining } : undefined;
+    });
+  }, [workspaceScope, workspaceDrafts, acknowledged]);
 
   useEffect(() => {
     void refreshOntologyWorkingStates().catch((error: unknown) => {
@@ -249,6 +274,38 @@ export function useOntologyWorkspaceActions(options: OntologyWorkspaceActionsOpt
     return ontologyObjectDraftBinding(binding, options.projectContextId);
   }
 
+  function requiredDraftBinding(payload: unknown): ProjectResourceBinding {
+    const binding = currentProjectBinding(projectBindingFromUnknown(payload));
+    if (!binding || binding.projectId !== workspaceScope.projectId) {
+      throw new Error(options.i18n.t("workspace.platformDraftRequired"));
+    }
+    return binding;
+  }
+
+  async function openCreatedDraft(draft: FoundryConfigDraftRecord, kind: "action" | "resource" | "delete") {
+    if (currentWorkspaceScope.current !== workspaceScope) return;
+    const config = await options.refreshFoundryConfig().catch(() => null);
+    if (currentWorkspaceScope.current !== workspaceScope) return;
+    const stored = config?.drafts.find(item => item.draftId === draft.draftId);
+    const updated = stored ?? draft;
+    if (!stored) {
+      rememberAcknowledgedDrafts([draft]);
+      void refreshOntologyWorkingStates().catch(() => undefined);
+    }
+    if (kind === "resource") {
+      void options.refreshOntologyRegistry().catch(() => null);
+      options.onOntologyViewChange("resources");
+      options.onNavigateToSection("ontology");
+    }
+    options.onSelect({ type: "foundryConfigDraft", id: updated.draftId, payload: updated });
+    setReviewChangesError(null);
+    setReviewFocusDraftIds([updated.draftId]);
+    setReviewChangesOpen(true);
+    const key = kind === "action" ? "workspace.actionTypeDraftCreated"
+      : kind === "resource" ? "workspace.ontologyResourceDraftCreated" : "workspace.objectTypeDeleteDraftCreated";
+    options.setWorkspaceNotice(options.i18n.t(key, { title: updated.title }));
+  }
+
   async function saveLocalOnlyDrafts(): Promise<number> {
     const missingBindingMessage = options.i18n.t("workspace.platformDraftRequired");
     if (!workspaceScope.projectId) throw new Error(missingBindingMessage);
@@ -265,25 +322,24 @@ export function useOntologyWorkspaceActions(options: OntologyWorkspaceActionsOpt
 
     const results = await Promise.allSettled(draftsWithBindings.map(async ({ draft, binding }) => {
       const scopedDraft = { ...draft, projectBinding: binding };
-      await apiPost<FoundryConfigDraftResponse>("/api/foundry-config/drafts/object-types", {
+      const response = await apiPost<FoundryConfigDraftResponse>("/api/foundry-config/drafts/object-types", {
         title: objectTypeName(scopedDraft),
         ...ontologyBranchScope(workspaceScope.branchId),
         ...draftScope(binding),
         objectType: objectTypeDraftPayload(scopedDraft)
       });
-      return draft;
+      return { local: draft, stored: response.draft };
     }));
-    const savedDrafts = new Set(results.flatMap((result) => result.status === "fulfilled" ? [result.value] : []));
+    const accepted = results.flatMap((result) => result.status === "fulfilled" ? [result.value] : []);
+    const savedDrafts = new Set(accepted.map(item => item.local));
     // Reconcile even after navigation. Remove only the exact local versions
     // acknowledged by the server so a newer edit or failed save remains local.
     if (savedDrafts.size) options.setLocalDraftObjects((items) => items.filter((item) => !savedDrafts.has(item)));
     if (currentWorkspaceScope.current !== workspaceScope) return savedDrafts.size;
+    rememberAcknowledgedDrafts(accepted.map(item => item.stored));
     const failure = results.find((result) => result.status === "rejected");
-    if (failure) {
-      if (savedDrafts.size) await options.refreshFoundryConfig().catch(() => null);
-      throw failure.reason;
-    }
-    await options.refreshFoundryConfig();
+    if (savedDrafts.size) await options.refreshFoundryConfig().catch(() => null);
+    if (failure) throw failure.reason;
     if (currentWorkspaceScope.current === workspaceScope) options.setDirty(false);
     return savedDrafts.size;
   }
@@ -293,12 +349,8 @@ export function useOntologyWorkspaceActions(options: OntologyWorkspaceActionsOpt
     setSaving(true);
     options.setWorkspaceNotice(null);
     try {
-      const binding = currentProjectBinding(projectBindingFromUnknown(payload));
-      const scopedPayload = {
-        ...payload,
-        ...draftScope(binding),
-        ...(binding ? { projectBinding: binding } : {})
-      };
+      const binding = requiredDraftBinding(payload);
+      const scopedPayload = { ...payload, ...draftScope(binding), projectBinding: binding };
       const title = typeof payload.title === "string" && payload.title.trim()
         ? payload.title.trim()
         : typeof payload.name === "string" && payload.name.trim()
@@ -312,12 +364,7 @@ export function useOntologyWorkspaceActions(options: OntologyWorkspaceActionsOpt
         ...draftScope(binding),
         notes: [`Action type ${typeof payload.id === "string" ? payload.id : title} created from Ontology Manager`]
       });
-      const foundryConfig = await options.refreshFoundryConfig();
-      const updatedDraft = foundryConfig?.drafts.find((item) => item.draftId === result.draft.draftId) ?? result.draft;
-      options.onSelect({ type: "foundryConfigDraft", id: updatedDraft.draftId, payload: updatedDraft });
-      setReviewFocusDraftIds([updatedDraft.draftId]);
-      setReviewChangesOpen(true);
-      options.setWorkspaceNotice(options.i18n.t("workspace.actionTypeDraftCreated", { title: updatedDraft.title }));
+      await openCreatedDraft(result.draft, "action");
     } finally {
       setSaving(false);
     }
@@ -328,47 +375,32 @@ export function useOntologyWorkspaceActions(options: OntologyWorkspaceActionsOpt
     setSaving(true);
     options.setWorkspaceNotice(null);
     try {
-      const binding = currentProjectBinding(projectBindingFromUnknown(draft.payload));
-      const scopedPayload = {
-        ...draft.payload,
-        ...draftScope(binding),
-        ...(binding ? { projectBinding: binding } : {})
-      };
+      const binding = requiredDraftBinding(draft.payload);
+      const scopedPayload = { ...draft.payload, ...draftScope(binding), projectBinding: binding };
       const editingExistingLink = draft.kind === "linkType"
         && Array.isArray(draft.payload.links)
         && draft.payload.links.some((link) => link?.id === draft.id && link.operation !== "delete" && link.deleted !== true)
-        && ontologyLinkTypeCandidates(options.effectiveData.ontology?.links ?? [], draft.id, binding ?? {}).some(link => {
+        && ontologyLinkTypeCandidates(options.effectiveData.ontology?.links ?? [], draft.id, binding).some(link => {
           const existing = ontologyResourceBinding(link);
-          return existing.resourceId === binding?.resourceId && existing.resourceType === binding?.resourceType;
+          return existing.resourceId === binding.resourceId && existing.resourceType === binding.resourceType;
         });
-      const scopeQuery = new URLSearchParams({
-        projectId: binding?.projectId ?? ""
-      });
-      if (binding?.resourceId) scopeQuery.set("resourceId", binding.resourceId);
-      if (binding?.resourceType) scopeQuery.set("resourceType", binding.resourceType);
-      if (options.ontologyBranchId) scopeQuery.set("branchId", options.ontologyBranchId);
       const request = {
         title: draft.title,
         payload: scopedPayload,
         notes: [`${draft.kind} ${draft.id} saved from Ontology Manager`]
       };
       const result = editingExistingLink
-        ? await apiPost<FoundryConfigDraftResponse>(`/api/ontology/links/${encodeURIComponent(draft.id)}/drafts?${scopeQuery}`, request)
+        ? await apiPost<FoundryConfigDraftResponse>(withProjectResourceQuery(
+            `/api/ontology/links/${encodeURIComponent(draft.id)}/drafts`,
+            binding.projectId, binding.resourceId, binding.resourceType, options.ontologyBranchId
+          ), request)
         : await apiPost<FoundryConfigDraftResponse>("/api/foundry-config/drafts", {
             ...request,
             kind: "ontology",
             ...ontologyBranchScope(options.ontologyBranchId),
             ...draftScope(binding)
           });
-      const foundryConfig = await options.refreshFoundryConfig();
-      const updatedDraft = foundryConfig?.drafts.find((item) => item.draftId === result.draft.draftId) ?? result.draft;
-      await options.refreshOntologyRegistry();
-      options.onOntologyViewChange("resources");
-      options.onNavigateToSection("ontology");
-      options.onSelect({ type: "foundryConfigDraft", id: updatedDraft.draftId, payload: updatedDraft });
-      setReviewFocusDraftIds([updatedDraft.draftId]);
-      setReviewChangesOpen(true);
-      options.setWorkspaceNotice(options.i18n.t("workspace.ontologyResourceDraftCreated", { title: updatedDraft.title }));
+      await openCreatedDraft(result.draft, "resource");
     } finally {
       setSaving(false);
     }
@@ -406,23 +438,7 @@ export function useOntologyWorkspaceActions(options: OntologyWorkspaceActionsOpt
           "Import created a governed draft; no resources were published or overwritten."
         ]
       });
-      if (currentWorkspaceScope.current !== workspaceScope) return;
-      const foundryConfig = await options.refreshFoundryConfig().catch(() => null);
-      if (currentWorkspaceScope.current !== workspaceScope) return;
-      const refreshedDraft = foundryConfig?.drafts.find((item) => item.draftId === result.draft.draftId);
-      const updatedDraft = refreshedDraft ?? result.draft;
-      if (!refreshedDraft) {
-        setImportedDraftLoad({ scope: workspaceScope, draft: updatedDraft });
-        void refreshOntologyWorkingStates().catch(() => undefined);
-      }
-      void options.refreshOntologyRegistry().catch(() => null);
-      options.onOntologyViewChange("resources");
-      options.onNavigateToSection("ontology");
-      options.onSelect({ type: "foundryConfigDraft", id: updatedDraft.draftId, payload: updatedDraft });
-      setReviewChangesError(null);
-      setReviewFocusDraftIds([updatedDraft.draftId]);
-      setReviewChangesOpen(true);
-      options.setWorkspaceNotice(options.i18n.t("workspace.ontologyResourceDraftCreated", { title: updatedDraft.title }));
+      await openCreatedDraft(result.draft, "resource");
     } finally {
       setSaving(false);
     }
@@ -508,7 +524,10 @@ export function useOntologyWorkspaceActions(options: OntologyWorkspaceActionsOpt
         ...draftScope(binding),
         objectType: objectTypeDraftPayload(draft)
       });
-      const backendDraft = objectTypeFromFoundryDraft(result.draft) ?? { ...draft, draftId: result.draft.draftId, draftStatus: result.draft.status };
+      const backendDraft = objectTypeFromFoundryDraft(result.draft) ?? {
+        ...draft, draftId: result.draft.draftId, draftStatus: result.draft.status,
+        draftRevision: result.draft.revision, editedAt: result.draft.updatedAt
+      };
       if (currentWorkspaceScope.current !== workspaceScope) return;
       await options.refreshFoundryConfig().catch(() => null);
       if (currentWorkspaceScope.current !== workspaceScope) return;
@@ -552,7 +571,7 @@ export function useOntologyWorkspaceActions(options: OntologyWorkspaceActionsOpt
       ...objectType,
       projectBinding: binding,
       localDraft: true,
-      editedAt: now
+      editedAt: objectType.draftId ? objectType.editedAt : now
     };
     requests.objectConfigSaveInFlight = true;
     setSaving(true);
@@ -570,18 +589,27 @@ export function useOntologyWorkspaceActions(options: OntologyWorkspaceActionsOpt
         ...draftScope(binding),
         objectType: objectTypeDraftPayload(draftObject)
       };
+      const original = draftObject.draftId ? workspaceDrafts?.find(item => item.draftId === draftObject.draftId) : undefined;
       const result = draftObject.draftId
         ? await apiPatch<FoundryConfigDraftResponse>(
-            withProjectIdQuery(
+            withProjectResourceQuery(
               `/api/foundry-config/drafts/object-types/${encodeURIComponent(draftObject.draftId)}`,
-              binding.projectId
+              binding.projectId, binding.resourceId, binding.resourceType, requestBody.branchId
             ),
-            requestBody
+            {
+              ...requestBody,
+              // The displayed version takes precedence over a later background refresh.
+              expectedRevision: draftObject.draftRevision ?? original?.revision,
+              expectedUpdatedAt: draftObject.editedAt ?? original?.updatedAt,
+              expectedStatus: draftObject.draftStatus ?? original?.status
+            }
           )
         : await apiPost<FoundryConfigDraftResponse>("/api/foundry-config/drafts/object-types", requestBody);
       const backendDraft = objectTypeFromFoundryDraft(result.draft) ?? {
         ...draftObject,
         draftId: result.draft.draftId,
+        draftRevision: result.draft.revision,
+        editedAt: result.draft.updatedAt,
         draftStatus: result.draft.status,
         validation: result.draft.validation
       };
@@ -711,15 +739,8 @@ export function useOntologyWorkspaceActions(options: OntologyWorkspaceActionsOpt
           notes: [`Delete object type ${objectType.id} requested from Foundry web`]
         }
       );
-      if (currentWorkspaceScope.current !== request.scope) return;
-      const foundryConfig = await options.refreshFoundryConfig().catch(() => null);
-      if (currentWorkspaceScope.current !== request.scope) return;
-      const updatedDraft = foundryConfig?.drafts.find((item) => item.draftId === result.draft.draftId) ?? result.draft;
+      await openCreatedDraft(result.draft, "delete");
       setDeleteCheck((current) => current?.request === request ? null : current);
-      options.onSelect({ type: "foundryConfigDraft", id: updatedDraft.draftId, payload: updatedDraft });
-      setReviewFocusDraftIds([updatedDraft.draftId]);
-      setReviewChangesOpen(true);
-      options.setWorkspaceNotice(options.i18n.t("workspace.objectTypeDeleteDraftCreated", { title: updatedDraft.title }));
     } catch (err) {
       const error = err instanceof Error ? err.message : options.i18n.t("workspace.objectConfigSaveFailed");
       setDeleteCheck((current) => current?.request === request ? { ...current, error } : current);
@@ -795,27 +816,27 @@ export function useOntologyWorkspaceActions(options: OntologyWorkspaceActionsOpt
 
   async function handleSavePendingOntologyChanges(draftIds: string[]) {
     if (!requireCapability(options.capabilities.edit, "ontology.edit")) return;
-    const drafts = selectedPendingReviewDrafts(importedDraft ? [...options.reviewDrafts, importedDraft] : options.reviewDrafts, draftIds);
+    const drafts = selectedPendingReviewDrafts(mergeAcknowledgedDrafts(options.reviewDrafts, acknowledgedDrafts), draftIds);
     if (!drafts.length) {
       setReviewChangesOpen(false);
       return;
     }
+    const draftsToSubmit = drafts.filter((draft) => draft.status !== "in_review");
+    if (draftsToSubmit.some(draft => pendingDraftActions.has(draft.draftId))) return;
+    for (const draft of draftsToSubmit) pendingDraftActions.add(draft.draftId);
     setSaving(true);
     options.setWorkspaceNotice(null);
     try {
-      const draftsToSubmit = drafts.filter((draft) => draft.status !== "in_review");
       const results = await Promise.allSettled(draftsToSubmit.map((draft) => apiPost<FoundryConfigDraftResponse>(
         foundryConfigDraftActionPath(draft, "review"),
         foundryConfigDraftTransitionRequest(draft, [
           `Submitted for ontology review from Foundry web at ${new Date().toISOString()}`
         ])
       )));
-      if (importedDraft && currentWorkspaceScope.current === workspaceScope) {
-        const result = results.find((result) => result.status === "fulfilled" && result.value.draft.draftId === importedDraft.draftId);
-        if (result?.status === "fulfilled") setImportedDraftLoad({ scope: workspaceScope, draft: result.value.draft });
-      }
-      await options.refreshFoundryConfig();
-      await refreshOntologyWorkingStates();
+      if (currentWorkspaceScope.current !== workspaceScope) return;
+      rememberAcknowledgedDrafts(results.flatMap(result => result.status === "fulfilled" ? [result.value.draft] : []));
+      await Promise.allSettled([options.refreshFoundryConfig(), refreshOntologyWorkingStates()]);
+      if (currentWorkspaceScope.current !== workspaceScope) return;
       const failures = results.filter((result): result is PromiseRejectedResult => result.status === "rejected");
       if (failures.length) {
         throw new Error(failures
@@ -830,24 +851,29 @@ export function useOntologyWorkspaceActions(options: OntologyWorkspaceActionsOpt
         intent: "primary"
       });
     } catch (err) {
+      if (currentWorkspaceScope.current !== workspaceScope) return;
       const message = err instanceof Error ? err.message : options.i18n.t("workspace.saveToOntologyFailed");
       setReviewChangesError(message);
       options.setWorkspaceNotice({ message, scope: "ontology", intent: "danger" });
     } finally {
+      for (const draft of draftsToSubmit) pendingDraftActions.delete(draft.draftId);
       setSaving(false);
     }
   }
 
   async function handleReviewChanges() {
     if (!requireCapability(options.capabilities.edit, "ontology.edit")) return;
+    const localDraftObjects = options.localDraftObjects.filter(draft => draftMatchesProject(draft, workspaceScope.projectId));
     setSaving(true);
     options.setWorkspaceNotice(null);
     try {
-      const draftsWithIds = options.localDraftObjects.filter((draft) => draft.draftId);
+      const draftsWithIds = localDraftObjects.filter((draft) => draft.draftId);
       const validations = await Promise.all(draftsWithIds.map((draft) => apiPost<FoundryConfigDraftValidationResponse>(
-        foundryConfigDraftActionPath(draft, "validate")
+        foundryConfigDraftActionPath({ ...draft, ...ontologyBranchScope(workspaceScope.branchId) }, "validate")
       )));
+      if (currentWorkspaceScope.current !== workspaceScope) return;
       const foundryConfig = await options.refreshFoundryConfig();
+      if (currentWorkspaceScope.current !== workspaceScope) return;
       options.setWorkspaceNotice(options.i18n.t("workspace.validationComplete", { count: validations.length }));
       options.onNavigateToSection("governance");
       options.onSelect({
@@ -861,6 +887,7 @@ export function useOntologyWorkspaceActions(options: OntologyWorkspaceActionsOpt
         }
       });
     } catch {
+      if (currentWorkspaceScope.current !== workspaceScope) return;
       options.onNavigateToSection("governance");
       options.onSelect({
         type: "workspaceChanges",
@@ -868,7 +895,7 @@ export function useOntologyWorkspaceActions(options: OntologyWorkspaceActionsOpt
         payload: {
           dirty: options.dirty,
           savedAt: options.savedAt,
-          localDraftObjects: options.localDraftObjects
+          localDraftObjects
         }
       });
       options.setWorkspaceNotice(options.i18n.t("workspace.validationFallback"));
@@ -886,6 +913,8 @@ export function useOntologyWorkspaceActions(options: OntologyWorkspaceActionsOpt
       ontologyDraftActionAllowed(options.capabilities, action),
       action === "publish" ? "ontology.publish" : action === "reject" ? "ontology.review" : "ontology.edit"
     )) return;
+    if (pendingDraftActions.has(draft.draftId)) return;
+    pendingDraftActions.add(draft.draftId);
     setSaving(true);
     setReviewChangesError(null);
     options.setWorkspaceNotice(null);
@@ -906,17 +935,19 @@ export function useOntologyWorkspaceActions(options: OntologyWorkspaceActionsOpt
             revision: reviewed.revision
           } : draft, [`${action} requested from Foundry web`]);
       const result = await apiPost<FoundryConfigDraftResponse | FoundryConfigDraftValidationResponse>(path, body);
-      if (importedDraft?.draftId === draft.draftId && currentWorkspaceScope.current === workspaceScope) {
-        setImportedDraftLoad({ scope: workspaceScope, draft: result.draft });
-      }
-      const foundryConfig = await options.refreshFoundryConfig();
+      if (currentWorkspaceScope.current !== workspaceScope) return;
+      rememberAcknowledgedDrafts([result.draft]);
+      const reads: Promise<unknown>[] = [];
       if (draft.kind === "ontology" || draft.kind === "ontology_object_type" || draft.kind === "action_type") {
-        await refreshOntologyWorkingStates();
+        reads.push(refreshOntologyWorkingStates());
       }
       if (action === "publish") {
-        await Promise.all([options.refreshOntologyRegistry(), options.refreshActionTypeRegistry()]);
+        reads.push(options.refreshOntologyRegistry(), options.refreshActionTypeRegistry());
       }
-      const updatedDraft = foundryConfig?.drafts.find((item) => item.draftId === draft.draftId) ?? result.draft;
+      const [foundryConfig] = await Promise.all([options.refreshFoundryConfig().catch(() => null), Promise.allSettled(reads)]);
+      if (currentWorkspaceScope.current !== workspaceScope) return;
+      const stored = foundryConfig?.drafts.find(item => item.draftId === draft.draftId);
+      const updatedDraft = stored && (stored.revision ?? 0) >= (result.draft.revision ?? 0) ? stored : result.draft;
       options.onSelect({ type: "foundryConfigDraft", id: updatedDraft.draftId, payload: updatedDraft });
       options.setWorkspaceNotice(options.i18n.t(
         action === "validate"
@@ -929,6 +960,7 @@ export function useOntologyWorkspaceActions(options: OntologyWorkspaceActionsOpt
         { title: updatedDraft.title }
       ));
     } catch (err) {
+      if (currentWorkspaceScope.current !== workspaceScope) return;
       const message = err instanceof Error ? err.message : options.i18n.t("workspace.draftActionFailed");
       if (action === "publish" && err instanceof ApiError && err.status === 409) {
         await Promise.allSettled([options.refreshFoundryConfig(), refreshOntologyWorkingStates()]);
@@ -937,6 +969,7 @@ export function useOntologyWorkspaceActions(options: OntologyWorkspaceActionsOpt
       setReviewChangesError(message);
       options.setWorkspaceNotice({ message, scope: "ontology", intent: "danger" });
     } finally {
+      pendingDraftActions.delete(draft.draftId);
       setSaving(false);
     }
   }

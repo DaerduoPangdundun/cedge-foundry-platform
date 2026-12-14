@@ -288,10 +288,11 @@ export class PostgresPlatformWriteProposalPersistence implements PlatformWritePr
         )
       )`
     ];
-    if (filters.projectId?.trim()) {
-      params.push(filters.projectId.trim());
-      where.push(`outbox.project_id = $${params.length}`);
-    }
+    pushGovernedWriteScopeFilters(where, params, {
+      projectId: filters.projectId?.trim(),
+      resourceId: filters.resourceId,
+      resourceType: filters.resourceType
+    }, "outbox.");
     if (filters.cursor) {
       const deliveredAtIndex = params.push(filters.cursor.updatedAt);
       const notificationIdIndex = params.push(filters.cursor.recordId);
@@ -1011,10 +1012,14 @@ function pushGovernedWriteScopeFilters(
   if (filters.projectId) {
     params.push(filters.projectId);
     where.push(`${columnPrefix}project_id = $${params.length}`);
+  } else if (filters.exactDatasetScope) {
+    where.push(`(${columnPrefix}project_id is null or ${columnPrefix}project_id = '')`);
   }
   if (filters.resourceId) {
     params.push(filters.resourceId);
     where.push(`${columnPrefix}resource_id = $${params.length}`);
+  } else if (filters.exactDatasetScope) {
+    where.push(`(${columnPrefix}resource_id is null or ${columnPrefix}resource_id = '')`);
   }
   if (filters.resourceType) {
     params.push(filters.resourceType);

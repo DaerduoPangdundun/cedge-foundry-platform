@@ -1,3 +1,4 @@
+import {HiddenFilePicker} from "../../../components/HiddenFilePicker";
 import {Button,Checkbox,HTMLSelect,InputGroup} from '@blueprintjs/core';
 import "../../../styles/vendor/blueprint-deferred-forms.scss";
 import {useRef,useState} from 'react';
@@ -125,10 +126,9 @@ export function CadShaderNodeFields({node,zh,images,connected,update,importImage
           update({...node,settings:{...node.settings,image,space:images[image??'']?.mime==='image/x-exr'?'linear':node.settings.space}});
         }}/></label>
       <Button small icon="folder-open" disabled={loading} loading={loading} text={local('导入贴图','Import texture')} onClick={()=>fileInput.current?.click()}/>
-      <input type="file" accept={CAD_MATERIAL_IMAGE_ACCEPT} hidden ref={fileInput} onChange={event=>{
-        const file=event.currentTarget.files?.[0];event.currentTarget.value='';
-        if(file){setLoading(true);void importImage(file,node.id).finally(()=>setLoading(false));}
-      }}/>
+      <HiddenFilePicker inputRef={fileInput} accept={CAD_MATERIAL_IMAGE_ACCEPT} disabled={loading} onFile={file=>{
+        setLoading(true);void importImage(file,node.id).finally(()=>setLoading(false));
+      }} />
       <label className="cad-scene-field"><span>{local('色彩空间','Color space')}</span><HTMLSelect fill aria-label={local('色彩空间','Color space')} value={floating?'linear':node.settings.space} disabled={floating}
         options={[{value:'srgb',label:'sRGB'},{value:'linear',label:local('线性数据','Linear data')}]}
         onChange={event=>update({...node,settings:{...node.settings,space:event.currentTarget.value as 'srgb'|'linear'}})}/></label>

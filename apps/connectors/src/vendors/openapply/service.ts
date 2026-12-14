@@ -4,11 +4,13 @@ import type {
   DataConnectionConnectorManifest,
   DataConnectionConnectorObjectRef,
   DataConnectionConnectorWriteBackRequest,
+  DataConnectionConnectorWriteBackResult,
   DataConnectionSchemaField,
   DataConnectionSyncArtifact,
   DataConnectionSyncArtifactStreamRow,
   DataConnectionSyncRunRecord
 } from "#shared/data-connection";
+import { singleUseConnectorRequestBody } from "#shared/data-connection";
 import type {
   DataConnectionConnectorRunSyncStreamArtifact,
   DataConnectionConnectorRuntime
@@ -307,6 +309,8 @@ export function openApplyServiceConfigFromRequest(
   };
 }
 
+class OpenApplyPatchError extends Error {}
+
 class OpenApplyClient {
   constructor(
     private readonly config: OpenApplyConnectorServiceConfig,
@@ -335,20 +339,20 @@ class OpenApplyClient {
     if (!this.config.baseUrl) throw new Error("OPENAPPLY_BASE_URL is not configured.");
     if (!this.config.token) throw new Error("OPENAPPLY_TOKEN is not configured.");
     const url = buildUrl(this.config.baseUrl, this.config.apiRoot, path);
+    const headers = new Headers({
+      accept: "application/json",
+      [this.config.tokenHeader]: this.config.tokenPrefix ? `${this.config.tokenPrefix} ${this.config.token}` : this.config.token,
+      ...(body ? { "content-type": "application/json" } : {})
+    });
+    const request = {
+      method,
+      redirect: "error" as const,
+      ...(method === "GET" ? { headers } : singleUseConnectorRequestBody(JSON.stringify(body), headers))
+    };
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), this.config.timeoutMs);
     try {
-      const response = await this.fetchImpl(url, {
-        method,
-        headers: {
-          accept: "application/json",
-          [this.config.tokenHeader]: this.config.tokenPrefix ? `${this.config.tokenPrefix} ${this.config.token}` : this.config.token,
-          ...(body ? { "content-type": "application/json" } : {})
-        },
-        ...(body ? { body: JSON.stringify(body) } : {}),
-        redirect: "error",
-        signal: controller.signal
-      });
+      const response = await this.fetchImpl(url, { ...request, signal: controller.signal });
       if (!response.ok) throw new Error(`OpenApply HTTP ${response.status}.`);
       return response.status === 204
         ? {}
@@ -357,6 +361,9 @@ class OpenApplyClient {
             CONNECTOR_PAGE_RESPONSE_MAX_BYTES,
             "OpenApply API"
           );
+    } catch (error) {
+      if (method === "PATCH") throw new OpenApplyPatchError(errorMessage(error), { cause: error });
+      throw error;
     } finally {
       clearTimeout(timeout);
     }
@@ -482,7 +489,7 @@ async function writeBack(
 ) {
   const resource = resourceFromObjectRef(config, request.objectRef);
   const dryRun = request.dryRun ?? true;
-  const writes = [];
+  const writes: DataConnectionConnectorWriteBackResult[] = [];
   for (const record of request.records) {
     const blockers = [
       ...configurationBlockers(config),
@@ -534,7 +541,16 @@ async function writeBack(
       await client.patch(target, record.fields);
       writes.push({ recordId: record.recordId, objectRef: request.objectRef, expectedRevision: record.expectedRevision, currentRevision, status: "completed" as const, dryRun: false, detail: `OpenApply update completed for ${target}.`, blockers: [] });
     } catch (error) {
-      writes.push({ recordId: record.recordId, objectRef: request.objectRef, status: "blocked" as const, dryRun: false, detail: errorMessage(error), blockers: [errorMessage(error)] });
+      const detail = errorMessage(error);
+      writes.push({
+        recordId: record.recordId,
+        objectRef: request.objectRef,
+        status: "blocked",
+        dryRun: false,
+        detail,
+        blockers: [detail],
+        ...(error instanceof OpenApplyPatchError ? { outcomeUncertain: true } : {})
+      });
     }
   }
   return {

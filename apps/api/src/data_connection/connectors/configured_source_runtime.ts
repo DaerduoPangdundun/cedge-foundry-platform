@@ -28,6 +28,7 @@ import { createMicrosoftGraphEducationConnectorAdapter } from "./microsoft_graph
 import { createGmailPersonalConnectorAdapter } from "./gmail_personal/adapter.js";
 import { createSchoolKnowledgeConnectorAdapter } from "./school_knowledge/adapter.js";
 import { createWebKnowledgeConnectorAdapter } from "./web_knowledge/adapter.js";
+import { createFemConnectorAdapter } from "./gmsh_elmer/adapter.js";
 import { createCadTakeoffConnectorAdapter } from "./cad_takeoff/adapter.js";
 import { withConnectorTransactionCapabilities } from "./transaction_capability.js";
 
@@ -36,6 +37,19 @@ export const CONFIGURED_SOURCE_RUNTIME_PROFILES: ReadonlyArray<{
   operations: NonNullable<DataConnectionConnectorAdapter["configuredSourceRuntime"]>["operations"];
   capabilityContracts: NonNullable<DataConnectionConnectorAdapter["configuredSourceRuntime"]>["capabilityContracts"];
 }> = [
+  {
+    sourceTypeIds: ["gmsh-elmer"],
+    operations: ["testConnection", "discoverSources", "inspectSchema", "previewRecords", "planSync", "runSync"],
+    capabilityContracts: [{
+      kind: "batch_sync", availability: "conditional", operations: ["planSync", "runSync"],
+      workerTypes: ["foundry_worker"], targetKinds: ["connector_snapshot", "mirror_dataset", "dataset"],
+      transactionTypes: ["snapshot"], prerequisites: ["Pinned project study and authenticated Gmsh / Elmer worker"],
+      limitations: ["Full snapshot of independent conductors at 1 mV. Ideal contacts. No temperature or AC model."]
+    }, {
+      kind: "source_exploration", availability: "available", operations: ["discoverSources", "inspectSchema", "previewRecords"],
+      workerTypes: ["foundry_worker"], targetKinds: []
+    }]
+  },
   {
     sourceTypeIds: ["public-web-knowledge"],
     operations: ["testConnection", "discoverSources", "inspectSchema", "previewRecords", "planSync", "runSync"],
@@ -298,6 +312,13 @@ export async function configuredSourceRuntimeAdapter(
     metadata = dataConnectionConfiguredSourceResourceMetadata(parent);
   }
   if (!metadata || metadata.sourceTypeId !== source.kind) return null;
+  if (source.kind === "gmsh-elmer") {
+    if (metadata.credentialMode !== "none" || metadata.connectionMode !== "direct") return null;
+    return withConfiguredSourceCapabilityContracts(createFemConnectorAdapter({
+      binding: {sourceId: source.id, projectId: binding.projectId, studySha256: metadata.configuration.studySha256},
+      fetchImpl: options.connectorServiceFetch
+    }), runtimeProfile);
+  }
   const secret = metadata.credentialMode === "none" || !options.secrets
     ? null
     : await options.secrets.getSecret(sourceCredentialRef(source, {

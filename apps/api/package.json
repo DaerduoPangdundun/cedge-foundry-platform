@@ -346,6 +346,22 @@
     "#shared/logic": {
       "types": "@foundry-platform/shared/logic",
       "default": "@foundry-platform/shared/logic"
+    },
+    "#shared/cad-symbol-library": {
+      "types": "@foundry-platform/shared/cad-symbol-library",
+      "default": "@foundry-platform/shared/cad-symbol-library"
+    },
+    "#shared/electrical-limits": {
+      "types": "@foundry-platform/shared/electrical-limits",
+      "default": "@foundry-platform/shared/electrical-limits"
+    },
+    "#shared/electrical-primary-symbols": {
+      "types": "@foundry-platform/shared/electrical-primary-symbols",
+      "default": "@foundry-platform/shared/electrical-primary-symbols"
+    },
+    "#shared/project-file-stream": {
+      "types": "@foundry-platform/shared/project-file-stream",
+      "default": "@foundry-platform/shared/project-file-stream"
     }
   },
   "dependencies": {

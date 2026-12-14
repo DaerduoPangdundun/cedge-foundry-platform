@@ -19,6 +19,8 @@ import type {CadDrawingPreviewController} from './useCadDrawingPreview';
 import type {CadObjectGroupTransformItem} from '../modeling/cadObjectGroupTransformContracts';
 import {useCadViewportObjectVisibility} from '../viewport/useCadViewportObjectVisibility';
 import {cadTrackballCopy} from '../i18n/cadTrackballCopy';
+import type {CadBlockInsert,CadDrawingToolContext} from '../drawing/cadDrawingBlocks';
+import {CadDrawingToolWindow,type CadDrawingDockTool} from '../drawing/CadDrawingMeasurementDock';
 import {CadDrawingWorkspace,type CadDrawingWorkspaceActions} from '../drawing/CadDrawingWorkspace';
 import {cadEmptyDrawingDocument,type CadDrawingDocument} from '../drawing/cadDrawingDocument';
 import {cadDrawingDxf} from '../drawing/cadDrawingDxf';
@@ -98,10 +100,11 @@ const CadDrawingSourceCopyDialog=createCadDeferredView<ComponentProps<typeof imp
 const CadSourceModelDialog=createCadDeferredView<ComponentProps<typeof import('../modeling/CadSourceModelDialog')['CadSourceModelDialog']>>(()=>import('../modeling/CadSourceModelDialog').then(module=>({default:module.CadSourceModelDialog})));
 const CadSourceQuantitiesDialog=createCadDeferredView<ComponentProps<typeof import('./CadSourceQuantitiesDialog')['CadSourceQuantitiesDialog']>>(()=>import('./CadSourceQuantitiesDialog').then(module=>({default:module.CadSourceQuantitiesDialog})));
 
-export function CadDesktopWorkspace({ projectId, projectName, copy, model, workflow, files, mode, setMode, drawingContent, sourceViewContext, drawingSource,
+export function CadDesktopWorkspace({ projectId, projectName, copy, model, workflow, files, mode, setMode, drawingContent, drawingTool, sourceViewContext, drawingSource,
   onOpenFile, onOpenPartialFile, onLocateSource, onUpload, onRefresh, onSourceUnitPolicyChange, loading, workflowMessage, canEdit, onFitDrawing, drawingName, drawingFileKey, drawingStats, drawingBusy, onCompare, historyExtras, onHistoryOpen, entityQuantity, onCloseEntityQuantity, onLocateQuantityEntity, sourceFocusFeedback }: {
   projectId: string; projectName: string; copy: CadWorkspaceCopy; model: CadModelingController; workflow: CadWorkspaceModel | null;
   files: CadProjectDrawing[]; mode: "drawing" | "model"; setMode: (mode: "drawing" | "model") => void; drawingContent?: ReactNode;
+  drawingTool?: Omit<CadDrawingDockTool,'content'> & {render:(insert:CadBlockInsert|undefined,drawing:CadDrawingToolContext)=>React.ReactNode};
   sourceViewContext?:CadReadonlySourceView|null;drawingSource?:CadDrawingPreviewController['drawing'];
   onOpenFile: (file?: CadProjectDrawing) => void; onOpenPartialFile?: (file:CadProjectDrawing)=>void; onUpload: () => void; onRefresh: () => void;
   onLocateSource?:(link:CadSourceComponentLink)=>void;
@@ -271,6 +274,8 @@ export function CadDesktopWorkspace({ projectId, projectName, copy, model, workf
   function resetDrafting(){sceneIntent.current++;importedDrafting.current=null;setDraftSettings({projectId,scopeId:draftScope,cursor:[0,0],pivotMode:'geometry'});}
 
   const isGeneric=mode==='drawing'&&drawingSurface==='draft';
+  // Keep unsaved work across tool and layout changes after first use.
+  const [toolOpen,setToolOpen]=useState<boolean>();
 
   const sourceCopy=useCadDrawingSourceCopy({projectId,source:drawingSource??null,model,canEdit,locale,canReplace:()=>!isGeneric||genericActions.current?.isPending()!==true,onApplied:()=>{setDrawingSurface('draft');setMode('drawing');setTreeTab('modelTree');}});
   const genericActions=useRef<CadDrawingWorkspaceActions|null>(null);
@@ -762,7 +767,7 @@ export function CadDesktopWorkspace({ projectId, projectName, copy, model, workf
     else if(event.code==="F3"){event.preventDefault();viewport.setSearchOpen(true);}
   }
   const action=(id:string,label:string,group:string,run:()=>void,disabled=false):CadWorkbenchAction=>({id,label,group,run,disabled,reason:disabled?bcopy.unavailable:undefined});
-  const drawingTool=(kind:"candidates"|"measurements"|"evidence"|"electrical")=>{if(!sourceMode())return;void workflow?.launchHomeTool(kind);};
+  const openDrawingAnalysis=(kind:"candidates"|"measurements"|"evidence"|"electrical")=>{if(!sourceMode())return;void workflow?.launchHomeTool(kind);};
   function resolvedDrawing(snapshot:NonNullable<ReturnType<CadModelingController['getDocumentSnapshot']>>){
     const stored=snapshot.draftAnnotations??{annotations:[],dimensions:[]};
     const automatic=cadResolveObjectAnnotations(stored.objectAnnotations??[],snapshot.parameters.components,snapshot.names??{},locale,{dimensions:1000-stored.dimensions.length,annotations:1000-stored.annotations.length});
@@ -848,7 +853,7 @@ export function CadDesktopWorkspace({ projectId, projectName, copy, model, workf
     action("generate",copy.generate,copy.modeling,()=>{setMode("model");void model.generate();},locked||!model.parameters||model.capabilities?.ready!==true),
     action("mcp-source-quantities",locale.startsWith('zh')?'量测与算量':'Measurements and quantities',copy.analyze,openSourceQuantities,!selectedFile||!/\.(dwg|dxf)$/iu.test(selectedFile.name)),
     ...(workflow?[
-    ...(["candidates","measurements","evidence","electrical"] as const).map(kind=>action(kind,kind==="candidates"?copy.takeoff:copy[kind],copy.analyze,()=>drawingTool(kind),!workflow||Boolean(workflow.busy))),
+    ...(["candidates","measurements","evidence","electrical"] as const).map(kind=>action(kind,kind==="candidates"?copy.takeoff:copy[kind],copy.analyze,()=>openDrawingAnalysis(kind),!workflow||Boolean(workflow.busy))),
     action("ocr",copy.ocr,copy.analyze,()=>{if(!sourceMode())return;workflow?.setDrawer("ocr");},activeRun?.inspection.result.kind!=="drawing_document"||Boolean(workflow?.busy)),
     action("pdf",copy.pdfIndex,copy.analyze,()=>{if(!sourceMode())return;workflow?.setDrawer("pdf");},activeRun?.inspection.result.kind!=="drawing_document"||Boolean(workflow?.busy)),
     action("compare",copy.compare,copy.analyze,()=>{if(!sourceMode())return;onCompare?.();},!onCompare||Boolean(workflow?.busy)),
@@ -936,7 +941,7 @@ export function CadDesktopWorkspace({ projectId, projectName, copy, model, workf
     <input ref={modelFile} type="file" accept=".json,.cedge-cad.json" hidden aria-label={editor.open} onChange={event=>{const file=event.currentTarget.files?.[0];event.currentTarget.value="";if(file)void openScene(file);}}/>
     {mode==='model'&&canEdit&&<div className="cad-native-step-actions">
       <CadStepWorkbench key={projectId} zh={locale.startsWith('zh')} projectId={projectId} files={files} selectedFile={selectedFile} onRefresh={onRefresh}/>
-      <CadRecipeStepEditor zh={locale.startsWith('zh')} projectId={projectId}/>
+      <CadRecipeStepEditor key={projectId+":"+selectedFile?.fileId} selectedFile={selectedFile} zh={locale.startsWith('zh')} projectId={projectId}/>
     </div>}
     {fileNotice&&!fileNoticeState.inline?<Callout className="cad-native-editor-notice" onClick={()=>setFileNotice("")}>{fileNotice}</Callout>:null}
     {model.error ? <Callout role="alert" className="cad-model-error cad-native-operation-error" intent="danger" icon={<Icon icon="error" size={14}/>}><span>{model.error}</span></Callout> : null}
@@ -979,7 +984,7 @@ export function CadDesktopWorkspace({ projectId, projectName, copy, model, workf
         
       </> : null}
       <main className="cad-native-drawing-area">
-        {isGeneric?<CadDrawingWorkspace appearance={drawingAppearance} panelLayout={layout} historyContext={model.historyContext} controlContextKey={JSON.stringify([projectId,draftScope])} key={JSON.stringify([projectId,draftScope])} document={genericDocument} cursor={drafting.cursor} pivotMode={drafting.pivotMode} onCursorChange={cursor=>{if(!sceneCallbackCurrent()||genericActions.current?.isPending()||model.busy)return false;changeDrafting({cursor});return true;}} onPivotModeChange={pivotMode=>{if(!sceneCallbackCurrent()||genericActions.current?.isPending()||model.busy)return false;changeDrafting({pivotMode});return true;}} historyEntryId={model.historyContext?.entryId} onChange={changeGenericDrawing} canEdit={canEdit&&!sourceBound&&Boolean(model.commitDrawingDocument&&model.historyContext)} busy={model.busy} locale={locale} showTree={showTree&&!clean} showProperties={showProperties&&!clean} referencePaths={genericReferencePaths} onActions={receiveGenericActions}/>:(mode === "model" ? <div ref={viewport.focusTargetRef} className="cad-native-model-stage" tabIndex={0} aria-label={copy.modelView}
+        {isGeneric?<CadDrawingWorkspace dockTool={drawingTool&&{label:drawingTool.label,icon:drawingTool.icon,open:!!toolOpen,setOpen:setToolOpen}} appearance={drawingAppearance} panelLayout={layout} historyContext={model.historyContext} controlContextKey={JSON.stringify([projectId,draftScope])} key={JSON.stringify([projectId,draftScope])} document={genericDocument} cursor={drafting.cursor} pivotMode={drafting.pivotMode} onCursorChange={cursor=>{if(!sceneCallbackCurrent()||genericActions.current?.isPending()||model.busy)return false;changeDrafting({cursor});return true;}} onPivotModeChange={pivotMode=>{if(!sceneCallbackCurrent()||genericActions.current?.isPending()||model.busy)return false;changeDrafting({pivotMode});return true;}} historyEntryId={model.historyContext?.entryId} onChange={changeGenericDrawing} canEdit={canEdit&&!sourceBound&&Boolean(model.commitDrawingDocument&&model.historyContext)} busy={model.busy} locale={locale} showTree={showTree&&!clean} showProperties={showProperties&&!clean} referencePaths={genericReferencePaths} onActions={receiveGenericActions}/>:(mode === "model" ? <div ref={viewport.focusTargetRef} className="cad-native-model-stage" tabIndex={0} aria-label={copy.modelView}
           data-cad-surface-style={surfaceStyle} onContextMenu={cameraPreview ? event => event.preventDefault() : contextMenu.onContextMenu} onKeyDown={onModelStageKeyDown}>
         {!cameraPreview ? <>
           {contextMenu.element}
@@ -1008,6 +1013,14 @@ export function CadDesktopWorkspace({ projectId, projectName, copy, model, workf
           {model.parameters && !model.result ? <div className="cad-native-regenerate-prompt"><Button intent="primary" icon="refresh" text={copy.generate} disabled={!canEdit || model.busy || model.capabilities?.ready !== true} loading={model.busy} onClick={() => void model.generate()} /></div> : null}
           {model.busy ? <div className="cad-native-model-progress" role="status"><Spinner size={22} /><span>{copy.generating}</span></div> : null}
         </div> : <div className="cad-native-workflow-stage" tabIndex={0} onKeyDown={event=>{if(["KeyT","KeyN","F3"].includes(event.code))viewport.onStageKeyDown(event);else if(event.code==="Home"&&(event.target===event.currentTarget||(event.target as HTMLElement).tagName==="CANVAS")){event.preventDefault();changeView("fit");}}} data-cad-toolbar-visible={viewport.showToolbar} data-cad-drawing-appearance={drawingAppearance}><CadDrawingNavigationProvider navigation="blender"><CadDrawingAppearanceProvider appearance={drawingAppearance}>{drawingContent ?? <><CadBlankDrawing copy={copy} />{workflowMessage ? <div className="cad-native-workflow-message">{workflowMessage}</div> : null}</>}</CadDrawingAppearanceProvider></CadDrawingNavigationProvider></div>)}
+        {drawingTool&&toolOpen!==undefined&&<CadDrawingToolWindow {...drawingTool} locale={locale}
+          content={drawingTool.render(isGeneric&&canEdit&&!sourceBound&&model.commitDrawingDocument&&model.historyContext?.ready!==false&&model.historyContext&&!model.busy?
+            stamp=>genericActions.current?.startBlock(stamp)??false:undefined,{
+              document:genericDocument,
+              seedEmpty:isGeneric&&canEdit&&!sourceBound&&!model.busy&&!genericDocument.entities.length&&!genericDocument.dimensions.length&&model.historyContext?.ready?
+                (doc,label)=>genericActions.current?.seedEmpty(doc,label)??false:undefined
+            })}
+          hidden={!isGeneric||!toolOpen} onClose={()=>setToolOpen(false)}/>}
     {!clean?<CadBlenderHistoryEditor copy={bcopy} entries={model.historyEntries} activeIndex={model.activeHistoryIndex} onSelect={jumpSceneHistory}
        interceptUndo={mode==='model'&&duplicateInteraction.active?()=>duplicateInteractionAccess.current.interceptUndo():undefined} canUndo={canUndoScene} canRedo={canRedoScene} onUndo={undoScene} onRedo={redoScene} disabled={!canEdit||sourceReadOnly} busy={model.busy} storageKey={`foundry:cad:history-editor:v1:${projectId}`} tasks={<><span role="status">{busy?<Spinner size={12}/>:null}{status}</span>{historyExtras}
       {workflow?.jobs.map(job=><Button key={job.jobId} minimal small text={`${job.draft.outputName} \u00b7 ${job.status}`} disabled={job.status!=="completed"||workflow.busy} onClick={()=>{if(!sourceMode())return;void workflow.openBackgroundResult(job);}}/>)}

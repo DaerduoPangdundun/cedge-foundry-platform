@@ -22,7 +22,9 @@ export function cadModelPartComponents<T extends {id:string}>(model:{components:
 const record=(value:unknown):value is Record<string,unknown>=>Boolean(value&&typeof value==="object"&&!Array.isArray(value));
 const finite=(value:unknown):value is number=>typeof value==="number"&&Number.isFinite(value);
 
-export const CAD_IMPORTED_STEP_BODY_ID = /^body-(?:[1-9][0-9]?|1[0-9]{2}|2[0-4][0-9]|25[0-6])$/u;
+export const CAD_IMPORTED_STEP_MAX_BYTES = 100 * 1024 * 1024;
+export const CAD_IMPORTED_STEP_MAX_BODIES = 1200;
+export const CAD_IMPORTED_STEP_BODY_ID = /^body-(?:[1-9][0-9]{0,2}|1[01][0-9]{2}|1200)$/u;
 export const CAD_IMPORTED_STEP_FACE_ID = /^face-[1-9][0-9]{0,6}$/u;
 export const CAD_IMPORTED_STEP_FACE_PAGE_SIZE = 64;
 export const CAD_IMPORTED_STEP_FACE_MAX_OFFSET = 1_000_000;

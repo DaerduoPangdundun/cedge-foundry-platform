@@ -1,3 +1,4 @@
+import {cadCopyBlocks} from './cadDrawingBlocks';
 import {cadDrawingAngularGeometryFromEntity} from './cadDrawingAngularDimension';
 import {cadDrawingEntityCenter,cadDrawingScaleEntityAxis} from './cadDrawingPivot';
 import {cadDrawingEditableSelection} from './cadDrawingSelection';
@@ -43,7 +44,7 @@ export function cadDrawingDuplicate(input: CadDrawingDocument, selectedIds: read
   });
   const copiedDimensions = dimensions.map(dimension => ({ ...dimension, id: allocate('dimension', dimension.id), entityId: replacements.get(dimension.entityId)! }));
   return {
-    document: cadValidateDrawingDocument({ ...document, entities: [...document.entities, ...copies], dimensions: [...document.dimensions, ...copiedDimensions] }),
+    document: cadValidateDrawingDocument({ ...document, ...(document.blocks?{blocks:[...document.blocks,...cadCopyBlocks(document.blocks,replacements)]}:{}), entities: [...document.entities, ...copies], dimensions: [...document.dimensions, ...copiedDimensions] }),
     selectedIds: copies.map(entity => entity.id),
   };
 }

@@ -38,7 +38,7 @@ import type { AgentObjectSchemaContext, AgentToolCallPreview } from "./platform_
 import { isGovernedAgentProposalTool, recordValue } from "./platform_agent_runtime_tools.js";
 import {cadModelToolSchema} from "../../cad/agent-tools/platform_agent_cad_model_schema.js";
 import {cadModelSurfaceDefinitions,isCadModelSurface,cadDocumentReadDefinition,cadModelSurfacesForEvidence} from "../../cad/agent-tools/platform_agent_cad_model_surfaces.js";
-import {electricalBomToolDefinition,isFocusedElectricalBomRequest} from "../../cad/agent-tools/platform_agent_electrical_bom_tool_stage.js";
+import {electricalBomToolDefinition,isFocusedElectricalBomRequest} from "../../electrical-design/electrical_agent.js";
 
 function providerToolName(toolName: string, used: Set<string>): string {
   const base = toolName.replace(/[^a-zA-Z0-9_-]/g, "_").replace(/^_+/, "") || "tool";

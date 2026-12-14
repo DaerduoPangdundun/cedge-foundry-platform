@@ -881,7 +881,7 @@ export type FoundryData = {
 };
 
 export type ConfigStatus = "ready" | "partial" | "blocked" | "loading";
-export type SectionId = "overview" | "files" | "datasetPreview" | "resourceManagement" | "controlPanel" | "aipLogic" | "agentStudio" | "notepad" | "marketplace" | "dataConnection" | "pipeline" | "modelStudio" | "sqlStudio" | "workflowLineage" | "machinery" | "vertex" | "analysis" | "workshop" | "cad" | "map" | "objectExplorer" | "ontology" | "code" | "developerConsole" | "sources" | "governance";
+export type SectionId = "overview" | "files" | "datasetPreview" | "resourceManagement" | "controlPanel" | "aipLogic" | "agentStudio" | "notepad" | "marketplace" | "dataConnection" | "pipeline" | "modelStudio" | "sqlStudio" | "workflowLineage" | "machinery" | "vertex" | "analysis" | "workshop" | "cad" | "electrical" | "map" | "objectExplorer" | "ontology" | "code" | "developerConsole" | "sources" | "governance";
 export type OntologyManagerView =
   | "discover"
   | "history"
@@ -935,6 +935,7 @@ export type ObjectType = RegistryObjectType & {
   localDraft?: boolean;
   editedAt?: string;
   draftId?: string;
+  draftRevision?: number;
   draftStatus?: FoundryConfigDraftStatus;
   validation?: FoundryConfigValidation;
 };

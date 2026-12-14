@@ -5,7 +5,7 @@ import {
   createVertexGraphDocument
 } from "#shared/vertex";
 import { ACCOUNT_PROJECT_FILE_QUOTA_BYTES } from "#shared/projects";
-import { useWorkspaceEdition } from "../../../app/WorkspaceEdition";
+import { useWorkspaceEdition } from "../../../shared/WorkspaceEdition";
 import { ApiError, apiPost } from "../../../shared/api";
 import { freeApplicationEditorPath, freeApplicationStarter } from "../../free-application/editor/freeApplicationStarter";
 import type { I18nApi } from "../../../i18n";

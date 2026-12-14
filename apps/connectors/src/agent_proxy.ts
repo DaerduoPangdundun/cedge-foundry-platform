@@ -65,6 +65,7 @@ export async function startDataConnectionAgentProxy(
   const resetIdleTimer = (channelId: string, channel: SourceChannel) => {
     if (channel.idleTimer) clearTimeout(channel.idleTimer);
     channel.idleTimer = setTimeout(() => {
+      if (channels.get(channelId) !== channel) return;
       transmit({
         kind: "data_connection_agent_proxy_tunnel_error",
         channelId,
@@ -116,8 +117,10 @@ export async function startDataConnectionAgentProxy(
         idleTimeoutMs: Math.max(1_000, frame.idleTimeoutMs)
       };
       channels.set(frame.channelId, channel);
+      const active = () => channels.get(frame.channelId) === channel;
       socket.setNoDelay(true);
       socket.setTimeout(Math.max(1_000, frame.connectTimeoutMs), () => {
+        if (!active()) return;
         transmit({
           kind: "data_connection_agent_proxy_tunnel_error",
           channelId: frame.channelId,
@@ -127,6 +130,7 @@ export async function startDataConnectionAgentProxy(
         closeChannel(frame.channelId, "Connect timeout.", false);
       });
       socket.once("connect", () => {
+        if (!active()) return;
         socket.setTimeout(0);
         resetIdleTimer(frame.channelId, channel);
         transmit({
@@ -136,6 +140,7 @@ export async function startDataConnectionAgentProxy(
         });
       });
       socket.on("data", (data) => {
+        if (!active()) return;
         resetIdleTimer(frame.channelId, channel);
         transmit({
           kind: "data_connection_agent_proxy_tunnel_data",
@@ -145,7 +150,7 @@ export async function startDataConnectionAgentProxy(
         });
       });
       socket.once("error", (error) => {
-        if (!channels.has(frame.channelId)) return;
+        if (!active()) return;
         transmit({
           kind: "data_connection_agent_proxy_tunnel_error",
           channelId: frame.channelId,
@@ -155,7 +160,7 @@ export async function startDataConnectionAgentProxy(
         closeChannel(frame.channelId, error.message, false);
       });
       socket.once("close", () => {
-        if (channels.has(frame.channelId)) closeChannel(frame.channelId, "Source connection closed.", true);
+        if (active()) closeChannel(frame.channelId, "Source connection closed.", true);
       });
     } catch (error) {
       transmit({
@@ -180,19 +185,21 @@ export async function startDataConnectionAgentProxy(
       });
       return;
     }
-    if (frame.sequence !== channel.incomingSequence) {
+    const payload = typeof frame.dataBase64 === "string" ? Buffer.from(frame.dataBase64, "base64") : undefined;
+    if (frame.sequence !== channel.incomingSequence || !payload?.length ||
+        payload.length > 1024 * 1024 || payload.toString("base64") !== frame.dataBase64) {
       transmit({
         kind: "data_connection_agent_proxy_tunnel_error",
         channelId: frame.channelId,
         code: "protocol_error",
-        message: "Foundry worker data sequence mismatch."
+        message: "Invalid Foundry worker data or sequence mismatch."
       });
-      closeChannel(frame.channelId, "Data sequence mismatch.", false);
+      closeChannel(frame.channelId, "Invalid tunnel data.", false);
       return;
     }
     channel.incomingSequence += 1;
     resetIdleTimer(frame.channelId, channel);
-    channel.socket.write(Buffer.from(frame.dataBase64, "base64"));
+    channel.socket.write(payload);
   };
 
   const handlePlatformFrame = (frame: DataConnectionAgentProxyPlatformFrame) => {
@@ -217,10 +224,12 @@ export async function startDataConnectionAgentProxy(
     if (closed) return reject(new Error("Agent proxy is closed."));
     const socket = new WebSocket(endpoint, {
       headers: { Authorization: `Bearer ${options.claimToken}` },
+      maxPayload: 2 * 1024 * 1024,
       perMessageDeflate: false
     });
     webSocket = socket;
     let settled = false;
+    let heartbeatWatchdog: ReturnType<typeof setTimeout> | undefined;
     const deadline = setTimeout(() => {
       if (settled) return;
       settled = true;
@@ -256,12 +265,19 @@ export async function startDataConnectionAgentProxy(
       }
       if (frame.kind === "data_connection_agent_proxy_accepted") {
         if (settled || frame.agentId !== options.agentId ||
-            frame.protocolVersion !== DATA_CONNECTION_AGENT_PROXY_PROTOCOL_VERSION) {
+            frame.protocolVersion !== DATA_CONNECTION_AGENT_PROXY_PROTOCOL_VERSION ||
+            !Number.isSafeInteger(frame.heartbeatIntervalMs) || frame.heartbeatIntervalMs <= 0 ||
+            frame.heartbeatIntervalMs * 3 > 2_147_483_647) {
           closed = true;
           socket.close(1008, "Invalid Agent proxy registration.");
           return;
         }
         clearTimeout(deadline);
+        // A lost route may leave TCP open indefinitely. Only platform pings renew this lease.
+        heartbeatWatchdog = setTimeout(() => {
+          if (!closed && socket === webSocket && socket.readyState === WebSocket.OPEN) socket.terminate();
+        }, frame.heartbeatIntervalMs * 3);
+        heartbeatWatchdog.unref?.();
         registeredOnce = true;
         accepted = frame;
         settled = true;
@@ -272,6 +288,7 @@ export async function startDataConnectionAgentProxy(
         socket.close(1008, "Registration required.");
         return;
       }
+      if (frame.kind === "data_connection_agent_proxy_ping") heartbeatWatchdog?.refresh();
       handlePlatformFrame(frame);
     });
     socket.once("error", (error) => {
@@ -281,8 +298,10 @@ export async function startDataConnectionAgentProxy(
         reject(error);
       }
     });
-    socket.once("close", () => {
+    socket.once("close", (code) => {
       clearTimeout(deadline);
+      clearTimeout(heartbeatWatchdog);
+      if (code === 1008) closed = true;
       accepted = undefined;
       for (const channelId of [...channels.keys()]) closeChannel(channelId, "Platform tunnel disconnected.", false);
       if (!settled) {
@@ -319,7 +338,9 @@ export async function startDataConnectionAgentProxy(
 
 export function agentProxyWebSocketUrl(platformBaseUrl: string): string {
   const url = new URL(platformBaseUrl);
-  url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+  if (url.protocol === "https:") url.protocol = "wss:";
+  else if (url.protocol === "http:") url.protocol = "ws:";
+  else if (url.protocol !== "wss:" && url.protocol !== "ws:") throw new Error("Unsupported Agent proxy URL protocol.");
   url.pathname = "/api/v1/data-connection/agent-proxy/tunnel";
   url.search = "";
   url.hash = "";
@@ -335,7 +356,21 @@ function normalizeHostOverrides(overrides: Record<string, string>): Record<strin
 function parsePlatformFrame(raw: string): DataConnectionAgentProxyPlatformFrame | null {
   try {
     const frame = JSON.parse(raw) as unknown;
-    return isDataConnectionAgentProxyFrame(frame) ? frame as DataConnectionAgentProxyPlatformFrame : null;
+    if (!isDataConnectionAgentProxyFrame(frame)) return null;
+    switch (frame.kind) {
+      case "data_connection_agent_proxy_accepted":
+        return frame;
+      case "data_connection_agent_proxy_rejected":
+        return typeof frame.message === "string" ? frame : null;
+      case "data_connection_agent_proxy_ping":
+        return typeof frame.nonce === "string" && frame.nonce.length > 0 ? frame : null;
+      case "data_connection_agent_proxy_open_tunnel":
+      case "data_connection_agent_proxy_tunnel_data":
+      case "data_connection_agent_proxy_close_tunnel":
+        return typeof frame.channelId === "string" && frame.channelId.length > 0 ? frame : null;
+      default:
+        return null;
+    }
   } catch {
     return null;
   }

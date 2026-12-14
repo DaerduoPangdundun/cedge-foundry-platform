@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { I18nApi } from "../../../i18n";
 import { apiGet, apiPost } from "../../../shared/api";
 import type {
@@ -34,7 +34,16 @@ export function useProjectFileReferences({
   const [loading, setLoading] = useState(false);
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const requestSequenceRef = useRef(0);
+  const pendingCreate = useRef<symbol | null>(null);
+
+  useLayoutEffect(() => {
+    setOpen(false);
+    setSourceProjectId("");
+    setQuery("");
+    setCreating(false);
+    setError(null);
+    return () => { pendingCreate.current = null; };
+  }, [activeProject?.id]);
 
   const sourceProjects = useMemo(
     () => projects.filter((project) => (
@@ -51,28 +60,27 @@ export function useProjectFileReferences({
     ))),
     [existingReferences]
   );
+  const validSource = sourceProjects.some((project) => project.projectId === sourceProjectId);
   const availableResources = resources.filter((resource) => (
-    resource.kind !== "folder"
+    validSource && resource.projectId === sourceProjectId
+    && resource.kind !== "folder"
     && resource.placement !== "reference"
     && !referencedTargetIds.has(`${resource.projectId}\u0000${resource.resourceId}`)
   ));
 
   useEffect(() => {
-    if (!open) return;
-    if (sourceProjects.some((project) => project.projectId === sourceProjectId)) return;
+    if (!open || validSource) return;
     setSourceProjectId(sourceProjects[0]?.projectId ?? "");
-  }, [open, sourceProjectId, sourceProjects]);
+  }, [open, sourceProjects, validSource]);
 
-  useEffect(() => {
-    if (!open || !sourceProjectId) {
-      setResources([]);
-      setSelectedResourceId("");
-      return;
-    }
-    const sequence = ++requestSequenceRef.current;
+  useLayoutEffect(() => {
+    setResources([]);
+    setSelectedResourceId("");
+    setLoading(open && validSource);
+    setError(null);
+    if (!open || !validSource) return;
+    let active = true;
     const timeout = window.setTimeout(() => {
-      setLoading(true);
-      setError(null);
       const params = new URLSearchParams({
         limit: "100",
         view: "directory",
@@ -82,19 +90,20 @@ export function useProjectFileReferences({
       void apiGet<PlatformProjectResourceListResponse>(
         `/api/projects/${encodeURIComponent(sourceProjectId)}/resources?${params.toString()}`
       ).then((result) => {
-        if (sequence !== requestSequenceRef.current) return;
+        if (!active) return;
         setResources(result.items);
-        setSelectedResourceId("");
       }).catch((reason) => {
-        if (sequence !== requestSequenceRef.current) return;
-        setResources([]);
+        if (!active) return;
         setError(reason instanceof Error ? reason.message : i18n.t("files.references.loadFailed"));
       }).finally(() => {
-        if (sequence === requestSequenceRef.current) setLoading(false);
+        if (active) setLoading(false);
       });
     }, query.trim() ? 250 : 0);
-    return () => window.clearTimeout(timeout);
-  }, [open, query, sourceProjectId]);
+    return () => {
+      active = false;
+      window.clearTimeout(timeout);
+    };
+  }, [open, query, sourceProjectId, validSource]);
 
   function openDialog() {
     setOpen(true);
@@ -104,18 +113,16 @@ export function useProjectFileReferences({
   }
 
   function closeDialog() {
-    if (creating) return;
-    requestSequenceRef.current += 1;
+    if (pendingCreate.current) return;
     setOpen(false);
-    setResources([]);
-    setSelectedResourceId("");
-    setError(null);
   }
 
   async function createReference() {
-    if (!activeProject || !sourceProjectId || !selectedResourceId || creating) return;
+    if (!open || !activeProject || !sourceProjectId || !selectedResourceId || pendingCreate.current) return;
     const source = availableResources.find((resource) => resource.resourceId === selectedResourceId);
     if (!source) return;
+    const request = Symbol();
+    pendingCreate.current = request;
     setCreating(true);
     setError(null);
     onNoticeChange(null);
@@ -132,15 +139,19 @@ export function useProjectFileReferences({
           }
         }
       );
+      if (pendingCreate.current !== request) return;
+      if (result.resource.projectId !== activeProject.id) throw new Error(i18n.t("files.references.addFailed"));
       onProjectResourceChanged(result.resource);
       onNoticeChange(i18n.t("files.references.added", { name: result.resource.name }));
       setOpen(false);
-      setResources([]);
-      setSelectedResourceId("");
     } catch (reason) {
+      if (pendingCreate.current !== request) return;
       setError(reason instanceof Error ? reason.message : i18n.t("files.references.addFailed"));
     } finally {
-      setCreating(false);
+      if (pendingCreate.current === request) {
+        pendingCreate.current = null;
+        setCreating(false);
+      }
     }
   }
 

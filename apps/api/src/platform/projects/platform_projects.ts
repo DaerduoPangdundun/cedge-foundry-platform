@@ -43,6 +43,7 @@ import type {
   PlatformProjectRecord,
   PlatformProjectResourceAction,
   PlatformProjectResourceCreateRequest,
+  PlatformProjectResourceDeleteOperationsResult,
   PlatformProjectResourceFileCompactionResponse,
   PlatformProjectResourceFileContentResponse,
   PlatformProjectResourceFileBranchCreateRequest,
@@ -103,6 +104,7 @@ import {
   normalizeProjectRole,
   normalizeResourceStatus,
   normalizeStatus,
+  nextProjectUpdateTimestamp,
   nowIso,
   projectActor,
   projectAccessPrincipalIds,
@@ -719,6 +721,44 @@ export function createPlatformProjectService(
     assertRenameAllowed: assertProjectResourceRenameAllowed,
     assertPublicationAuthority: assertFreeApplicationPublicationAuthority
   });
+  async function prepareResourceDeletion(
+    projectId: string,
+    resourceId: string,
+    request: PlatformProjectAccessOptions,
+    mode: "direct" | "composed"
+  ): Promise<PlatformProjectResourceDeleteOperationsResult> {
+    assertSafeId(projectId, "invalid project id");
+    assertSafeId(resourceId, "invalid resource id");
+    const actor = projectActor(request.actor);
+    if (!projectAccessIsElevated(request, "resource.delete", { projectId, resourceId })) {
+      await assertResourceProjectPermission(appRoot, projectId, actor, "delete", request.actorGroups, storage, persistence, request, resourceId);
+    }
+    const persistenceService = requireProjectPersistence(persistence);
+    const namespace = projectNamespace(storage);
+    const tenant = projectTenant(request);
+    const persisted = await requireProjectResourcePersistence(persistenceService).getResource(namespace, projectId, resourceId, tenant);
+    const builtIn = builtInProjectResourceRecords(projectId).find(resource => resource.resourceId === resourceId);
+    const existing = persisted ?? builtIn;
+    if (!existing || existing.status === "deleted") throw new PlatformProjectError("resource not found", 404);
+    // Agent lifecycle composes this plan with its own state deletion in one transaction.
+    if (mode === "direct" && existing.resourceType === "runtime-agent") {
+      throw new PlatformProjectError("runtime-agent resources must be permanently deleted through the Agent lifecycle service", 409);
+    }
+    const deletedAt = nextProjectUpdateTimestamp(existing.updatedAt);
+    const operations = await dataConnectionSourceDependentArchiveOperations(projectId, existing, actor, storage, persistence, request);
+    const savedSets = await projectResourceSavedObjectSetDeleteOperations(projectId, existing, storage, persistenceService, request, deletedAt);
+    const draftId = existing.metadata?.draftId;
+    if (existing.resourceType === "runtime-workshop" && typeof draftId === "string" && draftId.trim()) {
+      operations.push({ kind: "workshop-draft.delete", namespace, ...tenant, projectId, resourceId, draftId: draftId.trim() });
+    }
+    const deletion = builtIn
+      ? resourceTombstoneDeleteOperations(existing, actor, storage, request, Boolean(persisted), deletedAt)
+      : resourceDeleteOperations(existing, actor, storage, request, deletedAt);
+    return {
+      resource: deletedProjectResourceRecord(existing, actor, deletedAt),
+      operations: [...operations, ...savedSets, ...deletion]
+    };
+  }
   const normalizedOntologyResourceAccess = async (
     projectId: string,
     targets: readonly PlatformProjectOntologyResourceAccessTarget[],
@@ -1675,102 +1715,19 @@ export function createPlatformProjectService(
       });
     },
     deleteResource: async (projectId, resourceId, request = {}) => {
-      assertSafeId(projectId, "invalid project id");
-      assertSafeId(resourceId, "invalid resource id");
-      const actor = projectActor(request.actor);
-      if (!projectAccessIsElevated(request, "resource.delete", { projectId, resourceId })) {
-        await assertResourceProjectPermission(appRoot, projectId, actor, "delete", request.actorGroups, storage, persistence, request, resourceId);
-      }
       const persistenceService = requireProjectPersistence(persistence);
-      const projectPersistence = requireProjectResourcePersistence(persistenceService);
-      const namespace = projectNamespace(storage);
-      const tenant = projectTenant(request);
       try {
-        const persisted = await projectPersistence.getResource(namespace, projectId, resourceId, tenant);
-        const builtIn = builtInProjectResourceRecords(projectId).find((resource) => resource.resourceId === resourceId) ?? null;
-        const existing = persisted ?? builtIn;
-        if (!existing || existing.status === "deleted") throw new PlatformProjectError("resource not found", 404);
-        if (existing.resourceType === "runtime-agent") {
-          throw new PlatformProjectError("runtime-agent resources must be permanently deleted through the Agent lifecycle service", 409);
-        }
-        const deletedAt = nowIso();
-        const deletedResource = deletedProjectResourceRecord(existing, actor, deletedAt);
-        const dependentOperations = await dataConnectionSourceDependentArchiveOperations(
-          projectId,
-          existing,
-          actor,
-          storage,
-          persistence,
-          request
-        );
-        const savedObjectSetOperations = await projectResourceSavedObjectSetDeleteOperations(
-          projectId,
-          existing,
-          storage,
-          persistenceService,
-          request,
-          deletedAt,
-        );
-        const workshopDraftId = existing.resourceType === "runtime-workshop"
-          && typeof existing.metadata?.draftId === "string"
-          && existing.metadata.draftId.trim()
-          ? existing.metadata.draftId.trim()
-          : null;
-        await persistenceService.writeBatch([
-          ...dependentOperations,
-          ...savedObjectSetOperations,
-          ...(workshopDraftId ? [{
-            kind: "workshop-draft.delete" as const,
-            namespace,
-            ...tenant,
-            draftId: workshopDraftId,
-            projectId,
-            resourceId,
-          }] : []),
-          ...(builtIn
-            ? resourceTombstoneDeleteOperations(existing, actor, storage, request, Boolean(persisted), deletedAt)
-            : resourceDeleteOperations(existing, actor, storage, request, deletedAt))
-        ]);
-        return resourceResponse(deletedResource);
+        const plan = await prepareResourceDeletion(projectId, resourceId, request, "direct");
+        await persistenceService.writeBatch(plan.operations);
+        return resourceResponse(plan.resource);
       } catch (error) {
         if (error instanceof PlatformProjectError) throw error;
         rethrowConfiguredPersistenceError(persistenceService, error, "Delete platform project resource");
         throw error;
       }
     },
-    getResourceDeleteOperations: async (projectId, resourceId, request = {}) => {
-      assertSafeId(projectId, "invalid project id");
-      assertSafeId(resourceId, "invalid resource id");
-      const actor = projectActor(request.actor);
-      if (!projectAccessIsElevated(request, "resource.delete", { projectId, resourceId })) {
-        await assertResourceProjectPermission(appRoot, projectId, actor, "delete", request.actorGroups, storage, persistence, request, resourceId);
-      }
-      const persistenceService = requireProjectPersistence(persistence);
-      const projectPersistence = requireProjectResourcePersistence(persistenceService);
-      const namespace = projectNamespace(storage);
-      const tenant = projectTenant(request);
-      const persisted = await projectPersistence.getResource(namespace, projectId, resourceId, tenant);
-      const builtIn = builtInProjectResourceRecords(projectId).find((resource) => resource.resourceId === resourceId) ?? null;
-      const existing = persisted ?? builtIn;
-      if (!existing || existing.status === "deleted") throw new PlatformProjectError("resource not found", 404);
-      const deletedAt = nowIso();
-      const dependentOperations = await dataConnectionSourceDependentArchiveOperations(
-        projectId, existing, actor, storage, persistence, request
-      );
-      const savedObjectSetOperations = await projectResourceSavedObjectSetDeleteOperations(
-        projectId, existing, storage, persistenceService, request, deletedAt
-      );
-      return {
-        resource: deletedProjectResourceRecord(existing, actor, deletedAt),
-        operations: [
-          ...dependentOperations,
-          ...savedObjectSetOperations,
-          ...(builtIn
-            ? resourceTombstoneDeleteOperations(existing, actor, storage, request, Boolean(persisted), deletedAt)
-            : resourceDeleteOperations(existing, actor, storage, request, deletedAt))
-        ]
-      };
-    },
+    getResourceDeleteOperations: async (projectId, resourceId, request = {}) =>
+      prepareResourceDeletion(projectId, resourceId, request, "composed"),
     ...createPlatformProjectResourceFileService({ appRoot, storage, persistence })
   };
   const guarded = guardPlatformProjectLifecycle(service, (projectId, access) => readProjectRecord(appRoot, projectId, storage, persistence, access));
@@ -1858,12 +1815,23 @@ async function dataConnectionSourceDependentArchiveOperations(
 ): Promise<PlatformPersistenceWriteOperation[]> {
   if (sourceResource.resourceType !== DATA_CONNECTION_SOURCE_RESOURCE_TYPE) return [];
   const persistenceService = requireProjectPersistence(persistence);
-  const resources = await listPersistedResourceRecords(persistenceService, projectId, null, storage, request);
-  const dependents = resources.filter((resource) => (
-    resource.status !== "archived"
-    && resource.resourceType === DATA_CONNECTION_SYNC_CONFIGURATION_RESOURCE_TYPE
-    && dataConnectionSyncConfigurationSourceId(resource) === sourceResource.resourceId
-  ));
+  const dependents: PlatformProjectResourceRecord[] = [];
+  const pageSize = 500;
+  let cursor: string | undefined;
+  for (;;) {
+    const page = await listPersistedResourceRecords(persistenceService, projectId, null, storage, request, pageSize, cursor);
+    for (const resource of page) {
+      if (resource.status !== "archived" && resource.status !== "deleted"
+        && resource.resourceType === DATA_CONNECTION_SYNC_CONFIGURATION_RESOURCE_TYPE
+        && dataConnectionSyncConfigurationSourceId(resource) === sourceResource.resourceId) {
+        dependents.push(resource);
+      }
+    }
+    if (page.length < pageSize) break;
+    const next = encodeProjectResourceCursor(page[page.length - 1]!);
+    if (next === cursor) throw new PlatformProjectError("project resource cursor did not advance", 500);
+    cursor = next;
+  }
   return dependents.flatMap((dependent) => {
     const archived = applyResourceUpdate(dependent, {
       status: "archived",

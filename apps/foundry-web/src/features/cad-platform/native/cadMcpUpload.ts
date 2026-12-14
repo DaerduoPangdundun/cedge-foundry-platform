@@ -1,3 +1,5 @@
+import {createProjectFile,STREAM_THRESHOLD} from '#shared/project-file-stream';
+import {apiFetch,apiSessionSignal} from '../../../shared/api';
 import {createPlatformMcpClient,type PlatformMcpClient} from '../../../shared/platform-mcp';
 import type {CadProjectDrawing} from '../modeling/cadModelingContracts';
 
@@ -6,19 +8,34 @@ function base64(bytes:Uint8Array){const parts:string[]=[];for(let offset=0;offse
 type UploadSource=Pick<Blob,'arrayBuffer'|'size'|'type'>&{name:string};
 type Progress={uploadId:string;fileName:string;mimeType:string;sizeBytes:number;sha256:string;chunkSizeBytes:number;chunkCount:number;nextChunkIndex:number;receivedBytes:number;expiresAt:string;status:'uploading'|'committing'|'completed'|'cancelled'|'expired'};
 type Receipt={command?:unknown;upload:Progress;file?:{projectId:string;resourceId:string;fileId:string;fileName:string;sizeBytes:number;sha256:string}};
-export type CadMcpUploadOptions={signal?:AbortSignal;client?:PlatformMcpClient;idempotencyKey?:string;onProgress?:(receivedBytes:number,totalBytes:number)=>void};
+export type CadMcpUploadOptions={signal?:AbortSignal;streamLimit?:number;client?:PlatformMcpClient;idempotencyKey?:string;onProgress?:(receivedBytes:number,totalBytes:number)=>void};
 export class CadMcpUploadError extends Error{
  constructor(message:string,readonly fileName:string,readonly uploadId:string|undefined,readonly resourceId:string|undefined,readonly commitMayHaveSucceeded:boolean,readonly cause?:unknown){super(message);this.name='CadMcpUploadError';}
 }
 const hash=async(bytes:Uint8Array<ArrayBuffer>)=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),value=>value.toString(16).padStart(2,'0')).join('');
 
-/** Only real tools/call exchanges reach the project upload service; binary data is bounded per RPC. */
+/** Explicit project copies can use one binary create. Client-owned and resumable saves stay on MCP. */
 export async function uploadCadMcpFile(projectId:string,file:UploadSource,options:CadMcpUploadOptions={}):Promise<CadProjectDrawing>{
  if(!projectId.trim()||!/^[^/\\:\u0000-\u001f]{1,180}$/u.test(file.name)||file.name.trim()!==file.name||/^\.{1,2}$/.test(file.name))throw new Error('Choose a safe file name and project.');
  if(!Number.isSafeInteger(file.size)||file.size<1||file.size>maxBytes)throw new Error('Drawing files must be between 1 byte and 200 MiB.');
- const signal=options.signal;signal?.throwIfAborted();
+ const limit=options.streamLimit;
+ if(limit!==undefined&&(!Number.isSafeInteger(limit)||limit<1||file.size>limit))throw new Error('Project file exceeds the transfer budget.');
+ const stream=limit!==undefined&&file.size>=STREAM_THRESHOLD&&!options.client&&options.idempotencyKey===undefined&&file instanceof Blob;
+ const signal=stream?AbortSignal.any([apiSessionSignal(),...(options.signal?[options.signal]:[])]):options.signal;
+ signal?.throwIfAborted();
  const bytes=new Uint8Array(await file.arrayBuffer());signal?.throwIfAborted();if(bytes.byteLength!==file.size)throw new Error('The selected file changed before upload.');
  const sha256=await hash(bytes),mimeType=file.type||'application/octet-stream',idempotencyKey=options.idempotencyKey??crypto.randomUUID();signal?.throwIfAborted();
+ if(stream&&file instanceof Blob){
+  try{
+   const saved=await createProjectFile({projectId,file,sha256,request:apiFetch,signal});
+   options.onProgress?.(file.size,file.size);
+   return saved;
+  }catch(error){
+   // The POST can publish before its response is lost. Never silently start a second upload.
+   const detail=error instanceof Error?error.message:'Project upload interrupted.';
+   throw new CadMcpUploadError(detail+' Refresh project files before uploading again.',file.name,undefined,undefined,true,error);
+  }
+ }
  const client=options.client??createPlatformMcpClient(projectId),ownsClient=!options.client;
  let uploadId:string|undefined,commitSent=false,resourceId:string|undefined,negotiatedChunkBytes:number|undefined;
  const call=(action:string,input:Record<string,unknown>,requestSignal=signal)=>client.call<Receipt>(`platform.files.upload.${action}.v1`,input,{signal:requestSignal});

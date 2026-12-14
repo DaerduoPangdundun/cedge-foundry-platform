@@ -81,10 +81,11 @@ export class PlatformRuntimeLifecycle {
     this.startedAt = this.now().toISOString();
   }
 
-  markReady(): void {
-    if (this.state !== "starting") return;
+  markReady(): boolean {
+    if (this.state !== "starting") return false;
     this.state = "ready";
     this.readyAt = this.now().toISOString();
+    return true;
   }
 
   beginDraining(signal: string): void {
@@ -116,6 +117,19 @@ export class PlatformRuntimeLifecycle {
       ...(this.shutdownStatus ? { shutdownStatus: this.shutdownStatus } : {})
     };
   }
+}
+
+/** Close admission to independent workers now, before waiting on any one of
+ * them. The ordered plan still owns the timeout and reporting of each drain. */
+export function beginPlatformRuntimeShutdownSteps(
+  steps: readonly PlatformRuntimeShutdownStep[]
+): PlatformRuntimeShutdownStep[] {
+  return steps.map(step => {
+    const drain = (async () => step.run())();
+    // A later step can reject while the plan is still awaiting an earlier one.
+    void drain.catch(() => undefined);
+    return { id: step.id, run: () => drain };
+  });
 }
 
 export async function runPlatformRuntimeShutdown(input: {

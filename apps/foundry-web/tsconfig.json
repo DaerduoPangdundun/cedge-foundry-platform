@@ -7,6 +7,10 @@
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "baseUrl": "../..",
     "paths": {
+      "#shared/cad-symbol-library": ["packages/shared/src/cad_symbol_library.ts"],
+      "#shared/electrical-limits": ["packages/shared/src/electrical_limits.json"],
+      "#shared/electrical-primary-symbols": ["packages/shared/src/electrical_primary_symbols.ts"],
+      "#shared/project-file-stream": ["packages/shared/src/project_file_stream.ts"],
       "#shared/cad-spline": ["packages/shared/src/cad_spline.ts"],
       "#shared/cad-camera-path": ["packages/shared/src/cad_camera_path.ts"],
       "#shared/cad-drawing-repair-limits": ["packages/shared/src/cad_drawing_repair_limits.ts"],

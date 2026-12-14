@@ -165,7 +165,7 @@ export function createCadModelingResultStore(options:{now?:()=>number}={}){
       const viewportReceipt={...receipt,componentViewport:{operation,arguments:{...visualArgs,format:"viewport"},
         ...(focusComponentId?{focusComponentId}:{}),...(sourceEditable?{sourceEditable:true}:{})}};
       const viewportEnabled=Buffer.byteLength(JSON.stringify(viewportReceipt))<=32*1024;
-      const card=viewportEnabled?viewportReceipt:receipt;
+      const card: typeof receipt & {componentViewport?: typeof viewportReceipt.componentViewport} = viewportEnabled?viewportReceipt:receipt;
       const viewport=viewportEnabled?packComponentViewport(model.componentMeshes,componentIds,available-size):undefined;
       const viewportBytes=viewport?.bytes.length??0;
       let bundle=createCadModelingExportBundle(formats,available-viewportBytes);

@@ -1,3 +1,4 @@
+export * as fem from "./gmsh_elmer.js";
 export {
   connectorManifestFixture,
   connectorRuntimeImplementedOperations,

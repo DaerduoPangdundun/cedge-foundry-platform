@@ -16,7 +16,8 @@ import {
 import type { LogicFunctionDefinition, LogicFunctionRunRecord } from "#shared/logic";
 import { actionRegistryForScopeWithOverlays } from "../../actions/registry/service.js";
 import type { PlatformRuntime } from "../../core/runtime/platform_runtime_core.js";
-import type { PlatformFoundryConfigService, PlatformLogicService, PlatformWorkflowLineageReadScope } from "../../core/runtime/platform_runtime_services.js";
+import type { PlatformFoundryConfigService, PlatformLogicService } from "../../core/runtime/platform_runtime_services.js";
+import type { PlatformWorkflowLineageReadScope } from "../workflow_lineage_contract.js";
 import type { PlatformProjectContextFilters } from "../../platform/projects/access/project_context_filtering.js";
 import type { PlatformTenantScope } from "../../platform/tenancy/platform_tenant_scope.js";
 import type {

@@ -4,6 +4,7 @@ export type OntologyDataSourceKind = string;
 export type LocalizedText = string | { default: string; translations?: Record<string, string> };
 export type OntologyObjectBackingMode = "dataset" | "restricted_view" | "streaming";
 export type OntologyObjectStorageVersion = "osv2";
+export type OntologyTypeDisplayVisibility = "prominent" | "normal" | "hidden";
 export type OntologyTypeDevelopmentStatus = "active" | "experimental" | "deprecated" | "example";
 export type OntologyObjectTypeDevelopmentStatus = "promoted" | OntologyTypeDevelopmentStatus;
 

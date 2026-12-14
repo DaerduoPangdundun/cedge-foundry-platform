@@ -1,4 +1,5 @@
 export * from "./domains/data-connection/data_connection_core.js";
+export * from "./domains/data-connection/gmsh_elmer.js";
 export * from "./domains/data-connection/data_connection_mirror.js";
 export * from "./domains/data-connection/data_connection_operations.js";
 export * from "./domains/data-connection/data_connection_connectors.js";

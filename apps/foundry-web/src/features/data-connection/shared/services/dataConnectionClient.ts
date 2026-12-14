@@ -422,6 +422,7 @@ export function loadDataConnectionSourceSchema(
 }
 
 export function loadDataConnectionSourcePreview({
+  filters,
   fieldNames,
   limit,
   projectId,
@@ -431,10 +432,12 @@ export function loadDataConnectionSourcePreview({
   limit: number;
   projectId: string | null;
   sourceId: string;
+  filters?: Record<string,string|string[]>;
 }): Promise<DataConnectionSourcePreviewResponse> {
   return apiPost<DataConnectionSourcePreviewResponse>(
     withProjectIdQuery(`/api/data-connection/sources/${encodeURIComponent(sourceId)}/preview`, projectId),
     {
+      ...(filters ? {filters} : {}),
       fieldNames,
       limit
     }
@@ -445,12 +448,14 @@ export function loadDataConnectionSyncPreview({
   fieldNames,
   limit,
   projectId,
+  signal,
   syncId,
   transactionType
 }: {
   fieldNames: string[];
   limit: number;
   projectId: string | null;
+  signal?: AbortSignal;
   syncId: string;
   transactionType?: DataConnectionSyncTransactionType;
 }): Promise<DataConnectionSourcePreviewResponse> {
@@ -460,7 +465,8 @@ export function loadDataConnectionSyncPreview({
       fieldNames,
       limit,
       ...(transactionType ? { transactionType } : {})
-    }
+    },
+    { signal }
   );
 }
 

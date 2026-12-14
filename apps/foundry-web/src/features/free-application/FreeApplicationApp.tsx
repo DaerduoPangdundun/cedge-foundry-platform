@@ -7,7 +7,7 @@ import { LOCALE_STORAGE_KEY, readStorageItem } from "../../shared/constants";
 import { detectLocale, isLocale, type Locale } from "../../i18n/core";
 import { I18nProvider, useI18n } from "../../i18n/context";
 import { useLocaleI18n } from "../../i18n/useLocaleI18n";
-import { useWorkspaceEdition } from "../../app/WorkspaceEdition";
+import { useWorkspaceEdition } from "../../shared/WorkspaceEdition";
 import { LocaleMenu } from "../../components/layout/LocaleMenu";
 import { BrandMark } from "../../branding/BrandMark";
 import { productBrand } from "../../branding/brandConfig";

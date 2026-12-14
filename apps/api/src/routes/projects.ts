@@ -52,7 +52,7 @@ import {
 import { projectOntologyAccessResponse } from "../platform/projects/access/platform_project_ontology_access.js";
 import { projectResourcePublicDirectoryRecord } from "../platform/projects/resources/platform_project_resource_directory.js";
 import { routeObjectSetAccessRequest } from "./access/route_object_set_principal.js";
-import { handleProjectResourceFileRoutes } from "./projects/project_resource_file_routes.js";
+import { handleProjectResourceFileRoutes, readProjectFileCreate } from "./projects/project_resource_file_routes.js";
 import { handleProjectGeneratedJoinTableRoutes } from "./projects/project_generated_join_table_routes.js";
 import { handleProjectResourceReleaseRoutes } from "./projects/project_resource_release_routes.js";
 import {
@@ -615,8 +615,10 @@ export async function handleProjectRoutes(
     if (await handleProjectResourceReleaseRoutes(request, response, url, context)) return true;
 
     if (resourcesRoute && request.method === "POST") {
-      const body = await readJsonBodyWithSchema(request, projectResourceCreateRequestBodySchema) as PlatformProjectResourceCreateRequest;
       const actorContext = await projectRouteActorContext(request, url, context.auth);
+      const body = String(request.headers["content-type"] ?? "").toLowerCase().startsWith("multipart/form-data")
+        ? await readProjectFileCreate(request)
+        : await readJsonBodyWithSchema(request, projectResourceCreateRequestBodySchema) as PlatformProjectResourceCreateRequest;
       sendJson(response, await context.projects.createResource(
         resourcesRoute.projectId,
         {

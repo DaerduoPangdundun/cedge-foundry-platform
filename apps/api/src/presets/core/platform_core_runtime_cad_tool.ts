@@ -27,14 +27,10 @@ import { readCadBoqSupportedCandidates, type CadBoqCandidateFamily } from "./pla
 import { cadBoqMeasurementContract } from "./platform_core_runtime_cad_boq_measurement_basis.js";
 import { cadCableExpressionSummary } from "./platform_core_runtime_cad_cable_expressions.js";
 import { cadNumericDistribution } from "./platform_core_runtime_cad_numeric_distribution.js";
-import { readCadElectricalBomCandidates } from "./platform_core_runtime_cad_electrical_bom.js";
+import {
+  cadBomPageEvidence, electricalSnapshotPolicies, inspectElectricalSources, isElectricalCandidateSource, readCadElectricalCandidates
+} from "../../platform/electrical-design/electrical_review.js";
 import {cadCompleteSourceDelivery} from "../../core/runtime/cad/cad_complete_source.js";
-import { readCadElectricalSchematicCandidates } from "./platform_core_runtime_cad_electrical_schematic.js";
-import { readCadElectricalConnectionPointCandidates } from "./platform_core_runtime_cad_electrical_connection_points.js";
-import { readCadElectricalTextBomCandidates } from "./platform_core_runtime_cad_electrical_text_bom.js";
-import { cadBomPageEvidence } from "./platform_core_runtime_cad_bom_page_evidence.js";
-import {cadInspectionPartsList} from "./platform_core_runtime_cad_inspection_parts.js";
-import {cadInspectionElectricalReview} from "./platform_core_runtime_cad_inspection_electrical.js";
 import { cadRadialSupportRelationships } from "./platform_core_runtime_cad_radial_relationships.js";
 import { resolveCadSessionSource } from "./platform_core_runtime_cad_session_source.js";
 import { resolveCadProjectFileSource } from "./platform_core_runtime_cad_project_file_source.js";
@@ -524,16 +520,14 @@ export async function createCadToolRun(
       } : undefined;
       const sceneIntegrityResult = sceneManifestPreview.ok?sceneIntegrity(sceneManifestPreview):{integrityStatus:"unavailable"};
       const semanticProfile = semanticProfiles(semanticProfilePreview);
-      const sourcePartsList=semanticProfilePreview.ok?await cadInspectionPartsList(semanticProfile,
-        async(table,offset,snapshot)=>{const response=await preview(table,200,undefined,undefined,{offset,expectedSnapshotId:snapshot});return {rows:rowsAsRecords(response),page:response.page};},
-        String(drawingProfile[0]?.sha256??drawingProfile[0]?.drawingSourceSha256??""))
-        :{status:"unavailable",tableAbsenceEstablished:false};
-      const sourceElectricalRead=semanticProfilePreview.ok&&!(Array.isArray(sourcePartsList.lines)&&sourcePartsList.lines.length)
-        ?await cadInspectionElectricalReview(semanticProfile,
-          async(table,offset,snapshot)=>{const response=await preview(table,200,undefined,undefined,{offset,expectedSnapshotId:snapshot});return {rows:rowsAsRecords(response),page:response.page};},
-          String(drawingProfile[0]?.sha256??drawingProfile[0]?.drawingSourceSha256??"")):undefined;
-      const {sourceNativeText,...sourceElectricalFields}=sourceElectricalRead??{};
-      const sourceElectricalReview=sourceElectricalRead?sourceElectricalFields:undefined;
+      const {sourcePartsList, sourceElectricalReview, sourceNativeText} = await inspectElectricalSources(
+        semanticProfilePreview.ok ? semanticProfile : undefined,
+        async (table, offset, snapshot) => {
+          const response = await preview(table, 200, undefined, undefined, {offset, expectedSnapshotId: snapshot});
+          return {rows: rowsAsRecords(response), page: response.page};
+        },
+        String(drawingProfile[0]?.sha256 ?? drawingProfile[0]?.drawingSourceSha256 ?? "")
+      );
       const measurements = rowsAsRecords(summaryPreview);
       const unitEvidence = cadUnitEvidence(drawingProfile[0]);
       const entityScopeReconciliation = drawingPreview.ok&&sceneManifestPreview.ok?cadEntityScopeReconciliation(drawingProfile[0], sceneIntegrityResult):{status:"unavailable"};
@@ -622,7 +616,7 @@ export async function createCadToolRun(
         throw Error("all_rows delivery requires an explicit source BOM or terminal-property view");
       if(completeSource&&config.deliveryScope!==undefined&&config.deliveryScope!=="all_rows")
         throw Error("Complete source delivery is not enabled by this fixed tool binding");
-      if(candidateSource!=="all_supported"&&candidateSource!=="spec_segments"&&candidateSource!=="radial_geometry_candidates"&&candidateSource!=="takeoff_summary"&&candidateSource!=="electrical_parts_list"&&candidateSource!=="electrical_schematic"&&candidateSource!=="electrical_review"&&candidateSource!=="electrical_connection_points")throw new Error("Unsupported BoQ candidateSource");
+      if(candidateSource!=="all_supported"&&candidateSource!=="spec_segments"&&candidateSource!=="radial_geometry_candidates"&&candidateSource!=="takeoff_summary"&&!isElectricalCandidateSource(candidateSource))throw new Error("Unsupported BoQ candidateSource");
       if(candidateSource==="electrical_connection_points"&&Object.keys(quantityFilter).length)throw new Error("Terminal source records do not accept physical quantity filters");
       if(candidateSource.startsWith("electrical_")&&requestedSpecKind)throw new Error("Electrical review does not accept geometric specKind filters");
       if(record.candidateLabel!==undefined && ((candidateSource!=="all_supported"&&candidateSource!=="radial_geometry_candidates")||typeof record.candidateLabel!=="string"))throw new Error("candidateLabel is only a proposed component label for radial candidates");
@@ -650,33 +644,15 @@ export async function createCadToolRun(
         rememberIdentity("quantity_coverage",response.page,sourceOffset);
         return {rows:rowsAsRecords(response),page:response.page};
       };
-      const fetchInserts = async (sourceOffset:number,snapshot?:string) => {
-        const response=await preview("inserts",200,undefined,undefined,{offset:sourceOffset,expectedSnapshotId:snapshot});
-        rememberIdentity("inserts",response.page,sourceOffset);
-        return {rows:rowsAsRecords(response),page:response.page};
+      const fetchSourcePage = async (table: string, offset: number, snapshot?: string, filters?: Record<string, string>) => {
+        const response = await preview(table, 200, filters, undefined, {offset, expectedSnapshotId: snapshot});
+        rememberIdentity(table, response.page, offset, filters);
+        return {rows: rowsAsRecords(response), page: response.page};
       };
-      const fetchElectricalTexts = async (sourceOffset:number,snapshot?:string) => {
-        const response=await preview("texts",200,undefined,undefined,{offset:sourceOffset,expectedSnapshotId:snapshot});
-        rememberIdentity("texts",response.page,sourceOffset);
-        return {rows:rowsAsRecords(response),page:response.page};
-      };
-      const fetchElectricalFrameEntities=async(sourceOffset:number,snapshot?:string)=>{
-        const filters={containerName:"EPLFRAME",containerType:"block"};
-        const response=await preview("entities",200,filters,undefined,{offset:sourceOffset,expectedSnapshotId:snapshot});
-        rememberIdentity("entities",response.page,sourceOffset,filters);return {rows:rowsAsRecords(response),page:response.page};
-      };
-      const fetchElectricalBlocks=async(sourceOffset:number,snapshot?:string)=>{
-        const response=await preview("blocks",200,undefined,undefined,{offset:sourceOffset,expectedSnapshotId:snapshot});
-        rememberIdentity("blocks",response.page,sourceOffset);return {rows:rowsAsRecords(response),page:response.page};
-      };
-      const readElectricalSchematic=()=>readCadElectricalSchematicCandidates(fetchInserts,fetchElectricalTexts,{fetchFrameEntities:fetchElectricalFrameEntities,fetchBlocks:fetchElectricalBlocks});
-      const readElectricalParts=async()=>{
-        const parts=await readCadElectricalBomCandidates(fetchInserts);
-        return parts.selectedSourceRowCount>0?parts:readCadElectricalTextBomCandidates(fetchElectricalTexts);
-      };
+      const fetchInserts = (offset: number, snapshot?: string) => fetchSourcePage("inserts", offset, snapshot);
       const cacheScope = cadCandidateSnapshotCacheKey({access:{...access,actorGroups:[...(access.actorGroups??[])].sort()},
         sourceTypeId,sourceId,objectRef:drawing.objectRef,candidateSource,label:record.candidateLabel??null,
-        specKind:requestedSpecKind??null,quantityFilter,assetIdentityPolicyVersion:1,electricalBomPolicyVersion:3,electricalSchematicPolicyVersion:11,electricalTextBomPolicyVersion:4});
+        specKind:requestedSpecKind??null,quantityFilter,assetIdentityPolicyVersion:1,...electricalSnapshotPolicies});
       // Core tools wrap dependencies per call; the resolver function is stable
       // for the service lifetime, unlike the temporary spread object.
       const cacheOwner = dependencies.dataConnection ?? dependencies.projects ?? dependencies;
@@ -692,18 +668,8 @@ export async function createCadToolRun(
             }
           }
         },build:async()=>{
-      const checklist = candidateSource === "electrical_connection_points"
-        ? await readCadElectricalConnectionPointCandidates(fetchInserts,fetchElectricalTexts)
-        : candidateSource === "electrical_review"
-        ? await (async()=>{
-          const parts=await readElectricalParts();
-          return parts.selectedSourceRowCount>0?{...parts,resolvedCandidateSource:"electrical_parts_list"}
-            :{...await readElectricalSchematic(),resolvedCandidateSource:"electrical_schematic"};
-        })()
-        : candidateSource === "electrical_schematic"
-        ? await readElectricalSchematic()
-        : candidateSource === "electrical_parts_list"
-        ? await readElectricalParts()
+      const checklist = isElectricalCandidateSource(candidateSource)
+        ? await readCadElectricalCandidates(candidateSource, fetchSourcePage)
         : candidateSource === "all_supported"
         ? await readCadBoqSupportedCandidates(fetchCandidatePage,{label:stringValue(record.candidateLabel),fetchQuantityCoverage,fetchInserts})
         : candidateSource === "spec_segments"

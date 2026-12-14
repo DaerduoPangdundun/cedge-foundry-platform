@@ -17,6 +17,7 @@ import { dataConnectionSourceInstanceId, dataConnectionSyncSnapshotId } from "..
 import type { DataConnectionProjectScope } from "../scope/project_scope.js";
 import { dataConnectionScopeFromRecord } from "../scope/scope.js";
 import {
+  uniqueSyncIds,
   type DataConnectionSyncRunPlannerOptions,
   type PlannedDataConnectionSyncRuns
 } from "../sync/sync_run_planner.js";
@@ -140,7 +141,7 @@ export async function planConnectorBackedDataConnectionSyncs(
       diagnostics.push(...response.diagnostics.filter((diagnostic) => !diagnostics.some((existing) => sameDiagnostic(existing, diagnostic))));
       const responsePlans = new Map(response.plans.map((plan) => [plan.syncId, plan]));
       for (const sync of group.syncs) {
-        const responsePlan = responsePlans.get(sync.id) ?? responsePlans.get(connectorSyncId(sync, group.source));
+        const responsePlan = planForSync(responsePlans, sync);
         plansBySyncId.set(sync.id, responsePlan
           ? { ...responsePlan, syncId: sync.id, sourceId: sync.sourceId }
           : blockedPlan(
@@ -246,7 +247,7 @@ export async function runConnectorBackedDataConnectionSyncs(
           sourceTypeId: adapter.manifest.sourceTypeId,
           ...(request.idempotencyKey ? { idempotencyKey: `${request.idempotencyKey}:run:${syncId}` } : {}),
           sourceId: source.id,
-          syncIds: [connectorSyncId(sync, source)],
+          syncIds: [connectorSyncId(sync)],
           objectRefs: requestObjectRefs.length ? requestObjectRefs : syncObjectRefs(sync),
           dryRun: context.dryRun,
           transactionType,
@@ -283,7 +284,7 @@ export async function runConnectorBackedDataConnectionSyncs(
           sourceTypeId: adapter.manifest.sourceTypeId,
           ...(request.idempotencyKey ? { idempotencyKey: `${request.idempotencyKey}:plan:${syncId}` } : {}),
           sourceId: source.id,
-          objectRefs: requestObjectRefs.length ? requestObjectRefs : [sync.id],
+          objectRefs: requestObjectRefs.length ? requestObjectRefs : [connectorSyncId(sync)],
           targetFolder: sync.target,
           mode: sync.mode,
           transactionType,
@@ -292,7 +293,8 @@ export async function runConnectorBackedDataConnectionSyncs(
         }, {
           signal: budgetRuntime.signal
         });
-        if (!response.plans.length) {
+        const plan = planForSync(new Map(response.plans.map((candidate) => [candidate.syncId, candidate])), sync);
+        if (!plan) {
           const diagnostics = response.diagnostics.map((diagnostic) => diagnostic.message).filter(Boolean);
           runs.push(missingConnectorRuntimeSyncRun(
             syncId,
@@ -303,7 +305,7 @@ export async function runConnectorBackedDataConnectionSyncs(
           ));
           continue;
         }
-        runs.push(...response.plans.map((plan) => syncRunFromPlan(plan, sync, source, context)));
+        runs.push(syncRunFromPlan(plan, sync, source, context));
         continue;
       }
 
@@ -598,9 +600,18 @@ function syncObjectRefs(sync: DataConnectionSync): string[] {
   return uniqueObjectRefs(sync.objectRefs ?? []);
 }
 
-function connectorSyncId(sync: DataConnectionSync, source: DataConnectionSource): string {
-  const virtualPrefix = `${source.id}:`;
+function connectorSyncId(sync: DataConnectionSync): string {
+  if (sync.connectorSyncId) return sync.connectorSyncId;
+  const virtualPrefix = `${sync.sourceId}:`;
   return sync.id.startsWith(virtualPrefix) ? sync.id.slice(virtualPrefix.length) : sync.id;
+}
+
+function planForSync(
+  plans: ReadonlyMap<string, DataConnectionConnectorSyncPlan>,
+  sync: DataConnectionSync
+): DataConnectionConnectorSyncPlan | undefined {
+  // A source-level object ref can return plans for several sibling syncs.
+  return plans.get(sync.id) ?? plans.get(connectorSyncId(sync));
 }
 
 function uniqueObjectRefs(objectRefs: string[]): string[] {
@@ -790,17 +801,6 @@ function summarize(runs: DataConnectionSyncRunRecord[]): DataConnectionSyncRunRe
     queued: runs.filter((run) => run.status === "queued").length,
     rows: runs.reduce((total, run) => total + (run.rows ?? 0), 0)
   };
-}
-
-function uniqueSyncIds(syncIds: string[]): string[] {
-  const seen = new Set<string>();
-  const values: string[] = [];
-  for (const syncId of syncIds.map((value) => String(value ?? "").trim()).filter(Boolean)) {
-    if (seen.has(syncId)) continue;
-    seen.add(syncId);
-    values.push(syncId);
-  }
-  return values;
 }
 
 function uniqueBlockers(blockers: string[]): string[] {

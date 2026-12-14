@@ -2,10 +2,9 @@ import { lazy, Suspense, useMemo, type ReactNode } from "react";
 import { Icon } from "@blueprintjs/core";
 import { useI18n } from "../../../i18n/context";
 import type { CodeResourceWorkspaceAdapter } from "./CodeResourceWorkspaceAdapter";
-import { CodeRepositoryIdeView } from "./CodeRepositoryIdeView";
 import type { CodeRepositoriesController } from "../controllers/core/useCodeRepositoriesController";
 import type { CodeCommand } from "./CodeCommandPalette";
-import { CodeRepositoryCodeWorkspace } from "./CodeRepositoryCodeWorkspace";
+import { CodeRepositoryCodeWorkspace, CodeWorkspaceIde } from "./CodeRepositoryCodeWorkspace";
 import { CodeRepositoryWorkspaceChromeView } from "./CodeRepositoryWorkspaceChromeView";
 import { CodeWorkspaceLoadingFallback } from "./CodeWorkspaceLoadingFallback";
 import "./CodeRepositoryWorkspace.css";
@@ -88,7 +87,7 @@ export function CodeRepositoryWorkspaceView(props:
   return <CodeRepositoryWorkspaceFrame
     chrome={<CodeRepositoryWorkspaceChromeView adapter={adapter.chrome} />}
     commands={adapter.commands} dialogs={adapter.dialogs} message={adapter.message} theme={adapter.theme}
-    content={<CodeRepositoryIdeView {...adapter.ide} />}
+    content={<CodeWorkspaceIde {...adapter.ide} />}
     status={<Suspense fallback={null}><LazyCodeStatusBar resource={adapter.status} /></Suspense>}
   />;
 }

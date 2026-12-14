@@ -557,6 +557,8 @@
   "section.datasetPreview.label": "Vista previa del conjunto de datos",
   "section.developerConsole.description": "Aplicaciones OSDK, clientes OAuth, alojamiento y permisos",
   "section.developerConsole.label": "Developer Console",
+  "section.electrical.description": "Conexiones, barras y planos",
+  "section.electrical.label": "Diseño eléctrico",
   "section.files.description": "Proyectos, carteras y activos compartidos",
   "section.files.label": "Files",
   "section.gotham.description": "Inteligencia operativa y flujos de decisión gobernados",

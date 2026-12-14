@@ -1,6 +1,6 @@
 import { AnchorButton, Button, Callout, Dialog, DialogBody } from "@blueprintjs/core";
 import { useState } from "react";
-import { useWorkspaceEdition } from "../../app/WorkspaceEdition";
+import { useWorkspaceEdition } from "../../shared/WorkspaceEdition";
 import { useI18n } from "../../i18n/context";
 import { platformMcpEndpoint } from "../../shared/platform-mcp";
 import { PlatformMcpTools } from "../developer-console/application/PlatformMcpTools";

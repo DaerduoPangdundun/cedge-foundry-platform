@@ -220,6 +220,21 @@ export function connectorPreviewRecordsResponse(
   };
 }
 
+export type ConnectorCatalogHealth<T> = T & { connectivityDeferred?: boolean };
+
+export function connectorCatalogSyncBlockers(health: ConnectorCatalogHealth<{
+  status: DataConnectionStatus;
+  configured: boolean;
+  diagnostics: string[];
+}>): string[] {
+  // A configuration-only catalog has no probe result. Keep its notice on the
+  // source, while a real partial or failed probe must still block the plan.
+  if (health.status === "ready" || (health.status === "partial" && health.configured && health.connectivityDeferred)) {
+    return [];
+  }
+  return health.diagnostics;
+}
+
 export function connectorPlanSyncResponse(
   request: DataConnectionConnectorPlanSyncRequest,
   sources: DataConnectionSource[],

@@ -57,7 +57,6 @@ import { withProjectIdQuery, withProjectResourceQuery } from "../shared/project-
 import { parseAipLogicRouteTarget } from "../shared/aip-logic-route";
 import { replaceWorkflowLineageResourceEntryRoute } from "../features/workflow-lineage/persistence/WorkflowLineageDraftSession";
 import {
-  emptyFoundryData,
   ontologyActionDetailTabForRoute,
   ontologyActionTypeRoutePath,
   ontologyAuxiliaryResourceRoutePath,
@@ -97,10 +96,7 @@ import { useWorkspaceAuth } from "./hooks/useWorkspaceAuth";
 import {AuthOperationLifetimeContext} from '../shared/authOperationLifetime';
 import { useWorkspacePreferences } from "./hooks/useWorkspacePreferences";
 import { useWorkspaceProjectContext } from "./hooks/useWorkspaceProjectContext";
-import {
-  loadWorkspaceProjectDirectory,
-  workspaceProjectDirectoryReloadDelayMs
-} from "./hooks/workspaceProjectDirectory";
+import { useWorkspaceProjectDirectory } from "./hooks/useWorkspaceProjectDirectory";
 import {
   shouldShowWorkspaceRegistryLoading,
   useWorkspaceRuntimeView
@@ -178,6 +174,15 @@ type RuntimeAssistDrawerRequest = {
 };
 
 export function FoundryWorkspaceApp() {
+  const preferences = useWorkspacePreferences();
+  const auth = useWorkspaceAuth({ i18n: preferences.i18n });
+  return <WorkspaceSession key={auth.workspaceKey} auth={auth} preferences={preferences} />;
+}
+
+function WorkspaceSession({ auth, preferences }: {
+  auth: ReturnType<typeof useWorkspaceAuth>;
+  preferences: ReturnType<typeof useWorkspacePreferences>;
+}) {
   const commitWorkspaceSelection = useMemo(() => createWorkspaceSelectionCommitter(), []);
   const workspaceDeparture = useMemo(createWorkspaceDeparture, []);
   useEffect(() => installWorkspaceHistoryDeparture(window, workspaceDeparture), [workspaceDeparture]);
@@ -223,8 +228,6 @@ export function FoundryWorkspaceApp() {
     }
   });
   const [workspaceNotice, setWorkspaceNotice] = useState<string | WorkspaceNotice | null>(null);
-  const [projectDirectoryReloadVersion, setProjectDirectoryReloadVersion] = useState(0);
-  const projectDirectoryReloadAttemptRef = useRef(0);
   const [selection, setSelection] = useState<Selection>(null);
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
@@ -243,7 +246,7 @@ export function FoundryWorkspaceApp() {
     setProductRailExpanded,
     setTheme,
     theme
-  } = useWorkspacePreferences();
+  } = preferences;
   const {
     authError,
     authLoading,
@@ -252,10 +255,7 @@ export function FoundryWorkspaceApp() {
     loadAuthSession,
     logout,
     setAuthSession
-  } = useWorkspaceAuth({
-    i18n,
-    onAuthRequired: () => setAccountOpen(false)
-  });
+  } = auth;
   const securityEnrollmentRequired = authSession?.session?.mfaEnrollmentRequired === true
     && !platformAccountMeetsAccessPolicy(authSession);
   const {
@@ -302,7 +302,6 @@ export function FoundryWorkspaceApp() {
     error,
     load,
     loadAipControl,
-    loadSectionRuntimeData,
     localDraftObjects,
     ontologyRouteDependencySettled,
     refreshActionTypeRegistry,
@@ -318,12 +317,12 @@ export function FoundryWorkspaceApp() {
     setLocalDraftObjects,
     setSavedAt
   } = useFoundryRuntimeData({
+    enabled: Boolean(authSession?.authenticated),
     projectContext,
     projectContextInitialized,
     section,
     loadRequestIdRef,
     isCurrentLoadRequest,
-    isCurrentProjectScope,
     ontologyBranchId
   });
   const [query, setQuery] = useState("");
@@ -338,11 +337,6 @@ export function FoundryWorkspaceApp() {
     target: ObjectType;
   } | null>(null);
   const sqlTableRouteSelectionKeyRef = useRef<string | null>(null);
-
-  useEffect(() => {
-    if (!authSession?.authenticated || !projectContextInitialized) return;
-    void load();
-  }, [authSession?.authenticated, ontologyBranchId, projectContext?.id, projectContextInitialized]);
 
   useEffect(() => {
     if (selection || (section !== "analysis" && section !== "pipeline")) return;
@@ -409,52 +403,13 @@ export function FoundryWorkspaceApp() {
     return () => controller.abort();
   }, [authSession?.authenticated, projectContext?.id, projectContextInitialized, section, selection]);
 
-  useEffect(() => {
-    if (!authSession?.authenticated || !projectContextInitialized || !runtimeScopeLoaded) return;
-    void loadSectionRuntimeData(section);
-  }, [authSession?.authenticated, ontologyBranchId, projectContext?.id, projectContextInitialized, runtimeScopeLoaded, section]);
-
-  useEffect(() => {
-    if (!authSession?.authenticated) return;
-    const controller = new AbortController();
-    let retryTimer: number | undefined;
-    setPlatformProjectsLoaded(false);
-    const routedProjectId = typeof window === "undefined"
-      ? null
-      : projectIdFromWorkspaceRoute(window.location.href, window.history.state);
-    void loadWorkspaceProjectDirectory(routedProjectId, { signal: controller.signal })
-      .then((projects) => {
-        if (controller.signal.aborted) return;
-        projectDirectoryReloadAttemptRef.current = 0;
-        setPlatformProjects(projects);
-        setPlatformProjectsLoaded(true);
-        setWorkspaceNotice((current) => (
-          typeof current !== "string"
-          && current?.message === i18n.t("workspace.projectDirectoryUnavailable")
-            ? null
-            : current
-        ));
-      })
-      .catch((error: unknown) => {
-        if (controller.signal.aborted) return;
-        projectDirectoryReloadAttemptRef.current += 1;
-        const delayMs = workspaceProjectDirectoryReloadDelayMs(
-          error,
-          projectDirectoryReloadAttemptRef.current
-        );
-        setWorkspaceNotice((current) => current ?? {
-          intent: "warning",
-          message: i18n.t("workspace.projectDirectoryUnavailable")
-        });
-        retryTimer = window.setTimeout(() => {
-          setProjectDirectoryReloadVersion((version) => version + 1);
-        }, delayMs);
-      });
-    return () => {
-      controller.abort();
-      if (retryTimer !== undefined) window.clearTimeout(retryTimer);
-    };
-  }, [authSession?.authenticated, i18n, projectDirectoryReloadVersion]);
+  useWorkspaceProjectDirectory({
+    enabled: Boolean(authSession?.authenticated),
+    i18n,
+    setPlatformProjects,
+    setPlatformProjectsLoaded,
+    setWorkspaceNotice
+  });
 
   const {
     activeSection,
@@ -1071,13 +1026,6 @@ export function FoundryWorkspaceApp() {
     navigateToSection(targetSection);
   }
 
-  async function handleLogout() {
-    await logout();
-    setAccountOpen(false);
-    setData(emptyFoundryData());
-    setSelection(null);
-  }
-
   function handleManagerSectionChange(nextSection: SectionId) {
     if (nextSection === "ontology") {
       setOntologyView("resources");
@@ -1602,7 +1550,7 @@ export function FoundryWorkspaceApp() {
             onNavigateSection={handleSectionChange}
             onQueryChange={setQuery}
             onRefresh={() => void load()}
-            onLogout={() => void handleLogout()}
+            onLogout={() => void logout()}
             onSaveWorkspace={() => {
               if (section === "ontology") {
                 void handleOpenOntologyReviewChanges();
@@ -1779,7 +1727,7 @@ export function FoundryWorkspaceApp() {
             onClose={() => {
               setAccountOpen(false);
             }}
-            onLogout={() => void handleLogout()}
+            onLogout={() => void logout()}
             onOpenAdministration={(target) => workspaceDeparture.run(() => openAccountAdministration(target))}
             onSessionRefresh={setAuthSession}
           />

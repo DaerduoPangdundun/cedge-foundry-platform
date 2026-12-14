@@ -6,7 +6,7 @@ import type {
   PlatformWorkflowLineageProjectionCompactResult,
   PlatformWorkflowLineageProjectionRebuildResult,
   PlatformWorkflowLineageService
-} from "../core/runtime/platform_runtime_services.js";
+} from "./workflow_lineage_contract.js";
 
 export function workflowLineageRebuildMaterializationHandler(
   workflowLineage: PlatformWorkflowLineageService

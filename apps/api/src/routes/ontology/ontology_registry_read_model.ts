@@ -37,6 +37,7 @@ import {
   ontologyRegistryWithProviderRuntimeMetadata
 } from "../../ontology/registry/ontology_runtime_metadata.js";
 import { parseOntologyProjectDatasetDataSourceId } from "../../ontology/registry/platform_ontology_dataset_sources.js";
+import { visibleOntologyEndpointResolver } from "../../ontology/registry/platform_ontology_endpoints.js";
 import type {
   OntologyRouteContext,
   OntologyRouteKernelOptions,
@@ -581,16 +582,16 @@ export async function ontologyRegistryWithProjectAccess(
   }).has("view");
   const objectTypes = ontology.objectTypes.filter((objectType) => canView("object_type", objectType.id));
   const visibleObjectTypeIds = new Set(objectTypes.map((objectType) => objectType.id));
+  const resolveEndpoint = visibleOntologyEndpointResolver(ontology.objectTypes, objectTypes);
   const links = ontology.links.filter((link) =>
-    visibleObjectTypeIds.has(link.from)
-    && visibleObjectTypeIds.has(link.to)
-    && canView("link_type", link.id)
+    canView("link_type", link.id)
+    && resolveEndpoint(link, link.from)
+    && resolveEndpoint(link, link.to)
   );
   const visibleLinkIds = new Set(links.map((link) => link.id));
   const queryPatterns = ontology.queryPatterns.filter((pattern) =>
     canView("query_pattern", pattern.id)
-    &&
-    pattern.startTypes.every((objectTypeId) => visibleObjectTypeIds.has(objectTypeId))
+    && pattern.startTypes.every((endpoint) => resolveEndpoint(pattern, endpoint))
     && pattern.traverses.every((linkId) => visibleLinkIds.has(linkId))
   );
   const sourceMappings = (ontology.sourceMappings ?? []).filter((mapping) =>

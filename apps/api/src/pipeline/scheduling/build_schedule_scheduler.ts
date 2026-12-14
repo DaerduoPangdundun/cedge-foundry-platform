@@ -1,3 +1,4 @@
+import { createPipelineSchedulerLoop, warnScheduler, type PipelineSchedulerOptions } from "./pipeline_scheduler_loop.js";
 import { randomUUID } from "node:crypto";
 import type {
   PipelineBuildSchedulePendingRunRecord,
@@ -36,7 +37,7 @@ type PipelineScheduleScope = ResolvedPlatformTenantScope & PlatformProjectAccess
   resourceType: "data-pipeline";
 };
 
-export interface PipelineBuildScheduleSchedulerTimer { unref?: () => void }
+export type { PipelineSchedulerTimer as PipelineBuildScheduleSchedulerTimer } from "./pipeline_scheduler_loop.js";
 
 export interface PipelineBuildScheduleSchedulerRun {
   runId: string;
@@ -85,7 +86,7 @@ export interface PipelineBuildScheduleScheduler {
   status(): PipelineBuildScheduleSchedulerStatus;
 }
 
-export interface PipelineBuildScheduleSchedulerOptions {
+export interface PipelineBuildScheduleSchedulerOptions extends PipelineSchedulerOptions {
   projects: PlatformProjectService;
   pipeline: Pick<PlatformPipelineService, "schedules" | "deployWorkspace">;
   dataConnection: Pick<PlatformDataConnectionService, "registry">;
@@ -96,13 +97,7 @@ export interface PipelineBuildScheduleSchedulerOptions {
     schedule: PipelineBuildScheduleRecord,
     actor: string
   ) => Promise<PipelineBuildScheduleRuntimePersistenceResult>;
-  runExclusive?: <T>(task: () => Promise<T>) => Promise<T>;
-  intervalMs?: number;
   limit?: number;
-  now?: () => Date;
-  logger?: Pick<Console, "warn">;
-  setTimer?: (callback: () => void, ms: number) => PipelineBuildScheduleSchedulerTimer;
-  clearTimer?: (timer: PipelineBuildScheduleSchedulerTimer) => void;
 }
 
 export function createPipelineBuildScheduleScheduler(
@@ -112,21 +107,6 @@ export function createPipelineBuildScheduleScheduler(
   const limit = bounded(options.limit, 1, 100, DEFAULT_LIMIT);
   const now = options.now ?? (() => new Date());
   const logger = options.logger ?? console;
-  const runExclusive = options.runExclusive ?? (async (task) => await task());
-  const setTimer = options.setTimer ?? ((callback, ms) => setTimeout(callback, ms));
-  const clearTimer = options.clearTimer ?? ((timer) => clearTimeout(timer as ReturnType<typeof setTimeout>));
-  let started = false;
-  let running = false;
-  let timer: PipelineBuildScheduleSchedulerTimer | undefined;
-  let ticks = 0;
-  let completedTicks = 0;
-  let emptyTicks = 0;
-  let failedTicks = 0;
-  let skippedTicks = 0;
-  let lastStartedAt: string | undefined;
-  let lastFinishedAt: string | undefined;
-  let lastError: string | undefined;
-  let lastRun: PipelineBuildScheduleSchedulerRun | undefined;
 
   async function execute(startedAt: string): Promise<PipelineBuildScheduleSchedulerRun> {
     const resources = await listPipelineResources(options.projects, options.tenant);
@@ -176,16 +156,20 @@ export function createPipelineBuildScheduleScheduler(
     for (const { resource, schedules } of scheduleEntries) {
       if (remaining <= 0) break;
       const scope = scheduleScope(resource, options.tenant);
-      try {
-        if (!schedules.some((schedule) => schedule.enabled)) continue;
-        const registry = await options.dataConnection.registry(pipelineCatalogAccess(scope, { ...resource, resourceType: "data-pipeline" }));
-        const scopedEventContext = { ...eventContext, parentUpdatedAtByResourceId: resource.parentUpdatedAtByResourceId };
-        for (const schedule of schedules) {
+      const scopedEventContext = { ...eventContext, parentUpdatedAtByResourceId: resource.parentUpdatedAtByResourceId };
+      // Share a single lookup, including its failure, only within this resource and tick.
+      const loadRegistry = async () => options.dataConnection.registry(
+        pipelineCatalogAccess(scope, { ...resource, resourceType: "data-pipeline" })
+      );
+      let registry: ReturnType<typeof loadRegistry> | undefined;
+      for (const schedule of schedules) {
+        if (!schedule.enabled) continue;
+        try {
           const decision = schedule.pendingRun
             ? pipelineScheduleDecisionFromPendingRun(schedule.pendingRun)
             : pipelineScheduleDecision(
               schedule,
-              registry,
+              needsRegistry(schedule.trigger) ? await (registry ??= loadRegistry()) : undefined,
               now().toISOString(),
               resource.logicUpdatedAt,
               scopedEventContext
@@ -305,7 +289,7 @@ export function createPipelineBuildScheduleScheduler(
                 error: message
               }), ACTOR);
             } catch (persistenceError) {
-              logger.warn(`[pipeline-build-scheduler] failed to persist schedule result: ${errorMessage(persistenceError)}`);
+              warnScheduler(logger, `[pipeline-build-scheduler] failed to persist schedule result: ${errorMessage(persistenceError)}`);
             }
             run.failed += 1;
             run.results.push({
@@ -350,7 +334,7 @@ export function createPipelineBuildScheduleScheduler(
             });
           } catch (error) {
             const message = `deployment ${deployed.deployment.executionId} completed but schedule completion was not persisted: ${errorMessage(error)}`;
-            logger.warn(`[pipeline-build-scheduler] ${message}`);
+            warnScheduler(logger, `[pipeline-build-scheduler] ${message}`);
             run.failed += 1;
             run.results.push({
               projectId: resource.projectId,
@@ -361,91 +345,32 @@ export function createPipelineBuildScheduleScheduler(
               error: message
             });
           }
+        } catch (error) {
+          run.failed += 1;
+          run.results.push({
+            projectId: resource.projectId,
+            resourceId: resource.resourceId,
+            scheduleId: schedule.scheduleId,
+            status: "failed",
+            error: errorMessage(error)
+          });
         }
-      } catch (error) {
-        run.failed += 1;
-        run.results.push({
-          projectId: resource.projectId,
-          resourceId: resource.resourceId,
-          status: "failed",
-          error: errorMessage(error)
-        });
       }
     }
     run.finishedAt = now().toISOString();
     return run;
   }
 
-  async function runOnce() {
-    const startedAt = now().toISOString();
-    if (running) {
-      skippedTicks += 1;
-      return { status: "skipped" as const, reason: "already_running" as const, startedAt };
-    }
-    running = true;
-    ticks += 1;
-    lastStartedAt = startedAt;
-    try {
-      const run = await runExclusive(() => execute(startedAt));
-      lastRun = run;
-      lastFinishedAt = run.finishedAt;
-      lastError = undefined;
-      if (run.due === 0 && run.failed === 0) emptyTicks += 1;
-      else if (run.failed > 0) failedTicks += 1;
-      else completedTicks += 1;
-      return run;
-    } catch (error) {
-      if (isLeaseUnavailable(error)) {
-        skippedTicks += 1;
-        return { status: "skipped" as const, reason: "lease_unavailable" as const, startedAt };
-      }
-      failedTicks += 1;
-      lastError = errorMessage(error);
-      logger.warn(`[pipeline-build-scheduler] run failed: ${lastError}`);
-      throw error;
-    } finally {
-      running = false;
-    }
-  }
-
-  function scheduleNext(): void {
-    if (!started || timer) return;
-    timer = setTimer(() => {
-      timer = undefined;
-      void runOnce().catch(() => undefined).finally(scheduleNext);
-    }, intervalMs);
-    timer.unref?.();
-  }
-
+  const loop = createPipelineSchedulerLoop(options, {
+    intervalMs, firstRun: "delayed", execute,
+    failureLabel: "[pipeline-build-scheduler] run failed",
+    classify: run => run.failed > 0 ? "failed" : run.due === 0 ? "empty" : "completed"
+  });
   return {
-    start: () => {
-      if (started) return;
-      started = true;
-      scheduleNext();
-    },
-    stop: () => {
-      started = false;
-      if (timer) {
-        clearTimer(timer);
-        timer = undefined;
-      }
-    },
-    runOnce,
-    status: () => ({
-      started,
-      running,
-      intervalMs,
-      limit,
-      ticks,
-      completedTicks,
-      emptyTicks,
-      failedTicks,
-      skippedTicks,
-      ...(lastStartedAt ? { lastStartedAt } : {}),
-      ...(lastFinishedAt ? { lastFinishedAt } : {}),
-      ...(lastError ? { lastError } : {}),
-      ...(lastRun ? { lastRun } : {})
-    })
+    start: loop.start,
+    stop: loop.stop,
+    runOnce: loop.runOnce,
+    status: () => ({ ...loop.status(), limit, emptyTicks: loop.emptyTicks })
   };
 }
 
@@ -590,6 +515,11 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+function needsRegistry(trigger: PipelineBuildScheduleRecord["trigger"]): boolean {
+  return trigger.kind === "parent_update"
+    || (trigger.kind === "compound" && trigger.triggers.some(needsRegistry));
+}
+
 function pipelineScheduleDecisionFromPendingRun(
   pendingRun: PipelineBuildSchedulePendingRunRecord
 ): Extract<PipelineScheduleDecision, { status: "due" }> {
@@ -608,8 +538,4 @@ function pipelineScheduleDecisionFromPendingRun(
       ? { observedTriggerAtByIndex: pendingRun.observedTriggerAtByIndex }
       : {})
   };
-}
-
-function isLeaseUnavailable(error: unknown): boolean {
-  return error instanceof Error && /advisory lock|lease unavailable|lock unavailable/i.test(error.message);
 }

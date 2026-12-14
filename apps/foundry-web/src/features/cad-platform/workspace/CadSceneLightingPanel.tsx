@@ -1,3 +1,4 @@
+import {HiddenFilePicker} from "../../../components/HiddenFilePicker";
 import "../../../styles/vendor/blueprint-deferred-forms.scss";
 import {Button, Callout, Checkbox, HTMLSelect, InputGroup, Spinner} from '@blueprintjs/core';
 import {lazy, Suspense, useEffect, useRef, useState} from 'react';
@@ -186,7 +187,7 @@ export function CadSceneLightingPanel({locale, editor}: {locale: string; editor:
             <SceneNumber label={zh ? '光束角 (°)' : 'Beam angle (°)'} value={light.angle} limits={cadLightingLimits.angle} disabled={disabled} onChange={angle => updateLight({...light, angle})}/>
             <SceneNumber label={zh ? '光束边缘过渡' : 'Beam blend'} value={light.blend} limits={cadLightingLimits.blend} disabled={disabled} onChange={blend => updateLight({...light, blend})}/>
           </>}
-          {(light.kind === 'point' || light.kind === 'spot') && <CadLightIesPanel zh={zh} profile={ies} disabled={disabled}
+          {(light.kind === 'point' || light.kind === 'spot') && <CadLightIesPanel locale={locale} profile={ies} disabled={disabled}
             onChange={(profile,label) => updateLight({...light,ies:profile},label)}/>}
           {light.kind === 'area' && area && <>
             <label className="cad-scene-field">
@@ -227,11 +228,7 @@ export function CadSceneLightingPanel({locale, editor}: {locale: string; editor:
           {world && <Button small minimal icon="cross" aria-label={zh ? '移除世界环境' : 'Remove environment'} disabled={disabled || uploading}
             onClick={() => commit({...lighting, world:null},zh ? '移除环境光' : 'Remove environment')}/>}
         </div>
-        <input type="file" accept=".hdr" hidden ref={fileInput} onChange={event => {
-          const file = event.currentTarget.files?.[0];
-          event.currentTarget.value = '';
-          if (file && !disabled && !uploading) void loadImage(file);
-        }}/>
+        <HiddenFilePicker inputRef={fileInput} accept=".hdr" disabled={disabled || uploading} onFile={loadImage} />
         {world && <>
           <SceneNumber label={zh ? '环境光强度' : 'Environment intensity'} value={world.intensity} limits={cadLightingLimits.environmentIntensity}
             disabled={disabled || uploading} onChange={intensity => commit({...lighting, world:{...world, intensity}})}/>

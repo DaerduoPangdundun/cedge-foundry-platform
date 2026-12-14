@@ -51,6 +51,7 @@ const homeTones: readonly HomeTone[] = ["blue", "teal", "orange", "green", "ambe
 
 const fallbackRecommendedApps: RecommendedApp[] = [
   { icon: "folder-open", labelKey: "home.appProjectsFiles", tone: "blue", section: "files" },
+  { icon: "flash", labelKey: "section.electrical.label", tone: "teal", section: "electrical" },
   { icon: "cube", labelKey: "section.cad.label", tone: "teal", section: "cad" },
   { icon: "database", labelKey: "section.dataConnection.label", tone: "orange", section: "dataConnection" },
   { icon: "flow-linear", labelKey: "home.appPipelineBuilder", tone: "teal", section: "pipeline" },
@@ -212,9 +213,12 @@ export function buildRecommendedApps(
     if (cadAvailable && !apps.some((app) => app.section === "cad")) {
       apps.splice(1, 0, { id: "section-cad", icon: "cube", label: i18n.t("section.cad.label"), tone: "teal", section: "cad" });
     }
+    if (cadAvailable && !apps.some(app => app.section === "electrical")) {
+      apps.splice(2, 0, { id: "section-electrical", icon: "flash", label: i18n.t("section.electrical.label"), tone: "teal", section: "electrical" });
+    }
     return apps;
   }
-  return fallbackRecommendedApps.filter((app) => app.section !== "cad" || cadAvailable).map((app) => ({
+  return fallbackRecommendedApps.filter((app) => (app.section !== "cad" && app.section !== "electrical") || cadAvailable).map((app) => ({
     id: app.labelKey,
     icon: app.icon,
     label: i18n.t(app.labelKey),

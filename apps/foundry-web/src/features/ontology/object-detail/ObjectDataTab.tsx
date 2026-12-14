@@ -16,6 +16,7 @@ import {
   conflictStrategyFor,
   conflictResolutionFor,
   datasourceTimestampProperties,
+  mappingTargetsObject,
   objectEditPolicyIssues,
   objectTypeEditPolicyRevision,
   objectUserEditPolicy,
@@ -88,8 +89,8 @@ export function ObjectDataTab({
     ? objectEditPolicyIssues(objectType, policy, sourceMappings)
     : [];
   const mappedDatasourceIds = useMemo(() => new Set(sourceMappings
-    .filter((mapping) => mapping.targetObjectTypeId === objectType.id)
-    .map((mapping) => mapping.dataSourceId)), [objectType.id, sourceMappings]);
+    .filter((mapping) => mappingTargetsObject(mapping, objectType))
+    .map((mapping) => mapping.dataSourceId)), [objectType, sourceMappings]);
   const configuredDatasourceIds = new Set(objectType.dataSources ?? []);
   const datasourceCandidates = useMemo(() => {
     const query = datasourceQuery.trim().toLocaleLowerCase();

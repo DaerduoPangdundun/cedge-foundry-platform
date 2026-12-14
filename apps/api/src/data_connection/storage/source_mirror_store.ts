@@ -455,6 +455,16 @@ export async function writeDataConnectionSourceMirrorCheckpoint(
   return checkpoint;
 }
 
+function committedMirrorPosition(run: DataConnectionSourceMirrorRunRecord) {
+  // The history record can contain attempted progress. Only a completed run publishes it.
+  const completed = run.status === "completed";
+  const checkpoint = (completed ? run.checkpointAfter?.trim() : undefined) || run.checkpointBefore?.trim();
+  return {
+    ...(checkpoint ? { checkpoint } : {}),
+    ...(completed && run.watermark ? { watermark: run.watermark } : {})
+  };
+}
+
 export function dataConnectionSourceMirrorFromRun(
   run: DataConnectionSourceMirrorRunRecord
 ): DataConnectionSourceMirrorRecord {
@@ -472,8 +482,7 @@ export function dataConnectionSourceMirrorFromRun(
     status: mirrorStatusFromRunStatus(run.status),
     ...(run.targetDatasetId ? { targetDatasetId: run.targetDatasetId } : {}),
     ...(run.targetObjectTypeId ? { targetObjectTypeId: run.targetObjectTypeId } : {}),
-    ...(run.checkpointAfter ?? run.checkpointBefore ? { checkpoint: run.checkpointAfter ?? run.checkpointBefore } : {}),
-    ...(run.watermark ? { watermark: run.watermark } : {}),
+    ...committedMirrorPosition(run),
     ...(run.schemaVersion ? { schemaVersion: run.schemaVersion } : {}),
     ...(run.schemaDigest ? { schemaDigest: run.schemaDigest } : {}),
     lastRunId: run.runId,
@@ -497,7 +506,7 @@ export function dataConnectionSourceMirrorCheckpointFromRun(
 ): DataConnectionSourceMirrorCheckpointRecord {
   const successful = run.status === "completed";
   const failed = run.status === "failed";
-  const checkpoint = run.checkpointAfter ?? run.checkpointBefore;
+  const position = committedMirrorPosition(run);
   return {
     checkpointId: `source-mirror-checkpoint:${run.mirrorId}`,
     mirrorId: run.mirrorId,
@@ -511,9 +520,8 @@ export function dataConnectionSourceMirrorCheckpointFromRun(
     status: checkpointStatusFromRunStatus(run.status),
     ...(run.targetDatasetId ? { targetDatasetId: run.targetDatasetId } : {}),
     ...(run.targetObjectTypeId ? { targetObjectTypeId: run.targetObjectTypeId } : {}),
-    ...(checkpoint ? { checkpoint } : {}),
-    ...(run.watermark ? { watermark: run.watermark } : {}),
-    ...(failed && (run.checkpointBefore ?? checkpoint) ? { replayFromCheckpoint: run.checkpointBefore ?? checkpoint } : {}),
+    ...position,
+    ...(failed && position.checkpoint ? { replayFromCheckpoint: position.checkpoint } : {}),
     ...(failed && (run.errorMessage ?? run.errorCode) ? { replayReason: run.errorMessage ?? run.errorCode } : {}),
     ...(run.schemaVersion ? { schemaVersion: run.schemaVersion } : {}),
     ...(run.schemaDigest ? { schemaDigest: run.schemaDigest } : {}),

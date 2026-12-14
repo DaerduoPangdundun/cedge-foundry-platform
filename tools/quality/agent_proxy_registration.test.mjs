@@ -5,7 +5,7 @@ import {once} from "node:events";
 import {createHash} from "node:crypto";
 import {setTimeout as pause} from "node:timers/promises";
 import {WebSocketServer} from "ws";
-import {startDataConnectionAgentProxy} from "../../apps/connectors/src/agent_proxy.ts";
+import {agentProxyWebSocketUrl,startDataConnectionAgentProxy} from "../../apps/connectors/src/agent_proxy.ts";
 import {createDataConnectionAgentProxyHub} from "../../apps/api/src/data_connection/egress/agent_proxy_hub.ts";
 import {attachDataConnectionAgentProxyWebSocketServer} from "../../apps/api/src/data_connection/egress/agent_proxy_websocket_server.ts";
 
@@ -82,4 +82,70 @@ test("an established Agent reconnects after transport loss and stops on close", 
   }
   await pause(80);
   assert.equal(count,2);
+});
+
+test("secure WebSocket endpoints stay secure and unsupported schemes fail early", () => {
+  assert.equal(new URL(agentProxyWebSocketUrl("wss://example.test")).protocol,"wss:");
+  assert.throws(()=>agentProxyWebSocketUrl("ftp://example.test"),/protocol/);
+});
+
+test("platform pings renew the Agent lease and a silent peer triggers reconnection", {timeout:5000},async t=>{
+  const {server,options}=await serverFor(t);
+  const ws=new WebSocketServer({server});
+  let first,count=0;
+  ws.on("connection",socket=>{
+    count++;
+    first??=socket;
+    socket.once("message",()=>socket.send(JSON.stringify({kind:"data_connection_agent_proxy_accepted",
+      protocolVersion:"1",agentId,connectedAt:new Date().toISOString(),heartbeatIntervalMs:150})));
+  });
+  const proxy=await startDataConnectionAgentProxy(options);
+  try {
+    for(let i=0;i<6;i++){
+      await pause(100);
+      assert.equal(count,1);
+      const pong=once(first,"message",{signal:AbortSignal.timeout(800)});
+      first.send(JSON.stringify({kind:"data_connection_agent_proxy_ping",nonce:String(i),generatedAt:new Date().toISOString()}));
+      assert.equal(JSON.parse((await pong)[0]).nonce,String(i));
+    }
+    await once(ws,"connection",{signal:AbortSignal.timeout(2000)});
+    assert.equal(count,2);
+  } finally {
+    await proxy.close();
+    ws.close();
+  }
+});
+
+test("a server policy close stops reconnects even without a rejection frame", {timeout:3000},async t=>{
+  const {server,options}=await serverFor(t);
+  const ws=new WebSocketServer({server});
+  let count=0,first;
+  ws.on("connection",socket=>{
+    first??=socket;
+    count++;
+    socket.once("message",()=>socket.send(JSON.stringify({kind:"data_connection_agent_proxy_accepted",
+      protocolVersion:"1",agentId,connectedAt:new Date().toISOString(),heartbeatIntervalMs:10000})));
+  });
+  const proxy=await startDataConnectionAgentProxy(options);
+  try {
+    first.close(1008,"Registration expired.");
+    await once(first,"close");
+    await pause(140);
+    assert.equal(proxy.connected,false);
+    assert.equal(count,1);
+  } finally {
+    await proxy.close();
+    ws.close();
+  }
+});
+
+test("an invalid heartbeat interval cannot install a hot timer", {timeout:3000},async t=>{
+  const {server,options}=await serverFor(t);
+  const ws=new WebSocketServer({server});
+  t.after(()=>ws.close());
+  ws.on("connection",socket=>{
+    socket.once("message",()=>socket.send(JSON.stringify({kind:"data_connection_agent_proxy_accepted",
+      protocolVersion:"1",agentId,connectedAt:new Date().toISOString(),heartbeatIntervalMs:2147483647})));
+  });
+  await assert.rejects(startDataConnectionAgentProxy(options),/closed before registration/);
 });

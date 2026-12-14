@@ -1,7 +1,7 @@
 import { Button, Callout, DialogBody, Icon } from "@blueprintjs/core";
 import { useLayoutEffect, useRef } from "react";
 import { LocalizedDialog } from "../../components/LocalizedDialog";
-import { useWorkspaceEdition } from "../../app/WorkspaceEdition";
+import { useWorkspaceEdition } from "../../shared/WorkspaceEdition";
 import { useI18n } from "../../i18n/context";
 import type { PlatformAuthSessionResponse } from "../../shared/types";
 import { AccountSettingsNavigation } from "./account-settings/AccountSettingsNavigation";

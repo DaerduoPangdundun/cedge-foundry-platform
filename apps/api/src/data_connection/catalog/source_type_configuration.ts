@@ -39,6 +39,9 @@ export function sourceTypeEgressSupport(sourceType: DataConnectionSourceType): D
 }
 
 function sourceTypeConfigurationFields(sourceType: DataConnectionSourceType): DataConnectionSourceConfigurationField[] {
+  if (sourceType.id === "gmsh-elmer") return [
+    requiredField("studySha256", "Study SHA-256", "string", "Use the digest of the approved study for this project.")
+  ];
   if (sourceType.id === "public-web-knowledge") return [
     requiredField("endpoint","Web connector service URL","string","Endpoint of the independently running Foundry connector service."),
     requiredField("crawlConfigJson","Web collection configuration (JSON)","string","Approved HTTPS seeds/origins, maximum pages/depth, delay, page byte limit and chunk size.")
@@ -280,6 +283,7 @@ function sourceTypeConfigurationFields(sourceType: DataConnectionSourceType): Da
 }
 
 function sourceTypeCredentialModes(sourceType: DataConnectionSourceType) {
+  if (sourceType.id === "gmsh-elmer") return [{id:"none",label:"Service credentials managed by Foundry",fields:[]}];
   if (sourceType.id === "public-web-knowledge") return [{id:"none",label:"Public websites (no source credentials)",fields:[]}];
   if (sourceType.id === "amazon-s3") {
     return [

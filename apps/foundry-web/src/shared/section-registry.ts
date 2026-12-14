@@ -215,6 +215,17 @@ export const sectionDefs: SectionDefinition[] = [
     collapseProductRail: true
   },
   {
+    id: "electrical",
+    labelKey: "section.electrical.label",
+    descriptionKey: "section.electrical.description",
+    icon: "flash",
+    category: "applications",
+    layout: "platform",
+    capabilities: ["core.projects", "core.tools"],
+    aliases: ["electrical-design"],
+    collapseProductRail: true
+  },
+  {
     id: "map",
     labelKey: "section.map.label",
     descriptionKey: "section.map.description",
@@ -289,7 +300,7 @@ export const allSectionIds: SectionId[] = sectionDefs.map((section) => section.i
 const projectRequiredSections = new Set<SectionId>([
   "ontology", "aipLogic", "agentStudio", "notepad", "dataConnection", "pipeline",
   "modelStudio", "sqlStudio", "workflowLineage", "vertex", "machinery", "analysis",
-  "workshop", "cad", "objectExplorer", "code"
+  "workshop", "cad", "electrical", "objectExplorer", "code"
 ]);
 
 export function sectionRequiresProject(section: SectionId): boolean {
@@ -312,6 +323,7 @@ export const productRailSectionIds: SectionId[] = [
   "analysis",
   "workshop",
   "cad",
+  "electrical",
   "map",
   "resourceManagement",
   "objectExplorer",
@@ -331,6 +343,7 @@ export const localRuntimeSectionFallbackIds: SectionId[] = [
   "notepad",
   "developerConsole",
   "cad",
+  "electrical",
   "map",
   "objectExplorer",
   "modelStudio",

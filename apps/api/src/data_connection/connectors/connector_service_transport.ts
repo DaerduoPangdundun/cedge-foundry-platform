@@ -546,7 +546,7 @@ function isConnectorResponse(value: unknown, request: DataConnectionConnectorReq
     && typeof response.ok === "boolean";
 }
 
-function transportFailureResponse(
+export function transportFailureResponse(
   request: DataConnectionConnectorRequest,
   code: string,
   message: string,

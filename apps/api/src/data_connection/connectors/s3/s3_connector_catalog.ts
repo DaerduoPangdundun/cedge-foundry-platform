@@ -1,4 +1,5 @@
 import type { DataConnectionConnectorCatalog } from "../adapter.js";
+import { connectorCatalogSyncBlockers, type ConnectorCatalogHealth } from "../connector_adapter_helpers.js";
 import type { S3HealthProbe } from "./s3_connector_client.js";
 import {
   S3_AGENT_ID,
@@ -12,9 +13,9 @@ import { publicRuntimeEndpoint } from "../../catalog/public_connection_metadata.
 export function s3DataConnectionConnectorCatalog(
   generatedAt: string,
   config: S3SourceConfig,
-  health: S3HealthProbe
+  health: ConnectorCatalogHealth<S3HealthProbe>
 ): DataConnectionConnectorCatalog {
-  const blockers = health.status === "ready" ? [] : health.diagnostics;
+  const blockers = connectorCatalogSyncBlockers(health);
   const endpoint = publicRuntimeEndpoint(config.publicEndpoint);
   return {
     sourceTypes: [],

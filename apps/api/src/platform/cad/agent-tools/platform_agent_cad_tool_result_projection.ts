@@ -5,9 +5,7 @@ import { CAD_FAILURE_SEMANTICS } from "../../../core/runtime/cad/cad_failure_sem
 import {cadPartialInspectionForModel} from "./platform_agent_cad_partial_inspection.js";
 import {cadCompleteSourceForModel} from "./platform_agent_cad_complete_source_projection.js";
 import {cadInspectionSourceTextEvidence} from "./platform_agent_cad_source_text_evidence.js";
-import {sourceBomModelPacket} from "./platform_agent_source_bom_model_packet.js";
-import {sourceBomRowForModel} from "./platform_agent_bom_evidence_contract.js";
-import {electricalReviewModelPacket,electricalReviewRowForModel,isElectricalReviewSchema} from "./platform_agent_electrical_review_model_packet.js";
+import { electricalModelProjection } from "../../electrical-design/electrical_agent.js";
 import type { AgentToolCallPreview } from "../../agents/runtime/platform_agent_runtime_types.js";
 import { cadLayerDiscoveryForModel } from "./platform_agent_cad_layer_discovery.js";
 import { cadGeometryEvidenceForModel } from "./platform_agent_cad_geometry_evidence.js";
@@ -658,7 +656,7 @@ export function cadToolCallResultForModel(
     return other;
   }
   const electrical=recordValue(recordValue(call.resultPreview).sourceElectricalReview);
-  if(electrical.status==="read"&&isElectricalReviewSchema(electrical.schema)){
+  if(electrical.status==="read"&&electricalModelProjection(electrical.schema)?.kind === "review"){
     const evidence=cadToolCallResultCoreForModel({...call,resultRef:undefined,
       resultPreview:{...electrical,drawing:recordValue(call.resultPreview).drawing}},baseBudget,Math.max(1_800,limit-2_000));
     const sourceElectricalReviewEvidence={baseResultPath:"sourceElectricalReview",...recordValue(evidence.resultPreview)};
@@ -684,7 +682,7 @@ export function cadToolCallResultForModel(
     }
   }
   const parts=recordValue(recordValue(call.resultPreview).sourcePartsList);
-  if(parts.status==="read"&&["eplan-source-parts-list-draft-v1","cad-text-source-parts-list-draft-v1"].includes(String(parts.schema))){
+  if(parts.status==="read"&&electricalModelProjection(String(parts.schema))?.kind === "parts"){
     const bom=cadToolCallResultCoreForModel({...call,resultRef:undefined,resultPreview:{...parts,drawing:recordValue(call.resultPreview).drawing}},baseBudget,Math.min(24_000,Math.max(1_800,limit-4_000)));
     const sourcePartsListEvidence={baseResultPath:"sourcePartsList",...recordValue(bom.resultPreview)};
     const reserved=jsonCharCount(sourcePartsListEvidence)+40;
@@ -790,8 +788,8 @@ function compactCadToolCallResultForModel(
   baseBudget: ToolResultModelBudget,
   sharedPayloadLimit?: number
 ): Record<string, unknown> {
-  const payloadCeiling=call.name==="agent.cad"&&recordValue(call.resultPreview).schema==="cad-electrical-terminal-fields-review-v1"
-    ?Math.min(baseBudget.maxPayloadChars,6000):baseBudget.maxPayloadChars;
+  const projection = call.name === "agent.cad" ? electricalModelProjection(recordValue(call.resultPreview).schema) : undefined;
+  const payloadCeiling = Math.min(baseBudget.maxPayloadChars, projection?.maxPayloadChars ?? baseBudget.maxPayloadChars);
   const budget = {
     ...baseBudget,
     maxPayloadChars: sharedPayloadLimit === undefined
@@ -814,9 +812,6 @@ function compactCadToolCallResultForModel(
   if(directory)return directory;
   const textWindow=compactCadTextWindowForModel(payload,cadResult,budget.maxPayloadChars);
   if(textWindow)return textWindow;
-  const sourcePartsList = cadResult.schema === "eplan-source-parts-list-draft-v1"
-    || cadResult.schema === "cad-text-source-parts-list-draft-v1";
-  const sourceElectricalReview=isElectricalReviewSchema(cadResult.schema);
   if (cadResult.operation === "prepare_boq" && Array.isArray(cadResult.lines)) {
     return preparedCadBoqForModel(payload, cadResult, budget.maxPayloadChars);
   }
@@ -828,14 +823,14 @@ function compactCadToolCallResultForModel(
       sceneArtifacts: recordArrayForModel(cadResult.artifacts).slice(0, 8).map((artifact) => selectedRecordFields(artifact, ["kind", "drawingId", "fileName", "complete", "completenessScope", "reachableEntityCount", "displayOnly", "quantityEligible", "partialReasonCode", "partialReasonSha256"])),
       deferredEvidence: "Other inspection inventories remain in the sealed result and can be queried when needed."
     } };
-    if (!sourcePartsList && !sourceElectricalReview && jsonCharCount(direct) <= budget.maxPayloadChars) return direct;
+    if (!projection && jsonCharCount(direct) <= budget.maxPayloadChars) return direct;
   }
   // Small table results already fit the context. Preserve their exact fields,
   // including geometry and identifiers, instead of projecting them a second time.
   if (cadResult.operation === "query_evidence" || cadResult.operation === "measure" || cadResult.operation === "boq_candidates") {
     const direct = { ...payload, resultPreview: cadResult.operation === "boq_candidates"
       ? {...cadResult, scopeSemantics: CAD_BOQ_SCOPE_SEMANTICS} : call.resultPreview };
-    if (!sourcePartsList && !sourceElectricalReview && jsonCharCount(direct) <= budget.maxPayloadChars) return direct;
+    if (!projection && jsonCharCount(direct) <= budget.maxPayloadChars) return direct;
   }
   if (cadResult.operation === "boq_candidates") {
     // Keep source identities intact, and paginate both lists independently.
@@ -855,11 +850,7 @@ function compactCadToolCallResultForModel(
       "scope", "partsListRowCount", "unresolvedLineCount", "requiresHumanReview", "resolvedCandidateSource",
       "configurationNoteCount", "configurationNotesTruncated", "sourceSnapshots"]);
     const deferEvidence = (row: Record<string, unknown>, field: string, index: number) => {
-      if (cadResult.schema === "eplan-source-parts-list-draft-v1"||cadResult.schema === "cad-text-source-parts-list-draft-v1") {
-        return sourceBomRowForModel(row,field,index);
-      }
-      if(sourceElectricalReview)return electricalReviewRowForModel(row,field,index,
-        payload.resultRef ? budget.maxPayloadChars / 2 : undefined);
+      if (projection) return projection.row(row, field, index, payload.resultRef ? budget.maxPayloadChars / 2 : undefined);
       if (row.unit === "cad_reference_count" && typeof row.sourceSummaryId === "string") {
         // Keep the complete source identity and count; move repeated policy text,
         // full query and member evidence to the addressable sealed row.
@@ -891,20 +882,7 @@ function compactCadToolCallResultForModel(
         .map(family => selectedRecordFields(family, ["sourceTable", "quantityInterpretation", "blockedScope"]))} : {}), lines, blocked,
       // Keep interpretation limits outside recursive truncation, even when
       // coverage, repeated row policy and scope summaries must be deferred.
-      scopeSemantics: sourcePartsList ? {
-        interpretation: "source_authored_parts_list_not_approved_installation_or_procurement_bom",
-        repeatedReferencesAreNotUniqueDeviceIdentities: true,
-        catalogueValidation: "source_text_only_not_manufacturer_validated",
-        unknownQuantityAndCatalogueRemainNull: true,
-        crossScopeQuantitiesAdditive: false
-      } : CAD_BOQ_SCOPE_SEMANTICS,
-      ...(sourcePartsList ? {drawing: selectedRecordFields(recordValue(cadResult.drawing), ["id", "name", "fileId", "sourceScope"]),
-        ...(Array.isArray(cadResult.sourceTablesEvidence) && cadResult.sourceTablesEvidence.length ? {tableEvidence: {
-          recordCount: cadResult.sourceTablesEvidence.length, resultPath: "sourceTablesEvidence"
-        }} : {}),
-        ...(Array.isArray(cadResult.configurationNotes) ? {configurationNotesEvidence: {
-          recordCount: cadResult.configurationNotes.length, resultPath: "configurationNotes", rowBindingEstablished: false
-        }} : {})} : {}),
+      ...(projection?.kind === "parts" ? projection.context(cadResult) : {scopeSemantics: CAD_BOQ_SCOPE_SEMANTICS}),
       page: { ...(lean ? selectedRecordFields(page, ["offset", "totalRows", "snapshotId"]) : page), returnedRows: lines.length,
         nextOffset: lines.length < lineCount ? Number(page.offset ?? 0) + lines.length : page.nextOffset },
       ...(cadResult.blockedPage ? { blockedPage: { ...(lean ? selectedRecordFields(blockedPage, ["offset", "totalRows",
@@ -919,20 +897,7 @@ function compactCadToolCallResultForModel(
           .filter(key => Object.hasOwn(cadResult, key))}) : {
         modelVisibleLineCount: lines.length, modelOmittedLineCount: lineCount - lines.length,
         modelVisibleBlockedCount: blocked.length, modelOmittedBlockedCount: blockedCount - blocked.length}),
-      instruction: cadResult.schema === "eplan-source-parts-list-draft-v1"||cadResult.schema === "cad-text-source-parts-list-draft-v1"
-        ? "Source-authored electrical parts-list drafts, not inferred equipment counts or an approved procurement BOM. Preserve separate source rows with the same tag; unknown catalogue fields stay null. Full list: follow both nextOffset cursors with expectedSnapshotId=page.snapshotId. Field witnesses: fieldEvidenceResultPath in the sealed result."
-        : cadResult.schema === "cad-electrical-terminal-fields-review-v1"
-        ? "Source terminal-property records only. Each row binds fields to its own native entity. A displayed tag does not prove full device identity. Keep level zero, blank identity and unsplit multi-point text as source values, never quantities or connectivity. Locations and property witnesses remain in the sealed row. Follow page.nextOffset with expectedSnapshotId for the requested record scope."
-        : cadResult.schema === "cad-electrical-schematic-review-v1"
-        ? "Electrical schematic reference review only. nativeReferenceCount counts authored appearances, never physical devices. candidateQuantity and deviceTag are unresolved. sourceDisplayedTag is a source display label, not full device identity. Technical characteristics are not short device tags. Preserve exported full/identifying DT fields separately. Terminals, field witnesses and raw cross references remain in referencesResultPath. sourceTitleBlocks/configurationNotes in the sealed result are source declarations, not proven cabinet identities or selected options. Follow both nextOffset cursors with expectedSnapshotId=page.snapshotId."
-        : cadResult.schema === "cad-electrical-symbol-properties-review-v1"
-        ? "Non-EPLAN source properties only. SYMBOL/COIL, FA/FB/FC and sourceInstrumentProperties are authored labels, not verified device tags or counts. I_IDNO can be a function designation; empty I_TAG stays unknown. Keep source rows separate; null quantities, blank ratings and placeholders stay unresolved. Do not merge COLOR=R with SYMBOL=R. Field witnesses: fieldEvidenceResultPath. Document notes are unbound context. Follow both paging cursors for a full checklist."
-        : cadResult.schema === "cad-electrical-unit-text-review-v1"
-        ? "Source cell/type text review only. Cell numbers and type labels are not physical quantities or full cabinet identities. Do not count duplicate type text, choose spares/reserves, correct mixed Latin/Cyrillic glyphs or bind product-header ratings to a unit. Keep source positions/regions separate. Raw text: fieldEvidenceResultPath; unbound product declarations: sourceProductDeclarations in the sealed result. Follow both paging cursors for a full checklist."
-        : cadResult.schema === "cad-electrical-text-annotation-review-v1"
-        ? "Literal source annotations in an MCC diagram only. Parenthesized numbers have no established role: never promote sourceNumberText or text appearance counts to quantities. Product labels do not establish manufacturer, catalogue, full device tag or cabinet/circuit membership. Keep repeated labels at separate positions distinct. Exact raw text: fieldEvidenceResultPath. Diagram headings are unbound document context. Follow both paging cursors for a full checklist."
-        : cadResult.schema === "cad-electrical-panel-schedule-review-v1"
-        ? "Source circuit schedule only. Circuit numbers and circuitSlotCount identify source positions, not device or breaker quantities. Keep X/XX/XXXX placeholders and blank load cells unresolved. sourceBreakerTexts are unsplit source text, not established ratings or poles. Load-column labels do not prove wiring or selected configuration. Preserve title and labeled voltage order separately. Source cells: sourceCellsResultPath; header witnesses: sourcePanelDeclarations. Follow both paging cursors for a full checklist."
+      instruction: projection ? projection.instruction
         : lean && symbolChecklist
         ? "Full list: use both nextOffset cursors; expectedSnapshotId=page.snapshotId. References are not visible or installed quantity; scopes not additive."
         : lean ? "Full list only: offset=page.nextOffset??page.totalRows; blockedOffset=blockedPage.nextOffset??blockedPage.totalRows; expectedSnapshotId=page.snapshotId. Stop at both null. Details: resultRef/resultPath. Candidates only."
@@ -940,8 +905,7 @@ function compactCadToolCallResultForModel(
     } });
     const envelope = () => {
       const packet = rawEnvelope();
-      return sourcePartsList ? {...packet, resultPreview: sourceBomModelPacket(packet.resultPreview,cadResult)}
-        :sourceElectricalReview?{...packet,resultPreview:electricalReviewModelPacket(packet.resultPreview,cadResult)}:packet;
+      return projection ? {...packet, resultPreview: projection.packet(packet.resultPreview, cadResult)} : packet;
     };
     const shrinkRows = () => {
       for (const [field, rows] of [["lines", lines], ["blocked", blocked]] as const)
@@ -950,7 +914,7 @@ function compactCadToolCallResultForModel(
     };
     // BOM business fields are sufficient for answering. Keep full cell witnesses,
     // repeated headers and coordinates in the immutable, addressable result.
-    if (sourcePartsList || sourceElectricalReview) shrinkRows();
+    if (projection) shrinkRows();
     // When the complete packet is oversized, compact every symbol summary
     // before discarding rows. Their repeated query, policy and member fields
     // otherwise consume the budget before a model can see even ten blocks.

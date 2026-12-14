@@ -1,4 +1,5 @@
-import {cadAreaTerms,cadCableSpecificationTerms,cadDimensionAxisTerms,cadDimensionMarkFamilies,cadLinearDimensionTerms,cadMarkedDimensionShortTerms,cadOpeningAttributeTerms,cadPairedDimensionTerms,cadPipeSpecificationTerms,cadQualifiedPipeTerms,foldCadSourceTerm,indexCadSourceTerms} from './cad_source_terms.js';
+import {gap,linearNumber,readBilingualSpecificationMark,sourceAnnotationEvidence} from './cad_source_annotation_evidence.js';
+import {cadAreaTerms,cadDimensionAxisTerms,cadDimensionMarkFamilies,cadLinearDimensionTerms,cadMarkedDimensionShortTerms,cadOpeningAttributeTerms,cadPairedDimensionTerms,cadPipeSpecificationTerms,cadQualifiedPipeTerms,foldCadSourceTerm,indexCadSourceTerms} from './cad_source_terms.js';
 import {bilingualCadSourceIdentifierParts,readCadSourceIdentifierConcept} from './cad_source_terms.js';
 import {cadHvacRefrigerantAndDrainTerms,cadHydronicPipeSpecificationTerms} from './cad_source_terms.js';
 import {cadSiteContourAnnotationLayerTerms,cadSiteContourLabelTerms,cadSiteParkingCountTerms,foldCadSourceIdentifier} from './cad_source_terms.js';
@@ -12,9 +13,7 @@ const openingAxes=indexCadSourceTerms({width:cadOpeningAttributeTerms.width,heig
 const markedDimensionConcepts=new Map(Object.entries(cadMarkedDimensionShortTerms)
   .map(([family,terms])=>[family,new Map(Object.entries(terms))]));
 const areaDeclaration=/^([^:\uff1a\r\n]{1,100})[:\uff1a][^\S\r\n]*((?:0|[1-9][0-9]{0,14})(?:\.[0-9]{1,12})?)[^\S\r\n]*(平方米|㎡|m²|m2|sq\.?[ \t]+m\.?|square[ \t]+met(?:er|re)s?|ft²|ft2|sq\.?[ \t]+ft\.?|square[ \t]+(?:feet|foot))$/iu;
-const linearNumber=String.raw`((?:0|[1-9][0-9]{0,14})(?:\.[0-9]{1,12})?)`;
 const linearUnit=String.raw`(毫米|厘米|米|英寸|英尺|mm|cm|m|in\.?|inch(?:es)?|ft\.?|feet|foot|["′″'’”])`;
-const gap=String.raw`[^\S\r\n]*`;
 const dimensionDeclaration=new RegExp(String.raw`^([^:=\uff1a\uff1d\r\n]{1,100})[:=\uff1a\uff1d]${gap}${linearNumber}(?:${gap}[x×]${gap}${linearNumber})?${gap}${linearUnit}$`,'iu');
 const linearValue=new RegExp(`^${linearNumber}${gap}${linearUnit}$`,'iu');
 const dimensionLabelAndValue=/^([^:=\uff1a\uff1d\r\n]{1,100})[:=\uff1a\uff1d][^\S\r\n]*([^\r\n]+)$/u;
@@ -33,18 +32,6 @@ function linearAnnotationText(row:Record<string,string>,plainText:string,rawText
  if(!authored.length||authored.length!==displayed.length||
    displayed.some((match,index)=>Boolean(match[1])!==Boolean(match[3])||match[2]!==authored[index]))return plainText;
  return plainText.replace(stack,(_,_brace:string|undefined,fraction:string)=>' '+fraction.replace('#','/')+' ').replace(/\u00a0/gu,' ');
-}
-
-function sourceAnnotationEvidence(row:Record<string,string>,sourceSha256:string,snapshotId:string,kind:'area'|'dimension'|'cable'|'pipe'|'parking'|'contour'|'flange'){
- if(!/^[a-f0-9]{64}$/u.test(sourceSha256)||!snapshotId||snapshotId.length>256
-   ||row.drawingId!=='cad-drawing:'+sourceSha256.slice(0,32)||!/^cad-entity:[a-f0-9]{32}$/u.test(row.entityId??'')
-   ||!['TEXT','MTEXT'].includes(row.entityType??'')||!row.containerName||typeof row.layer!=='string'
-   ||typeof row.handle!=='string'||row.handle.length>256||Buffer.byteLength(row.text!)>32768||Buffer.byteLength(row.plainText!)>32768)
-   throw Error(`Source ${kind} annotation identity or text evidence changed`);
- return {sourceSha256,sourceSnapshotId:snapshotId,sourceTable:'texts' as const,entityId:row.entityId!,handle:row.handle,
-   containerName:row.containerName,layer:row.layer,rawText:row.text!,plainText:row.plainText!,
-   coordinateUnitApplied:false as const,associatedObjectId:null,measurementScopeConfirmed:false as const,
-   professionalQuantityApproved:false as const,quantityEligible:false as const,scopeAdditive:false as const};
 }
 
 const diameterPrefix=String.raw`(?:%%C|[Ø⌀∅ΦФ])`;
@@ -241,42 +228,6 @@ function readMarkedDimensionLabel(label:string){
  const names=bilingualCadSourceIdentifierParts(familyKey);
  const dimensionFamily=names.find(name=>isHan(name)===isHan(suffix))??family!;
  return {label:dimensionFamily+(isHan(dimensionFamily)?'':' ')+suffix,suffix,declaredComponentMark};
-}
-
-const cableLabels=indexCadSourceTerms({cable:cadCableSpecificationTerms});
-const bilingualMarkedSpecification=/^(.+?)[ \t]+(?:#[ \t]*)?([A-Z]{1,6}-?[0-9]{1,6}[A-Z]?)$/iu;
-function readBilingualSpecificationMark(label:string){
- const match=bilingualMarkedSpecification.exec(label);
- if(!match)return;
- const key=foldCadSourceTerm(match[1]!);
- if(bilingualCadSourceIdentifierParts(key).length===2)return {key,rawMark:match[2]!};
-}
-const cableDeclaration=/^([^:\uff1a\r\n]{1,100})[:\uff1a][^\S\r\n]*([1-9][0-9]{0,3})[^\S\r\n]*(cores?|c|芯)(?:[^\S\r\n]*[x×][^\S\r\n]*|[^\S\r\n]+(?:of[^\S\r\n]+)?)([^\r\n]+)$/iu;
-const conductorArea=new RegExp(`^${linearNumber}${gap}(mm²|mm2|mm\\^2|平方毫米)$`,'iu');
-const wireGauge=/^(0|[1-9][0-9]?|[1-4]\/0)[^\S\r\n]+(AWG)$/iu;
-
-export function reviewSourceCableAnnotations(records:readonly Record<string,string>[],sourceSha256:string,snapshotId:string){
- const items=records.flatMap(row=>{
-  if(typeof row.plainText!=='string'||typeof row.text!=='string')return [];
-  const match=cableDeclaration.exec(row.plainText.trim());
-  if(!match)return [];
-  const declarationLabel=match[1]!.trim();
-  const marked=/^(CABLE|电缆)[ \t]*(?:#[ \t]*)?([A-Z]{1,6}-?[0-9]{1,6}[A-Z]?)$/iu.exec(declarationLabel);
-   const bilingualMark=marked?undefined:readBilingualSpecificationMark(declarationLabel);
-   if(!marked&&!readCadSourceIdentifierConcept(cableLabels,bilingualMark?.key??foldCadSourceTerm(declarationLabel)))return [];
-  const area=conductorArea.exec(match[4]!),gauge=wireGauge.exec(match[4]!);
-  const conductorSize=area&&Number(area[1])>0?{kind:'cross_section_area' as const,declaredValue:area[1]!,
-    explicitTextUnit:area[2]!,canonicalUnit:'mm2' as const}:gauge?{kind:'wire_gauge' as const,declaredValue:gauge[1]!,
-    explicitTextUnit:gauge[2]!,canonicalUnit:'AWG' as const}:undefined;
-  if(!conductorSize)return [];
-   const rawMark=marked?.[2]??bilingualMark?.rawMark;
-  return [{...sourceAnnotationEvidence(row,sourceSha256,snapshotId,'cable'),declarationLabel,
-    ...(rawMark?{declaredCableMark:{mark:rawMark.toUpperCase(),rawMark}}:{}),declaredCoreCount:match[2]!,
-    coreCountLabel:match[3]!,conductorSize}];
- });
- return {schemaVersion:'cad-source-cable-annotation-review.v1' as const,sourceSha256,sourceSnapshotId:snapshotId,
-  scope:'selected_native_text_page' as const,inspectedRows:records.length,recognizedRows:items.length,items,
-  drawingAnnotationInventoryComplete:false as const,routeAssociationConfirmed:false as const};
 }
 
 const pipeLabels=indexCadSourceTerms({pipe:cadPipeSpecificationTerms});

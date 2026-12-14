@@ -6,7 +6,7 @@ import {
   NumericInput,
   TextArea
 } from "@blueprintjs/core";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import type { WriteProposalRecord } from "#shared/actions";
 import type { PlatformApplicationsResponse } from "#shared/applications";
 import type { LogicFunctionDefinition } from "#shared/logic";
@@ -35,12 +35,15 @@ import type { MapDistanceUnits } from "../../model/settings/mapUserSettings";
 import type { MapDrawingSearchAroundEdge } from "../../model/tools/mapTools";
 import type { MapRelatedLink } from "../../model/data/mapData";
 import type { MapAnnotationEditMode } from "../../runtime/hooks/useMapAnnotationEditRuntime";
-import {
-  MapObjectSelectionDetail,
-  type MapObjectSelectionDetailProps
-} from "./MapObjectSelectionDetail";
+import type { MapObjectSelectionDetailProps } from "./MapObjectSelectionDetail";
 import { MapSearchAroundEdgeDetail } from "./MapSearchAroundEdgeDetail";
-import { MapMultiSelectionSituationPanel } from "./MapMultiSelectionSituationPanel";
+
+const MapObjectSelectionDetail = lazy(() =>
+  import("./MapObjectSelectionDetail").then(module => ({ default: module.MapObjectSelectionDetail }))
+);
+const MapMultiSelectionSituationPanel = lazy(() =>
+  import("./MapMultiSelectionSituationPanel").then(module => ({ default: module.MapMultiSelectionSituationPanel }))
+);
 
 export type MapAnnotationEditingControls = {
   beginReplace: () => void;
@@ -149,15 +152,17 @@ export function MapRightPanel({
         {searchAroundEdge ? (
           <MapSearchAroundEdgeDetail edge={searchAroundEdge} layers={layers} />
         ) : selections.length > 1 ? (
-          <MapMultiSelectionSituationPanel
-            annotations={annotations}
-            applicationRegistry={applicationRegistry}
-            layers={layers}
-            onAnnotationFocus={onAnnotationFocus}
-            onSelectionFocus={onSelectionFocus}
-            projectId={projectId}
-            selections={selections}
-          />
+          <Suspense fallback={<span role="status">{i18n.t("common.loading")}</span>}>
+            <MapMultiSelectionSituationPanel
+              annotations={annotations}
+              applicationRegistry={applicationRegistry}
+              layers={layers}
+              onAnnotationFocus={onAnnotationFocus}
+              onSelectionFocus={onSelectionFocus}
+              projectId={projectId}
+              selections={selections}
+            />
+          </Suspense>
         ) : annotations.length + selections.length > 1 ? (
           <div className="map-application__selection-list">
             <header>
@@ -275,7 +280,8 @@ export function MapRightPanel({
             </section>
           </div>
         ) : selection ? (
-          <MapObjectSelectionDetail
+          <Suspense fallback={<span role="status">{i18n.t("common.loading")}</span>}>
+            <MapObjectSelectionDetail
               actionParameterDefaults={actionParameterDefaults}
               applicationRegistry={applicationRegistry}
               availableActionIds={availableActionIds}
@@ -305,6 +311,7 @@ export function MapRightPanel({
               timeSettings={timeSettings}
               viewport={viewport}
             />
+          </Suspense>
         ) : (
           <span>{i18n.t("map.noSelection")}</span>
         )}

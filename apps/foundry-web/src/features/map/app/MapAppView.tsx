@@ -5,7 +5,7 @@ import {
   Spinner,
   Tag
 } from "@blueprintjs/core";
-import { useMemo } from "react";
+import { lazy, Suspense, useMemo } from "react";
 import {
   useProductContextActions,
   useProductContextCrumb,
@@ -37,8 +37,6 @@ import { MapSaveDialog, MapSearchAroundDialog } from "../components/dialogs/MapD
 import { MapSettingsDialog } from "../components/dialogs/MapSettingsDialog";
 import { MapSpatialSearchDialog } from "../components/dialogs/MapSpatialSearchDialog";
 import { MapTemplateParameterDialog } from "../components/dialogs/MapTemplateParameterDialog";
-import { MapTemplateSaveDialog } from "../components/dialogs/MapTemplateSaveDialog";
-import { MapGeoJsonPanel } from "../components/panels/geojson/MapGeoJsonPanel";
 import { MapLegendPanel } from "../components/legend/MapLegendPanel";
 import { MapLeftPanel } from "../components/panels/MapLeftPanel";
 import { MapRightPanel } from "../components/panels/MapRightPanel";
@@ -49,6 +47,13 @@ import { MapGeometryActions } from "../components/actions/MapGeometryActions";
 import { mapAppRootClass, mapBasemapPickerVisible } from "./mapAppShell";
 import type { useMapAppController } from "./useMapAppController";
 import { useMapDeparture } from "./useMapDeparture";
+
+const MapTemplateSaveDialog = lazy(() =>
+  import("../components/dialogs/MapTemplateSaveDialog").then(module => ({ default: module.MapTemplateSaveDialog }))
+);
+const MapGeoJsonPanel = lazy(() =>
+  import("../components/panels/geojson/MapGeoJsonPanel").then(module => ({ default: module.MapGeoJsonPanel }))
+);
 
 export type MapAppViewProps = {
   controller: ReturnType<typeof useMapAppController>;
@@ -667,13 +672,15 @@ export function MapAppView({ controller }: MapAppViewProps) {
           viewportBounds={viewportBounds}
         />
         {userSettings.geoJsonPanelEnabled ? (
-          <MapGeoJsonPanel
-            onAdd={mapTools.addAnnotations}
-            onClose={() => applyMapUserSettings({
-              ...userSettings,
-              geoJsonPanelEnabled: false
-            })}
-          />
+          <Suspense fallback={<span role="status">{i18n.t("common.loading")}</span>}>
+            <MapGeoJsonPanel
+              onAdd={mapTools.addAnnotations}
+              onClose={() => applyMapUserSettings({
+                ...userSettings,
+                geoJsonPanelEnabled: false
+              })}
+            />
+          </Suspense>
         ) : null}
         {removalUndo ? (
           <MapUndoToast
@@ -740,19 +747,23 @@ export function MapAppView({ controller }: MapAppViewProps) {
         resultRecords={spatialSearchObjectType ? spatialSearchRecords : []}
         selectedObjectType={spatialSearchObjectType}
       />
-      {saveDialogTarget === "template" ? <MapTemplateSaveDialog
-        catalog={catalogState.catalog}
-        error={saveError}
-        isOpen
-        layers={layers}
-        name={saveName}
-        onClose={() => setSaveDialogTarget(null)}
-        onNameChange={setSaveName}
-        onSave={(configuration) => void saveMap(saveName, configuration)}
-        projectId={projectScope.projectId}
-        saving={saving}
-        timelineOpen={timelineOpen}
-      /> : <MapSaveDialog
+      {saveDialogTarget === "template" ? (
+        <Suspense fallback={<span role="status">{i18n.t("common.loading")}</span>}>
+          <MapTemplateSaveDialog
+            catalog={catalogState.catalog}
+            error={saveError}
+            isOpen
+            layers={layers}
+            name={saveName}
+            onClose={() => setSaveDialogTarget(null)}
+            onNameChange={setSaveName}
+            onSave={(configuration) => void saveMap(saveName, configuration)}
+            projectId={projectScope.projectId}
+            saving={saving}
+            timelineOpen={timelineOpen}
+          />
+        </Suspense>
+      ) : <MapSaveDialog
         description={saveConflict ? i18n.t("map.saveCopyVisibility") : undefined}
         error={saveError} isOpen={saveDialogTarget === "map"} name={saveName}
         onClose={() => setSaveDialogTarget(null)} onNameChange={setSaveName}

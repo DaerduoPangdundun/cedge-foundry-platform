@@ -6,6 +6,10 @@
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "baseUrl": ".",
     "paths": {
+      "#shared/cad-symbol-library": ["packages/shared/src/cad_symbol_library.ts"],
+      "#shared/electrical-limits": ["packages/shared/src/electrical_limits.json"],
+      "#shared/electrical-primary-symbols": ["packages/shared/src/electrical_primary_symbols.ts"],
+      "#shared/project-file-stream": ["packages/shared/src/project_file_stream.ts"],
       "#shared": ["packages/shared/src/index.ts"],
       "#shared/ai": ["packages/shared/src/ai.ts"],
       "#shared/actions": ["packages/shared/src/actions.ts"],

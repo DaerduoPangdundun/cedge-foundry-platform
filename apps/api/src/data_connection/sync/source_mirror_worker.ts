@@ -478,8 +478,7 @@ export async function controlDataConnectionSourceMirrorCheckpoint(
   const change = action === "cancel" ? "canceled" : "paused";
   const written = await sourceMirrorStore.transitionCheckpoint(id, filters, (current) => {
     const now = new Date().toISOString();
-    const replayFromCheckpoint = normalizedCheckpointCursor(current.checkpoint)
-      ?? normalizedCheckpointCursor(current.replayFromCheckpoint);
+    const replayFromCheckpoint = replayCursor(current);
     if (action !== "resume") {
       const { nextRunAt: _nextRunAt, ...base } = current;
       return {
@@ -551,7 +550,7 @@ async function resolveCompletedReplayCheckpoint(
     } = withoutSourceMirrorLease(latest);
     const cursor = normalizedCheckpointCursor(run.checkpointAfter)
       ?? normalizedCheckpointCursor(run.sourceCursor)
-      ?? normalizedCheckpointCursor(latest.checkpoint);
+      ?? replayCursor(latest);
     const paused = latest.status === "paused";
     return {
       ...base,
@@ -599,8 +598,7 @@ function failedSourceMirrorCheckpoint(
     return {
       ...base,
       status: "paused",
-      replayFromCheckpoint: normalizedCheckpointCursor(latest.checkpoint)
-        ?? normalizedCheckpointCursor(latest.replayFromCheckpoint),
+      replayFromCheckpoint: replayCursor(latest),
       replayReason: normalizedCheckpointCursor(latest.replayReason)
         ?? (diagnostics.join(" ") || "Source mirror checkpoint execution was canceled."),
       diagnostics: [...latest.diagnostics, ...diagnostics],
@@ -622,8 +620,7 @@ function failedSourceMirrorCheckpoint(
   return {
     ...base,
     status: circuitOpen ? "blocked" : "replay_required",
-    replayFromCheckpoint: normalizedCheckpointCursor(latest.checkpoint)
-      ?? normalizedCheckpointCursor(latest.replayFromCheckpoint),
+    replayFromCheckpoint: replayCursor(latest),
     replayReason: diagnostics.join(" ") || "Source mirror checkpoint execution failed.",
     ...(run ? { lastRunId: run.runId, lastFailedRunId: run.runId } : {}),
     lastFailedRunAt: run?.finishedAt ?? now,
@@ -748,10 +745,16 @@ function sourceMirrorCheckpointTransactionType(
   return checkpoint.mode === "snapshot" ? "snapshot" : "append";
 }
 
+// Match the durable checkpoint resolver, including older records with partial progress.
+function replayCursor(checkpoint: DataConnectionSourceMirrorCheckpointRecord): string | undefined {
+  return normalizedCheckpointCursor(checkpoint.replayFromCheckpoint)
+    ?? normalizedCheckpointCursor(checkpoint.checkpoint);
+}
+
 function sourceMirrorCheckpointCursorFields(
   checkpoint: DataConnectionSourceMirrorCheckpointRecord
 ): Pick<DataConnectionSyncRunRequest, "sourceCursor" | "checkpointBefore"> {
-  const cursor = normalizedCheckpointCursor(checkpoint.checkpoint);
+  const cursor = replayCursor(checkpoint);
   return cursor
     ? { sourceCursor: cursor, checkpointBefore: cursor }
     : {};

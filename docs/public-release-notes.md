@@ -2,6 +2,18 @@
 
 See the [installation guide](deployment/en-US/source-deployment.md) and [license](../LICENSE).
 
+## 2026-12-15
+
+- Agent connections now detect a silent peer after three missed heartbeat intervals. An interrupted source transfer raises an error, so a partial result cannot pass as a complete response.
+- Sync schedules recheck the selected source when a target changes. A cancelled mirror run no longer advances the committed cursor. Recovery honors the requested replay position.
+- The workspace clears obsolete previews on project changes. Bulk runs operate on the visible, due schedules the operator confirmed. Stream monitoring preserves available metrics when a single read fails.
+- Build and replay schedulers isolate failures, ignore obsolete timer callbacks and drain in-flight workers during shutdown.
+- The electrical design workspace uses shared symbol and drawing contracts. The optional Gmsh and Elmer connector requires a separately configured worker and solver installation.
+
+For a local transfer check, install the public dependencies and run
+`node --import tsx --test tools/quality/agent_proxy_roundtrip.test.mjs`.
+The test uses ephemeral loopback listeners, cancels an unfinished response and verifies the bytes of 32 transfers in batches of four.
+
 ## Standalone Public Edition
 
 - The API, web app and PostgreSQL schema have independent public entry points and migrations.

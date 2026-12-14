@@ -1,28 +1,9 @@
 import {validateSourceMemberSelection,reviewSourceMemberPublicResult} from "./cad_source_member_selection.js";
 import {SOURCE_HATCH_TABLE,SOURCE_HATCH_FILTERS,validateSourceHatchSelection,projectSourceHatchPage} from "./cad_source_hatch_diagnostics.js";
 import {cadTextStandardCodeFilters} from "./cad_text_standard_code.js";
-import {reviewSourceAreaAnnotations,reviewSourceCableAnnotations,reviewSourceDimensionAnnotations,reviewSourcePipeAnnotations} from './cad_source_area_annotations.js';
-import {reviewCadMechanicalDimensions} from './cad_mechanical_dimension_review.js';
-import {reviewCadThreadedHoleAnnotations} from './cad_threaded_hole_review.js';
-import {reviewCadHoleGeometry} from './cad_hole_geometry_review.js';
-import {readCadExplicitModelLeaders} from './cad_model_leader_evidence.js';
-import {readCadSlotAnnotations} from './cad_slot_annotations.js';
-import {reviewCadSlotGeometry} from './cad_slot_geometry.js';
-import {readCadSurfaceRoughnessAnnotations} from './cad_surface_roughness_review.js';
-import {readCadModelEdgeContacts} from './cad_model_edge_contacts.js';
-import {readCadWeldAnnotations,reviewCadWeldEdgeLengths} from './cad_weld_review.js';
-import {readCadSheetMetalBendAnnotations,reviewCadBendLineGeometry} from './cad_sheet_metal_bend_review.js';
-import {reviewCadRecessedHoleAnnotations} from './cad_recessed_hole_review.js';
-import {readCadRadialDimensions,reviewCadRadialDimensions} from './cad_radial_dimension_review.js';
-import {CAD_GEOMETRIC_TOLERANCE_TABLE,CAD_GEOMETRIC_TOLERANCE_FIELDS,CAD_GEOMETRIC_TOLERANCE_FILTERS,
-  reviewCadGeometricTolerancePage} from './cad_geometric_tolerance_review.js';
-import {reviewCadBendScheduleLinks,reviewCadSourceScheduleTables} from "./cad_source_schedule_tables.js";
-import {reviewCadSiteParking} from "./cad_site_parking_review.js";
-import {reviewCadSiteContours} from "./cad_site_contour_review.js";
-import {cadSitePlantingLayersOnPage,reviewCadSitePlanting} from "./cad_site_planting_review.js";
-import {cadSiteRoadLayersOnPage,reviewCadSiteRoads} from "./cad_site_road_review.js";
-import {reviewCadFlangeHoles} from "./cad_flange_hole_review.js";
-import {createCadModelGeometrySource,type CadModelGeometryRead} from "./cad_source_model_geometry.js";
+import {reviewDrawingSourcePage} from '../drawing-review/source_page_review.js';
+import {CAD_GEOMETRIC_TOLERANCE_TABLE,CAD_GEOMETRIC_TOLERANCE_FIELDS,CAD_GEOMETRIC_TOLERANCE_FILTERS} from './cad_geometric_tolerance_contract.js';
+import type {CadModelGeometryRead} from './cad_source_model_geometry.js';
 import {beginCadLiveRead,sealCadLiveRead} from "./cad_read_provenance.js";
 import {CAD_QUANTITY_COVERAGE_FIELDS,projectCadWallCandidateCoverage,projectCadWallInventoryWitness} from "./cad_quantity_coverage_projection.js";
 import {cadSourceEvidenceProfile,cadSourceEvidenceSelection,projectCadSourceEvidenceWindow,projectCadSourceEvidenceBundle,
@@ -51,7 +32,7 @@ const TEXT_FIELDS = new Set(["drawingId","entityId","handle","containerName","en
 const DRAWING_METADATA_FIELDS = new Set(["drawingId","fileName","format","acadVersion","encoding","sha256","unitsCode","unitSource",
   "inferredScaleToMeters","declaredScaleToMeters","unitConflictDetected","unitConflictReason","nativeScanStatus",
   "entityCount","layoutCount","layerCount","blockCount","proxyEntityCount"]);
-const INSERT_METADATA_FIELDS = new Set(["drawingId","entityId","handle","containerName","layer","blockName","scaleX","scaleY","scaleZ","rotation"]);
+const INSERT_METADATA_FIELDS = new Set(["drawingId","entityId","handle","containerName","layer","blockName","scaleX","scaleY","scaleZ","rotation","rowCount","columnCount"]);
 const DIMENSION_AUDIT_TABLE = "dimension_audit";
 const DIMENSION_AUDIT_FIELDS = new Set(["auditId","drawingId","dimensionEntityId","handle","layer","containerName","dimensionType",
   "annotatedValue","measuredValue","differenceRaw","deviationPct","severity","methodVersion"]);
@@ -225,7 +206,7 @@ export async function queryCadSource(services: CadSourceServices, context: Platf
         if(pageLimit===1||result.rows.length<=1)return cadDenied("Source diagnostic row exceeds the public response budget.",413);
         pinnedSnapshotId??=page.snapshotId;pageLimit=Math.max(1,Math.floor(pageLimit/2));continue;
       }
-      const publicFields = PUBLIC_TABLE_FIELDS[table]??PUBLIC_FIELDS;
+      const publicFields = table==="inserts"&&delivery.fields?INSERT_METADATA_FIELDS:PUBLIC_TABLE_FIELDS[table]??PUBLIC_FIELDS;
       const fields = result.fields.map((field, index) => ({field, index})).filter(({field}) => publicFields.has(field.name)&&(!delivery.fields||delivery.fields.has(field.name)));
       if (delivery.fields && !evidenceProfile && fields.length !== delivery.fields.size)
         return cadDenied("CAD parser did not return the requested public fields.", 502);
@@ -249,14 +230,6 @@ export async function queryCadSource(services: CadSourceServices, context: Platf
       const toleranceEvidenceIndex=geometricTolerance?result.fields.findIndex(field=>field.name==='evidenceJson'):-1;
       if(geometricTolerance&&(toleranceEvidenceIndex<0||fields.length!==CAD_GEOMETRIC_TOLERANCE_FIELDS.size))
         return cadDenied('Native geometric tolerance schema is incomplete.',502);
-      const geometricToleranceReview=geometricTolerance?reviewCadGeometricTolerancePage(records,result.rows.map(row=>row[toleranceEvidenceIndex]),
-        source.file!.sha256,page.snapshotId,filters):undefined;
-      const threadedHoleReview=table==='texts'&&!delivery.fields?reviewCadThreadedHoleAnnotations(records,source.file!.sha256,page.snapshotId):undefined;
-      const recessedHoleReview=table==='texts'&&!delivery.fields?reviewCadRecessedHoleAnnotations(records,source.file!.sha256,page.snapshotId):undefined;
-      const slotReview=table==='texts'&&!delivery.fields?readCadSlotAnnotations(records,source.file!.sha256,page.snapshotId):undefined;
-      const surfaceReview=table==='texts'&&!delivery.fields?readCadSurfaceRoughnessAnnotations(records,source.file!.sha256,page.snapshotId):undefined;
-      const weldReview=table==='texts'&&!delivery.fields?readCadWeldAnnotations(records,source.file!.sha256,page.snapshotId):undefined;
-      const bendReview=table==='texts'&&!delivery.fields?readCadSheetMetalBendAnnotations(records,source.file!.sha256,page.snapshotId):undefined;
       const evidenceArguments=evidenceProfile?{table,fileId:source.pin!.fileId,sourceSha256:source.pin!.sourceSha256,
         expectedCatalogSha256:source.pin!.catalogSha256,expectedUnitPolicySha256:source.pin!.unitPolicySha256,
         expectedEngineRevision:source.pin!.engine.revision}:undefined;
@@ -281,14 +254,6 @@ export async function queryCadSource(services: CadSourceServices, context: Platf
         ?projectCadWallCandidateCoverage(result.rows[0]?.[coverageEvidenceIndex],source.file!.sha256):undefined;
       const wallInventoryWitness=prepared?.wallInventoryWitness&&coverageEvidenceIndex>=0&&page.offset===0&&page.totalRows===1&&result.rows.length===1
         ?projectCadWallInventoryWitness(result.rows[0]?.[coverageEvidenceIndex],source.file!.sha256):undefined;
-      const scheduleGeometryIndex=table==="entities"&&!delivery.fields&&filters?.entityType==="ACAD_TABLE"
-        ?result.fields.findIndex(field=>field.name==="geometryJson"):-1;
-      const modelTextPage=table==="texts"&&!delivery.fields;
-      const plantingLayers=table==="entities"&&!delivery.fields?cadSitePlantingLayersOnPage(records,filters):[];
-      const roadLayers=table==="entities"&&!delivery.fields?cadSiteRoadLayersOnPage(records,filters):[];
-      const dimensionGeometryIndex=table==='dimensions'&&!delivery.fields?result.fields.findIndex(field=>field.name==='geometryJson'):-1;
-      const dimensionGeometry=dimensionGeometryIndex>=0?result.rows.map(row=>row[dimensionGeometryIndex]):[];
-      const radialDimensions=table==='dimensions'&&!delivery.fields?readCadRadialDimensions(records,dimensionGeometry):[];
       const readModelGeometry:CadModelGeometryRead=async query=>{
         context.signal?.throwIfAborted();
         if(!ownerCallbackFenced){await source.assertCurrent();await prepared?.authorize?.();}
@@ -297,71 +262,16 @@ export async function queryCadSource(services: CadSourceServices, context: Platf
         if(!ownerCallbackFenced)await source.assertCurrent();
         context.signal?.throwIfAborted();return geometry;
       };
-      const modelGeometry=modelTextPage||plantingLayers.length||roadLayers.length||radialDimensions.length
-        ?createCadModelGeometrySource(source.file!.sha256,readModelGeometry):undefined;
-      const parkingReview=modelGeometry&&modelTextPage?await reviewCadSiteParking(records,source.file!.sha256,page.snapshotId,modelGeometry):undefined;
-      const contourReview=modelGeometry&&modelTextPage?await reviewCadSiteContours(records,source.file!.sha256,page.snapshotId,modelGeometry):undefined;
-      const flangeReview=modelGeometry&&modelTextPage?await reviewCadFlangeHoles(records,source.file!.sha256,page.snapshotId,modelGeometry):undefined;
-      const plantingReview=modelGeometry&&plantingLayers.length?await reviewCadSitePlanting(plantingLayers,source.file!.sha256,modelGeometry):undefined;
-      const roadReview=modelGeometry&&roadLayers.length?await reviewCadSiteRoads(roadLayers,source.file!.sha256,modelGeometry):undefined;
-      const mechanicalDimensionReview=(table==='dimensions'||table==='texts')&&!delivery.fields
-        ?reviewCadMechanicalDimensions(records,source.file!.sha256,page.snapshotId,table,dimensionGeometry):undefined;
-      const radialDimensionReview=modelGeometry&&radialDimensions.length?await reviewCadRadialDimensions(radialDimensions,
-        source.file!.sha256,page.snapshotId,modelGeometry,readModelGeometry):undefined;
-      const holeAnnotations=[...(threadedHoleReview?.items??[]),...(recessedHoleReview?.items??[])];
-      const edgeAnnotations=[...(surfaceReview?.items??[]),...(weldReview?.items??[]),...(bendReview?.items??[])];
-      const leaderAnnotations=[...holeAnnotations,...(slotReview?.items??[]),...edgeAnnotations];
-      const leaders=modelGeometry&&leaderAnnotations.length?await readCadExplicitModelLeaders(leaderAnnotations,
-        source.file!.sha256,modelGeometry,readModelGeometry):undefined;
-      const holeGeometry=modelGeometry&&leaders&&holeAnnotations.length?await reviewCadHoleGeometry(holeAnnotations,leaders,modelGeometry):undefined;
-      const slotGeometry=modelGeometry&&leaders&&slotReview?await reviewCadSlotGeometry(slotReview.items,leaders,modelGeometry):undefined;
-      const edgeContacts=modelGeometry&&leaders&&edgeAnnotations.length?await readCadModelEdgeContacts(edgeAnnotations,leaders,modelGeometry):undefined;
-      const edgeContactsFor=(annotations:readonly {entityId:string|null}[])=>{
-        if(!edgeContacts)return;
-        const ids=new Set(annotations.map(annotation=>annotation.entityId));
-        return {...edgeContacts,items:edgeContacts.items.filter(item=>ids.has(item.annotationEntityId))};
-      };
-      const surfaceGeometry=surfaceReview?edgeContactsFor(surfaceReview.items):undefined;
-      const weldContacts=weldReview?edgeContactsFor(weldReview.items):undefined;
-      const bendContacts=bendReview?edgeContactsFor(bendReview.items):undefined;
-      const edgeUnits=[weldContacts,bendContacts].some(contact=>contact?.items.some(item=>item.linkedArrows.some(arrow=>'edge' in arrow)))
-        ?await modelGeometry?.readDrawingUnits():undefined;
-      const edgeScale=edgeUnits&&!edgeUnits.unitConflictDetected&&edgeUnits.unitSource!=='unknown'?edgeUnits.scaleToMeters:null;
-      const weldGeometry=weldReview&&weldContacts?reviewCadWeldEdgeLengths(weldReview.items,weldContacts,
-        edgeScale):undefined;
-      const bendGeometry=bendReview&&bendContacts?reviewCadBendLineGeometry(bendReview.items,bendContacts,edgeScale):undefined;
-      const bendScheduleLinks=bendReview?await reviewCadBendScheduleLinks(bendReview.items,source.file!.sha256,readModelGeometry):undefined;
-      const holeGeometryFor=(annotations:readonly {entityId:string|null}[])=>{
-        if(!holeGeometry)return {};
-        const ids=new Set(annotations.map(annotation=>annotation.entityId));
-        return {geometryReview:{...holeGeometry,items:holeGeometry.items.filter(item=>ids.has(item.annotationEntityId))}};
-      };
+      const review=delivery.fields?undefined:reviewDrawingSourcePage(table,{
+        records,sourceSha256:source.file!.sha256,snapshotId:page.snapshotId,filters,readModelGeometry,
+        column(name){
+          const index=result.fields.findIndex(field=>field.name===name);
+          return index<0?undefined:result.rows.map(row=>row[index]);
+        },
+      });
       const projection = {source: source.pin!, table, fields: [...fields.map(({field}) => ({name: field.name, type: field.type})),
         ...(dimensionAudit ? [{name:"annotationText",type:"CHAR"}] : [])], records,
-        ...(scheduleGeometryIndex>=0?{sourceScheduleTableReview:reviewCadSourceScheduleTables(records,
-          result.rows.map(row=>row[scheduleGeometryIndex]),source.file!.sha256,page.snapshotId)}:{}),
-        ...(table==='texts'&&!delivery.fields?{
-          sourceAreaAnnotationReview:reviewSourceAreaAnnotations(records,source.file!.sha256,page.snapshotId),
-          sourceDimensionAnnotationReview:reviewSourceDimensionAnnotations(records,source.file!.sha256,page.snapshotId),
-          sourceCableAnnotationReview:reviewSourceCableAnnotations(records,source.file!.sha256,page.snapshotId),
-          sourcePipeAnnotationReview:reviewSourcePipeAnnotations(records,source.file!.sha256,page.snapshotId),
-        }:{}),
-        ...(parkingReview?{sourceSiteParkingReview:parkingReview}:{}),
-        ...(contourReview?{sourceSiteContourReview:contourReview}:{}),
-        ...(plantingReview?{sourceSitePlantingReview:plantingReview}:{}),
-        ...(roadReview?{sourceSiteRoadReview:roadReview}:{}),
-        ...(flangeReview?{sourceFlangeHoleReview:flangeReview}:{}),
-        ...(mechanicalDimensionReview?{sourceMechanicalDimensionReview:mechanicalDimensionReview}:{}),
-        ...(radialDimensionReview?{sourceRadialDimensionReview:radialDimensionReview}:{}),
-        ...(geometricToleranceReview?{sourceGeometricToleranceReview:geometricToleranceReview}:{}),
-        ...(threadedHoleReview?{sourceThreadedHoleReview:{...threadedHoleReview,...holeGeometryFor(threadedHoleReview.items)}}:{}),
-        ...(recessedHoleReview?{sourceRecessedHoleReview:{...recessedHoleReview,...holeGeometryFor(recessedHoleReview.items)}}:{}),
-        ...(slotReview?{sourceSlotReview:{...slotReview,...(slotGeometry?{geometryReview:slotGeometry}:{})}}:{}),
-        ...(surfaceReview?{sourceSurfaceRoughnessReview:{...surfaceReview,...(surfaceGeometry?{geometryReview:surfaceGeometry}:{})}}:{}),
-        ...(weldReview?{sourceWeldReview:{...weldReview,...(weldGeometry?{geometryReview:{...weldGeometry,unitWitness:edgeUnits??null}}:{})}}:{}),
-        ...(bendReview?{sourceSheetMetalBendReview:{...bendReview,
-          ...(bendGeometry?{geometryReview:{...bendGeometry,unitWitness:edgeUnits??null}}:{}),
-          ...(bendScheduleLinks?{scheduleReview:bendScheduleLinks}:{})}}:{}),
+        ...(review?await review:undefined),
         page: {snapshotId: page.snapshotId, offset: page.offset, returnedRows: page.returnedRows, totalRows: page.totalRows, nextOffset: page.nextOffset, sourceSha256: source.file!.sha256}, candidateOnly: true, quantityEligible: false,
         coverage: {complete: page.offset === 0 && page.nextOffset === null, fieldProjection: areaMetadata?'public_source_boundary_fields':delivery.fields?"requested_public_business_fields":"public_business_fields",
           ...(wallCandidateCoverage?{wallCandidateCoverage}:{}),...(wallInventoryWitness?{wallInventoryWitness}:{}),

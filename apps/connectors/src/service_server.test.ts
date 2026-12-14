@@ -204,7 +204,7 @@ describe("connector service server", () => {
     assert.equal(blocked.status, 503);
     const blockedBody = await blocked.json() as { status?: string; gaps?: string[]; probe?: { ok?: boolean } };
     assert.equal(blockedBody.status, "blocked");
-    assert.deepEqual(blockedBody.gaps, ["CAD runtime health probe failed."]);
+    assert.deepEqual(blockedBody.gaps, ["Connector runtime health probe failed."]);
     assert.equal(blockedBody.probe?.ok, false);
 
     probeOk = true;

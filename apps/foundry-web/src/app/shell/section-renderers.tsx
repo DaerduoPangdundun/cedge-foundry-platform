@@ -69,6 +69,7 @@ const MachinerySection = lazy(() => import("../../features/machinery/MachineryAp
 const AnalysisSection = lazy(() => import("../../features/analysis/AnalysisView").then((module) => ({ default: module.AnalysisView })));
 const WorkshopSection = lazy(() => import("../../features/workshop/Workshop").then((module) => ({ default: module.Workshop })));
 const CadSection = lazy(() => import("../../features/cad-platform/CadWorkspace").then((module) => ({ default: module.CadWorkspace })));
+const ElectricalDesignSection = lazy(() => import("../../features/electrical-design/ElectricalDesignWorkspace").then((module) => ({ default: module.ElectricalDesignWorkspace })));
 const MapSection = lazy(() => import("../../features/map").then((module) => ({ default: module.MapWorkspace })));
 const ObjectExplorerSection = lazy(() =>
   import("../../features/object-explorer/ObjectExplorerApp").then((module) => ({ default: module.ObjectExplorerApp }))
@@ -423,6 +424,14 @@ export const sectionRenderers: Record<SectionId, SectionRenderer> = {
       projectContext={context.projectContext}
       query={context.query}
       selection={context.selection}
+      onSelect={context.onSelect}
+    />
+  ),
+  electrical: (context) => (
+    <ElectricalDesignSection
+      projectContext={context.projectContext}
+      selection={context.selection}
+      onNavigate={context.onManagerNavigate}
       onSelect={context.onSelect}
     />
   ),

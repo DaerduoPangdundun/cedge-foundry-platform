@@ -1,7 +1,9 @@
-import type {
-  OntologyObjectEditConflictStrategy,
-  OntologyObjectEditConflictResolution,
-  OntologyObjectUserEditPolicy
+import {
+  ontologySourceMappingAppliesToObjectType,
+  ontologySourceMappingMatchesTargetBinding,
+  type OntologyObjectEditConflictStrategy,
+  type OntologyObjectEditConflictResolution,
+  type OntologyObjectUserEditPolicy
 } from "#shared/ontology";
 import type { ObjectType, OntologySourceMapping } from "../../../shared/types";
 
@@ -44,6 +46,13 @@ export function conflictResolutionFor(
   return policy.conflictResolution.find((resolution) => resolution.dataSourceId === dataSourceId);
 }
 
+// Pending replacements are not attached yet. Require an explicit target instead of matching by datasource alone.
+const noBackingIds: ReadonlySet<string> = new Set();
+export function mappingTargetsObject(mapping: OntologySourceMapping, objectType: ObjectType): boolean {
+  return ontologySourceMappingAppliesToObjectType(mapping, objectType.id, noBackingIds)
+    && ontologySourceMappingMatchesTargetBinding(mapping, objectType);
+}
+
 export function datasourceTimestampProperties(
   objectType: ObjectType,
   dataSourceId: string,
@@ -52,8 +61,7 @@ export function datasourceTimestampProperties(
   const mappedPropertyIds = new Set(sourceMappings
     .filter((mapping) =>
       mapping.dataSourceId === dataSourceId
-      && mapping.targetObjectTypeId === objectType.id
-      && mapping.status !== "rejected"
+      && mappingTargetsObject(mapping, objectType)
     )
     .flatMap((mapping) => mapping.fields)
     .map((field) => field.targetPropertyId?.trim())

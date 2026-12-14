@@ -1,5 +1,5 @@
 import {verifiedCadCompleteSourceStatus} from "../../../core/runtime/cad/cad_complete_source.js";
-import type {CadDeliveryCheck} from "./platform_agent_cad_delivery_gate.js";
+import type {CadDeliveryCheck} from "./platform_agent_cad_delivery_contract.js";
 import type {AgentToolCallPreview} from "../../agents/runtime/platform_agent_runtime_types.js";
 import {recordValue as row} from "../../agents/runtime/platform_agent_runtime_values.js";
 

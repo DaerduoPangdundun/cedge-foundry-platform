@@ -26,6 +26,7 @@ import {
   platformDatasetKernelOntologyWithActiveView
 } from "#shared/platform-dataset-kernel";
 import { parseOntologyProjectDatasetDataSourceId } from "./platform_ontology_dataset_sources.js";
+import { visibleOntologyEndpointResolver } from "./platform_ontology_endpoints.js";
 import { withDerivedOntologyResources } from "./ontology_resource_derivation.js";
 
 interface OntologyRegistryProjectScope {
@@ -132,15 +133,16 @@ export function scopeOntologyRegistryForProject(
     ontologyDefinitionVisibleInProject(objectType, objectType.dataSources, scope)
   );
   const objectTypeIds = new Set(objectTypes.map((objectType) => objectType.id));
+  const resolveEndpoint = visibleOntologyEndpointResolver(ontology.objectTypes, objectTypes);
   const links = ontology.links.filter((link) =>
-    objectTypeIds.has(link.from) &&
-    objectTypeIds.has(link.to) &&
-    ontologyDefinitionVisibleInProject(link, link.dataSources, scope)
+    ontologyDefinitionVisibleInProject(link, link.dataSources, scope) &&
+    resolveEndpoint(link, link.from) &&
+    resolveEndpoint(link, link.to)
   );
   const linkIds = new Set(links.map((link) => link.id));
   const queryPatterns = ontology.queryPatterns.filter((pattern) =>
     ontologyDefinitionScopeVisibleInProject(pattern, scope) &&
-    pattern.startTypes.every((objectTypeId) => objectTypeIds.has(objectTypeId)) &&
+    pattern.startTypes.every((endpoint) => resolveEndpoint(pattern, endpoint)) &&
     pattern.traverses.every((linkId) => linkIds.has(linkId))
   );
   const sourceMappings = (ontology.sourceMappings ?? []).filter((mapping) =>
@@ -187,15 +189,16 @@ export function scopeOntologyRegistryForGlobalDefinitions(
     ontologyDefinitionVisibleGlobally(objectType, objectType.dataSources)
   );
   const objectTypeIds = new Set(objectTypes.map((objectType) => objectType.id));
+  const resolveEndpoint = visibleOntologyEndpointResolver(ontology.objectTypes, objectTypes);
   const links = ontology.links.filter((link) =>
-    objectTypeIds.has(link.from) &&
-    objectTypeIds.has(link.to) &&
-    ontologyDefinitionVisibleGlobally(link, link.dataSources)
+    ontologyDefinitionVisibleGlobally(link, link.dataSources) &&
+    resolveEndpoint(link, link.from) &&
+    resolveEndpoint(link, link.to)
   );
   const linkIds = new Set(links.map((link) => link.id));
   const queryPatterns = ontology.queryPatterns.filter((pattern) =>
     !projectIdFromDefinition(pattern) &&
-    pattern.startTypes.every((objectTypeId) => objectTypeIds.has(objectTypeId)) &&
+    pattern.startTypes.every((endpoint) => resolveEndpoint(pattern, endpoint)) &&
     pattern.traverses.every((linkId) => linkIds.has(linkId))
   );
   const sourceMappings = (ontology.sourceMappings ?? []).filter(ontologyDefinitionScopeVisibleGlobally);

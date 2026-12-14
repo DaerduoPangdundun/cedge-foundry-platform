@@ -557,6 +557,8 @@
   "section.datasetPreview.label": "Aperçu du jeu de données",
   "section.developerConsole.description": "Applications OSDK, clients OAuth, hébergement et autorisations",
   "section.developerConsole.label": "Console développeur",
+  "section.electrical.description": "Connexions, jeux de barres et plans",
+  "section.electrical.label": "Conception électrique",
   "section.files.description": "Projets, portefeuilles et ressources partagées",
   "section.files.label": "Fichiers",
   "section.gotham.description": "Renseignement opérationnel et processus décisionnels gouvernés",

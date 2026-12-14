@@ -24,8 +24,10 @@ import { HttpRouteError } from "../../http/route_helpers.js";
 import {
   WRITE_EXECUTION_OUTBOX_MAX_LEASE_MS,
   WRITE_EXECUTION_OUTBOX_MIN_LEASE_MS,
+  actionWriteMatchesScope,
   hasTerminalExecutionReceipt,
   inMemoryTerminalOutboxRecoveryPage,
+  writeOutboxEligibleForDrain,
   writeProposalMatchesListQuery,
   type PlatformGovernedWriteAuditEvent,
   type PlatformWriteExecutionOutboxClaim,
@@ -45,16 +47,6 @@ const WRITE_EXECUTION_CLAIM_LEASE_MS = 5 * 60 * 1000;
 
 export function isNotFoundError(error: unknown): boolean {
   return Boolean(error && typeof error === "object" && "status" in error && error.status === 404);
-}
-
-function outboxEligibleForDrain(
-  outbox: WriteExecutionOutboxRecord,
-  now: Date,
-  force: boolean
-): boolean {
-  if (!["waiting_executor", "ready_for_retry"].includes(outbox.status)) return false;
-  if (force) return true;
-  return !outbox.nextRetryAt || outbox.nextRetryAt <= now.toISOString();
 }
 
 export async function listVisibleProposals(
@@ -97,7 +89,7 @@ async function listProposalRows(
   const persisted = await listPersistedProposals(options, limit, filters);
   if (persisted) return persisted;
   return Array.from(records.values())
-    .filter((proposal) => proposalVisibleForScope(proposal, filters) && writeProposalMatchesListQuery(proposal, filters))
+    .filter((proposal) => actionWriteMatchesScope(proposal, filters) && writeProposalMatchesListQuery(proposal, filters))
     .sort(compareProposals)
     .slice(0, limit);
 }
@@ -119,7 +111,7 @@ export async function hasPendingIntakeCandidates(
     if (typeof pending !== "boolean") throw new HttpRouteError("Pending intake probe is unavailable", 503);
     return pending;
   }
-  return Array.from(records.values()).some(record => proposalVisibleForScope(record, tenant)
+  return Array.from(records.values()).some(record => actionWriteMatchesScope(record, tenant)
     && (record.status === "draft" || record.status === "approved"
       && typeof record.approvalPolicy?.policyId === "string" && record.approvalPolicy.policyId.length > 0));
 }
@@ -135,7 +127,7 @@ export async function getVisibleProposal(
   const proposal = options.persistence
     ? await getPersistedProposal(options, proposalId, tenantFilters)
     : records.get(actionWriteCacheKey(proposalId, tenantFilters)) ?? null;
-  if (!proposal || !proposalVisibleForScope(proposal, tenantFilters)) {
+  if (!proposal || !actionWriteMatchesScope(proposal, tenantFilters)) {
     throw new HttpRouteError("proposal not found", 404);
   }
   await authorizeProposalActionRuntime(proposal, options,evidenceMode);
@@ -167,7 +159,7 @@ export async function listVisibleOutbox(
   const persisted = await listPersistedOutbox(options, bounded, tenantFilters);
   if (persisted) return runtimeAuthorizedRecords(persisted, options);
   return runtimeAuthorizedRecords(Array.from(outboxRecords.values())
-    .filter((outbox) => outboxVisibleForScope(outbox, tenantFilters))
+    .filter((outbox) => actionWriteMatchesScope(outbox, tenantFilters))
     .sort(compareOutbox)
     .slice(0, bounded), options);
 }
@@ -187,9 +179,9 @@ export async function listTerminalOutboxForProposalRecovery(
   const page = persistence
     ? await persistence.listWriteExecutionOutboxRecoveryPage(proposalNamespace(options), bounded, tenant, before)
     : inMemoryTerminalOutboxRecoveryPage(
-      Array.from(outboxRecords.values()).filter(outbox => outboxVisibleForScope(outbox, tenant)), bounded, before
+      Array.from(outboxRecords.values()).filter(outbox => actionWriteMatchesScope(outbox, tenant)), bounded, before
     );
-  return page.filter(({ outbox }) => outboxVisibleForScope(outbox, tenant) && hasTerminalExecutionReceipt(outbox));
+  return page.filter(({ outbox }) => actionWriteMatchesScope(outbox, tenant) && hasTerminalExecutionReceipt(outbox));
 }
 
 /** An internal status-only preflight: no Action discovery or authority resolution
@@ -228,12 +220,26 @@ export async function alignedTerminalOutboxesForProposalRecovery(
         const proposal = persistence
           ? await persistence.getWriteProposal(proposalNamespace(options), id, scope)
           : proposalRecords.get(actionWriteCacheKey(id, scope));
-        if (proposal?.proposalId === id && proposalVisibleForScope(proposal, scope)) states.set(id, proposal.status);
+        if (proposal?.proposalId === id && actionWriteMatchesScope(proposal, scope)) states.set(id, proposal.status);
       }
     }
     for (const outbox of group) if (states.get(outbox.proposalId) === outbox.status) aligned.add(outbox);
   }
   return aligned;
+}
+
+/** Internal projection source for providers without a dedicated inbox or alerts query. */
+export async function scopedOutboxSnapshot(
+  outboxRecords: Map<string, WriteExecutionOutboxRecord>,
+  options: PlatformWriteProposalServicesOptions,
+  filters: PlatformWriteProposalPersistenceFilters
+): Promise<WriteExecutionOutboxRecord[]> {
+  const scope = requiredActionWriteTenantScope(filters);
+  const persistence = options.persistence ?? options.kernelPersistence?.writeProposals;
+  const rows = persistence
+    ? await persistence.listAllWriteExecutionOutbox(proposalNamespace(options), scope)
+    : Array.from(outboxRecords.values());
+  return rows.filter(row => actionWriteMatchesScope(row, scope));
 }
 
 export async function listVisibleOutboxAlerts(
@@ -248,8 +254,8 @@ export async function listVisibleOutboxAlerts(
   if (persistence?.listWriteExecutionOutboxAlerts) {
     return persistence.listWriteExecutionOutboxAlerts(proposalNamespace(options), bounded, tenantFilters);
   }
-  return Array.from(outboxRecords.values())
-    .filter((outbox) => outbox.status === "failed" && outboxVisibleForScope(outbox, tenantFilters))
+  return (await scopedOutboxSnapshot(outboxRecords, options, tenantFilters))
+    .filter((outbox) => outbox.status === "failed")
     .sort(compareOutbox)
     .slice(0, bounded)
     .map((outbox) => writeExecutionOutboxAlert(outbox));
@@ -266,7 +272,7 @@ export async function getVisibleOutbox(
   const outbox = options.persistence
     ? await getPersistedOutbox(options, outboxId, tenantFilters)
     : outboxRecords.get(actionWriteCacheKey(outboxId, tenantFilters)) ?? null;
-  if (!outbox || !outboxVisibleForScope(outbox, tenantFilters)) return null;
+  if (!outbox || !actionWriteMatchesScope(outbox, tenantFilters)) return null;
   await authorizeProposalActionRuntime(outbox, options,evidenceMode);
   return outbox;
 }
@@ -280,15 +286,16 @@ async function listOutboxForDrain(
   filters: ProposalScope
 ): Promise<WriteExecutionOutboxRecord[]> {
   const bounded = boundedLimit(limit);
+  const nowIso = now.toISOString();
   const persisted = await listPersistedOutboxForDrain(options, bounded, {
     ...filters,
-    now: now.toISOString(),
+    now: nowIso,
     force
   });
   if (persisted) return persisted;
   return Array.from(outboxRecords.values())
-    .filter((outbox) => outboxVisibleForScope(outbox, filters))
-    .filter((outbox) => outboxEligibleForDrain(outbox, now, force))
+    .filter((outbox) => actionWriteMatchesScope(outbox, filters))
+    .filter((outbox) => writeOutboxEligibleForDrain(outbox, nowIso, force))
     .sort(compareOutbox)
     .slice(0, bounded);
 }
@@ -303,7 +310,7 @@ export async function claimOutboxForDrain(
 ): Promise<Array<PlatformWriteExecutionOutboxClaim | ({ outbox: WriteExecutionOutboxRecord } & Partial<PlatformWriteExecutionOutboxClaimFence>)>> {
   if (options.persistence?.claimWriteExecutionOutbox) {
     const workerId = `governed-write-drain-${randomUUID()}`;
-    const claimed = await options.persistence.claimWriteExecutionOutbox(
+    return options.persistence.claimWriteExecutionOutbox(
       proposalNamespace(options),
       boundedLimit(limit),
       {
@@ -314,10 +321,6 @@ export async function claimOutboxForDrain(
         leaseDurationMs: boundedWriteExecutionClaimLeaseMs(options.writeExecutionClaimLeaseMs)
       }
     );
-    for (const claim of claimed) {
-      outboxRecords.set(actionWriteCacheKey(claim.outbox.outboxId, claim.outbox), claim.outbox);
-    }
-    return claimed;
   }
   const selected = await listOutboxForDrain(outboxRecords, options, limit, now, force, filters);
   return selected.map((outbox) => ({ outbox }));
@@ -509,9 +512,9 @@ export async function cacheAndPersistProposal(
   eventPayload: Record<string, unknown>
 ): Promise<void> {
   const record = options.kernelPersistence ? persistedActionPayload(proposal) : proposal;
-  await withCachedRecordRollback(records, actionWriteCacheKey(record.proposalId, record), record, () =>
-    persistProposal(records, options, record, eventType, eventPayload)
-  );
+  const persist = () => persistProposal(records, options, record, eventType, eventPayload);
+  if (options.persistence || options.kernelPersistence?.writeProposals) return persist();
+  await withCachedRecordRollback(records, actionWriteCacheKey(record.proposalId, record), record, persist);
 }
 
 export async function cacheAndPersistExecutionOutbox(
@@ -523,9 +526,9 @@ export async function cacheAndPersistExecutionOutbox(
   expectedClaim?: Partial<PlatformWriteExecutionOutboxClaimFence>
 ): Promise<void> {
   const record = options.kernelPersistence ? persistedActionPayload(outbox) : outbox;
-  await withCachedRecordRollback(records, actionWriteCacheKey(record.outboxId, record), record, () =>
-    persistExecutionOutbox(records, options, record, eventType, eventPayload, expectedClaim)
-  );
+  const persist = () => persistExecutionOutbox(records, options, record, eventType, eventPayload, expectedClaim);
+  if (options.persistence || options.kernelPersistence?.writeProposals) return persist();
+  await withCachedRecordRollback(records, actionWriteCacheKey(record.outboxId, record), record, persist);
 }
 
 async function persistProposal(
@@ -545,7 +548,7 @@ async function persistProposal(
     const dataset = platformDatasetKernelDatasetRefFromActionWriteProposalHistory(proposal);
     const actor = proposal.approvedBy ?? proposal.rejectedBy ?? proposal.withdrawnBy ?? proposal.requestedBy;
     await withActionProjectionLock(kernel, namespace, tenant, dataset, async () => {
-      const activeViewProposals = await authoritativeProposalActiveView(records, options, proposal);
+      const activeViewProposals = await authoritativeProposalActiveView(records, options, proposal, dataset);
       const projectionLedger = await commitPlatformDatasetKernelProjectionWriteBatch(
         kernel,
         [{ kind: "governed-write.proposal.upsert", namespace, proposal, event }],
@@ -582,7 +585,7 @@ async function persistExecutionOutbox(
     const tenant = requiredActionWriteTenantScope(outbox);
     const dataset = platformDatasetKernelDatasetRefFromActionWriteExecutionOutboxHistory(outbox);
     await withActionProjectionLock(kernel, namespace, tenant, dataset, async () => {
-      const activeViewOutbox = await authoritativeOutboxActiveView(outboxRecords, options, outbox);
+      const activeViewOutbox = await authoritativeOutboxActiveView(outboxRecords, options, outbox, dataset);
       const projectionLedger = await commitPlatformDatasetKernelProjectionWriteBatch(
         kernel,
         [{
@@ -643,36 +646,41 @@ export function isCompleteClaimFence(
   );
 }
 
+function projectionScope(
+  { organizationId, spaceId }: ProposalLifecycleScope,
+  { projectId, resourceId }: PlatformDatasetKernelDatasetRef
+): PlatformWriteProposalPersistenceFilters {
+  // Dataset resourceType denotes the proposal/outbox collection, not the business resource type.
+  return { organizationId, spaceId, projectId, resourceId, exactDatasetScope: true };
+}
+
 async function authoritativeProposalActiveView(
   records: Map<string, WriteProposalRecord>,
   options: PlatformWriteProposalServicesOptions,
-  proposal: WriteProposalRecord
+  proposal: WriteProposalRecord,
+  dataset: PlatformDatasetKernelDatasetRef
 ): Promise<WriteProposalRecord[]> {
   const persistence = options.persistence ?? options.kernelPersistence?.writeProposals;
+  const scope = projectionScope(proposal, dataset);
   const scoped = persistence
-    ? await persistence.listAllWriteProposals(proposalNamespace(options), actionWriteScope(proposal))
+    ? await persistence.listAllWriteProposals(proposalNamespace(options), scope)
     : Array.from(records.values());
-  const proposals = new Map(scoped.map((record) => [actionWriteCacheKey(record.proposalId, record), record]));
+  const proposals = new Map(scoped.filter(row => actionWriteMatchesScope(row, scope))
+    .map((record) => [actionWriteCacheKey(record.proposalId, record), record]));
   proposals.set(actionWriteCacheKey(proposal.proposalId, proposal), proposal);
-  return Array.from(proposals.values())
-    .filter((record) => proposalVisibleForScope(record, actionWriteScope(proposal)))
-    .sort(compareProposals);
+  return Array.from(proposals.values()).sort(compareProposals);
 }
 
 async function authoritativeOutboxActiveView(
   outboxRecords: Map<string, WriteExecutionOutboxRecord>,
   options: PlatformWriteProposalServicesOptions,
-  outbox: WriteExecutionOutboxRecord
+  outbox: WriteExecutionOutboxRecord,
+  dataset: PlatformDatasetKernelDatasetRef
 ): Promise<WriteExecutionOutboxRecord[]> {
-  const persistence = options.persistence ?? options.kernelPersistence?.writeProposals;
-  const scoped = persistence
-    ? await persistence.listAllWriteExecutionOutbox(proposalNamespace(options), actionWriteScope(outbox))
-    : Array.from(outboxRecords.values());
+  const scoped = await scopedOutboxSnapshot(outboxRecords, options, projectionScope(outbox, dataset));
   const records = new Map(scoped.map((record) => [actionWriteCacheKey(record.outboxId, record), record]));
   records.set(actionWriteCacheKey(outbox.outboxId, outbox), outbox);
-  return Array.from(records.values())
-    .filter((record) => outboxVisibleForScope(record, actionWriteScope(outbox)))
-    .sort(compareOutbox);
+  return Array.from(records.values()).sort(compareOutbox);
 }
 
 export function actionWriteScope(record: {
@@ -791,26 +799,6 @@ function compareOutbox(left: WriteExecutionOutboxRecord, right: WriteExecutionOu
   return right.updatedAt.localeCompare(left.updatedAt)
     || right.createdAt.localeCompare(left.createdAt)
     || right.outboxId.localeCompare(left.outboxId);
-}
-
-export function proposalVisibleForScope(proposal: WriteProposalRecord, filters: ProposalScope): boolean {
-  if (!filters) return true;
-  if (filters.projectId && proposal.projectId !== filters.projectId) return false;
-  if (filters.resourceId && proposal.resourceId !== filters.resourceId) return false;
-  if (filters.resourceType && proposal.resourceType !== filters.resourceType) return false;
-  if (filters.organizationId && proposal.organizationId !== filters.organizationId) return false;
-  if (filters.spaceId && proposal.spaceId !== filters.spaceId) return false;
-  return true;
-}
-
-function outboxVisibleForScope(outbox: WriteExecutionOutboxRecord, filters: ProposalScope): boolean {
-  if (!filters) return true;
-  if (filters.projectId && outbox.projectId !== filters.projectId) return false;
-  if (filters.resourceId && outbox.resourceId !== filters.resourceId) return false;
-  if (filters.resourceType && outbox.resourceType !== filters.resourceType) return false;
-  if (filters.organizationId && outbox.organizationId !== filters.organizationId) return false;
-  if (filters.spaceId && outbox.spaceId !== filters.spaceId) return false;
-  return true;
 }
 
 export function boundedLimit(limit: number): number {

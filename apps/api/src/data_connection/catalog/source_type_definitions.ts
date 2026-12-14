@@ -353,6 +353,21 @@ export const PLATFORM_DATA_CONNECTION_SOURCE_TYPE_DEFINITIONS: DataConnectionSou
     recommended: true
   },
   {
+    id: "gmsh-elmer",
+    name: "Gmsh / Elmer FEM",
+    vendor: "Gmsh / CSC",
+    family: "Engineering simulation",
+    protocol: "Gmsh + ElmerGrid + ElmerSolver",
+    status: "experimental",
+    description: "Compare DC resistance of original and proposed conductors with ideal terminal faces.",
+    icon: "cube",
+    capabilities: ["Connection test", "Geometry verification", "DC resistance snapshots"],
+    workerSupport: ["foundry_worker"],
+    egressSupport: ["direct_egress"],
+    setupRequirements: ["Approved project study", "Authenticated simulation worker"],
+    recommended: false
+  },
+  {
     id: "public-web-knowledge",
     name: "Public web knowledge",
     vendor: "Foundry Platform",

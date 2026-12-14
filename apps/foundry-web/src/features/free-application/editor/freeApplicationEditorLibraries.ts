@@ -1,7 +1,8 @@
-import reactTypes from "../../../../../../node_modules/@types/react/index.d.ts?raw";
-import reactGlobals from "../../../../../../node_modules/@types/react/global.d.ts?raw";
-import reactJsxRuntime from "../../../../../../node_modules/@types/react/jsx-runtime.d.ts?raw";
-import cssTypes from "../../../../../../node_modules/csstype/index.d.ts?raw";
+import reactTypes from "../../../../../../node_modules/@types/react/index.d.ts?url&no-inline";
+import reactGlobals from "../../../../../../node_modules/@types/react/global.d.ts?url&no-inline";
+import reactJsxRuntime from "../../../../../../node_modules/@types/react/jsx-runtime.d.ts?url&no-inline";
+import cssTypes from "../../../../../../node_modules/csstype/index.d.ts?url&no-inline";
+import type { CodeSourceLibrary } from "../../code-repositories/ide/editor/useCodeSourceModels";
 
 // The bridge returns untrusted envelopes; applications must validate them.
 export const freeApplicationSdkDeclarations = `
@@ -60,11 +61,25 @@ export function onCadReviewChange(listener: (event: {taskId: string; resultId: s
 export function onCadUnitsChange(listener: (event: {sourceSha256: string; revision: string}) => void): () => void;
 `;
 
-export const freeApplicationEditorLibraries = [
-  { path: "file:///node_modules/@types/react/index.d.ts", content: reactTypes },
-  { path: "file:///node_modules/@types/react/global.d.ts", content: reactGlobals },
-  { path: "file:///node_modules/@types/react/jsx-runtime.d.ts", content: reactJsxRuntime },
-  { path: "file:///node_modules/csstype/index.d.ts", content: cssTypes },
+// Vite's dev server transpiles direct .ts requests, which erases declarations.
+// Production serves the original files as hashed assets outside JavaScript.
+const declarations = import.meta.env.DEV ? {
+  react: { loadText: async () => (await import("../../../../../../node_modules/@types/react/index.d.ts?raw")).default },
+  globals: { loadText: async () => (await import("../../../../../../node_modules/@types/react/global.d.ts?raw")).default },
+  jsx: { loadText: async () => (await import("../../../../../../node_modules/@types/react/jsx-runtime.d.ts?raw")).default },
+  css: { loadText: async () => (await import("../../../../../../node_modules/csstype/index.d.ts?raw")).default }
+} : {
+  react: { url: reactTypes },
+  globals: { url: reactGlobals },
+  jsx: { url: reactJsxRuntime },
+  css: { url: cssTypes }
+};
+
+export const freeApplicationEditorLibraries: CodeSourceLibrary[] = [
+  { path: "file:///node_modules/@types/react/index.d.ts", ...declarations.react },
+  { path: "file:///node_modules/@types/react/global.d.ts", ...declarations.globals },
+  { path: "file:///node_modules/@types/react/jsx-runtime.d.ts", ...declarations.jsx },
+  { path: "file:///node_modules/csstype/index.d.ts", ...declarations.css },
   { path: "file:///node_modules/@foundry/free-app/index.d.ts", content: freeApplicationSdkDeclarations },
   { path: "file:///foundry-styles.d.ts", content: 'declare module "*.css" {}' }
 ];

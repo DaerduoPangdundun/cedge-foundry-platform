@@ -5,21 +5,15 @@ import type { AgentToolCallPreview } from "../../agents/runtime/platform_agent_r
 import { recordValue as row } from "../../agents/runtime/platform_agent_runtime_values.js";
 import {requiresCompleteCadDelivery} from "./platform_agent_cad_request_intent.js";
 import {checkCadReferenceDelivery} from "./platform_agent_cad_reference_delivery.js";
-import {checkCadTerminalDelivery} from "./platform_agent_cad_terminal_delivery.js";
-import {electricalSourceCellText} from "../../../presets/core/platform_core_runtime_cad_electrical_text_bom.js";
+import type { CadDeliveryCheck } from "./platform_agent_cad_delivery_contract.js";
+import { checkCadTerminalDelivery, renderElectricalDelivery, verifyElectricalDeliverySource } from "../../electrical-design/electrical_agent.js";
 import {verifiedCadCompleteSourceStatus} from "../../../core/runtime/cad/cad_complete_source.js";
 import {cadReferencedCompleteDelivery} from "./platform_agent_cad_complete_references.js";
 import {cadSourceUnavailableDelivery} from "./platform_agent_cad_source_unavailable.js";
 
+export type { CadDeliveryCheck } from "./platform_agent_cad_delivery_contract.js";
+
 type Row = Record<string,unknown>;
-export interface CadDeliveryCheck {
-  applied: boolean; ok: boolean; errors: string[]; answer?: string;
-  state?: "complete" | "incomplete" | "failed_not_empty";
-  expectedRowCount?: number; deliveredRowCount?: number;
-  sourceCandidateLineCount?: number | null; matchedCandidateLineCount?: number | null;
-  sourceAvailability?: "source_not_qualified";
-  scope?: "bounded_source_terminal_fields" | "source_terminal_property_table" | "referenced_source_bom_tables";
-}
 const count=(v:unknown):v is number=>typeof v==="number" && Number.isSafeInteger(v) && v>=0;
 const cell=(v:unknown)=>String(v??"unknown").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll("|","&#124;").replaceAll("`","&#96;").replace(/[\r\n]/gu," ");
 const sha=(v:unknown):v is string=>typeof v==="string" && /^[a-f0-9]{64}$/u.test(v);
@@ -56,7 +50,7 @@ export function checkCadFinalDelivery(input:string, _answer:string, calls:AgentT
   const referenceDelivery=cad.some(call=>call.ok===false||row(call.resultPreview).ok===false)
     ?undefined:checkCadReferenceDelivery(input,calls,cadToolAvailable);
   if(referenceDelivery)return referenceDelivery;
-  if(cadToolAvailable||cad.length){const terminal=checkCadTerminalDelivery(input,cad);if(terminal)return terminal;}
+  if(cadToolAvailable||cad.length){const terminal=checkCadTerminalDelivery(input,cad,complete);if(terminal)return terminal;}
   if(!cad.length) return cadToolAvailable && complete && (candidateRequest || handleRequest)
     ? failure(input,"incomplete","No current CAD evidence was read for the complete delivery request")
     : {applied:false,ok:true,errors:[]};
@@ -79,9 +73,7 @@ export function checkCadFinalDelivery(input:string, _answer:string, calls:AgentT
     const first=selected[0]!.result, candidate=first.operation==="boq_candidates", firstPage=row(first.page);
     if(first.deliveryScope==="all_rows")requireFact(verifiedCadCompleteSourceStatus(first)==="ready",
       "Complete source delivery is unavailable, unqualified or unresolved; this is not a successful empty BOM");
-    const terminalTable=first.schema==="cad-electrical-terminal-fields-review-v1";
-    if(terminalTable)requireFact(row(first.sourceTerminalFieldContext).exportProfileObserved===true
-      &&row(first.blockedPage).totalRows===0,"Terminal source fields are unavailable or unqualified; physical counts remain unknown");
+    const terminalTable = verifyElectricalDeliverySource(first);
     const resolved=cadConversationCandidateFilter(input, conversationHistory);
     const requested=resolved.constraints;
     requireFact(!candidateRequest || candidate,"A candidate request cannot be satisfied by an entity query");
@@ -130,51 +122,14 @@ export function checkCadFinalDelivery(input:string, _answer:string, calls:AgentT
     const heading=candidate
       ? (chinese?`原始候选 ${filter.sourceCandidateLineCount} 条；匹配 ${total} 条，已交付全部匹配候选行。`:`Source candidates: ${filter.sourceCandidateLineCount}; matches: ${total}. All matching candidate rows are delivered.`)
       : (chinese?`已核对同一来源、同一筛选快照的全部 ${total} 个实体句柄。`:`All ${total} entity handles from the same source and query snapshot are delivered.`);
-    const columns=candidate?(first.schema==="eplan-source-parts-list-draft-v1"
-      ?["lineId","deviceTag","manufacturer","catalogNumber","description","candidateQuantity","quantityUnit","sourceHandle"]
-      :first.schema==="cad-text-source-parts-list-draft-v1"
-      ?["lineId","sourceItemReference","manufacturer","catalogNumber","description","sourceQuantityText","candidateQuantity","sourceHandle"]
-      :first.schema==="cad-electrical-schematic-review-v1"
-      ?["lineId","sourceDisplayedTag","sourceFullDeviceTag","nativeReferenceCount","candidateQuantity","quantityStatus"]
-      :first.schema==="cad-electrical-symbol-properties-review-v1"
-      ?["lineId","sourceSymbolLabel","sourceCoilLabel","sourceBlock","candidateQuantity","quantityStatus","sourceHandle"]
-      :first.schema==="cad-electrical-unit-text-review-v1"
-      ?["lineId","sourceUnitNumber","sourceUnitType","sourceDescription","candidateQuantity","quantityStatus","sourceHandle"]
-      :["lineId","specification","candidateQuantity","quantityUnit"]):["handle"];
-    let table=["| "+columns.join(" | ")+" |","| "+columns.map(()=>"---").join(" | ")+" |",
+    const electrical = renderElectricalDelivery(first.schema, rows, candidate, chinese, cell);
+    const columns = candidate ? ["lineId","specification","candidateQuantity","quantityUnit"] : ["handle"];
+    const table = electrical.table ?? ["| "+columns.join(" | ")+" |","| "+columns.map(()=>"---").join(" | ")+" |",
       ...rows.map(value=>"| "+columns.map(key=>cell(value[key])).join(" | ")+" |")].join("\n");
-    if(first.schema==="cad-text-source-parts-list-draft-v1"||first.schema==="eplan-source-parts-list-draft-v1"){
-      const textParts=first.schema==="cad-text-source-parts-list-draft-v1";
-      const headings=chinese?[textParts?"BOM 参考号":"设备标签原文","数量原文","说明","厂商","料号原文"]
-        :[textParts?"BOM reference":"Source device tag","Source quantity","Description","Manufacturer","Source part number"];
-      const source=(value:Row,role:string,fallback:unknown)=>{
-        const field=row(row(value.fieldEvidence)[role]);
-        return Object.hasOwn(field,"rawValue")?field.rawValue:fallback;
-      };
-      const literalCell=(value:unknown)=>cell(textParts&&typeof value==="string"?electricalSourceCellText(value):value??(chinese?"未提供":"not provided"))
-        .replace(/([\\*_~\[\]])/gu,"\\$1");
-      table=["| "+headings.join(" | ")+" |","| "+headings.map(()=>"---").join(" | ")+" |",...rows.map(value=>{
-        const cells=[textParts?value.sourceItemReference:source(value,"deviceTag",value.deviceTag),
-          textParts?value.sourceQuantityText:source(value,"quantity",value.sourceQuantity),source(value,"description",value.description),
-          source(value,"manufacturer",value.manufacturer),source(value,"catalogNumber",null)];
-        return "| "+cells.map(literalCell).join(" | ")+" |";
-      })].join("\n");
-    }
-    if(terminalTable){
-      const fields=[["sourceDisplayedTag",chinese?"图中设备显示标识":"Source displayed tag"],["pinOrTerminal",chinese?"端子/插针代号":"Terminal / pin"],
-        ["level",chinese?"层号":"Level"],["pointWithDisplayedDt",chinese?"接点标注":"Connection point label"],
-        ["allPointDesignations",chinese?"全部接点代号原文":"All designations (source)"],["allPointDescriptions",chinese?"全部接点说明原文":"All descriptions (source)"]];
-      table=["| "+fields.map(([,label])=>label).join(" | ")+" |","| "+fields.map(()=>"---").join(" | ")+" |",
-        ...rows.map(value=>{const fieldsValue: Record<string, unknown>={...row(value.sourceTerminalProperties),sourceDisplayedTag:value.sourceDisplayedTag};
-          return "| "+fields.map(([key])=>cell(fieldsValue[key!]??(key==="sourceDisplayedTag"?(chinese?"未确认":"not established"):(chinese?"未提供":"not provided")))).join(" | ")+" |";})].join("\n");
-    }
     const constraints=candidate?`Applied candidate filter: ${JSON.stringify(appliedFilter)}`:`Applied query filters: ${JSON.stringify(first.filters??{})}`;
     const boundary=chinese?"完整性仅指上述匹配记录，不代表整张图的安装数量或专业 BoQ 已确认。未决项仍需独立复核。":"Completeness covers these matching records only, not installed quantities or an approved drawing BoQ. Unresolved entries still require separate review.";
-    const electricalBoundary=["cad-electrical-schematic-review-v1","cad-electrical-symbol-properties-review-v1","cad-electrical-unit-text-review-v1"].includes(String(first.schema))
-      ? (chinese?"原理图中的出现次数不是实物数量；端子、交叉引用和选配条件仍须核对，此表不能直接用于采购。":"Schematic appearances are not physical device quantities. Terminals, cross references and optional configurations require review; this table is not a procurement BOM."):null;
-    const output=[terminalTable?(chinese?`已核对当前源格式中的全部 ${total} 条端子属性记录；记录数不是物理端子或设备数量。`:
-      `All ${total} qualified source terminal-property records are delivered; this is not a physical terminal or device count.`):heading,
-      constraints,table,`Source SHA256: ${firstPage.sourceSha256}`,boundary,...(electricalBoundary?[electricalBoundary]:[])].join("\n\n");
+    const output = [electrical.heading ?? heading, constraints, table, `Source SHA256: ${firstPage.sourceSha256}`, boundary,
+      ...(electrical.boundary ? [electrical.boundary] : [])].join("\n\n");
     requireFact(output.length<=256_000,"Complete CAD response exceeds the bounded delivery size; an authorized full artifact is required");
     // Replace, rather than append to, unverified model totals or incomplete lists.
     // The gate renders only already-sealed rows; the original answer stays in trace.

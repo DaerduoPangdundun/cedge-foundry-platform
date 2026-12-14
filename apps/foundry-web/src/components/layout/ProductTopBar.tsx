@@ -73,6 +73,7 @@ const appCenterSectionIds = new Set<SectionId>([
   "analysis",
   "workshop",
   "cad",
+  "electrical",
   "map",
   "objectExplorer",
   "resourceManagement",

@@ -204,7 +204,10 @@ export function createCreoConnectorServiceRuntime(
     previewRecords: (request) => bridgeDispatch ? bridgeDispatch(request, () => previewRecordsResponse(request, config)) : previewRecordsResponse(request, config),
     planSync: (request) => bridgeDispatch ? bridgeDispatch(request, () => planSyncResponse(request)) : planSyncResponse(request),
     runSyncStream: (request) => runSyncStreamResult(request, config),
-    writeBackRecords: (request) => bridgeDispatch ? bridgeDispatch(request, () => writeBackRecordsResponse(request, config)) : writeBackRecordsResponse(request, config)
+    writeBackRecords: (request) => {
+      const fallback = () => writeBackRecordsResponse(request, config);
+      return bridgeDispatch && (request.dryRun !== false || config.enableWriteback) ? bridgeDispatch(request, fallback) : fallback();
+    }
   };
 }
 

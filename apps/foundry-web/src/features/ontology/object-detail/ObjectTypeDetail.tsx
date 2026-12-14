@@ -447,6 +447,7 @@ export function ObjectTypeDetail({
 
       {activeTab === "data" ? (
         <ObjectDataTab
+          key={objectScopeKey}
           backingDatasources={backingDatasources}
           branchId={branchId}
           canEdit={!configurationLocked}

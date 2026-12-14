@@ -39,6 +39,7 @@ import {
   syncPlannerSelection,
   syncPlannerSyncsForSource,
   syncPlannerViewState,
+  visibleDueScheduleIds,
   syncRunnableBlocker,
   toggleSelectedSyncId,
   type DataConnectionSyncRunProgress,
@@ -758,12 +759,12 @@ export function useDataConnectionOperationsController({
     }
   }
 
-  async function drainDueSyncSchedules() {
+  async function drainDueSyncSchedules(confirmedIds?: readonly string[]) {
     if (!isCurrentProject() || !currentProjectId || requests.drainingSchedules || requests.schedules.size) return;
-    const scheduleIds = syncPlannerSyncs
-      .map(sync => syncScheduleBySyncId.get(sync.id)?.scheduleId)
-      .filter((scheduleId): scheduleId is string => Boolean(scheduleId));
-    if (syncPlannerSourceId && !scheduleIds.length) return;
+    const confirmed = confirmedIds && new Set(confirmedIds);
+    const scheduleIds = visibleDueScheduleIds(syncPlannerView.visibleSyncs, syncScheduleBySyncId)
+      .filter((id) => !confirmed || confirmed.has(id));
+    if (!scheduleIds.length) return;
     requests.drainingSchedules = true;
     setSyncScheduleDrainPending(true);
     try {

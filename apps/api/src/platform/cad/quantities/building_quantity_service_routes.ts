@@ -1,6 +1,7 @@
 import {createHash} from "node:crypto";
 import {bilingualCadSourceIdentifierParts,cadBuildingRouteTerms,cadElectricalRouteTerms,cadFirePipeSpecificationTerms,cadPlumbingRouteTerms,foldCadSourceIdentifier,foldCadSourceTerm,indexCadSourceTerms,readCadSourceIdentifierConcept} from "../cad_source_terms.js";
-import {readSourcePipeInsulationAnnotations,readSourcePipeMaterialAnnotations,reviewSourceCableAnnotations,reviewSourceDimensionAnnotations,reviewSourcePipeAnnotations} from "../cad_source_area_annotations.js";
+import {readSourcePipeInsulationAnnotations,readSourcePipeMaterialAnnotations,reviewSourceDimensionAnnotations,reviewSourcePipeAnnotations} from "../cad_source_area_annotations.js";
+import {reviewSourceCableAnnotations} from '../../drawing-review/electrical/cable_annotations.js';
 import {readCadBuswayAnnotations} from "../cad_busway_annotations.js";
 import {calculateBuildingQuantity,normalizedBuildingLength,type QuantityFact} from "./building_quantity_engine.js";
 import {buildingQuantityField} from "./building_quantity_catalog.js";

@@ -312,9 +312,7 @@
   gap: 12px;
 }
 
-.code-check-card {
-  display: grid;
-  gap: 8px;
+.code-check-grid .code-check-card {
   min-height: 130px;
   border: 1px solid #d8dde3;
   border-radius: 3px;
@@ -329,7 +327,13 @@
   border-color: #5d8cc1;
 }
 
-.code-check-card > span:first-child {
+.code-check-card .code-check-card-content {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+}
+
+.code-check-card-content > span:first-child {
   display: flex;
   align-items: center;
   gap: 8px;

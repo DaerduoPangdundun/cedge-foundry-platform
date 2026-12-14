@@ -1,0 +1,13 @@
+.cad-symbol-library{padding:12px 0;margin:12px 0;border-block:1px solid var(--cad-border);display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
+.cad-symbol-library>div{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.cad-symbol-library .bp6-input-group{flex:1;min-width:140px}
+.cad-symbol-library>div>span,.cad-symbol-library [role=status]{font-size:12px;color:var(--cad-text)}
+.cad-symbol-library>.cad-symbol-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(88px,1fr));max-height:310px;overflow:auto;align-items:stretch}
+.cad-symbol-grid .bp6-button-text{display:grid;justify-items:center;gap:3px;line-height:1.45;white-space:normal}
+.cad-symbol-grid .bp6-button-text small{font-size:11px;color:var(--cad-muted)}
+.cad-symbol-library select{height:26px;max-width:180px}
+.cad-symbol-review details{max-width:100%;overflow-wrap:anywhere;line-height:1.7}
+.cad-symbol-review summary{cursor:pointer}
+.cad-symbol-alias{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:10px 0}
+.cad-symbol-alias small{width:100%;color:var(--cad-muted)}
+.cad-symbol-grid .bp6-button-text span{max-width:100%;overflow-wrap:anywhere}

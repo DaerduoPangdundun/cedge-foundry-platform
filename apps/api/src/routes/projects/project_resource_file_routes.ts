@@ -1,8 +1,10 @@
+import { createHash, randomUUID } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { z } from "zod";
 import type {
+  PlatformProjectResourceCreateRequest,
   PlatformProjectResourceFileAppendRequest,
   PlatformProjectResourceFileBranchCreateRequest,
   PlatformProjectResourceFileCompactionRequest,
@@ -13,7 +15,7 @@ import { MAX_REQUEST_BODY_BYTES, sendJson } from "../../http/http.js";
 import { logPlatformHttpError } from "../../http/platform_http_observability.js";
 import { requireMultipartFile } from "../../http/multipart.js";
 import { MAX_PROJECT_RESOURCE_BINARY_FILE_BYTES } from "../../platform/projects/files/platform_project_resource_file_model.js";
-import { matchRoutePath, parseRequestSchema, readJsonBodyWithLimitAndSchema, readJsonBodyWithSchema, readPositiveIntegerQueryParam } from "../../http/route_helpers.js";
+import { HttpRouteError, matchRoutePath, parseRequestSchema, readJsonBodyWithLimitAndSchema, readJsonBodyWithSchema, readPositiveIntegerQueryParam } from "../../http/route_helpers.js";
 import { requestIdSchema, requestRequiredTextSchema, requestStrictObject } from "../../http/request_schema.js";
 import { readPlatformProjectParquetPreview } from "../../platform/projects/files/platform_project_parquet_preview.js";
 import {
@@ -28,6 +30,28 @@ import {
 export interface ProjectResourceFileRouteContext {
   projects: PlatformProjectService;
   auth?: PlatformAuthService;
+}
+
+const projectFileMetadataSchema = requestStrictObject({
+  fileName: requestRequiredTextSchema.max(512), mimeType: requestRequiredTextSchema.max(255)
+});
+
+/** A binary create always allocates a fresh resource. Neither actor nor destination
+ * may be supplied in the form. Validate the bytes before publishing anything. */
+export async function readProjectFileCreate(request: IncomingMessage): Promise<PlatformProjectResourceCreateRequest> {
+  const file = requireMultipartFile(request, MAX_PROJECT_RESOURCE_BINARY_FILE_BYTES, "project file");
+  const { sha256 } = parseRequestSchema(file.fields, requestStrictObject({
+    sha256: z.string().regex(/^[a-f0-9]{64}$/u)
+  }), "project file integrity");
+  const metadata = parseRequestSchema({ fileName: file.fileName, mimeType: file.mimeType }, projectFileMetadataSchema, "multipart file metadata");
+  const content = await file.readBuffer(MAX_PROJECT_RESOURCE_BINARY_FILE_BYTES);
+  if (content.length !== file.sizeBytes || createHash("sha256").update(content).digest("hex") !== sha256) {
+    throw new HttpRouteError("Project file SHA-256 or length mismatch", 422);
+  }
+  return {
+    resourceId: "upload-" + randomUUID(), name: metadata.fileName, kind: "file", resourceType: "upload-files",
+    status: "active", section: "datasetPreview", files: [{ ...metadata, content }]
+  };
 }
 
 const projectResourceFileBranchCreateRequestSchema = requestStrictObject({
@@ -166,9 +190,7 @@ export async function handleProjectResourceFileRoutes(
     let body: PlatformProjectResourceFileAppendRequest;
     if (multipart) {
       const file = requireMultipartFile(request, MAX_PROJECT_RESOURCE_BINARY_FILE_BYTES, "project file");
-      const metadata = parseRequestSchema({ fileName: file.fileName, mimeType: file.mimeType }, requestStrictObject({
-        fileName: requestRequiredTextSchema.max(512), mimeType: requestRequiredTextSchema.max(255)
-      }), "multipart file metadata");
+      const metadata = parseRequestSchema({ fileName: file.fileName, mimeType: file.mimeType }, projectFileMetadataSchema, "multipart file metadata");
       body = { files: [{
         ...metadata,
         content: await file.readBuffer(MAX_PROJECT_RESOURCE_BINARY_FILE_BYTES)

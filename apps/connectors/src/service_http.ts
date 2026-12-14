@@ -103,7 +103,7 @@ async function respondToHealth(
     }
   }
   const ok = validation.ok && (probe?.ok !== false);
-  const gaps = [...validation.gaps, ...(probe?.ok === false ? ["CAD runtime health probe failed."] : [])];
+  const gaps = [...validation.gaps, ...(probe?.ok === false ? ["Connector runtime health probe failed."] : [])];
   sendJson(response, ok ? 200 : 503, {
     ok,
     kind: "connector_service_health",

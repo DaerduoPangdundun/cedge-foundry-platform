@@ -1,4 +1,5 @@
 import { lazy, Suspense } from "react";
+import { LazyCodeRepositoryWorkspaceView } from "../workspace/LazyCodeRepositoryWorkspaceView";
 import type { CodeRepositoriesController } from "../controllers/core/useCodeRepositoriesController";
 
 const LazyCodeDeveloperHome = lazy(async () => {
@@ -9,11 +10,6 @@ const LazyCodeDeveloperHome = lazy(async () => {
 const LazyCodeRepositoryCreateDialog = lazy(async () => {
   const module = await import("../shared/dialogs/CodeRepositoryDialogs");
   return { default: module.CodeRepositoryCreateDialog };
-});
-
-const LazyCodeRepositoryWorkspaceView = lazy(async () => {
-  const module = await import("../workspace/CodeRepositoryWorkspaceView");
-  return { default: module.CodeRepositoryWorkspaceView };
 });
 
 export function CodeRepositoriesView({ controller }: { controller: CodeRepositoriesController }) {

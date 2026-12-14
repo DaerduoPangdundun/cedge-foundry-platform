@@ -1,11 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Button, FormGroup, HTMLSelect, Icon, InputGroup, Tag } from "@blueprintjs/core";
 import type {
-  DataConnectionStreamAlertsResponse,
-  DataConnectionStreamArchiveManifestRecord,
   DataConnectionStreamDefinitionRecord,
-  DataConnectionStreamHealthResponse,
-  DataConnectionStreamRecord,
   DataConnectionStreamSchemaField
 } from "#shared/data-connection";
 import { useI18n } from "../../../../i18n/context";
@@ -15,13 +11,11 @@ import {
   controlDataConnectionStream,
   createDataConnectionStream,
   loadDataConnectionStreamAlerts,
-  loadDataConnectionStreamHealth,
-  loadDataConnectionStreamMetrics,
   loadDataConnectionStreams,
   upsertDataConnectionStreamAlertSubscription,
   type DataConnectionStreamWorkerMetricsResponse
 } from "../../shared/services/dataConnectionClient";
-import { loadStreamRuntimeSnapshots } from "./sourceStreamRuntimeSnapshots";
+import { loadStreamRuntimeSnapshot, loadStreamRuntimeSnapshots, type StreamRuntimeSnapshot } from "./sourceStreamRuntimeSnapshots";
 
 const STREAM_STATUS_KEYS: Record<DataConnectionStreamWorkerMetricsResponse["status"], MessageKey> = {
   stopped: "dataConnection.streamStatus.stopped",
@@ -55,30 +49,31 @@ const STREAM_HEALTH_REASON_KEYS: Record<string, MessageKey> = {
   stream_checkpoint_status_mismatch: "dataConnection.streamHealthReason.statusMismatch"
 };
 
-export function SourceStreamRuntimeCard({
-  projectId,
-  sourceId,
-  syncId,
-  syncName
-}: {
-  projectId?: string;
+type StreamScope = {
+  projectId: string;
   sourceId: string;
   syncId?: string;
   syncName?: string;
-}) {
+};
+
+export function SourceStreamRuntimeCard({ projectId, ...props }: Omit<StreamScope, "projectId"> & { projectId?: string }) {
+  if (!projectId) return null;
+  const scope = JSON.stringify([projectId, props.sourceId, props.syncId]);
+  return <ScopedStreamRuntime key={scope} projectId={projectId} {...props} />;
+}
+
+function indexSnapshots(snapshots: StreamRuntimeSnapshot[]) {
+  return Object.fromEntries(snapshots.map((snapshot) => [snapshot.streamId, snapshot]));
+}
+
+function ScopedStreamRuntime({ projectId, sourceId, syncId, syncName }: StreamScope) {
   const i18n = useI18n();
   const [streams, setStreams] = useState<DataConnectionStreamDefinitionRecord[]>([]);
-  const [metricsByStreamId, setMetricsByStreamId] =
-    useState<Record<string, DataConnectionStreamWorkerMetricsResponse>>({});
-  const [recordsByStreamId, setRecordsByStreamId] =
-    useState<Record<string, DataConnectionStreamRecord[]>>({});
-  const [healthByStreamId, setHealthByStreamId] =
-    useState<Record<string, DataConnectionStreamHealthResponse>>({});
-  const [alertsByStreamId, setAlertsByStreamId] =
-    useState<Record<string, DataConnectionStreamAlertsResponse>>({});
-  const [archivesByStreamId, setArchivesByStreamId] =
-    useState<Record<string, DataConnectionStreamArchiveManifestRecord[]>>({});
-  const [loading, setLoading] = useState(false);
+  const [runtime, setRuntime] = useState<Record<string, StreamRuntimeSnapshot>>({});
+  const [refresh, setRefresh] = useState(0);
+  const [listReady, setListReady] = useState(false);
+  const scopeSignal = useRef<AbortSignal | null>(null);
+  const [loading, setLoading] = useState(true);
   const [controlling, setControlling] = useState(false);
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -92,17 +87,18 @@ export function SourceStreamRuntimeCard({
     { name: "", type: "string", nullable: false }
   ]);
   const runningStreams = useMemo(
-    () => streams.filter((stream) => metricsByStreamId[stream.streamId]?.status === "running"),
-    [metricsByStreamId, streams]
+    () => streams.filter((stream) => {
+      const status = runtime[stream.streamId]?.metrics?.status;
+      return !status || status === "running" || status === "stopping" || status === "pausing";
+    }),
+    [runtime, streams]
   );
 
   useEffect(() => {
-    if (!projectId) {
-      setStreams([]);
-      return;
-    }
     const controller = new AbortController();
+    scopeSignal.current = controller.signal;
     setLoading(true);
+    setListReady(false);
     setError(null);
     void loadDataConnectionStreams(
       projectId,
@@ -111,24 +107,11 @@ export function SourceStreamRuntimeCard({
     )
       .then(async (response) => {
         if (controller.signal.aborted) return;
-        setStreams(response.streams);
-        const runtime = await loadStreamRuntimeSnapshots(projectId, response.streams, controller.signal);
+        const snapshots = await loadStreamRuntimeSnapshots(projectId, response.streams, controller.signal);
         if (controller.signal.aborted) return;
-        setMetricsByStreamId(Object.fromEntries(
-          runtime.map((item) => [item.streamId, item.metrics])
-        ));
-        setRecordsByStreamId(Object.fromEntries(
-          runtime.map((item) => [item.streamId, item.records])
-        ));
-        setHealthByStreamId(Object.fromEntries(
-          runtime.map((item) => [item.streamId, item.health])
-        ));
-        setAlertsByStreamId(Object.fromEntries(
-          runtime.map((item) => [item.streamId, item.alerts])
-        ));
-        setArchivesByStreamId(Object.fromEntries(
-          runtime.map((item) => [item.streamId, item.archives])
-        ));
+        setStreams(response.streams);
+        setRuntime(indexSnapshots(snapshots));
+        setListReady(true);
       })
       .catch((reason: unknown) => {
         if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : String(reason));
@@ -137,41 +120,19 @@ export function SourceStreamRuntimeCard({
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [projectId, sourceId, syncId]);
+  }, [projectId, sourceId, syncId, refresh]);
 
   useVisibilityAwarePolling({
-    enabled: Boolean(projectId && runningStreams.length),
+    enabled: listReady && !controlling && !creating && runningStreams.length > 0,
     intervalMs: 5_000,
     leading: false,
-    requestKey: `${projectId ?? ""}:${runningStreams.map((stream) => stream.streamId).join("\0")}`,
+    requestKey: JSON.stringify(runningStreams.map((stream) => stream.streamId)),
     poll: async (signal) => {
-      if (!projectId) return;
-      const runtime = await loadStreamRuntimeSnapshots(projectId, runningStreams, signal);
+      const snapshots = await loadStreamRuntimeSnapshots(projectId, runningStreams, signal);
       if (signal.aborted) return;
-      setMetricsByStreamId((current) => ({
-        ...current,
-        ...Object.fromEntries(runtime.map((item) => [item.streamId, item.metrics]))
-      }));
-      setRecordsByStreamId((current) => ({
-        ...current,
-        ...Object.fromEntries(runtime.map((item) => [item.streamId, item.records]))
-      }));
-      setHealthByStreamId((current) => ({
-        ...current,
-        ...Object.fromEntries(runtime.map((item) => [item.streamId, item.health]))
-      }));
-      setAlertsByStreamId((current) => ({
-        ...current,
-        ...Object.fromEntries(runtime.map((item) => [item.streamId, item.alerts]))
-      }));
-      setArchivesByStreamId((current) => ({
-        ...current,
-        ...Object.fromEntries(runtime.map((item) => [item.streamId, item.archives]))
-      }));
+      setRuntime((current) => ({ ...current, ...indexSnapshots(snapshots) }));
     }
   });
-
-  if (!projectId) return null;
 
   const normalizedRetention = Number(hotRetentionSeconds);
   const schemaValid = schema.length > 0
@@ -197,7 +158,8 @@ export function SourceStreamRuntimeCard({
   };
 
   const createStream = async () => {
-    if (!projectId || !canCreate) return;
+    const signal = scopeSignal.current;
+    if (!signal || signal.aborted || !canCreate || controlling || creating) return;
     setCreating(true);
     setError(null);
     try {
@@ -216,48 +178,20 @@ export function SourceStreamRuntimeCard({
         schema: schema.map((field) => ({ ...field, name: field.name.trim() })),
         hotRetentionSeconds: normalizedRetention
       });
-      const createdMetrics = await loadDataConnectionStreamMetrics(
-        projectId,
-        created.definition.streamId
-      );
-      const createdHealth = await loadDataConnectionStreamHealth(
-        projectId,
-        created.definition.streamId
-      );
-      const createdAlerts = await loadDataConnectionStreamAlerts(
-        projectId,
-        created.definition.streamId
-      );
+      if (signal.aborted) return;
+      const { streamId } = created.definition;
       setStreams((current) => [...current, created.definition]);
-      setMetricsByStreamId((current) => ({
-        ...current,
-        [created.definition.streamId]: createdMetrics
-      }));
-      setRecordsByStreamId((current) => ({
-        ...current,
-        [created.definition.streamId]: []
-      }));
-      setHealthByStreamId((current) => ({
-        ...current,
-        [created.definition.streamId]: createdHealth
-      }));
-      setAlertsByStreamId((current) => ({
-        ...current,
-        [created.definition.streamId]: createdAlerts
-      }));
-      setArchivesByStreamId((current) => ({
-        ...current,
-        [created.definition.streamId]: []
-      }));
       setName("");
       setStreamKey("");
       setConsumerGroup("");
       setHotRetentionSeconds("");
       setSchema([{ name: "", type: "string", nullable: false }]);
+      const snapshot = await loadStreamRuntimeSnapshot(projectId, streamId, signal, { newlyCreated: true });
+      if (!signal.aborted) setRuntime((current) => ({ ...current, [streamId]: snapshot }));
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason));
+      if (!signal.aborted) setError(reason instanceof Error ? reason.message : String(reason));
     } finally {
-      setCreating(false);
+      if (!signal.aborted) setCreating(false);
     }
   };
 
@@ -265,41 +199,47 @@ export function SourceStreamRuntimeCard({
     stream: DataConnectionStreamDefinitionRecord,
     action: "start" | "pause" | "resume" | "stop"
   ) => {
-    if (!projectId) return;
+    const signal = scopeSignal.current;
+    if (!signal || signal.aborted || controlling || creating) return;
     setControlling(true);
     setError(null);
     try {
       const metrics = await controlDataConnectionStream(projectId, stream.streamId, action);
-      setMetricsByStreamId((current) => ({
+      if (!signal.aborted) setRuntime((current) => ({
         ...current,
-        [stream.streamId]: metrics
+        [stream.streamId]: { ...current[stream.streamId]!, metrics }
       }));
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason));
+      if (!signal.aborted) setError(reason instanceof Error ? reason.message : String(reason));
     } finally {
-      setControlling(false);
+      if (!signal.aborted) setControlling(false);
     }
   };
 
   const toggleAlertSubscription = async (
     stream: DataConnectionStreamDefinitionRecord
   ) => {
-    if (!projectId) return;
+    const signal = scopeSignal.current;
+    if (!signal || signal.aborted || controlling || creating) return;
     setControlling(true);
     setError(null);
     try {
-      const current = alertsByStreamId[stream.streamId]?.subscriptions[0];
+      const current = runtime[stream.streamId]?.alerts?.subscriptions[0];
       await upsertDataConnectionStreamAlertSubscription(projectId, stream.streamId, {
         enabled: !current?.enabled,
         minimumSeverity: current?.minimumSeverity ?? "attention",
         notifyOn: current?.notifyOn ?? ["opened", "resolved"]
       });
-      const alerts = await loadDataConnectionStreamAlerts(projectId, stream.streamId);
-      setAlertsByStreamId((values) => ({ ...values, [stream.streamId]: alerts }));
+      if (signal.aborted) return;
+      const alerts = await loadDataConnectionStreamAlerts(projectId, stream.streamId, signal);
+      if (!signal.aborted) setRuntime((values) => ({
+        ...values,
+        [stream.streamId]: { ...values[stream.streamId]!, alerts }
+      }));
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason));
+      if (!signal.aborted) setError(reason instanceof Error ? reason.message : String(reason));
     } finally {
-      setControlling(false);
+      if (!signal.aborted) setControlling(false);
     }
   };
 
@@ -310,15 +250,18 @@ export function SourceStreamRuntimeCard({
           <Icon icon="feed" />
           <strong>{i18n.t("dataConnection.streamRuntime")}</strong>
         </span>
+        <Button
+          disabled={loading || creating || controlling}
+          icon="refresh"
+          onClick={() => setRefresh((version) => version + 1)}
+          small
+          text={i18n.t("common.refresh")}
+        />
       </header>
       {loading ? (
         <small>{i18n.t("dataConnection.streamRuntimeLoading")}</small>
-      ) : streams.map((stream) => {
-        const metrics = metricsByStreamId[stream.streamId];
-        const records = recordsByStreamId[stream.streamId] ?? [];
-        const health = healthByStreamId[stream.streamId];
-        const alerts = alertsByStreamId[stream.streamId];
-        const archives = archivesByStreamId[stream.streamId] ?? [];
+      ) : listReady ? streams.map((stream) => {
+        const { metrics, records, health, alerts, archives, errors } = runtime[stream.streamId] ?? {};
         const activeAlert = alerts?.alerts.find((alert) => alert.status === "active");
         const subscription = alerts?.subscriptions[0];
         return (
@@ -338,6 +281,7 @@ export function SourceStreamRuntimeCard({
                 ) : null}
               </span>
             </div>
+            {errors?.length ? <small className="dc-stream-runtime-error" role="alert">{errors.join(" · ")}</small> : null}
             <dl>
               {stream.sourceBinding.kind === "redis_stream" ? (
                 <>
@@ -379,43 +323,43 @@ export function SourceStreamRuntimeCard({
               )}
               <div>
                 <dt>{i18n.t("dataConnection.streamCommittedMessages")}</dt>
-                <dd>{metrics?.messagesCommitted ?? 0}</dd>
+                <dd>{metrics?.messagesCommitted ?? "—"}</dd>
               </div>
               <div>
                 <dt>{i18n.t("dataConnection.streamRecentRecords")}</dt>
-                <dd>{records.length}</dd>
+                <dd>{records?.length ?? "—"}</dd>
               </div>
               <div>
                 <dt>{i18n.t("dataConnection.streamColdArchives")}</dt>
-                <dd>{archives.length}</dd>
+                <dd>{archives?.length ?? "—"}</dd>
               </div>
               <div>
                 <dt>{i18n.t("dataConnection.streamArchivedRecords")}</dt>
-                <dd>{archives.reduce((total, archive) => total + archive.recordCount, 0)}</dd>
+                <dd>{archives?.reduce((total, archive) => total + archive.recordCount, 0) ?? "—"}</dd>
               </div>
               <div>
                 <dt>{i18n.t("dataConnection.streamFailures")}</dt>
-                <dd>{metrics?.totalFailures ?? 0}</dd>
+                <dd>{metrics?.totalFailures ?? "—"}</dd>
               </div>
               <div>
                 <dt>{i18n.t("dataConnection.activeLeases")}</dt>
-                <dd>{health?.summary.activeLeases ?? 0}</dd>
+                <dd>{health?.summary.activeLeases ?? "—"}</dd>
               </div>
               <div>
                 <dt>{i18n.t("dataConnection.expiredLeases")}</dt>
-                <dd>{health?.summary.expiredLeases ?? 0}</dd>
+                <dd>{health?.summary.expiredLeases ?? "—"}</dd>
               </div>
               <div>
                 <dt>{i18n.t("dataConnection.streamAlertStatus")}</dt>
                 <dd>
-                  {activeAlert
+                  {!alerts ? "—" : activeAlert
                     ? i18n.t(`dataConnection.streamHealth.${activeAlert.severity}` as MessageKey)
                     : i18n.t("dataConnection.streamAlertNone")}
                 </dd>
               </div>
               <div>
                 <dt>{i18n.t("dataConnection.streamInboxNotifications")}</dt>
-                <dd>{alerts?.notifications.length ?? 0}</dd>
+                <dd>{alerts?.notifications.length ?? "—"}</dd>
               </div>
             </dl>
             {health?.health.reasons.length ? (
@@ -430,7 +374,7 @@ export function SourceStreamRuntimeCard({
             <div className="dc-stream-runtime-actions">
               <Button
                 active={subscription?.enabled === true}
-                disabled={controlling}
+                disabled={controlling || creating || !alerts}
                 icon="notifications"
                 onClick={() => void toggleAlertSubscription(stream)}
                 small
@@ -438,23 +382,23 @@ export function SourceStreamRuntimeCard({
                   ? i18n.t("dataConnection.streamNotificationsOn")
                   : i18n.t("dataConnection.streamNotifyMe")}
               />
-              {!metrics || metrics.status === "stopped" ? (
-                <Button disabled={controlling} icon="play" intent="success" onClick={() => void runControl(stream, "start")} small text={i18n.t("dataConnection.streamStart")} />
+              {metrics?.status === "stopped" ? (
+                <Button disabled={controlling || creating} icon="play" intent="success" onClick={() => void runControl(stream, "start")} small text={i18n.t("dataConnection.streamStart")} />
               ) : null}
               {metrics?.status === "running" ? (
-                <Button disabled={controlling} icon="pause" onClick={() => void runControl(stream, "pause")} small text={i18n.t("dataConnection.streamPause")} />
+                <Button disabled={controlling || creating} icon="pause" onClick={() => void runControl(stream, "pause")} small text={i18n.t("dataConnection.streamPause")} />
               ) : null}
               {metrics?.status === "paused" || metrics?.status === "blocked" ? (
-                <Button disabled={controlling} icon="repeat" onClick={() => void runControl(stream, "resume")} small text={i18n.t("dataConnection.streamResume")} />
+                <Button disabled={controlling || creating} icon="repeat" onClick={() => void runControl(stream, "resume")} small text={i18n.t("dataConnection.streamResume")} />
               ) : null}
               {metrics && metrics.status !== "stopped" ? (
-                <Button disabled={controlling} icon="stop" intent="danger" onClick={() => void runControl(stream, "stop")} small text={i18n.t("dataConnection.streamStop")} />
+                <Button disabled={controlling || creating} icon="stop" intent="danger" onClick={() => void runControl(stream, "stop")} small text={i18n.t("dataConnection.streamStop")} />
               ) : null}
             </div>
           </div>
         );
-      })}
-      {!loading && (!syncId || streams.length === 0) ? (
+      }) : null}
+      {listReady && !loading && (!syncId || streams.length === 0) ? (
         <div className="dc-stream-create">
           <p>{i18n.t("dataConnection.streamCreateDescription")}</p>
           <div className="dc-stream-create-grid">
@@ -567,7 +511,7 @@ export function SourceStreamRuntimeCard({
           </div>
           <small>{i18n.t("dataConnection.streamExplicitSchemaOnly")}</small>
           <Button
-            disabled={!canCreate || creating}
+            disabled={!canCreate || controlling || creating}
             icon="add"
             intent="primary"
             loading={creating}

@@ -1,13 +1,14 @@
 import { Button, Dialog, DialogBody, DialogFooter, FormGroup, InputGroup } from "@blueprintjs/core";
 import "../../../styles/vendor/blueprint-deferred-forms.scss";
-import { useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import type { PlatformFreeApplicationPublishRequest, PlatformFreeApplicationPublishResponse, PlatformFreeApplicationSourceResponse } from "#shared/applications";
 import { apiGet, apiPost, apiPut } from "../../../shared/api";
 import { useI18n } from "../../../i18n/context";
 import type { FoundryCodeTreeItem, ThemeMode } from "../../../shared/types";
 import type { OpenFileBuffer } from "../../code-repositories/domain/codeTypes";
 import type { CodeResourceWorkspaceAdapter } from "../../code-repositories/workspace/CodeResourceWorkspaceAdapter";
-import { CodeRepositoryWorkspaceView } from "../../code-repositories/workspace/CodeRepositoryWorkspaceView";
+import { LazyCodeRepositoryWorkspaceView } from "../../code-repositories/workspace/LazyCodeRepositoryWorkspaceView";
+import { CodeWorkspaceLoadingFallback } from "../../code-repositories/workspace/CodeWorkspaceLoadingFallback";
 import { FreeApplicationPublicationPanel } from "../publication/FreeApplicationPublicationPanel";
 import { useFreeApplicationSourceSync } from "./useFreeApplicationSourceSync";
 import { freeApplicationEditorLibraries } from "./freeApplicationEditorLibraries";
@@ -255,5 +256,7 @@ export function FreeApplicationEditor({ projectId: boundProjectId, resourceId: b
         onClose={() => setSettingsOpen(false)} /> : undefined
     }
   };
-  return <CodeRepositoryWorkspaceView adapter={adapter} />;
+  return <Suspense fallback={<CodeWorkspaceLoadingFallback />}>
+    <LazyCodeRepositoryWorkspaceView adapter={adapter} />
+  </Suspense>;
 }

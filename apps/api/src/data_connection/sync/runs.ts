@@ -230,6 +230,7 @@ async function runSerializedDataConnectionSyncsForRegistry(
       throwIfDataConnectionExecutionAborted(options.signal);
       return writeDataConnectionSyncMirrorProjections(registry, runs, snapshots, {
         ...options.mirrorProjection,
+        signal: options.signal ?? options.mirrorProjection?.signal,
         executionActor: request.requestedBy,
         artifactStore: options.connectorArtifacts,
         atomicOperations: preparedWrites.flatMap((prepared) => prepared.operations)

@@ -28,10 +28,7 @@ import {
   emptyFoundryData,
   type OntologyRouteDependency
 } from "../AppModel";
-import {
-  readLocalDraftObjects,
-  replaceDraftObjectsForProject
-} from "../OntologyWorkspaceModel";
+import { replaceDraftObjectsForProject } from "../OntologyWorkspaceModel";
 import { FoundryRuntimeRequestCoordinator } from "./foundryRuntimeRequestCoordinator";
 
 export const FOUNDRY_RUNTIME_LOAD_TIMEOUT_MS = 10_000;
@@ -42,6 +39,23 @@ type FoundryRuntimeDataPatch = Partial<FoundryData>;
 type RuntimeVisit = { project: { id: string }; branchId: string };
 type FoundryRuntimeDataScope = { visit: RuntimeVisit; requestId: number };
 const EMPTY_LOCAL_DRAFTS: LocalObjectType[] = [];
+
+function useDraftScopeState<T>(scope: string, initial: T) {
+  const [byScope, setByScope] = useState(() => new Map<string, T>());
+  function setValue(update: SetStateAction<T>) {
+    setByScope((current) => {
+      const previous = current.get(scope) ?? initial;
+      const next = typeof update === "function" ? (update as (value: T) => T)(previous) : update;
+      if (Object.is(next, previous)) return current;
+      const result = new Map(current);
+      if (Object.is(next, initial)) result.delete(scope);
+      else result.set(scope, next);
+      return result;
+    });
+  }
+  return [byScope.get(scope) ?? initial, setValue] as const;
+}
+
 export type FoundryRuntimeDataDependency =
   | "runtimeCapabilities"
   | "health"
@@ -88,6 +102,7 @@ const SECTION_CRITICAL_RUNTIME_DATA_DEPENDENCIES: Record<SectionId, readonly Fou
   analysis: ["runtimeCapabilities", "health", "ontology", "design", "dataConnection"],
   workshop: ["runtimeCapabilities", "health"],
   cad: ["runtimeCapabilities", "health"],
+  electrical: ["runtimeCapabilities", "health"],
   map: ["runtimeCapabilities", "health", "applicationRegistry"],
   objectExplorer: ["runtimeCapabilities", "health", "ontology", "actions"],
   ontology: ["runtimeCapabilities", "health", "ontology", "actions", "logic", "foundryConfig", "aipControl"],
@@ -109,7 +124,7 @@ export function foundryRuntimeDataDependencyLoaded(
   if (!hasProjectContext && PROJECT_SCOPED_RUNTIME_DATA_DEPENDENCIES.has(dependency)) return true;
   switch (dependency) {
     case "runtimeCapabilities":
-      return Boolean(data.runtime);
+      return Array.isArray(data.runtime?.capabilityDescriptors);
     case "health":
       return !hasRuntimeCapability(data.runtime, "core.system") || Boolean(data.health);
     case "design":
@@ -293,12 +308,12 @@ export function foundryRuntimeDataDependencyErrorMessage(
   return `${label} failed to load: ${error instanceof Error ? error.message : "Unknown error"}`;
 }
 
-async function loadRuntimeMetadata(signal: AbortSignal): Promise<PlatformRuntimeResponse | null> {
+async function loadRuntimeMetadata(signal: AbortSignal): Promise<PlatformRuntimeResponse> {
   return withFoundryRuntimeLoadTimeout(
     (requestSignal) => apiGet<PlatformRuntimeResponse>("/api/runtime", { retry: false, signal: requestSignal }),
     FOUNDRY_RUNTIME_LOAD_TIMEOUT_MS,
     signal
-  ).catch(() => null);
+  );
 }
 
 export function platformRuntimeWithCapabilities(
@@ -353,20 +368,20 @@ export function foundryRuntimeDataForRuntimeRefresh(
 }
 
 export function useFoundryRuntimeData(options: {
+  enabled: boolean;
   projectContext: FileExplorerRecord | null;
   projectContextInitialized: boolean;
   section: SectionId;
   ontologyBranchId?: string;
   loadRequestIdRef: { current: number };
   isCurrentLoadRequest: (requestId: number, projectId: string) => boolean;
-  isCurrentProjectScope: (projectId: string) => boolean;
 }) {
+  const enabled = options.enabled && options.projectContextInitialized;
   const projectId = options.projectContext?.id ?? "";
   const branchId = options.ontologyBranchId ?? "main";
   const [data, setData] = useState<FoundryData>(emptyFoundryData);
   const [dataScope, setDataScope] = useState<FoundryRuntimeDataScope | null>(null);
   const [settledOntologyRouteLoads, setSettledOntologyRouteLoads] = useState<Partial<Record<OntologyRouteDependency, number>>>({});
-  const enabled = options.projectContextInitialized;
   // Reopening the same id starts a new visit even if the intervening project's
   // metadata never arrived. Branches can share a project's published registry.
   const projectVisit = useMemo(() => ({ id: projectId }), [enabled, projectId]);
@@ -387,22 +402,14 @@ export function useFoundryRuntimeData(options: {
   const lastSectionScope = useRef<FoundryRuntimeDataScope | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
-  const [localDraftsByBranch, setLocalDraftsByBranch] = useState(() => new Map([["main", readLocalDraftObjects()]]));
-  const localDraftObjects = localDraftsByBranch.get(branchId) ?? EMPTY_LOCAL_DRAFTS;
+  const draftScope = JSON.stringify([projectId, branchId]);
+  const [localDraftObjects, setLocalDraftObjects] = useDraftScopeState(draftScope, EMPTY_LOCAL_DRAFTS);
   const [draftActionTypes, setDraftActionTypes] = useState<ActionType[]>([]);
-  const [dirty, setDirty] = useState(false);
-  const [savedAt, setSavedAt] = useState<string | null>(null);
+  const [dirty, setDirty] = useDraftScopeState(draftScope, false);
+  const [savedAt, setSavedAt] = useDraftScopeState<string | null>(draftScope, null);
   const dependencyRequestsRef = useRef(new FoundryRuntimeRequestCoordinator<FoundryRuntimeDataDependency>());
   const runtimeMetadataControllerRef = useRef<AbortController | null>(null);
   const errorDependencyRef = useRef<FoundryRuntimeDataDependency | null>(null);
-
-  function setLocalDraftObjects(update: SetStateAction<LocalObjectType[]>) {
-    setLocalDraftsByBranch((current) => {
-      const branchDrafts = current.get(branchId) ?? EMPTY_LOCAL_DRAFTS;
-      const updated = typeof update === "function" ? update(branchDrafts) : update;
-      return new Map(current).set(branchId, updated);
-    });
-  }
 
   const reportDependencyError = (dependency: FoundryRuntimeDataDependency, caught: unknown) => {
     errorDependencyRef.current = dependency;
@@ -516,7 +523,7 @@ export function useFoundryRuntimeData(options: {
           signal,
           { dependency, reportError }
         );
-        if (capabilities) {
+        if (Array.isArray(capabilities?.capabilities)) {
           applyPatch(requestId, requestProjectId, { runtime: platformRuntimeWithCapabilities(runtime, capabilities) }, signal);
         }
         return;
@@ -684,40 +691,33 @@ export function useFoundryRuntimeData(options: {
     ));
   }
 
-  async function loadSectionRuntimeData(section: SectionId): Promise<void> {
-    const dependencies = foundryRuntimeDataDependenciesForSection(section);
+  useEffect(() => {
+    const dependencies = foundryRuntimeDataDependenciesForSection(options.section);
     const failedDependency = errorDependencyRef.current;
     if (failedDependency && !dependencies.includes(failedDependency)) {
       clearDependencyError(failedDependency);
     }
-    if (!data.runtime || !runtimeScopeLoaded || activeVisit.current !== visit) return;
-    const requestProjectId = options.projectContext?.id ?? "";
-    const requestId = options.loadRequestIdRef.current;
+    if (!data.runtime || !runtimeScopeLoaded || !dataScope || !options.isCurrentLoadRequest(dataScope.requestId, projectId)) return;
+    const { requestId } = dataScope;
     dependencyRequestsRef.current.retainOnly(
-      foundryRuntimeDataRequestScopeKey(requestId, requestProjectId, options.ontologyBranchId),
+      foundryRuntimeDataRequestScopeKey(requestId, projectId, branchId),
       dependencies
     );
-    const missingDependencies = dependencies.filter((dependency) =>
-      !foundryRuntimeDataDependencyLoaded(data, dependency, Boolean(requestProjectId))
-    );
-    await loadRuntimeDataDependencies(data.runtime, requestId, requestProjectId, missingDependencies, true);
-  }
-
-  // The shell owns initial loading and section changes. Revalidate the
-  // current section after a reload that leaves runtimeScopeLoaded true.
-  useEffect(() => {
-    if (!dataScope || !runtimeScopeLoaded || !data.runtime) return;
+    // Explicit refresh publishes a new metadata request for the same scope.
+    // Revalidate the visible registries once, keeping them visible in flight.
+    // Ordinary section navigation only needs dependencies missing from cache.
     const previous = lastSectionScope.current;
+    const refresh = previous?.visit === visit && previous.requestId !== requestId;
     lastSectionScope.current = dataScope;
-    if (previous?.visit !== visit || previous.requestId === dataScope.requestId) return;
-    if (!options.isCurrentLoadRequest(dataScope.requestId, projectId)) return;
-    const dependencies = foundryRuntimeDataDependenciesForSection(options.section)
-      .filter(dependency => dependency !== "runtimeCapabilities");
-    void loadRuntimeDataDependencies(data.runtime, dataScope.requestId, projectId, dependencies, true);
-  }, [dataScope, runtimeScopeLoaded, data.runtime, options.section, visit, projectId]);
+    const pending = dependencies.filter((dependency) =>
+      (refresh && dependency !== "runtimeCapabilities")
+      || !foundryRuntimeDataDependencyLoaded(data, dependency, Boolean(projectId))
+    );
+    void loadRuntimeDataDependencies(data.runtime, requestId, projectId, pending, true);
+  }, [runtimeScopeLoaded, dataScope, data.runtime, projectId, branchId, options.section]);
 
   async function loadAipControl(): Promise<void> {
-    if (!data.runtime || !runtimeScopeLoaded || activeVisit.current !== visit) return;
+    if (!data.runtime || !runtimeScopeLoaded) return;
     const requestProjectId = options.projectContext?.id ?? "";
     const requestId = options.loadRequestIdRef.current;
     if (foundryRuntimeDataDependencyLoaded(data, "aipControl", Boolean(requestProjectId))) return;
@@ -727,7 +727,7 @@ export function useFoundryRuntimeData(options: {
   async function load() {
     if (!enabled || activeVisit.current !== visit) return;
     const requestProjectId = options.projectContext?.id ?? "";
-    if (!options.isCurrentProjectScope(requestProjectId)) return;
+    if (!options.isCurrentLoadRequest(options.loadRequestIdRef.current, requestProjectId)) return;
     const requestId = options.loadRequestIdRef.current + 1;
     options.loadRequestIdRef.current = requestId;
     runtimeMetadataControllerRef.current?.abort();
@@ -759,12 +759,14 @@ export function useFoundryRuntimeData(options: {
   }
 
   useEffect(() => {
+    if (!enabled) return;
+    void load();
     return () => {
       runtimeMetadataControllerRef.current?.abort();
       runtimeMetadataControllerRef.current = null;
       dependencyRequestsRef.current.cancelAll();
     };
-  }, [options.projectContext?.id, options.ontologyBranchId]);
+  }, [enabled, projectId, branchId]);
 
   // A successful write makes all older reads of that dependency obsolete.
   // Replace only that read, leaving independent project requests in flight.
@@ -799,12 +801,11 @@ export function useFoundryRuntimeData(options: {
 
   async function refreshOntologyManager(): Promise<void> {
     if (!data.runtime || !runtimeScopeLoaded || !projectId || !dataScope || activeVisit.current !== visit) return;
-    const requestId = options.loadRequestIdRef.current;
-    if (!options.isCurrentProjectScope(projectId)) return;
-    if (requestId !== dataScope.requestId && error && !errorDependencyRef.current) {
+    const { requestId } = dataScope;
+    if (!options.isCurrentLoadRequest(requestId, projectId)) {
       // A failed metadata refresh leaves the last good registries on screen.
       // Retry metadata first so the new dependency requests have a live scope.
-      if (!runtimeMetadataControllerRef.current) await load();
+      if (error && !errorDependencyRef.current && !runtimeMetadataControllerRef.current) await load();
       return;
     }
     setRefreshing(true);
@@ -831,11 +832,10 @@ export function useFoundryRuntimeData(options: {
   return {
     data: visibleData,
     draftActionTypes: runtimeScopeLoaded ? draftActionTypes : [],
-    dirty,
+    dirty: dirty || localDraftObjects.some((draft) => !draft.draftId),
     error: sectionError,
     load,
     loadAipControl,
-    loadSectionRuntimeData,
     localDraftObjects,
     ontologyRouteDependencySettled: (dependency: OntologyRouteDependency) =>
       settledOntologyRouteLoads[dependency] === options.loadRequestIdRef.current,

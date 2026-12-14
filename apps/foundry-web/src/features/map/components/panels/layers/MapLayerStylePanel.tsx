@@ -40,7 +40,6 @@ import { MapOpacityEditor } from "./MapOpacityEditor";
 import { MapPointDisplayEditor } from "./MapPointDisplayEditor";
 import { MapTimelineEventDisplayEditor } from "./MapTimelineEventDisplayEditor";
 import { MapTrackDisplayEditor } from "./MapTrackDisplayEditor";
-import "./MapLayerStylePanel.css";
 import type { MapFunctionStyleCandidate } from "../../../model/functions/mapFunctionStyle";
 import type {
   MapPropertyDomainResolver,

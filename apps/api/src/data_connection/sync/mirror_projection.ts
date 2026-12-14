@@ -66,6 +66,8 @@ const DATA_CONNECTION_MIRROR_GENERATION_STAGE_MAX_BYTES = 8 * 1024 * 1024;
 const DATA_CONNECTION_MIRROR_GENERATION_RECORD_MAX_BYTES = 12 * 1024 * 1024;
 
 export interface DataConnectionMirrorProjectionOptions {
+  /** Cancellation can stop staging until the atomic publication batch is dispatched. */
+  signal?: AbortSignal;
   /** Authenticated orchestration actor, never supplied by connector artifacts. */
   executionActor?: string;
   storage?: PlatformStorageOptions;
@@ -95,6 +97,7 @@ export async function writeDataConnectionSyncMirrorProjections(
   snapshots: DataConnectionSyncSnapshot[],
   options: DataConnectionMirrorProjectionOptions = {}
 ): Promise<DataConnectionMirrorProjectionResult> {
+  options.signal?.throwIfAborted();
   if (!options.persistence) {
     if (options.atomicOperations?.length) {
       throw new Error("Data Connection sync persistence is required for atomic run and mirror commits");
@@ -141,6 +144,7 @@ async function writeReferencedDataConnectionSyncMirrorProjections(
   options: DataConnectionMirrorProjectionOptions
 ): Promise<DataConnectionMirrorProjectionResult> {
   const persistence = options.persistence!;
+  const { signal } = options;
   const generations = persistence.dataConnectionMirrorGenerations;
   if (!generations || !options.artifactStore) {
     throw new Error("Reference-backed mirror publication requires the generation persistence domain and connector artifact store.");
@@ -206,6 +210,7 @@ async function writeReferencedDataConnectionSyncMirrorProjections(
   let totalBytes = 0;
   try {
     for (const item of work) {
+      signal?.throwIfAborted();
       let governance = mirrorSchemaGovernance(
         registry,
         item.source,
@@ -257,6 +262,7 @@ async function writeReferencedDataConnectionSyncMirrorProjections(
       const createdAt = new Date(generationStartedAt).toISOString();
       const expiresAt = new Date(generationStartedAt + 24 * 60 * 60 * 1000).toISOString();
       const manifestDigest = digest(references);
+      signal?.throwIfAborted();
       const begin = await generations.begin({
         ...generationScope,
         runId: item.run.runId,
@@ -296,6 +302,7 @@ async function writeReferencedDataConnectionSyncMirrorProjections(
       let batch: DataConnectionMirroredDatasetRowEventRecord[] = [];
       let batchBytes = 0;
       const flush = async () => {
+        signal?.throwIfAborted();
         if (!batch.length) return;
         const rowBatch = { ...generationScope, events: batch };
         if (resumedSealed) {
@@ -306,12 +313,15 @@ async function writeReferencedDataConnectionSyncMirrorProjections(
           updated += staged.updatedRows;
           unchanged += staged.unchangedRows;
         }
+        signal?.throwIfAborted();
         batch = [];
         batchBytes = 0;
       };
       for (const artifact of artifacts) {
+        signal?.throwIfAborted();
         let artifactRowIndex = 0;
-        for await (const referencedRow of options.artifactStore.readRows(artifact.rowDataReference!)) {
+        for await (const referencedRow of options.artifactStore.readRows(artifact.rowDataReference!, { signal })) {
+          signal?.throwIfAborted();
           if (referencedRow.changeOperation === "delete") {
             throw new Error(`Snapshot artifact ${artifact.artifactId} contains a delete row; absence is the only delete authority for generations.`);
           }
@@ -361,6 +371,7 @@ async function writeReferencedDataConnectionSyncMirrorProjections(
       if (!resumedSealed) {
         let deleteCursor: { rowId: string } | undefined;
         do {
+          signal?.throwIfAborted();
           const stagedDeletes = await generations.stageDeletes({
             ...generationScope,
             deletedAt: sourceFinishedAt,
@@ -371,12 +382,14 @@ async function writeReferencedDataConnectionSyncMirrorProjections(
           deleteCursor = stagedDeletes.nextCursor;
         } while (deleteCursor);
       }
+      signal?.throwIfAborted();
       generation.staging = false;
       const sealed = await generations.seal({
         ...generationScope,
         activeViewContentDigest: activeView.contentDigest(),
         sealedAt: new Date().toISOString()
       });
+      signal?.throwIfAborted();
       const changes = await mirrorPublicationCounts(generations, { ...generationScope, deletedAt: sourceFinishedAt }, sealed, {
         insertedRows: inserted, updatedRows: updated, unchangedRows: unchanged, deletedRows: deleted
       }, resumedSealed);
@@ -470,6 +483,8 @@ async function writeReferencedDataConnectionSyncMirrorProjections(
         ...finalOperations,
         ...await mirrorObjectIndexRefreshOperations(persistence, namespace, tenant, completedRuns, options.executionActor)
       ]);
+      // Once dispatched, only the durable receipt can determine the outcome.
+      signal?.throwIfAborted();
       commitAttempted = true;
       await persistence.writeBatch(operations);
     }

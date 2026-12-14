@@ -1,6 +1,7 @@
 import type {OntologyObjectTypeDefinition, OntologyRegistryResponse} from "#shared/ontology";
 import type {PlatformObjectProviderRegistryScope} from "../../core/runtime/platform_runtime_services.js";
 import {ontologyDefinitionVisibleInProject} from "./registry_route_model.js";
+import {canonicalOntologyLinks, visibleOntologyEndpointResolver} from "./platform_ontology_endpoints.js";
 import {parseOntologyProjectDatasetDataSourceId} from "./platform_ontology_dataset_sources.js";
 import {ontologySourceDigest} from "../sources/ontology_source_errors.js";
 
@@ -58,6 +59,16 @@ export function effectiveOntologyObjectReadRegistry(registry: OntologyRegistryRe
     }
     objectTypes.push(candidates[0]!);
   }
-  const ids = new Set(objectTypes.map(type => type.id));
-  return {...scoped, objectTypes, links: scoped.links.filter(link => ids.has(link.from) && ids.has(link.to))};
+  const resolveEndpoint = visibleOntologyEndpointResolver(registry.objectTypes, objectTypes);
+  // Native reads use canonical IDs, while authoring must preserve the original label references.
+  const links = canonicalOntologyLinks(scoped.links, resolveEndpoint);
+  const linkIds = new Set(links.map(link => link.id));
+  const queryPatterns = (registry.queryPatterns ?? []).flatMap(pattern => {
+    if (!ontologyDefinitionVisibleInProject(pattern, [], {...scope, projectId: scope.projectId!})
+      || !pattern.traverses.every(id => linkIds.has(id))) return [];
+    const startTypes = pattern.startTypes.map(endpoint => resolveEndpoint(pattern, endpoint));
+    if (!startTypes.every((id): id is string => Boolean(id))) return [];
+    return [{...pattern, startTypes}];
+  });
+  return {...scoped, objectTypes, links, queryPatterns};
 }

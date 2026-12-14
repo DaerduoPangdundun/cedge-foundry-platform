@@ -129,7 +129,7 @@ import {
   controlDataConnectionSourceMirrorCheckpoint,
   drainDataConnectionSourceMirrorCheckpoints
 } from "../sync/source_mirror_worker.js";
-import { dataConnectionSyncRequestWithAuthoritativeCheckpoint } from "../sync/authoritative_checkpoint.js";
+import { uniqueSyncIds } from "../sync/sync_run_planner.js";
 import {
   listDataConnectionSourceMirrorAlerts,
   reconcileDataConnectionSourceMirrorAlert,
@@ -489,7 +489,7 @@ export function createDataConnectionServiceFromConnectors(
   };
   const registryForSyncIds = async (syncIds: string[], scope: DataConnectionProjectScope = {}) => {
     const fullRegistry = await scopeDataConnectionRuntimeAuthority(await registryWithConnectorHealth(await registryMaterializer.loadFullRegistry(), scope), scope, options.resolveSourceRuntimeAuthority);
-    const requestedSyncIds = new Set(syncIds.map((syncId) => String(syncId ?? "").trim()).filter(Boolean));
+    const requestedSyncIds = new Set(uniqueSyncIds(syncIds));
     if (!scope.projectId || !requestedSyncIds.size) return fullRegistry;
     const scopedRegistry = await registry(scope);
     const hasProjectScopedMatch = scopedRegistry.syncs.some((sync) =>
@@ -536,12 +536,7 @@ export function createDataConnectionServiceFromConnectors(
   ): Promise<DataConnectionSyncRunResponse> => {
     const mirrorTenant = dataConnectionMirrorProjectionTenant(request);
     const currentRegistry = await syncRegistry(request);
-    const normalizedRequest = dataConnectionSyncRequestForRegistry(request, currentRegistry);
-    const resolvedRequest = await dataConnectionSyncRequestWithAuthoritativeCheckpoint(
-      normalizedRequest,
-      currentRegistry,
-      sourceMirrorStore
-    );
+    const resolvedRequest = dataConnectionSyncRequestForRegistry(request, currentRegistry);
     const runtimeSourceIds = resolvedRequest.syncIds
       ?.map((syncId) => currentRegistry.syncs.find((sync) => sync.id === syncId)?.sourceId)
       ?? [];
@@ -556,6 +551,7 @@ export function createDataConnectionServiceFromConnectors(
         adapters: await runtimeAdaptersForSources(runtimeSourceIds, resolvedRequest, currentRegistry),
         signal: executionOptions.signal,
         authorize,
+        checkpointStore: sourceMirrorStore,
         budget: syncExecutionBudget(currentRegistry, resolvedRequest, executionOptions.budget),
         connectorArtifacts: connectorArtifactStore,
         operationalPolicy: executionOptions.operationalPolicy,
@@ -1396,7 +1392,7 @@ export function dataConnectionSyncRequestForRegistry(
   }));
   return {
     ...request,
-    syncIds: request.syncIds.map((requestedId) => {
+    syncIds: uniqueSyncIds(request.syncIds).map((requestedId) => {
       const matches = registry.syncs.filter((sync) => sync.id === requestedId || sync.connectorSyncId === requestedId);
       const preferred = matches.reduce((current, candidate) =>
         (projectSourcePriority.get(candidate.sourceId) ?? 0) > (projectSourcePriority.get(current.sourceId) ?? 0)

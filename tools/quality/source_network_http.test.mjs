@@ -31,7 +31,7 @@ async function endpoint(t, handle, maxResponseBytes = 1024) {
   const sourceFetch = createDataConnectionSourceFetch({
     route:{sourceId:"test",policy,binding,destination}, connectorId:"platform.rest",hub,maxResponseBytes
   });
-  return {sourceFetch,url:"http://test.internal:"+port,opened:()=>opened};
+  return {sourceFetch,route:{sourceId:"test",policy,binding,destination},url:"http://test.internal:"+port,opened:()=>opened};
 }
 
 test("a Request retains its method, metadata and binary payload through the proxy", {timeout:5000}, async t => {
@@ -81,4 +81,47 @@ test("proxy response limits still reject declared and streamed overflow", {timeo
   for(const path of ["/declared","/streamed"]) {
     await assert.rejects(async()=> (await sourceFetch(url+path)).arrayBuffer(), /exceeded 4 bytes/);
   }
+});
+
+test("custom cancellation reasons suppress retries on both network paths", async t => {
+  const {sourceFetch,route,url,opened}=await endpoint(t,(_req,res)=>res.end("unexpected"));
+  let sent=0;
+  const direct=createDataConnectionSourceFetch({
+    route:{...route,policy:{...route.policy,mode:"direct_egress",agentIds:[]}},connectorId:"platform.rest",
+    directFetch:async()=>{ sent++; return new Response("unexpected"); }
+  });
+  for (const call of [direct,sourceFetch]) {
+    const signal=AbortSignal.abort(new Error("navigation changed"));
+    await assert.rejects(call(url,{signal}),e=>e.retryable===false && e.diagnosticCode==="data_connection.network.aborted");
+  }
+  assert.equal(sent,0);
+  assert.equal(opened(),0);
+});
+
+test("an invalid upstream status rejects the call without crashing the worker", {timeout:5000}, async t => {
+  const {sourceFetch,url}=await endpoint(t,(_req,res)=>{res.writeHead(700);res.end();});
+  await assert.rejects(sourceFetch(url),error=>error.phase==="agent_proxy_request" && /status/i.test(error.message));
+});
+
+test("consumer cancellation closes an unfinished upstream and a subsequent request succeeds", {timeout:5000}, async t=>{
+  const closed=Promise.withResolvers();
+  const {sourceFetch,url}=await endpoint(t,(req,res)=>{
+    if(req.url==="/next") return res.end("ok");
+    res.once("close",closed.resolve);
+    res.write("partial");
+  });
+  const response=await sourceFetch(url);
+  const reader=response.body.getReader();
+  assert.equal(new TextDecoder().decode((await reader.read()).value),"partial");
+  await reader.cancel();
+  await closed.promise;
+  assert.equal(await (await sourceFetch(url+"/next")).text(),"ok");
+});
+
+test("a truncated response is reported to the body reader", {timeout:5000}, async t=>{
+  const {sourceFetch,url}=await endpoint(t,(_req,res)=>{
+    res.writeHead(200,{"content-length":"100"});
+    res.write("partial",()=>res.socket?.destroy());
+  });
+  await assert.rejects(async()=> (await sourceFetch(url)).text(),/abort|closed|reset|premature/i);
 });

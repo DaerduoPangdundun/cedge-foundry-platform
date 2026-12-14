@@ -1,3 +1,4 @@
+import {HiddenFilePicker} from "../../../components/HiddenFilePicker";
 import {Button,HTMLSelect,InputGroup} from '@blueprintjs/core';
 import {useRef,useState} from 'react';
 import {cadImportEnvironmentImage} from '../lighting/cadEnvironmentImage';
@@ -60,10 +61,7 @@ function WorldNodeFields({node,graph,zh,connected,update,upload,uploading}:{
             onChange={event=>update({...node,settings:{image:event.currentTarget.value||null}})}/>
         </label>
         <Button small icon="folder-open" text={local('导入 HDR','Import HDR')} loading={uploading} onClick={()=>file.current?.click()}/>
-        <input type="file" accept=".hdr" hidden ref={file} onChange={event=>{
-          const next=event.currentTarget.files?.[0];event.currentTarget.value='';
-          if(next&&!uploading)upload(next);
-        }}/>
+        <HiddenFilePicker inputRef={file} accept=".hdr" disabled={uploading} onFile={upload} />
       </>;
     }
     case 'sky':return <CadSkyControls sky={node.settings} zh={zh} update={settings=>update({...node,settings})}/>;

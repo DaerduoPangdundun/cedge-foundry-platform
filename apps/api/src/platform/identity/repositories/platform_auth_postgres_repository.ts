@@ -1,5 +1,6 @@
 import {PLATFORM_AUTH_USER_SELECT, readPostgresAuthorizationModel, readPostgresObjectSecurityPrincipalInputs, readPostgresObjectSecurityPrincipalInputsOnClient} from "./platform_auth_postgres_principal_inputs.js";
-﻿import pg from "pg";
+import pg from "pg";
+import { countPostgresProjectPrincipals, listPostgresProjectPrincipals } from "./platform_auth_postgres_project_principals.js";
 import {
   DEFAULT_PLATFORM_AUTH_REALM_ID,
   DEFAULT_PLATFORM_ORGANIZATION_ID,
@@ -69,6 +70,10 @@ import {
 } from "./platform_auth_postgres_native_sessions.js";
 
 const { Pool } = pg;
+const PLATFORM_AUTH_POSTGRES_APPLICATION_NAME = "foundry-platform-api-auth";
+const PLATFORM_AUTH_POSTGRES_TIMEOUT_MS = 30_000;
+const PLATFORM_AUTH_POSTGRES_CONNECTION_TIMEOUT_MS = 5_000;
+
 // Bind the deletion to the same space in which RLS exposes the owning service account.
 // Deleting a backing user otherwise cascades through accounts and keys without their lifecycle audit.
 const DELETE_MANAGED_USER = `delete from platform_auth_users
@@ -79,10 +84,6 @@ const DELETE_MANAGED_USER = `delete from platform_auth_users
         and account.user_id = platform_auth_users.user_id
     )`;
 
-const PLATFORM_AUTH_POSTGRES_APPLICATION_NAME = "foundry-platform-api-auth";
-const PLATFORM_AUTH_POSTGRES_TIMEOUT_MS = 30_000;
-const PLATFORM_AUTH_POSTGRES_CONNECTION_TIMEOUT_MS = 5_000;
-
 function stripeAccountDeletionError(error: unknown): unknown {
   if (error instanceof pg.DatabaseError && error.code === "23503" && error.constraint === "platform_auth_user_stripe_billing_open") {
     return new PlatformAuthError("Resolve the user's Stripe checkout or subscription before deleting the account", 409, {
@@ -92,45 +93,6 @@ function stripeAccountDeletionError(error: unknown): unknown {
   return error;
 }
 
-const PLATFORM_AUTH_PROJECT_PRINCIPALS_CTE = `with principals as (
-  select user_id as principal_id, 'user'::text as principal_type, display_name, status,
-         case when status = 'active' then 0 else 1 end as status_rank, 0 as type_rank
-  from platform_auth_users
-  where organization_id = $1
-  union all
-  select group_id as principal_id, 'group'::text as principal_type, display_name, status,
-         case when status = 'active' then 0 else 1 end as status_rank, 1 as type_rank
-  from platform_auth_groups
-  where organization_id = $1
-)`;
-
-interface PlatformAuthProjectPrincipalRow {
-  principal_id: string;
-  principal_type: "user" | "group";
-  display_name: string;
-  status: "active" | "disabled";
-}
-
-function platformAuthProjectPrincipalWhere(
-  options: Pick<PlatformAuthProjectPrincipalDirectoryOptions, "search" | "principalType" | "status">,
-  values: unknown[]
-): string[] {
-  const where: string[] = [];
-  if (options.principalType) {
-    values.push(options.principalType);
-    where.push(`principal_type = $${values.length}`);
-  }
-  if (options.status) {
-    values.push(options.status);
-    where.push(`status = $${values.length}`);
-  }
-  const search = options.search?.trim().toLowerCase();
-  if (search) {
-    values.push(`%${search.replace(/[\\%_]/gu, "\\$&")}%`);
-    where.push(`(lower(display_name) like $${values.length} escape '\\' or lower(principal_id) like $${values.length} escape '\\')`);
-  }
-  return where;
-}
 /** Persists edition-specific registration state within the identity transaction. */
 export type PlatformAuthRegistrationTransactionHook = (registration: {
   client: pg.PoolClient;
@@ -1479,61 +1441,14 @@ export class PostgresPlatformAuthRepository implements PlatformAuthRepository {
     scope: PlatformTenantScope = {},
     options: PlatformAuthProjectPrincipalDirectoryOptions
   ): Promise<PlatformAuthProjectPrincipalRecord[]> {
-    const tenant = platformTenantScope(scope);
-    const values: unknown[] = [tenant.organizationId];
-    const where = platformAuthProjectPrincipalWhere(options, values);
-    if (
-      options.cursorStatusRank !== undefined &&
-      options.cursorTypeRank !== undefined &&
-      options.cursorDisplayName !== undefined &&
-      options.cursorPrincipalId !== undefined
-    ) {
-      values.push(
-        options.cursorStatusRank,
-        options.cursorTypeRank,
-        options.cursorDisplayName,
-        options.cursorPrincipalId
-      );
-      where.push(`(status_rank, type_rank, lower(display_name), principal_id) >
-        ($${values.length - 3}::int, $${values.length - 2}::int, $${values.length - 1}, $${values.length})`);
-    }
-    values.push(options.limit);
-    const result = await queryPostgresTenant<PlatformAuthProjectPrincipalRow>(
-      this.pool,
-      scope,
-      `${PLATFORM_AUTH_PROJECT_PRINCIPALS_CTE}
-       select principal_id, principal_type, display_name, status
-       from principals
-       ${where.length ? `where ${where.join(" and ")}` : ""}
-       order by status_rank asc, type_rank asc, lower(display_name) asc, principal_id asc
-       limit $${values.length}`,
-      values
-    );
-    return result.rows.map((row) => ({
-      principalId: row.principal_id,
-      principalType: row.principal_type,
-      displayName: row.display_name,
-      status: row.status
-    }));
+    return listPostgresProjectPrincipals(this.pool, scope, options);
   }
 
   async countProjectPrincipals(
     scope: PlatformTenantScope = {},
     options: Pick<PlatformAuthProjectPrincipalDirectoryOptions, "search" | "principalType" | "status"> = {}
   ): Promise<number> {
-    const tenant = platformTenantScope(scope);
-    const values: unknown[] = [tenant.organizationId];
-    const where = platformAuthProjectPrincipalWhere(options, values);
-    const result = await queryPostgresTenant<{ count: number }>(
-      this.pool,
-      scope,
-      `${PLATFORM_AUTH_PROJECT_PRINCIPALS_CTE}
-       select count(*)::int as count
-       from principals
-       ${where.length ? `where ${where.join(" and ")}` : ""}`,
-      values
-    );
-    return Number(result.rows[0]?.count ?? 0);
+    return countPostgresProjectPrincipals(this.pool, scope, options);
   }
 
   async listGroupsByIds(groupIdsOrNames: string[], scope: PlatformTenantScope = {}): Promise<PlatformAuthStoredGroup[]> {

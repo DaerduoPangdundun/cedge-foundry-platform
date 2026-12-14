@@ -1,15 +1,20 @@
 import { Button, Icon, Tag } from "@blueprintjs/core";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useI18n } from "../../../i18n/context";
-import { ContourObjectCell } from "./ContourObjectNavigation";
-import { ContourSaveObjectSet } from "./ContourSaveObjectSet";
-import { ContourBatchRecovery } from "./ContourBatchRecovery";
+import { ContourObjectCell, useContourObjectBinding } from "./ContourObjectNavigation";
 import {
   datasetPreviewTableToCsv,
   type DatasetPreviewTable
 } from "../../dataset-preview/domain/datasetPreviewModel";
 import { contourCellText, contourTableColumnTypeLabel, contourVisibleTableColumns } from "../AnalysisViewModel";
 import { ContourAddToDashboardButton, ContourBoardFullscreenButton, ContourBoardMenuButton } from "./ContourWorkspaceShell";
+
+const ContourSaveObjectSet = lazy(() =>
+  import("./ContourSaveObjectSet").then(module => ({ default: module.ContourSaveObjectSet }))
+);
+const ContourBatchRecovery = lazy(() =>
+  import("./ContourBatchRecovery").then(module => ({ default: module.ContourBatchRecovery }))
+);
 
 export type ContourTableBoardPhase = "shell" | "loading" | "ready";
 export function ContourTableBoard({
@@ -142,6 +147,7 @@ export function ContourTableDataDrawer({
   onClose: () => void;
 }) {
   const i18n = useI18n();
+  const binding = useContourObjectBinding();
   const [selectedDataCell, setSelectedDataCell] = useState<{ columnId: string; rowIndex: number } | null>(null);
   const [columnQuery, setColumnQuery] = useState("");
   const [pageIndex, setPageIndex] = useState(0);
@@ -199,8 +205,12 @@ export function ContourTableDataDrawer({
         {loading ? null : (
           <>
             <Button icon="export" minimal onClick={exportCsv} small>{i18n.t("contourAnalysis.export")}</Button>
-            <ContourSaveObjectSet table={table} title={title} />
-            <ContourBatchRecovery />
+            {binding ? (
+              <Suspense fallback={<span role="status">{i18n.t("common.loading")}</span>}>
+                <ContourSaveObjectSet table={table} title={title} />
+                <ContourBatchRecovery />
+              </Suspense>
+            ) : null}
             <Button aria-label={i18n.t("contourAnalysis.export")} icon="caret-down" minimal small />
             <label className="contour-analysis-data-column-search">
               <Icon icon="search" size={13} />

@@ -1,8 +1,12 @@
 import assert from "node:assert/strict";
-import { createServer, type RequestListener, type Server } from "node:http";
+import { EventEmitter } from "node:events";
+import { createServer, type RequestListener, type Server, type ServerResponse } from "node:http";
 import { afterEach, describe, it } from "node:test";
 import { createConnectorServiceRuntime } from "./service_dispatch.js";
-import { handleConnectorServiceHttpRequest } from "./service_http.js";
+import {
+  createConnectorSyncStreamWriter,
+  handleConnectorServiceHttpRequest
+} from "./service_http.js";
 import { createDassaultConnectorServiceRuntime } from "./vendors/dassault/service.js";
 import type { DataConnectionConnectorRuntime } from "./connector_runtime.js";
 
@@ -132,6 +136,39 @@ describe("connector service HTTP dispatch", () => {
       sourceChecksumSha256: "b".repeat(64)
     });
     assert.equal(lines.at(-1)?.kind, "data_connection_connector_sync_stream_complete");
+  });
+
+  it("keeps response lifecycle listeners bounded across repeated backpressure", async () => {
+    class BackpressuredResponse extends EventEmitter {
+      destroyed = false;
+      writableEnded = false;
+      maxCloseListeners = 0;
+      maxErrorListeners = 0;
+      maxDrainListeners = 0;
+
+      write(): boolean {
+        setImmediate(() => {
+          this.maxCloseListeners = Math.max(this.maxCloseListeners, this.listenerCount("close"));
+          this.maxErrorListeners = Math.max(this.maxErrorListeners, this.listenerCount("error"));
+          this.maxDrainListeners = Math.max(this.maxDrainListeners, this.listenerCount("drain"));
+          this.emit("drain");
+        });
+        return false;
+      }
+    }
+
+    const response = new BackpressuredResponse();
+    const writer = createConnectorSyncStreamWriter(response as unknown as ServerResponse);
+    for (let index = 0; index < 32; index += 1) {
+      await writer.write({ kind: "fixture", index });
+    }
+    assert.equal(response.maxCloseListeners, 1);
+    assert.equal(response.maxErrorListeners, 1);
+    assert.equal(response.maxDrainListeners, 1);
+    writer.dispose();
+    assert.equal(response.listenerCount("close"), 0);
+    assert.equal(response.listenerCount("error"), 0);
+    assert.equal(response.listenerCount("drain"), 0);
   });
 });
 

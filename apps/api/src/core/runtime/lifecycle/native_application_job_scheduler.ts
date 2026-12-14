@@ -1,4 +1,5 @@
 import type {ResolvedPlatformTenantScope} from "../../../platform/tenancy/platform_tenant_scope.js";
+import { WorkerTick } from "./worker_tick.js";
 interface NativeApplicationBackgroundWorker {
   start(options:{tenants:readonly ResolvedPlatformTenantScope[];pollIntervalMs?:number}):void;
   stop():Promise<void>;
@@ -20,22 +21,22 @@ interface NativeApplicationJobSchedulerOptions {
 export class NativeApplicationJobScheduler {
   private timer?:ReturnType<typeof setInterval>;
   private cadWake?:ReturnType<typeof setImmediate>;
-  private active?:Promise<void>;
+  private readonly batch: WorkerTick<ResolvedPlatformTenantScope>;
   private closing?:Promise<void>;
   private closed=false;
   private mediaStarted=false;
   private drawingsStarted=false;
-  private cursor=0;
   private ticks=0;
-  private processed=0;
   private failures=0;
-  private readonly tenants:ResolvedPlatformTenantScope[];
+  private lastStartedAt?: string;
+  private lastFinishedAt?: string;
+  private lastError?: string;
   constructor(private readonly options:NativeApplicationJobSchedulerOptions) {
     if(!Number.isSafeInteger(options.intervalMs)||options.intervalMs<100||options.intervalMs>60_000
       ||!Number.isSafeInteger(options.maxJobsPerTick)||options.maxJobsPerTick<1||options.maxJobsPerTick>10
       ||!options.tenants.length||options.tenants.length>100||!options.workerId.trim()
       ||options.tenants.some(tenant=>!tenant.organizationId?.trim()||!tenant.spaceId?.trim()))throw Error("Invalid native application worker configuration");
-    this.tenants=structuredClone([...options.tenants]);
+    this.batch = new WorkerTick(options.tenants);
   }
   start():void {
     if(this.timer||!this.options.enabled)return;
@@ -58,35 +59,65 @@ export class NativeApplicationJobScheduler {
     // awaits close() and must observe any actual worker-close failure.
     void this.closing.catch(()=>undefined);
   }
-  async close():Promise<void>{this.stop();await Promise.all([this.active,this.closing]);}
-  accepting():boolean{return Boolean(this.timer)&&!this.closed&&this.options.ready();}
+  async close(): Promise<void> {
+    this.stop();
+    // A child stop can reject while CAD is still committing its result. Keep
+    // persistence available until both paths have drained or the host times out.
+    const outcomes = await Promise.allSettled([this.batch.active, this.closing]);
+    const failure = outcomes.find(outcome => outcome.status === "rejected");
+    if (failure) throw failure.reason;
+  }
+  accepting(): boolean {
+    if (!this.timer || this.closed) return false;
+    try {
+      const ready = this.options.ready();
+      if (!ready) this.lastError = "Native application worker is waiting for runtime dependencies";
+      return ready && !this.closed;
+    } catch {
+      this.lastError = "Native application worker readiness probe failed";
+      this.failed();
+      return false;
+    }
+  }
   /** A committed scene can wake an idle worker through the usual claim path. */
   wakeCad():void {
-    if(!this.options.cad||this.active||this.cadWake||!this.accepting())return;
+    if(!this.options.cad||this.batch.active||this.cadWake||!this.accepting())return;
     this.cadWake=setImmediate(()=>{this.cadWake=undefined;void this.tick();});
     this.cadWake.unref();
   }
   tick():Promise<void> {
-    if(this.active)return this.active;
-    if(!this.accepting())return Promise.resolve();
-    const current=this.run();this.active=current;
-    void current.then(()=>{if(this.active===current)this.active=undefined;},()=>{if(this.active===current)this.active=undefined;});
-    return current;
+    return this.batch.run(() => this.run());
   }
   private failed():void{this.failures++;try{this.options.onError?.();}catch{/* Logging cannot change native task state. */}}
   private async run():Promise<void> {
+    if (!this.accepting()) return;
     this.ticks++;
+    this.lastStartedAt = new Date().toISOString();
     try{
-      if(this.options.media&&!this.mediaStarted){this.options.media.start({tenants:this.tenants,pollIntervalMs:this.options.intervalMs});this.mediaStarted=true;}
-      if(this.options.drawingDocuments&&!this.drawingsStarted){this.options.drawingDocuments.start({tenants:this.tenants,pollIntervalMs:this.options.intervalMs});this.drawingsStarted=true;}
-      for(let index=0;this.options.cad&&index<this.options.maxJobsPerTick&&this.accepting();index++){
-        const tenant=this.tenants[this.cursor++%this.tenants.length]!;
-        if(await this.options.cad.runOnce(tenant,this.options.workerId))this.processed++;
+      this.lastError = undefined;
+      const { media, drawingDocuments, cad, intervalMs, maxJobsPerTick, workerId } = this.options;
+      if (media && !this.mediaStarted) {
+        media.start({ tenants: this.batch.tenants, pollIntervalMs: intervalMs });
+        this.mediaStarted = true;
       }
-    }catch{this.failed();}
+      if (this.closed) return;
+      if (drawingDocuments && !this.drawingsStarted) {
+        drawingDocuments.start({ tenants: this.batch.tenants, pollIntervalMs: intervalMs });
+        this.drawingsStarted = true;
+      }
+      if (cad && this.accepting()) {
+        await this.batch.poll(maxJobsPerTick, () => this.accepting(), tenant => cad.runOnce(tenant, workerId));
+      }
+    } catch {
+      this.lastError = "Native application worker tick failed";
+      this.failed();
+    } finally {
+      this.lastFinishedAt = new Date().toISOString();
+    }
   }
-  status(){return {enabled:this.options.enabled,started:Boolean(this.timer),active:Boolean(this.active),closed:this.closed,
-    intervalMs:this.options.intervalMs,maxJobsPerTick:this.options.maxJobsPerTick,tenants:this.tenants.length,
+  status(){return {enabled:this.options.enabled,started:Boolean(this.timer),active:Boolean(this.batch.active),closed:this.closed,
+    intervalMs:this.options.intervalMs,maxJobsPerTick:this.options.maxJobsPerTick,tenants:this.batch.tenants.length,
     cad:Boolean(this.options.cad),media: Boolean(this.options.media)&&this.mediaStarted&&!this.closed,
-    drawingDocuments:Boolean(this.options.drawingDocuments)&&this.drawingsStarted&&!this.closed,ticks:this.ticks,processed:this.processed,failures:this.failures};}
+    drawingDocuments:Boolean(this.options.drawingDocuments)&&this.drawingsStarted&&!this.closed,ticks:this.ticks,processed:this.batch.processed,failures:this.failures,
+    lastStartedAt: this.lastStartedAt, lastFinishedAt: this.lastFinishedAt, lastError: this.lastError };}
 }

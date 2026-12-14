@@ -1,7 +1,7 @@
 import type {AgentToolCallPreview} from "../../agents/runtime/platform_agent_runtime_types.js";
 import {verifiedCadCompleteSourceStatus} from "../../../core/runtime/cad/cad_complete_source.js";
 import {recordValue as row} from "../../agents/runtime/platform_agent_runtime_values.js";
-import {sourceDocumentReferenceModelFields} from "../../agents/support/platform_agent_source_document_references.js";
+import {sourceDocumentReferenceModelFields} from "../../electrical-design/electrical_agent.js";
 import {fitToolCallResultToModelBudget,selectedRecordFields} from "../../agents/models/platform_agent_tool_result_model_support.js";
 
 /** Complete data stays sealed on the server; the model does not paginate it. */

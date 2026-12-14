@@ -557,6 +557,8 @@
   "section.datasetPreview.label": "Datensatzvorschau",
   "section.developerConsole.description": "OSDK-Anwendungen, OAuth-Clients, Hosting und Berechtigungen",
   "section.developerConsole.label": "Developer Console",
+  "section.electrical.description": "Verbindungen, Stromschienen und Zeichnungen",
+  "section.electrical.label": "Elektrokonstruktion",
   "section.files.description": "Projekte, Portfolios und geteilte Assets",
   "section.files.label": "Dokumente",
   "section.gotham.description": "Operational intelligence and governed decision workflows",

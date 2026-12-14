@@ -1,10 +1,7 @@
 import {cadGeometricToleranceTerms,foldCadSourceTerm,indexCadSourceTerms,readCadSourceIdentifierConcept} from './cad_source_terms.js';
 import {cadDenied} from './cad_source.js';
 
-export const CAD_GEOMETRIC_TOLERANCE_TABLE='geometric_tolerances';
-export const CAD_GEOMETRIC_TOLERANCE_FIELDS=new Set(['drawingId','entityId','handle','ownerHandle','ordinal','containerName','section',
-  'entityType','layer','dimensionStyle','controlText','controlRowsJson','insertX','insertY','insertZ','parseStatus','placementStatus','styleResolutionStatus']);
-export const CAD_GEOMETRIC_TOLERANCE_FILTERS=new Set(['entityId','handle','containerName','section','layer']);
+export {CAD_GEOMETRIC_TOLERANCE_TABLE,CAD_GEOMETRIC_TOLERANCE_FIELDS,CAD_GEOMETRIC_TOLERANCE_FILTERS} from './cad_geometric_tolerance_contract.js';
 
 const characteristicTerms=indexCadSourceTerms(cadGeometricToleranceTerms);
 type Characteristic=keyof typeof cadGeometricToleranceTerms;

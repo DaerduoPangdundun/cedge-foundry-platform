@@ -1,3 +1,5 @@
+import {readPinnedStream,STREAM_THRESHOLD} from '#shared/project-file-stream';
+import {apiFetch,apiSessionSignal} from '../../../shared/api';
 import {createPlatformMcpClient} from '../../../shared/platform-mcp';
 import {sha256CadArtifact} from '../../../shared/cad-preview/cadArtifactDigest';
 import {decodeCadSceneBase64} from '../../../shared/cad-preview/cadSceneBase64';
@@ -6,8 +8,8 @@ type Selection={branchName:string;transactionId:string;catalogSha256:string;bran
 type FileMeta={fileId:string;fileName:string;sizeBytes:number;sha256:string};
 type Envelope<T>={selection:Selection;authorityFingerprint:string;value:T};
 const sameSelection=(a:Selection,b:Selection)=>(['branchName','transactionId','catalogSha256','branchHead'] as const).every(key=>a?.[key]===b[key]);
-/** Downloads only a pinned immutable catalog file, with verified windows and a complete final digest. */
-export async function readCadMcpProjectFile(projectId:string,file:CadProjectDrawing,signal?:AbortSignal):Promise<Uint8Array<ArrayBuffer>>{
+/** All transfers are catalog-pinned. Large files can opt into a single verified same-origin stream. */
+export async function readCadMcpProjectFile(projectId:string,file:CadProjectDrawing,signal?:AbortSignal,streamLimit?:number):Promise<Uint8Array<ArrayBuffer>>{
  const client=createPlatformMcpClient(projectId,{resourceId:file.resourceId,resourceType:'upload-files'});
  try{
   let selection:Selection|undefined,fingerprint='',offset=0,meta:FileMeta|undefined;
@@ -19,6 +21,15 @@ export async function readCadMcpProjectFile(projectId:string,file:CadProjectDraw
    const next=result.value.nextOffset;if(next===null)break;if(!Number.isSafeInteger(next)||next<=offset)throw Error('File catalog did not advance.');offset=next;
   }
   if(!selection||!meta||meta.fileName!==file.name||meta.sha256!==file.sha256||file.sizeBytes!==undefined&&file.sizeBytes!==meta.sizeBytes||!Number.isSafeInteger(meta.sizeBytes)||meta.sizeBytes<0||meta.sizeBytes>200*1024*1024)throw Error('The selected file does not match its current catalog.');
+  if(streamLimit!==undefined){
+   if(!Number.isSafeInteger(streamLimit)||streamLimit<1||meta.sizeBytes>streamLimit)throw Error("Project file exceeds the transfer budget.");
+   if(meta.sizeBytes>=STREAM_THRESHOLD){
+    const lifetime=apiSessionSignal();
+    return await readPinnedStream({projectId,resourceId:file.resourceId,selection,authorityFingerprint:fingerprint,file:meta,
+      request:apiFetch,signal:signal?AbortSignal.any([lifetime,signal]):lifetime,digest:sha256CadArtifact,
+      inspect:pins=>client.call<Envelope<FileMeta>>('platform.files.inspect.v1',pins,{signal})});
+   }
+  }
   const bytes=new Uint8Array(meta.sizeBytes);offset=0;
   do{
    const result:Envelope<{file:FileMeta;offset:number;returnedBytes:number;totalVerifiedBytes:number;nextOffset:number|null;eofVerified:boolean;ioMode:string;encoding:string;content:string}>=await client.call('platform.files.bytes.read.v1',{branchName:selection.branchName,transactionId:selection.transactionId,catalogSha256:selection.catalogSha256,fileId:file.fileId,sha256:file.sha256,offset,length:196608},{signal});

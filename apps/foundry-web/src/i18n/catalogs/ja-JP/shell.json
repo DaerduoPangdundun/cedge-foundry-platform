@@ -557,6 +557,8 @@
   "section.datasetPreview.label": "データ集合確認",
   "section.developerConsole.description": "OSDK を使う業務画面、OAuth 接続元、公開先、権限を管理",
   "section.developerConsole.label": "Developer Console",
+  "section.electrical.description": "接続、母線の配置と図面の確認",
+  "section.electrical.label": "電気設計",
   "section.files.description": "案件、管理対象資産、共有領域",
   "section.files.label": "文書管理",
   "section.gotham.description": "運用状況と統制された意思決定ワーク手順",

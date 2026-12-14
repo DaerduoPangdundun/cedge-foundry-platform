@@ -122,7 +122,6 @@ export const cadDimensionMarkFamilies:Readonly<Record<string,string>>={
   桥架:"cable_tray",电缆桥架:"cable_tray",电缆梯架:"cable_tray",梯式桥架:"cable_tray",
 };
 
-export const cadCableSpecificationTerms=["电缆","电缆规格","Cable","Cable size","Cable specification"] as const;
 export const cadBuswayTerms=["BUSWAY","FEEDER BUSWAY","PLUG IN BUSWAY","BUS BAR TRUNKING","BUSBAR TRUNKING",
   "BUSBAR TRUNKING SYSTEM","BUS DUCT","BUSDUCT","母线槽","封闭母线槽","密集型母线槽","插接式母线槽","母线干线",
   "母線槽","封閉母線槽","母線幹線"] as const;

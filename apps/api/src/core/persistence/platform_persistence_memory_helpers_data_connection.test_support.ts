@@ -198,7 +198,8 @@ export function dataConnectionAuditKeyPrefix(key: {
   return [
     tenantOrganizationId(key),
     tenantSpaceId(key),
-    key.namespace
+    key.namespace,
+    ""
   ].join("\0");
 }
 

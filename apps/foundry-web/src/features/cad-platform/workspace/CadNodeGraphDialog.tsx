@@ -345,14 +345,14 @@ export function CadNodeGraphDialog<Node extends CadGraphNode, Graph extends CadN
               const label=names[node.kind][lang], at=currentPosition(node), ports=portsFor(node);
               return <section key={node.id} className="cad-shader-node-block" data-selected={selected===node.id} data-kind={node.kind} data-shader-node={node.id}
                 aria-label={label} style={{left:at.x,top:at.y,width:nodeWidth}}>
-                <button type="button" className="cad-shader-node-title" onPointerDown={event=>startNode(event,node)} onClick={()=>select(node.id)}>{label}</button>
+                <Button minimal className="cad-shader-node-title" onPointerDown={event=>startNode(event,node)} onClick={()=>select(node.id)} text={label}/>
                 {(['output','input'] as const).map(side=>Object.entries(ports[side]).map(([socket,kind])=>{
                   const endpoint={node:node.id,socket}, output=side==='output';
                   const connected=graph.links.some(item=>same(item[output?'from':'to'],endpoint));
                   const highlighted=output&&same(pending,endpoint);
                   const name=socketName(socket,zh);
                   return <div key={`${side}:${socket}`} className={`cad-shader-port cad-shader-port-${side}`}>
-                    <span>{name}</span><button type="button" className="cad-shader-socket" data-socket-type={kind} data-connected={connected}
+                    <span>{name}</span><Button minimal className="cad-shader-socket" data-socket-type={kind} data-connected={connected}
                       data-cad-node-id={node.id} data-cad-input-socket={output?undefined:socket} aria-pressed={highlighted||undefined}
                       aria-label={`${label} ${name} ${output?local('输出','output'):local('输入','input')}`}
                       title={`${label} · ${name}`} onPointerDown={output?event=>startWire(event,endpoint):undefined}

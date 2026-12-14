@@ -1,4 +1,5 @@
 import type { KeyboardEvent } from "react";
+import type {CadBlockStamp} from "./cadDrawingBlocks";
 import type { CadDraftSnapPath } from "../drafting/cadDraftSnapTargets";
 import type { CadDrawingAppearance } from "./cadDrawingAppearance";
 import type { CadDrawingBoundaryContour } from "./cadDrawingBoundaryTypes";
@@ -31,6 +32,7 @@ export type CadDrawingCanvasProps={
  onVisibilityCommand?:(action:'hide-selected'|'hide-unselected'|'show-all')=>void;
  onCreateRegionRequest?:()=>void;canCreateRegion?:boolean;
  onPlaceText?:(anchor:CadDrawingPoint,height:number)=>boolean;
+ blockPlacement?:{stamp:CadBlockStamp;place:(anchor:CadDrawingPoint)=>void;cancel:()=>void};
  onSelect:(ids:string[])=>void;onCreate:(shape:CadDrawingShape)=>boolean|void;
  onTransform:(entities:CadDrawingEntity[])=>boolean|void;onDelete?:(ids:string[])=>void;onRequestDelete?:()=>void;
  onDuplicateCommit?:(transformedSourceEntities:CadDrawingEntity[])=>boolean|void;

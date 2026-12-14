@@ -4,7 +4,7 @@ import { BrandMark } from "../../branding/BrandMark";
 import { productBrand } from "../../branding/brandConfig";
 import { AdminContactDialog } from "../../components/support/AdminContactDialog";
 import { useI18n } from "../../i18n/context";
-import { useWorkspaceEdition } from "../../app/WorkspaceEdition";
+import { useWorkspaceEdition } from "../../shared/WorkspaceEdition";
 import type { PlatformAuthSessionResponse } from "../../shared/types";
 import { FoundryAuthForm } from "./sign-in/FoundryAuthForm";
 import { useFoundryAuthController } from "./sign-in/useFoundryAuthController";

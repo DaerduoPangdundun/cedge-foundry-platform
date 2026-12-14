@@ -1,3 +1,4 @@
+import { FEM_OBJECT, FEM_SOURCE_TYPE, FEM_SYNC } from "#shared/data-connection";
 import type {
   DataConnectionAgent,
   DataConnectionCreateSourceRequest,
@@ -152,6 +153,9 @@ export function validateDataConnectionSourceConfiguration(
   if (missingKeys.length) {
     throw routeInputError(`required configuration field(s) are missing for source type ${sourceType.id}: ${missingKeys.join(", ")}`);
   }
+  if (sourceType.id === FEM_SOURCE_TYPE && !/^[a-f0-9]{64}$/.test(configuration.studySha256)) {
+    throw routeInputError("Expected the lowercase SHA-256 of an approved FEM study");
+  }
   const invalidSelection = contract.fields.find((field) => {
     const value = textValue(configuration[field.key]);
     return field.type === "select" && value && field.options?.length && !field.options.includes(value);
@@ -174,7 +178,7 @@ export function dataConnectionConfiguredSourceCreateRequest({
   projectId: string;
   request: DataConnectionCreateSourceRequest;
   savedAt?: string;
-}): PlatformProjectResourceCreateRequest {
+}): PlatformProjectResourceCreateRequest & { metadata: { dataConnection: DataConnectionConfiguredSourceResourceMetadata } } {
   const resourceId = ["data-connection", slug(projectId), slug(request.sourceId)].join("-");
   return {
     resourceId,
@@ -197,7 +201,7 @@ export function dataConnectionConfiguredSourceCreateRequest({
         locationPath: request.locationPath,
         ...(request.description ? { description: request.description } : {}),
         savedAt
-      } satisfies DataConnectionConfiguredSourceResourceMetadata
+      }
     }
   };
 }
@@ -551,7 +555,8 @@ function configuredSavedSourceResource(
     sourceTypeId: metadata.sourceTypeId,
     name: resource.name,
     ...(metadata.description ? { description: metadata.description } : {}),
-    syncIds: metadata.sourceTypeId === "public-web-knowledge" ? [`${resource.resourceId}:sync-web-pages`] : metadata.sourceTypeId === "postgresql"
+    syncIds: metadata.sourceTypeId === FEM_SOURCE_TYPE ? [`${resource.resourceId}:${FEM_SYNC}`]
+      : metadata.sourceTypeId === "public-web-knowledge" ? [`${resource.resourceId}:sync-web-pages`] : metadata.sourceTypeId === "postgresql"
       ? [configuredPostgresSyncId(resource.resourceId)]
       : metadata.sourceTypeId === "school-knowledge-documents"
         ? configuredSchoolKnowledgeSyncIds(resource.resourceId, metadata.configuration)
@@ -775,7 +780,8 @@ function configuredDataConnectionSource(
     ...(sourceType.iconUrl ? { iconUrl: sourceType.iconUrl } : {}),
     ontologyDataSources: [],
     capabilities: [...sourceType.capabilities],
-    syncIds: sourceType.id === "public-web-knowledge" ? [`${resource.resourceId}:sync-web-pages`] : sourceType.id === "postgresql"
+    syncIds: sourceType.id === FEM_SOURCE_TYPE ? [`${resource.resourceId}:${FEM_SYNC}`]
+      : sourceType.id === "public-web-knowledge" ? [`${resource.resourceId}:sync-web-pages`] : sourceType.id === "postgresql"
       ? [configuredPostgresSyncId(resource.resourceId)]
       : sourceType.id === "rest-api" || sourceType.id === "oceans-x-weather" || sourceType.id === "oceans-x-vessel"
         ? [configuredRestApiSyncId(resource.resourceId)]
@@ -786,7 +792,7 @@ function configuredDataConnectionSource(
           : connectorSyncIds,
     agentIds: [],
     webhookIds: [],
-    objectRefs: sourceType.id === "gmail-personal"
+    objectRefs: sourceType.id === FEM_SOURCE_TYPE ? [FEM_OBJECT] : sourceType.id === "gmail-personal"
       ? [configuredGmailObjectRef(metadata.configuration)]
       : [],
     ...dataConnectionSourceSecurityField(baseSource?.security, metadata.security),
@@ -831,6 +837,13 @@ function configuredSourceEditableConfiguration(
 }
 
 function configuredDataConnectionSyncs(source: DataConnectionSource): DataConnectionSync[] {
+  if (source.kind === FEM_SOURCE_TYPE) return [{
+    id: `${source.id}:${FEM_SYNC}`, sourceId: source.id, connectorSourceId: source.id, connectorSyncId: FEM_SYNC,
+    name: source.name + " · DC", mode: "manual", transactionType: "snapshot", status: source.status,
+    target: "FEM / DC resistance", description: "One row per verified conductor. Ideal terminal faces at 1 mV.",
+    schedule: "On demand", tools: ["gmsh", "ElmerGrid", "ElmerSolver"],
+    blockers: source.status === "blocked" ? [...source.health.diagnostics] : [], objectRefs: [FEM_OBJECT]
+  }];
   if (source.kind === "public-web-knowledge") return [{id:`${source.id}:sync-web-pages`,sourceId:source.id,connectorSourceId:source.id,
     connectorSyncId:"sync-web-pages",name:`${source.name} citation snapshots`,mode:"batch",transactionType:"snapshot",status:source.status,
     target:"Web Knowledge/Pages",description:"Bounded public website collection with source URL, timestamp and checksum evidence.",

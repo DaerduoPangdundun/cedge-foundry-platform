@@ -1,3 +1,4 @@
+import { singleUseConnectorRequestBody } from "#shared/data-connection";
 import type {
   DataConnectionConnectorDiagnostic,
   DataConnectionConnectorDiscoverSourcesRequest,
@@ -209,52 +210,76 @@ function createPythonBridgeDispatch(endpoint: string, timeoutMs: number) {
     request: MatlabConnectorRequest,
     fallback: () => T
   ): Promise<T> => {
+    const liveWrite = request.operation === "writeBackRecords" && request.dryRun === false;
+    let handedOff = false;
+    let status: number | undefined;
+    let message: string;
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), timeoutMs);
     timeout.unref?.();
     try {
-      const response = await fetch(dispatchUrl, {
+      const url = new URL(dispatchUrl);
+      if (url.protocol !== "http:" && url.protocol !== "https:") throw new Error("MATLAB Python bridge requires an HTTP or HTTPS URL.");
+      const headers = { "content-type": "application/json" };
+      const text = JSON.stringify(request);
+      const bridgeRequest = new Request(url, {
         method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(request),
+        ...(liveWrite ? { ...singleUseConnectorRequestBody(text, headers), redirect: "error" } : { headers, body: text }),
         signal: controller.signal
       });
+      handedOff = liveWrite;
+      const response = await fetch(bridgeRequest);
+      status = response.status;
       const body = await readBoundedConnectorResponseJson(
         response,
         CONNECTOR_PAGE_RESPONSE_MAX_BYTES,
         "MATLAB Python bridge"
-      ).catch(() => null);
-      if (response.ok && isMatlabConnectorResponse(body, request)) return body as T;
-      return bridgeFallbackResponse(request, fallback(), "matlab.python_bridge.invalid_response", `MATLAB Python bridge returned HTTP ${response.status} or an invalid response.`);
-    } catch (error) {
-      return bridgeFallbackResponse(
-        request,
-        fallback(),
-        "matlab.python_bridge.request_failed",
-        error instanceof Error ? error.message : "MATLAB Python bridge request failed."
       );
+      if (response.ok && isMatlabConnectorResponse(body, request)) return body as T;
+      message = `MATLAB Python bridge returned HTTP ${status} without a valid ${request.operation} response.`;
+      const diagnostics = (body as Partial<MatlabConnectorResponse> | null)?.diagnostics;
+      const bridgeError = Array.isArray(diagnostics)
+        ? diagnostics.find((diagnostic) => diagnostic?.severity === "error" && typeof diagnostic.message === "string")
+        : undefined;
+      if (bridgeError) message += ` ${bridgeError.message}`;
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : "MATLAB Python bridge request failed.";
+      const cause = error instanceof Error && error.cause instanceof Error ? `: ${error.cause.message}` : "";
+      message = status === undefined ? `${detail}${cause}` : `MATLAB Python bridge HTTP ${status}: ${detail}${cause}`;
     } finally {
       clearTimeout(timeout);
     }
+    const code = status === undefined ? "matlab.python_bridge.request_failed" : "matlab.python_bridge.invalid_response";
+    return bridgeFallbackResponse(request, fallback(), code, message, handedOff);
   };
 }
 
 function isMatlabConnectorResponse(value: unknown, request: MatlabConnectorRequest): boolean {
   if (!value || typeof value !== "object") return false;
   const response = value as Partial<MatlabConnectorResponse>;
-  return response.kind === "data_connection_connector_response"
-    && response.connectorId === request.connectorId
-    && response.sourceTypeId === request.sourceTypeId
-    && response.operation === request.operation
-    && typeof response.ok === "boolean"
-    && Array.isArray(response.diagnostics);
+  if (response.kind !== "data_connection_connector_response"
+    || response.connectorId !== request.connectorId
+    || response.sourceTypeId !== request.sourceTypeId
+    || response.operation !== request.operation
+    || typeof response.ok !== "boolean"
+    || !Array.isArray(response.diagnostics)) return false;
+  if (request.operation !== "writeBackRecords" || request.dryRun !== false) return true;
+
+  const result = response as Partial<DataConnectionConnectorWriteBackResponse>;
+  return result.action === request.action && result.dryRun === false
+    && Array.isArray(result.writes) && result.writes.length === request.records.length
+    && result.writes.every((write) => write && write.dryRun === false && typeof write.detail === "string" && Array.isArray(write.blockers)
+      && ((write.status === "blocked" && (write.outcomeUncertain === undefined || write.outcomeUncertain === true))
+        || (write.status === "completed" && write.blockers.length === 0 && write.outcomeUncertain === undefined)))
+    && result.ok === (result.writes.length > 0 && result.writes.every((write) => write.status === "completed"));
 }
 
 function bridgeFallbackResponse<T extends MatlabConnectorResponse>(
   request: MatlabConnectorRequest,
   fallback: T,
   code: string,
-  message: string
+  message: string,
+  handedOff: boolean
 ): T {
   const response = {
     ...fallback,
@@ -272,6 +297,16 @@ function bridgeFallbackResponse<T extends MatlabConnectorResponse>(
     const testConnection = response as DataConnectionConnectorTestConnectionResponse;
     testConnection.status = "blocked";
     testConnection.summary = "MATLAB Python bridge is configured but unavailable or returned an invalid response.";
+  }
+  if (request.operation === "writeBackRecords" && request.dryRun === false) {
+    const writeback = response as DataConnectionConnectorWriteBackResponse;
+    writeback.writes = writeback.writes.map((write) => ({
+      ...write,
+      status: "blocked",
+      detail: !handedOff && write.status === "blocked" ? write.detail : message,
+      blockers: handedOff ? [message] : [...write.blockers, message],
+      ...(handedOff ? { outcomeUncertain: true } : {})
+    }));
   }
   return response;
 }

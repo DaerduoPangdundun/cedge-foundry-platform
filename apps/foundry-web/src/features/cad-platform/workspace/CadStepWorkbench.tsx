@@ -1,3 +1,4 @@
+import {HiddenFilePicker} from "../../../components/HiddenFilePicker";
 import {Button, Callout, Classes, Dialog, HTMLSelect, Spinner} from '@blueprintjs/core';
 import {CAD_STEP_WORKBENCH_FRAME_PATH} from '#shared/cad-model-preview';
 import {useEffect, useRef, useState} from 'react';
@@ -75,11 +76,7 @@ function WorkbenchBody({projectId, files, selectedFile, zh, onRefresh}: Workbenc
         setActiveFile(stepFiles.find(file => cadProjectDrawingIdentity(file) === key));
       }} options={[{value: '', label: zh ? '选择 STEP 文件' : 'Choose a STEP file'},
         ...stepFiles.map(file => ({value: cadProjectDrawingIdentity(file), label: file.name}))]} /></label>
-      <input hidden ref={picker} type="file" accept=".step,.stp,model/step" onChange={event => {
-        const file = event.currentTarget.files?.[0];
-        event.currentTarget.value = '';
-        if (file) void upload(file);
-      }} />
+      <HiddenFilePicker inputRef={picker} accept=".step,.stp,model/step" disabled={uploading} onFile={upload} />
       <Button small icon="upload" loading={uploading} onClick={() => picker.current?.click()}
         text={zh ? '上传到项目' : 'Upload to project'} />
     </div>

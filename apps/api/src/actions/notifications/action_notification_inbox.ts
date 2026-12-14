@@ -49,10 +49,12 @@ export function actionNotificationInboxPage(
         deliveredAt: delivery.deliveredAt
       }];
     })
-  ).sort((left, right) =>
-    right.deliveredAt.localeCompare(left.deliveredAt)
-    || right.notificationId.localeCompare(left.notificationId)
-  );
+  ).sort((left, right) => {
+    // Keep ordering identical to the cursor comparison, including mixed-case effect IDs.
+    if (left.deliveredAt !== right.deliveredAt) return left.deliveredAt > right.deliveredAt ? -1 : 1;
+    if (left.notificationId === right.notificationId) return 0;
+    return left.notificationId > right.notificationId ? -1 : 1;
+  });
   const afterCursor = cursor
     ? matching.filter((record) => record.deliveredAt < cursor.updatedAt
       || (record.deliveredAt === cursor.updatedAt && record.notificationId < cursor.recordId))

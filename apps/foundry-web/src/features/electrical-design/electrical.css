@@ -1,0 +1,261 @@
+/* The drawing tools share a movable host. Give just this editor room for a navigator and a viewport. */
+.cad-drawing-tool-window[data-extra=true][data-expanded=false]:has(.ed-body) {
+ width:min(1120px,84%); height:min(808px,94%); top:12px;
+}
+.ed-body {
+ --ed-note:color-mix(in srgb,var(--cad-muted) 65%,var(--cad-text));
+ --ed-line:color-mix(in srgb,var(--cad-border) 66%,transparent);
+ --ed-active:color-mix(in srgb,var(--cad-accent) 14%,var(--cad-input));
+ container:ed-desk / inline-size; display:flex; flex-direction:column; min-height:370px; height:100%;
+ background:var(--cad-panel); color:var(--cad-text); font-size:13px; line-height:1.5; overflow-wrap:anywhere;
+}
+.ed-model {--cad-step-background:#eef2f6}
+.bp6-dark .ed-body {--ed-a:#74bafa;--ed-b:#49d5b3;--ed-c:#f6a36a}
+.bp6-dark .ed-model {--cad-step-background:#1d2630}
+.bp6-dark .ed-rows .bp6-button-text strong {color:#15212d}
+.ed-body [hidden] {display:none!important}
+.ed-document,.ed-flow,.ed-library {display:flex;flex:1;flex-direction:column;min-height:0;min-width:0}
+.ed-document,.ed-library {overflow:auto}
+.ed-library {padding:12px}
+.cad-drawing-tool-window[data-expanded=false]:has(.ed-library:not([hidden])) {max-width:min(480px,100%);max-height:min(548px,100%)}
+.ed-library>.cad-symbol-library {margin:0;padding:0 0 12px;border-top:0}
+.ed-library .cad-symbol-grid {max-height:unset;grid-template-columns:repeat(auto-fit,minmax(92px,1fr))}
+.ed-files .ed-file-tool[aria-expanded=true] .bp6-button-text {display:inline}
+.ed-files .ed-file-tool[aria-expanded=true] {gap:7px}
+.ed-body :is(button,select,input) {font-family:inherit}
+.ed-body :is(.bp6-html-select,select) {min-width:0;max-width:100%}
+.ed-actions,.ed-files,.ed-stages,.ed-flow-steps,.ed-binding,.ed-view-tools,.ed-view-position,.ed-readout,.ed-review,.ed-list-title {
+ display:flex;align-items:center;gap:8px
+}
+.ed-actions,.ed-files,.ed-review,.ed-binding,.ed-view-tools,.ed-readout {flex-wrap:wrap}
+.ed-files,.ed-stages,.ed-view-tools,.ed-binding,.ed-message {border-bottom:1px solid var(--cad-border);flex:none}
+.ed-files,.ed-stages,.ed-review,.ed-list-title {justify-content:space-between}
+.ed-files {padding:5px 10px;gap:4px;background:var(--cad-toolbar)}
+.ed-files .ed-actions {gap:3px}
+.ed-files .bp6-html-select {margin-inline:3px}
+.ed-files select {width:152px}
+.ed-files .ed-save {border-left:1px solid var(--cad-border);margin-left:5px;padding-left:12px}
+.ed-stages {padding:0 14px 0 5px;background:var(--cad-input)}
+.ed-stages>span {display:flex;align-items:center;min-width:0;gap:7px;color:var(--ed-note);font-size:12px}
+.ed-stages>span>span,.ed-rows .bp6-button-text span {white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.ed-flow-steps {gap:0;flex:none}
+.ed-flow-steps button.bp6-button {min-height:39px;white-space:nowrap;padding:0 14px;border-radius:0;font-size:13px}
+.ed-body .ed-stages .bp6-button:disabled {opacity:1;color:var(--cad-muted)}
+.ed-body .ed-stages .bp6-button[aria-current=step],.ed-body .ed-tabs .bp6-button[aria-pressed=true] {
+ color:var(--cad-text);font-weight:600;background:transparent;box-shadow:inset 0 -3px var(--cad-accent);
+}
+.ed-binding,.ed-message {padding:5px 12px;font-size:12px}
+.ed-binding>svg,.ed-binding>.bp6-icon,.ed-message {color:var(--cad-accent)}
+.ed-binding[data-stale=true] {background:color-mix(in srgb,#e09b37 14%,var(--cad-panel))}
+.ed-binding[data-stale=true]>.bp6-icon {color:#c97e15}
+.ed-binding .bp6-button {margin-left:auto}
+.ed-work {
+ display:grid;flex:1;min-height:310px;min-width:0;grid-template-columns:clamp(254px,27%,308px) minmax(0,1fr);
+ grid-template-rows:minmax(0,1fr) auto;
+}
+.ed-work :is(h3,small) {margin:0}
+.ed-work h3 {font-size:13px;font-weight:600;line-height:1.55}
+.ed-work small {font-size:12px;color:var(--ed-note);line-height:1.6}
+.ed-manager,.ed-viewport,.ed-link-panel {display:flex;flex-direction:column;min-width:0;min-height:0}
+.ed-manager {border-right:1px solid var(--cad-border);background:var(--cad-input)}
+.ed-manager .ed-tabs,.ed-list-title {min-height:39px;border-bottom:1px solid var(--cad-border);background:var(--cad-panel);flex:none}
+.ed-manager .ed-tabs .bp6-button {flex:1 0 auto;min-width:0;border-radius:0;font-size:13px;white-space:nowrap;padding:0 4px}
+.ed-list-title {padding:0 10px 0 14px}
+.ed-link-panel {flex:1}
+.ed-links {display:flex;flex:1;flex-direction:column;min-height:0}
+.ed-rows,.ed-pane,.ed-properties,.ed-work .ed-net {overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.ed-rows {flex:1;min-height:0;padding:3px 0}
+.ed-columns,.ed-rows .bp6-button-text {display:grid;gap:6px;align-items:center;text-align:left}
+.ed-columns,.ed-links .bp6-button-text {grid-template-columns:22px minmax(0,1fr) 15px minmax(0,1fr)}
+.ed-terminal .bp6-button-text {grid-template-columns:22px minmax(0,1fr) auto}
+.ed-terminal .bp6-button-text>span:last-child {font-size:12px;color:var(--ed-note)}
+.ed-columns {padding:6px 12px;font-size:12px;border-bottom:1px solid var(--ed-line);color:var(--ed-note)}
+.ed-rows button.bp6-button {min-height:32px;padding:4px 12px;font-size:13px;border-radius:0}
+.ed-rows .bp6-button-text {width:100%;min-width:0;font-variant-numeric:tabular-nums}
+.ed-rows .bp6-button-text strong {
+ width:18px;height:18px;display:grid;place-items:center;color:#fff;font-size:11px;border-radius:2px;font-weight:600
+}
+.ed-links .bp6-button-text>span:nth-child(3) {color:var(--ed-note)}
+.ed-rows .bp6-button.bp6-minimal.bp6-active {box-shadow:inset 3px 0 var(--cad-accent);color:var(--cad-text);background:var(--ed-active)}
+.ed-properties {border-top:1px solid var(--cad-border);background:var(--cad-panel);padding:12px 14px;max-height:47%}
+.ed-setup .ed-properties {max-height:66%}
+.ed-properties h3 {display:flex;align-items:center;justify-content:space-between}
+.ed-properties h3 span {color:var(--ed-note);font-size:12px;font-weight:400}
+.ed-properties .ed-id {padding:5px 0;font-weight:600;font-variant-numeric:tabular-nums}
+.ed-pane,.ed-properties form {display:flex;flex-direction:column;gap:12px}
+.ed-pane {padding:14px;flex:1}
+.ed-pane>* {flex-shrink:0}
+.ed-pane h3:not(:first-child) {border-top:1px solid var(--cad-border);padding-top:12px;margin-top:4px}
+.ed-work label {display:grid;gap:4px;min-width:0;font-size:12px;color:var(--ed-note)}
+.ed-work label :is(select,input) {color:var(--cad-text);font-size:13px}
+.ed-work .ed-fields {display:grid;gap:12px;margin-top:10px}
+.ed-pane .bp6-button-text,.ed-properties .bp6-button-text {white-space:normal}
+.ed-port {font-variant-numeric:tabular-nums}
+.ed-port:not(:first-of-type) {border-left:2px solid var(--cad-border);padding-left:10px}
+.ed-port small {display:block;margin-top:2px}
+.ed-pane summary,.ed-readout summary {cursor:pointer}
+.ed-readout details {color:var(--ed-note);font-size:12px;line-height:1.65}
+.ed-viewport {overflow:auto;position:relative;background:var(--cad-input)}
+.ed-view-tools {min-height:39px;background:var(--cad-panel);padding:4px 10px;gap:4px 10px;color:var(--ed-note);font-size:12px}
+.ed-view-tools strong {font-size:13px;color:var(--cad-text)}
+.ed-view-tools .bp6-button-group+.bp6-button-group {border-left:1px solid var(--cad-border);padding-left:9px}
+.ed-view-position {margin-left:auto;gap:4px}
+.ed-view-position select {max-width:180px}
+.ed-view-position .bp6-html-select.bp6-minimal select {height:26px}
+.ed-model,.ed-plot,.ed-empty {flex:1;position:relative;min-height:138px}
+.ed-model>div {position:absolute;inset:0;height:100%!important}
+.ed-model canvas {display:block;cursor:grab}
+.ed-model canvas:active {cursor:grabbing}
+.ed-plot,.ed-work .ed-net {
+ background-color:var(--cad-input);
+ background-image:linear-gradient(to right,color-mix(in srgb,var(--cad-border) 22%,transparent) 1px,transparent 1px),
+ linear-gradient(to bottom,color-mix(in srgb,var(--cad-border) 22%,transparent) 1px,transparent 1px);
+ background-size:24px 24px
+}
+.ed-plot svg {position:absolute;inset:0;width:100%;height:100%}
+.ed-work .ed-net {flex:1;padding:12px clamp(12px,6%,50px)}
+.ed-work .ed-net .bp6-button-text {grid-template-columns:minmax(0,1fr) 37% minmax(0,1fr);font-size:13px}
+.ed-work .ed-net .bp6-button-text>span {background:var(--cad-input);padding:7px;border-radius:2px}
+.ed-work .ed-net .bp6-button[aria-pressed=true] {background:var(--ed-active)}
+.ed-empty {display:grid;place-content:center;justify-items:center;gap:12px;color:var(--ed-note);padding:15px;text-align:center}
+.ed-readout {border-top:1px solid var(--cad-border);padding:9px 14px;background:var(--cad-input);gap:6px 18px;flex:none}
+.ed-readout>span {color:var(--ed-note);font-size:12px;font-variant-numeric:tabular-nums}
+.ed-readout b,.ed-work .ed-points b {font-weight:600;color:var(--cad-text)}
+.ed-readout b {margin-left:3px;font-size:13px}
+.ed-review {grid-column:1/-1;border-top:1px solid var(--cad-border);padding:9px 14px;background:var(--cad-panel);gap:8px 14px}
+.ed-review>.bp6-button,.ed-review>.ed-actions {margin-left:auto}
+.ed-notice {display:grid;gap:3px;min-width:0}
+.ed-notice>div>span {color:var(--ed-note);border-left:1px solid var(--cad-border);margin-left:10px;padding-left:10px;font-size:12px}
+.ed-notice small {display:flex;align-items:center;gap:6px}
+.ed-notice .bp6-icon {color:#bc750f}
+.ed-work .ed-points {font-size:12px;color:var(--ed-note);margin:0}
+.ed-work .ed-points>div {padding:5px 0;border-color:var(--ed-line)}
+.ed-work .ed-points b {margin-left:auto;font-variant-numeric:tabular-nums}
+
+.ed-blocked-label {display:inline-block;margin-inline-end:12px}
+.ed-gauge-key {display:flex;gap:8px 16px;flex-wrap:wrap;font-size:12px;color:var(--ed-note)}
+.ed-gauge-key span {display:inline-flex;align-items:center;gap:6px}
+.ed-gauge-key span::before {content:"";height:10px;width:10px;background:#b64095;border-radius:2px}
+.ed-gauge-key span+span::before {background:#e2332d}
+.ed-work .ed-gauge-side .bp6-button {flex:1;min-height:30px}
+.ed-work .ed-gauge-side .bp6-button[aria-pressed=true] {background:var(--ed-active);box-shadow:inset 0 0 0 1px var(--cad-accent);color:var(--cad-text);font-weight:600}
+.ed-pane p {margin:0}
+.ed-pane form,.ed-fem {display:flex;flex-direction:column;gap:12px}
+.ed-fem details small {display:block}
+.ed-fem h3:not(:first-child) {margin-top:8px}
+.ed-work .ed-fem .ed-points>div {padding:8px 0}
+.ed-work .ed-fem .ed-points b {font-size:13px}
+.ed-study .ed-manager .ed-links {flex:none;margin-inline:-12px}
+.ed-study .ed-manager .ed-rows {flex:none;max-height:none;overflow:visible}
+.ed-study .ed-compare .bp6-button-text {font-variant-numeric:tabular-nums}
+.ed-study .ed-view-tools {justify-content:space-between}
+.ed-study .ed-view-tools strong {max-width:100%;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.ed-study .ed-actions .bp6-button {white-space:nowrap}
+.ed-overlap.bp6-callout {display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;font-size:13px}
+.ed-overlap .bp6-html-select {flex:1 1 150px}
+.ed-overlap select {width:100%}
+.ed-study-list {margin-inline:-10px}
+.ed-study-list .bp6-button-text {overflow-wrap:anywhere}
+.ed-tabs .bp6-button,.ed-view-tools .bp6-button {border-radius:2px}
+.ed-work .ed-view-tools .bp6-button:not(.bp6-intent-warning) {box-shadow:none;background:transparent;color:var(--ed-note);font-size:13px}
+.ed-work .ed-view-tools .bp6-button:not(.bp6-intent-warning):hover {background:var(--ed-active);color:var(--cad-text)}
+.ed-work .ed-view-tools .bp6-button.bp6-active {box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--cad-accent) 35%,transparent);background:var(--ed-active);color:var(--cad-text)}
+.ed-view-tools .bp6-button-group {gap:4px}
+.ed-body .ed-rows .bp6-button:focus-visible,.ed-body .ed-tabs .bp6-button:focus-visible {outline-offset:-3px}
+.ed-body .ed-tabs .bp6-button:focus:not(:focus-visible) {outline:none}
+@container ed-desk (min-width:671px){
+ .ed-manager {container:ed-manager / size}
+ .ed-viewport {container:ed-viewport / inline-size}
+}
+@container ed-manager (max-height:560px) {
+ .ed-properties {padding:7px 12px}
+ .ed-properties h3 {font-size:12px}
+ .ed-routing .ed-properties h3 {display:none}
+ .ed-properties .ed-id {padding:2px 0 5px}
+ .ed-work .ed-properties .ed-points>div {padding:3px 0}
+ .ed-work .ed-properties form {gap:7px}
+ .ed-properties form label {gap:1px}
+ .ed-rows button.bp6-button {min-height:27px;padding-block:3px;font-size:12px}
+ .ed-routing .ed-properties {max-height:48%}
+}
+@container ed-viewport (max-width:660px){
+ .ed-readout {padding:7px 10px;gap:4px 12px}
+ .ed-viewport .ed-view-tools .bp6-button:has(.bp6-icon) .bp6-button-text {display:none}
+}
+.ed-pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.ed-pair label{margin:0}
+.ed-fields{border:0;min-width:0;margin:0;padding:0}
+.ed-points{margin:8px 0;font-variant-numeric:tabular-nums}
+.ed-points>div{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;border-top:1px solid var(--cad-border);padding:4px}
+.ed-primary-ports{display:grid;gap:6px;max-height:140px;overflow:auto;padding:8px;background:var(--cad-toolbar);font-size:12px;font-variant-numeric:tabular-nums}
+.ed-primary .bp6-html-select,.ed-primary select{width:100%;min-width:0}
+.ed-primary,.ed-map-fields {display:grid;grid-template-columns:minmax(0,1fr);gap:12px;min-width:0}
+.ed-primary details {border-top:1px solid var(--ed-line);padding-top:10px}
+.ed-primary details[open] summary {margin-bottom:10px}
+.ed-primary summary {font-weight:600}
+.ed-work .bp6-button[aria-expanded=true].bp6-active {color:var(--cad-text);background:var(--ed-active)}
+.ed-net button.bp6-button{width:100%;padding:6px}
+.ed-net .bp6-button-text{display:grid;grid-template-columns:minmax(0,1fr) 25% minmax(0,1fr);align-items:center;width:100%;white-space:normal;line-height:1.5}
+.ed-net .bp6-button-text>span{border:1px solid var(--cad-border);padding:6px}
+.ed-net strong{display:flex;align-items:center;gap:6px}
+.ed-net strong:before,.ed-net strong:after{content:"";flex:1;height:2px;background:currentColor}
+.ed-net button.bp6-button[aria-pressed=true]{background:var(--cad-toolbar)}
+@container ed-desk (max-width:905px){
+ .ed-view-tools .bp6-button:has(.bp6-icon) .bp6-button-text,.ed-files .ed-file-tool .bp6-button-text {display:none}
+ .ed-files .bp6-button:has(.bp6-icon) {gap:0}
+ .ed-files .bp6-button.ed-save {gap:6px}
+ .ed-files .ed-file-tool {min-width:32px}
+ .ed-view-tools .ed-view-position select {max-width:130px}
+}
+@container ed-desk (max-width:670px){
+ .ed-flow {flex:1;min-height:405px;overflow:auto}
+ .ed-stages {position:sticky;top:0;z-index:2}
+ .ed-work {display:flex;flex-direction:column;min-height:355px;flex:1}
+ .ed-manager {order:2;flex:1;min-height:120px;border:0;border-top:1px solid var(--cad-border);overflow:auto}
+ .ed-viewport {order:1;flex:0 1 48%;min-height:155px;overflow:auto}
+ .ed-manager .ed-tabs,.ed-manager .ed-list-title {position:sticky;top:0;z-index:1;min-height:34px}
+ .ed-tabs .bp6-button,.ed-links .bp6-button {font-size:12px}
+ .ed-work .ed-rows button.bp6-button {min-height:28px;padding-block:3px}
+ .ed-work .ed-readout {gap:3px 10px}
+ .ed-work .ed-readout b,.ed-work .ed-readout>span {font-size:12px}
+ .ed-review .ed-notice {flex:1;min-width:140px}
+ .ed-review .ed-notice>div>span {display:none}
+ .ed-work .ed-review {gap:4px 8px;padding:6px 10px}
+ .ed-review .ed-notice small {font-size:11px}
+ .ed-work .ed-viewport .ed-view-tools .bp6-button {padding-inline:5px}
+ .ed-review .ed-actions {gap:4px}
+ .ed-review .ed-actions .bp6-button {padding:3px 7px}
+ .ed-setup .ed-review .ed-notice small {display:none}
+ .ed-setup .ed-properties form {gap:10px}
+ .ed-manager .ed-pane {flex:none}
+ .ed-setup .ed-net {min-height:112px}
+ .ed-setup .ed-properties,.ed-rows {flex:none;overflow:visible}
+ .ed-manager .ed-link-panel,.ed-manager .ed-links {flex:none}
+ .ed-work .ed-rows {max-height:none}
+ .ed-work .ed-model,.ed-work .ed-plot,.ed-work .ed-empty {flex:1;min-height:118px}
+ .ed-review {order:3;flex:none}
+ .ed-manager .ed-properties {max-height:none}
+ .ed-files .ed-save .bp6-button-text {display:none}
+ .ed-files select {width:116px}
+ .ed-flow-steps button.bp6-button {font-size:12px;padding-inline:9px}
+ .ed-readout {padding:6px 10px;gap:4px 12px}
+ .ed-stages>span {display:none}
+ .ed-setup .ed-review .ed-notice {font-size:12px}
+}
+@container ed-desk (max-width:425px){
+ .ed-files {padding:4px}
+ .ed-files .ed-file-tool,.ed-files .ed-save {min-width:26px;padding-inline:4px}
+ .ed-files select {width:112px}
+ .ed-flow-steps {width:100%;justify-content:space-between;flex-wrap:wrap}
+ .ed-view-tools {padding-inline:5px;gap:4px}
+ .ed-view-tools .bp6-button-group+.bp6-button-group {padding-left:4px}
+ .ed-view-tools .bp6-button-group {gap:0}
+ .ed-work .ed-view-tools .bp6-button {font-size:12px}
+ .ed-view-position .bp6-html-select select {padding-left:3px}
+ .ed-work .ed-viewport .ed-view-tools .bp6-button {padding-inline:4px}
+ .ed-review .ed-actions .bp6-button {padding:3px 5px}
+ .ed-work .ed-review {gap:6px;padding:6px 8px}
+ .ed-work .ed-notice small .bp6-icon {display:none}
+ .ed-view-position {gap:0}
+ .ed-notice>div>span {display:block;border:0;margin:0;padding:0}
+}

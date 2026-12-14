@@ -33,7 +33,6 @@ import {
   type PlatformAuthRepository
 } from "../repositories/platform_auth_repository.js";
 import { createPlatformAuthSessionOperations } from "../sessions/platform_auth_service_sessions.js";
-
 import { SERVICE_ACCOUNT_USER_ID_PREFIX } from "../sessions/platform_auth_service_session_helpers.js";
 import { userTenantScope } from "./platform_auth_service_helpers.js";
 

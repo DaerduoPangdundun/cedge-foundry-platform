@@ -50,7 +50,9 @@ export type CadDrawingDimension = {
   id: string; kind: 'aligned' | 'diameter' | 'radius' | 'angle' | 'arc-length' | 'arc-sweep'; entityId: string; edgeIndex?: number; edgeCount?: number; vertexIndex?: number; reflex?: boolean; axis?: 'x' | 'y'; offset: number; textOffset?: number;
   tolerance?: CadDrawingDimensionTolerance;
 };
+import {cadReadBlocks,type CadDrawingBlock} from './cadDrawingBlocks';
 export type CadDrawingDocument = {
+  blocks?: CadDrawingBlock[];
   version: 1; units: 'm'; displayUnit?: 'm' | 'cm' | 'mm';
   layers: CadDrawingLayer[]; entities: CadDrawingEntity[]; dimensions: CadDrawingDimension[];
   originMetres?: [number, number, number]; sourceCopy?: CadDrawingSourceCopy;
@@ -269,7 +271,7 @@ export function cadValidateDrawingEntity(value: unknown): CadDrawingEntity {
 /** Reject malformed/unknown data and return detached arrays, suitable for scene persistence. */
 export function cadValidateDrawingDocument(value: unknown): CadDrawingDocument {
   const record = object(value);
-  keys(record, ['version', 'units', 'displayUnit', 'layers', 'entities', 'dimensions', 'originMetres', 'sourceCopy']);
+  keys(record, ['version', 'units', 'displayUnit', 'layers', 'entities', 'dimensions', 'blocks', 'originMetres', 'sourceCopy']);
   if (record.version !== 1 || record.units !== 'm' || record.displayUnit !== undefined && (typeof record.displayUnit !== 'string' || !['m', 'cm', 'mm'].includes(record.displayUnit))) throw Error('Unsupported drawing units or version');
   if (!Array.isArray(record.layers) || !record.layers.length || record.layers.length > cadDrawingLimits.layers
     || !Array.isArray(record.entities) || record.entities.length > cadDrawingLimits.entities
@@ -346,5 +348,6 @@ export function cadValidateDrawingDocument(value: unknown): CadDrawingDocument {
   const provenance = record.sourceCopy !== undefined ? sourceCopy(record.sourceCopy) : undefined;
   if (provenance && !originMetres) throw Error('Source copies require an explicit world origin');
   return { version: 1, units: 'm', ...(record.displayUnit !== undefined ? { displayUnit: record.displayUnit as 'm' | 'cm' | 'mm' } : {}), layers, entities, dimensions,
+    ...(record.blocks!==undefined ? {blocks:cadReadBlocks(record.blocks,entityMap)} : {}),
     ...(originMetres ? { originMetres } : {}), ...(provenance ? { sourceCopy: provenance } : {}) };
 }

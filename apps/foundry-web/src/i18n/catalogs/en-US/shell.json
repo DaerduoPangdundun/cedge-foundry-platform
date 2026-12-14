@@ -557,6 +557,8 @@
   "section.datasetPreview.label": "Dataset Preview",
   "section.developerConsole.description": "OSDK applications, OAuth clients, hosting, and permissions",
   "section.developerConsole.label": "Developer Console",
+  "section.electrical.description": "Connections, busbar routing and drawing review",
+  "section.electrical.label": "Electrical Design",
   "section.files.description": "Projects, portfolios, and shared assets",
   "section.files.label": "Files",
   "section.gotham.description": "Operational intelligence and governed decision workflows",

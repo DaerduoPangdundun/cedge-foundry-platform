@@ -10,16 +10,33 @@ import { writeProposalTargetsObjectFocus } from "#shared/actions";
 import type { PlatformPersistenceRecordCursor } from "../../core/persistence/platform_persistence_primitives.js";
 import type { PlatformTenantScope } from "../../platform/tenancy/platform_tenant_scope.js";
 
-export type PlatformWriteProposalPersistenceFilters = PlatformTenantScope & {
-  projectId?: string;
-  resourceId?: string;
-  resourceType?: string;
+export type ProposalLifecycleScope = PlatformTenantScope & { projectId?: string; resourceId?: string; resourceType?: string };
+
+export type PlatformWriteProposalPersistenceFilters = ProposalLifecycleScope & {
+  /** DatasetKernel snapshots treat missing project/resource IDs as absent, not wildcards. */
+  exactDatasetScope?: true;
   actionTypeIds?: string[];
   proposalStatuses?: WriteProposalRecord["status"][];
   objectFocus?: WriteProposalObjectFocus;
   parameterEquals?: Record<string, string>;
   before?: { createdAt: string; proposalId: string };
 };
+
+export function actionWriteMatchesScope(
+  record: ProposalLifecycleScope,
+  filters?: PlatformWriteProposalPersistenceFilters
+): boolean {
+  if (!filters) return true;
+  if (filters.organizationId && record.organizationId !== filters.organizationId) return false;
+  if (filters.spaceId && record.spaceId !== filters.spaceId) return false;
+  if (filters.resourceType && record.resourceType !== filters.resourceType) return false;
+  if (filters.exactDatasetScope) {
+    return (record.projectId ?? "") === (filters.projectId ?? "")
+      && (record.resourceId ?? "") === (filters.resourceId ?? "");
+  }
+  return (!filters.projectId || record.projectId === filters.projectId)
+    && (!filters.resourceId || record.resourceId === filters.resourceId);
+}
 
 export function writeProposalMatchesListQuery(proposal: WriteProposalRecord, filters: PlatformWriteProposalPersistenceFilters): boolean {
   if (filters.proposalStatuses && !filters.proposalStatuses.includes(proposal.status)) return false;
@@ -35,8 +52,12 @@ export type PlatformWriteExecutionOutboxDrainQuery = PlatformWriteProposalPersis
   force?: boolean;
 };
 
-export type PlatformActionNotificationInboxFilters = PlatformTenantScope & {
-  projectId?: string;
+export function writeOutboxEligibleForDrain(outbox: WriteExecutionOutboxRecord, now: string, force: boolean): boolean {
+  return (outbox.status === "waiting_executor" || outbox.status === "ready_for_retry")
+    && (force || !outbox.nextRetryAt || outbox.nextRetryAt <= now);
+}
+
+export type PlatformActionNotificationInboxFilters = ProposalLifecycleScope & {
   userId: string;
   groupIds?: string[];
   cursor?: PlatformPersistenceRecordCursor;
@@ -105,7 +126,6 @@ export interface GovernedWriteExecutionOutboxUpsertOperation extends PlatformTen
   expectedClaim?: PlatformWriteExecutionOutboxClaimFence;
 }
 
-export type ProposalLifecycleScope = PlatformTenantScope & { projectId?: string; resourceId?: string; resourceType?: string };
 export type ProposalLifecycleState = Pick<WriteProposalRecord, "proposalId" | "status">;
 
 export interface WriteExecutionOutboxRecoveryRow {

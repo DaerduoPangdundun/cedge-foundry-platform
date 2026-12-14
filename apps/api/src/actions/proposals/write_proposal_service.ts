@@ -28,8 +28,9 @@ import type {
   PlatformWriteExecutionService,
   PlatformWriteProposalService
 } from "../../core/runtime/platform_runtime_services.js";
-import type {
-  PlatformWriteProposalPersistence
+import {
+  actionWriteMatchesScope,
+  type PlatformWriteProposalPersistence
 } from "./write_proposal_persistence.js";
 import {
   buildDecisionReviewRecord,
@@ -71,14 +72,13 @@ import {
   cacheAndPersistProposal,
   getVisibleOutbox,
   getVisibleProposal,
-  isNotFoundError,
   listIntakePage,
   listVisibleOutbox,
   listVisibleOutboxAlerts,
   listVisibleProposals,
   hasPendingIntakeCandidates,
   proposalNamespace,
-  proposalVisibleForScope
+  scopedOutboxSnapshot
 } from "./write_proposal_repository.js";
 export {
   actionBranchSideEffectEvidence,
@@ -258,20 +258,17 @@ export function createPlatformWriteProposalServices(
         proposal.nativeSourceAdmission = await options.nativeSourceAuthority.capture(proposal,nativeAccess,resolvedAction);
       }
       if (request.simulationEvidence || request.idempotencyKey) {
-        let existing: WriteProposalRecord | null = null;
-        try {
-          const persistence = options.persistence ?? options.kernelPersistence?.writeProposals;
-          existing = persistence
-            ? await persistence.getWriteProposal(proposalNamespace(options), proposal.proposalId, request)
-            : records.get(actionWriteCacheKey(proposal.proposalId, proposal)) ?? null;
-        } catch (error) {
-          if (!isNotFoundError(error)) throw error;
-        }
-        if (existing && proposalVisibleForScope(existing, request)) {
+        // A new resource filter must never hide an existing key from the conflict check.
+        const { organizationId, spaceId, projectId } = proposal;
+        const persistence = options.persistence ?? options.kernelPersistence?.writeProposals;
+        const existing = persistence
+          ? await persistence.getWriteProposal(proposalNamespace(options), proposal.proposalId, { organizationId, spaceId, projectId })
+          : records.get(actionWriteCacheKey(proposal.proposalId, proposal));
+        if (existing) {
+          if (request.idempotencyKey) assertProposalReplay(existing, request);
+          if (!actionWriteMatchesScope(existing, proposal)) throw new HttpRouteError("proposal scope changed", 409);
           await authorizeProposalActionRuntime(existing, options);
           assertSameActionEvidenceOrigin(existing,proposal);
-          if (request.idempotencyKey) assertProposalReplay(existing, request);
-          records.set(actionWriteCacheKey(existing.proposalId, existing), existing);
           return { proposal: existing, audit: { written: false } };
         }
       }
@@ -602,35 +599,20 @@ export function createPlatformWriteProposalServices(
       }
       const tenantFilters = requiredActionWriteTenantScope(filters);
       const bounded = Math.max(1, Math.min(100, Math.floor(Number.isFinite(limit) ? limit : 20)));
-      if (options.persistence?.listActionNotificationInbox) {
-        const persisted = await options.persistence.listActionNotificationInbox(
+      const page = options.persistence?.listActionNotificationInbox
+        ? await options.persistence.listActionNotificationInbox(
           proposalNamespace(options),
           bounded,
           {
             ...tenantFilters,
-            ...(filters?.projectId ? { projectId: filters.projectId } : {}),
             userId: principalId,
             groupIds: (principal.groups ?? []).map((groupId) => groupId.trim()).filter(Boolean),
             ...(decodedCursor ? { cursor: decodedCursor } : {})
           }
+        )
+        : actionNotificationInboxPage(
+          await scopedOutboxSnapshot(outboxRecords, options, tenantFilters), principal, bounded, decodedCursor
         );
-        return {
-          ok: true,
-          kind: "action_notification_inbox",
-          generatedAt,
-          notifications: persisted.notifications,
-          page: {
-            limit: bounded,
-            nextCursor: persisted.nextCursor ? encodePersistenceRecordCursor(persisted.nextCursor) : null
-          }
-        };
-      }
-      const page = actionNotificationInboxPage(
-        Array.from(outboxRecords.values()),
-        principal,
-        bounded,
-        decodedCursor
-      );
       return {
         ok: true,
         kind: "action_notification_inbox",

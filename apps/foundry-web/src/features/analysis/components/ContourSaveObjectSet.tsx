@@ -1,10 +1,13 @@
 import { Button, Callout, Dialog, InputGroup } from "@blueprintjs/core";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useI18n } from "../../../i18n/context";
 import type { DatasetPreviewTable } from "../../dataset-preview/domain/datasetPreviewModel";
 import { saveContourObjectSetSnapshot } from "../services/contourObjectSetSnapshot";
 import { useContourObjectBinding } from "./ContourObjectNavigation";
-import { ContourBatchActions } from "./ContourBatchActions";
+
+const ContourBatchActions = lazy(() =>
+  import("./ContourBatchActions").then(module => ({ default: module.ContourBatchActions }))
+);
 
 export function ContourSaveObjectSet({ table, title }: { table: DatasetPreviewTable; title: string }) {
   const binding = useContourObjectBinding();
@@ -46,7 +49,11 @@ export function ContourSaveObjectSet({ table, title }: { table: DatasetPreviewTa
         {error ? <Callout intent="danger">{i18n.t("contourAnalysis.objectSetSaveFailed")}</Callout> : null}
         {saved ? <Callout intent="success" role="status">{i18n.t("contourAnalysis.objectSetSaved", { count: saved.total })}<p><code>{saved.objectSetId}</code></p></Callout> :
           <Button intent="primary" loading={busy} disabled={!name.trim()} onClick={() => void save()}>{i18n.t("contourAnalysis.saveObjectSet")}</Button>}
-        {saved ? <ContourBatchActions projectId={binding.projectId} objectTypeId={binding.objectTypeId} objectIds={objectIds} collectionName={name} onBusyChange={setBusy} /> : null}
+        {saved ? (
+          <Suspense fallback={<span role="status">{i18n.t("common.loading")}</span>}>
+            <ContourBatchActions projectId={binding.projectId} objectTypeId={binding.objectTypeId} objectIds={objectIds} collectionName={name} onBusyChange={setBusy} />
+          </Suspense>
+        ) : null}
       </div>
     </Dialog>
   </>;

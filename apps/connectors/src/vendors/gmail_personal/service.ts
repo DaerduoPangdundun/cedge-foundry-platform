@@ -5,11 +5,13 @@ import type {
   DataConnectionConnectorManifest,
   DataConnectionConnectorTestConnectionResponse,
   DataConnectionConnectorWriteBackRequest,
+  DataConnectionConnectorWriteBackResult,
   DataConnectionSchemaField,
   DataConnectionSyncArtifact,
   DataConnectionSyncArtifactStreamRow,
   DataConnectionSyncRunRecord
 } from "#shared/data-connection";
+import { singleUseConnectorRequestBody } from "#shared/data-connection";
 import type {
   DataConnectionConnectorRunSyncStreamArtifact,
   DataConnectionConnectorRunSyncStreamResult,
@@ -348,6 +350,8 @@ type SnapshotResult = { records: JsonRecord[]; checkpointAfter: string; truncate
 type IncrementalChange = { id: string; operation: "upsert" | "delete"; threadId?: string; historyId: string };
 type IncrementalPlan = { changes: IncrementalChange[]; checkpointAfter: string };
 
+class GmailMutationError extends Error {}
+
 class GmailPersonalClient {
   private token?: { value: string; expiresAt: number };
   constructor(
@@ -577,16 +581,21 @@ class GmailPersonalClient {
   private async gmailJson(path: string, init: { method?: "GET" | "POST" | "PUT" | "DELETE"; body?: JsonRecord } = {}): Promise<JsonRecord> {
     const token = await this.accessToken();
     const url = gmailUrl(path);
+    const method = init.method ?? "GET";
+    const headers = new Headers({
+      accept: "application/json",
+      authorization: `Bearer ${token}`,
+      ...(init.body ? { "content-type": "application/json" } : {})
+    });
+    const request = {
+      method,
+      redirect: "error" as const,
+      ...(method === "GET" ? { headers } : singleUseConnectorRequestBody(init.body ? JSON.stringify(init.body) : "", headers))
+    };
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), this.config.timeoutMs);
     try {
-      const response = await this.fetchImpl(url, {
-        method: init.method ?? "GET",
-        headers: { accept: "application/json", authorization: `Bearer ${token}`, ...(init.body ? { "content-type": "application/json" } : {}) },
-        ...(init.body ? { body: JSON.stringify(init.body) } : {}),
-        redirect: "error",
-        signal: controller.signal
-      });
+      const response = await this.fetchImpl(url, { ...request, signal: controller.signal });
       if (!response.ok) {
         const failure = await readBoundedConnectorResponseJson(
           response,
@@ -608,6 +617,9 @@ class GmailPersonalClient {
         "Gmail API"
       );
       return isRecord(parsed) ? parsed : { value: parsed };
+    } catch (error) {
+      if (method !== "GET") throw new GmailMutationError(errorMessage(error), { cause: error });
+      throw error;
     } finally {
       clearTimeout(timeout);
     }
@@ -777,7 +789,7 @@ type GmailMailboxOperation =
 
 async function governedMailboxWrite(config: GmailPersonalConfig, client: GmailPersonalClient, request: DataConnectionConnectorWriteBackRequest) {
   const dryRun = request.dryRun ?? true;
-  const writes = [];
+  const writes: DataConnectionConnectorWriteBackResult[] = [];
   for (const record of request.records) {
     const operation = gmailOperation(record.fields, request.action);
     const blockers = [
@@ -805,7 +817,16 @@ async function governedMailboxWrite(config: GmailPersonalConfig, client: GmailPe
       const resultId = clean(result.id) ?? clean(result.messageId) ?? clean(record.fields.messageId) ?? record.recordId;
       writes.push({ recordId: resultId, objectRef: request.objectRef, status: "completed" as const, dryRun: false, detail: `Gmail ${operation} completed under the governed writeback gate.`, blockers: [] });
     } catch (error) {
-      writes.push({ recordId: record.recordId, objectRef: request.objectRef, status: "blocked" as const, dryRun: false, detail: errorMessage(error), blockers: [errorMessage(error)] });
+      const detail = errorMessage(error);
+      writes.push({
+        recordId: record.recordId,
+        objectRef: request.objectRef,
+        status: "blocked",
+        dryRun: false,
+        detail,
+        blockers: [detail],
+        ...(error instanceof GmailMutationError ? { outcomeUncertain: true } : {})
+      });
     }
   }
   return {

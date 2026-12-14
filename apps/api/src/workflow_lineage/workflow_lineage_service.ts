@@ -46,7 +46,7 @@ import type {
   PlatformWorkflowLineageReadScope,
   PlatformWorkflowLineageService,
   PlatformWorkflowLineageUser
-} from "../core/runtime/platform_runtime_services.js";
+} from "./workflow_lineage_contract.js";
 import type { PlatformLogicService } from "../core/runtime/platform_runtime_services.js";
 import { buildWorkflowLineage } from "./builder/workflow_lineage_builder.js";
 import { workflowLineageStorageRuntimeId } from "./persistence/workflow_lineage_scope.js";

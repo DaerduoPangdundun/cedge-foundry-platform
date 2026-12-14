@@ -6,6 +6,7 @@ import type {
   PlatformRuntimeDependencyStatus
 } from "#shared/runtime";
 import { mapWithConcurrency } from "../../limits/platform_concurrency.js";
+import { pipelineBuildWorkerConfig } from "../config/pipeline_build_worker_config.js";
 import type { PlatformRuntimeServices } from "../platform_runtime_services.js";
 import {
   platformAgentJobSchedulerConfig,
@@ -28,10 +29,7 @@ const MIN_DEPENDENCY_TIMEOUT_MS = 100;
 const MAX_DEPENDENCY_TIMEOUT_MS = 30_000;
 const MAX_ADDITIONAL_DEPENDENCY_PROBES = 32;
 const DEPENDENCY_PROBE_CONCURRENCY = 8;
-const BUILT_IN_DEPENDENCY_IDS = new Set([
-  "postgresql",
-  "redis",
-  "milvus",
+const SCHEDULER_DEPENDENCY_IDS = [
   "projection-scheduler",
   "materialization-scheduler",
   "data-connection-sync-scheduler",
@@ -44,8 +42,11 @@ const BUILT_IN_DEPENDENCY_IDS = new Set([
   "marketplace-reconciliation-scheduler",
   "notepad-ai-job-scheduler",
   "pipeline-event-replay-governance-scheduler",
-  "simulation-pending-recovery-scheduler"
-]);
+  "simulation-pending-recovery-scheduler",
+  "native-application-jobs",
+  "pipeline-build-worker"
+] as const;
+const BUILT_IN_DEPENDENCY_IDS = new Set(["postgresql", "redis", "milvus", ...SCHEDULER_DEPENDENCY_IDS]);
 
 export interface PlatformRuntimeDependencyProbeResult {
   status: PlatformRuntimeDependencyStatus;
@@ -62,12 +63,14 @@ export interface PlatformRuntimeDependencyProbe {
 }
 
 interface SchedulerStatusLike {
+  enabled?: boolean;
   started: boolean;
   running: boolean;
   intervalMs: number;
   ticks: number;
   lastError?: string;
   failures?: number;
+  processed?: number;
   failedTicks?: number;
   limit?: number;
   skippedTicks?: number;
@@ -89,20 +92,12 @@ export interface PlatformRuntimeDependencyHealthOptions {
   additionalProbes?: PlatformRuntimeDependencyProbe[];
 }
 
-type SchedulerDependencyId =
-  | "projection-scheduler"
-  | "materialization-scheduler"
-  | "data-connection-sync-scheduler"
-  | "pipeline-build-scheduler"
-  | "logic-function-monitor-scheduler"
-  | "agent-job-scheduler"
-  | "agent-supervision-scheduler"
-  | "agent-session-cleanup-scheduler"
-  | "action-attachment-cleanup-scheduler"
-  | "marketplace-reconciliation-scheduler"
-  | "notepad-ai-job-scheduler"
-  | "pipeline-event-replay-governance-scheduler"
-  | "simulation-pending-recovery-scheduler";
+type SchedulerDependencyId = typeof SCHEDULER_DEPENDENCY_IDS[number];
+interface SchedulerCheck {
+  // Native and simulation workers carry their own enablement policy in status().
+  enabled?: boolean;
+  read(): SchedulerStatusLike | undefined;
+}
 
 class DependencyProbeTimeoutError extends Error {
   constructor(timeoutMs: number) {
@@ -125,7 +120,7 @@ export class PlatformRuntimeDependencyHealthService {
   private readonly timeoutMs: number;
   private readonly now: () => Date;
   private readonly clock: () => number;
-  private readonly schedulerEnabled: Record<SchedulerDependencyId, boolean>;
+  private readonly schedulers: Record<SchedulerDependencyId, SchedulerCheck>;
   private readonly additionalProbes: PlatformRuntimeDependencyProbe[];
 
   constructor(
@@ -135,22 +130,72 @@ export class PlatformRuntimeDependencyHealthService {
     this.timeoutMs = options.timeoutMs ?? DEFAULT_DEPENDENCY_TIMEOUT_MS;
     this.now = options.now ?? (() => new Date());
     this.clock = options.clock ?? (() => performance.now());
-    this.schedulerEnabled = {
-      "projection-scheduler": platformProjectionSchedulerConfig().enabled,
-      "materialization-scheduler": platformMaterializationWorkerSchedulerConfig().enabled,
-      "data-connection-sync-scheduler": platformDataConnectionSyncSchedulerConfig().enabled,
-      "pipeline-build-scheduler": platformPipelineBuildSchedulerConfig().enabled,
-      "logic-function-monitor-scheduler": platformLogicMonitorSchedulerConfig().enabled,
-      "agent-job-scheduler": platformAgentJobSchedulerConfig().enabled,
-      "agent-supervision-scheduler": Boolean(services.agentSupervisionScheduler) && platformAgentSupervisionConfig().enabled,
-      "agent-session-cleanup-scheduler": platformAgentSessionCleanupSchedulerConfig().enabled,
-      "action-attachment-cleanup-scheduler": platformActionAttachmentCleanupSchedulerConfig().enabled,
-      "marketplace-reconciliation-scheduler": platformMarketplaceReconciliationSchedulerConfig().enabled,
-      "notepad-ai-job-scheduler": platformNotepadAiJobSchedulerConfig().enabled,
-      "pipeline-event-replay-governance-scheduler": platformPipelineEventReplayGovernanceSchedulerConfig().enabled,
-      "simulation-pending-recovery-scheduler": services.simulationPendingRecoveryScheduler?.status().enabled === true,
-      ...options.schedulerEnabled
+    // Keep status reads inside runProbe so one broken optional service cannot
+    // abort the monitor's initial sample or hide the rest of the snapshot.
+    this.schedulers = {
+      "projection-scheduler": {
+        enabled: platformProjectionSchedulerConfig().enabled,
+        read: () => this.services.projectionScheduler?.status()
+      },
+      "materialization-scheduler": {
+        enabled: platformMaterializationWorkerSchedulerConfig().enabled,
+        read: () => this.services.materializationWorkerScheduler?.status()
+      },
+      "data-connection-sync-scheduler": {
+        enabled: platformDataConnectionSyncSchedulerConfig().enabled,
+        read: () => this.services.dataConnectionSyncScheduleScheduler?.status()
+      },
+      "pipeline-build-scheduler": {
+        enabled: platformPipelineBuildSchedulerConfig().enabled,
+        read: () => this.services.pipelineBuildScheduleScheduler?.status()
+      },
+      "logic-function-monitor-scheduler": {
+        enabled: platformLogicMonitorSchedulerConfig().enabled,
+        read: () => this.services.logicMonitorScheduler?.status()
+      },
+      "agent-job-scheduler": {
+        enabled: platformAgentJobSchedulerConfig().enabled,
+        read: () => this.services.agentJobScheduler?.status()
+      },
+      "agent-supervision-scheduler": {
+        enabled: Boolean(services.agentSupervisionScheduler) && platformAgentSupervisionConfig().enabled,
+        read: () => this.services.agentSupervisionScheduler?.status()
+      },
+      "agent-session-cleanup-scheduler": {
+        enabled: platformAgentSessionCleanupSchedulerConfig().enabled,
+        read: () => this.services.agentSessionCleanupScheduler?.status()
+      },
+      "action-attachment-cleanup-scheduler": {
+        enabled: platformActionAttachmentCleanupSchedulerConfig().enabled,
+        read: () => this.services.actionAttachmentCleanupScheduler?.status()
+      },
+      "marketplace-reconciliation-scheduler": {
+        enabled: platformMarketplaceReconciliationSchedulerConfig().enabled,
+        read: () => marketplaceReconciliationSchedulerStatus(this.services.marketplaceInstallationReconciliationScheduler)
+      },
+      "notepad-ai-job-scheduler": {
+        enabled: platformNotepadAiJobSchedulerConfig().enabled,
+        read: () => this.services.notepadAiJobScheduler?.status()
+      },
+      "pipeline-event-replay-governance-scheduler": {
+        enabled: platformPipelineEventReplayGovernanceSchedulerConfig().enabled,
+        read: () => this.services.pipelineEventReplayGovernanceScheduler?.status()
+      },
+      "simulation-pending-recovery-scheduler": {
+        read: () => simulationPendingRecoverySchedulerStatus(this.services.simulationPendingRecoveryScheduler?.status())
+      },
+      "native-application-jobs": {
+        read: () => workerSchedulerStatus(this.services.nativeApplicationJobScheduler?.status())
+      },
+      "pipeline-build-worker": {
+        enabled: Boolean(services.pipelineBuildWorkerScheduler) && pipelineBuildWorkerConfig().enabled,
+        read: () => workerSchedulerStatus(this.services.pipelineBuildWorkerScheduler?.status())
+      }
     };
+    for (const id of SCHEDULER_DEPENDENCY_IDS) {
+      const override = options.schedulerEnabled?.[id];
+      if (override !== undefined) this.schedulers[id].enabled = override;
+    }
     this.additionalProbes = validateAdditionalDependencyProbes(options.additionalProbes ?? []);
   }
 
@@ -185,25 +230,7 @@ export class PlatformRuntimeDependencyHealthService {
       this.persistenceProbe(),
       this.redisProbe(),
       this.vectorStoreProbe(),
-      this.schedulerProbe("projection-scheduler", this.services.projectionScheduler?.status()),
-      this.schedulerProbe("materialization-scheduler", this.services.materializationWorkerScheduler?.status()),
-      this.schedulerProbe("data-connection-sync-scheduler", this.services.dataConnectionSyncScheduleScheduler?.status()),
-      this.schedulerProbe("pipeline-build-scheduler", this.services.pipelineBuildScheduleScheduler?.status()),
-      this.schedulerProbe("logic-function-monitor-scheduler", this.services.logicMonitorScheduler?.status()),
-      this.schedulerProbe("agent-job-scheduler", this.services.agentJobScheduler?.status()),
-      this.schedulerProbe("agent-supervision-scheduler", this.services.agentSupervisionScheduler?.status()),
-      this.schedulerProbe("agent-session-cleanup-scheduler", this.services.agentSessionCleanupScheduler?.status()),
-      this.schedulerProbe("action-attachment-cleanup-scheduler", this.services.actionAttachmentCleanupScheduler?.status()),
-      this.schedulerProbe(
-        "marketplace-reconciliation-scheduler",
-        marketplaceReconciliationSchedulerStatus(this.services.marketplaceInstallationReconciliationScheduler)
-      ),
-      this.schedulerProbe("notepad-ai-job-scheduler", this.services.notepadAiJobScheduler?.status()),
-      this.schedulerProbe("pipeline-event-replay-governance-scheduler", this.services.pipelineEventReplayGovernanceScheduler?.status()),
-      this.schedulerProbe(
-        "simulation-pending-recovery-scheduler",
-        simulationPendingRecoverySchedulerStatus(this.services.simulationPendingRecoveryScheduler?.status())
-      ),
+      ...SCHEDULER_DEPENDENCY_IDS.map(id => this.schedulerProbe(id)),
       ...this.additionalProbes
     ];
   }
@@ -268,13 +295,15 @@ export class PlatformRuntimeDependencyHealthService {
     };
   }
 
-  private schedulerProbe(id: SchedulerDependencyId, status: SchedulerStatusLike | undefined): PlatformRuntimeDependencyProbe {
+  private schedulerProbe(id: SchedulerDependencyId): PlatformRuntimeDependencyProbe {
     return {
       id,
       kind: "scheduler",
       required: false,
       run: () => {
-        if (!this.schedulerEnabled[id]) {
+        const check = this.schedulers[id];
+        const status = check.enabled === false ? undefined : check.read();
+        if (!(check.enabled ?? status?.enabled)) {
           return { status: "disabled", reason: "scheduler_disabled", message: "scheduler is disabled by configuration" };
         }
         if (!status) return { status: "unavailable", reason: "service_not_attached", message: "enabled scheduler service is not attached" };
@@ -303,6 +332,7 @@ export class PlatformRuntimeDependencyHealthService {
             intervalMs: status.intervalMs,
             ticks: status.ticks,
             failures: status.failures ?? status.failedTicks ?? 0,
+            ...(status.processed !== undefined ? { processed: status.processed } : {}),
             ...(status.limit !== undefined ? { limit: status.limit } : {}),
             ...(status.skippedTicks !== undefined ? { skippedTicks: status.skippedTicks } : {}),
             ...(status.completedTicks !== undefined ? { completedTicks: status.completedTicks } : {}),
@@ -338,7 +368,8 @@ export class PlatformRuntimeDependencyHealthService {
         required: probe.required,
         checkedAt,
         latencyMs: Math.max(0, Math.round(this.clock() - startedAt)),
-        ...result
+        ...result,
+        ...(result.message ? { message: safeErrorMessage(result.message) } : {})
       };
     } catch (error) {
       return {
@@ -374,11 +405,18 @@ function validateAdditionalDependencyProbes(
   return [...probes];
 }
 
+function workerSchedulerStatus(
+  status: ReturnType<NonNullable<PlatformRuntimeServices["nativeApplicationJobScheduler" | "pipelineBuildWorkerScheduler"]>["status"]> | undefined
+): SchedulerStatusLike | undefined {
+  return status && { ...status, running: status.active };
+}
+
 function simulationPendingRecoverySchedulerStatus(
   status: ReturnType<NonNullable<PlatformRuntimeServices["simulationPendingRecoveryScheduler"]>["status"]> | undefined
 ): SchedulerStatusLike | undefined {
   if (!status) return undefined;
   return {
+    enabled: status.enabled,
     started: status.state === "started",
     running: status.timer?.inFlight === true,
     intervalMs: status.intervalMs,

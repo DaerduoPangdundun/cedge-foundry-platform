@@ -7,7 +7,7 @@ import {
   Popover,
   Spinner
 } from "@blueprintjs/core";
-import { useState, type DragEvent, type ReactNode } from "react";
+import { lazy, Suspense, useState, type DragEvent, type ReactNode } from "react";
 import { useI18n } from "../../../../../i18n/context";
 import {
   canSelectMapLayerObjects,
@@ -18,7 +18,9 @@ import type {
   MapLayerStyleUpdate,
   MapFunctionValuesBySource
 } from "../../../model/shared/mapTypes";
-import { MapLayerStylePanel } from "./MapLayerStylePanel";
+// Keep the slider and layer styles ahead of the remaining map panel styles.
+import "../../../../../styles/vendor/blueprint-slider.scss";
+import "./MapLayerStylePanel.css";
 import type { MapFunctionStyleCandidate } from "../../../model/functions/mapFunctionStyle";
 import type {
   MapPropertyDomainResolver,
@@ -31,6 +33,10 @@ import type { ObjectType } from "../../../../../shared/types";
 import type { OntologyCatalogResponse } from "../../../../../shared/types";
 import { mapRelatedLinks } from "../../../model/data/mapData";
 import type { MapSavedStylesControlProps } from "./MapSavedStylesControl";
+
+const MapLayerStylePanel = lazy(() =>
+  import("./MapLayerStylePanel").then(module => ({ default: module.MapLayerStylePanel }))
+);
 
 export type MapLayerPanelProps = {
   children?: ReactNode;
@@ -81,27 +87,34 @@ export function MapLayerPanel(props: MapLayerPanelProps) {
 
   if (editingLayer) {
     return (
-      <MapLayerStylePanel
-        currentZoom={props.currentZoom}
-        categoricalCounts={props.categoricalCountsByLayerId[editingLayer.id]}
-        choroplethLegends={props.choroplethLegendsByLayerId[editingLayer.id]}
-        functionStyleCandidates={props.functionStyleCandidates}
-        functionDomainResolver={props.functionDomainResolver}
-        functionStyleErrors={props.functionStyleErrorsByLayerId[editingLayer.id]}
-        functionStyleValues={props.functionStyleValuesByLayerId[editingLayer.id]}
-        propertyDomains={props.propertyDomains}
-        propertyDomainResolver={props.propertyDomainResolver}
-        propertyDomainsLoading={props.propertyDomainsLoading}
-        layer={editingLayer}
-        objectTypes={props.objectTypes}
-        projectId={props.projectId}
-        relatedLinks={mapRelatedLinks(props.catalog ?? null, editingLayer.objectType.id)}
-        onBack={() => setEditingLayerId(null)}
-        onColorChange={props.onColorChange}
-        onStyleChange={props.onStyleChange}
-        onToggle={props.onToggle}
-        savedStyles={props.savedStyles}
-      />
+      <Suspense fallback={(
+        <>
+          <Button aria-label={i18n.t("common.back")} icon="arrow-left" minimal onClick={() => setEditingLayerId(null)} />
+          <span role="status">{i18n.t("common.loading")}</span>
+        </>
+      )}>
+        <MapLayerStylePanel
+          currentZoom={props.currentZoom}
+          categoricalCounts={props.categoricalCountsByLayerId[editingLayer.id]}
+          choroplethLegends={props.choroplethLegendsByLayerId[editingLayer.id]}
+          functionStyleCandidates={props.functionStyleCandidates}
+          functionDomainResolver={props.functionDomainResolver}
+          functionStyleErrors={props.functionStyleErrorsByLayerId[editingLayer.id]}
+          functionStyleValues={props.functionStyleValuesByLayerId[editingLayer.id]}
+          propertyDomains={props.propertyDomains}
+          propertyDomainResolver={props.propertyDomainResolver}
+          propertyDomainsLoading={props.propertyDomainsLoading}
+          layer={editingLayer}
+          objectTypes={props.objectTypes}
+          projectId={props.projectId}
+          relatedLinks={mapRelatedLinks(props.catalog ?? null, editingLayer.objectType.id)}
+          onBack={() => setEditingLayerId(null)}
+          onColorChange={props.onColorChange}
+          onStyleChange={props.onStyleChange}
+          onToggle={props.onToggle}
+          savedStyles={props.savedStyles}
+        />
+      </Suspense>
     );
   }
 

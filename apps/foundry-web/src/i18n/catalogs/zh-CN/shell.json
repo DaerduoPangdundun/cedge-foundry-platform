@@ -557,6 +557,8 @@
   "section.datasetPreview.label": "数据集预览",
   "section.developerConsole.description": "OSDK 应用、OAuth 客户端、托管与权限",
   "section.developerConsole.label": "开发者控制台",
+  "section.electrical.description": "电气连接、铜排试排与图纸复核",
+  "section.electrical.label": "电气设计工作台",
   "section.files.description": "项目、组合和共享资产",
   "section.files.label": "文件",
   "section.gotham.description": "运营态势与受治理决策工作流",

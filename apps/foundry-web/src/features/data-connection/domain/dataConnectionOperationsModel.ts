@@ -227,6 +227,17 @@ export function syncScheduleDue(
   return schedule.status === "active" && Number.isFinite(nextRunMs) && nextRunMs <= now.getTime();
 }
 
+export function visibleDueScheduleIds(
+  visibleSyncs: readonly Sync[],
+  schedules: ReadonlyMap<string, DataConnectionSyncScheduleRecord>,
+  now = new Date()
+): string[] {
+  return visibleSyncs.flatMap((sync) => {
+    const schedule = schedules.get(sync.id);
+    return schedule && syncScheduleDue(schedule, now) ? [schedule.scheduleId] : [];
+  });
+}
+
 export function syncScheduleTimeLabel(value: string | undefined, locale: string): string {
   if (!value) return "";
   const date = new Date(value);

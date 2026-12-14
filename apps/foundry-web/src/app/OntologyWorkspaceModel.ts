@@ -18,10 +18,6 @@ import type {
 } from "../shared/types";
 import type { I18nApi, MessageKey } from "../i18n";
 
-export function readLocalDraftObjects(): LocalObjectType[] {
-  return [];
-}
-
 export function localizedValue(value: unknown): string | undefined {
   if (typeof value === "string" && value.trim()) return value.trim();
   if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
@@ -125,6 +121,9 @@ export function replaceDraftObjectsForProject(
 ): LocalObjectType[] {
   if (!projectId) return current;
   return [
+    // A successful workspace read cannot acknowledge an unsaved object.
+    // The save path removes only the exact submitted versions it accepted.
+    ...current.filter((draft) => !draft.draftId && draftMatchesProject(draft, projectId)),
     ...drafts,
     ...current.filter((draft) => draftProjectId(draft) && draftProjectId(draft) !== projectId)
   ];

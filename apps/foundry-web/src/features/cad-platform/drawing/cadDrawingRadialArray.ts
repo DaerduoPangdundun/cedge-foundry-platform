@@ -1,3 +1,4 @@
+import {cadCopyBlocks} from './cadDrawingBlocks';
 import {cadDrawingSplineTransformFrame} from './cadDrawingSplineControls';
 import {cadDrawingEllipseTransformFrame, cadDrawingEllipseWorldTransformFrame} from './cadDrawingEllipseTransform';
 import {cadRegionFullCircleWorldSupport, cadRegionCircleWorldSupport} from '#shared/cad-region';
@@ -122,10 +123,12 @@ function* calculate(input:CadDrawingDocument,entityIds:readonly string[],options
   }
   const targets=new Map(group.map(entity=>[entity.id,entity]));for(const dimension of dimensions){const local={...document,entities:[targets.get(dimension.entityId)!]};if(dimension.kind==='angle')cadDrawingAngularDimensionGeometry(local,dimension);else if(dimension.kind==='arc-sweep')cadDrawingArcSweepDimensionGeometry(targets.get(dimension.entityId)!,dimension);else cadDrawingDimensionGeometry(local,dimension);yield;}staged.push(group);
  }
+ const blocks=document.blocks?.slice();
  const occupied=new Set([...document.entities.map(e=>e.id),...document.dimensions.map(d=>d.id)]),entities:CadDrawingEntity[]=[],newDimensions:CadDrawingDimension[]=[],selectedIds:string[]=[];
  const allocate=(kind:'entity'|'dimension',sourceId:string,instanceIndex:number)=>{const id=allocateId(kind,sourceId,instanceIndex);if(typeof id!=='string'||!id.trim()||id.length>128||/[\u0000-\u001f\u007f]/u.test(id)||occupied.has(id))fail('ID allocation is invalid or collides across entity/dimension identities');occupied.add(id);return id;};
- for(let instance=1;instance<count;instance++){const replacements=new Map<string,string>();for(const entity of staged[instance-1]!){const id=allocate('entity',entity.id,instance);replacements.set(entity.id,id);entities.push({...entity,id});selectedIds.push(id);yield;}for(const dimension of dimensions){newDimensions.push({...dimension,id:allocate('dimension',dimension.id,instance),entityId:replacements.get(dimension.entityId)!});yield;}}
- return{document:cadValidateDrawingDocument({...document,entities:[...document.entities,...entities],dimensions:[...document.dimensions,...newDimensions]}),selectedIds};
+ for(let instance=1;instance<count;instance++){const replacements=new Map<string,string>();for(const entity of staged[instance-1]!){const id=allocate('entity',entity.id,instance);replacements.set(entity.id,id);entities.push({...entity,id});selectedIds.push(id);yield;}if(blocks)blocks.push(...cadCopyBlocks(document.blocks,replacements));
+  for(const dimension of dimensions){newDimensions.push({...dimension,id:allocate('dimension',dimension.id,instance),entityId:replacements.get(dimension.entityId)!});yield;}}
+ return{document:cadValidateDrawingDocument({...document,...(blocks?{blocks}:{}),entities:[...document.entities,...entities],dimensions:[...document.dimensions,...newDimensions]}),selectedIds};
 }
 export function cadDrawingRadialArray(input:CadDrawingDocument,ids:readonly string[],options:CadDrawingRadialArrayOptions):CadDrawingRadialArrayResult{const task=calculate(input,ids,options);for(;;){const next=task.next();if(next.done)return next.value;}}
 export async function cadDrawingRadialArrayAsync(input:CadDrawingDocument,ids:readonly string[],options:CadDrawingRadialArrayOptions,asyncOptions:CadDrawingRadialArrayAsyncOptions={}):Promise<CadDrawingRadialArrayResult>{

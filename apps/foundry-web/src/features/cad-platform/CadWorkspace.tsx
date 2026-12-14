@@ -25,16 +25,37 @@ import {cadProjectDrawingIdentity} from './modeling/cadProjectDrawingIdentity';
 import {cadSourceComponentLink,type CadSourceComponentLink} from './modeling/cadSourceComponentLink';
 import "./workspace/CadWorkspace.css";
 
-/** A built-in Foundry section. Rendering never loads a free application's HTML artifact. */
-type CadWorkspaceProps = {
+export type CadWorkspaceProps = {
   projectContext: FileExplorerRecord | null; selection: Selection; onSelect: (selection: Selection) => void; onNavigate?: (section: SectionId) => void;
 };
+type CadProjectWorkspaceProps = CadWorkspaceProps & {
+  renderDrawingTool?: (tools: {
+    projectId: string;
+    locale: string;
+    files: CadProjectDrawing[];
+    canEdit: boolean;
+    busy: boolean;
+    onDrawing: (file: CadProjectDrawing) => void;
+    onRefresh: () => void;
+    onUpload: () => void;
+    onSave: (file: File) => Promise<CadProjectDrawing | undefined>;
+  }) => ComponentProps<typeof CadDesktopWorkspace>['drawingTool'];
+  shouldOpenUpload?: (file: File) => boolean;
+  streamUploadLimit?: (file: File) => number | undefined;
+};
+
+/** Only the CAD section interprets links to live modeling sessions. */
 export function CadWorkspace(props: CadWorkspaceProps) {
   const sessionId=typeof window!=="undefined"?new URLSearchParams(window.location.search).get("modelingSessionId"):null;
   if(sessionId)return <CadLiveModelView key={`${props.projectContext?.id??"no-project"}:${sessionId}`} projectId={props.projectContext?.id??null} projectName={props.projectContext?.name??"CAD"} sessionId={sessionId}/>;
+  return <CadProjectWorkspace {...props} />;
+}
+
+/** Project tools share the desktop's directory, permissions and upload lifetime. */
+export function CadProjectWorkspace(props: CadProjectWorkspaceProps) {
   return <CadWorkspaceContent key={props.projectContext?.id ?? "no-project"} {...props} />;
 }
-function CadWorkspaceContent({ projectContext, onNavigate }: CadWorkspaceProps) {
+function CadWorkspaceContent({ projectContext, onNavigate, renderDrawingTool, shouldOpenUpload, streamUploadLimit }: CadProjectWorkspaceProps) {
   const i18n = useI18n(), copy = cadWorkspaceCopy(i18n.locale), projectId = projectContext?.id ?? null;
   const model = useCadModeling(projectId, i18n.locale);
   const directDrawing = useCadDrawingPreview(projectId, i18n.locale);
@@ -123,9 +144,9 @@ function CadWorkspaceContent({ projectContext, onNavigate }: CadWorkspaceProps) 
     const flight=new AbortController(),signal=lease?AbortSignal.any([flight.signal,lease.signal]):flight.signal,openedGeneration=openedDrawingGeneration.current;
     const current=()=>uploadFlight.current===flight&&committedUploadOwner.current===uploadOwner&&!signal.aborted&&(!lease||lease.isCurrent());
     uploadFlight.current=flight;setFileError('');setUploadProgress(0);
-    try{const uploaded=await uploadCadMcpFile(projectId,file,{signal,onProgress:(received,total)=>{if(current())setUploadProgress(Math.round(received/total*100));}});
+    try{const uploaded=await uploadCadMcpFile(projectId,file,{signal,streamLimit:streamUploadLimit?.(file),onProgress:(received,total)=>{if(current())setUploadProgress(Math.round(received/total*100));}});
       if(!current())return;
-      const autoOpen=openedDrawingGeneration.current===openedGeneration;
+      const autoOpen=openedDrawingGeneration.current===openedGeneration && (shouldOpenUpload?.(file) ?? true);
       // A verified file also supersedes directory reads begun before this receipt.
       if(!autoOpen)openedDrawingGeneration.current+=1;
       setFiles(previous=>[uploaded,...previous.filter(item=>item.fileId!==uploaded.fileId||item.resourceId!==uploaded.resourceId)]);
@@ -133,6 +154,7 @@ function CadWorkspaceContent({ projectContext, onNavigate }: CadWorkspaceProps) 
       // source selection owns parsing; retaining this file must not replace it.
       uploadFlight.current=null;setUploadProgress(null);
       if(autoOpen)openAttachment(uploaded);
+      return uploaded;
     }catch(error){if(current())setFileError(error instanceof Error?error.message:String(error));}
     finally{if(uploadFlight.current===flight){uploadFlight.current=null;setUploadProgress(null);}}
   }
@@ -190,9 +212,14 @@ function CadWorkspaceContent({ projectContext, onNavigate }: CadWorkspaceProps) 
   }, [projectId, attempt]);
   if (!projectId || !projectContext) return <div className="cad-native-project-required"><h2>{copy.projectRequired}</h2><p>{copy.projectHint}</p><Button icon="folder-open" text={copy.chooseProject} onClick={() => onNavigate?.("files")} /></div>;
   const desktopCopy={...copy,upload:i18n.locale.startsWith('zh')?'上传文件':'Upload file'};
+  const canEdit = projectContext.role !== 'viewer';
+  const requestUpload = () => { if (canEdit && !uploadFlight.current) uploadInput.current?.click(); };
   return <div className="cad-native-section" data-native-cad="true">
-    <CadDesktopWorkspace projectId={projectId} projectName={projectContext.name} copy={desktopCopy} model={model} files={files} mode={mode} setMode={setMode} sourceViewContext={sourcePresentation.readonlyContext} drawingSource={directDrawing.drawing} canEdit={projectContext.role!=='viewer'} onRefresh={refreshDirectory}
-        workflow={null} onSourceUnitPolicyChange={sourceUnitPolicyChanged} onOpenFile={file => { if(file)openAttachment(file); }} onOpenPartialFile={file=>openAttachment(file,'partial-display')} onLocateSource={locateSource} onUpload={()=>{if(projectContext.role!=='viewer'&&!uploadFlight.current)uploadInput.current?.click();}} loading={loading||uploadProgress!==null}
+    <CadDesktopWorkspace drawingTool={renderDrawingTool?.({
+      projectId, locale: i18n.locale, files, canEdit, busy: uploadProgress !== null,
+      onDrawing: openAttachment, onRefresh: refreshDirectory, onUpload: requestUpload, onSave: uploadDrawing
+    })} projectId={projectId} projectName={projectContext.name} copy={desktopCopy} model={model} files={files} mode={mode} setMode={setMode} sourceViewContext={sourcePresentation.readonlyContext} drawingSource={directDrawing.drawing} canEdit={canEdit} onRefresh={refreshDirectory}
+        workflow={null} onSourceUnitPolicyChange={sourceUnitPolicyChanged} onOpenFile={file => { if(file)openAttachment(file); }} onOpenPartialFile={file=>openAttachment(file,'partial-display')} onLocateSource={locateSource} onUpload={requestUpload} loading={loading||uploadProgress!==null}
         drawingName={openedDrawing?.name} drawingFileKey={openedDrawing?cadProjectDrawingIdentity(openedDrawing):undefined} onFitDrawing={directDrawing.drawing ? fitDrawing : undefined}
         drawingStats={directDrawing.drawing?.preview.kind==='cad_scene'?{entities:directDrawing.drawing.preview.modelEntityCount,layers:directDrawing.drawing.preview.layerCount}:undefined} drawingBusy={directDrawing.busy}
         entityQuantity={entityQuantity?.projectId===projectId?entityQuantity:undefined} onCloseEntityQuantity={()=>setEntityQuantity(undefined)} onLocateQuantityEntity={focusDrawingEntity}

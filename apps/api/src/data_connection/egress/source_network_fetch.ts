@@ -32,11 +32,12 @@ export class DataConnectionSourceNetworkError extends Error {
 
   constructor(options: {
     cause: unknown;
+    aborted?: boolean;
     phase: DataConnectionSourceNetworkPhase;
     route: DataConnectionSourceNetworkRoute;
   }) {
     const causeCode = sourceNetworkCauseCode(options.cause);
-    const category = sourceNetworkFailureCategory(causeCode, options.cause);
+    const category = options.aborted ? "aborted" : sourceNetworkFailureCategory(causeCode, options.cause);
     const destination = sourceNetworkDestination(options.route);
     super(
       `Source network ${category} failure during ${options.phase} to ${destination}`
@@ -57,23 +58,25 @@ export function createDataConnectionSourceFetch(
   return (async (input: string | URL | Request, init: RequestInit = {}) => {
     const url = requestUrl(input);
     assertRequestMatchesRoute(url, options.route);
+    const original = input instanceof Request ? input : undefined;
+    const signal = init.signal === undefined ? original?.signal : init.signal;
+    const maxResponseBytes = options.maxResponseBytes ?? 16 * 1024 * 1024;
     if (options.route.policy.mode === "direct_egress") {
       let response: Response;
       try {
+        signal?.throwIfAborted();
         response = await (options.directFetch ?? fetch)(input, { ...init, redirect: "manual" });
       } catch (error) {
-        throw sourceNetworkError(error, "direct_egress_request", options.route);
+        throw sourceNetworkError(error, "direct_egress_request", options.route, signal);
       }
-      return boundedResponse(response, options.maxResponseBytes ?? 16 * 1024 * 1024);
+      return boundedResponse(response, maxResponseBytes);
     }
     // Preserve the caller's Request when the source is routed through an Agent.
     // A replacement body/headers in init take precedence over the original.
-    const original = input instanceof Request ? input : undefined;
     const upload = init.body == null ? original?.body : undefined;
     if (upload && (original?.bodyUsed || upload.locked)) {
       throw new TypeError("Source request body has already been consumed or locked.");
     }
-    const signal = init.signal === undefined ? original?.signal : init.signal;
     const method = init.method ?? original?.method;
     if ((upload || init.body != null) && /^(GET|HEAD)$/i.test(method ?? "")) {
       throw new TypeError("GET and HEAD requests cannot have a body.");
@@ -90,15 +93,16 @@ export function createDataConnectionSourceFetch(
         signal: signal ?? undefined
       });
     } catch (error) {
-      throw sourceNetworkError(error, "agent_proxy_connect", options.route);
+      throw sourceNetworkError(error, "agent_proxy_connect", options.route, signal);
     }
     try {
-      return await requestThroughTunnel(url, {
+      const response = await requestThroughTunnel(url, {
         signal, method, headers: init.headers ?? original?.headers, body: init.body
-      }, tunnel, options.maxResponseBytes ?? 16 * 1024 * 1024, upload);
+      }, tunnel, upload);
+      return await boundedResponse(response, maxResponseBytes);
     } catch (error) {
       tunnel.destroy();
-      throw sourceNetworkError(error, "agent_proxy_request", options.route);
+      throw sourceNetworkError(error, "agent_proxy_request", options.route, signal);
     }
   }) as typeof fetch;
 }
@@ -106,8 +110,10 @@ export function createDataConnectionSourceFetch(
 function sourceNetworkError(
   error: unknown,
   phase: DataConnectionSourceNetworkPhase,
-  route: DataConnectionSourceNetworkRoute
+  route: DataConnectionSourceNetworkRoute,
+  signal?: AbortSignal | null
 ): DataConnectionSourceNetworkError {
+  if (signal?.aborted) return new DataConnectionSourceNetworkError({ cause: error, phase, route, aborted: true });
   return error instanceof DataConnectionSourceNetworkError
     ? error
     : new DataConnectionSourceNetworkError({ cause: error, phase, route });
@@ -167,7 +173,7 @@ async function boundedResponse(response: Response, maxResponseBytes: number): Pr
   if (!response.body) return response;
   const contentLength = Number(response.headers.get("content-length"));
   if (Number.isFinite(contentLength) && contentLength > maxResponseBytes) {
-    await response.body?.cancel();
+    await response.body.cancel().catch(() => undefined);
     throw new Error(`Source response exceeded ${maxResponseBytes} bytes.`);
   }
   const reader = response.body.getReader();
@@ -183,7 +189,7 @@ async function boundedResponse(response: Response, maxResponseBytes: number): Pr
         }
         bytes += next.value.byteLength;
         if (bytes > maxResponseBytes) {
-          await reader.cancel();
+          await reader.cancel().catch(() => undefined);
           reader.releaseLock();
           controller.error(new Error(`Source response exceeded ${maxResponseBytes} bytes.`));
           return;
@@ -210,7 +216,6 @@ async function requestThroughTunnel(
   url: URL,
   init: RequestInit,
   tunnel: Duplex,
-  maxResponseBytes: number,
   upload?: ReadableStream<Uint8Array> | null
 ): Promise<Response> {
   const secure = url.protocol === "https:";
@@ -251,40 +256,23 @@ async function requestThroughTunnel(
       response.once("close", () => {
         if (!response.complete) fail(new Error("Source response closed before completion."));
       });
-      const status = response.statusCode ?? 502;
-      const responseHeaders = new Headers();
-      for (const [name, value] of Object.entries(response.headers)) {
-        if (Array.isArray(value)) value.forEach((item) => responseHeaders.append(name, item));
-        else if (value !== undefined) responseHeaders.set(name, String(value));
-      }
-      const metadata = { status, statusText: response.statusMessage, headers: responseHeaders };
-      if (method.toUpperCase() === "HEAD" || status === 204 || status === 205 || status === 304) {
-        // Content-Length on HEAD/304 can describe the selected representation.
-        response.resume();
-        resolve(new Response(null, metadata));
-        settled = true;
-        return;
-      }
-      const contentLength = Number(response.headers["content-length"]);
-      if (Number.isFinite(contentLength) && contentLength > maxResponseBytes) {
-        request.destroy(new Error(`Source response exceeded ${maxResponseBytes} bytes.`));
-        return;
-      }
-      let bytes = 0;
-      const sourceBody = Readable.toWeb(response) as ReadableStream<Uint8Array>;
-      const boundedBody = sourceBody.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
-        transform(chunk, controller) {
-          bytes += chunk.byteLength;
-          if (bytes > maxResponseBytes) {
-            request.destroy(new Error(`Source response exceeded ${maxResponseBytes} bytes.`));
-            controller.error(new Error(`Source response exceeded ${maxResponseBytes} bytes.`));
-            return;
-          }
-          controller.enqueue(chunk);
+      try {
+        const status = response.statusCode ?? 502;
+        const responseHeaders = new Headers();
+        for (const [name, value] of Object.entries(response.headers)) {
+          if (Array.isArray(value)) value.forEach((item) => responseHeaders.append(name, item));
+          else if (value !== undefined) responseHeaders.set(name, String(value));
         }
-      }));
-      resolve(new Response(boundedBody, metadata));
-      settled = true;
+        // HEAD and 304 may advertise the size of a representation that isn't sent.
+        const empty = method.toUpperCase() === "HEAD" || status === 204 || status === 205 || status === 304;
+        if (empty) response.resume();
+        const stream = empty ? null : Readable.toWeb(response) as ReadableStream<Uint8Array>;
+        resolve(new Response(stream, { status, statusText: response.statusMessage, headers: responseHeaders }));
+        settled = true;
+      } catch (error) {
+        fail(error instanceof Error ? error : new Error("Invalid source HTTP response."));
+        response.destroy();
+      }
     });
     request.once("error", fail);
     const abort = () => request.destroy(new Error("Source request was aborted."));

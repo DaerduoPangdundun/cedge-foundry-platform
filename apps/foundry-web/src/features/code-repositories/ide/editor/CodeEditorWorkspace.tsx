@@ -1,15 +1,14 @@
-import { lazy, Suspense, useRef, type ReactNode } from "react";
+import { lazy, Suspense, useRef } from "react";
 import type { OnMount } from "@monaco-editor/react";
 import type { FileExplorerRecord, FoundryCodeFile, FoundryCodeProjectContext, ThemeMode } from "../../../../shared/types";
 import type { OpenFileBuffer } from "../../domain/codeTypes";
 import type { CodeEditorSourceAction } from "./CodeEditorToolbar";
 import { CodeEditorWorkspaceSurface } from "./CodeEditorWorkspaceSurface";
-import { useCodeMonacoRuntime } from "./useCodeMonacoRuntime";
-import { useCodeDebugger } from "../../controllers/debugger/useCodeDebugger";
+import { CodeWorkspaceLoadingFallback } from "../../workspace/CodeWorkspaceLoadingFallback";
 import { useCodeSourceModels, type CodeSourceLibrary } from "./useCodeSourceModels";
 import "./CodeEditorWorkspace.css";
 
-const LazyCodeDebuggerPanel = lazy(() => import("./CodeDebuggerPanel").then(module => ({ default: module.CodeDebuggerPanel })));
+const CodeRepositoryDebugWorkspace = lazy(() => import("./CodeRepositoryDebugWorkspace"));
 
 export type CodeEditorWorkspaceProps = {
   activeFile: FoundryCodeFile | null;
@@ -44,7 +43,7 @@ export type CodeEditorWorkspaceProps = {
 export function CodeEditorWorkspace(props: CodeEditorWorkspaceProps) {
   return props.capabilities?.debugger === false
     ? <CodeResourceEditorWorkspace {...props} />
-    : <CodeRepositoryDebugWorkspace {...props} />;
+    : <Suspense fallback={<CodeWorkspaceLoadingFallback compact />}><CodeRepositoryDebugWorkspace {...props} /></Suspense>;
 }
 
 function CodeResourceEditorWorkspace(props: CodeEditorWorkspaceProps) {
@@ -63,44 +62,4 @@ function CodeResourceEditorWorkspace(props: CodeEditorWorkspaceProps) {
     });
   };
   return <CodeEditorWorkspaceSurface {...props} onMount={onMount} />;
-}
-
-function CodeRepositoryDebugWorkspace(props: CodeEditorWorkspaceProps) {
-  const debuggerRuntime = useCodeDebugger({ projectContext: props.projectContext, repoId: props.repoId });
-  const { handleEditorMount } = useCodeMonacoRuntime({
-    activeFile: props.activeFile,
-    breakpoints: debuggerRuntime.breakpoints,
-    editorContent: props.editorContent,
-    activeDebugPath: debuggerRuntime.session?.activePath,
-    activeDebugLine: debuggerRuntime.session?.activeLine,
-    onRunTest: (path, testName) => {
-      if (debuggerRuntime.breakpoints.length && debuggerRuntime.debugEnabled) void debuggerRuntime.start(path, testName);
-      else props.onRunTest(path, testName);
-    },
-    onToggleBreakpoint: debuggerRuntime.toggleBreakpoint
-  });
-  const debuggerPanel: ReactNode = <Suspense fallback={null}>
-    <LazyCodeDebuggerPanel
-      busy={debuggerRuntime.busy}
-      consoleExpression={debuggerRuntime.consoleExpression}
-      consoleResults={debuggerRuntime.consoleResults}
-      debugEnabled={debuggerRuntime.debugEnabled}
-      error={debuggerRuntime.error}
-      functionEntrypoint={debuggerRuntime.functionEntrypoint}
-      functionInput={debuggerRuntime.functionInput}
-      functionName={debuggerRuntime.functionName}
-      selectedFrameId={debuggerRuntime.selectedFrameId}
-      session={debuggerRuntime.session}
-      onCommand={command => void debuggerRuntime.command(command)}
-      onConsoleExpressionChange={debuggerRuntime.setConsoleExpression}
-      onDebugEnabledChange={debuggerRuntime.setDebugEnabled}
-      onEvaluate={() => void debuggerRuntime.evaluate()}
-      onFrameChange={debuggerRuntime.setSelectedFrameId}
-      onFunctionInputChange={debuggerRuntime.setFunctionInput}
-      onFunctionNameChange={debuggerRuntime.setFunctionName}
-      onStartFunction={() => void debuggerRuntime.startFunction()}
-    />
-  </Suspense>;
-  return <CodeEditorWorkspaceSurface {...props} onMount={handleEditorMount} debuggerPanel={debuggerPanel}
-    onRunDebug={() => { if (props.activeFile) debuggerRuntime.openFunctionLauncher(props.activeFile.path); }} />;
 }

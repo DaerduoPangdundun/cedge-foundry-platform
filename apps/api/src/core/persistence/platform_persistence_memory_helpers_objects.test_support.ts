@@ -640,36 +640,11 @@ export function normalizedExcludeProjectIds(values: string[] | undefined): strin
   return Array.from(new Set((values ?? []).map((value) => value.trim()).filter(Boolean)));
 }
 
-export function writeProposalVisibleForScope(
-  proposal: WriteProposalRecord,
-  filters: { projectId?: string; resourceId?: string; resourceType?: string; organizationId?: string; spaceId?: string }
-): boolean {
-  return (!filters.projectId || proposal.projectId === filters.projectId) &&
-    (!filters.resourceId || proposal.resourceId === filters.resourceId) &&
-    (!filters.resourceType || proposal.resourceType === filters.resourceType) &&
-    (!filters.organizationId || proposal.organizationId === filters.organizationId) &&
-    (!filters.spaceId || proposal.spaceId === filters.spaceId);
-}
-
-export function writeOutboxVisibleForScope(
-  outbox: WriteExecutionOutboxRecord,
-  filters: { projectId?: string; resourceId?: string; resourceType?: string; organizationId?: string; spaceId?: string }
-): boolean {
-  return (!filters.projectId || outbox.projectId === filters.projectId) &&
-    (!filters.resourceId || outbox.resourceId === filters.resourceId) &&
-    (!filters.resourceType || outbox.resourceType === filters.resourceType) &&
-    (!filters.organizationId || outbox.organizationId === filters.organizationId) &&
-    (!filters.spaceId || outbox.spaceId === filters.spaceId);
-}
-
-export function writeOutboxEligibleForDrain(
-  outbox: WriteExecutionOutboxRecord,
-  now: string,
-  force: boolean
-): boolean {
-  return ["waiting_executor", "ready_for_retry"].includes(outbox.status) &&
-    (force || !outbox.nextRetryAt || outbox.nextRetryAt <= now);
-}
+export {
+  actionWriteMatchesScope as writeProposalVisibleForScope,
+  actionWriteMatchesScope as writeOutboxVisibleForScope,
+  writeOutboxEligibleForDrain
+} from "../../actions/proposals/write_proposal_persistence.js";
 
 export function validIsoDate(value: unknown): string | undefined {
   if (typeof value !== "string" || !value.trim()) return undefined;

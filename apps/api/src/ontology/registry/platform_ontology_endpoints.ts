@@ -4,6 +4,7 @@ import {
   resolveOntologyLinkObjectType,
   type OntologyLinkDefinition,
   type OntologyObjectTypeDefinition,
+  type OntologyProjectScope,
   type OntologyQueryPattern,
   type OntologySourceMappingDefinition
 } from "#shared/ontology";
@@ -71,7 +72,7 @@ export function resolveOntologyObjectTypeEndpoint(
 
 export function resolveOntologyLinkEndpoint(
   objectTypes: OntologyObjectTypeDefinition[],
-  link: OntologyLinkDefinition,
+  link: OntologyProjectScope,
   endpoint: string
 ): OntologyObjectTypeDefinition | undefined {
   const matchingIds = objectTypes.filter((objectType) => endpointKey(objectType.id) === endpointKey(endpoint));
@@ -107,7 +108,7 @@ export function resolveOntologySourceMappingTarget(
   return targets.length === 1 ? targets[0] : undefined;
 }
 
-export function ontologySourceMappingTargetResolver(objectTypes: OntologyObjectTypeDefinition[]) {
+function ontologyEndpointIndex(objectTypes: readonly OntologyObjectTypeDefinition[]) {
   const candidates = new Map<string, OntologyObjectTypeDefinition[]>();
   for (const definition of objectTypes) {
     const references = new Set(ontologyObjectTypeEndpointCandidates(definition).map(endpointKey));
@@ -118,10 +119,45 @@ export function ontologySourceMappingTargetResolver(objectTypes: OntologyObjectT
       else candidates.set(reference, [definition]);
     }
   }
+  return candidates;
+}
+
+export function visibleOntologyEndpointResolver(
+  objectTypes: readonly OntologyObjectTypeDefinition[],
+  visibleObjectTypes: readonly OntologyObjectTypeDefinition[]
+) {
+  const visible = new Set(visibleObjectTypes);
+  const visibleIds = new Set(visibleObjectTypes.map((item) => item.id));
+  let candidates: ReturnType<typeof ontologyEndpointIndex> | undefined;
+  return (owner: OntologyProjectScope, endpoint: string): string | undefined => {
+    if (visibleIds.has(endpoint)) return endpoint;
+    const key = endpointKey(endpoint);
+    if (!key) return undefined;
+    // Resolve labels against the original definitions first. Removing hidden candidates
+    // must never turn an ambiguous label or a hidden ID into a visible object's alias.
+    candidates ??= ontologyEndpointIndex(objectTypes);
+    const resolved = resolveOntologyLinkEndpoint(candidates.get(key) ?? [], owner, endpoint);
+    return resolved && visible.has(resolved) ? resolved.id : undefined;
+  };
+}
+
+export function ontologySourceMappingTargetResolver(objectTypes: OntologyObjectTypeDefinition[]) {
+  const candidates = ontologyEndpointIndex(objectTypes);
   return (mapping: OntologySourceMappingDefinition): OntologyObjectTypeDefinition | undefined => {
     const reference = endpointKey(mapping.targetObjectTypeId);
     return reference ? resolveOntologySourceMappingTarget(candidates.get(reference) ?? [], mapping) : undefined;
   };
+}
+
+export function canonicalOntologyLinks(
+  links: readonly OntologyLinkDefinition[],
+  resolveEndpoint: ReturnType<typeof visibleOntologyEndpointResolver>
+): OntologyLinkDefinition[] {
+  return links.flatMap(link => {
+    const from = resolveEndpoint(link, link.from), to = resolveEndpoint(link, link.to);
+    if (!from || !to) return [];
+    return [from === link.from && to === link.to ? link : {...link, from, to}];
+  });
 }
 
 export function resolveOntologyObjectTypeEndpointId(

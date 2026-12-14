@@ -1,4 +1,5 @@
 import type { DataConnectionConnectorCatalog } from "../adapter.js";
+import { connectorCatalogSyncBlockers, type ConnectorCatalogHealth } from "../connector_adapter_helpers.js";
 import type { PostgresHealthProbe } from "./postgres_connector_client.js";
 import {
   POSTGRES_AGENT_ID,
@@ -11,7 +12,7 @@ import {
 export function postgresDataConnectionConnectorCatalog(
   generatedAt: string,
   config: PostgresSourceConfig,
-  health: PostgresHealthProbe
+  health: ConnectorCatalogHealth<PostgresHealthProbe>
 ): DataConnectionConnectorCatalog {
   if (!config.url || !config.publicEndpoint || !config.schema || !config.table) {
     return {
@@ -27,7 +28,7 @@ export function postgresDataConnectionConnectorCatalog(
       }
     };
   }
-  const blockers = health.status === "ready" ? [] : health.diagnostics;
+  const blockers = connectorCatalogSyncBlockers(health);
   const endpoint = config.publicEndpoint;
   return {
     sourceTypes: [],

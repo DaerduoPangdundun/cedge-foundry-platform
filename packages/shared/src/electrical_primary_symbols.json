@@ -1,0 +1,31 @@
+{
+  "schema": "foundry.symbol-library.v1",
+  "id": "foundry.primary",
+  "revision": 1,
+  "symbols": [
+    {"key":"breaker","prefix":"QF","zh":"断路器","en":"Circuit breaker","aliases":["断路器","小型断路器","CB_SINGLE","CIRCUIT_BREAKER"],
+      "lines":[[0,10,0,4],[0,-10,0,-4],[0,-4,-4,3],[-1.25,5.25,1.25,2.75],[-1.25,2.75,1.25,5.25]],"circles":[],"ports":{"1":0,"2":1}},
+    {"key":"disconnector","prefix":"QS","zh":"隔离开关","en":"Disconnector","aliases":["隔离开关","DISCONNECTOR"],
+      "lines":[[0,10,0,4.6],[0,-10,0,-4.6],[-0.32,-3.5,-4,3]],"circles":[[0,4,0.6],[0,-4,0.6]],"ports":{"1":0,"2":1}},
+    {"key":"earth-switch","prefix":"QE","zh":"接地开关","en":"Earthing switch","aliases":["接地开关","EARTH_SWITCH"],
+      "lines":[[0,10,0,4.6],[0,-2.6,0,-6],[-0.35,-1.52,-4.2,3],[-4,-6,4,-6],[-2.6,-7.6,2.6,-7.6],[-1.2,-9.2,1.2,-9.2]],"circles":[[0,4,0.6],[0,-2,0.6]],"ports":{"1":0}},
+    {"key":"fuse","prefix":"FU","zh":"熔断器","en":"Fuse","aliases":["熔断器","FUSE"],
+      "lines":[[0,10,0,5],[0,-10,0,-5],[0,5,0,-5],[-2,5,2,5],[2,5,2,-5],[2,-5,-2,-5],[-2,-5,-2,5]],"circles":[],"ports":{"1":0,"2":1}},
+    {"key":"ct","prefix":"TA","zh":"电流互感器","en":"Current transformer","aliases":["电流互感器","CURRENT_TRANSFORMER","CT_SINGLE"],
+      "lines":[[0,10,0,4],[0,-10,0,-4],[0,4,0,-4],[3.4641,2,7,2],[3.4641,-2,7,-2]],"circles":[[0,0,4]],"ports":{"P1":0,"P2":1}},
+    {"key":"transformer","prefix":"T","zh":"变压器","en":"Transformer","aliases":["双绕组变压器","变压器","TRANSFORMER_2W"],
+      "lines":[[0,10,0,7],[0,-10,0,-7]],"circles":[[0,3,4],[0,-3,4]],"ports":{"H":0,"L":1}},
+    {"key":"capacitor","prefix":"C","zh":"电容器","en":"Capacitor","aliases":["电容器","CAPACITOR"],
+      "lines":[[0,10,0,1],[0,-10,0,-1],[-5,1,5,1],[-5,-1,5,-1]],"circles":[],"ports":{"1":0,"2":1}},
+    {"key":"busbar","prefix":"W","zh":"母线段","en":"Busbar","aliases":["母线段","BUS_BAR","BUSBAR"],
+      "lines":[[-10,0,0,0],[10,0,0,0],[0,-3,0,0]],"circles":[],"ports":{"L":0,"R":1,"T":2}},
+    {"key":"junction","prefix":"J","zh":"分支接点","en":"Junction","aliases":["分支接点","JUNCTION_T"],
+      "lines":[[-8,0,0,0],[8,0,0,0],[0,-8,0,0]],"circles":[[0,0,0.85]],"ports":{"L":0,"R":1,"T":2}},
+    {"key":"bushing","prefix":"X","zh":"穿墙套管","en":"Bushing","aliases":["穿墙套管","进线套管","BUSHING"],
+      "lines":[[0,10,0,2],[0,-10,0,-2],[0,2,0,-2],[-6,2,6,2],[-6,-2,6,-2],[-3,2,-3,-2],[3,2,3,-2]],"circles":[],"ports":{"1":0,"2":1}},
+    {"key":"terminal","prefix":"XT","zh":"接线端子","en":"Terminal","aliases":["接线端子","SINGLE_TERMINAL"],
+      "lines":[[0,10,0,2],[0,-10,0,-2]],"circles":[[0,0,2]],"ports":{"1":0,"2":1}},
+    {"key":"earth","prefix":"PE","zh":"接地","en":"Earth","aliases":["接地符号","PROTECTIVE_EARTH"],
+      "lines":[[0,9,0,-2],[-6,-2,6,-2],[-4,-4,4,-4],[-2,-6,2,-6]],"circles":[],"ports":{"PE":0}}
+  ]
+}

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import {historicalElectricalFacts} from "../../cad/agent-tools/platform_agent_cad_historical_electrical_facts.js";
+import {historicalElectricalFacts} from "../../electrical-design/electrical_agent.js";
 import {historicalCadNativeTextFacts} from "../../cad/agent-tools/platform_agent_cad_historical_native_text.js";
 import type {
   PlatformAgentDraftRecord,

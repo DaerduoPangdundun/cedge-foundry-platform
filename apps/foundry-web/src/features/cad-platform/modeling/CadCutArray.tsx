@@ -1,5 +1,6 @@
 import {useState} from 'react';
-import {Button,HTMLSelect,InputGroup} from '@blueprintjs/core';
+import {Button,Checkbox,HTMLSelect,InputGroup} from '@blueprintjs/core';
+import "../../../styles/vendor/blueprint-deferred-forms.scss";
 import type {CadSubtractiveCut} from './cadModelingContracts';
 
 function matching(a:CadSubtractiveCut,b:CadSubtractiveCut){
@@ -27,7 +28,7 @@ export function CadCutArray({cuts,zh,disabled,onChange}:{cuts:CadSubtractiveCut[
     <HTMLSelect disabled={disabled} aria-label="Array axis" value={axis} onChange={e=>setAxis(Number(e.target.value))} options={['X','Y','Z'].map((label,value)=>({value,label}))}/>
     <label>{zh?'数量':'Count'}<InputGroup aria-label="Array count" disabled={disabled} type="number" value={count} onChange={e=>setCount(e.target.value)}/></label>
     <label>{zh?'间距':'Pitch'} (mm)<InputGroup aria-label="Array pitch (mm)" disabled={disabled} type="number" value={step} onChange={e=>setStep(e.target.value)}/></label>
-    <label><input disabled={disabled} type="checkbox" checked={center} onChange={e=>setCenter(e.target.checked)}/>{zh?'固定阵列中心':'Keep array centre'}</label>
+    <Checkbox disabled={disabled} checked={center} onChange={e=>setCenter(e.currentTarget.checked)} label={zh?'固定阵列中心':'Keep array centre'}/>
     <Button small disabled={disabled||!valid} onClick={apply} text={(zh?'应用阵列':'Apply array')+' ('+members.length+' → '+count+')'}/>
   </details>;
 }

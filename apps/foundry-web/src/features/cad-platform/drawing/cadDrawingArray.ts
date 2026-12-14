@@ -1,3 +1,4 @@
+import {cadCopyBlocks} from './cadDrawingBlocks';
 import {cadDrawingSplineTransformFrame} from './cadDrawingSplineControls';
 import {cadDrawingEllipseTransformFrame, cadDrawingEllipseWorldTransformFrame} from './cadDrawingEllipseTransform';
 import {cadDrawingLimits,cadValidateDrawingDocument,cadValidateDrawingEntity,type CadDrawingDocument,type CadDrawingEntity,type CadDrawingPoint,type CadDrawingDimension} from './cadDrawingDocument';
@@ -62,14 +63,16 @@ function* calculate(input:CadDrawingDocument,entityIds:readonly string[],options
   }
   staged.push(group);
  }
+ const blocks=document.blocks?.slice();
  const occupied=new Set([...document.entities.map(entity=>entity.id),...document.dimensions.map(dimension=>dimension.id)]),entities:CadDrawingEntity[]=[],newDimensions:CadDrawingDimension[]=[],selectedIds:string[]=[];
  function allocate(kind:'entity'|'dimension',sourceId:string,instanceIndex:number){const id=allocateId(kind,sourceId,instanceIndex);if(typeof id!=='string'||!id.trim()||id.length>128||/[\u0000-\u001f\u007f]/u.test(id)||occupied.has(id))throw Error('Array ID allocation is invalid or collides with another identity');occupied.add(id);return id;}
  for(let instance=1;instance<count;instance++){
   const replacements=new Map<string,string>();
   for(const entity of staged[instance-1]!){const id=allocate('entity',entity.id,instance);replacements.set(entity.id,id);entities.push({...entity,id});selectedIds.push(id);yield;}
+  if(blocks)blocks.push(...cadCopyBlocks(document.blocks,replacements));
   for(const dimension of dimensions){newDimensions.push({...dimension,id:allocate('dimension',dimension.id,instance),entityId:replacements.get(dimension.entityId)!});yield;}
  }
- return{document:cadValidateDrawingDocument({...document,entities:[...document.entities,...entities],dimensions:[...document.dimensions,...newDimensions]}),selectedIds};
+ return{document:cadValidateDrawingDocument({...document,...(blocks?{blocks}:{}),entities:[...document.entities,...entities],dimensions:[...document.dimensions,...newDimensions]}),selectedIds};
 }
 export function cadDrawingArray(input:CadDrawingDocument,ids:readonly string[],options:CadDrawingArrayOptions):CadDrawingArrayResult{const task=calculate(input,ids,options);for(;;){const next=task.next();if(next.done)return next.value;}}
 /** Same atomic operation with bounded cooperative geometry/copy slices. The

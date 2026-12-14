@@ -1,7 +1,7 @@
 import type { PlatformProjectResourceRecord } from "#shared/projects";
 import type { PlatformMapBasemapDefinition } from "#shared/map-basemaps";
 import { Button, Callout, HTMLSelect, Icon } from "@blueprintjs/core";
-import { useState, type MouseEvent } from "react";
+import { lazy, Suspense, useState, type MouseEvent } from "react";
 import { useI18n } from "../../../../i18n/context";
 import { linkDisplayName, objectTypeDisplayName } from "../../../../shared/foundry-model";
 import type { MapFindResult } from "../../model/data/mapData";
@@ -13,8 +13,6 @@ import type {
 } from "../../model/histogram/mapHistogram";
 import type { MapCoordinateMatch } from "../../model/navigation/mapNavigation";
 import { mapLayerDisplayObjectCount } from "../../model/layers/mapLayers";
-import { MapFindPanel } from "./find/MapFindPanel";
-import { MapHistogramPanel } from "./histogram/MapHistogramPanel";
 import { MapLayerPanel } from "./layers/MapLayerPanel";
 import type {
   MapLayerState,
@@ -47,6 +45,13 @@ import {
   MapAnnotationLayerPanel,
   MapAnnotationLayerStylePanel
 } from "./layers/MapAnnotationLayerPanel";
+
+const MapFindPanel = lazy(() =>
+  import("./find/MapFindPanel").then(module => ({ default: module.MapFindPanel }))
+);
+const MapHistogramPanel = lazy(() =>
+  import("./histogram/MapHistogramPanel").then(module => ({ default: module.MapHistogramPanel }))
+);
 
 const leftPanels = [
   { id: "layers", labelKey: "map.layers" as const },
@@ -327,28 +332,32 @@ export function MapLeftPanel(props: MapLeftPanelProps) {
           ) : null}
         </>
       ) : props.activePanel === "find" ? (
-        <MapFindPanel
-          coordinateMatch={props.coordinateMatch}
-          error={props.findError}
-          loading={props.findLoading}
-          onCoordinateAnnotate={props.onCoordinateAnnotate}
-          onCoordinateFocus={props.onCoordinateFocus}
-          onObjectFocus={props.onFindResultFocus}
-          onQueryChange={props.onFindQueryChange}
-          query={props.findQuery}
-          results={props.findResults}
-        />
+        <Suspense fallback={<span role="status">{i18n.t("common.loading")}</span>}>
+          <MapFindPanel
+            coordinateMatch={props.coordinateMatch}
+            error={props.findError}
+            loading={props.findLoading}
+            onCoordinateAnnotate={props.onCoordinateAnnotate}
+            onCoordinateFocus={props.onCoordinateFocus}
+            onObjectFocus={props.onFindResultFocus}
+            onQueryChange={props.onFindQueryChange}
+            query={props.findQuery}
+            results={props.findResults}
+          />
+        </Suspense>
       ) : props.activePanel === "histogram" ? (
-        <MapHistogramPanel
-          error={props.histogramError}
-          loading={props.histogramLoading}
-          onBinningChange={props.onHistogramBinningChange}
-          onFilter={props.onHistogramFilter}
-          onQueryChange={props.onHistogramQueryChange}
-          onRowsSelect={props.onHistogramRowsSelect}
-          query={props.histogramQuery}
-          sections={props.histogramSections}
-        />
+        <Suspense fallback={<span role="status">{i18n.t("common.loading")}</span>}>
+          <MapHistogramPanel
+            error={props.histogramError}
+            loading={props.histogramLoading}
+            onBinningChange={props.onHistogramBinningChange}
+            onFilter={props.onHistogramFilter}
+            onQueryChange={props.onHistogramQueryChange}
+            onRowsSelect={props.onHistogramRowsSelect}
+            query={props.histogramQuery}
+            sections={props.histogramSections}
+          />
+        </Suspense>
       ) : props.activePanel === "info" ? (
         <div className="map-application__info-panel">
           <section>

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button, Checkbox, HTMLSelect, Icon, InputGroup, Tag } from "@blueprintjs/core";
 import type {
   DataConnectionSourceType,
@@ -19,6 +19,7 @@ import {
 } from "../../domain/dataConnectionModel";
 import {
   syncScheduleDue,
+  visibleDueScheduleIds,
   syncScheduleTimeLabel,
   syncRunnableBlocker,
   type SyncPlannerCounts
@@ -33,7 +34,11 @@ const SYNC_SCHEDULE_PRESET_INTERVALS = [
   24 * 60 * 60 * 1000
 ] as const;
 
-export function SyncPlanner({
+export function SyncPlanner(props: Parameters<typeof ProjectSyncPlanner>[0]) {
+  return <ProjectSyncPlanner key={JSON.stringify(props.currentProjectId ?? null)} {...props} />;
+}
+
+function ProjectSyncPlanner({
   currentProjectId = null,
   isRunning,
   counts,
@@ -79,7 +84,7 @@ export function SyncPlanner({
   visibleSyncs: Sync[];
   onClearSelection: () => void;
   onClose: () => void;
-  onDrainDueSchedules: () => void;
+  onDrainDueSchedules: (scheduleIds: readonly string[]) => void;
   onPlanQueryChange: (query: string) => void;
   onRunSelected: () => void;
   onRemoveSchedule?: (schedule: DataConnectionSyncScheduleRecord) => void;
@@ -103,10 +108,18 @@ export function SyncPlanner({
   const [dueExecutionArmed, setDueExecutionArmed] = useState(false);
   const [removeScheduleArmedId, setRemoveScheduleArmedId] = useState<string | null>(null);
   const [syncPreviewById, setSyncPreviewById] = useState<Record<string, SyncPreviewState>>({});
+  const previews = useRef(new Map<string, AbortController>());
+  useEffect(() => {
+    const requests = previews.current;
+    return () => {
+      requests.forEach((request) => request.abort());
+      requests.clear();
+    };
+  }, []);
   const [customScheduleCadence, setCustomScheduleCadence] = useState(
     !syncScheduleIntervalMixed && !SYNC_SCHEDULE_PRESET_INTERVALS.includes(syncScheduleIntervalMs)
   );
-  const selectedSyncSignature = [...selectedSyncIds].sort().join("\n");
+  const selectedSyncSignature = JSON.stringify([[...selectedSyncIds].sort(), syncScheduleIntervalMs, syncScheduleIntervalMixed]);
   useEffect(() => {
     if (syncScheduleIntervalMixed) {
       setCustomScheduleCadence(false);
@@ -118,26 +131,31 @@ export function SyncPlanner({
     setBulkScheduleArmed(false);
   }, [selectedSyncSignature]);
   const visibleScheduleCount = visibleSyncs.filter((sync) => syncScheduleBySyncId.has(sync.id)).length;
-  const visibleDueCount = visibleSyncs.filter((sync) => {
-    const schedule = syncScheduleBySyncId.get(sync.id);
-    return schedule ? syncScheduleDue(schedule) : false;
-  }).length;
+  const dueScheduleIds = visibleDueScheduleIds(visibleSyncs, syncScheduleBySyncId);
+  const visibleDueCount = dueScheduleIds.length;
+  const dueScheduleSignature = JSON.stringify([...dueScheduleIds].sort());
   useEffect(() => {
     setDueExecutionArmed(false);
-  }, [visibleDueCount]);
+  }, [dueScheduleSignature]);
 
   async function previewSync(sync: Sync) {
+    previews.current.get(sync.id)?.abort();
+    const controller = new AbortController();
+    previews.current.set(sync.id, controller);
     setSyncPreviewById((current) => ({ ...current, [sync.id]: { status: "loading" } }));
     try {
       const preview = await loadDataConnectionSyncPreview({
         fieldNames: [],
         limit: 20,
         projectId: currentProjectId,
+        signal: controller.signal,
         syncId: sync.id,
         transactionType: sync.transactionType
       });
+      if (controller.signal.aborted) return;
       setSyncPreviewById((current) => ({ ...current, [sync.id]: { status: "ready", preview } }));
     } catch (error) {
+      if (controller.signal.aborted) return;
       setSyncPreviewById((current) => ({
         ...current,
         [sync.id]: {
@@ -145,6 +163,8 @@ export function SyncPlanner({
           error: error instanceof Error ? error.message : String(error)
         }
       }));
+    } finally {
+      if (previews.current.get(sync.id) === controller) previews.current.delete(sync.id);
     }
   }
 
@@ -241,7 +261,7 @@ export function SyncPlanner({
               return;
             }
             setDueExecutionArmed(false);
-            onDrainDueSchedules();
+            onDrainDueSchedules(dueScheduleIds);
           }}
           small
           text={dueExecutionArmed

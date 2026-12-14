@@ -219,7 +219,8 @@ export function ReviewChangesDialog({
       <section aria-label={i18n.t("reviewChanges.title")} className="review-changes-dialog" role="dialog" aria-modal="true">
         <header className="review-changes-header">
           <h2>{i18n.t("reviewChanges.title")}</h2>
-          <Button aria-label={i18n.t("common.close")} disabled={saving} icon="cross" minimal onClick={onClose} />
+          {/* Overlay2 otherwise defers focus to the next frame, leaving Escape on the opener. */}
+          <Button aria-label={i18n.t("common.close")} autoFocus disabled={saving} icon="cross" minimal onClick={onClose} />
         </header>
         <ProposalWorkspaceNavigation
           activeTab={workspaceTab}

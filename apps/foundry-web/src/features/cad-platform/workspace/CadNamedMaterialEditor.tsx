@@ -1,3 +1,4 @@
+import {HiddenFilePicker} from "../../../components/HiddenFilePicker";
 import "../../../styles/vendor/blueprint-deferred-forms.scss";
 import "../../../styles/vendor/blueprint-slider.scss";
 import {Button, Callout, FormGroup, HTMLSelect, Icon, InputGroup, Slider} from '@blueprintjs/core';
@@ -236,11 +237,10 @@ export function CadNamedMaterialEditor({zh, visible, library = cadEmptyMaterialL
         </div>
         <div className="cad-material-node-wire" aria-hidden="true" />
         <div className="cad-material-node cad-material-node-output"><Icon icon="log-out" size={12}/>{zh ? '材质输出' : 'Material output'}</div>
-        <input type="file" hidden ref={fileInput} accept={CAD_MATERIAL_IMAGE_ACCEPT} onChange={event => {
-          const file = event.currentTarget.files?.[0], channel = uploadTarget.current;
-          event.currentTarget.value = '';
+        <HiddenFilePicker inputRef={fileInput} accept={CAD_MATERIAL_IMAGE_ACCEPT} disabled={cannotEdit} onFile={file => {
+          const channel = uploadTarget.current;
           uploadTarget.current = null;
-          if (channel && file && !cannotEdit) void importImage(file, channel);
+          if (channel) void importImage(file, channel);
         }} />
       </CadBlenderPropertyPanel>
     </div> : null}

@@ -469,19 +469,27 @@ export function startPlatformRuntimeSchedulersIfEnabled(
 export function stopPlatformRuntimeSchedulers(
   runtime: PlatformRuntimeSchedulerLifecycleRuntime
 ): void {
-  runtime.services.projectionScheduler?.stop();
-  runtime.services.materializationWorkerScheduler?.stop();
-  runtime.services.dataConnectionSyncScheduleScheduler?.stop();
-  runtime.services.logicMonitorScheduler?.stop();
-  runtime.services.actionAttachmentCleanupScheduler?.stop();
-  runtime.services.marketplaceInstallationReconciliationScheduler?.stop();
-  runtime.services.notepadAiJobScheduler?.stop();
-  runtime.services.nativeApplicationJobScheduler?.stop();
-  runtime.services.agentSupervisionScheduler?.stop();
-  runtime.services.agentJobScheduler?.stop();
-  runtime.services.agentSessionCleanupScheduler?.stop();
-  runtime.services.simulationPendingRecoveryScheduler?.stop();
-  runtime.services.pipelineEventReplayGovernanceScheduler?.stop();
-  runtime.services.pipelineBuildScheduleScheduler?.stop();
-  runtime.services.pipelineBuildWorkerScheduler?.stop();
+  const { services } = runtime;
+  const failures: unknown[] = [];
+  for (const scheduler of [
+    services.projectionScheduler,
+    services.materializationWorkerScheduler,
+    services.dataConnectionSyncScheduleScheduler,
+    services.logicMonitorScheduler,
+    services.actionAttachmentCleanupScheduler,
+    services.marketplaceInstallationReconciliationScheduler,
+    services.notepadAiJobScheduler,
+    services.nativeApplicationJobScheduler,
+    services.agentSupervisionScheduler,
+    services.agentJobScheduler,
+    services.agentSessionCleanupScheduler,
+    services.simulationPendingRecoveryScheduler,
+    services.pipelineEventReplayGovernanceScheduler,
+    services.pipelineBuildScheduleScheduler,
+    services.pipelineBuildWorkerScheduler
+  ]) {
+    try { scheduler?.stop(); }
+    catch (error) { failures.push(error); }
+  }
+  if (failures.length) throw new AggregateError(failures, "One or more runtime schedulers failed to stop");
 }

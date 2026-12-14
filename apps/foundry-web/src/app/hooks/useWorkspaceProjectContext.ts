@@ -49,9 +49,12 @@ export function useWorkspaceProjectContext(options: {
   function handleProjectContextChange(nextProject: FileExplorerRecord | null) {
     const canonicalProject = canonicalProjectContext(nextProject);
     const nextProjectId = canonicalProject?.id ?? "";
+    // Rename, visibility and CAD unit updates also publish the active project.
+    // Only changing its identity starts a different runtime request scope.
+    const projectChanged = projectContextIdRef.current !== nextProjectId;
     projectContextIdRef.current = nextProjectId;
-    loadRequestIdRef.current += 1;
-    if (nextProjectId !== (projectContext?.id ?? "") && options.isOntologyResourceSelectionActive()) {
+    if (projectChanged) loadRequestIdRef.current += 1;
+    if (projectChanged && options.isOntologyResourceSelectionActive()) {
       options.onOntologyResourceProjectChange();
     }
     setProjectContext(canonicalProject);

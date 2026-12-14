@@ -5,7 +5,6 @@ import {nativeObjectAuthorityAttributes} from "./access/platform_object_authorit
 import type {
   PlatformObjectLinkAggregationRequest,
   PlatformObjectLinkTraversalRequest,
-  PlatformObjectProviderRegistryResponse,
   PlatformObjectProviderRegistryScope,
   PlatformObjectQueryRequest,
   PlatformObjectRecord,
@@ -50,9 +49,12 @@ import type { PlatformPersistenceService } from "../../core/persistence/platform
 import { validatePlatformObjectRecordsAgainstOntology } from "./access/platform_object_ontology_validation.js";
 import type { PlatformStorageOptions } from "../../core/persistence/platform_storage.js";
 import type { PlatformTenantScope } from "../tenancy/platform_tenant_scope.js";
-import { parseOntologyProjectDatasetDataSourceId } from "../../ontology/registry/platform_ontology_dataset_sources.js";
-import { accessCanUseFullObjectScope } from "./access/platform_object_scope_access.js";
-import { platformDatasetKernelReadModelFromObjectProviders } from "#shared/platform-dataset-kernel";
+import {
+  providerRegistryForScope,
+  providerRegistrySnapshot,
+  scopedProviderRegistrySnapshot,
+  type PlatformObjectProviderRegistrySource
+} from "./access/platform_object_provider_scope.js";
 import { buildPlatformObjectChoropleth } from "./spatial/platform_object_choropleth.js";
 import type { OntologyObjectTypeDefinition, OntologyRegistryResponse } from "#shared/ontology";
 import { mapWithConcurrency } from "../../core/limits/platform_concurrency.js";
@@ -101,10 +103,6 @@ type PlatformObjectRecordSourceFunction = ((
 type PlatformObjectRecordSource =
   | PlatformObjectRecord[]
   | PlatformObjectRecordSourceFunction;
-type PlatformObjectProviderRegistrySource =
-  | PlatformObjectProviderRegistryResponse
-  | ((scope?: PlatformObjectProviderRegistryScope) => PlatformObjectProviderRegistryResponse);
-
 function objectIndexReaderSecurity(objectTypes: OntologyObjectTypeDefinition[], access?: PlatformObjectSetAccessRequest) {
   const recordEvidence = objectRecordEvidenceFromAccess(access);
   return {
@@ -1434,78 +1432,4 @@ function scopedObjectRecordsForLookup(
   request: PlatformObjectQueryRequest
 ): PlatformObjectRecord[] {
   return records.filter((record) => objectRecordVisibleForRequest(record, request));
-}
-
-function providerRegistrySnapshot(
-  source?: PlatformObjectProviderRegistrySource,
-  scope?: PlatformObjectProviderRegistryScope
-): PlatformObjectProviderRegistryResponse | undefined {
-  return typeof source === "function" ? source(scope) : source;
-}
-
-function scopedProviderRegistrySnapshot(
-  source: PlatformObjectProviderRegistrySource | undefined,
-  scope: PlatformObjectProviderRegistryScope | undefined
-): PlatformObjectProviderRegistryResponse | undefined {
-  if (!source || scope === undefined) return providerRegistrySnapshot(source);
-  return providerRegistryForScope(source, scope);
-}
-
-function providerRegistryForScope(
-  source: PlatformObjectProviderRegistrySource,
-  scope: PlatformObjectProviderRegistryScope = {},
-  access?: PlatformObjectSetAccessRequest
-): PlatformObjectProviderRegistryResponse {
-  const registry = typeof source === "function" ? source({
-    ...scope,
-    ...(access?.organizationId ? { organizationId: access.organizationId } : {}),
-    ...(access?.spaceId ? { spaceId: access.spaceId } : {})
-  }) : source;
-  if (scope.scope === "all" && accessCanUseFullObjectScope(access)) {
-    return objectProviderRegistryWithKernel(registry, registry.providers);
-  }
-  const providers = registry.providers.filter((provider) => objectProviderVisibleForScope(provider.dataSourceId, scope));
-  return objectProviderRegistryWithKernel({
-    ...registry,
-    summary: objectProviderRegistrySummary(providers),
-    providers
-  }, providers);
-}
-
-function objectProviderRegistryWithKernel(
-  registry: PlatformObjectProviderRegistryResponse,
-  providers: PlatformObjectProviderRegistryResponse["providers"]
-): PlatformObjectProviderRegistryResponse {
-  const kernel = platformDatasetKernelReadModelFromObjectProviders(providers, {
-    generatedAt: registry.generatedAt
-  });
-  return {
-    ...registry,
-    ...(kernel ? { kernel } : {})
-  };
-}
-
-function objectProviderVisibleForScope(dataSourceId: string, scope: PlatformObjectProviderRegistryScope): boolean {
-  const binding = parseOntologyProjectDatasetDataSourceId(dataSourceId);
-  if (!binding) return true;
-  if (scope.scope === "global") return false;
-  if (!scope.projectId) return false;
-  if (binding.projectId !== scope.projectId) return false;
-  return !scope.resourceId || binding.resourceId === scope.resourceId;
-}
-
-function objectProviderRegistrySummary(
-  providers: PlatformObjectProviderRegistryResponse["providers"]
-): PlatformObjectProviderRegistryResponse["summary"] {
-  const modes: Record<string, number> = {};
-  for (const provider of providers) {
-    modes[provider.mode] = (modes[provider.mode] ?? 0) + 1;
-  }
-  return {
-    providers: providers.length,
-    objectTypes: new Set(providers.map((provider) => provider.objectTypeId)).size,
-    dataSources: new Set(providers.map((provider) => provider.dataSourceId)).size,
-    links: providers.reduce((sum, provider) => sum + provider.links.length, 0),
-    modes
-  };
 }

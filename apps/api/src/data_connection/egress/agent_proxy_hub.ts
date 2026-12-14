@@ -85,7 +85,7 @@ export function createDataConnectionAgentProxyHub(
   let closed = false;
   let roundRobin = 0;
 
-  const closeChannel = (channel: string, reason: string, notifyAgent: boolean) => {
+  const closeChannel = (channel: string, reason: string, notifyAgent: boolean, outcome: "closed" | "failed") => {
     const pending = channels.get(channel);
     if (!pending) return;
     channels.delete(channel);
@@ -95,13 +95,14 @@ export function createDataConnectionAgentProxyHub(
       channelId: channel,
       reason
     });
-    pending.stream.remoteClose(reason);
+    if (outcome === "failed") pending.stream.remoteError(new Error(reason));
+    else pending.stream.remoteClose(reason);
   };
 
   const detach = (connection: ProxyConnection, reason: string) => {
     if (connections.get(connection.agentId) !== connection) return;
     connections.delete(connection.agentId);
-    for (const id of connection.channels) closeChannel(id, reason, false);
+    for (const id of connection.channels) closeChannel(id, reason, false, "failed");
     connection.channels.clear();
   };
 
@@ -133,31 +134,31 @@ export function createDataConnectionAgentProxyHub(
     if (frame.kind === "data_connection_agent_proxy_tunnel_data") {
       const pending = channels.get(frame.channelId);
       if (!pending || pending.agentId !== connection.agentId) return;
+      if (!pending.opened) {
+        closeChannel(frame.channelId, "Agent proxy sent data before opening the tunnel.", true, "failed");
+        return;
+      }
       if (frame.sequence !== pending.expectedSequence) {
-        closeChannel(frame.channelId, "Agent proxy data sequence mismatch.", true);
+        closeChannel(frame.channelId, "Agent proxy data sequence mismatch.", true, "failed");
         return;
       }
       const data = decodeTunnelData(frame.dataBase64);
       if (!data) {
-        closeChannel(frame.channelId, "Agent proxy tunnel data is invalid or exceeds the frame limit.", true);
+        closeChannel(frame.channelId, "Agent proxy tunnel data is invalid or exceeds the frame limit.", true, "failed");
         return;
       }
       pending.expectedSequence += 1;
       if (!pending.stream.remoteData(data)) {
-        closeChannel(frame.channelId, "Agent proxy tunnel exceeded its buffered data limit.", true);
+        closeChannel(frame.channelId, "Agent proxy tunnel exceeded its buffered data limit.", true, "failed");
       }
       return;
     }
     if (frame.kind === "data_connection_agent_proxy_tunnel_closed") {
-      closeChannel(frame.channelId, frame.reason ?? "Remote source closed the tunnel.", false);
+      closeChannel(frame.channelId, frame.reason ?? "Remote source closed the tunnel.", false, "closed");
       return;
     }
     if (frame.kind === "data_connection_agent_proxy_tunnel_error") {
-      const pending = channels.get(frame.channelId);
-      if (!pending || pending.agentId !== connection.agentId) return;
-      channels.delete(frame.channelId);
-      connection.channels.delete(frame.channelId);
-      pending.stream.remoteError(new Error(frame.message));
+      closeChannel(frame.channelId, frame.message, false, "failed");
     }
   };
 
@@ -278,7 +279,7 @@ export function createDataConnectionAgentProxyHub(
         id,
         (dataFrame, callback) => send(connection.socket, dataFrame, callback),
         (reason) => {
-          if (channels.get(id)?.stream === stream) closeChannel(id, reason, true);
+          if (channels.get(id)?.stream === stream) closeChannel(id, reason, true, "closed");
         },
         request.signal,
         maxBufferedBytesPerTunnel
@@ -302,7 +303,7 @@ export function createDataConnectionAgentProxyHub(
       try {
         const opened = stream.opened(request.connectTimeoutMs ?? 10_000);
         const failOpening = (error?: Error) => {
-          if (error && channels.get(id)?.stream === stream) closeChannel(id, error.message, false);
+          if (error && channels.get(id)?.stream === stream) closeChannel(id, error.message, false, "failed");
         };
         try {
           send(connection.socket, openFrame, failOpening);
@@ -316,7 +317,7 @@ export function createDataConnectionAgentProxyHub(
         return stream;
       } catch (error) {
         if (channels.get(id)?.stream === stream) {
-          closeChannel(id, error instanceof Error ? error.message : "Agent proxy tunnel failed to open.", true);
+          closeChannel(id, error instanceof Error ? error.message : "Agent proxy tunnel failed to open.", true, "failed");
         }
         stream.destroy();
         throw error;
@@ -347,7 +348,7 @@ export function createDataConnectionAgentProxyHub(
       registering.clear();
       for (const connection of connections.values()) connection.socket.close(1001, "Platform shutdown.");
       connections.clear();
-      for (const channel of [...channels.keys()]) closeChannel(channel, "Platform shutdown.", false);
+      for (const channel of [...channels.keys()]) closeChannel(channel, "Platform shutdown.", false, "failed");
     }
   };
 }
@@ -424,6 +425,7 @@ class AgentProxyTunnelDuplex extends Duplex {
   remoteClose(_reason: string): void {
     if (this.remoteEnded) return;
     this.remoteEnded = true;
+    this.releaseListeners();
     this.openedReject(new Error(_reason));
     this.push(null);
   }
@@ -447,10 +449,15 @@ class AgentProxyTunnelDuplex extends Duplex {
   }
 
   override _destroy(error: Error | null, callback: (error?: Error | null) => void): void {
-    if (this.socketTimeout) clearTimeout(this.socketTimeout);
-    if (this.abortFromSignal) this.signal?.removeEventListener("abort", this.abortFromSignal);
+    this.releaseListeners();
     this.closeRemote(error?.message ?? "Foundry worker closed the source connection.");
     callback(error);
+  }
+
+  private releaseListeners(): void {
+    if (this.socketTimeout) clearTimeout(this.socketTimeout);
+    this.socketTimeout = undefined;
+    if (this.abortFromSignal) this.signal?.removeEventListener("abort", this.abortFromSignal);
   }
 
   private refreshSocketTimeout(): void {
@@ -462,6 +469,10 @@ class AgentProxyTunnelDuplex extends Duplex {
     offset: number,
     callback: (error?: Error | null) => void
   ): void {
+    if (this.destroyed || this.remoteEnded) {
+      callback(new Error("Agent proxy tunnel is closed."));
+      return;
+    }
     if (offset >= data.length) {
       callback();
       return;

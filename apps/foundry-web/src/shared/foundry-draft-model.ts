@@ -517,6 +517,7 @@ export function objectTypeFromFoundryDraft(draft: FoundryConfigDraftRecord): Loc
     localDraft: true,
     editedAt: draft.updatedAt,
     draftId: draft.draftId,
+    draftRevision: draft.revision,
     draftStatus: draft.status,
     validation: draft.validation
   };

@@ -34,13 +34,13 @@ const LazyCodeRepositoryActivityPage = lazy(async () => {
 });
 
 export type CodeRepositoryModeViewProps = {
-  branchesPageProps: CodeBranchesPageProps;
-  checksPageProps: CodeChecksPageProps;
-  lineagePageProps: CodeLineagePageProps;
+  branchesPageProps: () => CodeBranchesPageProps;
+  checksPageProps: () => CodeChecksPageProps;
+  lineagePageProps: () => CodeLineagePageProps;
   mode: CodeMode;
-  pullRequestsPageProps: CodePullRequestsPageProps;
-  repositoryActivityPageProps: CodeRepositoryActivityPageProps;
-  settingsPageProps: CodeSettingsPageProps;
+  pullRequestsPageProps: () => CodePullRequestsPageProps;
+  repositoryActivityPageProps: () => CodeRepositoryActivityPageProps;
+  settingsPageProps: () => CodeSettingsPageProps;
 };
 
 export function CodeRepositoryModeView({
@@ -53,12 +53,12 @@ export function CodeRepositoryModeView({
   settingsPageProps
 }: CodeRepositoryModeViewProps) {
   let page = null;
-  if (mode === "branches") page = <LazyCodeBranchesPage {...branchesPageProps} />;
-  if (mode === "pullRequests") page = <LazyCodePullRequestsPage {...pullRequestsPageProps} />;
-  if (mode === "checks") page = <LazyCodeChecksPage {...checksPageProps} />;
-  if (mode === "settings") page = <LazyCodeSettingsPage {...settingsPageProps} />;
-  if (mode === "lineage") page = <LazyCodeLineagePage {...lineagePageProps} />;
-  if (mode === "repositoryActivity") page = <LazyCodeRepositoryActivityPage {...repositoryActivityPageProps} />;
+  if (mode === "branches") page = <LazyCodeBranchesPage {...branchesPageProps()} />;
+  if (mode === "pullRequests") page = <LazyCodePullRequestsPage {...pullRequestsPageProps()} />;
+  if (mode === "checks") page = <LazyCodeChecksPage {...checksPageProps()} />;
+  if (mode === "settings") page = <LazyCodeSettingsPage {...settingsPageProps()} />;
+  if (mode === "lineage") page = <LazyCodeLineagePage {...lineagePageProps()} />;
+  if (mode === "repositoryActivity") page = <LazyCodeRepositoryActivityPage {...repositoryActivityPageProps()} />;
   if (page) {
     return <Suspense fallback={<CodeWorkspaceLoadingFallback />}>{page}</Suspense>;
   }

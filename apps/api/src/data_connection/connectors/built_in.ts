@@ -48,6 +48,7 @@ import {
   s3SourceSchemaSnapshot
 } from "./s3/s3_connector_snapshots.js";
 import { createCreoConnectorAdapter } from "./creo/adapter.js";
+import { createFemConnectorAdapter } from "./gmsh_elmer/adapter.js";
 import { createMatlabConnectorAdapter } from "./matlab/adapter.js";
 import { createWebKnowledgeConnectorAdapter } from "./web_knowledge/adapter.js";
 import { platformDataConnectionSourceTypes } from "../catalog/source_type_catalog.js";
@@ -69,7 +70,8 @@ export function builtInDataConnectionConnectorAdapters(
     createRestApiConnectorAdapter(),
     createWebKnowledgeConnectorAdapter(),
     createCreoConnectorAdapter(),
-    createMatlabConnectorAdapter()
+    createMatlabConnectorAdapter(),
+    { ...createFemConnectorAdapter(), configuredSourceRuntime: configuredSourceRuntimeProfile("gmsh-elmer") }
   ];
 }
 
@@ -437,6 +439,7 @@ function connectorRegistryConfigurationHealth({
     ? {
         status: "partial" as const,
         configured: true,
+        connectivityDeferred: true,
         summary: `${connectorName} is configured; connectivity is checked when the source is opened or tested.`,
         diagnostics: ["Platform registry materialization does not perform external connectivity checks."]
       }

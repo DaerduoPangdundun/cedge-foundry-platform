@@ -53,7 +53,9 @@ export function proposalRequestLookupIdentity(input: {
 
 export function assertProposalReplay(existing: WriteProposalRecord, request: WriteProposalRequest): void {
   const identity = proposalIdempotency(request);
+  // URL resource filters are merged after hashing the body and are not part of the stable key.
   if (!identity || existing.idempotency?.keyDigest !== identity.keyDigest ||
-    existing.idempotency.requestDigest !== identity.requestDigest)
+    existing.idempotency.requestDigest !== identity.requestDigest ||
+    existing.resourceId !== request.resourceId || existing.resourceType !== request.resourceType)
     throw new HttpRouteError("idempotency key was already used for a different proposal request", 409);
 }

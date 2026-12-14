@@ -356,7 +356,17 @@
     "#osdk-generator": {
       "types": "./packages/osdk-generator/src/index.ts",
       "default": "./build/packages/osdk-generator/src/index.js"
-    }
+    },
+    "#shared/cad-symbol-library": {
+      "types": "./packages/shared/src/cad_symbol_library.ts",
+      "default": "./build/packages/shared/src/cad_symbol_library.js"
+    },
+    "#shared/electrical-limits": "./packages/shared/src/electrical_limits.json",
+    "#shared/electrical-primary-symbols": {
+      "types": "./packages/shared/src/electrical_primary_symbols.ts",
+      "default": "./build/packages/shared/src/electrical_primary_symbols.js"
+    },
+    "#shared/project-file-stream": "./packages/shared/src/project_file_stream.mjs"
   },
   "scripts": {
     "build": "npm --prefix apps/api run build && npm --prefix apps/foundry-web run build",

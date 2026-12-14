@@ -2,7 +2,7 @@ import {createHash} from "node:crypto";
 import {CAD_BOQ_SCOPE_SEMANTICS} from "../../core/runtime/cad/cad_boq_scope_semantics.js";
 import {readCadBoqSourceRows, type CadBoqPage} from "./platform_core_runtime_cad_boq.js";
 import {CAD_ASSET_IDENTITY_POLICY, reconcileCadAssetIdentities, type CadInsertSnapshot} from "./platform_core_runtime_cad_asset_identities.js";
-import {cadElectricalReferenceRole} from "./platform_core_runtime_cad_electrical_bom.js";
+import {cadElectricalReferenceRole} from "../../platform/electrical-design/electrical_review.js";
 import {nativeSummaryVisibility} from "../../platform/cad/quantities/native_quantity_visibility.js";
 
 type Row = Record<string, unknown>;

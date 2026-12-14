@@ -13,7 +13,7 @@ import type {
   OntologyArrayItemType,
   OntologyPropertyType
 } from "./ontology_property_types.js";
-import type { LocalizedText, OntologyDataSourceKind, OntologyObjectBackingMode, OntologyObjectCategory, OntologyObjectStorageVersion, OntologyObjectTypeDevelopmentStatus, OntologyObjectTypeId, OntologyStructFieldDefinition, OntologyTypeDevelopmentStatus } from "./domains/ontology/ontology_storage_contracts.js";
+import type { LocalizedText, OntologyDataSourceKind, OntologyObjectBackingMode, OntologyObjectCategory, OntologyObjectStorageVersion, OntologyObjectTypeDevelopmentStatus, OntologyObjectTypeId, OntologyStructFieldDefinition, OntologyTypeDevelopmentStatus, OntologyTypeDisplayVisibility } from "./domains/ontology/ontology_storage_contracts.js";
 import { ontologyResourceBinding, ontologyScopedResourceKey, type OntologyDefinitionScope, type OntologyProjectBinding, type OntologyProjectScope, type OntologyResourceBinding } from "./domains/ontology/ontology_project_binding.js";
 
 export {
@@ -28,7 +28,7 @@ export type {
   OntologyLegacyPropertyType,
   OntologyPropertyType
 } from "./ontology_property_types.js";
-export { ontologyStructFieldTypes, type LocalizedText, type OntologyDataSourceKind, type OntologyObjectBackingMode, type OntologyObjectCategory, type OntologyObjectStorageVersion, type OntologyObjectTypeDevelopmentStatus, type OntologyObjectTypeId, type OntologyStructFieldDefinition, type OntologyStructFieldType, type OntologyTypeDevelopmentStatus } from "./domains/ontology/ontology_storage_contracts.js";
+export { ontologyStructFieldTypes, type LocalizedText, type OntologyDataSourceKind, type OntologyObjectBackingMode, type OntologyObjectCategory, type OntologyObjectStorageVersion, type OntologyObjectTypeDevelopmentStatus, type OntologyObjectTypeId, type OntologyStructFieldDefinition, type OntologyStructFieldType, type OntologyTypeDevelopmentStatus, type OntologyTypeDisplayVisibility } from "./domains/ontology/ontology_storage_contracts.js";
 export {
   ONTOLOGY_PROJECT_DATASET_SOURCE_PREFIX,
   ontologyProjectDatasetDataSourceId,
@@ -96,7 +96,7 @@ export function normalizedOntologyPhysicalType(value: string): string {
 
 export type OntologyPropertyKeyEligibility = "valid" | "discouraged" | "invalid";
 export type OntologyObjectIndexStatus = "ready" | "indexing" | "stale" | "unavailable";
-export type OntologyTypeDisplayVisibility = "prominent" | "normal" | "hidden";
+
 export type OntologyOperationalStatus = "ready" | "running" | "partial" | "blocked" | "failed" | "not_started" | "unknown";
 export const ontologyPropertyRenderHints = [
   "disable_formatting",
@@ -1955,109 +1955,15 @@ export interface OntologyCodeRepositoriesRouteResponse {
   repositories: OntologyCodeRepositoryDefinition[];
 }
 
-export type OntologyGeneratedActionKind = "create" | "modify" | "delete";
-export type OntologyActionSubmitterScope = "organization" | "group" | "user";
-
-export interface OntologyObjectTypeCreationProperty {
-  id: string;
-  apiName?: string;
-  label?: string;
-  type: string;
-  arrayItemType?: OntologyArrayItemType;
-  structTypeId?: string;
-  structFields?: OntologyStructFieldDefinition[];
-  mediaSourceRid?: string;
-  required: boolean;
-  sourceField?: string;
-  developmentStatus?: OntologyTypeDevelopmentStatus;
-  displayVisibility?: OntologyTypeDisplayVisibility;
-}
-
-export interface OntologyActionSubmitterOption {
-  scope: OntologyActionSubmitterScope;
-  principalId: string;
-  icon: string;
-}
-
-export interface OntologyObjectTypeCreationPreviewRequest {
-  backingMode?: "generated" | "existing";
-  datasourceId?: string;
-  backingDatasetName?: string;
-  backingDatasetLocation?: string;
-  permissionDatasetLocation?: string;
-  name?: string;
-  pluralName?: string;
-  icon?: string;
-  iconColor?: string;
-  developmentStatus?: OntologyObjectTypeDevelopmentStatus;
-  displayVisibility?: OntologyTypeDisplayVisibility;
-  groupIds?: string[];
-  id?: string;
-  description?: string;
-  properties?: OntologyObjectTypeCreationProperty[];
-  primaryKey?: string;
-  titleProperty?: string;
-  interfaceIds?: string[];
-  generatedActionKinds?: OntologyGeneratedActionKind[];
-  actionSubmission?: {
-    scope: OntologyActionSubmitterScope;
-    principalId?: string;
-  };
-}
-
-export interface OntologyGeneratedActionPreview {
-  kind: OntologyGeneratedActionKind;
-  id: string;
-  objectTypeId: string;
-  objectName: string;
-  propertyIds: string[];
-  primaryKey?: string;
-}
-
-export interface OntologyObjectTypeCreationPreviewResponse {
-  ok: true;
-  kind: "ontology_object_type_creation_preview";
-  generatedAt: string;
-  defaults: {
-    properties: OntologyObjectTypeCreationProperty[];
-    backingDatasetName: string;
-    backingDatasetLocation: string;
-    backingDatasetLocations: string[];
-    developmentStatus: OntologyObjectTypeDevelopmentStatus;
-    displayVisibility: OntologyTypeDisplayVisibility;
-    groupIds: string[];
-    interfaceIds: string[];
-    generatedActionKinds: OntologyGeneratedActionKind[];
-    submitterScopes: OntologyActionSubmitterOption[];
-  };
-  normalized: Required<Pick<OntologyObjectTypeCreationPreviewRequest, "backingMode" | "name" | "id" | "description">> & {
-    datasourceId?: string;
-    backingDatasetName?: string;
-    backingDatasetLocation?: string;
-    permissionDatasetLocation?: string;
-    pluralName: string;
-    icon: string;
-    iconColor: string;
-    developmentStatus: OntologyObjectTypeDevelopmentStatus;
-    displayVisibility: OntologyTypeDisplayVisibility;
-    groupIds: string[];
-    properties: OntologyObjectTypeCreationProperty[];
-    primaryKey?: string;
-    titleProperty?: string;
-    interfaceIds: string[];
-    generatedActionKinds: OntologyGeneratedActionKind[];
-    actionSubmission: {
-      scope: OntologyActionSubmitterScope;
-      principalId: string;
-    };
-    actionIds: string[];
-  };
-  generatedActions: OntologyGeneratedActionPreview[];
-  provenance: {
-    provider: "ontology_creation_policy";
-    diagnostics: string[];
-  };
-}
+export type {
+  OntologyGeneratedActionKind,
+  OntologyActionSubmitterScope,
+  OntologyObjectTypeCreationProperty,
+  OntologyActionSubmitterOption,
+  OntologyObjectTypeCreationPreviewRequest,
+  OntologyGeneratedActionPreview,
+  OntologyObjectTypeCreationPreviewResponse
+} from "./domains/ontology/ontology_object_type_creation.js";
 
 export type {
   OntologyDiscoverPreferences,
