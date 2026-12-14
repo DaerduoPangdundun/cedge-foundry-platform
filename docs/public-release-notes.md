@@ -4,6 +4,8 @@ See the [installation guide](deployment/en-US/source-deployment.md) and [license
 
 ## 2026-12-15
 
+- A blocked projection now stops both metadata and full read plans. Delete events use the current snapshot’s schema governance and retain prior row evidence. Saved object-set materialization checks the parent in the same transaction.
+
 - Mirror snapshots now look up the previous rows and event payloads in bounded pages. Duplicate writes check the original digest. A lock timeout can retry twice before staging begins. Conflicting data still aborts the transaction.
 - Agent connections now detect a silent peer after three missed heartbeat intervals. An interrupted source transfer raises an error, so a partial result cannot pass as a complete response.
 - Sync schedules recheck the selected source when a target changes. A cancelled mirror run no longer advances the committed cursor. Recovery honors the requested replay position.

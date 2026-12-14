@@ -375,6 +375,11 @@ async function writeReferencedDataConnectionSyncMirrorProjections(
           const stagedDeletes = await generations.stageDeletes({
             ...generationScope,
             deletedAt: sourceFinishedAt,
+            publicationSchema: {
+              schemaVersion: baseRun.schemaVersion,
+              schemaDigest: baseRun.schemaDigest,
+              provenance: baseRun.provenance
+            },
             ...(deleteCursor ? { cursor: deleteCursor } : {}),
             limit: 1_000
           });

@@ -1,3 +1,4 @@
+import { executePlatformDatasetKernelReadPlan, planPlatformDatasetKernelGovernedActiveViewRead } from "../../apps/api/src/core/persistence/platform_dataset_kernel_read_planner.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { canonicalMirrorGenerationDigest } from "../../apps/api/src/core/persistence/postgres/domains/platform_persistence_postgres_data_connection_mirror_generation_support.ts";
@@ -55,5 +56,29 @@ test("staging retries only a timed-out manifest lock and rechecks the generation
       assert.equal(locks, mode === "busy" ? 3 : mode === "expired" ? 2 : 1);
       assert.equal(trace.filter(entry => entry === "rollback").length, locks);
     }
+  }
+});
+
+test("never falls back to older materializations for a blocked projection, in either proof mode", async () => {
+  const head = {
+    dataset: { datasetId: "mirror", projectId: "current" },
+    datasetTransactionId: "blocked-tx", ledgerTransactionId: "ledger-id", transactionSeq: 1,
+    provider: "data_connection_mirror", rowEventCount: 0,
+    projectionStatus: "blocked", createdAt: "2026-12-15T00:00:00.000Z"
+  };
+  const persistence = {
+    datasetKernelProjectionHeads: {
+      listLatestPage: async () => ({ items: [head] }),
+      getLatest: async () => head
+    },
+    listRecords: async () => { throw new Error("a blocked head must stop the read"); }
+  };
+  for (const proofMode of ["full", "projection_head"]) {
+    const result = await executePlatformDatasetKernelReadPlan(persistence,
+      planPlatformDatasetKernelGovernedActiveViewRead(head.dataset, { namespace: "foundry" }, { proofMode }));
+    assert.equal(result.read.status, "projection_blocked");
+    assert.equal(result.read.activeView, undefined);
+    assert.equal(result.read.ledgerTransactionId, head.ledgerTransactionId);
+    assert.equal(result.recommendedAction, "repair_projection");
   }
 });

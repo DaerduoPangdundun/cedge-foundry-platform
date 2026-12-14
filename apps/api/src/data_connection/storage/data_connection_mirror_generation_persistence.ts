@@ -46,6 +46,8 @@ export interface DataConnectionMirrorGenerationStageDeletesInput extends DataCon
   limit?: number;
   cursor?: DataConnectionMirrorGenerationDeleteCursor;
   deletedAt: string;
+  /** Supplied by the publishing snapshot, even when it contains no upserts. */
+  publicationSchema?: Pick<DataConnectionMirroredDatasetRowEventRecord, "schemaVersion" | "schemaDigest" | "provenance">;
 }
 
 export interface DataConnectionMirrorGenerationStageDeletesResult {

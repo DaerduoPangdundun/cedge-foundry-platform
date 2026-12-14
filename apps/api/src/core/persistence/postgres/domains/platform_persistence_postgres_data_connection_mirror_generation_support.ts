@@ -1,7 +1,9 @@
 import { createHash } from "node:crypto";
 import type pg from "pg";
+import type { DataConnectionMirrorGenerationSummary } from "../../platform_persistence_extensions.js";
 import type { DataConnectionMirroredDatasetRowEventRecord } from "#shared/data-connection";
 import { stableJson } from "../platform_persistence_postgres_model.js";
+import { mirrorGenerationDeleteSchema } from "../../platform_dataset_kernel_mirror_generation_row_writer.js";
 
 // Read each proof by its unique key before checking ownership. Filtering by run inside
 // the lookup can cause PostgreSQL to rescan an entire generation for every event.
@@ -68,7 +70,8 @@ export function canonicalMirrorGenerationDigest(value: unknown): string {
 }
 
 export function mirrorGenerationDeleteEvent(
-  row: pg.QueryResultRow, runId: string, deletedAt: string
+  row: pg.QueryResultRow, runId: string, deletedAt: string,
+  publicationSchema?: Parameters<typeof mirrorGenerationDeleteSchema>[1]
 ): DataConnectionMirroredDatasetRowEventRecord {
   const contentDigest = canonicalMirrorGenerationDigest({ operation: "delete", rowId: row.row_id, priorContentDigest: row.content_digest });
   const eventDigest = canonicalMirrorGenerationDigest(`${runId}:${row.row_id}:delete:${row.content_digest}`);
@@ -86,16 +89,19 @@ export function mirrorGenerationDeleteEvent(
     operation: "delete",
     ...(row.target_dataset_id ? { targetDatasetId: String(row.target_dataset_id) } : {}),
     ...(row.target_object_type_id ? { targetObjectTypeId: String(row.target_object_type_id) } : {}),
-    ...(row.schema_version ? { schemaVersion: String(row.schema_version) } : {}),
-    ...(row.schema_digest ? { schemaDigest: String(row.schema_digest) } : {}),
+    ...mirrorGenerationDeleteSchema({
+      runId: row.last_run_id,
+      ...(row.schema_version ? { schemaVersion: String(row.schema_version) } : {}),
+      ...(row.schema_digest ? { schemaDigest: String(row.schema_digest) } : {}),
+      provenance: row.provenance
+    }, publicationSchema),
     contentDigest,
     payload: {},
     committedAt: deletedAt,
     ingestedAt: deletedAt,
     deletedAt,
     ...(row.security ? { security: row.security } : {}),
-    diagnostics: [...(row.diagnostics ?? []), "Row deleted because it was absent from the latest SNAPSHOT generation."],
-    provenance: row.provenance
+    diagnostics: [...(row.diagnostics ?? []), "Row deleted because it was absent from the latest SNAPSHOT generation."]
   };
 }
 
@@ -113,4 +119,19 @@ function canonicalValue(value: unknown): unknown {
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([key, entry]) => [key, canonicalValue(entry)])
   );
+}
+
+export function mirrorGenerationSummary(row: pg.QueryResultRow): DataConnectionMirrorGenerationSummary {
+  return {
+    generationId: String(row.generation_id),
+    ...(row.base_generation_id ? { baseGenerationId: String(row.base_generation_id) } : {}),
+    expectedRowCount: Number(row.expected_row_count),
+    stagedRowCount: Number(row.staged_row_count),
+    publishEventCount: Number(row.publish_event_count),
+    status: row.status,
+    ...(row.artifact_sha256 ? { artifactSha256: String(row.artifact_sha256) } : {}),
+    ...(row.artifact_size_bytes !== null ? { artifactSizeBytes: Number(row.artifact_size_bytes) } : {}),
+    ...(row.active_view_content_digest ? { activeViewContentDigest: String(row.active_view_content_digest) } : {}),
+    ...(row.row_event_record_ids_digest ? { rowEventRecordIdsDigest: String(row.row_event_record_ids_digest) } : {})
+  };
 }

@@ -323,6 +323,18 @@ export async function replacePostgresObjectSetMembersFromQuery(
     ...operation,
     security: operation.query.security
   });
+  if (operation.collectionKind === "saved_object_set") {
+    // Take the same parent lock as deletion before touching the shared membership table.
+    const parent = await client.query(
+      `select object_set_id from platform_saved_object_sets
+       where organization_id = $1 and space_id = $2 and namespace = $3 and object_set_id = $4
+       for update`,
+      [tenant.organizationId, tenant.spaceId, operation.namespace, operation.objectSetId]
+    );
+    if (parent.rowCount !== 1) {
+      throw new PlatformPersistenceConflictError("Saved ObjectSet no longer exists. Refresh before replacing members.");
+    }
+  }
   await client.query(
     `delete from platform_object_set_members
      where organization_id = $1 and space_id = $2 and namespace = $3 and collection_kind = $4 and object_set_id = $5`,
@@ -425,7 +437,7 @@ async function finalizePostgresSavedObjectSetQueryMembership(
     snapshotId,
     query: operation.query
   });
-  await client.query(
+  const updated = await client.query(
     `update platform_saved_object_sets
      set total = $6::integer,
          membership_version = $7::text,
@@ -448,6 +460,9 @@ async function finalizePostgresSavedObjectSetQueryMembership(
       membershipVersion
     ]
   );
+  if (updated.rowCount !== 1) {
+    throw new PlatformPersistenceConflictError("Saved ObjectSet membership could not be finalized.");
+  }
 }
 
 export async function upsertPostgresObjectSetPolicy(

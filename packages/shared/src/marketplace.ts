@@ -2,6 +2,7 @@ import type { MarketplaceRuntimeActivation, MarketplaceRuntimeActivationStatus, 
 export type { MarketplaceRuntimeActivation, MarketplaceRuntimeActivationStatus, MarketplaceRuntimePluginPackage } from "./marketplace_runtime.js";
 import type {
   PlatformDatasetKernelActiveView,
+  PlatformDatasetKernelGovernedActiveViewReadStatus,
   PlatformDatasetKernelProvider,
   PlatformDatasetKernelProjectionPublishReceipt,
   PlatformDatasetKernelTransactionProjectionReadModel
@@ -2265,41 +2266,7 @@ export type MarketplaceStorageReadSurfaceSource =
   | "marketplace_catalog"
   | "marketplace_installations";
 
-export type MarketplaceDatasetKernelReadStatus =
-  | "ready"
-  | "missing_active_view"
-  | "active_view_identity_mismatch"
-  | "missing_dataset_transaction"
-  | "dataset_transaction_identity_mismatch"
-  | "dataset_transaction_not_committed"
-  | "dataset_transaction_temporal_mismatch"
-  | "missing_projection_ledger"
-  | "projection_ledger_mismatch"
-  | "missing_schema_governance"
-  | "schema_governance_identity_mismatch"
-  | "missing_lineage_contract"
-  | "lineage_contract_identity_mismatch"
-  | "missing_row_events"
-  | "row_event_count_mismatch"
-  | "row_event_identity_mismatch"
-  | "row_event_source_mismatch"
-  | "row_event_payload_mismatch"
-  | "row_event_operation_mismatch"
-  | "row_event_schema_governance_mismatch"
-  | "row_event_content_digest_mismatch"
-  | "row_event_key_mismatch"
-  | "row_event_temporal_mismatch"
-  | "row_event_relation_mismatch"
-  | "active_view_commit_mismatch"
-  | "active_view_content_digest_mismatch"
-  | "schema_digest_mismatch"
-  | "schema_version_mismatch"
-  | "schema_fingerprint_mismatch"
-  | "schema_review_state_mismatch"
-  | "schema_change_status_mismatch"
-  | "schema_evidence_mismatch"
-  | "active_view_row_count_mismatch"
-  | "lineage_contract_mismatch";
+export type MarketplaceDatasetKernelReadStatus = PlatformDatasetKernelGovernedActiveViewReadStatus;
 
 export type MarketplaceDatasetKernelReadAction =
   | "serve_current_view"

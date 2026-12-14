@@ -40,6 +40,7 @@ import {
   DELETE_STAGED_MIRROR_ROW_EVENT_PROOFS_SQL,
   mirrorGenerationConflict as conflict,
   mirrorGenerationDeleteEvent,
+  mirrorGenerationSummary as generationSummary,
   type SealableMirrorGeneration
 } from "./platform_persistence_postgres_data_connection_mirror_generation_support.js";
 
@@ -309,7 +310,7 @@ export class PostgresDataConnectionMirrorGenerationPersistence
         `select base.row_id, base.mirror_id, base.project_id, base.resource_id, base.resource_type,
                 base.source_id, base.source_instance_id, base.source_primary_key,
                 base.target_dataset_id, base.target_object_type_id, base.schema_version, base.schema_digest,
-                base.content_digest, base.security, base.diagnostics,
+                base.content_digest, base.security, base.diagnostics, base.last_run_id,
                 coalesce(base.provenance, generation.row_provenance_default) as provenance
            from platform_data_connection_mirror_generation_rows base
            join platform_data_connection_mirror_generations generation
@@ -332,7 +333,7 @@ export class PostgresDataConnectionMirrorGenerationPersistence
       );
       const hasMore = page.rows.length > limit;
       const selected = page.rows.slice(0, limit);
-      const events = selected.map((row) => mirrorGenerationDeleteEvent(row, manifest.run_id, input.deletedAt));
+      const events = selected.map((row) => mirrorGenerationDeleteEvent(row, manifest.run_id, input.deletedAt, input.publicationSchema));
       if (events.length) {
         const staged = await client.query(
           STAGE_MIRROR_GENERATION_DELETES_SQL,
@@ -784,19 +785,4 @@ async function stageKernelRowEventProofs(
     return operation;
   });
   await upsertPostgresRecords(client, operations);
-}
-
-function generationSummary(row: pg.QueryResultRow): DataConnectionMirrorGenerationSummary {
-  return {
-    generationId: String(row.generation_id),
-    ...(row.base_generation_id ? { baseGenerationId: String(row.base_generation_id) } : {}),
-    expectedRowCount: Number(row.expected_row_count),
-    stagedRowCount: Number(row.staged_row_count),
-    publishEventCount: Number(row.publish_event_count),
-    status: row.status,
-    ...(row.artifact_sha256 ? { artifactSha256: String(row.artifact_sha256) } : {}),
-    ...(row.artifact_size_bytes !== null ? { artifactSizeBytes: Number(row.artifact_size_bytes) } : {}),
-    ...(row.active_view_content_digest ? { activeViewContentDigest: String(row.active_view_content_digest) } : {}),
-    ...(row.row_event_record_ids_digest ? { rowEventRecordIdsDigest: String(row.row_event_record_ids_digest) } : {})
-  };
 }

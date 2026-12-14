@@ -1,5 +1,6 @@
 import type {
   PlatformDatasetKernelActiveView,
+  PlatformDatasetKernelGovernedActiveViewReadStatus,
   PlatformDatasetKernelGovernedDatasetView,
   PlatformDatasetKernelActiveViewReadModel,
   PlatformDatasetKernelGovernedReadModel,
@@ -541,6 +542,15 @@ export interface DataConnectionMirroredDatasetRowEventRecord {
   sourceInstanceId?: string;
   sourcePrimaryKey: string;
   operation: DataConnectionMirroredDatasetRowOperation;
+  /** The prior observation of a deleted row. Its run owns the full artifact field list. */
+  deletedRowSchema?: {
+    runId: string;
+    schemaVersion?: string;
+    schemaDigest?: string;
+    provenance: Omit<DataConnectionSourceMirrorRunRecord["provenance"], "schemaGovernance"> & {
+      schemaGovernance?: Omit<DataConnectionMirrorSchemaGovernance, "artifacts">;
+    };
+  };
   targetDatasetId?: string;
   targetObjectTypeId?: string;
   schemaVersion?: string;
@@ -804,42 +814,7 @@ export type DataConnectionDatasetKernelReadPlanAction =
   | "repair_governance"
   | "inspect_ledger";
 
-export type DataConnectionDatasetKernelGovernedReadStatus =
-  | "ready"
-  | "missing_active_view"
-  | "active_view_identity_mismatch"
-  | "missing_dataset_transaction"
-  | "dataset_transaction_identity_mismatch"
-  | "dataset_transaction_not_committed"
-  | "dataset_transaction_temporal_mismatch"
-  | "missing_projection_ledger"
-  | "projection_ledger_mismatch"
-  | "missing_schema_governance"
-  | "schema_governance_identity_mismatch"
-  | "missing_lineage_contract"
-  | "lineage_contract_identity_mismatch"
-  | "missing_row_events"
-  | "row_event_count_mismatch"
-  | "row_event_identity_mismatch"
-  | "row_event_source_mismatch"
-  | "row_event_payload_mismatch"
-  | "row_event_operation_mismatch"
-  | "row_event_schema_governance_mismatch"
-  | "row_event_content_digest_mismatch"
-  | "row_event_key_mismatch"
-  | "row_event_temporal_mismatch"
-  | "row_event_relation_mismatch"
-  | "active_view_commit_mismatch"
-  | "active_view_content_digest_mismatch"
-  | "schema_digest_mismatch"
-  | "schema_version_mismatch"
-  | "schema_fingerprint_mismatch"
-  | "schema_review_state_mismatch"
-  | "schema_change_status_mismatch"
-  | "schema_evidence_mismatch"
-  | "active_view_row_count_mismatch"
-  | "lineage_contract_mismatch"
-  | (string & {});
+export type DataConnectionDatasetKernelGovernedReadStatus = PlatformDatasetKernelGovernedActiveViewReadStatus | (string & {});
 
 export interface DataConnectionDatasetKernelReadPlanDiagnostic {
   kind: "data_connection_dataset_kernel_read_diagnostics";

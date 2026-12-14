@@ -44,20 +44,18 @@ export function planPlatformDatasetKernelGovernedActiveViewRead(
 }
 
 export async function readPlatformDatasetKernelGovernedActiveViewPlan(
-  persistence: Partial<Pick<PlatformPersistenceService, "listRecords" | "listTransactions" | "dataConnectionMirrorDataset">>,
+  persistence: Partial<Pick<PlatformPersistenceService, "listRecords" | "listTransactions" | "dataConnectionMirrorDataset" | "datasetKernelProjectionHeads">>,
   plan: PlatformDatasetKernelReadPlan
 ): Promise<PlatformDatasetKernelGovernedActiveViewRead> {
-  return readPlatformDatasetKernelGovernedDatasetActiveView(persistence, plan.dataset, plan.query);
+  const headRead = await readPlatformDatasetKernelProjectionHeadActiveViewPlan(persistence, plan);
+  return headRead ?? readPlatformDatasetKernelGovernedDatasetActiveView(persistence, plan.dataset, plan.query);
 }
 
 export async function executePlatformDatasetKernelReadPlan(
   persistence: Partial<Pick<PlatformPersistenceService, "listRecords" | "listTransactions" | "dataConnectionMirrorDataset" | "datasetKernelProjectionHeads">>,
   plan: PlatformDatasetKernelReadPlan
 ): Promise<PlatformDatasetKernelReadPlanResult> {
-  const projectionHeadRead = plan.proofMode === "projection_head"
-    ? await readPlatformDatasetKernelProjectionHeadActiveViewPlan(persistence, plan)
-    : undefined;
-  const read = projectionHeadRead ?? await readPlatformDatasetKernelGovernedActiveViewPlan(persistence, plan);
+  const read = await readPlatformDatasetKernelGovernedActiveViewPlan(persistence, plan);
   return {
     kind: "platform_dataset_kernel_read_plan_result",
     plan,
@@ -73,7 +71,7 @@ async function readPlatformDatasetKernelProjectionHeadActiveViewPlan(
   persistence: Partial<Pick<PlatformPersistenceService, "listRecords" | "datasetKernelProjectionHeads">>,
   plan: PlatformDatasetKernelReadPlan
 ): Promise<PlatformDatasetKernelGovernedActiveViewRead | undefined> {
-  if (typeof persistence.listRecords !== "function" || typeof persistence.datasetKernelProjectionHeads?.getLatest !== "function") {
+  if (typeof persistence.datasetKernelProjectionHeads?.getLatest !== "function") {
     return undefined;
   }
   const head = await persistence.datasetKernelProjectionHeads.getLatest({
@@ -87,8 +85,22 @@ async function readPlatformDatasetKernelProjectionHeadActiveViewPlan(
     ...(plan.query.organizationId ? { organizationId: plan.query.organizationId } : {}),
     ...(plan.query.spaceId ? { spaceId: plan.query.spaceId } : {})
   });
-  if (!head || head.projectionStatus !== "ready") return undefined;
+  if (!head || head.dataset.datasetId !== plan.dataset.datasetId) return undefined;
   if (plan.query.transactionId && head.datasetTransactionId !== plan.query.transactionId) return undefined;
+  if (plan.query.provider && head.provider !== plan.query.provider) return undefined;
+  if (platformDatasetKernelDatasetScopeFields.some(field => {
+    const requested = plan.dataset[field] || plan.query[field];
+    return requested && requested !== head.dataset[field];
+  })) return undefined;
+  // A blocked projection is an explicit fence. Falling back to primitives
+  // could resurrect a detached view, including views with zero row events.
+  if (head.projectionStatus !== "ready") {
+    return platformDatasetKernelGovernedActiveViewReadResult("projection_blocked", plan.dataset, new Date().toISOString(), {
+      provider: head.provider, ledgerTransactionId: head.ledgerTransactionId
+    });
+  }
+  const metadataOnly = plan.proofMode === "projection_head";
+  if (!metadataOnly || typeof persistence.listRecords !== "function") return undefined;
   const activeView = await readDatasetKernelGovernedActiveView(persistence, plan.dataset, {
     ...plan.query,
     transactionId: head.datasetTransactionId,
