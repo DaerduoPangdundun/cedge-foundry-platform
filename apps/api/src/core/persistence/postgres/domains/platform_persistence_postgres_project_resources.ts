@@ -316,6 +316,16 @@ export async function deletePostgresProjectResource(
     kernelParams
   );
   await lockPostgresProjectResourceFileScope(client, tenant, operation);
+  // Keep ledger evidence, but retire every file branch under the same lock
+  // as its manifests. Other providers may share this resource identity.
+  await client.query(
+    `update platform_dataset_kernel_projection_heads
+     set projection_status = 'blocked'
+     where organization_id = $1 and space_id = $2 and namespace = $3
+       and dataset ->> 'projectId' = $4 and dataset ->> 'resourceId' = $5
+       and provider = 'project_resource_files' and projection_status = 'ready'`,
+    params
+  );
   await client.query(
     `delete from platform_project_resource_file_manifests
      where organization_id = $1 and space_id = $2 and namespace = $3 and project_id = $4 and resource_id = $5`,

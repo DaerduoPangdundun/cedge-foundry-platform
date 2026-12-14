@@ -1,3 +1,4 @@
+import { deletePostgresProjectResource } from "../../apps/api/src/core/persistence/postgres/domains/platform_persistence_postgres_project_resources.ts";
 import { executePlatformDatasetKernelReadPlan, planPlatformDatasetKernelGovernedActiveViewRead } from "../../apps/api/src/core/persistence/platform_dataset_kernel_read_planner.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -81,4 +82,26 @@ test("never falls back to older materializations for a blocked projection, in ei
     assert.equal(result.read.ledgerTransactionId, head.ledgerTransactionId);
     assert.equal(result.recommendedAction, "repair_projection");
   }
+});
+
+test("permanent resource deletion blocks only scoped file projections under the upload lock", async () => {
+  const statements = [];
+  const client = { async query(sql, params) {
+    statements.push({ sql, params });
+    return { rows: [], rowCount: 0 };
+  } };
+  await deletePostgresProjectResource(client, {
+    kind: "project-resource.delete", organizationId: "org", spaceId: "space",
+    namespace: "ns", projectId: "project", resourceId: "res"
+  });
+  const index = fragment => statements.findIndex(q => q.sql.includes(fragment));
+  const lock = index(":project-resource-files");
+  const fence = index("update platform_dataset_kernel_projection_heads");
+  assert.ok(lock >= 0 && lock < fence && fence < index("delete from platform_project_resource_file_manifests"));
+  assert.deepEqual(statements[fence].params, ["org", "space", "ns", "project", "res"]);
+  for (const fragment of [
+    "set projection_status = 'blocked'", "organization_id = $1 and space_id = $2 and namespace = $3",
+    "dataset ->> 'projectId' = $4 and dataset ->> 'resourceId' = $5",
+    "provider = 'project_resource_files' and projection_status = 'ready'"
+  ]) assert.ok(statements[fence].sql.includes(fragment));
 });
