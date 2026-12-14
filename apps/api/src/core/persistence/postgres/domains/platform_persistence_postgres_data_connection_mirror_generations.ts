@@ -165,9 +165,15 @@ export class PostgresDataConnectionMirrorGenerationPersistence
 
   async stageRows(input: DataConnectionMirrorGenerationStageRowsInput): Promise<DataConnectionMirrorGenerationStageRowsResult> {
     assertStageEvents(input);
-    if (!input.events.length) return { acceptedRows: 0, insertedRows: 0, updatedRows: 0, unchangedRows: 0, publishEvents: [] };
-    return this.transaction(input, async (client, tenant) => {
+    const empty: DataConnectionMirrorGenerationStageRowsResult = {
+      acceptedRows: 0, insertedRows: 0, updatedRows: 0, unchangedRows: 0, publishEvents: []
+    };
+    if (!input.events.length) return empty;
+    let acquiringLock = false;
+    const attempt = () => this.transaction(input, async (client, tenant) => {
+      acquiringLock = true;
       const manifest = await lockStagingGeneration(client, tenant, input);
+      acquiringLock = false;
       const generationKey = [tenant.organizationId, tenant.spaceId, input.namespace, input.mirrorId, input.generationId];
       for (const event of input.events) {
         if (event.runId !== manifest.run_id) {
@@ -210,6 +216,10 @@ export class PostgresDataConnectionMirrorGenerationPersistence
         maxBytes: MAX_STAGE_ENCODED_BYTES,
         valueLabel: "mirror generation row stage"
       }).json;
+      // The manifest lock protects this digest check. A full replay needs no
+      // classification, journal writes or second pass through the payloads.
+      const replayed = Number(manifest.staged_row_count) > 0 ? await countReplayedRows(client, tenant, input, rows) : 0;
+      if (replayed === rows.length) return empty;
       if (manifest.row_provenance_default == null && Number(manifest.staged_row_count) === 0
           && Number(manifest.expected_row_count) > 1) {
         const provenance = serializedPostgresJsonbValue(rows[0]!.provenance, {
@@ -233,9 +243,8 @@ export class PostgresDataConnectionMirrorGenerationPersistence
         STAGE_MIRROR_GENERATION_ROWS_SQL,
         [...generationKey, encodedRows, manifest.run_id, manifest.base_generation_id ?? ""]
       );
-      if (result.rows.length === 0) {
-        const conflicts = await conflictingGenerationRows(client, tenant, input, rows);
-        if (conflicts > 0) throw conflict(`Mirror generation ${input.generationId} contains a conflicting row retry`);
+      if (result.rows.length !== rows.length - replayed) {
+        throw conflict(`Mirror generation ${input.generationId} did not accept the expected new rows`);
       }
       await incrementStagedRows(client, tenant, input, result.rows.length);
       const publishRows = result.rows.filter((row) => row.published);
@@ -254,6 +263,17 @@ export class PostgresDataConnectionMirrorGenerationPersistence
         publishEvents: publishRows.map((row) => row.event_payload)
       };
     });
+    // A competing page can hold the manifest longer than lock_timeout. Retry
+    // only that SELECT in a new transaction after rollback, never an uncertain
+    // write or commit. Re-read the run binding, state and expiry on each try.
+    for (let retries = 0; ; retries++) {
+      acquiringLock = false;
+      try {
+        return await attempt();
+      } catch (error) {
+        if (!acquiringLock || retries >= 2 || (error as { code?: string } | null)?.code !== "55P03") throw error;
+      }
+    }
   }
 
   async verifySealedRows(input: DataConnectionMirrorGenerationStageRowsInput): Promise<void> {
@@ -672,29 +692,25 @@ async function incrementStagedRows(
   if (result.rowCount !== 1) throw conflict(`Mirror generation ${input.generationId} exceeds its declared row count`);
 }
 
-async function conflictingGenerationRows(
+async function countReplayedRows(
   client: pg.PoolClient,
   tenant: { organizationId: string; spaceId: string },
   input: { namespace: string; mirrorId: string; generationId: string },
   rows: Array<{ row_id: string; row_digest: string }>
 ): Promise<number> {
-  const result = await client.query<{ count: string }>(
-    `select count(*)::text as count
-       from jsonb_to_recordset($6::jsonb) incoming(row_id text, row_digest text)
-       join platform_data_connection_mirror_generation_rows existing
-         on existing.organization_id = $1 and existing.space_id = $2
-        and existing.namespace = $3 and existing.mirror_id = $4
-        and existing.generation_id = $5 and existing.row_id = incoming.row_id
-      where existing.row_digest <> incoming.row_digest`,
-    [
-      tenant.organizationId, tenant.spaceId, input.namespace, input.mirrorId,
-      input.generationId, serializedPostgresJsonbValue(rows, {
-        maxBytes: MAX_STAGE_ENCODED_BYTES,
-        valueLabel: "mirror generation conflict probe"
-      }).json
-    ]
+  // Probe the bounded page once. An underestimated generation can otherwise
+  // lead to a repeated prefix scan for every incoming row.
+  const digests = new Map(rows.map(row => [row.row_id, row.row_digest]));
+  const result = await client.query<{ row_id: string; row_digest: string }>(
+    `select row_id, row_digest from platform_data_connection_mirror_generation_rows
+      where organization_id = $1 and space_id = $2 and namespace = $3
+        and mirror_id = $4 and generation_id = $5 and row_id = any($6::text[])`,
+    [tenant.organizationId, tenant.spaceId, input.namespace, input.mirrorId, input.generationId, [...digests.keys()]]
   );
-  return Number(result.rows[0]?.count ?? 0);
+  if (result.rows.some(row => digests.get(row.row_id) !== row.row_digest)) {
+    throw conflict(`Mirror generation ${input.generationId} contains a conflicting row retry`);
+  }
+  return result.rows.length;
 }
 
 function assertGenerationBegin(input: DataConnectionMirrorGenerationBeginInput): void {

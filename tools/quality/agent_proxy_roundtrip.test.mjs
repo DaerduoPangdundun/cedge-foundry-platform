@@ -10,6 +10,8 @@ import { attachDataConnectionAgentProxyWebSocketServer } from "../../apps/api/sr
 import { createDataConnectionSourceFetch } from "../../apps/api/src/data_connection/egress/source_network_fetch.ts";
 
 const digest = value => createHash("sha256").update(value).digest("hex");
+const stress = process.env.FOUNDRY_AGENT_PROXY_STRESS === "1";
+const concurrency = stress ? 32 : 4;
 
 async function listen(server) {
   server.listen(0, "127.0.0.1");
@@ -17,7 +19,7 @@ async function listen(server) {
   return server.address().port;
 }
 
-test("concurrent binary transfers survive a cancelled channel and release every tunnel", { timeout: 15000 }, async t => {
+test("concurrent binary transfers survive a cancelled channel and release every tunnel", { timeout: stress ? 150000 : 15000 }, async t => {
   const agentId = "roundtrip";
   const claimToken = randomBytes(32).toString("hex");
   const platform = createServer();
@@ -30,7 +32,7 @@ test("concurrent binary transfers survive a cancelled channel and release every 
     for await (const chunk of req) chunks.push(chunk);
     res.end(JSON.stringify([req.headers["x-label"], req.method, digest(Buffer.concat(chunks))]));
   });
-  const hub = createDataConnectionAgentProxyHub({ maxChannelsPerAgent: 4 });
+  const hub = createDataConnectionAgentProxyHub({ maxChannelsPerAgent: concurrency });
   const ws = attachDataConnectionAgentProxyWebSocketServer(platform, hub, {
     claimTokenSha256ByAgentId: { [agentId]: digest(claimToken) }
   });
@@ -73,22 +75,30 @@ test("concurrent binary transfers survive a cancelled channel and release every 
     assert.equal(active(), 0);
   }
 
-  const controller = new AbortController();
-  const slow = await call(base + "/slow", { signal: controller.signal });
-  const unfinished = slow.text();
-  assert.equal(active(), 1);
-  controller.abort();
-  await assert.rejects(unfinished);
-  await drained();
+  const cancellations = stress ? concurrency : 1;
+  const waves = stress ? 4 : 1;
+  for (let wave = 0; wave < waves; wave++) {
+    const controllers = Array.from({ length: cancellations }, () => new AbortController());
+    const responses = await Promise.all(controllers.map(({ signal }) => call(base + "/slow", { signal })));
+    const unfinished = responses.map(response => assert.rejects(response.text()));
+    try {
+      assert.equal(active(), cancellations);
+      if (stress) await assert.rejects(call(base + "/echo"), /No online Agent/);
+    } finally {
+      for (const controller of controllers) controller.abort();
+      await Promise.all(unfinished);
+    }
+    await drained();
+  }
 
   const timings = [];
-  for (let batch = 0; batch < 8; batch++) {
-    await Promise.all(Array.from({ length: 4 }, async (_, index) => {
-      const body = randomBytes(batch === 0 ? 1024 * 1024 + index + 1 : 4096 + 17 * index);
+  for (let batch = 0; batch < (stress ? 64 : 8); batch++) {
+    await Promise.all(Array.from({ length: concurrency }, async (_, index) => {
+      const body = randomBytes(batch % 16 === 0 ? 1024 * 1024 + index + 1 : 4096 + (stress ? 127 : 17) * index);
       const key = batch + "-" + index;
       const start = performance.now();
       const response = await call(new Request(base + "/echo", {
-        method: "PATCH", body, headers: { "x-label": key }, signal: AbortSignal.timeout(5000)
+        method: "PATCH", body, headers: { "x-label": key }, signal: AbortSignal.timeout(stress ? 20000 : 5000)
       }));
       assert.deepEqual(await response.json(), [key, "PATCH", digest(body)]);
       timings.push(performance.now() - start);
@@ -96,5 +106,5 @@ test("concurrent binary transfers survive a cancelled channel and release every 
     await drained();
   }
   const p95 = timings.sort((a, b) => a - b)[Math.ceil(timings.length * 0.95) - 1];
-  t.diagnostic(`loopback transfers=${timings.length} concurrency=4 p95=${p95.toFixed(1)}ms active=${active()}`);
+  t.diagnostic(`loopback transfers=${timings.length} concurrency=${concurrency} p95=${p95.toFixed(1)}ms active=${active()} cancelled=${waves * cancellations}`);
 });

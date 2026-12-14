@@ -1,4 +1,7 @@
 export function mirrorGenerationRowPayloadJoinSql(rowAlias: string, payloadAlias: string): string {
+  // The full key is unique. Keep this as a correlated lookup even when
+  // stale statistics would make PostgreSQL flatten the join and repeatedly
+  // scan every event in the generation for each base row.
   return `left join lateral (
            select event.event_payload -> 'payload' as payload
              from platform_data_connection_mirror_generation_events event
@@ -6,6 +9,7 @@ export function mirrorGenerationRowPayloadJoinSql(rowAlias: string, payloadAlias
               and event.namespace = ${rowAlias}.namespace and event.mirror_id = ${rowAlias}.mirror_id
               and event.generation_id = ${rowAlias}.generation_id and event.event_id = ${rowAlias}.payload_event_id
               and event.row_id = ${rowAlias}.row_id and event.row_payload_canonical
+            limit 1
          ) ${payloadAlias} on true`;
 }
 
@@ -25,6 +29,8 @@ export function mirrorGenerationRowClassificationSql(incomingPayload = "incoming
 
 // The exact prior event remains owned by its original generation. Count the
 // current observation as a change only when the row or its identity has changed.
+// Fetch both unique-key sets once per bounded page. The manifest is locked and
+// replay digests have been checked before submitting this statement.
 export const STAGE_MIRROR_GENERATION_ROWS_SQL = `with incoming as materialized (
   select rows.*, rows.event_payload -> 'payload' as row_payload
     from jsonb_to_recordset($6::jsonb) as rows(
@@ -36,24 +42,25 @@ export const STAGE_MIRROR_GENERATION_ROWS_SQL = `with incoming as materialized (
       row_digest text, event_digest text, event_payload jsonb
     )
 ),
-conflicting as materialized (
-  select incoming.row_id
-    from incoming
-    join platform_data_connection_mirror_generation_rows existing
-      on existing.organization_id = $1 and existing.space_id = $2
-     and existing.namespace = $3 and existing.mirror_id = $4
-     and existing.generation_id = $5 and existing.row_id = incoming.row_id
-   where existing.row_digest <> incoming.row_digest
+base_page as materialized (
+  select * from platform_data_connection_mirror_generation_rows
+   where organization_id = $1 and space_id = $2 and namespace = $3
+     and mirror_id = $4 and generation_id = $8 and row_id = any(array(select row_id from incoming))
+),
+base_payloads as materialized (
+  select row_id, event_id, event_payload -> 'payload' as payload
+    from platform_data_connection_mirror_generation_events
+   where organization_id = $1 and space_id = $2 and namespace = $3
+     and mirror_id = $4 and generation_id = $8 and row_payload_canonical
+     and event_id = any(array(select payload_event_id from base_page where payload_event_id is not null))
 ),
 classified as materialized (
   select incoming.*, base.first_seen_at, base.latest_event_id as previous_event_id,
          ${mirrorGenerationRowClassificationSql()} as classification
     from incoming
-    left join platform_data_connection_mirror_generation_rows base
-      on base.organization_id = $1 and base.space_id = $2 and base.namespace = $3
-     and base.mirror_id = $4 and base.generation_id = $8 and base.row_id = incoming.row_id
-    ${mirrorGenerationRowPayloadJoinSql("base", "base_payload")}
-   where not exists (select 1 from conflicting)
+    left join base_page base on base.row_id = incoming.row_id
+    left join base_payloads base_payload
+      on base_payload.row_id = base.row_id and base_payload.event_id = base.payload_event_id
 ),
 resolved as materialized (
   select classified.*,

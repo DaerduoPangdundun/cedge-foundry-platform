@@ -4,6 +4,7 @@ See the [installation guide](deployment/en-US/source-deployment.md) and [license
 
 ## 2026-12-15
 
+- Mirror snapshots now look up the previous rows and event payloads in bounded pages. Duplicate writes check the original digest. A lock timeout can retry twice before staging begins. Conflicting data still aborts the transaction.
 - Agent connections now detect a silent peer after three missed heartbeat intervals. An interrupted source transfer raises an error, so a partial result cannot pass as a complete response.
 - Sync schedules recheck the selected source when a target changes. A cancelled mirror run no longer advances the committed cursor. Recovery honors the requested replay position.
 - The workspace clears obsolete previews on project changes. Bulk runs operate on the visible, due schedules the operator confirmed. Stream monitoring preserves available metrics when a single read fails.
