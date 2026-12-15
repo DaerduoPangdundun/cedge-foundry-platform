@@ -141,6 +141,16 @@ import type {
 type LongTurnSearchEmbeddingDiagnostics = NonNullable<PlatformLongTurnMemorySearchResponse["embedding"]>;
 type RunningLongTurnMemoryIngestJob = LongTurnMemoryIngestJobState & { status: "running" };
 
+// Milvus primary keys span the collection. A chunkId alone is only unique
+// within its owning resource, and multiple persistence namespaces may coexist.
+function memoryVectorRecordId(storage: PlatformStorageOptions, chunk: Pick<PlatformLongTurnMemoryChunk,
+  "organizationId" | "spaceId" | "projectId" | "resourceId" | "resourceType" | "indexId" | "datasetId" | "documentId" | "chunkId"
+>): string {
+  return `memory_${memorySourceDigest([memoryPersistenceNamespace(storage), chunk.organizationId,
+    chunk.spaceId, chunk.projectId, chunk.resourceId ?? null, chunk.resourceType ?? null,
+    chunk.indexId ?? null, chunk.datasetId, chunk.documentId, chunk.chunkId])}`;
+}
+
 function longTurnSearchEmbeddingDiagnostics(
   value: LongTurnEmbeddingEndpointConfig | LongTurnEmbeddingResult | undefined
 ): LongTurnSearchEmbeddingDiagnostics {
@@ -275,11 +285,7 @@ async function ingestLongTurnMemoryBatch(
       if (chunk) chunks.push(chunk);
       if (embeddingResult.vector?.length) {
         vectorRecords.push({
-          // Milvus primary keys are collection-wide. The human-readable chunk
-          // identifier alone is only unique inside its owning resource.
-          id: `memory_${memorySourceDigest([memoryPersistenceNamespace(storage), accessScope.organizationId,
-            accessScope.spaceId, accessScope.projectId, accessScope.resourceId ?? null,
-            accessScope.resourceType ?? null, accessScope.indexId ?? null, datasetId, documentId, chunkId])}`,
+          id: memoryVectorRecordId(storage, metadata),
           vector: embeddingResult.vector,
           ...accessScope,
           datasetId,
@@ -585,17 +591,16 @@ export async function deleteLongTurnMemoryDataset(
   });
   const checked = await filterReadableMemoryChunks(entriesToDelete.map(entry => longTurnChunkFromEntry(entry)!).filter(Boolean), options);
   if (checked.length !== entriesToDelete.length) throw new MemoryError("Memory dataset contains a source not authorized for this caller.", 403);
-  const chunkIds = entriesToDelete
-    .map((entry) => longTurnChunkFromEntry(entry)?.chunkId)
-    .filter((chunkId): chunkId is string => Boolean(chunkId));
+  const chunkIds = checked.map(chunk => chunk.chunkId);
   let vectorStoreStatus: PlatformLongTurnMemoryDeleteResponse["vectorStore"] = vectorStore
     ? undefined
     : { status: "not_configured" };
 
-  if (vectorStore && (chunkIds.length || !options.authorizeChunk || scope.resourceType === "runtime-agent-session")) {
+  if (vectorStore && checked.length) {
     if (!vectorStore.delete) {
       throw new MemoryError("long-turn memory vector cleanup failed: vector store delete is unavailable", 502);
     }
+    await options.authorize?.();
     try {
       const vectorDelete = await vectorStore.delete({
         ...(collectionName ? { collectionName } : {}),
@@ -606,7 +611,10 @@ export async function deleteLongTurnMemoryDataset(
         ...(scope.resourceType ? { resourceType: scope.resourceType } : {}),
         ...(scope.indexId ? { indexId: scope.indexId } : {}),
         datasetId: normalizedDatasetId,
-        ...(chunkIds.length ? { chunkIds } : {})
+        chunkIds,
+        recordIds: checked.map(chunk => memoryVectorRecordId(storage, chunk)),
+        // A newer write may have reused the same key after this dataset was read.
+        memoryIds: checked.map(chunk => chunk.memoryId)
       });
       vectorStoreStatus = {
         status: "deleted",
@@ -1376,7 +1384,8 @@ export async function searchLongTurnMemory(
             || result.spaceId !== chunk.spaceId || result.projectId !== chunk.projectId
             || result.datasetId !== chunk.datasetId || result.documentId !== chunk.documentId
             || result.resourceId !== chunk.resourceId || result.resourceType !== chunk.resourceType
-            || result.indexId !== chunk.indexId || result.text?.slice(0, LONG_TURN_ENTRY_CHARS) !== chunk.text) continue;
+            || result.indexId !== chunk.indexId || result.text?.slice(0, LONG_TURN_ENTRY_CHARS) !== chunk.text
+            || result.id !== memoryVectorRecordId(storage, chunk)) continue;
           const keywordScore = scoreLongTurnChunk(normalizedQuery, chunk);
           scored.set(memoryId, {
             ...chunk,

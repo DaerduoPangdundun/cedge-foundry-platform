@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
+import { verifyHistoricalMirrorReplay } from "./check_foundry_platform_db_mirror_history.mjs";
 
 import {
   defaultProjectionHealthThresholds,
@@ -62,6 +63,37 @@ test("parseProjectionHealthStatusArgs accepts tenant, namespace, limit, and thre
     warnStaleLeaseCount: 2,
     criticalStaleLeaseCount: 20
   });
+});
+
+test("historical replay covers superseded scopes and checks the inline envelope", async () => {
+  const options = { organizationId: "org", spaceId: "space" };
+  const queries = [];
+  const client = {
+    async query(sql, args) {
+      queries.push(args);
+      assert.match(sql, /not exists \([\s\S]*h\.dataset_scope = public\.platform_dataset_kernel_dataset_scope/u);
+      assert.match(sql, /h\.dataset_transaction_id/u);
+      assert.deepEqual(args.slice(0, 3), ["org", "space", null]);
+      if (queries.length === 1) {
+        assert.match(sql, /inline_ok is not true/u);
+        return { rows: [{ total: "1007", refs: "1001", inline_events: "2", invalid_inline: "1" }] };
+      }
+      assert.match(sql, /order by proof\.namespace, proof\.primitive_id limit \$6/u);
+      if (queries.length === 2) return { rows: Array.from({ length: 1000 }, (_, n) => ({ namespace: "one", primitive_id: String(n) })) };
+      return { rows: [{ namespace: "two", primitive_id: "000" }] };
+    }
+  };
+  const result = await verifyHistoricalMirrorReplay(client, options, async rows => rows.filter(r => r.namespace === "one"));
+  assert.deepEqual(queries[2].slice(3), ["one", "999", 1000]);
+  assert.deepEqual(result, { allMirrorEvents: 1007, historicalInlineEvents: 2, invalidInlineEvents: 1,
+    checkedReferences: 1001, readableReferences: 1000, unresolvedReferences: 1 });
+});
+
+test("historical scans fail if a page vanishes or hydration invents rows", async () => {
+  const totals = { total: "1", refs: "1", inline_events: "0", invalid_inline: "0" };
+  const page = rows => ({ query: async (_sql, args) => ({ rows: args.length === 3 ? [totals] : rows }) });
+  await assert.rejects(verifyHistoricalMirrorReplay(page([]), {}, async () => []), /ended before/u);
+  await assert.rejects(verifyHistoricalMirrorReplay(page([{}]), {}, async () => [{}, {}]), /excess/u);
 });
 
 test("runtime Mirror replay checks the complete scoped proof set in key order", async () => {

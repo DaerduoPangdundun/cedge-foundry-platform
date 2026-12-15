@@ -14,7 +14,10 @@ import {
 import { planPlatformDatasetKernelProjectionWriteBatch } from "../../../core/persistence/platform_dataset_kernel_commit_gateway.js";
 import { persistenceNamespace } from "../../../core/persistence/platform_persistence_helpers.js";
 import type { PlatformStorageOptions } from "../../../core/persistence/platform_storage.js";
-import type { PlatformOntologyDefinitionReplaceOperation } from "../../../ontology/storage/platform_ontology_definition_persistence.js";
+import {
+  ontologyDefinitionScopeIdentity,
+  type PlatformOntologyDefinitionReplaceOperation
+} from "../../../ontology/storage/platform_ontology_definition_persistence.js";
 import {
   ONTOLOGY_PROJECTION_REPLAY_DATASET_ID,
   platformDatasetKernelWriteProjectionFromOntologyProjectionRebuild
@@ -178,13 +181,18 @@ async function projectionRevisionIsCurrent(
   if (!definitions?.listPublishedRevision) return false;
   const existing = await definitions.listPublishedRevision(operation.namespace, operation.draftId, operation.publishedVersion, tenant);
   if (existing.length !== operation.definitions.length) return false;
-  const expectedById = new Map(operation.definitions.map(definition => [JSON.stringify([definition.definitionType, definition.definitionId]), definition]));
+  const key = (definition: PlatformOntologyDefinitionReplaceOperation["definitions"][number]) =>
+    JSON.stringify([definition.definitionType, definition.definitionId, ...ontologyDefinitionScopeIdentity(definition)]);
+  const remaining = new Map(operation.definitions.map(definition => [key(definition), definition]));
+  if (remaining.size !== operation.definitions.length) return false;
   return existing.every(row => {
-    const expected = expectedById.get(JSON.stringify([row.definitionType, row.definitionId]));
-    return expected && row.title === operation.title && row.sourceKind === operation.sourceKind
+    const identity = key(row);
+    const expected = remaining.get(identity);
+    if (!expected) return false;
+    remaining.delete(identity);
+    return row.title === operation.title && row.sourceKind === operation.sourceKind
       && Date.parse(row.publishedAt) === Date.parse(operation.publishedAt)
-      && row.projectId === expected.projectId && row.resourceId === expected.resourceId
-      && row.resourceType === expected.resourceType && row.resourceName === expected.resourceName
+      && row.resourceName === expected.resourceName
       && isDeepStrictEqual(row.payload, expected.payload);
   });
 }

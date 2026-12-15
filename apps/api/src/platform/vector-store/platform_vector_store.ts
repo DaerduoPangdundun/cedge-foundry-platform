@@ -29,11 +29,13 @@ export interface PlatformVectorStoreServiceOptions {
   client?: PlatformMilvusClientLike;
 }
 
+type ScopedVectorDeleteRequest = PlatformVectorStoreDeleteRequest & { recordIds?: string[]; memoryIds?: string[] };
+
 export interface PlatformVectorStoreService {
   status(tenant?: PlatformTenantScope): Promise<PlatformVectorStoreStatusResponse>;
   upsert(request: PlatformVectorStoreUpsertRequest): Promise<PlatformVectorStoreUpsertResponse>;
   search(request: PlatformVectorStoreSearchRequest): Promise<PlatformVectorStoreSearchResponse>;
-  delete?(request: PlatformVectorStoreDeleteRequest): Promise<PlatformVectorStoreDeleteResponse>;
+  delete?(request: ScopedVectorDeleteRequest): Promise<PlatformVectorStoreDeleteResponse>;
   listRecordMetadata?(request: PlatformVectorStoreDeleteRequest): Promise<Array<{
     id: string;
     resourceId?: string;
@@ -549,7 +551,7 @@ function escapeMilvusString(value: string): string {
 
 // Build the Milvus expression and local response check from the same immutable
 // constraints. Missing or malformed fields must never widen an explicit scope.
-function vectorScope(request: PlatformVectorStoreSearchRequest | PlatformVectorStoreDeleteRequest) {
+function vectorScope(request: PlatformVectorStoreSearchRequest | ScopedVectorDeleteRequest) {
   const filters: string[] = [];
   const predicates: Array<(row: Record<string, unknown>) => boolean> = [];
   function equal(column: string, name: string, value: string | undefined, required = false) {
@@ -558,13 +560,17 @@ function vectorScope(request: PlatformVectorStoreSearchRequest | PlatformVectorS
     filters.push(`${column} == "${escapeMilvusString(value)}"`);
     predicates.push(row => row[column] === value);
   }
-  function among(column: string, name: string, values?: string[]) {
+  function among(column: string, name: string, values?: string[],
+    read: (row: Record<string, unknown>) => unknown = row => row[column]) {
     if (values === undefined) return;
     if (!Array.isArray(values) || !values.length) throw new Error(`vector store ${name} must be a nonempty array`);
     for (const value of values) assertVectorScope(value, name);
     const unique = new Set(values);
     filters.push(`${column} in [${Array.from(unique, id => `"${escapeMilvusString(id)}"`).join(", ")}]`);
-    predicates.push(row => typeof row[column] === "string" && unique.has(row[column]));
+    predicates.push(row => {
+      const value = read(row);
+      return typeof value === "string" && unique.has(value);
+    });
   }
   equal("organization_id", "organizationId", request.organizationId, true);
   equal("space_id", "spaceId", request.spaceId, true);
@@ -576,6 +582,11 @@ function vectorScope(request: PlatformVectorStoreSearchRequest | PlatformVectorS
   equal("dataset_id", "datasetId", request.datasetId);
   if ("documentId" in request) equal("document_id", "documentId", request.documentId);
   if ("chunkIds" in request) among("chunk_id", "chunkIds", request.chunkIds);
+  if ("recordIds" in request) among("id", "recordIds", request.recordIds);
+  if ("memoryIds" in request) {
+    among('metadata["memoryId"]', "memoryIds", request.memoryIds,
+      row => (row.metadata as Record<string, unknown> | undefined)?.memoryId);
+  }
   return {
     filter: filters.join(" && "),
     matches(value: unknown): value is Record<string, unknown> & { id: string } {

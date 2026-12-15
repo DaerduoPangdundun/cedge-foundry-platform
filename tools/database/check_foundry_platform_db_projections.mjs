@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import pg from "pg";
+import { verifyHistoricalMirrorReplay } from "./check_foundry_platform_db_mirror_history.mjs";
 
 import { mirrorJournalProofMatchSql } from "./foundry_platform_db_mirror_journal.mjs";
 import { resolveRepoRoot } from "./check_foundry_platform_db_schema.mjs";
@@ -35,7 +36,7 @@ function printHelp() {
     "  Runs read-only projection checkpoint, stream-head, lease, and Dataset Kernel head diagnostics.",
     "  Reads checkpoints, leases, transaction records, and bounded current Dataset Kernel heads.",
     "  Compares each Mirror head's event count with inline and journal-backed proofs before checking journal references.",
-    "  --verify-mirror-replay checks the compiled API reader, including legacy recovery, and reports ready and blocked references separately.",
+    "  --verify-mirror-replay checks the compiled API reader, including legacy recovery, and reports ready, blocked and superseded references separately.",
     "  Does not claim leases, rebuild projections, compact snapshots, or mutate materialization jobs.",
     "  Without --strict, attention findings are reported as JSON but do not fail the command.",
     "",
@@ -759,10 +760,18 @@ async function main() {
           throw new Error("Mirror replay verification did not visit every current reference.");
         }
         health.datasetKernel.mirrorReplay = replay;
-        if (replay.unresolvedReferences > 0) {
-          const reason = "dataset_kernel_mirror_replay_unresolved";
+        const history = await verifyHistoricalMirrorReplay(client, options, hydrateRows);
+        const total = replay.checkedReferences + health.datasetKernel.mirrorInlineEvents
+          + history.checkedReferences + history.historicalInlineEvents;
+        if (history.allMirrorEvents !== total) throw new Error("Mirror event coverage is incomplete.");
+        health.datasetKernel.mirrorHistory = history;
+        const issues = [];
+        if (replay.unresolvedReferences > 0) issues.push("dataset_kernel_mirror_replay_unresolved");
+        if (history.unresolvedReferences > 0) issues.push("dataset_kernel_mirror_history_unresolved");
+        if (history.invalidInlineEvents > 0) issues.push("critical_dataset_kernel_mirror_invalid_inline_event");
+        if (issues.length) {
           for (const summary of [health.datasetKernel, health.summary]) {
-            summary.reasons.push(reason);
+            summary.reasons.push(...issues);
             summary.status = statusFromReasons(summary.reasons);
           }
           health.status = health.summary.status;
