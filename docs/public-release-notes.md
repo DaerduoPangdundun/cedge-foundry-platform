@@ -4,6 +4,8 @@ See the [installation guide](deployment/en-US/source-deployment.md) and [license
 
 ## 2026-12-15
 
+- The background scheduler resolves project-owned sources in their original projects and rechecks runtime access. Tenant-wide user queries keep their existing visibility limits.
+
 - Rechecking a blocked synchronization schedule keeps the organization and space attached to the source test and its audit record.
 - Manual retries validate the original Dataset plan and execution identity before reopening a failed job. Obsolete or altered plans remain blocked.
 

@@ -21,6 +21,7 @@ import { createAipControlService, defaultAipControlSettings, resolveAipDefaultMo
 import { createControlPanelService } from "../../control_panel/control_panel.js";
 import { createDataConnectionRetentionRequestProvider } from "../../control_panel/data_connection_retention_requests.js";
 import { createDataConnectionServiceFromConnectors } from "../../data_connection/connectors/service.js";
+import { createDataConnectionBackgroundScheduleReader } from "../../data_connection/sync/background_schedule_reader.js";
 import { createDataConnectionStreamKernel } from "../../data_connection/streaming/stream_kernel.js";
 import {
   configuredRedisStreamUrlResolver as environmentRedisStreamUrlResolver,
@@ -907,7 +908,12 @@ function createPlatformCoreRuntimeServicesWithPersistence(
   dataConnectionSyncScheduleScheduler = createDataConnectionSyncScheduleScheduler({
     dataConnection: {
       drainSyncSchedules: dataConnectionService.drainSyncSchedules!,
-      listSyncSchedules: dataConnectionService.listSyncSchedules!,
+      listSyncSchedules: createDataConnectionBackgroundScheduleReader({
+        storage: runtimeStorage,
+        persistence,
+        registry: dataConnectionService.registry,
+        resolveSourceRuntimeAuthority: options.dataConnectionSourceRuntimeAuthority
+      }),
       reconcileSyncScheduleHealth: dataConnectionService.reconcileSyncScheduleHealth!
     },
     scope: projectionTenant,
