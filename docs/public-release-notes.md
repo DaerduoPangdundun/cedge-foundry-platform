@@ -4,6 +4,8 @@ See the [installation guide](deployment/en-US/source-deployment.md) and [license
 
 ## 2026-12-15
 
+- The database projection check sorts only ledger keys and decodes each referenced journal payload once. It still checks event identity, scope, timestamps, and row content digests.
+
 - Mirror workers match the complete synchronization identity before resuming a checkpoint. Replaced or ambiguous jobs cannot inherit a bound cursor.
 - Concurrent job workers merge only the projects they processed into the latest scheduling history under the same transaction lock.
 - Ontology deletion previews and published changes use the same dependency rules. Exact object type IDs take precedence over display names, and replacing a binding retains the deletion marker for the old binding.

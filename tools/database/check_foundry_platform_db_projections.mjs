@@ -415,7 +415,8 @@ async function loadDatasetKernelProjectionIntegrity(client, options) {
          and payload ->> 'projectionStatus' in ('ready', 'blocked')
          and jsonb_typeof(payload #> '{dataset}') = 'object'
      ), latest as materialized (
-       select distinct on (organization_id, space_id, namespace, dataset_id, dataset_scope) *
+       select distinct on (organization_id, space_id, namespace, dataset_id, dataset_scope)
+              organization_id, space_id, namespace, dataset_id, dataset_scope, transaction_seq
        from projection_records
        order by organization_id, space_id, namespace, dataset_id, dataset_scope, transaction_seq desc
      ), scoped_heads as materialized (
@@ -462,7 +463,12 @@ async function loadDatasetKernelProjectionIntegrity(client, options) {
          -- Resolve each retained generation before probing its full event primary key.
          -- A reference without a journal entry must not rescan the tenant's entire history.
          cross join lateral (
-           select journal.*
+           -- The empty path returns the complete JSONB value. Decode it once
+           -- inside the bounded lookup before comparing its individual fields.
+           select journal.organization_id, journal.space_id, journal.namespace,
+                  journal.mirror_id, journal.event_id, journal.row_id, journal.operation,
+                  journal.content_digest, journal.source_id,
+                  jsonb_extract_path(journal.event_payload, variadic array[]::text[]) as event_payload
            from platform_data_connection_mirror_generation_events journal
            where (journal.organization_id, journal.space_id, journal.namespace,
                   journal.mirror_id, journal.generation_id, journal.event_id) =

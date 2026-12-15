@@ -375,6 +375,9 @@ test("readPostgresProjectionHealthStatus uses read-only projection keys and late
         assert.match(sql, /left join mirror_proof_counts counts/u);
         assert.match(sql, /heads\.row_event_count <> coalesce\(counts\.actual, 0\)/u);
         assert.match(sql, /where proof\.journal_reference and not exists/u);
+        assert.match(sql, /dataset_id, dataset_scope\)\s+organization_id, space_id, namespace, dataset_id, dataset_scope, transaction_seq\s+from projection_records/u);
+        assert.match(sql, /jsonb_extract_path\(journal\.event_payload, variadic array\[\]::text\[\]\) as event_payload/u);
+        assert.doesNotMatch(sql, /select journal\.\*/u);
         assert.match(sql, /journal\.mirror_id, journal\.generation_id, journal\.event_id/u);
         assert.match(sql, /generation\.mirror_id, generation\.generation_id,\s+proof\.payload #>> '\{dataConnectionRowEventReference,eventId\}'/u);
         assert.match(sql, /generation\.status in \('published', 'retired'\)/u);
