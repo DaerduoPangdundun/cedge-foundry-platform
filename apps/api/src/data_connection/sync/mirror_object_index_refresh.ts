@@ -10,6 +10,7 @@ import type { PlatformTenantScope } from "../../platform/tenancy/platform_tenant
 import { objectIndexProjectionRefreshOperation } from "../../platform/objects/index/platform_object_index_lifecycle.js";
 
 const SOURCE_MAPPING_PAGE_SIZE = 500;
+export type MirrorRefreshRequester = string | ((projectId: string) => Promise<string>);
 
 function sourceMappingKey(sourceId: unknown, entityId: unknown, dataSourceId: unknown): string {
   return JSON.stringify([sourceId, entityId, dataSourceId]);
@@ -22,7 +23,7 @@ export async function mirrorObjectIndexRefreshOperations(
   namespace: string,
   tenant: PlatformTenantScope,
   mirrors: DataConnectionSourceMirrorRunRecord[],
-  executionActor?: string
+  executionActor?: MirrorRefreshRequester
 ): Promise<PlatformPersistenceWriteOperation[]> {
   const { ontologyDefinitions, objectIndex } = persistence;
   if (!ontologyDefinitions || !objectIndex) return [];
@@ -75,12 +76,15 @@ export async function mirrorObjectIndexRefreshOperations(
   }
 
   if (!projects.size) return [];
-  if (!executionActor?.trim()) throw new Error("Promoted mirror refresh requires its authorized sync actor");
+  if (!executionActor) throw new Error("Promoted mirror refresh requires its authorized sync actor");
   const snapshot = await objectIndex.getLatestSnapshot(namespace, tenant);
   if (!snapshot) throw new Error("Promoted mirror refresh requires an active Object Index snapshot");
-  return [...projects].map(([projectId, project]) => {
+  const operations: PlatformPersistenceWriteOperation[] = [];
+  for (const [projectId, project] of projects) {
+    const actor = typeof executionActor === "function" ? await executionActor(projectId) : executionActor;
+    if (!actor?.trim()) throw new Error("Promoted mirror refresh requires its authorized sync actor");
     const runIds = [...project.runIds].sort();
-    return objectIndexProjectionRefreshOperation({
+    operations.push(objectIndexProjectionRefreshOperation({
       namespace,
       tenant,
       projectId,
@@ -88,9 +92,10 @@ export async function mirrorObjectIndexRefreshOperations(
       expectedSnapshotId: snapshot.snapshotId,
       approvalId: [...project.approvalIds].sort().join(","),
       requestedAt: new Date().toISOString(),
-      createdBy: executionActor,
+      createdBy: actor,
       reason: "published-source-mirror-generation-activated",
       diagnostics: runIds.map(id => `sourceRunId=${id}`)
-    });
-  });
+    }));
+  }
+  return operations;
 }

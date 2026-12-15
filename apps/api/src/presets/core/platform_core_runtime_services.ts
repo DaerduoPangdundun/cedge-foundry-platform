@@ -907,7 +907,9 @@ function createPlatformCoreRuntimeServicesWithPersistence(
   const dataConnectionSyncSchedulerConfig = platformDataConnectionSyncSchedulerConfig();
   dataConnectionSyncScheduleScheduler = createDataConnectionSyncScheduleScheduler({
     dataConnection: {
-      drainSyncSchedules: dataConnectionService.drainSyncSchedules!,
+      drainSyncSchedules: (request, scope) => dataConnectionService.drainSyncSchedules!(
+        request, scope, platformRuntimeModelPrincipalResolver(projectService)
+      ),
       listSyncSchedules: createDataConnectionBackgroundScheduleReader({
         storage: runtimeStorage,
         persistence,

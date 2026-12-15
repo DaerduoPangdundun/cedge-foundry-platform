@@ -56,7 +56,7 @@ import { dataConnectionPersistenceOperationsWithoutNul } from "./mirror_projecti
 import { confirmMirrorPublication, findPublishedMirrorRun, mirrorGenerationWasPublished, mirrorPublicationCounts } from "./mirror_projection_recovery.js";
 import type { DataConnectionMirrorGenerationIdentity } from "../storage/data_connection_mirror_generation_persistence.js";
 import type { DataConnectionConnectorArtifactStore } from "../connectors/connector_artifact_store.js";
-import { mirrorObjectIndexRefreshOperations } from "./mirror_object_index_refresh.js";
+import { mirrorObjectIndexRefreshOperations, type MirrorRefreshRequester } from "./mirror_object_index_refresh.js";
 
 const DATA_CONNECTION_MIRROR_OUTPUT_RESOURCE_KIND = "data_connection.mirror_output_dataset";
 const DATA_CONNECTION_MIRROR_OUTPUT_RESOURCE_VERSION = 1;
@@ -69,7 +69,7 @@ export interface DataConnectionMirrorProjectionOptions {
   /** Cancellation can stop staging until the atomic publication batch is dispatched. */
   signal?: AbortSignal;
   /** Authenticated orchestration actor, never supplied by connector artifacts. */
-  executionActor?: string;
+  executionActor?: MirrorRefreshRequester;
   storage?: PlatformStorageOptions;
   persistence?: PlatformPersistenceService;
   organizationId?: string;

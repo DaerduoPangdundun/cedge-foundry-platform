@@ -83,6 +83,7 @@ import type {
 } from "#shared/data-connection";
 import type { DataConnectionSourceMirrorAlertSweepResponse } from "./sync/source_mirror_alerts.js";
 import type { DataConnectionConnectorExecutionBudget } from "./connectors/execution_budget.js";
+import type { SchedulePrincipalResolver } from "./sync/scheduled_mirror_requester.js";
 import type {
   DataConnectionConnectorAgentListScope,
   DataConnectionOperationListScope,
@@ -277,7 +278,8 @@ export interface DataConnectionService {
   ): Promise<DataConnectionSyncScheduleDeleteResponse>;
   drainSyncSchedules?(
     request: DataConnectionSyncScheduleDrainRequest,
-    filters?: DataConnectionProjectScope
+    filters?: DataConnectionProjectScope,
+    resolveSchedulePrincipal?: SchedulePrincipalResolver
   ): Promise<DataConnectionSyncScheduleDrainResponse>;
   /** Internal source-authorized stream; drain fully before using returned rows. */
   readSyncArtifactRows?(snapshotId: string, artifactId: string, scope: DataConnectionProjectScope): AsyncIterable<DataConnectionConnectorArtifactRow>;

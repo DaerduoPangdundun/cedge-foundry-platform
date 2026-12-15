@@ -26,6 +26,7 @@ import {
   type DataConnectionSyncScheduleListScope
 } from "../scope/project_scope.js";
 import { scopeDataConnectionSyncSchedules } from "../scope/scope.js";
+import { ScheduledMirrorGrantChanged } from "./scheduled_mirror_requester.js";
 import type { DataConnectionSyncScheduleStore } from "../storage/sync_schedule_store.js";
 import type { DataConnectionSyncSchedulePageOptions } from "../storage/data_connection_audit_persistence.js";
 import {
@@ -54,7 +55,8 @@ export type DataConnectionSyncScheduleKernelReadResolver = (
 
 export type DataConnectionScheduledSyncRunner = (
   request: DataConnectionSyncRunRequest,
-  operationalPolicy?: DataConnectionSyncScheduleOperationalPolicy
+  operationalPolicy: DataConnectionSyncScheduleOperationalPolicy | undefined,
+  schedule: DataConnectionSyncScheduleRecord
 ) => Promise<DataConnectionSyncRunResponse>;
 
 export interface DataConnectionSyncScheduleRecheckResult {
@@ -355,7 +357,7 @@ export async function drainDataConnectionSyncSchedules(
         ...optionalObjectRefs(schedule.objectRefs),
         ...(request.requestedBy ?? schedule.requestedBy ? { requestedBy: request.requestedBy ?? schedule.requestedBy } : {}),
         ...scheduleScopeFields(schedule)
-      }, schedule.operationalPolicy);
+      }, schedule.operationalPolicy, schedule);
       const firstRun = response.runs.find((run) => run.syncId === schedule.syncId);
       if (firstRun) runs.push(firstRun);
       // A slow connector may cross several cadence slots before returning.
@@ -404,6 +406,12 @@ export async function drainDataConnectionSyncSchedules(
         diagnostics: persistedDiagnostics
       };
     } catch (error) {
+      if (error instanceof ScheduledMirrorGrantChanged) {
+        // A failed refresh must not overwrite a concurrent pause, edit or deletion.
+        if (error.current) updatedById.set(schedule.scheduleId, error.current);
+        results.push({ scheduleId: schedule.scheduleId, syncId: schedule.syncId, status: "blocked", diagnostics: [error.message] });
+        continue;
+      }
       const failedAt = elapsedAt();
       if (failedAt > outcomeAt) outcomeAt = failedAt;
       const diagnostics = [error instanceof Error ? error.message : String(error)];

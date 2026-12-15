@@ -166,6 +166,7 @@ import {
 import { createDataConnectionSyncScheduleStore } from "../storage/sync_schedule_store.js";
 import {executeDataConnectionNativeCommand} from "../storage/native_command_receipt.js";
 import {controlDataConnectionSyncSchedule} from "../sync/schedule_control.js";
+import { scheduledMirrorRequester, type SchedulePrincipalResolver } from "../sync/scheduled_mirror_requester.js";
 import {
   createDataConnectionSourceMirrorStore,
   dataConnectionMirrorSchemaSnapshotsResponse,
@@ -532,7 +533,8 @@ export function createDataConnectionServiceFromConnectors(
   };
   const runSyncRequest = async (
     request: DataConnectionSyncRunRequest,
-    executionOptions: DataConnectionExecutionOptions = {}
+    executionOptions: DataConnectionExecutionOptions = {},
+    refreshRequester?: ReturnType<typeof scheduledMirrorRequester>
   ): Promise<DataConnectionSyncRunResponse> => {
     const mirrorTenant = dataConnectionMirrorProjectionTenant(request);
     const currentRegistry = await syncRegistry(request);
@@ -557,6 +559,7 @@ export function createDataConnectionServiceFromConnectors(
         operationalPolicy: executionOptions.operationalPolicy,
         mirrorProjection: options.persistence
           ? {
+              executionActor: refreshRequester,
               storage,
               persistence: options.persistence,
               ...mirrorTenant
@@ -1102,7 +1105,8 @@ export function createDataConnectionServiceFromConnectors(
     ): Promise<number> => deleteDataConnectionSourceSyncSchedules(syncScheduleStore, sourceId, filters),
     drainSyncSchedules: async (
       request: DataConnectionSyncScheduleDrainRequest,
-      filters: DataConnectionProjectScope = {}
+      filters: DataConnectionProjectScope = {},
+      resolveSchedulePrincipal?: SchedulePrincipalResolver
     ): Promise<DataConnectionSyncScheduleDrainResponse> => {
       const scopedFilters = {
         ...filters,
@@ -1122,22 +1126,16 @@ export function createDataConnectionServiceFromConnectors(
           ...(scopedFilters.actor && !request.requestedBy ? { requestedBy: scopedFilters.actor } : {})
         },
         scopedFilters,
-        (runRequest, operationalPolicy) => runSyncRequest({
+        (runRequest, operationalPolicy, schedule) => runSyncRequest({
           ...runRequest,
           organizationId: scopedFilters.organizationId,
           spaceId: scopedFilters.spaceId
-        }, {
-          ...(operationalPolicy
-            ? {
-                budget: {
-                  maxSyncs: 1,
-                  maxConnectorCalls: operationalPolicy.executionBudget.maxConnectorCalls,
-                  maxWallClockMs: operationalPolicy.executionBudget.maxWallClockMs
-                },
-                operationalPolicy
-              }
-            : {})
-        }),
+        }, operationalPolicy ? {
+          budget: { ...operationalPolicy.executionBudget, maxSyncs: 1 },
+          operationalPolicy
+        } : {}, resolveSchedulePrincipal ? scheduledMirrorRequester(
+          schedule, scopedFilters, syncScheduleStore, options.projects, registry, resolveSchedulePrincipal
+        ) : undefined),
         async (schedule, run) => {
           const rowFilters = {
             ...syncScheduleKernelReadRowFilters(schedule, run),
