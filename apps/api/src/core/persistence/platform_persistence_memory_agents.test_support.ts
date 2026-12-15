@@ -547,14 +547,18 @@ export function createMemoryAgentsPersistence(context: MemoryPlatformPersistence
           spaceId: tenant.spaceId,
           id: `job-scheduler-fairness:${key}`
         })) ?? null,
-      saveAgentJobSchedulerFairnessState: async (record) => {
-        agentJobSchedulerFairnessStates.set(memoryKey({
+      saveAgentJobSchedulerFairnessState: async (record, mergeRecentProjectIds) => {
+        const stateKey = memoryKey({
           namespace: record.namespace,
           organizationId: record.organizationId,
           spaceId: record.spaceId,
           id: `job-scheduler-fairness:${record.key}`
-        }), {
-          recentProjectIds: record.recentProjectIds,
+        });
+        const recentProjectIds = mergeRecentProjectIds
+          ? mergeRecentProjectIds(agentJobSchedulerFairnessStates.get(stateKey)?.recentProjectIds ?? [])
+          : record.recentProjectIds;
+        agentJobSchedulerFairnessStates.set(stateKey, {
+          recentProjectIds: [...recentProjectIds],
           updatedAt: record.updatedAt
         });
       },

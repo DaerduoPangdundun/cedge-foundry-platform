@@ -13,16 +13,13 @@ import {
   type OntologyPropertyRenderHint,
   type OntologyRegistryResponse
 } from "#shared/ontology";
-import {
-  ontologyLinkReferencesObjectType,
-  ontologyQueryPatternReferencesObjectType
-} from "../../../ontology/registry/platform_ontology_endpoints.js";
+import { objectTypeDeletionDependencies } from "../../../ontology/promotion/platform_ontology_promotion_apply.js";
 import {
   type PlatformOntologyPromotionDraft,
   validatePlatformOntologyPromotion
 } from "../../../ontology/promotion/platform_ontology_promotion_validation.js";
 import type { OntologyProjectScopeFields } from "../../../ontology/promotion/platform_ontology_promotion_contract.js";
-import { dependencyScopeMatches, projectDependencyScope, projectScopeFields, projectScopesSame, resolveScopedOntologyObjectTypeEndpoint } from "../../../ontology/promotion/platform_ontology_promotion_validation_payload.js";
+import { projectScopeFields, projectScopesSame, resolveScopedOntologyObjectTypeEndpoint } from "../../../ontology/promotion/platform_ontology_promotion_validation_payload.js";
 import {
   FoundryConfigError,
   type FoundryConfigDraftCreateRequest,
@@ -466,25 +463,12 @@ export function objectTypeDeletionImpact(
   authoritativeObjectCount?: number,
   scope?: OntologyProjectScopeFields
 ): Record<string, unknown> {
-  const objectType = ontology?.objectTypes.find((item) =>
-    item.id === objectTypeId && (!scope || projectScopesSame(item, scope))
-  );
-  const dependencyScope = scope ? projectDependencyScope(scope) : undefined;
-  const relatedLinks = objectType
-    ? ontology?.links.filter((link) =>
-      (!dependencyScope || dependencyScopeMatches(link, dependencyScope))
-      && ontologyLinkReferencesObjectType(objectType, link)
-    ) ?? []
-    : ontology?.links.filter((link) => link.from === objectTypeId || link.to === objectTypeId) ?? [];
-  const relatedLinkIds = new Set(relatedLinks.map((link) => link.id));
-  const relatedQueryPatterns = objectType
-    ? ontology?.queryPatterns.filter((pattern) =>
-      (!dependencyScope || dependencyScopeMatches(pattern, dependencyScope))
-      && ontologyQueryPatternReferencesObjectType(objectType, pattern, relatedLinkIds)
-    ) ?? []
-    : ontology?.queryPatterns.filter((pattern) =>
-      pattern.startTypes.includes(objectTypeId) || pattern.traverses.some((linkId) => relatedLinkIds.has(linkId))
-    ) ?? [];
+  const objectType = scope
+    ? ontology?.objectTypes.find(item => item.id === objectTypeId && projectScopesSame(item, scope))
+    : ontology && resolveScopedOntologyObjectTypeEndpoint(ontology.objectTypes, objectTypeId, {});
+  const { links: relatedLinks, queryPatterns: relatedQueryPatterns } = ontology && objectType
+    ? objectTypeDeletionDependencies(ontology, objectType)
+    : { links: [], queryPatterns: [] };
   const inputImpact = isRecord(clientImpact) ? clientImpact : {};
   const actions = actionDeletionImpactItems(objectTypeId, context);
   const impact = {

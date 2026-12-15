@@ -23,11 +23,7 @@ import {
   ontologyPropertyRenderHints,
   ontologyPropertyRenderHintsAreValid
 } from "#shared/ontology";
-import {
-  ontologyLinkReferencesObjectType,
-  ontologyObjectTypeMatchesEndpoint,
-  resolveOntologyObjectTypeEndpoint
-} from "../registry/platform_ontology_endpoints.js";
+import { matchingOntologyObjectTypeEndpoints } from "../registry/platform_ontology_endpoints.js";
 import {
   isOntologyProjectDatasetDataSourceId,
   ontologyProjectDatasetDataSourceDefinition
@@ -85,20 +81,24 @@ export function dependencyScopeMatches(value: unknown, scope: OntologyProjectSco
   return (valueScope.resourceId ?? "") === (scope.resourceId ?? "");
 }
 
+export function scopedOntologyObjectTypeEndpointMatches(
+  objectTypes: OntologyObjectTypeDefinition[],
+  endpoint: string,
+  scope: OntologyProjectScopeFields
+): OntologyObjectTypeDefinition[] {
+  const eligible = objectTypes.filter(item => projectScopeMatches(item, scope));
+  const matches = matchingOntologyObjectTypeEndpoints(eligible, endpoint);
+  const exact = matches.filter(item => projectScopesSame(item, scope));
+  return exact.length ? exact : matches;
+}
+
 export function resolveScopedOntologyObjectTypeEndpoint(
   objectTypes: OntologyObjectTypeDefinition[],
   endpoint: string,
   scope: OntologyProjectScopeFields
 ): OntologyObjectTypeDefinition | undefined {
-  if (!scope.projectId) {
-    return objectTypes.find((objectType) => objectType.id === endpoint)
-      ?? resolveOntologyObjectTypeEndpoint(objectTypes, endpoint);
-  }
-  return objectTypes.find((objectType) =>
-    ontologyObjectTypeMatchesEndpoint(objectType, endpoint) && projectScopesSame(objectType, scope)
-  ) ?? objectTypes.find((objectType) =>
-    ontologyObjectTypeMatchesEndpoint(objectType, endpoint) && projectScopeMatches(objectType, scope)
-  );
+  const matches = scopedOntologyObjectTypeEndpointMatches(objectTypes, endpoint, scope);
+  return matches.length === 1 ? matches[0] : undefined;
 }
 
 export function mirrorGovernanceFromPayload(payload: Record<string, unknown>): OntologyMirrorGovernanceMetadata | undefined {

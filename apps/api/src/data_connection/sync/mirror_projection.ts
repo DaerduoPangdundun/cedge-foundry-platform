@@ -50,7 +50,7 @@ import {
   mirroredDatasetOntologyDefinitionsFromSnapshot
 } from "./mirror_projection_ontology.js";
 import { ontologyProjectDatasetDataSourceId } from "../../ontology/registry/platform_ontology_dataset_sources.js";
-import { dataConnectionMirrorOutputResourceId } from "./materialization_identity.js";
+import { dataConnectionMirrorId, dataConnectionMirrorOutputResourceId } from "./materialization_identity.js";
 import { loadPreviousDataConnectionSourceMirrors } from "./mirror_projection_reads.js";
 import { dataConnectionPersistenceOperationsWithoutNul } from "./mirror_projection_payload.js";
 import { confirmMirrorPublication, findPublishedMirrorRun, mirrorGenerationWasPublished, mirrorPublicationCounts } from "./mirror_projection_recovery.js";
@@ -176,7 +176,7 @@ async function writeReferencedDataConnectionSyncMirrorProjections(
       if (!artifacts.length || artifacts.some((artifact) => !artifact.rowDataReference || (artifact.rows?.length ?? 0) > 0)) {
         throw new Error(`Mirror run ${outputRun.runId} must contain only reference-backed row artifacts.`);
       }
-      work.push({ source, run: outputRun, snapshot: boundSnapshot, mirrorId: dataConnectionMirrorId(outputRun) });
+      work.push({ source, run: outputRun, snapshot: boundSnapshot, mirrorId: dataConnectionMirrorId(outputRun, outputRun.syncId) });
     }
   }
   if (!work.length) {
@@ -1055,17 +1055,6 @@ function sortedKeys(map: Map<string, unknown>): string[] {
   return Array.from(map.keys()).sort((left, right) => left.localeCompare(right));
 }
 
-function dataConnectionMirrorId(run: DataConnectionSyncRunRecord): string {
-  return [
-    "source-mirror",
-    run.projectId ?? "global",
-    run.resourceType ?? "no-resource-type",
-    run.resourceId ?? "no-resource",
-    run.sourceId,
-    run.syncId
-  ].map(stableMirrorToken).join(":");
-}
-
 function dataConnectionSyncRunWithMirrorOutputBinding(
   run: DataConnectionSyncRunRecord,
   outputObjectTypeId?: string
@@ -1172,11 +1161,6 @@ function dataConnectionMirrorOutputSourceUrl(run: DataConnectionSourceMirrorRunR
 function dataConnectionMirrorSyncIdFromRun(run: DataConnectionSourceMirrorRunRecord): string | undefined {
   const parts = run.mirrorId.split(":");
   return parts.length ? parts[parts.length - 1] : undefined;
-}
-
-function stableMirrorToken(value: string): string {
-  const trimmed = value.trim();
-  return trimmed ? trimmed.replaceAll(/\s+/g, "-") : "blank";
 }
 
 function mirrorRunChangeCounts(

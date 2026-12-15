@@ -369,7 +369,9 @@ export interface PlatformAgentPersistence {
     tenant?: PlatformTenantScope
   ): Promise<PlatformAgentJobSchedulerFairnessState | null>;
   saveAgentJobSchedulerFairnessState?(
-    record: PlatformAgentJobSchedulerFairnessStateRecord
+    record: PlatformAgentJobSchedulerFairnessStateRecord,
+    /** Apply a tick to the latest committed window while holding its write lock. */
+    mergeRecentProjectIds?: (current: readonly string[]) => string[]
   ): Promise<void>;
   loadAgentProviderUsageState?(
     namespace: string,

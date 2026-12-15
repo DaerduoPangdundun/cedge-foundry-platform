@@ -1305,22 +1305,25 @@ export class PostgresPlatformAgentPersistence implements PlatformAgentPersistenc
     tenantScope: PlatformTenantScope = {}
   ): Promise<PlatformAgentJobSchedulerFairnessState | null> {
     await this.ready();
-    const result = await this.withAgentJobSchedulerFairnessLock(
+    return this.withAgentJobSchedulerFairnessLock(
       namespace,
       key,
       tenantScope,
-      async (client, tenant) =>
-        client.query(
-          `select payload, updated_at
-           from platform_agent_scheduler_fairness
-           where organization_id = $1 and space_id = $2 and namespace = $3 and fairness_key = $4`,
-          [
-            tenant.organizationId,
-            tenant.spaceId,
-            namespace,
-            key
-          ]
-        )
+      (client, tenant) => this.readAgentJobSchedulerFairnessState(client, tenant, namespace, key)
+    );
+  }
+
+  private async readAgentJobSchedulerFairnessState(
+    client: pg.PoolClient,
+    tenant: ReturnType<typeof platformTenantScope>,
+    namespace: string,
+    key: string
+  ): Promise<PlatformAgentJobSchedulerFairnessState | null> {
+    const result = await client.query(
+      `select payload, updated_at
+       from platform_agent_scheduler_fairness
+       where organization_id = $1 and space_id = $2 and namespace = $3 and fairness_key = $4`,
+      [tenant.organizationId, tenant.spaceId, namespace, key]
     );
     const row = result.rows[0];
     if (!row) return null;
@@ -1338,18 +1341,19 @@ export class PostgresPlatformAgentPersistence implements PlatformAgentPersistenc
   }
 
   async saveAgentJobSchedulerFairnessState(
-    record: PlatformAgentJobSchedulerFairnessStateRecord
+    record: PlatformAgentJobSchedulerFairnessStateRecord,
+    mergeRecentProjectIds?: (current: readonly string[]) => string[]
   ): Promise<void> {
     await this.ready();
-    const payload = {
-      recentProjectIds: record.recentProjectIds,
-      updatedAt: record.updatedAt
-    };
     await this.withAgentJobSchedulerFairnessLock(
       record.namespace,
       record.key,
       record,
       async (client, tenant) => {
+        const recentProjectIds = mergeRecentProjectIds
+          ? mergeRecentProjectIds((await this.readAgentJobSchedulerFairnessState(client, tenant, record.namespace, record.key))?.recentProjectIds ?? [])
+          : record.recentProjectIds;
+        const payload = { recentProjectIds, updatedAt: record.updatedAt };
         await client.query(
           `insert into platform_agent_scheduler_fairness
             (organization_id, space_id, namespace, fairness_key, recent_project_ids, updated_at, payload)
@@ -1363,7 +1367,7 @@ export class PostgresPlatformAgentPersistence implements PlatformAgentPersistenc
             tenant.spaceId,
             record.namespace,
             record.key,
-            serializedPostgresJsonbValue(record.recentProjectIds, { valueLabel: "Agent scheduler recent projects" }).json,
+            serializedPostgresJsonbValue(recentProjectIds, { valueLabel: "Agent scheduler recent projects" }).json,
             record.updatedAt,
             serializedPostgresJsonbValue(payload, { valueLabel: "Agent scheduler fairness state" }).json
           ]

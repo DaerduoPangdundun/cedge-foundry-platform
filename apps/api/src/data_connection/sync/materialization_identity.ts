@@ -1,6 +1,27 @@
 import { createHash } from "node:crypto";
 import type { DataConnectionSyncRunRecord } from "#shared/data-connection";
 
+type MirrorScope = Pick<DataConnectionSyncRunRecord, "projectId" | "resourceType" | "resourceId" | "sourceId">;
+
+function stableMirrorToken(value: string): string {
+  const trimmed = value.trim();
+  return trimmed ? trimmed.replaceAll(/\s+/g, "-") : "blank";
+}
+
+export function dataConnectionMirrorIdPrefix(scope: MirrorScope): string {
+  return [
+    "source-mirror",
+    scope.projectId ?? "global",
+    scope.resourceType ?? "no-resource-type",
+    scope.resourceId ?? "no-resource",
+    scope.sourceId
+  ].map(stableMirrorToken).join(":") + ":";
+}
+
+export function dataConnectionMirrorId(scope: MirrorScope, syncId: string): string {
+  return dataConnectionMirrorIdPrefix(scope) + stableMirrorToken(syncId);
+}
+
 export function dataConnectionMirrorOutputResourceId(
   run: Pick<DataConnectionSyncRunRecord, "projectId" | "sourceId" | "syncId">,
   outputObjectTypeId?: string

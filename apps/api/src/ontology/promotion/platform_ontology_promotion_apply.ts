@@ -5,10 +5,7 @@ import type {
 } from "#shared/ontology";
 import { validateValueTypeVersionChange } from "./platform_ontology_promotion_value_type_versions.js";
 import { ontologySharedPropertyIdsEqual } from "#shared/ontology";
-import {
-  ontologyLinkReferencesObjectType,
-  ontologyObjectTypeMatchesEndpoint
-} from "../registry/platform_ontology_endpoints.js";
+import { ontologyLinkEndpointResolver } from "../registry/platform_ontology_endpoints.js";
 import {
   canonicalOntologyGroupId,
   detachOntologyGroupMembership,
@@ -36,7 +33,7 @@ import {
   queryPatternFromPayload,
   recordArray,
   recordImplicitDataSourceIds,
-  resolveScopedOntologyObjectTypeEndpoint,
+  scopedOntologyObjectTypeEndpointMatches,
   scopedDefinitionKey,
   sharedPropertyFromPayload,
   sourceMappingFromPayload,
@@ -405,6 +402,22 @@ function upperFirst(value: string): string {
   return value.charAt(0).toUpperCase() + value.slice(1);
 }
 
+export function objectTypeDeletionDependencies(
+  candidate: Pick<PlatformOntologyDefinitions, "objectTypes" | "links" | "queryPatterns">,
+  target: OntologyObjectTypeDefinition
+) {
+  const scope = projectDependencyScope(projectScopeFields({ ...target }));
+  // Preview and promotion both resolve references before a remaining label can take over a deleted ID.
+  const resolveEndpoint = ontologyLinkEndpointResolver(candidate.objectTypes.filter(item => dependencyScopeMatches(item, scope)));
+  const links = candidate.links.filter(link => dependencyScopeMatches(link, scope)
+    && (resolveEndpoint(link, link.from) === target || resolveEndpoint(link, link.to) === target));
+  const linkIds = new Set(links.map(link => link.id));
+  const queryPatterns = candidate.queryPatterns.filter(pattern => dependencyScopeMatches(pattern, scope)
+    && (pattern.startTypes.some(startType => resolveEndpoint(pattern, startType) === target)
+      || pattern.traverses.some(linkId => linkIds.has(linkId))));
+  return { links, queryPatterns, linkIds };
+}
+
 function deleteObjectTypeDefinition(
   candidate: PlatformOntologyDefinitions,
   objectTypeId: string,
@@ -413,49 +426,27 @@ function deleteObjectTypeDefinition(
   scope: OntologyProjectScopeFields = {},
   exact = false
 ): void {
-  const targetObjectType = exact
-    ? candidate.objectTypes.find((objectType) => objectType.id === objectTypeId && projectScopesSame(objectType, scope))
-    : resolveScopedOntologyObjectTypeEndpoint(candidate.objectTypes, objectTypeId, scope);
-  if (exact && !targetObjectType) {
+  const targets = exact
+    ? candidate.objectTypes.filter((objectType) => objectType.id === objectTypeId && projectScopesSame(objectType, scope))
+    : scopedOntologyObjectTypeEndpointMatches(candidate.objectTypes, objectTypeId, scope);
+  if (targets.length > 1) {
+    issues.push(issue("error", "objectTypes", objectTypeId,
+      `Object type ${objectTypeId} is ambiguous. Specify the object type ID and its resource binding.`));
+    return;
+  }
+  const [targetObjectType] = targets;
+  if (!targetObjectType) {
     issues.push(absentDeletionIssue("objectTypes", "object_type", "Object type", objectTypeId, scope));
     return;
   }
-  const deletedObjectTypeId = targetObjectType?.id ?? objectTypeId;
-  const targetScope = targetObjectType && isRecord(targetObjectType)
-    ? projectScopeFields(targetObjectType, scope)
-    : scope;
-  const beforeObjectTypes = candidate.objectTypes.length;
-  candidate.objectTypes = candidate.objectTypes.filter((objectType) =>
-    !(exact ? objectType.id === deletedObjectTypeId : ontologyObjectTypeMatchesEndpoint(objectType, deletedObjectTypeId))
-      || (targetScope.projectId
-        ? !projectScopesSame(objectType, targetScope)
-        : !projectScopeMatches(objectType, targetScope))
-  );
-  if (candidate.objectTypes.length === beforeObjectTypes) {
-    issues.push(absentDeletionIssue("objectTypes", "object_type", "Object type", objectTypeId, scope));
-  }
-
-  const dependencyScope = projectDependencyScope(targetScope);
-  const removedLinkIds = new Set<string>();
-  candidate.links = candidate.links.filter((link) => {
-    const remove = targetObjectType
-      ? ontologyLinkReferencesObjectType(targetObjectType, link)
-      : link.from === objectTypeId || link.to === objectTypeId;
-    const removeInScope = remove && dependencyScopeMatches(link, dependencyScope);
-    if (removeInScope) removedLinkIds.add(link.id);
-    return !removeInScope;
-  });
-
-  const removedQueryPatternIds = new Set<string>();
-  candidate.queryPatterns = candidate.queryPatterns.filter((pattern) => {
-    const startsAtDeletedObject = targetObjectType
-      ? pattern.startTypes.some((startType) => ontologyObjectTypeMatchesEndpoint(targetObjectType, startType))
-      : pattern.startTypes.includes(objectTypeId);
-    const remove = startsAtDeletedObject || pattern.traverses.some((linkId) => removedLinkIds.has(linkId));
-    const removeInScope = remove && dependencyScopeMatches(pattern, dependencyScope);
-    if (removeInScope) removedQueryPatternIds.add(pattern.id);
-    return !removeInScope;
-  });
+  const deletedObjectTypeId = targetObjectType.id;
+  const { links, queryPatterns, linkIds: removedLinkIds } = objectTypeDeletionDependencies(candidate, targetObjectType);
+  const removedLinks = new Set(links);
+  const removedPatterns = new Set(queryPatterns);
+  const removedQueryPatternIds = new Set(queryPatterns.map(pattern => pattern.id));
+  candidate.objectTypes = candidate.objectTypes.filter(item => item !== targetObjectType);
+  candidate.links = candidate.links.filter(link => !removedLinks.has(link));
+  candidate.queryPatterns = candidate.queryPatterns.filter(pattern => !removedPatterns.has(pattern));
 
   if (removedLinkIds.size || removedQueryPatternIds.size) {
     issues.push(issue(

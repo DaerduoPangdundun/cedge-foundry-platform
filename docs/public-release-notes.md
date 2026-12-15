@@ -4,6 +4,10 @@ See the [installation guide](deployment/en-US/source-deployment.md) and [license
 
 ## 2026-12-15
 
+- Mirror workers match the complete synchronization identity before resuming a checkpoint. Replaced or ambiguous jobs cannot inherit a bound cursor.
+- Concurrent job workers merge only the projects they processed into the latest scheduling history under the same transaction lock.
+- Ontology deletion previews and published changes use the same dependency rules. Exact object type IDs take precedence over display names, and replacing a binding retains the deletion marker for the old binding.
+
 - Idle schedulers leave shared project history untouched. Repeated worker polls no longer rewrite identical execution definitions. Explicit timestamp and definition changes still take effect.
 
 - The strict projection check now verifies older mirror events as well as the latest views. It reports missing journal records, unreadable references, and invalid inline events separately.

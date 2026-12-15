@@ -24,6 +24,7 @@ import type { DataConnectionService } from "../service_contract.js";
 import type { DataConnectionBackgroundScopeReader, DataConnectionSourceMirrorCheckpointCursor } from "../storage/data_connection_audit_persistence.js";
 import type { DataConnectionSourceMirrorStore } from "../storage/source_mirror_store.js";
 import { nextDataConnectionCadenceRunAt } from "./cadence.js";
+import { dataConnectionMirrorId, dataConnectionMirrorIdPrefix } from "./materialization_identity.js";
 import { createDataConnectionBackgroundScopeBatch, DATA_CONNECTION_BACKGROUND_SCOPE_CONCURRENCY } from "./background_scope_batches.js";
 
 const DATA_CONNECTION_AREA = "data-connection";
@@ -180,7 +181,7 @@ export async function drainDataConnectionSourceMirrorCheckpoints(
       }
       const sync = findCheckpointSync(registry, claimed);
       if (!sync) {
-        const diagnostics = [`No Data Connection sync matches source mirror checkpoint ${claimed.checkpointId}.`];
+        const diagnostics = [`Could not resolve a unique Data Connection sync for source mirror checkpoint ${claimed.checkpointId}.`];
         if (acquired) {
           await resolveFailedReplayCheckpoint(
             sourceMirrorStore, acquired, undefined, undefined, diagnostics, clock().toISOString(), filters
@@ -646,6 +647,14 @@ function findCheckpointSync(
   checkpoint: DataConnectionSourceMirrorCheckpointRecord
 ): DataConnectionSync | undefined {
   const sourceSyncs = registry.syncs.filter((sync) => sync.sourceId === checkpoint.sourceId);
+  // A published mirror binds the cursor to one sync. Both source and sync IDs
+  // may contain colons, so match the full writer identity before legacy lookup.
+  if (checkpoint.mirrorId.startsWith(dataConnectionMirrorIdPrefix(checkpoint))) {
+    const matches = sourceSyncs.filter((sync) =>
+      sync.id.trim() && dataConnectionMirrorId(checkpoint, sync.id) === checkpoint.mirrorId
+    );
+    return matches.length === 1 ? matches[0] : undefined;
+  }
   return sourceSyncs.find((sync) => syncIdMatchesCheckpoint(sync, checkpoint))
     ?? sourceSyncs.find((sync) => syncMatchesCheckpoint(sync, checkpoint))
     ?? (sourceSyncs.length === 1 ? sourceSyncs[0] : undefined);

@@ -6,7 +6,8 @@ import type {
   PlatformOntologyDefinitionType
 } from "../../../ontology/storage/platform_ontology_definition_persistence.js";
 import { ontologyDefinitionScopeIdentity } from "../../../ontology/storage/platform_ontology_definition_persistence.js";
-import { isExactlyScopedOntologyDeletion } from "../../../ontology/promotion/platform_ontology_promotion_apply.js";
+import { isExactlyScopedOntologyDeletion, isOntologyDefinitionDeletionPayload } from "../../../ontology/promotion/platform_ontology_promotion_apply.js";
+import { projectScopeMatches } from "../../../ontology/promotion/platform_ontology_promotion_validation_payload.js";
 import type { PlatformPersistenceWriteOperation } from "../../../core/persistence/platform_persistence_service.js";
 import { persistenceNamespace } from "../../../core/persistence/platform_persistence_helpers.js";
 import type { PlatformStorageOptions } from "../../../core/persistence/platform_storage.js";
@@ -158,25 +159,22 @@ export function foundryConfigOntologyDefinitionProjectionOperation(
       definitions.push(projectionDefinition("object_type", id, draft.payload, draftScope));
     }
   } else {
-    const projectedIds = new Map<PlatformOntologyDefinitionType, Set<string>>();
-    for (const { key, definitionType } of ONTOLOGY_PAYLOAD_KEYS) {
+    const deletionScope = projectScopeFields(draft.payload, draftScope);
+    for (const { key, definitionType, idCollectionKey, singularKey } of ONTOLOGY_PAYLOAD_KEYS) {
+      const coveredDeletes = new Set<string>();
       for (const payload of recordArray(draft.payload[key])) {
         const id = definitionId(payload);
         if (!id) continue;
-        let ids = projectedIds.get(definitionType);
-        if (!ids) {
-          ids = new Set<string>();
-          projectedIds.set(definitionType, ids);
+        const definition = projectionDefinition(definitionType, id, payload, deletionScope);
+        definitions.push(definition);
+        // A replacement in another binding must not suppress the old binding's tombstone.
+        if ((definitionType !== "object_type" && definitionType !== "link")
+          || isOntologyDefinitionDeletionPayload(payload) || projectScopeMatches(definition, deletionScope)) {
+          coveredDeletes.add(id);
         }
-        ids.add(id);
-        definitions.push(projectionDefinition(definitionType, id, payload, projectScopeFields(draft.payload, draftScope)));
       }
-    }
-    const deletionScope = projectScopeFields(draft.payload, draftScope);
-    for (const { key, definitionType, idCollectionKey, singularKey } of ONTOLOGY_PAYLOAD_KEYS) {
-      const ids = projectedIds.get(definitionType) ?? new Set<string>();
       for (const id of deletedDefinitionIds(draft.payload, key, idCollectionKey, singularKey)) {
-        if (ids.has(id)) continue;
+        if (coveredDeletes.has(id)) continue;
         definitions.push(projectionDefinition(definitionType, id, { id, operation: "delete", deleted: true }, deletionScope));
       }
     }

@@ -50,6 +50,7 @@ export interface PlatformAgentJobSchedulerOptions {
 export interface PlatformAgentJobSchedulerFairnessStore {
   loadRecentProjectIds(): Promise<string[]>;
   saveRecentProjectIds(projectIds: string[]): Promise<void>;
+  advanceRecentProjectIds?(snapshot: string[], processedProjectIds: string[]): Promise<string[]>;
 }
 
 export interface PlatformAgentJobSchedulerTimer {
@@ -218,21 +219,38 @@ export function createPlatformAgentPersistenceJobSchedulerFairnessStore(
   key = DEFAULT_AGENT_JOB_SCHEDULER_FAIRNESS_KEY,
   tenant: PlatformTenantScope = {}
 ): PlatformAgentJobSchedulerFairnessStore {
+  async function save(projectIds: string[], processedProjectIds?: string[]): Promise<string[]> {
+    const record: PlatformAgentJobSchedulerFairnessStateRecord = {
+      ...tenant,
+      namespace,
+      key,
+      recentProjectIds: normalizeRecentProjectIds(projectIds),
+      updatedAt: new Date().toISOString()
+    };
+    if (!processedProjectIds) {
+      await persistence.saveAgentJobSchedulerFairnessState(record);
+      return record.recentProjectIds;
+    }
+    // The proposed window has last-use order. Replaying its untouched prefix
+    // could displace projects another worker just added or revive evicted ones.
+    const processed = new Set(processedProjectIds);
+    const additions = record.recentProjectIds.filter(id => processed.has(id));
+    let committed = record.recentProjectIds;
+    await persistence.saveAgentJobSchedulerFairnessState(record, current => {
+      committed = normalizeRecentProjectIds([...current, ...additions]);
+      return committed;
+    });
+    return committed;
+  }
   return {
     async loadRecentProjectIds() {
       const state = await persistence.loadAgentJobSchedulerFairnessState(namespace, key, tenant);
       return normalizeRecentProjectIds(state?.recentProjectIds ?? []);
     },
     async saveRecentProjectIds(projectIds) {
-      const record: PlatformAgentJobSchedulerFairnessStateRecord = {
-        ...tenant,
-        namespace,
-        key,
-        recentProjectIds: normalizeRecentProjectIds(projectIds),
-        updatedAt: new Date().toISOString()
-      };
-      await persistence.saveAgentJobSchedulerFairnessState(record);
-    }
+      await save(projectIds);
+    },
+    advanceRecentProjectIds: save
   };
 }
 
@@ -276,7 +294,7 @@ export function createPlatformAgentJobScheduler(
   const localRecentProjectIds: string[] = [];
   let statusRecentProjectIds: string[] = [];
   const sharedFairnessStore = Boolean(options.fairnessStore);
-  const fairnessStore = options.fairnessStore ?? {
+  const fairnessStore: PlatformAgentJobSchedulerFairnessStore = options.fairnessStore ?? {
     async loadRecentProjectIds() {
       return localRecentProjectIds;
     },
@@ -337,7 +355,7 @@ export function createPlatformAgentJobScheduler(
         }
       );
       const executions: PlatformAgentJobExecutionResponse[] = [];
-      const recentProjectIds = normalizeRecentProjectIds(await fairnessStore.loadRecentProjectIds());
+      let recentProjectIds = normalizeRecentProjectIds(await fairnessStore.loadRecentProjectIds());
       statusRecentProjectIds = [...recentProjectIds];
       const startedWithRecentProjectIds = [...recentProjectIds];
       const seenProjectIds = new Set<string>(options.filters?.projectId ? [] : recentProjectIds);
@@ -387,7 +405,11 @@ export function createPlatformAgentJobScheduler(
       }
       // An idle worker can finish after another worker has advanced the shared history.
       if (processedProjectIds.length) {
-        await fairnessStore.saveRecentProjectIds(recentProjectIds);
+        if (fairnessStore.advanceRecentProjectIds) {
+          recentProjectIds = await fairnessStore.advanceRecentProjectIds(recentProjectIds, processedProjectIds);
+        } else {
+          await fairnessStore.saveRecentProjectIds(recentProjectIds);
+        }
       }
       statusRecentProjectIds = [...recentProjectIds];
       lastFairnessTick = {
