@@ -323,22 +323,26 @@ const scopedDatasetKernelHeadsSql = `select *
          and ($3::text is null or namespace = $3)`;
 
 function currentDatasetKernelMirrorProofsSql(page = false) {
-  // Count all proofs, but avoid materializing the inline business payloads.
-  // Runtime replay only needs compact references to the Mirror journal.
+  // Decode once per matching proof. OFFSET 0 keeps PostgreSQL from inlining
+  // the JSON expression in every scope check and journal comparison.
   return `select proof.organization_id, proof.space_id, proof.namespace, proof.primitive_id, heads.dataset_id,
               heads.dataset_scope, heads.dataset_transaction_id, heads.projection_status, proof.primitive_type, proof.payload_source_provider,
-              proof.payload ? 'dataConnectionRowEventReference' as journal_reference,
-              case when proof.payload ? 'dataConnectionRowEventReference' then proof.payload end as payload
+              decoded.payload ? 'dataConnectionRowEventReference' as journal_reference,
+              case when decoded.payload ? 'dataConnectionRowEventReference' then decoded.payload end as payload
        from scoped_heads heads
        join platform_dataset_kernel_primitives proof
          on (proof.organization_id, proof.space_id, proof.namespace, proof.payload_dataset_id,
              proof.payload_transaction_id, proof.payload_source_provider) =
             (heads.organization_id, heads.space_id, heads.namespace, heads.dataset_id,
              heads.dataset_transaction_id, heads.provider)
-        and public.platform_dataset_kernel_dataset_scope(proof.payload -> 'dataset') = heads.dataset_scope
+       cross join lateral (
+         select jsonb_extract_path(proof.payload, variadic array[]::text[]) as payload
+         offset 0
+       ) decoded
        where heads.provider = 'data_connection_mirror'
+         and public.platform_dataset_kernel_dataset_scope(decoded.payload -> 'dataset') = heads.dataset_scope
          and proof.primitive_type = 'platform_storage_kernel.primitive.row_event'
-       ${page ? `and proof.payload ? 'dataConnectionRowEventReference'
+       ${page ? `and decoded.payload ? 'dataConnectionRowEventReference'
        and ($4::text is null or (proof.namespace, proof.primitive_id) > ($4, $5::text))
        order by proof.namespace, proof.primitive_id
        limit $6` : ""}`;
@@ -389,31 +393,34 @@ export async function verifyDatasetKernelMirrorReplay(client, options, hydrateRo
 async function loadDatasetKernelProjectionIntegrity(client, options) {
   const result = await client.query(
     `with projection_records as materialized (
-       -- Resolve only the scoped ledger keys. Expanding all stored payloads here
-       -- also reconstructs unrelated configuration drafts before the ledger join.
-       with scoped_records as materialized (
-         select t.transaction_seq, t.created_at, t.organization_id, t.space_id, t.namespace, t.transaction_id,
-                coalesce(t.payload, (
-                  select stored.payload
-                  from platform_transaction_payload_records stored
-                  where (stored.organization_id, stored.space_id, stored.namespace, stored.payload_digest) =
-                        (t.organization_id, t.space_id, t.namespace, t.payload_digest)
-                )) as payload
-         from platform_transactions t
-         where t.organization_id = $1 and t.space_id = $2
-           and ($3::text is null or t.namespace = $3)
-           and t.area = 'dataset-kernel' and t.stream = 'write-projections'
-       )
-       select transaction_seq, created_at, organization_id, space_id, namespace,
-              transaction_id, payload, payload #>> '{dataset,datasetId}' as dataset_id,
-              public.platform_dataset_kernel_dataset_scope(payload #> '{dataset}') as dataset_scope
-       from scoped_records
-       where nullif(payload #>> '{dataset,datasetId}', '') is not null
-         and nullif(payload #>> '{transaction,transactionId}', '') is not null
-         and nullif(payload ->> 'provider', '') is not null
-         and payload ->> 'rowEventCount' ~ '^[0-9]+$'
-         and payload ->> 'projectionStatus' in ('ready', 'blocked')
-         and jsonb_typeof(payload #> '{dataset}') = 'object'
+       -- Resolve scoped ledger keys once, then retain just the fields needed
+       -- to validate heads. Keep both inline and externally stored payloads.
+       select t.transaction_seq, t.created_at, t.organization_id, t.space_id, t.namespace, t.transaction_id,
+              ledger.body #>> '{dataset,datasetId}' as dataset_id,
+              public.platform_dataset_kernel_dataset_scope(ledger.body #> '{dataset}') as dataset_scope,
+              ledger.body -> 'dataset' as dataset, ledger.body ->> 'provider' as provider,
+              ledger.body #>> '{transaction,transactionId}' as dataset_transaction_id,
+              ledger.body ->> 'rowEventCount' as row_event_count,
+              ledger.body ->> 'projectionStatus' as projection_status
+       from platform_transactions t
+       cross join lateral (
+         select jsonb_extract_path(coalesce(t.payload, (
+           select stored.payload
+           from platform_transaction_payload_records stored
+           where (stored.organization_id, stored.space_id, stored.namespace, stored.payload_digest) =
+                 (t.organization_id, t.space_id, t.namespace, t.payload_digest)
+         )), variadic array[]::text[]) as body
+         offset 0
+       ) ledger
+       where t.organization_id = $1 and t.space_id = $2
+         and ($3::text is null or t.namespace = $3)
+         and t.area = 'dataset-kernel' and t.stream = 'write-projections'
+         and nullif(ledger.body #>> '{dataset,datasetId}', '') is not null
+         and nullif(ledger.body #>> '{transaction,transactionId}', '') is not null
+         and nullif(ledger.body ->> 'provider', '') is not null
+         and ledger.body ->> 'rowEventCount' ~ '^[0-9]+$'
+         and ledger.body ->> 'projectionStatus' in ('ready', 'blocked')
+         and jsonb_typeof(ledger.body #> '{dataset}') = 'object'
      ), latest as materialized (
        select distinct on (organization_id, space_id, namespace, dataset_id, dataset_scope)
               organization_id, space_id, namespace, dataset_id, dataset_scope, transaction_seq
@@ -421,10 +428,13 @@ async function loadDatasetKernelProjectionIntegrity(client, options) {
        order by organization_id, space_id, namespace, dataset_id, dataset_scope, transaction_seq desc
      ), scoped_heads as materialized (
        ${scopedDatasetKernelHeadsSql}
-     ), governance_gaps as materialized (
-       -- A healthy head and a matching schema digest are insufficient if a
-       -- different publication overwrote the review evidence in the store.
-       select h.transaction_seq
+     ), governance_targets as materialized (
+       -- Under RLS, extract the lookup key before joining governance records.
+       -- A computed join key can otherwise force a scan of all governance rows
+       -- for each head, repeatedly decompressing the transaction payload.
+       select h.organization_id, h.space_id, h.namespace, h.transaction_seq,
+              tx.payload #>> '{schemaGovernance,recordId}' as record_id,
+              tx.payload -> 'schemaGovernance' as expected
        from scoped_heads h
        left join platform_dataset_kernel_primitives tx
          on (tx.organization_id, tx.space_id, tx.namespace, tx.payload_dataset_id,
@@ -432,32 +442,24 @@ async function loadDatasetKernelProjectionIntegrity(client, options) {
             (h.organization_id, h.space_id, h.namespace, h.dataset_id, h.dataset_transaction_id, h.provider)
         and tx.primitive_type = 'platform_storage_kernel.primitive.dataset_transaction'
         and public.platform_dataset_kernel_dataset_scope(tx.payload -> 'dataset') = h.dataset_scope
+       where h.projection_status = 'ready'
+     ), governance_gaps as materialized (
+       select target.transaction_seq
+       from governance_targets target
        left join platform_dataset_kernel_primitives governance
          on (governance.organization_id, governance.space_id, governance.namespace, governance.payload_record_id) =
-            (h.organization_id, h.space_id, h.namespace, tx.payload #>> '{schemaGovernance,recordId}')
+            (target.organization_id, target.space_id, target.namespace, target.record_id)
         and governance.primitive_type = 'platform_storage_kernel.primitive.schema_governance'
-       where h.projection_status = 'ready'
-       group by h.transaction_seq
+       group by target.transaction_seq
        having count(*) <> 1 or bool_or(governance.payload is null
-         or governance.payload is distinct from (tx.payload -> 'schemaGovernance'))
-     ), current_mirror_proofs as materialized (
+         or governance.payload is distinct from target.expected)
+     ), current_mirror_proofs as not materialized (
        ${currentDatasetKernelMirrorProofsSql()}
-     ), mirror_proof_counts as (
-       select organization_id, space_id, namespace, dataset_id, dataset_scope, dataset_transaction_id,
-              count(*) as actual
-       from current_mirror_proofs
-       group by organization_id, space_id, namespace, dataset_id, dataset_scope, dataset_transaction_id
-     ), mirror_count_gaps as materialized (
-       select heads.row_event_count - coalesce(counts.actual, 0) as delta
-       from scoped_heads heads
-       left join mirror_proof_counts counts
-         using (organization_id, space_id, namespace, dataset_id, dataset_scope, dataset_transaction_id)
-       where heads.provider = 'data_connection_mirror'
-         and heads.row_event_count <> coalesce(counts.actual, 0)
-     ), mirror_journal_gaps as materialized (
-       select proof.namespace, proof.dataset_id, proof.dataset_scope, count(*)::bigint as missing_references
-       from current_mirror_proofs proof
-       where proof.journal_reference and not exists (
+     ), mirror_evidence as materialized (
+       -- Reuse the scoped keys and verdicts, not the decoded row payloads.
+       select proof.organization_id, proof.space_id, proof.namespace, proof.dataset_id,
+              proof.dataset_scope, proof.dataset_transaction_id, proof.journal_reference,
+              proof.journal_reference and not exists (
          select 1
          from platform_data_connection_mirror_generations generation
          -- Resolve each retained generation before probing its full event primary key.
@@ -503,8 +505,24 @@ async function loadDatasetKernelProjectionIntegrity(client, options) {
              nullif(source_event.event_payload ->> 'projectId', ''), nullif(source_event.event_payload ->> 'resourceId', ''),
              nullif(source_event.event_payload ->> 'resourceType', ''), nullif(source_event.event_payload ->> 'targetObjectTypeId', '')
            )
-       )
-       group by proof.namespace, proof.dataset_id, proof.dataset_scope
+       ) as missing
+       from current_mirror_proofs proof
+     ), mirror_proof_counts as (
+       select organization_id, space_id, namespace, dataset_id, dataset_scope, dataset_transaction_id,
+              count(*) as actual
+       from mirror_evidence
+       group by organization_id, space_id, namespace, dataset_id, dataset_scope, dataset_transaction_id
+     ), mirror_count_gaps as materialized (
+       select heads.row_event_count - coalesce(counts.actual, 0) as delta
+       from scoped_heads heads
+       left join mirror_proof_counts counts
+         using (organization_id, space_id, namespace, dataset_id, dataset_scope, dataset_transaction_id)
+       where heads.provider = 'data_connection_mirror'
+         and heads.row_event_count <> coalesce(counts.actual, 0)
+     ), mirror_journal_gaps as materialized (
+       select namespace, dataset_id, dataset_scope, count(*)::bigint as missing_references
+       from mirror_evidence where missing
+       group by namespace, dataset_id, dataset_scope
      )
      select exists (
               select 1 from pg_constraint
@@ -537,11 +555,11 @@ async function loadDatasetKernelProjectionIntegrity(client, options) {
                 and records.transaction_seq = heads.transaction_seq
                 and records.created_at = heads.created_at
               where heads.ledger_transaction_id is distinct from records.transaction_id
-                 or heads.dataset is distinct from records.payload #> '{dataset}'
-                 or heads.provider is distinct from records.payload ->> 'provider'
-                 or heads.dataset_transaction_id is distinct from records.payload #>> '{transaction,transactionId}'
-                 or heads.row_event_count is distinct from (records.payload ->> 'rowEventCount')::bigint
-                 or heads.projection_status is distinct from records.payload ->> 'projectionStatus') as mismatched_heads,
+                 or heads.dataset is distinct from records.dataset
+                 or heads.provider is distinct from records.provider
+                 or heads.dataset_transaction_id is distinct from records.dataset_transaction_id
+                 or heads.row_event_count is distinct from records.row_event_count::bigint
+                 or heads.projection_status is distinct from records.projection_status) as mismatched_heads,
             (select count(*)::bigint
                from scoped_heads heads
               where not exists (
@@ -554,8 +572,8 @@ async function loadDatasetKernelProjectionIntegrity(client, options) {
                   and records.created_at = heads.created_at
                   and records.transaction_id = heads.ledger_transaction_id
               )) as orphan_heads,
-            (select count(*) from current_mirror_proofs where journal_reference) as mirror_references,
-            (select count(*) from current_mirror_proofs where not journal_reference) as mirror_inline_events,
+            (select count(*) from mirror_evidence where journal_reference) as mirror_references,
+            (select count(*) from mirror_evidence where not journal_reference) as mirror_inline_events,
             (select count(*) from mirror_count_gaps) as mirror_heads_with_proof_count_mismatch,
             (select coalesce(sum(delta), 0)::bigint from mirror_count_gaps where delta > 0) as missing_mirror_proofs,
             (select coalesce(sum(-delta), 0)::bigint from mirror_count_gaps where delta < 0) as excess_mirror_proofs,

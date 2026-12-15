@@ -2,8 +2,26 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import pg from "pg";
+import {
+  projectFileManifestRetentionId,
+  projectFileSharedContentArchiveAvailable
+} from "./foundry_platform_db_retention_project_files.mjs";
+import { mirrorJournalProofMatchSql } from "./foundry_platform_db_retention_mirror.mjs";
+import {
+  agentSessionDetailEventSql,
+  agentSessionDetailRetentionId,
+  agentUnusedSessionDetailPredicate
+} from "./foundry_platform_db_retention_agent_sessions.mjs";
+import {
+  mcpExpiredResultBindingPredicate, mcpResultBindingRetentionId, resolveMcpResultBindingRetentionDefinition
+} from "./foundry_platform_db_retention_mcp_result_bindings.mjs";
+import { discoverableCadHistoryResult, toolResultHasMcpBinding, toolResultHasReference, transientMcpToolResult } from "./foundry_platform_db_retention_tool_results.mjs";
 
 import { resolveRepoRoot } from "./check_foundry_platform_db_schema.mjs";
+import {
+  dataConnectionRetentionDaysForFamily,
+  dataConnectionRetentionScopeSql
+} from "../storage/data_connection_retention_policy.mjs";
 import {
   foundryPlatformMaintenanceDatabaseUrlRequirement,
   resolveFoundryPlatformMaintenanceDatabaseUrl
@@ -13,20 +31,365 @@ const { Pool } = pg;
 
 export const defaultRetentionProbeTimeoutMs = 2_000;
 export const defaultExactRetentionProbeTimeoutMs = 30_000;
+const projectionScopeMigration = "40_base_database_storage_and_queries_public_v1.sql";
+const agentRunToolResultReferenceMigration = "100_agent_run_tool_result_references_public_v1.sql";
+const mirrorPrimitiveRetentionId = "data-connection-dataset-kernel-superseded-primitives";
+const transientMcpRetentionPredicate = `not ${toolResultHasReference} and not ${toolResultHasMcpBinding} and ${transientMcpToolResult} is true`;
+const decodedPayloadProbes = new Set([
+  "tool-results", "transient-mcp-tool-results", mirrorPrimitiveRetentionId,
+  "marketplace-dataset-kernel-superseded-lineage"
+]);
+
+const mirrorGenerationHasNoActiveProof = `not exists (
+  select 1 from platform_dataset_kernel_primitives view_proof
+  where (view_proof.organization_id, view_proof.space_id, view_proof.namespace) =
+        ({target}.organization_id, {target}.space_id, {target}.namespace)
+    and view_proof.primitive_type = 'platform_storage_kernel.primitive.active_view'
+    and view_proof.payload_dataset_id = {target}.target_dataset_id
+    and view_proof.payload_transaction_id = {target}.run_id
+) and not exists (
+  select 1 from platform_dataset_kernel_projection_heads projection_head
+  where (projection_head.organization_id, projection_head.space_id, projection_head.namespace,
+         projection_head.dataset_id, projection_head.dataset_transaction_id) =
+        ({target}.organization_id, {target}.space_id, {target}.namespace,
+         {target}.target_dataset_id, {target}.run_id)
+)`;
+
+// A retained Dataset Kernel proof can address a journal in another namespace
+// or an earlier run. Release that proof before archiving its journal generation.
+// Drive a point lookup in the journal for each relevant proof instead of
+// rescanning the generation's events for every proof.
+const mirrorGenerationHasNoJournalReferences = `not exists (
+  select 1 from platform_dataset_kernel_primitives proof
+  where (proof.organization_id, proof.space_id,
+         coalesce(proof.payload #>> '{dataConnectionRowEventReference,namespace}', proof.namespace),
+         proof.payload #>> '{source,mirrorId}') =
+        ({target}.organization_id, {target}.space_id, {target}.namespace, {target}.mirror_id)
+    and proof.primitive_type = 'platform_storage_kernel.primitive.row_event'
+    and proof.payload_source_provider = 'data_connection_mirror'
+    and exists (
+      select 1 from platform_data_connection_mirror_generation_events source_event
+      where (source_event.organization_id, source_event.space_id, source_event.namespace,
+             source_event.mirror_id, source_event.generation_id, source_event.event_id) =
+            ({target}.organization_id, {target}.space_id, {target}.namespace, {target}.mirror_id,
+             {target}.generation_id, proof.payload #>> '{dataConnectionRowEventReference,eventId}')
+        and ${mirrorJournalProofMatchSql}
+      offset 0
+    )
+)`;
+
+// Legacy imports can replay a compact proof from an immutable imported row and its original sync snapshot.
+const mirrorGenerationHasNoImportedRowReferences = `({target}.generation_id not like 'legacy-import:%' or not exists (
+  select 1 from platform_data_connection_mirror_generation_rows imported
+  join platform_dataset_kernel_primitives proof
+    on (proof.organization_id, proof.space_id,
+        coalesce(proof.payload #>> '{dataConnectionRowEventReference,namespace}', proof.namespace),
+        proof.payload #>> '{source,mirrorId}', proof.payload #>> '{dataConnectionRowEventReference,eventId}') =
+       (imported.organization_id, imported.space_id, imported.namespace, imported.mirror_id, imported.latest_event_id)
+   and proof.primitive_type = 'platform_storage_kernel.primitive.row_event'
+   and proof.payload_source_provider = 'data_connection_mirror'
+   and proof.payload #>> '{dataConnectionRowEventReference,kind}' = 'platform_dataset_kernel_data_connection_row_event_reference'
+  where (imported.organization_id, imported.space_id, imported.namespace, imported.mirror_id, imported.generation_id) =
+        ({target}.organization_id, {target}.space_id, {target}.namespace, {target}.mirror_id, {target}.generation_id)
+))`;
+
+// The default file branch maintained by the native writer is "master".
+const projectFileDefaultBranch = "master";
+
+function projectFileResourceMatches(alias) {
+  return `(${alias}.organization_id, ${alias}.space_id, ${alias}.namespace,
+          ${alias}.project_id, ${alias}.resource_id) =
+         ({target}.organization_id, {target}.space_id, {target}.namespace,
+          {target}.project_id, {target}.resource_id)`;
+}
+
+function projectFileReplayBoundary(committedAt, transactionId) {
+  return `select reset.committed_at, reset.transaction_id, reset.transaction_type, reset.file_count
+    from platform_project_resource_file_transactions reset
+    where ${projectFileResourceMatches("reset")}
+      and reset.status = 'committed'
+      and reset.transaction_type in ('SNAPSHOT', 'DELETE')
+      and (reset.committed_at, reset.transaction_id) <= (${committedAt}, ${transactionId})
+    order by reset.committed_at desc, reset.transaction_id desc
+    limit 1`;
+}
+
+const projectFileReplayBoundaryIsIncomplete = `boundary.transaction_id is null
+  or (boundary.transaction_type = 'DELETE' and boundary.file_count <> 0)
+  or boundary.file_count <> (
+    select count(*) from platform_project_resource_file_manifests reset_manifest
+    where ${projectFileResourceMatches("reset_manifest")}
+      and reset_manifest.transaction_id = boundary.transaction_id
+      and reset_manifest.transaction_committed_at = boundary.committed_at
+  )`;
+
+function projectFileHistoryIsSuperseded(timeColumn) {
+  const candidate = `({target}.${timeColumn}, {target}.transaction_id)`;
+  return `exists (
+    select 1 from platform_project_resource_file_branches current_branch
+    where ${projectFileResourceMatches("current_branch")}
+      and current_branch.branch_name = '${projectFileDefaultBranch}'
+      and current_branch.transaction_id is not null
+      and current_branch.transaction_committed_at is not null
+  ) and not exists (
+    select 1 from platform_project_resource_file_branches branch
+    left join platform_project_resource_file_transactions head
+      on ${projectFileResourceMatches("head")}
+      and head.transaction_id = branch.transaction_id
+      and head.committed_at = branch.transaction_committed_at
+      and head.status = 'committed'
+    left join lateral (
+      ${projectFileReplayBoundary("branch.transaction_committed_at", "branch.transaction_id")}
+    ) boundary on true
+    where ${projectFileResourceMatches("branch")}
+      and (branch.transaction_id is not null or branch.transaction_committed_at is not null)
+      and (
+        head.transaction_id is null or ${projectFileReplayBoundaryIsIncomplete}
+        or (
+          (branch.branch_name = '${projectFileDefaultBranch}' or ${candidate} <= (branch.transaction_committed_at, branch.transaction_id))
+          and ${candidate} >= (boundary.committed_at, boundary.transaction_id)
+        )
+      )
+  )`;
+}
+
+// A retired transaction can be pruned before its manifests. Its exact writer
+// receipt still identifies the committed transaction for the later batch.
+const projectFileManifestHasCommittedTransaction = `coalesce((
+  select manifest_transaction.status = 'committed'
+  from platform_project_resource_file_transactions manifest_transaction
+  where ${projectFileResourceMatches("manifest_transaction")}
+    and manifest_transaction.transaction_id = {target}.transaction_id
+    and manifest_transaction.committed_at = {target}.transaction_committed_at
+), exists (
+  select 1 from platform_project_resource_file_transaction_refs transaction_ref
+  where ${projectFileResourceMatches("transaction_ref")}
+    and transaction_ref.transaction_id = {target}.transaction_id
+    and transaction_ref.transaction_committed_at = {target}.transaction_committed_at
+))`;
+
+function jsonbArrayOrEmpty(value) {
+  return `case when jsonb_typeof(${value}) = 'array' then ${value} else '[]'::jsonb end`;
+}
+
+function jsonbNonblankText(value) {
+  return `jsonb_typeof(${value}) = 'string' and nullif(btrim(${value} #>> '{}'), '') is not null`;
+}
+
+function projectFileHistoryHasNoPublicationPin(timeColumn) {
+  const metadata = "(application.body -> 'metadata')";
+  const current = `${metadata} -> 'freeApplicationPublication'`;
+  const history = `${metadata} -> 'freeApplicationPublicationHistory'`;
+  const candidate = `({target}.${timeColumn}, {target}.transaction_id)`;
+  // The canonical head stores the current binding and live history receipts. Archived resources can be restored.
+  // An unresolved receipt protects the resource because the missing endpoint cannot bound its replay window.
+  return `not exists (
+    select 1 from platform_resources application
+    where (application.organization_id, application.space_id, application.namespace, application.project_id) =
+          ({target}.organization_id, {target}.space_id, {target}.namespace, {target}.project_id)
+      and application.resource_id = 'project-resource/' || {target}.project_id || '/' || {target}.resource_id
+      and application.kind_id = 'platform.project-resource'
+      and application.status <> 'deleted'
+      and application.body ->> 'resourceType' = 'runtime-free-application'
+      and (
+        coalesce(jsonb_typeof(${metadata}), 'null') not in ('object', 'null')
+        or coalesce(jsonb_typeof(${history}), 'null') not in ('array', 'null')
+        or exists (
+          select 1
+          from (
+            select ${current} as receipt where jsonb_typeof(${current}) <> 'null'
+            union all
+            select receipt from jsonb_array_elements(${jsonbArrayOrEmpty(history)}) history(receipt)
+          ) publication
+          cross join lateral (values
+            (publication.receipt -> 'sourceTransactionId', false),
+            (publication.receipt #> '{artifact,transactionId}', true)
+          ) pin(transaction_id_json, is_artifact)
+          left join platform_project_resource_file_transaction_refs pin_receipt
+            on ${projectFileResourceMatches("pin_receipt")}
+            and pin_receipt.transaction_id = pin.transaction_id_json #>> '{}'
+          left join lateral (
+            select min(tx.committed_at) as committed_at
+            from platform_project_resource_file_transactions tx
+            where ${projectFileResourceMatches("tx")}
+              and tx.transaction_id = pin_receipt.transaction_id and tx.status = 'committed'
+            having count(*) = 1
+          ) pin_head on true
+          left join lateral (
+            ${projectFileReplayBoundary("pin_head.committed_at", "pin_receipt.transaction_id")}
+          ) boundary on true
+          where (${jsonbNonblankText("pin.transaction_id_json")}) is not true
+            or pin_head.committed_at is null
+            or pin_head.committed_at is distinct from pin_receipt.transaction_committed_at
+            or ${projectFileReplayBoundaryIsIncomplete}
+            or ${candidate} between (boundary.committed_at, boundary.transaction_id)
+                                  and (pin_head.committed_at, pin_receipt.transaction_id)
+            or (pin.is_artifact and not exists (
+              select 1 from platform_project_resource_file_manifests artifact
+              where ${projectFileResourceMatches("artifact")}
+                and artifact.transaction_id = pin_receipt.transaction_id
+                and artifact.transaction_committed_at = pin_head.committed_at
+                and ${jsonbNonblankText("(publication.receipt #> '{artifact,fileId}')")}
+                and jsonb_typeof(publication.receipt #> '{artifact,sha256}') = 'string'
+                and publication.receipt #>> '{artifact,sha256}' ~ '^[a-f0-9]{64}$'
+                and artifact.file_id = publication.receipt #>> '{artifact,fileId}'
+                and artifact.sha256 = publication.receipt #>> '{artifact,sha256}'
+            ))
+            or exists (
+              select 1 from platform_project_resource_file_transaction_refs window_receipt
+              where ${projectFileResourceMatches("window_receipt")}
+                and (window_receipt.transaction_committed_at, window_receipt.transaction_id)
+                    between (boundary.committed_at, boundary.transaction_id)
+                        and (pin_head.committed_at, pin_receipt.transaction_id)
+                and not exists (
+                  select 1 from platform_project_resource_file_transactions window_tx
+                  where ${projectFileResourceMatches("window_tx")}
+                    and window_tx.transaction_id = window_receipt.transaction_id
+                    and window_tx.committed_at = window_receipt.transaction_committed_at
+                    and window_tx.status = 'committed'
+                )
+            )
+        )
+      )
+  )`;
+}
+
+// Keep shared file references protected on paths that cannot archive their bytes.
+// The JSON probe also works against a schema that predates shared content.
+function projectFileManifestHasSharedContent(alias) {
+  return `case when ${alias}.storage_kind = 'postgres-bytea'
+    and not ${alias}.blob_metadata ? 'inlineContentBase64'
+    then to_jsonb(${alias}) ->> 'shared_content_sha256' is not null else false end`;
+}
+
+const projectFileManifestHasNoSharedContent = `not (${projectFileManifestHasSharedContent("{target}")})`;
+const projectFileManifestRetentionPredicate = `${projectFileManifestHasCommittedTransaction}
+  and ${projectFileHistoryIsSuperseded("transaction_committed_at")}
+  and ${projectFileHistoryHasNoPublicationPin("transaction_committed_at")}`;
+const metadataManifestPredicate = `${projectFileManifestRetentionPredicate} and ${projectFileManifestHasNoSharedContent}`;
+
+export function projectFileManifestArchiveDefinition(definition) {
+  return definition.id === projectFileManifestRetentionId
+    ? { ...definition, predicate: projectFileManifestRetentionPredicate }
+    : definition;
+}
+
+const projectFileTransactionHasNoSharedContent = `not exists (
+  select 1 from platform_project_resource_file_manifests shared_manifest
+  where ${projectFileResourceMatches("shared_manifest")}
+    and shared_manifest.transaction_id = {target}.transaction_id
+    and shared_manifest.transaction_committed_at = {target}.committed_at
+    and ${projectFileManifestHasSharedContent("shared_manifest")}
+)`;
+
+function datasetKernelDatasetRefIsKnown(dataset) {
+  const optionalScope = ["projectId", "resourceId", "resourceType", "objectTypeId"]
+    .map((field) => `coalesce(jsonb_typeof(${dataset} -> '${field}'), 'null') in ('string', 'null')`)
+    .join("\n      and ");
+  return `jsonb_typeof(${dataset}) = 'object'
+      and ${jsonbNonblankText(`${dataset} -> 'datasetId'`)}
+      and ${optionalScope}`;
+}
+
+function marketplaceDatasetRefIsKnown(dataset) {
+  return `${datasetKernelDatasetRefIsKnown(dataset)}
+      and (${dataset} ->> 'datasetId' <> 'marketplace-installations'
+        or ${dataset} ->> 'resourceType' = 'marketplace_installation')`;
+}
+
+const mirrorProofDataset = "({target}.payload -> 'dataset')";
+const mirrorProofEventId = "({target}.payload #> '{dataConnectionRowEventReference,eventId}')";
+const mirrorProofSource = "({target}.payload #> '{source,mirrorId}')";
+const mirrorProofHasDurableSuccessor = `
+  ${jsonbNonblankText(mirrorProofSource)}
+  and exists (
+    select 1 from platform_dataset_kernel_projection_heads successor
+    join platform_dataset_kernel_primitives active_view
+      on (active_view.organization_id, active_view.space_id, active_view.namespace,
+          active_view.payload_dataset_id, active_view.payload_transaction_id) =
+         (successor.organization_id, successor.space_id, successor.namespace,
+          successor.dataset_id, successor.dataset_transaction_id)
+     and active_view.primitive_type = 'platform_storage_kernel.primitive.active_view'
+     and ${datasetKernelDatasetRefIsKnown("(active_view.payload -> 'dataset')")}
+     and ${jsonbNonblankText("(active_view.payload -> 'transactionId')")}
+     and public.platform_dataset_kernel_dataset_scope(active_view.payload -> 'dataset') = successor.dataset_scope
+    join platform_dataset_kernel_primitives transaction_proof
+      on (transaction_proof.organization_id, transaction_proof.space_id, transaction_proof.namespace,
+          transaction_proof.payload_dataset_id, transaction_proof.payload_transaction_id) =
+         (successor.organization_id, successor.space_id, successor.namespace,
+          successor.dataset_id, successor.dataset_transaction_id)
+     and transaction_proof.primitive_type = 'platform_storage_kernel.primitive.dataset_transaction'
+     and transaction_proof.payload_source_provider = 'data_connection_mirror'
+     and transaction_proof.payload ->> 'status' = 'committed'
+     and ${datasetKernelDatasetRefIsKnown("(transaction_proof.payload -> 'dataset')")}
+     and public.platform_dataset_kernel_dataset_scope(transaction_proof.payload -> 'dataset') = successor.dataset_scope
+     and transaction_proof.payload #> '{source,mirrorId}' = ${mirrorProofSource}
+    where (successor.organization_id, successor.space_id, successor.namespace,
+           successor.dataset_id, successor.dataset_scope) =
+          ({target}.organization_id, {target}.space_id, {target}.namespace, {target}.payload_dataset_id,
+           public.platform_dataset_kernel_dataset_scope(${mirrorProofDataset}))
+      and successor.provider = 'data_connection_mirror'
+      and successor.projection_status = 'ready'
+      and successor.dataset_transaction_id <> {target}.payload_transaction_id
+      and successor.created_at > greatest({target}.created_at, {target}.updated_at)
+      and active_view.updated_at > greatest({target}.created_at, {target}.updated_at)
+  )`;
+
+function marketplaceDatasetKernelIsSuperseded(dataset, datasetId, referencesTransaction) {
+  const scope = `public.platform_dataset_kernel_dataset_scope(${dataset})`;
+  const activeDataset = "(active_view.payload -> 'dataset')";
+  const activeViewMatches = `(active_view.organization_id, active_view.space_id, active_view.namespace, active_view.payload_dataset_id) =
+          ({target}.organization_id, {target}.space_id, {target}.namespace, ${datasetId})
+        and active_view.primitive_type = 'platform_storage_kernel.primitive.active_view'
+        and public.platform_dataset_kernel_dataset_scope(${activeDataset}) = ${scope}`;
+  return `exists (
+      select 1 from platform_dataset_kernel_primitives active_view
+      where ${activeViewMatches}
+        and ${marketplaceDatasetRefIsKnown(activeDataset)}
+        and ${jsonbNonblankText("(active_view.payload -> 'transactionId')")}
+        and active_view.updated_at > greatest({target}.created_at, {target}.updated_at)
+    )
+    and not exists (
+      select 1 from platform_dataset_kernel_primitives active_view
+      where ${activeViewMatches}
+        and (${referencesTransaction("active_view.payload_transaction_id")})
+    )
+    and not exists (
+      select 1 from platform_dataset_kernel_projection_heads projection_head
+      where (projection_head.organization_id, projection_head.space_id, projection_head.namespace,
+             projection_head.dataset_id, projection_head.dataset_scope) =
+            ({target}.organization_id, {target}.space_id, {target}.namespace, ${datasetId}, ${scope})
+        and (${referencesTransaction("projection_head.dataset_transaction_id")})
+    )`;
+}
+
+const marketplaceLineageUpstream = jsonbArrayOrEmpty("{target}.payload -> 'upstream'");
+const marketplaceLineageDownstream = jsonbArrayOrEmpty("{target}.payload -> 'downstream'");
+
+function marketplaceLineageReferencesTransaction(transactionId) {
+  return `exists (
+      select 1 from jsonb_array_elements(${marketplaceLineageUpstream}) as upstream(source)
+      where upstream.source ->> 'provider' = 'marketplace_installation'
+        and upstream.source ->> 'runId' = ${transactionId}
+    )`;
+}
 
 export const retentionWatchFamilies = [
   {
     id: "tool-results",
     table: "platform_tool_results",
     area: "core-audit",
-    purpose: "full raw tool execution results retained for audit and manual inspection",
+    purpose: "sealed tool results eligible for audit and replay",
     timeColumn: "created_at",
     retentionDays: 90,
+    requiresTable: "platform_tool_result_references",
+    requiresAgentRunToolResultReferences: true,
+    predicate: `not ${toolResultHasReference} and (${discoverableCadHistoryResult}) is not true and ${transientMcpToolResult} is not true`,
     warnRowEstimate: 250_000,
     criticalRowEstimate: 2_500_000,
     partitionRowEstimate: 1_000_000,
-    recommendedAction: "archive exact raw result rows before pruning; retain compact tool_result.created events and agent run summaries",
-    partitionStrategy: "range partition by created_at after sustained volume reaches one million retained results"
+    recommendedAction: "archive exact eligible result rows before pruning and preserve discoverable Free Application history",
+    partitionStrategy: "evaluate tenant-key partitioning while preserving scoped result uniqueness and foreign keys"
   },
   {
     id: "events-ledger",
@@ -35,6 +398,7 @@ export const retentionWatchFamilies = [
     purpose: "append-only platform event stream",
     timeColumn: "created_at",
     retentionDays: 90,
+    predicate: `not (${agentSessionDetailEventSql})`,
     warnRowEstimate: 1_000_000,
     criticalRowEstimate: 10_000_000,
     partitionRowEstimate: 5_000_000,
@@ -42,9 +406,27 @@ export const retentionWatchFamilies = [
     partitionStrategy: "range partition by created_at with tenant/namespace predicates kept in local indexes"
   },
   {
+    id: agentSessionDetailRetentionId,
+    table: "platform_events",
+    area: "agents",
+    purpose: "duplicate session logs and session diagnostics whose Agent run is gone or deleted",
+    timeColumn: "created_at",
+    retentionDays: 0,
+    requiresTable: "platform_execution_records",
+    predicate: agentUnusedSessionDetailPredicate,
+    warnRowEstimate: 1_000_000,
+    criticalRowEstimate: 10_000_000,
+    partitionRowEstimate: 5_000_000,
+    recommendedAction: "archive unused session detail while preserving replay for visible runs and logs without an exact copy",
+    partitionStrategy: "use the existing event partitions and retire only scope-verified session detail"
+  },
+  {
     id: "transaction-ledger",
     table: "platform_transactions",
+    existenceProbeView: "platform_transaction_archive_candidates",
+    unscopedExactProbeFavorsHashJoins: true,
     area: "core-ledger",
+    requiresProjectionScope: true,
     purpose: "append-only transaction and projection stream ledger",
     timeColumn: "created_at",
     retentionDays: 180,
@@ -73,6 +455,21 @@ export const retentionWatchFamilies = [
     partitionChildPrefix: "platform_auth_sessions",
     recommendedAction: "retain active and recently expired sessions, then archive or prune old expired session rows",
     partitionStrategy: "range partition by expires_at so active-session indexes stay narrow while expired history can age out"
+  },
+  {
+    id: mcpResultBindingRetentionId,
+    table: "platform_executions",
+    area: "auth",
+    purpose: "result bindings that can no longer authorize a read after the original MCP credential expires",
+    timeColumn: "finished_at",
+    retentionDays: 0,
+    requiresTable: "platform_execution_records",
+    predicate: mcpExpiredResultBindingPredicate,
+    warnRowEstimate: 250_000,
+    criticalRowEstimate: 2_500_000,
+    partitionRowEstimate: 1_000_000,
+    recommendedAction: "retire only expired MCP result bindings whose matching execution attempt is archived with the binding",
+    partitionStrategy: "retain the scope key for the credential lifetime and retire primary execution and attempt together"
   },
   {
     id: "auth-events",
@@ -105,51 +502,57 @@ export const retentionWatchFamilies = [
   {
     id: "project-file-transactions",
     table: "platform_project_resource_file_transactions",
+    unscopedExactProbeFavorsHashJoins: true,
     area: "project-files",
     purpose: "dataset-style project resource file transaction history",
     timeColumn: "committed_at",
     retentionDays: 180,
-    predicate: "status = 'committed'",
+    requiresTable: "platform_resources",
+    predicate: `{target}.status = 'committed' and ${projectFileHistoryIsSuperseded("committed_at")}
+      and ${projectFileHistoryHasNoPublicationPin("committed_at")} and ${projectFileTransactionHasNoSharedContent}`,
     warnRowEstimate: 250_000,
     criticalRowEstimate: 2_500_000,
     partitionRowEstimate: 1_000_000,
     partitionChildPrefix: "platform_prf_tx",
-    recommendedAction: "compact resources to metadata-only SNAPSHOT manifests, then prune older transaction history",
+    recommendedAction: "archive superseded file transactions after preserving published replay windows and shared content references",
     partitionStrategy: "range partition committed history by committed_at after project/resource compaction is automated"
   },
   {
-    id: "project-file-manifests",
+    id: projectFileManifestRetentionId,
     table: "platform_project_resource_file_manifests",
+    unscopedExactProbeFavorsHashJoins: true,
     area: "project-files",
     purpose: "metadata-only file manifests for project resource transactions",
     timeColumn: "transaction_committed_at",
     retentionDays: 180,
+    requiresTable: "platform_resources",
+    predicate: metadataManifestPredicate,
     warnRowEstimate: 1_000_000,
     criticalRowEstimate: 10_000_000,
     partitionRowEstimate: 5_000_000,
     partitionChildPrefix: "platform_prf_manifest",
-    recommendedAction: "retain active-view rows and compacted snapshots; prune manifests superseded by compacted snapshots",
+    recommendedAction: "archive superseded manifests after preserving published replay windows and shared content references",
     partitionStrategy: "range partition by transaction_committed_at to colocate manifest history with transaction partitions"
   },
   {
     id: "data-connection-mirror-incomplete-generations",
     table: "platform_data_connection_mirror_generations",
     area: "data-connection",
-    purpose: "expired incomplete immutable mirror generations and their cascade-owned rows and events",
+    purpose: "expired incomplete immutable mirror generations and their rows and events",
     timeColumn: "expires_at",
     retentionDays: 0,
-    predicate: `status in ('staging', 'sealed', 'aborted')`,
+    predicate: `status in ('staging', 'sealed', 'aborted') and ${mirrorGenerationHasNoActiveProof}`,
     warnRowEstimate: 10_000,
     criticalRowEstimate: 100_000,
     partitionRowEstimate: 1_000_000,
-    recommendedAction: "delete expired incomplete generation manifests; rows and events are removed by foreign-key cascade",
+    recommendedAction: "verify the archived generation, rows and events before the foreign-key cascade and release unowned staged Dataset Kernel proofs in the same transaction",
     partitionStrategy: "keep transient manifests unpartitioned and enforce expiry continuously"
   },
   {
     id: "data-connection-mirror-retired-generations",
     table: "platform_data_connection_mirror_generations",
     area: "data-connection",
-    purpose: "retired immutable mirror generations not referenced by an active head",
+    purpose: "retired immutable mirror generations whose events are unused by the current view and publishable siblings",
     timeColumn: "retired_at",
     retentionDays: 30,
     predicate: `status = 'retired' and not exists (
@@ -159,6 +562,42 @@ export const retentionWatchFamilies = [
          and head.namespace = {target}.namespace
          and head.mirror_id = {target}.mirror_id
          and head.active_generation_id = {target}.generation_id
+    ) and ${mirrorGenerationHasNoActiveProof} and ${mirrorGenerationHasNoJournalReferences}
+    and ${mirrorGenerationHasNoImportedRowReferences}
+    and not exists (
+      select 1 from platform_data_connection_mirror_generation_events source_event
+      join platform_data_connection_mirror_heads active_head
+        using (organization_id, space_id, namespace, mirror_id)
+      join platform_data_connection_mirror_generation_rows active_row
+        on (active_row.organization_id, active_row.space_id, active_row.namespace, active_row.mirror_id,
+            active_row.generation_id, active_row.row_id) =
+           (active_head.organization_id, active_head.space_id, active_head.namespace, active_head.mirror_id,
+            active_head.active_generation_id, source_event.row_id)
+       and active_row.target_dataset_id = source_event.target_dataset_id
+       and active_row.latest_event_id = source_event.event_id
+      where (source_event.organization_id, source_event.space_id, source_event.namespace,
+             source_event.mirror_id, source_event.generation_id) =
+            ({target}.organization_id, {target}.space_id, {target}.namespace,
+             {target}.mirror_id, {target}.generation_id)
+    ) and not exists (
+      select 1 from platform_data_connection_mirror_generations sibling
+      left join platform_data_connection_mirror_heads current_head
+        using (organization_id, space_id, namespace, mirror_id)
+      join platform_data_connection_mirror_generation_events source_event
+        using (organization_id, space_id, namespace, mirror_id)
+      join platform_data_connection_mirror_generation_rows sibling_row
+        on (sibling_row.organization_id, sibling_row.space_id, sibling_row.namespace, sibling_row.mirror_id,
+            sibling_row.generation_id, sibling_row.row_id) =
+           (sibling.organization_id, sibling.space_id, sibling.namespace, sibling.mirror_id,
+            sibling.generation_id, source_event.row_id)
+       and sibling_row.target_dataset_id = source_event.target_dataset_id
+       and sibling_row.latest_event_id = source_event.event_id
+      where (source_event.organization_id, source_event.space_id, source_event.namespace,
+             source_event.mirror_id, source_event.generation_id) =
+            ({target}.organization_id, {target}.space_id, {target}.namespace,
+             {target}.mirror_id, {target}.generation_id)
+        and sibling.status in ('staging', 'sealed')
+        and sibling.base_generation_id is not distinct from current_head.active_generation_id
     )`,
     warnRowEstimate: 100_000,
     criticalRowEstimate: 1_000_000,
@@ -167,10 +606,12 @@ export const retentionWatchFamilies = [
     partitionStrategy: "partition generation rows/events before retained retired generations exceed the configured threshold"
   },
   {
-    id: "data-connection-dataset-kernel-superseded-primitives",
+    id: mirrorPrimitiveRetentionId,
     table: "platform_dataset_kernel_primitives",
+    unscopedExactProbeFavorsHashJoins: true,
     area: "data-connection",
-    purpose: "superseded Data Connection Dataset Kernel transactions and full-payload row-event proofs",
+    requiresProjectionScope: true,
+    purpose: "superseded Data Connection Dataset Kernel transactions, row-event proofs, and orphaned compact references",
     timeColumn: "created_at",
     retentionDays: 30,
     predicate: `payload_source_provider = 'data_connection_mirror'
@@ -178,14 +619,37 @@ export const retentionWatchFamilies = [
         'platform_storage_kernel.primitive.dataset_transaction',
         'platform_storage_kernel.primitive.row_event'
       )
-      and exists (
-        select 1
-        from platform_dataset_kernel_primitives active_view
-        where active_view.organization_id = {target}.organization_id
-          and active_view.space_id = {target}.space_id
-          and active_view.namespace = {target}.namespace
-          and active_view.primitive_type = 'platform_storage_kernel.primitive.active_view'
-          and active_view.payload_dataset_id = {target}.payload_dataset_id
+      and ${datasetKernelDatasetRefIsKnown(mirrorProofDataset)}
+      and ${jsonbNonblankText("({target}.payload -> 'transactionId')")}
+      and (
+        (
+          ${mirrorProofHasDurableSuccessor}
+          and not exists (
+            select 1 from platform_data_connection_mirror_generations generation
+            where (generation.organization_id, generation.space_id, generation.namespace) =
+                  ({target}.organization_id, {target}.space_id, {target}.namespace)
+              and generation.run_id = {target}.payload_transaction_id
+              and generation.target_dataset_id = {target}.payload_dataset_id
+              and generation.status in ('staging', 'sealed', 'published')
+          )
+        ) or (
+          {target}.primitive_type = 'platform_storage_kernel.primitive.row_event'
+          and {target}.payload #>> '{dataConnectionRowEventReference,kind}' = 'platform_dataset_kernel_data_connection_row_event_reference'
+          and {target}.payload #>> '{dataConnectionRowEventReference,namespace}' = {target}.namespace
+          and ${jsonbNonblankText(mirrorProofEventId)}
+          and not exists (
+            select 1 from platform_data_connection_mirror_generation_events events
+            where (events.organization_id, events.space_id, events.namespace) =
+                  ({target}.organization_id, {target}.space_id, {target}.namespace)
+              and events.event_id = {target}.payload #>> '{dataConnectionRowEventReference,eventId}'
+          )
+          and not exists (
+            select 1 from platform_data_connection_mirror_generations generation
+            where (generation.organization_id, generation.space_id, generation.namespace) =
+                  ({target}.organization_id, {target}.space_id, {target}.namespace)
+              and generation.run_id = {target}.payload_transaction_id
+          )
+        )
       )
       and not exists (
         select 1
@@ -196,6 +660,39 @@ export const retentionWatchFamilies = [
           and active_view.primitive_type = 'platform_storage_kernel.primitive.active_view'
           and active_view.payload_dataset_id = {target}.payload_dataset_id
           and active_view.payload_transaction_id = {target}.payload_transaction_id
+      )
+      and not exists (
+        select 1 from platform_dataset_kernel_projection_heads projection_head
+        where (projection_head.organization_id, projection_head.space_id, projection_head.namespace,
+               projection_head.dataset_id, projection_head.dataset_transaction_id) =
+              ({target}.organization_id, {target}.space_id, {target}.namespace,
+               {target}.payload_dataset_id, {target}.payload_transaction_id)
+      )
+      and not exists (
+        select 1 from platform_data_connection_mirror_heads active_head
+        join platform_data_connection_mirror_generation_rows active_row
+          on (active_row.organization_id, active_row.space_id, active_row.namespace, active_row.mirror_id,
+              active_row.generation_id) =
+             (active_head.organization_id, active_head.space_id, active_head.namespace, active_head.mirror_id,
+              active_head.active_generation_id)
+        where (active_head.organization_id, active_head.space_id, active_head.namespace) =
+              ({target}.organization_id, {target}.space_id, {target}.namespace)
+          and active_row.target_dataset_id = {target}.payload_dataset_id
+          and active_row.row_id = {target}.payload ->> 'rowId'
+          and active_row.latest_event_id = {target}.payload #>> '{dataConnectionRowEventReference,eventId}'
+      )
+      and not exists (
+        select 1 from platform_data_connection_mirror_generations sibling
+        left join platform_data_connection_mirror_heads current_head
+          using (organization_id, space_id, namespace, mirror_id)
+        join platform_data_connection_mirror_generation_rows sibling_row
+          using (organization_id, space_id, namespace, mirror_id, generation_id)
+        where (sibling.organization_id, sibling.space_id, sibling.namespace, sibling.target_dataset_id) =
+              ({target}.organization_id, {target}.space_id, {target}.namespace, {target}.payload_dataset_id)
+          and sibling.status in ('staging', 'sealed')
+          and sibling.base_generation_id is not distinct from current_head.active_generation_id
+          and sibling_row.row_id = {target}.payload ->> 'rowId'
+          and sibling_row.latest_event_id = {target}.payload #>> '{dataConnectionRowEventReference,eventId}'
       )`,
     warnRowEstimate: 1_000_000,
     criticalRowEstimate: 10_000_000,
@@ -207,6 +704,7 @@ export const retentionWatchFamilies = [
     id: "marketplace-dataset-kernel-superseded-primitives",
     table: "platform_dataset_kernel_primitives",
     area: "marketplace",
+    requiresProjectionScope: true,
     purpose: "superseded Marketplace Dataset Kernel transactions and full-payload row-event proofs",
     timeColumn: "created_at",
     retentionDays: 1,
@@ -215,25 +713,13 @@ export const retentionWatchFamilies = [
         'platform_storage_kernel.primitive.dataset_transaction',
         'platform_storage_kernel.primitive.row_event'
       )
-      and exists (
-        select 1
-        from platform_dataset_kernel_primitives active_view
-        where active_view.organization_id = {target}.organization_id
-          and active_view.space_id = {target}.space_id
-          and active_view.namespace = {target}.namespace
-          and active_view.primitive_type = 'platform_storage_kernel.primitive.active_view'
-          and active_view.payload_dataset_id = {target}.payload_dataset_id
-      )
-      and not exists (
-        select 1
-        from platform_dataset_kernel_primitives active_view
-        where active_view.organization_id = {target}.organization_id
-          and active_view.space_id = {target}.space_id
-          and active_view.namespace = {target}.namespace
-          and active_view.primitive_type = 'platform_storage_kernel.primitive.active_view'
-          and active_view.payload_dataset_id = {target}.payload_dataset_id
-          and active_view.payload_transaction_id = {target}.payload_transaction_id
-      )`,
+      and ${marketplaceDatasetRefIsKnown("({target}.payload -> 'dataset')")}
+      and ${jsonbNonblankText("({target}.payload -> 'transactionId')")}
+      and ${marketplaceDatasetKernelIsSuperseded(
+        "({target}.payload -> 'dataset')",
+        "{target}.payload_dataset_id",
+        (transactionId) => `${transactionId} = {target}.payload_transaction_id`
+      )}`,
     warnRowEstimate: 1_000_000,
     criticalRowEstimate: 10_000_000,
     partitionRowEstimate: 1_000_000,
@@ -244,33 +730,26 @@ export const retentionWatchFamilies = [
     id: "marketplace-dataset-kernel-superseded-lineage",
     table: "platform_dataset_kernel_primitives",
     area: "marketplace",
+    requiresProjectionScope: true,
     purpose: "superseded Marketplace Dataset Kernel lineage contracts",
     timeColumn: "created_at",
     retentionDays: 1,
     predicate: `primitive_type = 'platform_storage_kernel.primitive.lineage_contract'
-      and payload @? '$.upstream[*] ? (@.provider == "marketplace_installation")'
-      and exists (
-        select 1
-        from platform_dataset_kernel_primitives active_view
-        where active_view.organization_id = {target}.organization_id
-          and active_view.space_id = {target}.space_id
-          and active_view.namespace = {target}.namespace
-          and active_view.primitive_type = 'platform_storage_kernel.primitive.active_view'
-          and active_view.payload_dataset_id = 'marketplace-installations'
+      and jsonb_array_length(${marketplaceLineageUpstream}) > 0
+      and jsonb_array_length(${marketplaceLineageDownstream}) > 0
+      and not exists (
+        select 1 from jsonb_array_elements(${marketplaceLineageUpstream}) as upstream(source)
+        where (upstream.source ->> 'provider' = 'marketplace_installation'
+               and ${jsonbNonblankText("(upstream.source -> 'runId')")}) is not true
       )
       and not exists (
-        select 1
-        from platform_dataset_kernel_primitives active_view
-        where active_view.organization_id = {target}.organization_id
-          and active_view.space_id = {target}.space_id
-          and active_view.namespace = {target}.namespace
-          and active_view.primitive_type = 'platform_storage_kernel.primitive.active_view'
-          and active_view.payload_dataset_id = 'marketplace-installations'
-          and exists (
-            select 1
-            from jsonb_array_elements({target}.payload -> 'upstream') upstream
-            where upstream ->> 'runId' = active_view.payload_transaction_id
-          )
+        select 1 from jsonb_array_elements(${marketplaceLineageDownstream}) as downstream(dataset)
+        where (${marketplaceDatasetRefIsKnown("downstream.dataset")}
+          and ${marketplaceDatasetKernelIsSuperseded(
+            "downstream.dataset",
+            "downstream.dataset ->> 'datasetId'",
+            marketplaceLineageReferencesTransaction
+          )}) is not true
       )`,
     warnRowEstimate: 1_000_000,
     criticalRowEstimate: 10_000_000,
@@ -556,6 +1035,22 @@ export const retentionWatchFamilies = [
     partitionChildPrefix: "platform_wlre_tombstones",
     recommendedAction: "materialize lineage snapshots and prune inactive removed-edge tombstones after snapshot durability",
     partitionStrategy: "range partition inactive/tombstone history separately from active removed-edge projections"
+  },
+  {
+    id: "transient-mcp-tool-results",
+    table: "platform_tool_results",
+    area: "core-audit",
+    purpose: "legacy MCP query and listing results for operations now delivered without persistence",
+    timeColumn: "created_at",
+    retentionDays: 7,
+    requiresTable: "platform_tool_result_references",
+    requiresAgentRunToolResultReferences: true,
+    predicate: transientMcpRetentionPredicate,
+    warnRowEstimate: 250_000,
+    criticalRowEstimate: 2_500_000,
+    partitionRowEstimate: 1_000_000,
+    recommendedAction: "reclaim the exact archived and unreferenced MCP response rows after the compatibility window",
+    partitionStrategy: "use the existing scoped Tool Result keys"
   }
 ];
 
@@ -564,11 +1059,11 @@ function printHelp() {
     "Foundry PostgreSQL retention status check",
     "",
     "Usage:",
-    "  npm run db:retention:status",
-    "  npm run db:retention:status -- --strict",
-    "  npm run db:retention:status -- --exact",
-    "  npm run db:retention:status:help",
-    "  npm run db:retention:status:test",
+    "  node tools/database/check_foundry_platform_db_retention.mjs",
+    "  node tools/database/check_foundry_platform_db_retention.mjs --strict",
+    "  node tools/database/check_foundry_platform_db_retention.mjs --exact",
+    "  node tools/database/check_foundry_platform_db_retention.mjs --help",
+    "  node --test tools/database/check_foundry_platform_db_retention.test.mjs",
     "",
     "Behavior:",
     "  Runs read-only retention-window and partition-pressure diagnostics for high-growth history tables.",
@@ -642,33 +1137,88 @@ function predicateSql(definition, targetAlias = "target") {
     : "true";
 }
 
-export function retentionFamilyProbeSql(definition, exact = false) {
-  const table = quoteIdentifier(definition.table);
+export function retentionFamilyProbeSql(definition, exact = false, scopePredicate) {
+  // The candidate view already applies the ledger replay and successor checks.
+  // An existence probe needs only one candidate, so avoid joining it back to the ledger.
+  const probeView = exact ? undefined : definition.existenceProbeView;
+  const table = quoteIdentifier(probeView ?? definition.table);
   const timeColumn = quoteIdentifier(definition.timeColumn);
-  const predicate = predicateSql(definition, "target");
+  let source = `${table} target`;
+  let familyPredicate = probeView ? "true" : predicateSql(definition);
+  if (!probeView && decodedPayloadProbes.has(definition.id)) {
+    // An empty path decodes the whole JSONB value. OFFSET 0 keeps the planner
+    // from inlining it into every field test and repeatedly decompressing large results.
+    source += ` cross join lateral (
+      select jsonb_extract_path(target.payload, variadic array[]::text[]) as body
+      offset 0
+    ) decoded`;
+    familyPredicate = familyPredicate.replaceAll(/\btarget\.payload\b/gu, "decoded.body");
+    if (definition.predicate === transientMcpRetentionPredicate) {
+      // Expose the existing MCP resource constraint before decoding CAD agent results.
+      familyPredicate = `target.resource_type is distinct from 'runtime-agent' and ${familyPredicate}`;
+    }
+  }
+  const predicate = scopePredicate ? `${familyPredicate} and (${scopePredicate})` : familyPredicate;
   if (!exact) {
     return `select null::timestamptz as oldest_at,
                    null::timestamptz as newest_at,
                    exists (
                      select 1
-                     from ${table} target
+                     from ${source}
                      where ${predicate}
                        and target.${timeColumn} < $1::timestamptz
                      limit 1
                    ) as stale_exists,
                    null::bigint as stale_rows`;
   }
-  return `select min(target.${timeColumn}) filter (where ${predicate}) as oldest_at,
-                 max(target.${timeColumn}) filter (where ${predicate}) as newest_at,
-                 exists (
-                   select 1
-                   from ${table} target
-                   where ${predicate}
-                     and target.${timeColumn} < $1::timestamptz
-                   limit 1
-                 ) as stale_exists,
-                 ${exact ? `count(*) filter (where ${predicate} and target.${timeColumn} < $1::timestamptz)::bigint` : "null::bigint"} as stale_rows
-          from ${table} target`;
+  if (!scopePredicate && definition.id === "tool-results") {
+    // Only expired results contribute to the count. For recent results, probe
+    // the creation index at both ends instead of decoding every CAD payload.
+    // The same eligibility checks must cover both sides of the strict cutoff.
+    return `with eligible as not materialized (
+              select target.${timeColumn} from ${source}
+              where ${predicate}
+            ), expired as (
+              select min(target.${timeColumn}) as oldest_at, max(target.${timeColumn}) as newest_at,
+                     count(*)::bigint as stale_rows
+              from eligible target where target.${timeColumn} < $1::timestamptz
+            )
+            select coalesce(expired.oldest_at, (
+                     select ${timeColumn} from eligible where ${timeColumn} >= $1::timestamptz
+                     order by ${timeColumn} limit 1
+                   )) as oldest_at,
+                   coalesce((
+                     select ${timeColumn} from eligible where ${timeColumn} >= $1::timestamptz
+                     order by ${timeColumn} desc limit 1
+                   ), expired.newest_at) as newest_at,
+                   stale_rows > 0 as stale_exists, stale_rows
+            from expired`;
+  }
+  // Apply each file's shared-content hold first. Only then can the replay
+  // and publication checks run once per transaction. Keep custom scopes row-wise.
+  if (!scopePredicate && definition.id === projectFileManifestRetentionId
+      && [projectFileManifestRetentionPredicate, metadataManifestPredicate].includes(definition.predicate)) {
+    const keys = "organization_id, space_id, namespace, project_id, resource_id, transaction_id, transaction_committed_at";
+    const eligibleFiles = definition.predicate === metadataManifestPredicate
+      ? `where ${projectFileManifestHasNoSharedContent.replaceAll("{target}", "target")}` : "";
+    return `with manifest_groups as materialized (
+              select ${keys}, count(*) as manifest_count from ${source} ${eligibleFiles} group by ${keys}
+            )
+            select oldest_at, newest_at, stale_rows > 0 as stale_exists, stale_rows
+            from (
+              select min(target.${timeColumn}) as oldest_at, max(target.${timeColumn}) as newest_at,
+                     coalesce(sum(target.manifest_count) filter (where target.${timeColumn} < $1::timestamptz), 0)::bigint as stale_rows
+              from manifest_groups target where ${projectFileManifestRetentionPredicate.replaceAll("{target}", "target")}
+            ) eligible_history`;
+  }
+  return `select oldest_at, newest_at, stale_rows > 0 as stale_exists, stale_rows
+          from (
+            select min(target.${timeColumn}) as oldest_at,
+                   max(target.${timeColumn}) as newest_at,
+                   count(*) filter (where target.${timeColumn} < $1::timestamptz)::bigint as stale_rows
+            from ${source}
+            where ${predicate}
+          ) eligible_history`;
 }
 
 export function normalizeRetentionFamilyRow(
@@ -682,6 +1232,8 @@ export function normalizeRetentionFamilyRow(
   const present = tableRow.present !== false && Boolean(tableRow.table_name ?? definition.table);
   const rowEstimate = Math.max(0, Math.round(numberValue(tableRow.row_estimate ?? tableRow.live_tuples)));
   const probeTimedOut = booleanValue(probeRow.probe_timed_out);
+  const missingRequiredTable = options.missingRequiredTable;
+  const missingRequiredMigration = options.missingRequiredMigration;
   const staleExists = !probeTimedOut && booleanValue(probeRow.stale_exists);
   const staleRows = probeRow.stale_rows === null || probeRow.stale_rows === undefined
     ? undefined
@@ -692,6 +1244,12 @@ export function normalizeRetentionFamilyRow(
   if (!present) {
     reasons.push("missing_table");
   } else {
+    if (missingRequiredTable) {
+      reasons.push("missing_required_table");
+    }
+    if (missingRequiredMigration) {
+      reasons.push("missing_required_migration");
+    }
     if (probeTimedOut) {
       reasons.push("retention_probe_timed_out");
     }
@@ -709,7 +1267,7 @@ export function normalizeRetentionFamilyRow(
   }
 
   let status = "ok";
-  if (!present || rowEstimate >= definition.criticalRowEstimate) {
+  if (!present || missingRequiredTable || missingRequiredMigration || rowEstimate >= definition.criticalRowEstimate) {
     status = "critical";
   } else if (reasons.length) {
     status = "attention";
@@ -733,8 +1291,11 @@ export function normalizeRetentionFamilyRow(
     partitionRowEstimate: definition.partitionRowEstimate,
     partitionRecommended,
     staleExists,
-    probeStatus: probeTimedOut ? "timed_out" : "ok",
-    ...(exact ? { staleRows: staleRows ?? 0 } : {}),
+    probeStatus: missingRequiredTable ? "missing_required_table"
+      : missingRequiredMigration ? "missing_required_migration" : probeTimedOut ? "timed_out" : "ok",
+    ...(missingRequiredTable ? { missingRequiredTable } : {}),
+    ...(missingRequiredMigration ? { missingRequiredMigration } : {}),
+    ...(exact && !missingRequiredTable && !missingRequiredMigration && !probeTimedOut ? { staleRows: staleRows ?? 0 } : {}),
     oldestAt: nullableIso(probeRow.oldest_at),
     newestAt: nullableIso(probeRow.newest_at),
     recommendedAction: definition.recommendedAction,
@@ -761,11 +1322,13 @@ export function summarizeRetentionFamilies(families) {
     timedOutFamilies: timedOutFamilies.length,
     partitionRecommendedFamilies: partitionFamilies.length,
     rowEstimate: families.reduce((sum, family) => sum + family.rowEstimate, 0),
+    staleRowCountsComplete: families.every((family) => family.staleRows !== undefined
+      || (family.probeStatus === "ok" && !family.staleExists)),
     staleRows: families.reduce((sum, family) => sum + (family.staleRows ?? 0), 0)
   };
 }
 
-async function loadRetentionTableRows(client) {
+async function loadRetentionTableRows(client, definitions) {
   const result = await client.query(
     `with watched(table_name) as (
        select unnest($1::text[])
@@ -782,7 +1345,8 @@ async function loadRetentionTableRows(client) {
      left join pg_class cls
        on cls.relname = watched.table_name
       and cls.relnamespace = namespace.oid
-      and cls.relkind in ('r', 'p')
+      and (cls.relkind in ('r', 'p')
+        or (cls.relkind = 'v' and not (watched.table_name = any($2::text[]))))
      left join pg_partitioned_table partitioned
        on partitioned.partrelid = cls.oid
      left join pg_stat_user_tables stats
@@ -802,16 +1366,34 @@ async function loadRetentionTableRows(client) {
        where inhparent = cls.oid
      ) children on true
      order by watched.table_name asc`,
-    [retentionWatchFamilies.map((family) => family.table)]
+    [
+      [...new Set(definitions.flatMap((family) => family.requiresTable ? [family.table, family.requiresTable] : [family.table]))],
+      [...new Set(definitions.map(family => family.table))]
+    ]
   );
   return result.rows;
 }
 
-async function loadRetentionProbeRow(client, definition, cutoffAt, exact, probeTimeoutMs) {
+async function loadRetentionProbeRow(client, definition, cutoffAt, exact, probeTimeoutMs, scope) {
+  const preferHashJoins = exact && !scope && definition.unscopedExactProbeFavorsHashJoins;
+  const tunePlanner = preferHashJoins || (!exact && definition.id === mirrorPrimitiveRetentionId);
   await client.query("savepoint retention_family_probe");
   try {
     await client.query("select set_config('statement_timeout', $1, true)", [`${probeTimeoutMs}ms`]);
-    const result = await client.query(retentionFamilyProbeSql(definition, exact), [cutoffAt.toISOString()]);
+    if (tunePlanner) {
+      // JIT compilation can consume the budget for these retention predicates.
+      await client.query("set local jit = off");
+    }
+    if (preferHashJoins) {
+      // Unscoped counts test every candidate. Favor joining reference sets once
+      // over rescanning them for each candidate.
+      await client.query("set local enable_nestloop = off");
+    }
+    const result = await client.query(
+      retentionFamilyProbeSql(definition, exact, scope?.predicate),
+      [cutoffAt.toISOString(), ...(scope?.values ?? [])]
+    );
+    if (tunePlanner) await client.query("rollback to savepoint retention_family_probe");
     await client.query("release savepoint retention_family_probe");
     return result.rows[0] ?? {};
   } catch (error) {
@@ -822,6 +1404,27 @@ async function loadRetentionProbeRow(client, definition, cutoffAt, exact, probeT
     }
     throw error;
   }
+}
+
+async function scopedProjectionHeadsAvailable(client) {
+  const { rows: [capability] } = await client.query(`select
+    to_regprocedure('public.platform_dataset_kernel_dataset_scope(jsonb)') is not null and exists (
+      select 1 from pg_attribute
+      where attrelid = to_regclass('public.platform_dataset_kernel_projection_heads')
+        and attname = 'dataset_scope' and attgenerated = 's' and not attisdropped
+    ) as available`);
+  return booleanValue(capability?.available);
+}
+
+async function agentRunToolResultReferencesAvailable(client) {
+  const { rows: [capability] } = await client.query(`select count(*) = 3 as available
+    from pg_catalog.pg_trigger
+    where tgrelid = pg_catalog.to_regclass('public.platform_executions')
+      and tgfoid = pg_catalog.to_regprocedure('public.platform_sync_agent_run_tool_result_references()')
+      and tgname in ('platform_agent_run_result_refs_insert', 'platform_agent_run_result_refs_update',
+                     'platform_agent_run_result_refs_delete')
+      and tgenabled in ('O', 'A') and not tgisinternal`);
+  return booleanValue(capability?.available);
 }
 
 export async function readPostgresRetentionStatus(client, options = {}) {
@@ -850,23 +1453,54 @@ export async function readPostgresRetentionStatus(client, options = {}) {
     options.probeTimeoutMs,
     exact ? defaultExactRetentionProbeTimeoutMs : defaultRetentionProbeTimeoutMs
   );
-  const tableRows = await loadRetentionTableRows(client);
+  const selected = new Set(options.familyIds ?? []);
+  const definitions = selected.size ? retentionWatchFamilies.filter((family) => selected.has(family.id)) : retentionWatchFamilies;
+  if (selected.size && definitions.length !== selected.size) {
+    const known = new Set(definitions.map((family) => family.id));
+    throw new Error(`Unknown retention families: ${[...selected].filter((id) => !known.has(id)).join(", ")}.`);
+  }
+  const tableRows = await loadRetentionTableRows(client, definitions);
   const rowsByTable = new Map(tableRows.map((row) => [row.table_name, row]));
+  const projectionScopeAvailable = !definitions.some((family) => family.requiresProjectionScope)
+    || await scopedProjectionHeadsAvailable(client);
+  const agentRunReferencesAvailable = !definitions.some((family) => family.requiresAgentRunToolResultReferences
+    && rowsByTable.get(family.table)?.present && rowsByTable.get(family.requiresTable)?.present)
+    || await agentRunToolResultReferencesAvailable(client);
   const families = [];
+  const scopePolicy = options.dataConnectionScopePolicy;
 
-  for (const definition of retentionWatchFamilies) {
-    const tableRow = rowsByTable.get(definition.table) ?? { table_name: definition.table, present: false };
+  for (const family of definitions) {
+    const scopedDays = scopePolicy ? dataConnectionRetentionDaysForFamily(family.id, scopePolicy) : undefined;
+    const tableRow = rowsByTable.get(family.table) ?? { table_name: family.table, present: false };
     const present = tableRow.present !== false && Boolean(tableRow.table_name);
-    const probeRow = present
+    const sharedFileContentArchive = present && family.id === projectFileManifestRetentionId
+      && options.archiveProjectFileSharedContents && await projectFileSharedContentArchiveAvailable(client);
+    const eligibleFamily = sharedFileContentArchive ? projectFileManifestArchiveDefinition(family) : family;
+    const definition = scopedDays === undefined ? eligibleFamily : { ...eligibleFamily, retentionDays: scopedDays };
+    const missingRequiredTable = present && definition.requiresTable && !rowsByTable.get(definition.requiresTable)?.present
+      ? definition.requiresTable
+      : undefined;
+    let missingRequiredMigration;
+    if (present && !missingRequiredTable) {
+      if (definition.requiresProjectionScope && !projectionScopeAvailable) missingRequiredMigration = projectionScopeMigration;
+      if (definition.requiresAgentRunToolResultReferences && !agentRunReferencesAvailable) {
+        missingRequiredMigration = agentRunToolResultReferenceMigration;
+      }
+    }
+    const probeRow = present && !missingRequiredTable && !missingRequiredMigration
       ? await loadRetentionProbeRow(
         client,
-        definition,
+        await resolveMcpResultBindingRetentionDefinition(client, definition),
         retentionCutoff(now, definition.retentionDays),
         exact,
-        probeTimeoutMs
+        probeTimeoutMs,
+        scopedDays === undefined ? undefined : dataConnectionRetentionScopeSql(family.id, scopePolicy, 2)
       )
       : {};
-    families.push(normalizeRetentionFamilyRow(definition, tableRow, probeRow, { now, exact }));
+    const normalized = normalizeRetentionFamilyRow(definition, tableRow, probeRow, {
+      now, exact, missingRequiredTable, missingRequiredMigration
+    });
+    families.push(sharedFileContentArchive ? { ...normalized, sharedFileContentArchive: true } : normalized);
   }
 
   const summary = summarizeRetentionFamilies(families);

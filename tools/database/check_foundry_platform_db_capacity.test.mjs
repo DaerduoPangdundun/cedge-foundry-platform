@@ -344,6 +344,46 @@ test("slow query observation reports deltas without changing cumulative status",
   assert.equal(observation.deltaCalls, 2);
   assert.equal(observation.deltaRows, 40);
   assert.equal(observation.deltaExecMs, 25);
+  assert.equal(observation.queries[0].deltaMeanMs, 12.5);
+  assert.equal(observation.queries[0].observedMeanStatus, "ok");
+  assert.equal(observation.queries[0].status, "critical");
+});
+
+test("observation separates roles and nested statements without treating rank changes as calls", () => {
+  const row = (queryRole, topLevel, calls, totalExecMs) => ({
+    queryId: "same", queryRole, topLevel, calls, totalExecMs, rows: calls, status: "ok"
+  });
+  const before = summarizeSlowQueries([
+    row("a", true, 3, 9), row("a", false, 5, 15), row("b", true, 10, 25), row("departed", true, 60, 600)
+  ]);
+  const after = summarizeSlowQueries([
+    row("entered", true, 7000, 500000), row("b", true, 11, 1525), row("a", false, 7, 21), row("a", true, 3, 9)
+  ]);
+  const result = summarizeSlowQueryObservation(before, after, 60);
+  assert.equal(result.status, "partial");
+  assert.equal(result.resetDetected, false);
+  assert.equal(result.unpairedQueries, 2);
+  assert.equal(result.activeQueries, 2);
+  assert.equal(result.deltaCalls, 3);
+  assert.equal(result.deltaExecMs, 1506);
+  assert.equal(result.slowMeanQueries, 1);
+  assert.equal(result.queries.find(q => q.queryRole === "b").observedMeanStatus, "attention");
+  assert.equal(result.queries.find(q => q.topLevel === false).deltaMeanMs, 3);
+  assert.equal(summarizeSlowQueryObservation(before, after, 60, {
+    warnSlowMeanMs: 1600, criticalSlowMeanMs: 2000
+  }).slowMeanQueries, 0);
+});
+
+test("observation drops incomparable deltas when a reset already passed the old count", () => {
+  const sample = (statsSince, calls) => summarizeSlowQueries([{
+    queryId: "one", calls, statsSince, rows: calls, totalExecMs: calls * 2, status: "ok"
+  }]);
+  const observation = summarizeSlowQueryObservation(sample("old", 2), sample("new", 20), 60);
+  assert.equal(observation.status, "reset");
+  assert.equal(observation.deltaCalls, 0);
+  assert.equal(observation.deltaRows, 0);
+  assert.equal(observation.deltaExecMs, 0);
+  assert.equal(observation.queries[0].deltaMeanMs, null);
 });
 
 test("slow query observation distinguishes an idle window and counter reset", () => {

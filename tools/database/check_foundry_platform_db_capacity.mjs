@@ -393,6 +393,7 @@ export function normalizeSlowQueryRow(row, thresholds = defaultCapacityThreshold
   return {
     queryId: row.query_id === null || row.query_id === undefined ? undefined : String(row.query_id),
     queryRole: row.query_role === null || row.query_role === undefined ? undefined : String(row.query_role),
+    topLevel: row.top_level ?? undefined,
     status: statusFromReasons(reasons),
     reasons,
     calls,
@@ -452,13 +453,15 @@ export function summarizeSlowQueries(queries, options = {}) {
   };
 }
 
-export function summarizeSlowQueryObservation(before, after, durationSeconds) {
+export function summarizeSlowQueryObservation(before, after, durationSeconds, thresholds = defaultCapacityThresholds) {
   if (!before?.available || !after?.available) {
     return {
       status: "unavailable",
       durationSeconds,
       resetDetected: false,
       trackedQueries: 0,
+      unpairedQueries: 0,
+      slowMeanQueries: 0,
       activeQueries: 0,
       deltaCalls: 0,
       deltaRows: 0,
@@ -466,32 +469,49 @@ export function summarizeSlowQueryObservation(before, after, durationSeconds) {
       queries: []
     };
   }
-  const beforeById = new Map((before.slowQueries ?? []).map((query) => [query.queryId, query]));
-  const afterById = new Map((after.slowQueries ?? []).map((query) => [query.queryId, query]));
-  const queryIds = [...new Set([...beforeById.keys(), ...afterById.keys()])].filter(Boolean).sort();
+  // pg_stat_statements tracks top-level and nested entries separately per role.
+  // The database is fixed by the sample SQL. The top-N ranking can change.
+  const byKey = (sample) => new Map((sample.slowQueries ?? []).filter(q => q.queryId)
+    .map(q => [JSON.stringify([q.queryId, q.queryRole, q.topLevel]), q]));
+  const beforeById = byKey(before);
+  const afterById = byKey(after);
+  const keys = [...new Set([...beforeById.keys(), ...afterById.keys()])].sort();
   let resetDetected = false;
-  const queries = queryIds.map((queryId) => {
-    const previous = beforeById.get(queryId) ?? {};
-    const current = afterById.get(queryId) ?? {};
-    const rawCalls = numberValue(current.calls) - numberValue(previous.calls);
-    const rawRows = numberValue(current.rows) - numberValue(previous.rows);
-    const rawExecMs = numberValue(current.totalExecMs) - numberValue(previous.totalExecMs);
-    if (rawCalls < 0 || rawRows < 0 || rawExecMs < -0.001) resetDetected = true;
+  const queries = keys.map(key => {
+    const previous = beforeById.get(key);
+    const current = afterById.get(key);
+    const source = current ?? previous;
+    const paired = Boolean(previous && current);
+    const calls = paired ? numberValue(current.calls) - numberValue(previous.calls) : 0;
+    const rows = paired ? numberValue(current.rows) - numberValue(previous.rows) : 0;
+    const ms = paired ? numberValue(current.totalExecMs) - numberValue(previous.totalExecMs) : 0;
+    const reset = paired && (previous.statsSince !== current.statsSince || calls < 0 || rows < 0 || ms < -0.001);
+    if (reset) resetDetected = true;
+    const mean = !reset && calls > 0 ? Math.max(ms, 0) / calls : null;
     return {
-      queryId,
-      status: current.status ?? previous.status ?? "ok",
-      deltaCalls: Math.max(0, rawCalls),
-      deltaRows: Math.max(0, rawRows),
-      deltaExecMs: Math.max(0, rawExecMs),
-      query: current.query ?? previous.query
+      queryId: source.queryId,
+      queryRole: source.queryRole,
+      topLevel: source.topLevel,
+      status: source.status,
+      comparison: !paired ? "unpaired" : reset ? "reset" : "matched",
+      deltaCalls: reset ? 0 : calls,
+      deltaRows: reset ? 0 : rows,
+      deltaExecMs: reset ? 0 : Math.max(0, ms),
+      deltaMeanMs: mean,
+      observedMeanStatus: mean === null ? undefined
+        : mean >= thresholds.criticalSlowMeanMs ? "critical" : mean >= thresholds.warnSlowMeanMs ? "attention" : "ok",
+      query: source.query
     };
   });
   const active = queries.filter((query) => query.deltaCalls > 0 || query.deltaRows > 0 || query.deltaExecMs > 0.001);
+  const unpairedQueries = queries.filter(q => q.comparison === "unpaired").length;
   return {
-    status: resetDetected ? "reset" : active.length ? "active" : "idle",
+    status: resetDetected ? "reset" : unpairedQueries ? "partial" : active.length ? "active" : "idle",
     durationSeconds,
     resetDetected,
     trackedQueries: queries.length,
+    unpairedQueries,
+    slowMeanQueries: active.filter(q => ["attention", "critical"].includes(q.observedMeanStatus)).length,
     activeQueries: active.length,
     deltaCalls: queries.reduce((total, query) => total + query.deltaCalls, 0),
     deltaRows: queries.reduce((total, query) => total + query.deltaRows, 0),
@@ -649,6 +669,7 @@ async function readSlowQueryDiagnostics(client, options) {
     const result = await client.query(
       `select statements.queryid::text as query_id,
               query_role.rolname as query_role,
+              (to_jsonb(statements) ->> 'toplevel')::boolean as top_level,
               statements.calls::bigint as calls,
               statements.rows::bigint as rows,
               statements.total_exec_time::double precision as total_exec_ms,
@@ -668,7 +689,7 @@ async function readSlowQueryDiagnostics(client, options) {
            statements.query ilike '%generate_series%'
            and statements.query ~* '\\m(insert|update|delete)\\M'
          )
-       order by statements.total_exec_time desc
+       order by statements.total_exec_time desc, statements.userid, statements.queryid
        limit $1`,
       [options.slowQueryLimit]
     );
@@ -810,7 +831,7 @@ export async function readPostgresCapacityReport(pool, options, delay = wait) {
   }));
   return {
     ...capacity,
-    slowQueryObservation: summarizeSlowQueryObservation(capacity.slowQueries, after, seconds)
+    slowQueryObservation: summarizeSlowQueryObservation(capacity.slowQueries, after, seconds, options.thresholds)
   };
 }
 

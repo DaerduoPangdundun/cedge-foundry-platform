@@ -73,8 +73,11 @@ test("historical replay covers superseded scopes and checks the inline envelope"
       queries.push(args);
       assert.match(sql, /not exists \([\s\S]*h\.dataset_scope = public\.platform_dataset_kernel_dataset_scope/u);
       assert.match(sql, /h\.dataset_transaction_id/u);
+      assert.equal(sql.match(/\bproof\.payload\b/gu)?.length, 1);
+      assert.match(sql, /jsonb_extract_path\(proof\.payload, variadic array\[\]::text\[\]\) as body\s+offset 0/u);
       assert.deepEqual(args.slice(0, 3), ["org", "space", null]);
       if (queries.length === 1) {
+        assert.match(sql, /with events as materialized/u);
         assert.match(sql, /inline_ok is not true/u);
         return { rows: [{ total: "1007", refs: "1001", inline_events: "2", invalid_inline: "1" }] };
       }
@@ -370,11 +373,23 @@ test("readPostgresProjectionHealthStatus uses read-only projection keys and late
         assert.match(sql, /select distinct on \(organization_id, space_id, namespace, dataset_id, dataset_scope\)/u);
         assert.match(sql, /from platform_transaction_payload_records stored/u);
         assert.match(sql, /t\.organization_id, t\.space_id, t\.namespace, t\.payload_digest/u);
+        assert.match(sql, /jsonb_extract_path\(coalesce\(t\.payload,[\s\S]+?variadic array\[\]::text\[\]\) as body\s+offset 0/u);
+        assert.doesNotMatch(sql, /records\.payload|scoped_records as materialized/u);
+        assert.match(sql, /heads\.dataset is distinct from records\.dataset\s/u);
+        assert.match(sql, /heads\.row_event_count is distinct from records\.row_event_count::bigint/u);
         assert.match(sql, /heads\.dataset_scope = records\.dataset_scope/u);
+        // A scalar on both sides of the RLS-protected lookup allows the full record key in the index condition.
+        assert.match(sql, /governance_targets as materialized \([\s\S]+?tx\.payload #>> '\{schemaGovernance,recordId\}' as record_id/u);
+        assert.match(sql, /governance\.payload_record_id\) =\s+\(target\.organization_id, target\.space_id, target\.namespace, target\.record_id\)/u);
+        assert.match(sql, /having count\(\*\) <> 1 or bool_or\(governance\.payload is null\s+or governance\.payload is distinct from target\.expected\)/u);
         assert.match(sql, /proof\.payload_transaction_id, proof\.payload_source_provider/u);
         assert.match(sql, /left join mirror_proof_counts counts/u);
         assert.match(sql, /heads\.row_event_count <> coalesce\(counts\.actual, 0\)/u);
-        assert.match(sql, /where proof\.journal_reference and not exists/u);
+        assert.match(sql, /jsonb_extract_path\(proof\.payload, variadic array\[\]::text\[\]\) as payload\s+offset 0/u);
+        assert.match(sql, /platform_dataset_kernel_dataset_scope\(decoded\.payload -> 'dataset'\) = heads\.dataset_scope/u);
+        assert.match(sql, /current_mirror_proofs as not materialized/u);
+        assert.match(sql, /mirror_evidence as materialized \([\s\S]+?proof\.journal_reference and not exists/u);
+        assert.match(sql, /from mirror_evidence where missing/u);
         assert.match(sql, /dataset_id, dataset_scope\)\s+organization_id, space_id, namespace, dataset_id, dataset_scope, transaction_seq\s+from projection_records/u);
         assert.match(sql, /jsonb_extract_path\(journal\.event_payload, variadic array\[\]::text\[\]\) as event_payload/u);
         assert.doesNotMatch(sql, /select journal\.\*/u);

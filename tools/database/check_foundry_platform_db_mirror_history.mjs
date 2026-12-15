@@ -7,26 +7,33 @@ export async function verifyHistoricalMirrorReplay(client, options, hydrateRows)
       and ($3::text is null or proof.namespace = $3)
       and proof.primitive_type = 'platform_storage_kernel.primitive.row_event'
       and proof.payload_source_provider = 'data_connection_mirror'`;
+  // Keep the decoded document local to the scan. The count can otherwise
+  // decompress the same inline event for every field and every aggregate.
+  const source = `platform_dataset_kernel_primitives proof
+       cross join lateral (
+         select jsonb_extract_path(proof.payload, variadic array[]::text[]) as body
+         offset 0
+       ) decoded`;
   const historical = `not exists (
        select 1 from platform_dataset_kernel_projection_heads h
        where (h.organization_id, h.space_id, h.namespace, h.provider, h.dataset_id, h.dataset_transaction_id) =
              (proof.organization_id, proof.space_id, proof.namespace, proof.payload_source_provider,
               proof.payload_dataset_id, proof.payload_transaction_id)
-         and h.dataset_scope = public.platform_dataset_kernel_dataset_scope(proof.payload -> 'dataset')
+         and h.dataset_scope = public.platform_dataset_kernel_dataset_scope(decoded.body -> 'dataset')
      )`;
   const { rows: [totals] } = await client.query(
-    `with events as (
-       select proof.payload ? 'dataConnectionRowEventReference' as ref, ${historical} as historical,
-              case when not (proof.payload ? 'dataConnectionRowEventReference') then
-                (jsonb_typeof(proof.payload -> 'payload') = 'object'
-                 and nullif(trim(proof.payload ->> 'eventId'), '') is not null
-                 and nullif(trim(proof.payload ->> 'rowId'), '') is not null
-                 and nullif(trim(proof.payload ->> 'contentDigest'), '') is not null
-                 and proof.payload ->> 'operation' in ('upsert', 'delete')
-                 and (proof.payload ->> 'operation' <> 'delete' or
-                      nullif(trim(proof.payload ->> 'deletedAt'), '') is not null))
+    `with events as materialized (
+       select decoded.body ? 'dataConnectionRowEventReference' as ref, ${historical} as historical,
+              case when not (decoded.body ? 'dataConnectionRowEventReference') then
+                (jsonb_typeof(decoded.body -> 'payload') = 'object'
+                 and nullif(trim(decoded.body ->> 'eventId'), '') is not null
+                 and nullif(trim(decoded.body ->> 'rowId'), '') is not null
+                 and nullif(trim(decoded.body ->> 'contentDigest'), '') is not null
+                 and decoded.body ->> 'operation' in ('upsert', 'delete')
+                 and (decoded.body ->> 'operation' <> 'delete' or
+                      nullif(trim(decoded.body ->> 'deletedAt'), '') is not null))
               end as inline_ok
-       from platform_dataset_kernel_primitives proof where ${filter}
+       from ${source} where ${filter}
      )
      select count(*)::bigint as total,
             count(*) filter (where historical and ref)::bigint as refs,
@@ -44,9 +51,9 @@ export async function verifyHistoricalMirrorReplay(client, options, hydrateRows)
   let cursor = [null, null];
   while (result.checkedReferences < Number(totals.refs)) {
     const { rows } = await client.query(
-      `select proof.namespace, proof.primitive_id, proof.payload
-       from platform_dataset_kernel_primitives proof
-       where ${filter} and proof.payload ? 'dataConnectionRowEventReference'
+      `select proof.namespace, proof.primitive_id, decoded.body as payload
+       from ${source}
+       where ${filter} and decoded.body ? 'dataConnectionRowEventReference'
          and ${historical}
          and ($4::text is null or (proof.namespace, proof.primitive_id) > ($4, $5::text))
        order by proof.namespace, proof.primitive_id limit $6`,

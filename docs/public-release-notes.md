@@ -4,6 +4,12 @@ See the [installation guide](deployment/en-US/source-deployment.md) and [license
 
 ## 2026-12-15
 
+- Slow query samples distinguish roles and nested calls. Ranking changes and reset counters no longer inflate measured activity. Per-window mean latency appears alongside historical warnings.
+
+- Retention scans reuse decoded results and group file checks by transaction. Projection checks verify the same scoped ledger and governance records while reading fewer large documents.
+
+- Retention enforcement protects referenced CAD results, mirror proofs and Marketplace history when a successor is blocked or a ledger still needs the evidence. Archive manifest v4 binds pruning to the source database, primary keys and row hashes. Keep v3 archives for recovery and create a fresh v4 export before pruning.
+
 - Published configuration queries skip unrelated draft kinds and projects before decompressing the document. Missing metadata falls back to the full document check.
 
 - Database capacity diagnostics take separate read-only samples and return the connection to the pool during the observation interval. Long observations no longer hold an idle transaction.
