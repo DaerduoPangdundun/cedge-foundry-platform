@@ -27,6 +27,7 @@ import type { PlatformPersistenceService } from "../core/persistence/platform_pe
 import type { PlatformStorageOptions } from "../core/persistence/platform_storage.js";
 import type { PlatformModelResourceRegistryService } from "../platform/model-resources/platform_model_resource_registry.js";
 import type { PlatformVectorStoreService } from "../platform/vector-store/platform_vector_store.js";
+import { currentVectorMatches } from "../platform/vector-store/current_vector_matches.js";
 import {
   projectContextFilters,
   type PlatformProjectContextFilters
@@ -214,7 +215,7 @@ export async function searchWorkshopDocuments(
     }
   }
 
-  let indexed: PlatformVectorStoreUpsertResponse | null = null;
+  let indexed: Awaited<ReturnType<typeof ensureWorkshopDocumentSearchIndex>>;
   try {
     indexed = await ensureWorkshopDocumentSearchIndex({
       vectorStore: dependencies.vectorStore,
@@ -252,12 +253,13 @@ export async function searchWorkshopDocuments(
       limit,
       ...(collectionName ? { collectionName } : {})
     }), WORKSHOP_DOCUMENT_SEARCH_TIMEOUT_MS, "Workshop document search vector backend timed out.");
+    const matches = currentVectorMatches(indexed.records, response.results).slice(0, limit);
     return {
       ...baseResponse,
       retrieval: "vector",
       collectionName: response.collectionName,
-      results: response.results.map(vectorResultToWorkshopResult).slice(0, limit),
-      ...(response.results.length ? {} : { reason: "Vector backend returned no matching document chunks." }),
+      results: matches.map(vectorResultToWorkshopResult),
+      ...(matches.length ? {} : { reason: "Vector backend returned no matching document chunks." }),
       embedding,
       vectorStore: {
         attempted: true,
@@ -299,7 +301,7 @@ async function ensureWorkshopDocumentSearchIndex({
   datasetId: string;
   indexId: string;
   collectionName: string;
-}): Promise<PlatformVectorStoreUpsertResponse> {
+}): Promise<PlatformVectorStoreUpsertResponse & { records: PlatformVectorStoreRecord[] }> {
   const workshop = platformBuiltInContent().workshop;
   if (!workshop) throw new Error("No built-in Workshop document collection is configured.");
   const sourceById = new Map(workshop.documentSources.map((source) => [source.id, source]));
@@ -348,11 +350,12 @@ async function ensureWorkshopDocumentSearchIndex({
       }
     };
   });
-  return withTimeout(vectorStore.upsert({
+  const indexed = await withTimeout(vectorStore.upsert({
     records,
     dimension,
     ...(collectionName ? { collectionName } : {})
   }), WORKSHOP_DOCUMENT_SEARCH_TIMEOUT_MS, "Workshop document search vector indexing timed out.");
+  return { ...indexed, records };
 }
 
 async function requestEmbeddingWithTimeout(

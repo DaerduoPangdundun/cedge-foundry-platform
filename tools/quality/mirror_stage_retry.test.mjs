@@ -134,4 +134,27 @@ test("retirement advances the ledger without changing the original dataset proof
   assert.throws(() => retire({ ...source, dataset: { ...dataset, projectId: "other" } }), /matching ledger/);
   assert.throws(() => retire({ ...source, provider: "data_connection_mirror" }), /matching ledger/);
   assert.throws(() => retire({ ...source, row_event_count: 8 }), /matching ledger/);
+  const archive = { reason: "project_directory_archived", eventId: "612", projectId: "project" };
+  const original = source;
+  const archived = projectionRetirementTransaction(scope, original, archive, time);
+  assert.equal(archived.payload.projectArchiveEventId, "612");
+  assert.deepEqual(archived.payload.blockers, ["project_directory_archived"]);
+  assert.throws(() => projectionRetirementTransaction(scope, original, { ...archive, projectId: "wrong" }, time), /archive evidence/);
+  assert.throws(() => projectionRetirementTransaction(scope, original, { ...archive, eventId: "0" }, time), /archive evidence/);
+  assert.throws(() => projectionRetirementTransaction(scope, { ...original, provider: "object_index" }, archive, time), /archive evidence/);
+});
+
+test("isolates evidence and review state for publications of the same schema", async () => {
+  const { platformDatasetKernelPrimitiveRecordId } = await import("../../packages/shared/src/platform_dataset_kernel_core.ts");
+  const schema = {
+    schemaDigest: "shared", schemaVersion: "v1", fieldFingerprint: "id",
+    reviewState: "approved", changeStatus: "unchanged", evidence: ["transaction:a"]
+  };
+  const id = (value) => platformDatasetKernelPrimitiveRecordId("schema_governance", value);
+  assert.match(id(schema), /^platform_storage_kernel\.primitive\.schema_governance:schema-v2:fnv1a128:[a-f0-9]{32}$/u);
+  assert.equal(id(schema), id({ ...schema, recordId: "old", tableId: "old" }));
+  assert.notEqual(id(schema), id({ ...schema, evidence: ["transaction:b"] }));
+  assert.notEqual(id(schema), id({ ...schema, reviewState: "pending" }));
+  assert.notEqual(id(schema), id({ ...schema, fieldFingerprint: "id,type" }));
+  assert.notEqual(id({ ...schema, evidence: ["a", "b"] }), id({ ...schema, evidence: ["a|b"] }));
 });

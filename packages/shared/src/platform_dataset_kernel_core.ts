@@ -422,7 +422,17 @@ function platformDatasetKernelPrimitiveRecordKey(
     return stringRecordKey(scope.length ? [record.viewId, ...scope] : record.viewId);
   }
   if (primitive === "schema_governance") {
-    return stringRecordKey(record.schemaDigest ?? record.schemaVersion ?? record.fieldFingerprint ?? record.evidence);
+    // A schema digest describes a shape. Distinct publications of the same
+    // shape can have different approvals and evidence. Keep both records so
+    // one scope cannot replace another scope's proof in the primitive store.
+    return platformDatasetKernelFixedValueDigest("schema-v2", [
+      record.schemaDigest ?? null,
+      record.schemaVersion ?? null,
+      record.fieldFingerprint ?? null,
+      record.reviewState ?? null,
+      record.changeStatus ?? null,
+      record.evidence ?? null
+    ]);
   }
   return platformDatasetKernelFixedValueDigest(
     "lineage",

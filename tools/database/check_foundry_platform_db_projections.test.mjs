@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
 import test from "node:test";
 
 import {
@@ -9,8 +9,10 @@ import {
   projectionHealthTablePresenceSummary,
   readPostgresProjectionHealthStatus,
   summarizeDatasetKernelProjectionIntegrity,
-  summarizeProjectionHealth
+  summarizeProjectionHealth,
+  verifyDatasetKernelMirrorReplay
 } from "./check_foundry_platform_db_projections.mjs";
+import { loadBaselineSourceSql } from "./check_foundry_platform_db_schema.mjs";
 
 const NOW = new Date("2026-06-20T00:00:00.000Z");
 
@@ -18,6 +20,7 @@ test("parseProjectionHealthStatusArgs defaults to platform tenant diagnostics", 
   const options = parseProjectionHealthStatusArgs([]);
 
   assert.equal(options.strict, false);
+  assert.equal(options.verifyMirrorReplay, false);
   assert.equal(options.organizationId, "platform");
   assert.equal(options.spaceId, "platform-default");
   assert.equal(options.namespace, undefined);
@@ -28,6 +31,7 @@ test("parseProjectionHealthStatusArgs defaults to platform tenant diagnostics", 
 test("parseProjectionHealthStatusArgs accepts tenant, namespace, limit, and thresholds", () => {
   const options = parseProjectionHealthStatusArgs([
     "--strict",
+    "--verify-mirror-replay",
     "--organization-id",
     "org-a",
     "--space-id",
@@ -47,6 +51,7 @@ test("parseProjectionHealthStatusArgs accepts tenant, namespace, limit, and thre
   ]);
 
   assert.equal(options.strict, true);
+  assert.equal(options.verifyMirrorReplay, true);
   assert.equal(options.organizationId, "org-a");
   assert.equal(options.spaceId, "space-a");
   assert.equal(options.namespace, "foundry-prod");
@@ -57,6 +62,46 @@ test("parseProjectionHealthStatusArgs accepts tenant, namespace, limit, and thre
     warnStaleLeaseCount: 2,
     criticalStaleLeaseCount: 20
   });
+});
+
+test("runtime Mirror replay checks the complete scoped proof set in key order", async () => {
+  const options = { organizationId: "org-a", spaceId: "space-a", namespace: "foundry" };
+  const firstPage = Array.from({ length: 1000 }, (_, index) => ({
+    namespace: "foundry",
+    projection_status: index === 0 ? "blocked" : "ready",
+    primitive_id: `proof-${String(index).padStart(4, "0")}`
+  }));
+  const nextPage = [{ namespace: "foundry", primitive_id: "proof-1000", projection_status: "blocked" }];
+  const queries = [];
+  const client = {
+    async query(sql, params) {
+      assert.match(sql, /order by proof\.namespace, proof\.primitive_id/u);
+      assert.match(sql, /\(proof\.namespace, proof\.primitive_id\) > \(\$4, \$5::text\)/u);
+      queries.push(params);
+      return { rows: queries.length === 1 ? firstPage : nextPage };
+    }
+  };
+  const replay = await verifyDatasetKernelMirrorReplay(client, options, async (rows, scope) => {
+    assert.deepEqual(scope, options);
+    return rows.filter(({ primitive_id }) => primitive_id !== "proof-0000");
+  });
+  assert.deepEqual(queries, [
+    ["org-a", "space-a", "foundry", null, null, 1000],
+    ["org-a", "space-a", "foundry", "foundry", "proof-0999", 1000]
+  ]);
+  assert.deepEqual(replay, {
+    checkedReferences: 1001, readableReferences: 1000, unresolvedReferences: 1,
+    byProjectionStatus: {
+      ready: { checkedReferences: 999, readableReferences: 999, unresolvedReferences: 0 },
+      blocked: { checkedReferences: 2, readableReferences: 1, unresolvedReferences: 1 }
+    }
+  });
+});
+
+test("runtime Mirror replay refuses unclassified or excess proof records", async () => {
+  const client = status => ({ query: async () => ({ rows: [{ projection_status: status }] }) });
+  await assert.rejects(verifyDatasetKernelMirrorReplay(client("other"), {}, async () => []), /Unexpected/);
+  await assert.rejects(verifyDatasetKernelMirrorReplay(client("ready"), {}, async () => [{}, {}]), /excess/);
 });
 
 test("normalizeProjectionHealthRow classifies ready, lagging, leased, and stale projections", () => {
@@ -159,12 +204,17 @@ test("projectionHealthTablePresenceSummary reports missing required tables", () 
 });
 
 test("Dataset Kernel projection integrity distinguishes missing, mismatched, and orphan heads", () => {
+  const mirrorJournalGaps = [{ namespace: "foundry", datasetId: "dataset-a", datasetScope: ["project-a", "", "", ""], missingReferences: 4 }];
   assert.deepEqual(summarizeDatasetKernelProjectionIntegrity({
     heads: "9",
     latest_datasets: "8",
     missing_heads: "1",
     mismatched_heads: "2",
     orphan_heads: "3",
+    mirror_references: "41",
+    missing_mirror_references: "5",
+    heads_with_missing_mirror_references: "2",
+    mirror_journal_gaps: mirrorJournalGaps,
     head_ledger_fk_present: true,
     head_ledger_fk_validated: true
   }), {
@@ -172,13 +222,23 @@ test("Dataset Kernel projection integrity distinguishes missing, mismatched, and
     reasons: [
       "critical_dataset_kernel_projection_heads_missing",
       "critical_dataset_kernel_projection_heads_mismatched",
-      "dataset_kernel_projection_heads_orphaned"
+      "dataset_kernel_projection_heads_orphaned",
+      "dataset_kernel_mirror_journal_references_missing"
     ],
     heads: 9,
     latestDatasets: 8,
     missingHeads: 1,
     mismatchedHeads: 2,
+    governanceGaps: 0,
     orphanHeads: 3,
+    mirrorInlineEvents: 0,
+    mirrorHeadsWithProofCountMismatch: 0,
+    missingMirrorProofs: 0,
+    excessMirrorProofs: 0,
+    mirrorReferences: 41,
+    missingMirrorReferences: 5,
+    headsWithMissingMirrorReferences: 2,
+    mirrorJournalGaps,
     headLedgerForeignKeyPresent: true,
     headLedgerForeignKeyValidated: true
   });
@@ -190,11 +250,39 @@ test("Dataset Kernel projection integrity distinguishes missing, mismatched, and
   assert.deepEqual(unvalidated.reasons, ["dataset_kernel_projection_head_ledger_fk_unvalidated"]);
 });
 
+test("a ready projection with missing or overwritten governance evidence is critical", () => {
+  const summary = summarizeDatasetKernelProjectionIntegrity({
+    head_ledger_fk_present: true, head_ledger_fk_validated: true, governance_gaps: "1"
+  });
+  assert.equal(summary.governanceGaps, 1);
+  assert.equal(summary.status, "critical");
+  assert.deepEqual(summary.reasons, ["critical_dataset_kernel_governance_mismatch"]);
+});
+
+test("Mirror proof gaps remain critical even without any surviving journal reference", () => {
+  for (const [missing, excess] of [[3, 0], [0, 2], [3, 3]]) {
+    const summary = summarizeDatasetKernelProjectionIntegrity({
+      head_ledger_fk_present: true, head_ledger_fk_validated: true,
+      mirror_inline_events: "21", mirror_references: "0",
+      mirror_heads_with_proof_count_mismatch: missing && excess ? "2" : "1",
+      missing_mirror_proofs: String(missing), excess_mirror_proofs: String(excess)
+    });
+    assert.equal(summary.status, "critical");
+    assert.deepEqual(summary.reasons, ["critical_dataset_kernel_mirror_proof_count_mismatch"]);
+    assert.equal(summary.mirrorInlineEvents, 21);
+    assert.equal(summary.missingMirrorProofs, missing);
+    assert.equal(summary.excessMirrorProofs, excess);
+  }
+});
+
 test("Dataset Kernel projection heads have a ledger FK that validates only when clean", async () => {
-  const schema = await readFile(new URL(
-    "../../apps/api/schema/baseline/87_transaction_integrity_convergence.sql",
-    import.meta.url
-  ), "utf8");
+  const schemaDir = fileURLToPath(new URL("../../apps/api/schema/baseline/", import.meta.url));
+  const storage = await loadBaselineSourceSql(schemaDir, "40_base_database_storage_and_queries_public_v1.sql");
+  const marker = "89_transaction_projection_head_integrity.sql";
+  const start = storage.indexOf("-- BEGIN ABSORBED MODULE: " + marker);
+  const end = storage.indexOf("-- END ABSORBED MODULE: " + marker);
+  assert.ok(start >= 0 && end > start);
+  const schema = storage.slice(start, end);
   assert.match(schema, /foreign key \(transaction_seq, created_at\)/u);
   assert.match(schema, /references platform_transactions \(transaction_seq, created_at\)/u);
   assert.match(schema, /on delete restrict/u);
@@ -209,13 +297,18 @@ test("readPostgresProjectionHealthStatus uses read-only projection keys and late
     async query(sql, params = []) {
       queries.push({ sql, params });
       if (sql.includes("with required(table_name)")) {
+        assert.match(sql, /platform_dataset_kernel_primitives/u);
+        assert.match(sql, /platform_data_connection_mirror_generation_events/u);
         return {
           rows: [
             { table_name: "platform_projection_checkpoints", present: true },
             { table_name: "platform_projection_leases", present: true },
             { table_name: "platform_transactions", present: true },
             { table_name: "platform_transaction_records", present: true },
-            { table_name: "platform_dataset_kernel_projection_heads", present: true }
+            { table_name: "platform_dataset_kernel_projection_heads", present: true },
+            { table_name: "platform_dataset_kernel_primitives", present: true },
+            { table_name: "platform_data_connection_mirror_generation_events", present: true },
+            { table_name: "platform_data_connection_mirror_generations", present: true }
           ]
         };
       }
@@ -241,7 +334,22 @@ test("readPostgresProjectionHealthStatus uses read-only projection keys and late
         };
       }
       if (sql.includes("with projection_records as materialized")) {
-        assert.deepEqual(params, ["org-a", "space-a", "foundry"]);
+        assert.deepEqual(params, ["org-a", "space-a", "foundry", 5]);
+        assert.match(sql, /select distinct on \(organization_id, space_id, namespace, dataset_id, dataset_scope\)/u);
+        assert.match(sql, /from platform_transaction_payload_records stored/u);
+        assert.match(sql, /t\.organization_id, t\.space_id, t\.namespace, t\.payload_digest/u);
+        assert.match(sql, /heads\.dataset_scope = records\.dataset_scope/u);
+        assert.match(sql, /proof\.payload_transaction_id, proof\.payload_source_provider/u);
+        assert.match(sql, /left join mirror_proof_counts counts/u);
+        assert.match(sql, /heads\.row_event_count <> coalesce\(counts\.actual, 0\)/u);
+        assert.match(sql, /where proof\.journal_reference and not exists/u);
+        assert.match(sql, /journal\.mirror_id, journal\.generation_id, journal\.event_id/u);
+        assert.match(sql, /generation\.mirror_id, generation\.generation_id,\s+proof\.payload #>> '\{dataConnectionRowEventReference,eventId\}'/u);
+        assert.match(sql, /generation\.status in \('published', 'retired'\)/u);
+        assert.match(sql, /dataConnectionRowEventReference,namespace/u);
+        assert.match(sql, /source_event\.event_payload ->> 'runId'/u);
+        assert.match(sql, /source_event\.event_payload ->> 'projectId'/u);
+        assert.match(sql, /source_event\.event_payload ->> 'committedAt'/u);
         return {
           rows: [{
             heads: "1",

@@ -9,7 +9,8 @@ import type {
   PlatformObjectSetAccessRequest,
   PlatformObjectSetPrincipal
 } from "#shared/objects";
-import type { PlatformVectorStoreRecord, PlatformVectorStoreSearchResult } from "#shared/vector-store";
+import type { PlatformVectorStoreRecord } from "#shared/vector-store";
+import { currentVectorMatches } from "../../vector-store/current_vector_matches.js";
 import type { PlatformObjectService, PlatformVectorStoreService } from "../../../core/runtime/platform_runtime_services.js";
 import { previewBlockInput, resolveBlockInputBindingValue } from "../models/platform_logic_block_input_model.js";
 import type { LogicEmbeddingClient, LogicEmbeddingResult } from "../models/platform_logic_embedding_model.js";
@@ -137,12 +138,20 @@ export async function createSemanticSearchOutput(
     projectId,
     resourceType: LOGIC_SEMANTIC_SEARCH_RESOURCE_TYPE,
     resourceId: objectTypeId,
+    indexId: `logic-semantic:${objectTypeId}`,
+    datasetId: `logic-semantic:${objectTypeId}`,
     limit
   });
-  const recordById = new Map(governedRecords.records.map(({ record }) => [record.objectId, record]));
-  const matches = vectorResponse.results.map((result) =>
-    semanticSearchMatchFromVectorResult(result, recordById)
-  );
+  throwIfAborted(runtime.signal);
+  const matches = currentVectorMatches(vectorRecords, vectorResponse.results).slice(0, limit).map(({ metadata, text, score }) => ({
+    objectTypeId: metadata?.objectTypeId,
+    objectId: metadata?.objectId,
+    displayName: metadata?.displayName,
+    properties: metadata?.properties,
+    citation: metadata?.citation,
+    text,
+    score
+  }));
   if (!matches.length) {
     throw new LogicServiceError("Logic semantic search returned no vector matches.", 404);
   }
@@ -328,24 +337,6 @@ function semanticSearchVectorRecords(
       ...(citation ? { citation } : {})
     }
   }));
-}
-
-function semanticSearchMatchFromVectorResult(
-  result: PlatformVectorStoreSearchResult,
-  recordById: Map<string, PlatformObjectRecord>
-): Record<string, unknown> {
-  const metadata = isRecord(result.metadata) ? result.metadata : {};
-  const objectId = typeof metadata.objectId === "string" ? metadata.objectId : result.documentId ?? result.id;
-  const record = objectId ? recordById.get(objectId) : undefined;
-  return {
-    objectTypeId: record?.objectTypeId ?? metadata.objectTypeId,
-    objectId,
-    displayName: record?.displayName ?? metadata.displayName,
-    score: result.score,
-    properties: record?.properties ?? metadata.properties,
-    citation: metadata.citation,
-    text: result.text
-  };
 }
 
 function safeVectorRecordIdSegment(value: string): string {

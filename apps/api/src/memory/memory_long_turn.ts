@@ -275,7 +275,11 @@ async function ingestLongTurnMemoryBatch(
       if (chunk) chunks.push(chunk);
       if (embeddingResult.vector?.length) {
         vectorRecords.push({
-          id: chunkId,
+          // Milvus primary keys are collection-wide. The human-readable chunk
+          // identifier alone is only unique inside its owning resource.
+          id: `memory_${memorySourceDigest([memoryPersistenceNamespace(storage), accessScope.organizationId,
+            accessScope.spaceId, accessScope.projectId, accessScope.resourceId ?? null,
+            accessScope.resourceType ?? null, accessScope.indexId ?? null, datasetId, documentId, chunkId])}`,
           vector: embeddingResult.vector,
           ...accessScope,
           datasetId,
@@ -307,6 +311,27 @@ async function ingestLongTurnMemoryBatch(
     const old = longTurnChunkFromEntry(entry);
     if (!old || !await sourceContext.authorizeReplacement(old)) throw new MemoryError("An existing private or unverified Memory chunk cannot be overwritten.", 403);
   }
+  const replacedEntries = store.entries
+    .filter((entry) => shouldReplaceLongTurnEntry(entry, replacementIds, datasetId, accessScope))
+    .map((entry) => ({
+      ...entry,
+      status: "archived" as const,
+      updatedAt: timestamp
+    }));
+  const updatedStore: PlatformMemoryStore = {
+    ...store,
+    maxEntries: Math.max(store.maxEntries ?? MAX_ENTRIES, LONG_TURN_MAX_ENTRIES),
+    entries: [
+      ...entries,
+      ...replacedEntries,
+      ...store.entries.filter((entry) => !shouldReplaceLongTurnEntry(entry, replacementIds, datasetId, accessScope))
+    ].slice(0, Math.max(store.maxEntries ?? MAX_ENTRIES, LONG_TURN_MAX_ENTRIES))
+  };
+  await sourceContext?.authorize();
+  await embeddingConfig?.aipConfig?.authorizeRequest?.();
+  // A vector is a derived index. A failed authoritative commit must not leave a searchable row.
+  const commit = await writeStore(appRoot, updatedStore, storage, persistence, "memory.long_turn.ingested", accessScope);
+  if (!commit.written) throw new MemoryError("Memory ingestion could not be committed.", 503);
   let vectorStoreStatus: PlatformLongTurnMemoryIngestResponse["vectorStore"] = vectorStore
     ? { status: "not_configured" }
     : undefined;
@@ -332,28 +357,6 @@ async function ingestLongTurnMemoryBatch(
       };
     }
   }
-  const ingestedChunkIds = new Set(entries
-    .map((entry) => entry.source.ref)
-    .filter((ref): ref is string => typeof ref === "string" && ref.length > 0));
-  const replacedEntries = store.entries
-    .filter((entry) => shouldReplaceLongTurnEntry(entry, ingestedChunkIds, datasetId, accessScope))
-    .map((entry) => ({
-      ...entry,
-      status: "archived" as const,
-      updatedAt: timestamp
-    }));
-  const updatedStore: PlatformMemoryStore = {
-    ...store,
-    maxEntries: Math.max(store.maxEntries ?? MAX_ENTRIES, LONG_TURN_MAX_ENTRIES),
-    entries: [
-      ...entries,
-      ...replacedEntries,
-      ...store.entries.filter((entry) => !shouldReplaceLongTurnEntry(entry, ingestedChunkIds, datasetId, accessScope))
-    ].slice(0, Math.max(store.maxEntries ?? MAX_ENTRIES, LONG_TURN_MAX_ENTRIES))
-  };
-  await sourceContext?.authorize();
-  await embeddingConfig?.aipConfig?.authorizeRequest?.();
-  await writeStore(appRoot, updatedStore, storage, persistence, "memory.long_turn.ingested", accessScope);
   await sourceContext?.authorize();
   return {
     ok: true,
@@ -1361,19 +1364,21 @@ export async function searchLongTurnMemory(
           datasetId,
           limit: candidateLimit
         });
-        const chunksById = new Map<string, PlatformLongTurnMemoryChunk>();
-        for (const chunk of chunks) {
-          indexSearchChunk(chunksById, chunk.chunkId, chunk);
-          indexSearchChunk(chunksById, chunk.memoryId, chunk);
-        }
-        const scoredByChunkId = new Map<string, PlatformLongTurnMemoryChunk & { score: number }>();
+        // Re-ingestion can replace a chunk without changing its chunkId. Only
+        // the current authorized entry may receive the vector's relevance score.
+        const byMemoryId = new Map(chunks.map(chunk => [chunk.memoryId, chunk]));
+        const scored = new Map<string, PlatformLongTurnMemoryChunk & { score: number }>();
         for (const result of vectorResults.results) {
-          const chunk = chunksById.get(result.chunkId ?? result.id);
-          if (!chunk) continue;
-          if (options.authorizeChunk && (result.organizationId !== chunk.organizationId || result.spaceId !== chunk.spaceId || result.projectId !== chunk.projectId
-            || result.datasetId !== chunk.datasetId || result.documentId !== chunk.documentId || result.resourceId !== chunk.resourceId || result.resourceType !== chunk.resourceType || result.indexId !== chunk.indexId)) continue;
+          const memoryId = result.metadata?.memoryId;
+          if (typeof memoryId !== "string" || !Number.isFinite(result.score)) continue;
+          const chunk = byMemoryId.get(memoryId);
+          if (!chunk || result.chunkId !== chunk.chunkId || result.organizationId !== chunk.organizationId
+            || result.spaceId !== chunk.spaceId || result.projectId !== chunk.projectId
+            || result.datasetId !== chunk.datasetId || result.documentId !== chunk.documentId
+            || result.resourceId !== chunk.resourceId || result.resourceType !== chunk.resourceType
+            || result.indexId !== chunk.indexId || result.text?.slice(0, LONG_TURN_ENTRY_CHARS) !== chunk.text) continue;
           const keywordScore = scoreLongTurnChunk(normalizedQuery, chunk);
-          scoredByChunkId.set(chunk.chunkId, {
+          scored.set(memoryId, {
             ...chunk,
             score: result.score + keywordScore
           });
@@ -1381,12 +1386,12 @@ export async function searchLongTurnMemory(
         for (const chunk of chunks) {
           const keywordScore = scoreLongTurnChunk(normalizedQuery, chunk);
           if (keywordScore <= 0) continue;
-          const existing = scoredByChunkId.get(chunk.chunkId);
+          const existing = scored.get(chunk.memoryId);
           if (!existing || keywordScore > existing.score) {
-            scoredByChunkId.set(chunk.chunkId, { ...chunk, score: keywordScore });
+            scored.set(chunk.memoryId, { ...chunk, score: keywordScore });
           }
         }
-        const results = Array.from(scoredByChunkId.values())
+        const results = Array.from(scored.values())
           .sort((left, right) => right.score - left.score || left.chunkId.localeCompare(right.chunkId))
           .slice(0, requestedLimit);
         throwIfAborted(options.signal);
@@ -1429,24 +1434,6 @@ function scoreLongTurnChunk(query: string, chunk: PlatformLongTurnMemoryChunk): 
   return scoreText(query, `${chunk.title} ${chunk.text} ${chunk.tags.join(" ")} ${chunk.sourceUri ?? ""}`);
 }
 
-function indexSearchChunk(
-  chunksById: Map<string, PlatformLongTurnMemoryChunk>,
-  key: string,
-  chunk: PlatformLongTurnMemoryChunk
-): void {
-  const existing = chunksById.get(key);
-  if (
-    !existing ||
-    (chunk.embedding?.status === "embedded" && existing.embedding?.status !== "embedded") ||
-    (
-      chunk.embedding?.status === existing.embedding?.status &&
-      chunk.updatedAt.localeCompare(existing.updatedAt) > 0
-    )
-  ) {
-    chunksById.set(key, chunk);
-  }
-}
-
 function shouldReplaceLongTurnEntry(
   entry: PlatformMemoryEntry,
   ingestedChunkIds: Set<string>,
@@ -1459,7 +1446,10 @@ function shouldReplaceLongTurnEntry(
     chunk &&
     ingestedChunkIds.has(chunk.chunkId) &&
     chunk.datasetId === datasetId &&
-    longTurnChunkMatchesScope(chunk, accessScope)
+    longTurnChunkMatchesScope(chunk, accessScope) &&
+    chunk.resourceId === accessScope.resourceId &&
+    chunk.resourceType === accessScope.resourceType &&
+    chunk.indexId === accessScope.indexId
   );
 }
 

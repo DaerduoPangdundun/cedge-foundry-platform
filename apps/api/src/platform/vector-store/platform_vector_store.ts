@@ -14,6 +14,7 @@ import {
 } from "#shared/platform-dataset-kernel";
 import type { PlatformModelResourceRegistryService } from "../../core/runtime/platform_runtime_services.js";
 import type { PlatformTenantScope } from "../tenancy/platform_tenant_scope.js";
+import { VECTOR_TEXT_LIMIT } from "./current_vector_matches.js";
 
 export interface PlatformVectorStoreServiceOptions {
   modelResources?: PlatformModelResourceRegistryService;
@@ -135,7 +136,8 @@ export function createPlatformVectorStoreService(
           ensuredCollections,
           ensuredCollectionCacheMaxEntries
         );
-        await deleteExistingChunkVectors(client, targetCollection, descriptor.defaultDatabase, records);
+        // Milvus already replaces matching primary keys. Deleting by chunk first
+        // loses the previous row on failure and may remove other resources' rows.
         const upsertResult = await client.upsert({
           collection_name: targetCollection,
           db_name: descriptor.defaultDatabase,
@@ -151,7 +153,7 @@ export function createPlatformVectorStoreService(
             ...(record.datasetId ? { dataset_id: record.datasetId } : {}),
             ...(record.documentId ? { document_id: record.documentId } : {}),
             ...(record.chunkId ? { chunk_id: record.chunkId } : {}),
-            ...(record.text ? { text: record.text.slice(0, 4000) } : {}),
+            ...(record.text ? { text: record.text.slice(0, VECTOR_TEXT_LIMIT) } : {}),
             metadata: record.metadata ?? {}
           }))
         });
@@ -174,9 +176,7 @@ export function createPlatformVectorStoreService(
     },
     search: async (request) => {
       const targetCollection = request.collectionName ?? collectionName;
-      assertVectorScope(request.organizationId, "organizationId");
-      assertVectorScope(request.spaceId, "spaceId");
-      assertVectorScope(request.projectId, "projectId");
+      const scope = vectorScope(request);
       await assertVectorStoreReady(options, descriptor);
       const client = await milvusClient(options, descriptor.address);
       const limit = Math.max(1, Math.min(50, request.limit ?? 10));
@@ -202,7 +202,7 @@ export function createPlatformVectorStoreService(
           "text",
           "metadata"
         ],
-        filter: vectorSearchFilter(request)
+        filter: scope.filter
       });
       assertMilvusSuccess(raw, "Milvus vector search failed");
       const generatedAt = new Date().toISOString();
@@ -210,7 +210,7 @@ export function createPlatformVectorStoreService(
         ok: true,
         kind: "vector_store_search",
         collectionName: targetCollection,
-        results: normalizeSearchResults(raw),
+        results: normalizeSearchResults(raw, scope.matches),
         storage: vectorStoreStorageMetadata({
           source: "vector_store_search",
           generatedAt
@@ -219,19 +219,16 @@ export function createPlatformVectorStoreService(
     },
     delete: async (request) => {
       const targetCollection = request.collectionName ?? collectionName;
-      assertVectorScope(request.organizationId, "organizationId");
-      assertVectorScope(request.spaceId, "spaceId");
-      assertVectorScope(request.projectId, "projectId");
+      const scope = vectorScope(request);
       await assertVectorStoreReady(options, descriptor);
       const client = await milvusClient(options, descriptor.address);
       if (!client.delete) {
         throw new Error("Milvus vector delete is unavailable for this client");
       }
-      const filter = vectorDeleteScopeFilter(request);
       const raw = await client.delete({
         collection_name: targetCollection,
         db_name: descriptor.defaultDatabase,
-        filter
+        filter: scope.filter
       });
       assertMilvusSuccess(raw, "Milvus vector delete failed");
       await flushMilvusCollection(client, targetCollection, descriptor.defaultDatabase, "Milvus vector flush failed", options);
@@ -244,9 +241,7 @@ export function createPlatformVectorStoreService(
     },
     listRecordMetadata: async (request) => {
       const targetCollection = request.collectionName ?? collectionName;
-      assertVectorScope(request.organizationId, "organizationId");
-      assertVectorScope(request.spaceId, "spaceId");
-      assertVectorScope(request.projectId, "projectId");
+      const scope = vectorScope(request);
       await assertVectorStoreReady(options, descriptor);
       const client = await milvusClient(options, descriptor.address);
       if (!client.query) return [];
@@ -257,8 +252,8 @@ export function createPlatformVectorStoreService(
       const raw = await client.query({
         collection_name: targetCollection,
         db_name: descriptor.defaultDatabase,
-        filter: vectorDeleteScopeFilter(request),
-        output_fields: ["id", "resource_id", "document_id", "chunk_id"],
+        filter: scope.filter,
+        output_fields: ["id", "organization_id", "space_id", "project_id", "resource_id", "resource_type", "index_id", "dataset_id", "document_id", "chunk_id"],
         limit: 16_384
       });
       assertMilvusSuccess(raw, "Milvus vector metadata query failed");
@@ -266,9 +261,8 @@ export function createPlatformVectorStoreService(
         ? (raw as { data: unknown[] }).data
         : [];
       return rows.flatMap((value) => {
-        if (!value || typeof value !== "object") return [];
-        const row = value as Record<string, unknown>;
-        if (typeof row.id !== "string") return [];
+        if (!scope.matches(value)) return [];
+        const row = value;
         return [{
           id: row.id,
           ...(typeof row.resource_id === "string" ? { resourceId: row.resource_id } : {}),
@@ -525,16 +519,15 @@ async function ignoreAlreadyExists(operation: () => Promise<unknown> | undefined
   }
 }
 
-function normalizeSearchResults(raw: unknown): PlatformVectorStoreSearchResponse["results"] {
+function normalizeSearchResults(raw: unknown, matches: ReturnType<typeof vectorScope>["matches"]): PlatformVectorStoreSearchResponse["results"] {
   const record = raw as { results?: unknown };
   const rows = Array.isArray(record.results)
     ? record.results.flatMap((item) => Array.isArray(item) ? item : [item])
     : [];
-  return rows.map((item) => {
-    const row = item as Record<string, unknown>;
+  return rows.filter(matches).map((row) => {
     return {
-      id: String(row.id ?? row.chunk_id ?? ""),
-      score: typeof row.score === "number" ? row.score : Number(row.distance ?? 0),
+      id: row.id,
+      score: typeof row.score === "number" ? row.score : Number(row.distance ?? NaN),
       ...(typeof row.organization_id === "string" ? { organizationId: row.organization_id } : {}),
       ...(typeof row.space_id === "string" ? { spaceId: row.space_id } : {}),
       ...(typeof row.project_id === "string" ? { projectId: row.project_id } : {}),
@@ -547,71 +540,50 @@ function normalizeSearchResults(raw: unknown): PlatformVectorStoreSearchResponse
       ...(typeof row.text === "string" ? { text: row.text } : {}),
       ...(row.metadata && typeof row.metadata === "object" ? { metadata: row.metadata as Record<string, unknown> } : {})
     };
-  }).filter((result) => result.id);
+  }).filter((result) => Number.isFinite(result.score));
 }
 
 function escapeMilvusString(value: string): string {
   return value.replace(/\\/g, "\\\\").replace(/"/g, "\\\"");
 }
 
-async function deleteExistingChunkVectors(
-  client: PlatformMilvusClientLike,
-  collectionName: string,
-  database: string | undefined,
-  records: PlatformVectorStoreUpsertRequest["records"]
-): Promise<void> {
-  if (!client.delete) return;
-  const filters = new Map<string, string[]>();
-  for (const record of records) {
-    if (!record.chunkId) continue;
-    const prefix = vectorDeleteFilterPrefix(record);
-    const chunkIds = filters.get(prefix) ?? [];
-    chunkIds.push(record.chunkId);
-    filters.set(prefix, chunkIds);
+// Build the Milvus expression and local response check from the same immutable
+// constraints. Missing or malformed fields must never widen an explicit scope.
+function vectorScope(request: PlatformVectorStoreSearchRequest | PlatformVectorStoreDeleteRequest) {
+  const filters: string[] = [];
+  const predicates: Array<(row: Record<string, unknown>) => boolean> = [];
+  function equal(column: string, name: string, value: string | undefined, required = false) {
+    if (value === undefined && !required) return;
+    assertVectorScope(value, name);
+    filters.push(`${column} == "${escapeMilvusString(value)}"`);
+    predicates.push(row => row[column] === value);
   }
-  for (const [prefix, chunkIds] of filters) {
-    const uniqueChunkIds = Array.from(new Set(chunkIds));
-    const filter = `${prefix} && chunk_id in [${uniqueChunkIds.map((chunkId) => `"${escapeMilvusString(chunkId)}"`).join(", ")}]`;
-    assertMilvusSuccess(await client.delete({
-      collection_name: collectionName,
-      db_name: database,
-      filter
-    }), "Milvus vector delete failed");
+  function among(column: string, name: string, values?: string[]) {
+    if (values === undefined) return;
+    if (!Array.isArray(values) || !values.length) throw new Error(`vector store ${name} must be a nonempty array`);
+    for (const value of values) assertVectorScope(value, name);
+    const unique = new Set(values);
+    filters.push(`${column} in [${Array.from(unique, id => `"${escapeMilvusString(id)}"`).join(", ")}]`);
+    predicates.push(row => typeof row[column] === "string" && unique.has(row[column]));
   }
-}
-
-function vectorDeleteFilterPrefix(record: PlatformVectorStoreUpsertRequest["records"][number]): string {
-  const filters = [
-    `organization_id == "${escapeMilvusString(record.organizationId)}"`,
-    `space_id == "${escapeMilvusString(record.spaceId)}"`,
-    `project_id == "${escapeMilvusString(record.projectId)}"`
-  ];
-  if (record.resourceId) filters.push(`resource_id == "${escapeMilvusString(record.resourceId)}"`);
-  if (record.resourceType) filters.push(`resource_type == "${escapeMilvusString(record.resourceType)}"`);
-  if (record.indexId) filters.push(`index_id == "${escapeMilvusString(record.indexId)}"`);
-  if (record.datasetId) filters.push(`dataset_id == "${escapeMilvusString(record.datasetId)}"`);
-  if (record.documentId) filters.push(`document_id == "${escapeMilvusString(record.documentId)}"`);
-  return filters.join(" && ");
-}
-
-function vectorDeleteScopeFilter(request: PlatformVectorStoreDeleteRequest): string {
-  const filters = [
-    `organization_id == "${escapeMilvusString(request.organizationId)}"`,
-    `space_id == "${escapeMilvusString(request.spaceId)}"`,
-    `project_id == "${escapeMilvusString(request.projectId)}"`
-  ];
-  if (request.resourceId) filters.push(`resource_id == "${escapeMilvusString(request.resourceId)}"`);
-  if (request.resourceType) filters.push(`resource_type == "${escapeMilvusString(request.resourceType)}"`);
-  if (request.indexId) filters.push(`index_id == "${escapeMilvusString(request.indexId)}"`);
-  if (request.datasetId) filters.push(`dataset_id == "${escapeMilvusString(request.datasetId)}"`);
-  if (request.documentId) filters.push(`document_id == "${escapeMilvusString(request.documentId)}"`);
-  if (request.chunkIds?.length) {
-    const chunkIds = Array.from(new Set(request.chunkIds.filter((chunkId) => chunkId.trim())));
-    if (chunkIds.length) {
-      filters.push(`chunk_id in [${chunkIds.map((chunkId) => `"${escapeMilvusString(chunkId)}"`).join(", ")}]`);
+  equal("organization_id", "organizationId", request.organizationId, true);
+  equal("space_id", "spaceId", request.spaceId, true);
+  equal("project_id", "projectId", request.projectId, true);
+  equal("resource_id", "resourceId", request.resourceId);
+  if ("resourceIds" in request) among("resource_id", "resourceIds", request.resourceIds);
+  equal("resource_type", "resourceType", request.resourceType);
+  equal("index_id", "indexId", request.indexId);
+  equal("dataset_id", "datasetId", request.datasetId);
+  if ("documentId" in request) equal("document_id", "documentId", request.documentId);
+  if ("chunkIds" in request) among("chunk_id", "chunkIds", request.chunkIds);
+  return {
+    filter: filters.join(" && "),
+    matches(value: unknown): value is Record<string, unknown> & { id: string } {
+      if (!value || typeof value !== "object") return false;
+      const row = value as Record<string, unknown>;
+      return typeof row.id === "string" && Boolean(row.id.trim()) && predicates.every(test => test(row));
     }
-  }
-  return filters.join(" && ");
+  };
 }
 
 function milvusMutationCount(response: unknown): number {
@@ -625,29 +597,10 @@ function milvusMutationCount(response: unknown): number {
   return 0;
 }
 
-function assertVectorScope(value: string | undefined, field: string): void {
-  if (!value?.trim()) {
+function assertVectorScope(value: string | undefined, field: string): asserts value is string {
+  if (typeof value !== "string" || !value.trim()) {
     throw new Error(`vector store ${field} is required`);
   }
-}
-
-function vectorSearchFilter(request: PlatformVectorStoreSearchRequest): string {
-  const filters = [
-    `organization_id == "${escapeMilvusString(request.organizationId)}"`,
-    `space_id == "${escapeMilvusString(request.spaceId)}"`,
-    `project_id == "${escapeMilvusString(request.projectId)}"`
-  ];
-  if (request.resourceId) filters.push(`resource_id == "${escapeMilvusString(request.resourceId)}"`);
-  if (!request.resourceId && request.resourceIds?.length) {
-    const resourceIds = Array.from(new Set(request.resourceIds.filter((resourceId) => resourceId.trim())));
-    if (resourceIds.length) {
-      filters.push(`resource_id in [${resourceIds.map((resourceId) => `"${escapeMilvusString(resourceId)}"`).join(", ")}]`);
-    }
-  }
-  if (request.resourceType) filters.push(`resource_type == "${escapeMilvusString(request.resourceType)}"`);
-  if (request.indexId) filters.push(`index_id == "${escapeMilvusString(request.indexId)}"`);
-  if (request.datasetId) filters.push(`dataset_id == "${escapeMilvusString(request.datasetId)}"`);
-  return filters.join(" && ");
 }
 
 async function probeVectorStore(healthUrl: string | undefined): Promise<{ ok: boolean; error?: string }> {

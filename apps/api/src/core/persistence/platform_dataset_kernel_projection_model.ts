@@ -132,6 +132,8 @@ export interface PlatformDatasetKernelProjectionLedgerPayload {
   provider: PlatformDatasetKernelTransactionProjectionReadModel["projectionPlan"]["provider"];
   projectionStatus: PlatformDatasetKernelTransactionProjectionReadModel["projectionPlan"]["status"];
   blockers: string[];
+  /** The project status event verified when retiring an archived project projection. */
+  projectArchiveEventId?: string;
   dataset: PlatformDatasetKernelTransaction["dataset"];
   transaction: PlatformDatasetKernelLedgerTransactionProof;
   activeView: PlatformDatasetKernelLedgerActiveViewProof;

@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import pg from "pg";
 
+import { mirrorJournalProofMatchSql } from "./foundry_platform_db_mirror_journal.mjs";
 import { resolveRepoRoot } from "./check_foundry_platform_db_schema.mjs";
 
 const { Pool } = pg;
@@ -25,6 +26,7 @@ function printHelp() {
     "  npm run db:projections:status",
     "  npm run db:projections:status -- --strict",
     "  npm run db:projections:status -- --namespace foundry --limit 25",
+    "  npm run db:projections:status -- --verify-mirror-replay",
     "  npm run db:projections:status -- --organization-id platform --space-id platform-default",
     "  npm run db:projections:status:help",
     "  npm run db:projections:status:test",
@@ -32,7 +34,8 @@ function printHelp() {
     "Behavior:",
     "  Runs read-only projection checkpoint, stream-head, lease, and Dataset Kernel head diagnostics.",
     "  Reads checkpoints, leases, transaction records, and bounded current Dataset Kernel heads.",
-    "  Reports lag, leases, and missing, mismatched, or ledger-orphaned Dataset Kernel heads.",
+    "  Compares each Mirror head's event count with inline and journal-backed proofs before checking journal references.",
+    "  --verify-mirror-replay checks the compiled API reader, including legacy recovery, and reports ready and blocked references separately.",
     "  Does not claim leases, rebuild projections, compact snapshots, or mutate materialization jobs.",
     "  Without --strict, attention findings are reported as JSON but do not fail the command.",
     "",
@@ -85,6 +88,7 @@ function positiveIntegerArg(args, name, fallback, max = 100_000) {
 export function parseProjectionHealthStatusArgs(args) {
   return {
     strict: args.includes("--strict"),
+    verifyMirrorReplay: args.includes("--verify-mirror-replay"),
     organizationId: stringArg(args, "--organization-id", DEFAULT_ORGANIZATION_ID),
     spaceId: stringArg(args, "--space-id", DEFAULT_SPACE_ID),
     namespace: optionalStringArg(args, "--namespace"),
@@ -240,14 +244,27 @@ export function summarizeDatasetKernelProjectionIntegrity(row = {}) {
   const missingHeads = numberValue(row.missing_heads);
   const mismatchedHeads = numberValue(row.mismatched_heads);
   const orphanHeads = numberValue(row.orphan_heads);
+  const mirrorReferences = numberValue(row.mirror_references);
+  const mirrorInlineEvents = numberValue(row.mirror_inline_events);
+  const mirrorHeadsWithProofCountMismatch = numberValue(row.mirror_heads_with_proof_count_mismatch);
+  const governanceGaps = numberValue(row.governance_gaps);
+  const missingMirrorProofs = numberValue(row.missing_mirror_proofs);
+  const excessMirrorProofs = numberValue(row.excess_mirror_proofs);
+  const missingMirrorReferences = numberValue(row.missing_mirror_references);
+  const headsWithMissingMirrorReferences = numberValue(row.heads_with_missing_mirror_references);
   const headLedgerForeignKeyPresent = row.head_ledger_fk_present === true || row.head_ledger_fk_present === "true";
   const headLedgerForeignKeyValidated = row.head_ledger_fk_validated === true || row.head_ledger_fk_validated === "true";
   const reasons = [];
   if (!headLedgerForeignKeyPresent) reasons.push("critical_dataset_kernel_projection_head_ledger_fk_missing");
   else if (!headLedgerForeignKeyValidated) reasons.push("dataset_kernel_projection_head_ledger_fk_unvalidated");
   if (missingHeads > 0) reasons.push("critical_dataset_kernel_projection_heads_missing");
+  if (governanceGaps > 0) reasons.push("critical_dataset_kernel_governance_mismatch");
   if (mismatchedHeads > 0) reasons.push("critical_dataset_kernel_projection_heads_mismatched");
   if (orphanHeads > 0) reasons.push("dataset_kernel_projection_heads_orphaned");
+  if (mirrorHeadsWithProofCountMismatch || missingMirrorProofs || excessMirrorProofs) {
+    reasons.push("critical_dataset_kernel_mirror_proof_count_mismatch");
+  }
+  if (missingMirrorReferences > 0) reasons.push("dataset_kernel_mirror_journal_references_missing");
   return {
     status: statusFromReasons(reasons),
     reasons,
@@ -255,7 +272,16 @@ export function summarizeDatasetKernelProjectionIntegrity(row = {}) {
     latestDatasets,
     missingHeads,
     mismatchedHeads,
+    governanceGaps,
     orphanHeads,
+    mirrorInlineEvents,
+    mirrorHeadsWithProofCountMismatch,
+    missingMirrorProofs,
+    excessMirrorProofs,
+    mirrorReferences,
+    missingMirrorReferences,
+    headsWithMissingMirrorReferences,
+    mirrorJournalGaps: row.mirror_journal_gaps ?? [],
     headLedgerForeignKeyPresent,
     headLedgerForeignKeyValidated
   };
@@ -276,7 +302,11 @@ async function projectionHealthRequiredTables(client) {
          ('platform_projection_leases'),
          ('platform_transactions'),
          ('platform_transaction_records'),
-         ('platform_dataset_kernel_projection_heads')
+         ('platform_transaction_payload_records'),
+         ('platform_dataset_kernel_projection_heads'),
+         ('platform_dataset_kernel_primitives'),
+         ('platform_data_connection_mirror_generation_events'),
+         ('platform_data_connection_mirror_generations')
      )
      select table_name,
             to_regclass(table_name) is not null as present
@@ -286,34 +316,188 @@ async function projectionHealthRequiredTables(client) {
   return projectionHealthTablePresenceSummary(result.rows);
 }
 
+const scopedDatasetKernelHeadsSql = `select *
+       from platform_dataset_kernel_projection_heads
+       where organization_id = $1 and space_id = $2
+         and ($3::text is null or namespace = $3)`;
+
+function currentDatasetKernelMirrorProofsSql(page = false) {
+  // Count all proofs, but avoid materializing the inline business payloads.
+  // Runtime replay only needs compact references to the Mirror journal.
+  return `select proof.organization_id, proof.space_id, proof.namespace, proof.primitive_id, heads.dataset_id,
+              heads.dataset_scope, heads.dataset_transaction_id, heads.projection_status, proof.primitive_type, proof.payload_source_provider,
+              proof.payload ? 'dataConnectionRowEventReference' as journal_reference,
+              case when proof.payload ? 'dataConnectionRowEventReference' then proof.payload end as payload
+       from scoped_heads heads
+       join platform_dataset_kernel_primitives proof
+         on (proof.organization_id, proof.space_id, proof.namespace, proof.payload_dataset_id,
+             proof.payload_transaction_id, proof.payload_source_provider) =
+            (heads.organization_id, heads.space_id, heads.namespace, heads.dataset_id,
+             heads.dataset_transaction_id, heads.provider)
+        and public.platform_dataset_kernel_dataset_scope(proof.payload -> 'dataset') = heads.dataset_scope
+       where heads.provider = 'data_connection_mirror'
+         and proof.primitive_type = 'platform_storage_kernel.primitive.row_event'
+       ${page ? `and proof.payload ? 'dataConnectionRowEventReference'
+       and ($4::text is null or (proof.namespace, proof.primitive_id) > ($4, $5::text))
+       order by proof.namespace, proof.primitive_id
+       limit $6` : ""}`;
+}
+
+export async function verifyDatasetKernelMirrorReplay(client, options, hydrateRows) {
+  const { organizationId, spaceId, namespace } = options;
+  const pageSize = 1000;
+  let cursor = [null, null];
+  let checkedReferences = 0;
+  let readableReferences = 0;
+  const counters = () => ({ checkedReferences: 0, readableReferences: 0, unresolvedReferences: 0 });
+  const byProjectionStatus = { ready: counters(), blocked: counters() };
+  while (true) {
+    const { rows } = await client.query(
+      `with scoped_heads as not materialized (${scopedDatasetKernelHeadsSql})
+       ${currentDatasetKernelMirrorProofsSql(true)}`,
+      [organizationId, spaceId, namespace ?? null, ...cursor, pageSize]
+    );
+    if (!rows.length) break;
+    // Hydration drops missing events. Split before hydrating to keep retired
+    // proof gaps distinguishable from failures on currently readable heads.
+    const groups = { ready: [], blocked: [] };
+    for (const row of rows) {
+      if (row.projection_status !== "ready" && row.projection_status !== "blocked") {
+        throw new Error("Unexpected Mirror projection status.");
+      }
+      groups[row.projection_status].push(row);
+    }
+    for (const [status, group] of Object.entries(groups)) {
+      if (!group.length) continue;
+      const hydrated = await hydrateRows(group, { organizationId, spaceId, namespace });
+      if (hydrated.length > group.length) throw new Error("Mirror replay returned excess records.");
+      checkedReferences += group.length;
+      readableReferences += hydrated.length;
+      const counts = byProjectionStatus[status];
+      counts.checkedReferences += group.length;
+      counts.readableReferences += hydrated.length;
+      counts.unresolvedReferences += group.length - hydrated.length;
+    }
+    if (rows.length < pageSize) break;
+    const last = rows.at(-1);
+    cursor = [last.namespace, last.primitive_id];
+  }
+  return { checkedReferences, readableReferences, unresolvedReferences: checkedReferences - readableReferences, byProjectionStatus };
+}
+
 async function loadDatasetKernelProjectionIntegrity(client, options) {
   const result = await client.query(
     `with projection_records as materialized (
+       -- Resolve only the scoped ledger keys. Expanding all stored payloads here
+       -- also reconstructs unrelated configuration drafts before the ledger join.
+       with scoped_records as materialized (
+         select t.transaction_seq, t.created_at, t.organization_id, t.space_id, t.namespace, t.transaction_id,
+                coalesce(t.payload, (
+                  select stored.payload
+                  from platform_transaction_payload_records stored
+                  where (stored.organization_id, stored.space_id, stored.namespace, stored.payload_digest) =
+                        (t.organization_id, t.space_id, t.namespace, t.payload_digest)
+                )) as payload
+         from platform_transactions t
+         where t.organization_id = $1 and t.space_id = $2
+           and ($3::text is null or t.namespace = $3)
+           and t.area = 'dataset-kernel' and t.stream = 'write-projections'
+       )
        select transaction_seq, created_at, organization_id, space_id, namespace,
-              transaction_id, payload
-       from platform_transaction_records
-       where organization_id = $1
-         and space_id = $2
-         and ($3::text is null or namespace = $3)
-         and area = 'dataset-kernel'
-         and stream = 'write-projections'
-         and nullif(payload #>> '{dataset,datasetId}', '') is not null
+              transaction_id, payload, payload #>> '{dataset,datasetId}' as dataset_id,
+              public.platform_dataset_kernel_dataset_scope(payload #> '{dataset}') as dataset_scope
+       from scoped_records
+       where nullif(payload #>> '{dataset,datasetId}', '') is not null
          and nullif(payload #>> '{transaction,transactionId}', '') is not null
          and nullif(payload ->> 'provider', '') is not null
          and payload ->> 'rowEventCount' ~ '^[0-9]+$'
          and payload ->> 'projectionStatus' in ('ready', 'blocked')
          and jsonb_typeof(payload #> '{dataset}') = 'object'
      ), latest as materialized (
-       select distinct on (organization_id, space_id, namespace, payload #>> '{dataset,datasetId}') *
+       select distinct on (organization_id, space_id, namespace, dataset_id, dataset_scope) *
        from projection_records
-       order by organization_id, space_id, namespace,
-                payload #>> '{dataset,datasetId}', transaction_seq desc
+       order by organization_id, space_id, namespace, dataset_id, dataset_scope, transaction_seq desc
      ), scoped_heads as materialized (
-       select *
-       from platform_dataset_kernel_projection_heads
-       where organization_id = $1
-         and space_id = $2
-         and ($3::text is null or namespace = $3)
+       ${scopedDatasetKernelHeadsSql}
+     ), governance_gaps as materialized (
+       -- A healthy head and a matching schema digest are insufficient if a
+       -- different publication overwrote the review evidence in the store.
+       select h.transaction_seq
+       from scoped_heads h
+       left join platform_dataset_kernel_primitives tx
+         on (tx.organization_id, tx.space_id, tx.namespace, tx.payload_dataset_id,
+             tx.payload_transaction_id, tx.payload_source_provider) =
+            (h.organization_id, h.space_id, h.namespace, h.dataset_id, h.dataset_transaction_id, h.provider)
+        and tx.primitive_type = 'platform_storage_kernel.primitive.dataset_transaction'
+        and public.platform_dataset_kernel_dataset_scope(tx.payload -> 'dataset') = h.dataset_scope
+       left join platform_dataset_kernel_primitives governance
+         on (governance.organization_id, governance.space_id, governance.namespace, governance.payload_record_id) =
+            (h.organization_id, h.space_id, h.namespace, tx.payload #>> '{schemaGovernance,recordId}')
+        and governance.primitive_type = 'platform_storage_kernel.primitive.schema_governance'
+       where h.projection_status = 'ready'
+       group by h.transaction_seq
+       having count(*) <> 1 or bool_or(governance.payload is null
+         or governance.payload is distinct from (tx.payload -> 'schemaGovernance'))
+     ), current_mirror_proofs as materialized (
+       ${currentDatasetKernelMirrorProofsSql()}
+     ), mirror_proof_counts as (
+       select organization_id, space_id, namespace, dataset_id, dataset_scope, dataset_transaction_id,
+              count(*) as actual
+       from current_mirror_proofs
+       group by organization_id, space_id, namespace, dataset_id, dataset_scope, dataset_transaction_id
+     ), mirror_count_gaps as materialized (
+       select heads.row_event_count - coalesce(counts.actual, 0) as delta
+       from scoped_heads heads
+       left join mirror_proof_counts counts
+         using (organization_id, space_id, namespace, dataset_id, dataset_scope, dataset_transaction_id)
+       where heads.provider = 'data_connection_mirror'
+         and heads.row_event_count <> coalesce(counts.actual, 0)
+     ), mirror_journal_gaps as materialized (
+       select proof.namespace, proof.dataset_id, proof.dataset_scope, count(*)::bigint as missing_references
+       from current_mirror_proofs proof
+       where proof.journal_reference and not exists (
+         select 1
+         from platform_data_connection_mirror_generations generation
+         -- Resolve each retained generation before probing its full event primary key.
+         -- A reference without a journal entry must not rescan the tenant's entire history.
+         cross join lateral (
+           select journal.*
+           from platform_data_connection_mirror_generation_events journal
+           where (journal.organization_id, journal.space_id, journal.namespace,
+                  journal.mirror_id, journal.generation_id, journal.event_id) =
+                 (generation.organization_id, generation.space_id, generation.namespace,
+                  generation.mirror_id, generation.generation_id,
+                  proof.payload #>> '{dataConnectionRowEventReference,eventId}')
+           limit 1
+         ) source_event
+         where (generation.organization_id, generation.space_id, generation.namespace, generation.mirror_id) =
+               (proof.organization_id, proof.space_id,
+                coalesce(proof.payload #>> '{dataConnectionRowEventReference,namespace}', proof.namespace),
+                proof.payload #>> '{source,mirrorId}')
+           and generation.status in ('published', 'retired')
+           and ${mirrorJournalProofMatchSql}
+           and row(
+             proof.payload ->> 'eventId', proof.payload ->> 'rowId', proof.payload ->> 'operation',
+             proof.payload ->> 'contentDigest', proof.payload ->> 'sourcePrimaryKey',
+             proof.payload ->> 'committedAt', proof.payload ->> 'ingestedAt', proof.payload ->> 'deletedAt',
+             proof.payload #>> '{source,sourceId}', proof.payload #>> '{source,sourceInstanceId}',
+             proof.payload #>> '{source,sourceSystem}', proof.payload #>> '{source,runId}', proof.payload #>> '{source,mirrorId}',
+             proof.payload #>> '{dataset,datasetId}', proof.payload #>> '{dataset,projectId}',
+             proof.payload #>> '{dataset,resourceId}', proof.payload #>> '{dataset,resourceType}', proof.payload #>> '{dataset,objectTypeId}'
+           ) is not distinct from row(
+             source_event.event_payload ->> 'eventId', source_event.event_payload ->> 'rowId', source_event.event_payload ->> 'operation',
+             source_event.event_payload ->> 'contentDigest', source_event.event_payload ->> 'sourcePrimaryKey',
+             source_event.event_payload ->> 'committedAt', nullif(source_event.event_payload ->> 'ingestedAt', ''),
+             nullif(source_event.event_payload ->> 'deletedAt', ''),
+             source_event.event_payload ->> 'sourceId', nullif(source_event.event_payload ->> 'sourceInstanceId', ''),
+             source_event.event_payload #>> '{provenance,sourceSystem}', source_event.event_payload ->> 'runId',
+             source_event.event_payload ->> 'mirrorId',
+             coalesce(source_event.event_payload ->> 'targetDatasetId', source_event.event_payload ->> 'mirrorId'),
+             nullif(source_event.event_payload ->> 'projectId', ''), nullif(source_event.event_payload ->> 'resourceId', ''),
+             nullif(source_event.event_payload ->> 'resourceType', ''), nullif(source_event.event_payload ->> 'targetObjectTypeId', '')
+           )
+       )
+       group by proof.namespace, proof.dataset_id, proof.dataset_scope
      )
      select exists (
               select 1 from pg_constraint
@@ -326,6 +510,7 @@ async function loadDatasetKernelProjectionIntegrity(client, options) {
                 and conname = 'platform_dataset_kernel_projection_heads_ledger_fk'
             ), false) as head_ledger_fk_validated,
             (select count(*)::bigint from scoped_heads) as heads,
+            (select count(*)::bigint from governance_gaps) as governance_gaps,
             (select count(*)::bigint from latest) as latest_datasets,
             (select count(*)::bigint
                from latest records
@@ -333,7 +518,8 @@ async function loadDatasetKernelProjectionIntegrity(client, options) {
                  on heads.organization_id = records.organization_id
                 and heads.space_id = records.space_id
                 and heads.namespace = records.namespace
-                and heads.dataset_id = records.payload #>> '{dataset,datasetId}'
+                and heads.dataset_id = records.dataset_id
+                and heads.dataset_scope = records.dataset_scope
               where heads.transaction_seq is distinct from records.transaction_seq) as missing_heads,
             (select count(*)::bigint
                from scoped_heads heads
@@ -360,8 +546,26 @@ async function loadDatasetKernelProjectionIntegrity(client, options) {
                   and records.transaction_seq = heads.transaction_seq
                   and records.created_at = heads.created_at
                   and records.transaction_id = heads.ledger_transaction_id
-              )) as orphan_heads`,
-    [options.organizationId, options.spaceId, options.namespace ?? null]
+              )) as orphan_heads,
+            (select count(*) from current_mirror_proofs where journal_reference) as mirror_references,
+            (select count(*) from current_mirror_proofs where not journal_reference) as mirror_inline_events,
+            (select count(*) from mirror_count_gaps) as mirror_heads_with_proof_count_mismatch,
+            (select coalesce(sum(delta), 0)::bigint from mirror_count_gaps where delta > 0) as missing_mirror_proofs,
+            (select coalesce(sum(-delta), 0)::bigint from mirror_count_gaps where delta < 0) as excess_mirror_proofs,
+            (select coalesce(sum(missing_references), 0)::bigint from mirror_journal_gaps) as missing_mirror_references,
+            (select count(*)::bigint from mirror_journal_gaps) as heads_with_missing_mirror_references,
+            coalesce((
+              select jsonb_agg(jsonb_build_object(
+                'namespace', gaps.namespace, 'datasetId', gaps.dataset_id,
+                'datasetScope', gaps.dataset_scope, 'missingReferences', gaps.missing_references
+              ) order by gaps.missing_references desc, gaps.namespace, gaps.dataset_id, gaps.dataset_scope)
+              from (
+                select * from mirror_journal_gaps
+                order by missing_references desc, namespace, dataset_id, dataset_scope
+                limit $4
+              ) gaps
+            ), '[]'::jsonb) as mirror_journal_gaps`,
+    [options.organizationId, options.spaceId, options.namespace ?? null, options.limit]
   );
   return summarizeDatasetKernelProjectionIntegrity(result.rows[0]);
 }
@@ -459,15 +663,9 @@ export async function readPostgresProjectionHealthStatus(client, options = {}) {
         maxPendingTransactions: 0
       },
       datasetKernel: {
+        ...summarizeDatasetKernelProjectionIntegrity(),
         status: "critical",
-        reasons: tablePresence.reasons,
-        heads: 0,
-        latestDatasets: 0,
-        missingHeads: 0,
-        mismatchedHeads: 0,
-        orphanHeads: 0,
-        headLedgerForeignKeyPresent: false,
-        headLedgerForeignKeyValidated: false
+        reasons: tablePresence.reasons
       },
       projections: []
     };
@@ -492,10 +690,10 @@ export async function readPostgresProjectionHealthStatus(client, options = {}) {
   };
 }
 
-async function withReadOnlyTransaction(client, callback) {
+async function withReadOnlyTransaction(client, callback, repeatableRead = false) {
   let transactionStarted = false;
   try {
-    await client.query("begin transaction read only");
+    await client.query(repeatableRead ? "begin transaction isolation level repeatable read read only" : "begin transaction read only");
     transactionStarted = true;
     const result = await callback();
     await client.query("commit");
@@ -511,6 +709,22 @@ async function withReadOnlyTransaction(client, callback) {
     }
     throw error;
   }
+}
+
+async function loadRuntimeMirrorReplayReader(pool) {
+  let modules;
+  try {
+    modules = await Promise.all([
+      import("../../apps/api/dist/core/persistence/platform_dataset_kernel_row_event_hydration.js"),
+      import("../../apps/api/dist/core/persistence/postgres/domains/platform_persistence_postgres_data_connection_mirror_dataset.js")
+    ]);
+  } catch (error) {
+    if (error?.code !== "ERR_MODULE_NOT_FOUND") throw error;
+    throw new Error("Mirror replay verification requires the compiled Foundry API. Run npm --prefix apps/api run build.", { cause: error });
+  }
+  const [{ hydrateDatasetKernelRowEventRecords }, { PostgresDataConnectionMirrorDatasetPersistence }] = modules;
+  const dataConnectionMirrorDataset = new PostgresDataConnectionMirrorDatasetPersistence(pool, async () => {});
+  return (rows, scope) => hydrateDatasetKernelRowEventRecords({ dataConnectionMirrorDataset }, rows, scope);
 }
 
 function isMainModule() {
@@ -532,12 +746,30 @@ async function main() {
     throw new Error("FOUNDRY_DATABASE_URL or DATABASE_URL is required.");
   }
 
-  const pool = new Pool({ connectionString, max: 1 });
-  const client = await pool.connect();
+  const pool = new Pool({ connectionString, max: options.verifyMirrorReplay ? 2 : 1 });
+  let client;
   try {
-    const status = await withReadOnlyTransaction(client, () =>
-      readPostgresProjectionHealthStatus(client, options)
-    );
+    const hydrateRows = options.verifyMirrorReplay ? await loadRuntimeMirrorReplayReader(pool) : undefined;
+    client = await pool.connect();
+    const status = await withReadOnlyTransaction(client, async () => {
+      const health = await readPostgresProjectionHealthStatus(client, options);
+      if (hydrateRows && health.tablePresence.status === "ok") {
+        const replay = await verifyDatasetKernelMirrorReplay(client, options, hydrateRows);
+        if (replay.checkedReferences !== health.datasetKernel.mirrorReferences) {
+          throw new Error("Mirror replay verification did not visit every current reference.");
+        }
+        health.datasetKernel.mirrorReplay = replay;
+        if (replay.unresolvedReferences > 0) {
+          const reason = "dataset_kernel_mirror_replay_unresolved";
+          for (const summary of [health.datasetKernel, health.summary]) {
+            summary.reasons.push(reason);
+            summary.status = statusFromReasons(summary.reasons);
+          }
+          health.status = health.summary.status;
+        }
+      }
+      return health;
+    }, options.verifyMirrorReplay);
     console.log(JSON.stringify({
       checkedAt: new Date().toISOString(),
       strict: options.strict,
@@ -550,7 +782,7 @@ async function main() {
       process.exitCode = 1;
     }
   } finally {
-    client.release();
+    client?.release();
     await pool.end();
   }
 }

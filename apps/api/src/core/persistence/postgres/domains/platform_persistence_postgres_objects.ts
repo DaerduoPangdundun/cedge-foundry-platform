@@ -14,6 +14,7 @@ import {
   serializedPostgresJsonbBatches,
   serializedPostgresJsonbValue
 } from "../platform_persistence_postgres_jsonb_batches.js";
+import { requirePublishableObjectIndexProjects } from "./platform_persistence_postgres_object_index_projects.js";
 import { copyPostgresObjectIndexObjects } from "./platform_persistence_postgres_object_index_copy.js";
 import { copyPostgresHistoricalObjectIndexFrame } from "./platform_persistence_postgres_object_index_replay_frame.js";
 import {
@@ -352,6 +353,7 @@ export async function replacePostgresObjectIndex(
     [tenant.organizationId, tenant.spaceId, operation.namespace]
   );
   await requireActiveObjectIndexOntologyVersion(client, tenant, operation.namespace, operation.expectedActiveOntologyVersionId);
+  await requirePublishableObjectIndexProjects(client, tenant, operation);
   const latest = await client.query(
     `select snapshot_id, indexed_at
        from platform_object_index_snapshots
@@ -430,6 +432,7 @@ export async function replacePostgresProjectObjectIndex(
     [tenant.organizationId, tenant.spaceId, operation.namespace]
   );
   await requireActiveObjectIndexOntologyVersion(client, tenant, operation.namespace, operation.expectedActiveOntologyVersionId);
+  await requirePublishableObjectIndexProjects(client, tenant, operation);
   const latestResult = await client.query(
     `select snapshot_id, delta_depth
      from platform_object_index_snapshots

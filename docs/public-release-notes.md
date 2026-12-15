@@ -4,6 +4,14 @@ See the [installation guide](deployment/en-US/source-deployment.md) and [license
 
 ## 2026-12-15
 
+- New schema governance records include the review state and evidence in their identifiers. Publications with the same field layout retain independent proof. Existing ledger references remain readable by their original identifiers.
+
+- Object Index publication rejects stale rebuilds for archived projects, including directories removed after retention. Historical replay remains available. File, Logic, action and installation projections can record retirement with the matching project archive event.
+
+- Memory ingestion commits before writing vectors. Memory keys include the resource and tenant. Logic and Workshop use vector hits to rank authorized records and omit stale or mismatched results.
+
+- The projection health command checks event counts even when all mirror references have disappeared. Use `--verify-mirror-replay` with a compiled API to distinguish readable references from blocked history.
+
 - Permanently deleting a project resource now blocks its file projections in the same PostgreSQL transaction as manifest removal. A new ledger entry records the retirement so replay preserves the block. Previous proofs, other providers and other tenants remain unchanged.
 
 - A blocked projection now stops both metadata and full read plans. Delete events use the current snapshot’s schema governance and retain prior row evidence. Saved object-set materialization checks the parent in the same transaction.

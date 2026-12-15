@@ -217,14 +217,27 @@ type RetirementSource = Pick<ProjectionHeadRow,
 
 type RetirementScope = { organizationId: string; spaceId: string; namespace: string };
 
+type ArchivedProjectEvidence = {
+  reason: "project_directory_archived";
+  projectId: string;
+  eventId: string;
+};
+
 export function projectionRetirementTransaction(
   scope: RetirementScope,
   current: RetirementSource,
-  reason: "project_resource_permanently_deleted" | "mirror_source_detached",
+  reason: "project_resource_permanently_deleted" | "mirror_source_detached" | ArchivedProjectEvidence,
   createdAt: string
 ): PlatformPersistenceTransaction<PlatformDatasetKernelProjectionLedgerPayload> {
   const source = current.payload;
-  const provider = reason === "project_resource_permanently_deleted" ? "project_resource_files" : "data_connection_mirror";
+  const archive = typeof reason === "object" ? reason : undefined;
+  const provider = archive ? current.provider
+    : reason === "project_resource_permanently_deleted" ? "project_resource_files" : "data_connection_mirror";
+  if (archive && (archive.reason !== "project_directory_archived" || !archive.projectId
+    || current.dataset.projectId !== archive.projectId || !/^[1-9]\d*$/u.test(archive.eventId)
+    || !["project_resource_files", "action_write_proposal", "logic_run_history", "marketplace_installation"].includes(provider))) {
+    throw new Error("Cannot retire a projection without matching project archive evidence.");
+  }
   if (!source || source.kind !== "platform_dataset_kernel_write_projection_ledger_entry"
     || source.projectionStatus !== "ready" || source.provider !== provider || current.provider !== provider
     || !isDeepStrictEqual(source.dataset, current.dataset)
@@ -245,7 +258,10 @@ export function projectionRetirementTransaction(
     subjectId: `${provider}:${source.dataset.datasetId}`,
     createdAt,
     createdBy: "system:dataset-kernel",
-    payload: { ...proof, projectionStatus: "blocked", blockers: [reason] }
+    payload: {
+      ...proof, projectionStatus: "blocked", blockers: [typeof reason === "string" ? reason : reason.reason],
+      ...(archive ? { projectArchiveEventId: archive.eventId } : {})
+    }
   };
 }
 
