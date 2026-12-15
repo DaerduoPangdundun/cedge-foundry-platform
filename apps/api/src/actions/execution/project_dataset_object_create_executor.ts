@@ -25,6 +25,47 @@ const digest = (value: unknown) =>
 const record = (value: unknown): value is Record<string, unknown> =>
   Boolean(value) && typeof value === "object" && !Array.isArray(value);
 
+const datasetPlanKinds = {
+  create: "project_dataset_object_create_plan_v2",
+  update: "project_dataset_object_update_plan_v1"
+} as const;
+
+// A manual retry reuses the sealed preview. Reject stale plans before clearing
+// the failure alert and use the same checks immediately before dispatch.
+function approvedDatasetPlan(
+  outbox: WriteExecutionOutboxRecord,
+  operation: keyof typeof datasetPlanKinds
+): { context: OntologyEditPlanExecutionContext } | { error: string } {
+  const preview = outbox.executorDryRun?.payloadPreview;
+  if (!outbox.executorDryRun?.ok || !record(preview) ||
+      preview.kind !== datasetPlanKinds[operation] || !record(preview.context) ||
+      digest(preview.context) !== preview.digest || !record(preview.context.editPlan)) {
+    return { error: "The approved immutable Dataset edit plan is missing or changed." };
+  }
+  const context = preview.context as unknown as OntologyEditPlanExecutionContext;
+  if (context.actionTypeId !== outbox.actionTypeId ||
+      context.actionTypeVersion !== outbox.actionTypeVersion ||
+      context.projectId !== outbox.projectId ||
+      context.organizationId !== outbox.organizationId ||
+      context.spaceId !== outbox.spaceId ||
+      context.actor !== outbox.requestedBy ||
+      context.resourceId !== outbox.resourceId ||
+      context.resourceType !== outbox.resourceType ||
+      context.idempotencyKey !== `action-proposal:${outbox.proposalId}` ||
+      outbox.branchContext || context.branchContext ||
+      digest(context.editPlan) !== context.editPlanDigest) {
+    return { error: "Dataset edit plan does not match the governed execution identity." };
+  }
+  return { context };
+}
+
+export function datasetWriteRetryBlocker(outbox: WriteExecutionOutboxRecord): string | undefined {
+  const name = outbox.executorBinding?.name ?? outbox.executorExecution?.executorName;
+  if (name !== PROJECT_DATASET_OBJECT_CREATE_EXECUTOR && name !== PROJECT_DATASET_OBJECT_UPDATE_EXECUTOR) return;
+  const result = approvedDatasetPlan(outbox, name === PROJECT_DATASET_OBJECT_CREATE_EXECUTOR ? "create" : "update");
+  if ("error" in result) return result.error;
+}
+
 /** Executes a published create rule through Foundry's existing Dataset transaction service. */
 interface DatasetRuleExecutorOptions {
   ontology: Pick<PlatformOntologyService, "registry">;
@@ -41,7 +82,6 @@ export function createProjectDatasetObjectUpdateExecutor(options: DatasetRuleExe
 }
 function createDatasetRuleExecutor(options: DatasetRuleExecutorOptions, operation: "create" | "update"): PlatformGovernedWriteExecutor {
   const executorName = operation === "create" ? PROJECT_DATASET_OBJECT_CREATE_EXECUTOR : PROJECT_DATASET_OBJECT_UPDATE_EXECUTOR;
-  const previewKind = operation === "create" ? "project_dataset_object_create_plan_v2" : "project_dataset_object_update_plan_v1";
   async function plan(
     proposal: WriteProposalRecord,
   ): Promise<OntologyEditPlanExecutionContext> {
@@ -203,7 +243,7 @@ function createDatasetRuleExecutor(options: DatasetRuleExecutorOptions, operatio
           blockers: validation.blockers,
           warnings: validation.warnings,
           payloadPreview: {
-            kind: previewKind,
+            kind: datasetPlanKinds[operation],
             context,
             digest: digest(context),
           },
@@ -219,42 +259,9 @@ function createDatasetRuleExecutor(options: DatasetRuleExecutorOptions, operatio
     },
     execute: async (outbox, executionOptions) => {
       const base = { ...executionResult(outbox), executorName };
-      const preview = outbox.executorDryRun?.payloadPreview;
-      if (
-        !outbox.executorDryRun?.ok ||
-        !record(preview) ||
-        preview.kind !== previewKind ||
-        !record(preview.context) ||
-        digest(preview.context) !== preview.digest
-      )
-        return {
-          ...base,
-          blockers: [
-            "The approved immutable Dataset edit plan is missing or changed.",
-          ],
-        };
-      const context =
-        preview.context as unknown as OntologyEditPlanExecutionContext;
-      if (
-        context.actionTypeId !== outbox.actionTypeId ||
-        context.actionTypeVersion !== outbox.actionTypeVersion ||
-        context.projectId !== outbox.projectId ||
-        context.organizationId !== outbox.organizationId ||
-        context.spaceId !== outbox.spaceId ||
-        context.actor !== outbox.requestedBy ||
-        context.resourceId !== outbox.resourceId ||
-        context.resourceType !== outbox.resourceType ||
-        context.idempotencyKey !== `action-proposal:${outbox.proposalId}` ||
-        outbox.branchContext ||
-        context.branchContext ||
-        digest(context.editPlan) !== context.editPlanDigest
-      )
-        return {
-          ...base,
-          blockers: [
-            "Dataset edit plan does not match the governed execution identity.",
-          ],
-        };
+      const approved = approvedDatasetPlan(outbox, operation);
+      if ("error" in approved) return { ...base, blockers: [approved.error] };
+      const { context } = approved;
       if (executionOptions?.signal?.aborted)
         return {
           ...base,

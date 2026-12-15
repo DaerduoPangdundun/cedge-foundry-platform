@@ -4,6 +4,9 @@ See the [installation guide](deployment/en-US/source-deployment.md) and [license
 
 ## 2026-12-15
 
+- Rechecking a blocked synchronization schedule keeps the organization and space attached to the source test and its audit record.
+- Manual retries validate the original Dataset plan and execution identity before reopening a failed job. Obsolete or altered plans remain blocked.
+
 - The database projection check sorts only ledger keys and decodes each referenced journal payload once. It still checks event identity, scope, timestamps, and row content digests.
 
 - Mirror workers match the complete synchronization identity before resuming a checkpoint. Replaced or ambiguous jobs cannot inherit a bound cursor.

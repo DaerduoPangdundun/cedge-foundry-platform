@@ -1060,7 +1060,9 @@ export function createDataConnectionServiceFromConnectors(
         { ...request, ...filters },
         filters,
         async (schedule) => {
-          const operationRequest: DataConnectionOperationRequest = {
+          // The configured adapter lookup and the operation audit both use this request as their scope.
+          const operationRequest: DataConnectionOperationRequest & DataConnectionProjectScope = {
+            ...requireDataConnectionTenantScope(filters),
             operationType: "test_source",
             targetId: schedule.sourceId,
             dryRun: true,

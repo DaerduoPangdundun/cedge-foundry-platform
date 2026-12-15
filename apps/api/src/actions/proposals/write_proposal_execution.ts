@@ -1,3 +1,4 @@
+import { datasetWriteRetryBlocker } from "../execution/project_dataset_object_create_executor.js";
 import {authorizeProposalActionRuntime, currentProposalActionDefinition, proposalPluginRuntimeAuthority, type InternalWriteProposalRecord} from "../registry/action_runtime_authority.js";
 import { ActionDefinitionChangedError, actionDefinitionSha256, assertActionDefinitionPin } from "../registry/action_definition_pin.js";
 import {actionEvidenceOrigin} from "../authority/action_evidence_origin.js";
@@ -308,6 +309,8 @@ export async function retryExecutionOutbox(
     if (writeExecutionOutboxRequiresExternalReview(outbox) && request.externalReviewConfirmed !== true) {
       throw new HttpRouteError("externalReviewConfirmed is required before retrying a submitted external mutation failure", 400);
     }
+    const blocker = datasetWriteRetryBlocker(outbox);
+    if (blocker) throw new HttpRouteError(blocker, 409);
     const retriedAt = new Date().toISOString();
     const updated: WriteExecutionOutboxRecord = {
       ...outbox,
