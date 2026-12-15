@@ -527,7 +527,8 @@ function addFoundryConfigBodyFilters(
     branchId?: string;
     resourceId?: string;
     resourceType?: string;
-  }
+  },
+  published = false
 ): void {
   const bodyFilter = {
     ...(options.status ? { status: options.status } : {}),
@@ -539,7 +540,25 @@ function addFoundryConfigBodyFilters(
   };
   if (Object.keys(bodyFilter).length) {
     params.push(serializedPostgresJsonbValue(bodyFilter, { valueLabel: "Foundry Config body filter" }).json);
-    where.push(`body @> $${params.length}::jsonb`);
+    const filter = `$${params.length}::jsonb`;
+    const contains = `body @> ${filter}`;
+    // Published resources store these keys alongside the immutable body. CASE
+    // avoids decompressing unrelated drafts. A missing key falls through to
+    // the original body check, which is required for every returned record.
+    if (published && options.kind) {
+      const projectMismatch = options.projectId
+        ? `when jsonb_typeof(metadata -> 'projectId') = 'string'
+               and metadata ->> 'projectId' <> (${filter} ->> 'projectId') then false`
+        : "";
+      where.push(`case
+        when jsonb_typeof(metadata -> 'draftKind') = 'string'
+             and metadata ->> 'draftKind' <> (${filter} ->> 'kind') then false
+        ${projectMismatch}
+        else ${contains}
+      end`);
+    } else {
+      where.push(contains);
+    }
   }
   if (options.payloadKeys?.length) {
     const payloadKeys = [...new Set(options.payloadKeys.map((key) => key.trim()).filter(Boolean))];
@@ -723,7 +742,7 @@ export class PostgresFoundryConfigPersistence implements FoundryConfigPersistenc
     const limit = boundedLimit(options.limit ?? 50, 50, 500);
     const params: unknown[] = [tenant.organizationId, tenant.spaceId, namespace, FOUNDRY_CONFIG_PUBLISHED_DRAFT_RESOURCE_KIND];
     const where = ["organization_id = $1", "space_id = $2", "namespace = $3", "kind_id = $4"];
-    addFoundryConfigBodyFilters(where, params, options);
+    addFoundryConfigBodyFilters(where, params, options, true);
     if (options.publishedAtTo) {
       params.push(options.publishedAtTo);
       where.push(`(metadata ->> 'publishedAt')::timestamptz <= $${params.length}::timestamptz`);

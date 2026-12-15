@@ -4,6 +4,8 @@ See the [installation guide](deployment/en-US/source-deployment.md) and [license
 
 ## 2026-12-15
 
+- Published configuration queries skip unrelated draft kinds and projects before decompressing the document. Missing metadata falls back to the full document check.
+
 - Database capacity diagnostics take separate read-only samples and return the connection to the pool during the observation interval. Long observations no longer hold an idle transaction.
 
 - When a scheduled sync updates a published source, the object index uses the verified schedule requester. Paused schedules and revoked access prevent publication. Connector logs retain the scheduler identity.
