@@ -168,6 +168,8 @@ export async function registerPostgresPlatformExecutionKind(
     { valueLabel: "execution kind metadata" }
   ).json;
   const tenant = await setPostgresTenantContext(client, definition);
+  // Workers re-register their definitions while polling. Preserve the change time
+  // for identical definitions unless the caller explicitly supplies a new time.
   await client.query(
     `insert into platform_execution_kinds
       (organization_id, space_id, namespace, kind_id, display_name, description, scope, lifecycle,
@@ -184,7 +186,17 @@ export async function registerPostgresPlatformExecutionKind(
                    default_max_attempts = excluded.default_max_attempts,
                    json_schema = excluded.json_schema,
                    metadata = excluded.metadata,
-                   updated_at = excluded.updated_at`,
+                   updated_at = excluded.updated_at
+     where (platform_execution_kinds.display_name, platform_execution_kinds.description,
+            platform_execution_kinds.scope, platform_execution_kinds.lifecycle,
+            platform_execution_kinds.allowed_statuses, platform_execution_kinds.terminal_statuses,
+            platform_execution_kinds.default_max_attempts, platform_execution_kinds.json_schema,
+            platform_execution_kinds.metadata)
+       is distinct from
+           (excluded.display_name, excluded.description, excluded.scope, excluded.lifecycle,
+            excluded.allowed_statuses, excluded.terminal_statuses, excluded.default_max_attempts,
+            excluded.json_schema, excluded.metadata)
+        or ($14::timestamptz is not null and platform_execution_kinds.updated_at is distinct from excluded.updated_at)`,
     [
       tenant.organizationId,
       tenant.spaceId,

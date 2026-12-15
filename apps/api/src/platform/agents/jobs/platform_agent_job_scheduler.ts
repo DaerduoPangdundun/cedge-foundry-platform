@@ -385,7 +385,10 @@ export function createPlatformAgentJobScheduler(
           break;
         }
       }
-      await fairnessStore.saveRecentProjectIds(recentProjectIds);
+      // An idle worker can finish after another worker has advanced the shared history.
+      if (processedProjectIds.length) {
+        await fairnessStore.saveRecentProjectIds(recentProjectIds);
+      }
       statusRecentProjectIds = [...recentProjectIds];
       lastFairnessTick = {
         startedWithRecentProjectIds,

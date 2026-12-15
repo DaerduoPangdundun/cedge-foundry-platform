@@ -4,6 +4,8 @@ See the [installation guide](deployment/en-US/source-deployment.md) and [license
 
 ## 2026-12-15
 
+- Idle schedulers leave shared project history untouched. Repeated worker polls no longer rewrite identical execution definitions. Explicit timestamp and definition changes still take effect.
+
 - The strict projection check now verifies older mirror events as well as the latest views. It reports missing journal records, unreadable references, and invalid inline events separately.
 - Memory operations validate the scoped record and memory version before using or removing a vector. Ontology refreshes compare the complete project scope and leave unchanged projections in place.
 
