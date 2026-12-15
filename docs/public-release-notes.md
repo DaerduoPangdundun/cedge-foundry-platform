@@ -4,6 +4,8 @@ See the [installation guide](deployment/en-US/source-deployment.md) and [license
 
 ## 2026-12-15
 
+- Database capacity diagnostics take separate read-only samples and return the connection to the pool during the observation interval. Long observations no longer hold an idle transaction.
+
 - When a scheduled sync updates a published source, the object index uses the verified schedule requester. Paused schedules and revoked access prevent publication. Connector logs retain the scheduler identity.
 
 - The background scheduler resolves project-owned sources in their original projects and rechecks runtime access. Tenant-wide user queries keep their existing visibility limits.

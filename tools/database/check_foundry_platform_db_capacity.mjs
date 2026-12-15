@@ -775,6 +775,45 @@ function isMainModule() {
   return process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
 }
 
+async function readCapacitySample(pool, read) {
+  const client = await pool.connect();
+  let discard = false;
+  try {
+    await client.query("begin transaction read only");
+    const sample = await read(client);
+    await client.query("commit");
+    return sample;
+  } catch (error) {
+    try {
+      await client.query("rollback");
+    } catch {
+      discard = true;
+    }
+    throw error;
+  } finally {
+    client.release(discard);
+  }
+}
+
+export async function readPostgresCapacityReport(pool, options, delay = wait) {
+  const capacity = await readCapacitySample(pool, client => readPostgresCapacityStatus(client, options));
+  const seconds = options.slowQueryObservationSeconds;
+  if (!(seconds > 0 && options.includeSlowQueries)) return capacity;
+
+  // Release both the transaction and the connection while sampling is paused.
+  // A new transaction also gives the second sample a fresh statistics snapshot.
+  await delay(seconds * 1000);
+  const after = await readCapacitySample(pool, client => readSlowQueryDiagnostics(client, {
+    thresholds: options.thresholds,
+    slowQueryLimit: Math.max(1, Math.min(Number(options.slowQueryLimit ?? 20), 100)),
+    requirePgStatStatements: Boolean(options.requirePgStatStatements)
+  }));
+  return {
+    ...capacity,
+    slowQueryObservation: summarizeSlowQueryObservation(capacity.slowQueries, after, seconds)
+  };
+}
+
 async function main() {
   const args = process.argv.slice(2);
   if (args.includes("--help") || args.includes("-h")) {
@@ -792,51 +831,19 @@ async function main() {
   }
 
   const pool = new Pool({ connectionString, max: 1 });
-  const client = await pool.connect();
-  let transactionStarted = false;
-
   try {
-    await client.query("begin transaction read only");
-    transactionStarted = true;
-    const capacity = await readPostgresCapacityStatus(client, options);
-    let slowQueryObservation;
-    if (options.slowQueryObservationSeconds > 0 && options.includeSlowQueries) {
-      await wait(options.slowQueryObservationSeconds * 1000);
-      const after = await readSlowQueryDiagnostics(client, {
-        thresholds: options.thresholds,
-        slowQueryLimit: Math.max(1, Math.min(Number(options.slowQueryLimit ?? 20), 100)),
-        requirePgStatStatements: Boolean(options.requirePgStatStatements)
-      });
-      slowQueryObservation = summarizeSlowQueryObservation(
-        capacity.slowQueries,
-        after,
-        options.slowQueryObservationSeconds
-      );
-    }
+    const capacity = await readPostgresCapacityReport(pool, options);
     console.log(JSON.stringify({
       checkedAt: new Date().toISOString(),
       schema: "current_schema()",
       strict: options.strict,
       requirePgStatStatements: options.requirePgStatStatements,
-      ...capacity,
-      ...(slowQueryObservation ? { slowQueryObservation } : {})
+      ...capacity
     }, null, 2));
     if (options.strict && capacity.status !== "ok") {
       process.exitCode = 1;
     }
-    await client.query("commit");
-    transactionStarted = false;
-  } catch (error) {
-    if (transactionStarted) {
-      try {
-        await client.query("rollback");
-      } catch {
-        // Preserve the original diagnostic error.
-      }
-    }
-    throw error;
   } finally {
-    client.release();
     await pool.end();
   }
 }

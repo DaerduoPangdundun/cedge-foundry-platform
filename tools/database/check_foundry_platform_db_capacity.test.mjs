@@ -9,6 +9,7 @@ import {
   normalizeSlowQueryRow,
   parseCapacityStatusArgs,
   readPostgresCapacityStatus,
+  readPostgresCapacityReport,
   summarizeCapacityIndexes,
   summarizeCapacityStatus,
   summarizeCapacityTables,
@@ -470,4 +471,59 @@ test("slow-query SLOs exclude privileged maintenance roles", async () => {
   assert.match(slowQuerySql, /statements\.query ilike '%generate_series%'/);
   assert.match(slowQuerySql, /statements\.query ~\* '\\m\(insert\|update\|delete\)\\M'/);
   assert.equal(status.slowQueries.slowQueries[0]?.queryRole, "foundry_platform_app");
+});
+
+function capacitySamplingPool(events, failAt = 0) {
+  let sample = 0;
+  return {
+    async connect() {
+      const id = ++sample;
+      events.push("connect" + id);
+      return {
+        async query(sql) {
+          if (["begin transaction read only", "commit", "rollback"].includes(sql)) {
+            events.push(sql + id);
+            return;
+          }
+          if (id === failAt) throw new Error("sample failed");
+          if (sql.includes("from pg_extension")) return { rows: [{ schema_name: "public" }] };
+          if (sql.includes("statements.queryid")) {
+            return { rows: [{ query_id: "11", calls: id * 2, rows: id * 4, total_exec_ms: id * 120000, mean_exec_ms: 60000, max_exec_ms: 60000 }] };
+          }
+          return { rows: [] };
+        },
+        release() { events.push("release" + id); }
+      };
+    }
+  };
+}
+
+test("capacity observation releases the first client before the full 60 second interval", async () => {
+  const events = [];
+  const report = await readPostgresCapacityReport(capacitySamplingPool(events),
+    parseCapacityStatusArgs(["--observe-slow-query-seconds", "60"]), async ms => events.push("wait" + ms));
+  assert.deepEqual(events, [
+    "connect1", "begin transaction read only1", "commit1", "release1", "wait60000",
+    "connect2", "begin transaction read only2", "commit2", "release2"
+  ]);
+  assert.equal(report.slowQueryObservation.deltaCalls, 2);
+  assert.equal(report.slowQueryObservation.deltaExecMs, 120000);
+});
+
+test("capacity observations roll back and release only the failed sample", async () => {
+  for (const index of [1, 2]) {
+    const events = [];
+    await assert.rejects(readPostgresCapacityReport(capacitySamplingPool(events, index),
+      parseCapacityStatusArgs(["--observe-slow-query-seconds", "60"]), async () => {}), /sample failed/);
+    assert.deepEqual(events.slice(-2), ["rollback" + index, "release" + index]);
+    assert.equal(events.filter(event => event.startsWith("commit")).length, index - 1);
+  }
+});
+
+test("single capacity checks skip the observation wait and never reconnect", async () => {
+  const events = [];
+  const report = await readPostgresCapacityReport(capacitySamplingPool(events),
+    parseCapacityStatusArgs([]), () => assert.fail("unexpected wait"));
+  assert.equal(report.slowQueryObservation, undefined);
+  assert.deepEqual(events, ["connect1", "begin transaction read only1", "commit1", "release1"]);
 });
