@@ -513,7 +513,7 @@ test("slow-query SLOs exclude privileged maintenance roles", async () => {
   assert.equal(status.slowQueries.slowQueries[0]?.queryRole, "foundry_platform_app");
 });
 
-function capacitySamplingPool(events, failAt = 0) {
+function capacitySamplingPool(events, failAt = 0, sampleRows) {
   let sample = 0;
   return {
     async connect() {
@@ -528,6 +528,7 @@ function capacitySamplingPool(events, failAt = 0) {
           if (id === failAt) throw new Error("sample failed");
           if (sql.includes("from pg_extension")) return { rows: [{ schema_name: "public" }] };
           if (sql.includes("statements.queryid")) {
+            if (sampleRows) return { rows: sampleRows(id) };
             return { rows: [{ query_id: "11", calls: id * 2, rows: id * 4, total_exec_ms: id * 120000, mean_exec_ms: 60000, max_exec_ms: 60000 }] };
           }
           return { rows: [] };
@@ -548,6 +549,26 @@ test("capacity observation releases the first client before the full 60 second i
   ]);
   assert.equal(report.slowQueryObservation.deltaCalls, 2);
   assert.equal(report.slowQueryObservation.deltaExecMs, 120000);
+});
+
+test("observation catches recent slowness outside the historical alert list", async () => {
+  const pool = capacitySamplingPool([], 0, id => [
+    { query_id: "a", query_role: "app", top_level: true, calls: 100 + id, rows: id,
+      total_exec_ms: 1500 * id, mean_exec_ms: 30, max_exec_ms: 1500, query: "select slow" },
+    { query_id: "b", query_role: "app", top_level: true, calls: 50 + id, rows: id,
+      total_exec_ms: 2 * id, mean_exec_ms: 2, max_exec_ms: 2, query: "select fast" }
+  ]);
+  const options = parseCapacityStatusArgs(["--observe-slow-query-seconds", "60"]);
+  const report = await readPostgresCapacityReport(pool, options, async () => {});
+  assert.deepEqual(report.slowQueries.slowQueries, []);
+  assert.equal(report.slowQueries.status, "ok");
+  assert.equal(report.slowQueries.sample, undefined);
+  assert.equal(report.slowQueryObservation.activeQueries, 2);
+  assert.equal(report.slowQueryObservation.deltaCalls, 2);
+  assert.equal(report.slowQueryObservation.slowMeanQueries, 1);
+  assert.equal(report.slowQueryObservation.queries[0].observedMeanStatus, "attention");
+  assert.equal(report.slowQueryObservation.queries[0].query, "select slow");
+  assert.ok(!JSON.stringify(report).includes("select fast"));
 });
 
 test("capacity observations roll back and release only the failed sample", async () => {

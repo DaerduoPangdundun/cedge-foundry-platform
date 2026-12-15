@@ -449,6 +449,7 @@ export function summarizeSlowQueries(queries, options = {}) {
         : "ok",
     cumulativeAttentionQueries: cumulativeAttentionQueries.length,
     cumulativeCriticalQueries: cumulativeCriticalQueries.length,
+    ...(options.captureSample ? { sample: queries } : {}),
     slowQueries: queries.filter((query) => query.status !== "ok" || query.cumulativeStatus !== "ok")
   };
 }
@@ -471,7 +472,7 @@ export function summarizeSlowQueryObservation(before, after, durationSeconds, th
   }
   // pg_stat_statements tracks top-level and nested entries separately per role.
   // The database is fixed by the sample SQL. The top-N ranking can change.
-  const byKey = (sample) => new Map((sample.slowQueries ?? []).filter(q => q.queryId)
+  const byKey = (sample) => new Map((sample.sample ?? sample.slowQueries ?? []).filter(q => q.queryId)
     .map(q => [JSON.stringify([q.queryId, q.queryRole, q.topLevel]), q]));
   const beforeById = byKey(before);
   const afterById = byKey(after);
@@ -500,7 +501,8 @@ export function summarizeSlowQueryObservation(before, after, durationSeconds, th
       deltaMeanMs: mean,
       observedMeanStatus: mean === null ? undefined
         : mean >= thresholds.criticalSlowMeanMs ? "critical" : mean >= thresholds.warnSlowMeanMs ? "attention" : "ok",
-      query: source.query
+      query: source.status !== "ok" || source.cumulativeStatus !== "ok" ||
+        (mean !== null && mean >= thresholds.warnSlowMeanMs) ? source.query : undefined
     };
   });
   const active = queries.filter((query) => query.deltaCalls > 0 || query.deltaRows > 0 || query.deltaExecMs > 0.001);
@@ -694,7 +696,7 @@ async function readSlowQueryDiagnostics(client, options) {
       [options.slowQueryLimit]
     );
     const queries = result.rows.map((row) => normalizeSlowQueryRow(row, thresholds));
-    return summarizeSlowQueries(queries);
+    return summarizeSlowQueries(queries, { captureSample: options.captureSample });
   } catch (error) {
     return {
       status: "unavailable",
@@ -744,6 +746,7 @@ export async function readPostgresCapacityStatus(client, options = {}) {
       }
     : await readSlowQueryDiagnostics(client, {
         thresholds,
+        captureSample: options.captureSample,
         slowQueryLimit: Math.max(1, Math.min(Number(options.slowQueryLimit ?? 20), 100)),
         requirePgStatStatements: Boolean(options.requirePgStatStatements)
       });
@@ -817,21 +820,28 @@ async function readCapacitySample(pool, read) {
 }
 
 export async function readPostgresCapacityReport(pool, options, delay = wait) {
-  const capacity = await readCapacitySample(pool, client => readPostgresCapacityStatus(client, options));
   const seconds = options.slowQueryObservationSeconds;
-  if (!(seconds > 0 && options.includeSlowQueries)) return capacity;
+  const captureSample = seconds > 0 && options.includeSlowQueries;
+  const capacity = await readCapacitySample(pool, client => readPostgresCapacityStatus(client, { ...options, captureSample }));
+  if (!captureSample) return capacity;
 
   // Release both the transaction and the connection while sampling is paused.
   // A new transaction also gives the second sample a fresh statistics snapshot.
   await delay(seconds * 1000);
   const after = await readCapacitySample(pool, client => readSlowQueryDiagnostics(client, {
     thresholds: options.thresholds,
+    captureSample,
     slowQueryLimit: Math.max(1, Math.min(Number(options.slowQueryLimit ?? 20), 100)),
     requirePgStatStatements: Boolean(options.requirePgStatStatements)
   }));
+  // Compare all ranked statements, including those below the historical alert
+  // threshold. Keep the raw samples out of the serialized capacity report.
+  const slowQueryObservation = summarizeSlowQueryObservation(capacity.slowQueries, after, seconds, options.thresholds);
+  const { sample, ...summary } = capacity.slowQueries;
   return {
     ...capacity,
-    slowQueryObservation: summarizeSlowQueryObservation(capacity.slowQueries, after, seconds, options.thresholds)
+    slowQueries: summary,
+    slowQueryObservation
   };
 }
 

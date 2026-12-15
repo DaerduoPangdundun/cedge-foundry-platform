@@ -4,7 +4,7 @@ See the [installation guide](deployment/en-US/source-deployment.md) and [license
 
 ## 2026-12-15
 
-- Slow query samples distinguish roles and nested calls. Ranking changes and reset counters no longer inflate measured activity. Per-window mean latency appears alongside historical warnings.
+- Slow query samples distinguish roles and nested calls. Ranking changes and reset counters no longer inflate measured activity. Per-window mean latency covers the full ranked sample, including statements without historical warnings.
 
 - Retention scans reuse decoded results and group file checks by transaction. Projection checks verify the same scoped ledger and governance records while reading fewer large documents.
 
